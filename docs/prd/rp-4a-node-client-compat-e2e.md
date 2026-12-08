@@ -1,0 +1,117 @@
+# W4.1 原版 Node client / CLI 双向互通验收 PRD
+
+- 子项目：`rp-4a-node-client-compat-e2e`，第 1 轮预研
+- 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
+- 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
+- 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
+- 当前差异：本分支 Daemon / CLI 仅打印版本，无法执行正式 Rust 互通。预研夹具通过不代表 Rust 互通通过；前置未完成时进度上限 30%，`done=false`。
+
+## 1. 交付与路径台账
+
+| 文件 | 职责 |
+| --- | --- |
+| `docs/prd/rp-4a-node-client-compat-e2e.md` | 本需求、合同、前置差异与验证口径 |
+| `tests/e2e_node_compat.mjs` | 验收入口、真实包 Oracle、未来 Rust 差分入口、JSON 报告 |
+| `tests/node_compat/harness.mjs` | 原版包定位、隔离环境、端口约束、受控进程、差分与脱敏 |
+| `tests/node_compat/oracle.mjs` | 仅内存的 WS 协议夹具；不启动任何 Provider / 子 Agent |
+| `tests/fixtures/node_compat/v0.18.2.json` | 正反例协议语料与稳定实体数据 |
+| `tests/node_compat/contract.test.mjs` | 离线协议、安全边界、乱序关联、失败路径测试 |
+| `tests/node_compat/README.md` | 重放命令、报告解释、后续接入步骤 |
+| `tests/fixtures/node_compat/cli-golden.json` | 真实 Node CLI 对固定语料的归一化 JSON 输出基线（含错误输出通道） |
+| `tests/fixtures/node_compat/oracle-report.json` | 本轮脱敏实测证据（模式明确为 Oracle） |
+| `target/node-compat/` | 被 git 忽略的临时 home 与运行报告 |
+
+本 PRD 自带路径台账；本任务不修改 `AGENTS.md` / `docs/ROADMAP.md`。
+
+## 2. 预研交付
+
+1. 从原版导出入口加载真实 client 和协议 schema，不重新实现一个 Node client 冒充原版。
+2. 构建随机回环端口的内存 WS 夹具，用真实 client 验证 hello、status、project/workspace、create、inspect、timeline、send、cancel、archive。
+3. 用原版 Node CLI 对夹具执行 status / project / workspace / ls / inspect / logs / send / stop / archive，并断言 JSON 合同与状态副作用。创建实体只调用 client 对内存夹具的 API；不执行 `paseo run` / `paseo agent`，不派生模型会话。
+4. 提供可复用的 Oracle 差分入口：同样的 CLI 向量可送给后续 Rust CLI，逐命令比较 JSON 及错误结构。夹具是受 schema 校验的合成服务，不声称等同于真实 Node Daemon。
+5. 离线测试、Cargo 工作区测试通过后提交阶段成果；依赖未完成时交还监督器等待。
+
+## 3. 固定线缆合同
+
+对照 `@getpaseo/protocol/dist/messages.js` 与 `@getpaseo/client/dist/daemon-client-core.js`：
+
+- WS 路径 `/ws`。客户端先发顶层 `{type:"hello", clientId, clientType:"cli", protocolVersion:1, capabilities}`。
+- 成功消息为 `{type:"session", message:{type:"status", payload:{status:"server_info", serverId, version, protocolVersion:1, features}}}`。不存在额外假定的 `hello_ack`。
+- 请求 envelope 为 `{type:"session", message:{type, requestId, ...args}}`。响应为 `{type:"session", message:{type, payload:{requestId, ...result}}}`；关联 ID 位于不同层，必须精确匹配，允许多请求乱序响应。
+- 心跳含顶层 `ping` / `pong`，与 session 内带 ID 的 `ping` / `pong` 分别处理。
+- 未知 / 失败 RPC 使用带相同 `requestId` 的 `rpc_error`，不可依赖 stderr 文本代替结构化失败。
+- `server_info.features.daemonStatusRpc=true` 才允许 `daemon.get_status.request`。
+- **真实 client 实测**：必须声明 `workspaceMultiplicity=true` 才直接发送 `fetch_workspaces_request`；不声明时严格 client 会改发 `fetch_agents_request` 并本地合成 workspace，Node CLI 的 lean client 则仍发 workspace 请求。夹具明确声明此能力，测试两种 client 都走预期合同。
+- 创建协议按 feature 协商。预研夹具不声明 `creationLifecycle`，验证 client 的 `create_agent_request` → `status.agent_created` 兼容分支。正式阶段还必须覆盖 `creationLifecycle=true` 的现代分支，不能用旧分支通过替代。
+
+| 行为 | 原版请求 → 原版响应 |
+| --- | --- |
+| status | `daemon.get_status.request` → `daemon.get_status.response` |
+| project ls / create / delete | `project.list.request` / `project.add.request` / `project.remove.request` → 各自 `.response` |
+| workspace ls | `fetch_workspaces_request` → `fetch_workspaces_response`（`entries`, `pageInfo`） |
+| create | `create_agent_request` → `status`（`status:"agent_created"`, `requestId`, `agent`） |
+| inspect | `fetch_agent_request` → `fetch_agent_response`（`agent`, `project`, `error`） |
+| logs | `fetch_agent_timeline_request` → `fetch_agent_timeline_response`（`epoch`, `window`, cursors, `entries`, `error`） |
+| send | `send_agent_message_request` → `send_agent_message_response`（`accepted`, `error`） |
+| stop | `cancel_agent_request` → `cancel_agent_response`（原版 CLI 已实测，状态由 running 变 idle） |
+| archive | `archive_agent_request` → `agent_archived`（`archivedAt`） |
+
+所有夹具收发消息必须经过原版 WS schema 验证；负例覆盖错误 envelope、缺失必填字段、错误 ID、RPC 失败和不存在的 agent。
+
+## 4. CLI 与生命周期合同
+
+- 所有 Node CLI 命令显式 `--host 127.0.0.1:<ephemeral> --json`；独立 `PASEO_HOME` / `HOME` / XDG 目录。`--host` 与 `--home` 是否可同时使用以原版解析器为准，不把二者误当独立选择器。
+- CLI 成功 stdout 必须恰好一个 JSON 文档（允许首尾空白），退出码 0。**实测差异**：v0.18.2 失败时 stdout 为空、JSON 错误写 stderr 且退出码 1；测试按此冻结通道，禁止把非 JSON stderr 错当机器可读错误。
+- `send` 明确使用 `--no-wait` 验证消息接收及 timeline 副作用；默认会等待 Provider 完成，预研不启动 Provider。
+- 比较时对象键顺序无关，数组顺序、null / 缺失、数字 / 字符串等差异必须保留。只允许显式白名单归一化临时路径和本次 endpoint，以及 `ls` 的 `created` 人类相对时间字符串（先检查类型与语法，再转换为 `<relative-age>`）；固定夹具的时间、进程号和运行时路径本身稳定，无需丢弃这些字段。不能删除未知字段掩盖不兼容。
+- status 必须可达，project create 后能列出且 delete 后消失；workspace 列表至少含已知隔离实体；inspect ID 与创建结果相同；logs 必须包含指定测试消息；send 必须实际增加 timeline；stop 必须观察到取消状态；archive 后 inspect 带归档时间且默认列表不包含该实体。
+- 差分使用分别初始化的同构内存状态，避免 Node 测试改变 Rust CLI 随后看到的输入。
+- 正式 `run` 验收只允许无真实模型调用的受控 Provider；待前置 Provider / Daemon 给出隔离注入合同后接入。当前禁止通过 CLI 派生 Agent 的执行纪律优先；本轮不调用 `paseo run`。
+
+## 5. 隔离、超时与清理
+
+- 仅绑定 `127.0.0.1`，由 `listen(0)` 分配随机端口；拒绝生产端口 **6767**、远端主机、隐式默认 host、含凭据或 query 的 endpoint。不得扫端口。
+- 临时文件仅落于当前 worktree `target/node-compat/`；仅删除本次创建的临时目录。读取原版安装只定位包及协议，绝不写入安装目录。
+- 子进程用参数数组、`shell:false`；只继承 PATH / locale 等运行必需项，不继承生产 Token、Paseo 密码或代理。每命令设超时与输出上限，超时后终止本次创建的进程；服务/WS 在 finally 中释放。
+- 报告不记录 auth、Cookie、Token、原始 stdout/stderr 或随机临时 home；只保存命令标签、结构化断言、脱敏差异和耗时。
+
+## 6. 报告合同
+
+```json
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "mode": "oracle",
+  "status": "passed",
+  "fullInterop": false,
+  "checks": [{"id":"node-cli.status", "status":"passed", "durationMs":0}],
+  "pending": ["node-client-to-rust-daemon", "node-cli-to-rust-daemon", "rust-cli-to-node-daemon"],
+  "summary": {"passed":1, "failed":0},
+  "metrics": {"performanceComparison":null, "memoryComparison":null}
+}
+```
+
+- `mode`: `oracle` / `differential` / `integration`。只有真实 Rust/Node Daemon 双向全闭环完成的 `integration` 才能令 `fullInterop=true`。
+- 正式默认命令 `node tests/e2e_node_compat.mjs` 在依赖未接入时输出 `status:"blocked"` 并非零退出，不能静默降级到 Oracle 或 skip 后返回成功。
+- Oracle：`node tests/e2e_node_compat.mjs --oracle`；离线单测：`node --test tests/node_compat/contract.test.mjs`。
+- 差分：`node tests/e2e_node_compat.mjs --oracle --rust-cli <absolute-binary>`。真实 Node CLI 与指定 Rust CLI 分别连接独立的同构夹具。未提供 Rust CLI 不声称已差分。
+- 可指定 `--report <worktree-path>` 写脱敏 JSON，stdout 同时输出同一份 JSON。
+
+## 7. 正式阶段待完成
+
+1. 待 W3 合入后确认 Daemon 前台启动 / 就绪合同与 Rust 二进制名称；建议 `--home <temporary> --listen 127.0.0.1:<random>`，此处为接入提案而非已实现事实。
+2. 构建并启动 Rust Daemon，跑同一真实 client / CLI 全闭环；不允许只验证夹具。
+3. 独立启动原版 Node Daemon（关闭 relay、自动 provider 发现和任何生产入口），由 Rust CLI 对拍；覆盖新旧 creation feature、鉴权错误、断连、归档持久化。
+4. W3 relay 依赖就绪后按其接口接入隔离中继（本轮不访问生产中继）。
+5. 完整验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs`。只有该命令通过并且三方向已完成方可 done。
+
+预研耗时只说明测试运行时间，不作为 Daemon P99 / RSS 或相对 Node 性能结论。
+
+## 8. 第 1 轮实测交付
+
+- `node --test tests/node_compat/contract.test.mjs`：**25/25 通过**，0 skip；包含正反例 schema、完整真实 SDK 生命周期、乱序 / 错 ID / 错误 / 畸形 / 超时 / 断连 / 鉴权响应、隔离环境、进程强制终止、UTF-8 分块与报告路径保护。
+- `node tests/e2e_node_compat.mjs --oracle`：**33/33 检查通过**，其中包版本 1 项、SDK 生命周期 12 项、原版 CLI 向量 20 项；20 条输出均与已提交的真实 CLI 基线逐字段一致。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-4a-node-client-compat-e2e cargo test --workspace`：通过。当前 Rust 工作区只有 bootstrap 协议版本单测；已有 unused dependency 警告不属于本任务修改范围。
+- 默认正式入口：单测实测返回 `status:"blocked"`、退出码 **2**、`fullInterop:false`，列出三个 W3 前置依赖，符合预研阶段不得误报完成的约定。
+- 脱敏证据：`tests/fixtures/node_compat/oracle-report.json`；重放说明：`tests/node_compat/README.md`。所有服务和子进程均已清理，临时 home 目录已删除。
+- 限制：未测试真实 Rust Daemon / Rust CLI / 原版 Node Daemon 双向互通，未执行 CLI `run` 或任何模型子会话，未测 P99 / RSS / 性能提升。预研完成后等待 W3 合入再开始正式实现。
