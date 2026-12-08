@@ -13,6 +13,10 @@ struct Harness {
 }
 impl Harness {
     fn new(case: &str, capacity: usize) -> Self {
+        Self::with_request_timeout(case, capacity, Duration::from_secs(2))
+    }
+
+    fn with_request_timeout(case: &str, capacity: usize, request_timeout: Duration) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().to_path_buf();
         let home = root.join("home");
@@ -40,7 +44,7 @@ impl Harness {
         );
         let limits = ProviderLimits {
             event_capacity: capacity,
-            request_timeout: Duration::from_secs(2),
+            request_timeout,
             shutdown_grace: Duration::from_millis(80),
             ..ProviderLimits::default()
         };
@@ -62,7 +66,11 @@ impl Harness {
 }
 
 async fn collect(turn: &mut PiTurn) -> Vec<ProviderEvent> {
-    timeout(Duration::from_secs(5), async {
+    collect_with_timeout(turn, Duration::from_secs(5)).await
+}
+
+async fn collect_with_timeout(turn: &mut PiTurn, budget: Duration) -> Vec<ProviderEvent> {
+    timeout(budget, async {
         let mut out = vec![];
         while let Some(event) = turn.recv().await {
             out.push(event);
@@ -276,17 +284,41 @@ async fn unanswered_control_and_unsettled_abort_are_bounded() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_persistent_sessions_never_share_turn_state() {
-    let h = Harness::new("multi", 4);
+    const SESSIONS: usize = 24;
+    const WAIT_BUDGET: Duration = Duration::from_secs(30);
+    // This budget includes interpreter startup. Exercise the production default
+    // under concurrent load; keep 2s budgets in the deliberately unresponsive tests.
+    let request_budget = ProviderLimits::default().request_timeout;
+    let h = Harness::with_request_timeout("multi", 4, request_budget);
+    let ready = std::sync::Arc::new(tokio::sync::Barrier::new(SESSIONS));
     let mut jobs = tokio::task::JoinSet::new();
-    for i in 0..24 {
+    for i in 0..SESSIONS {
         let mut config = h.config.clone();
         config.session_file = Some(h.root.join(format!("session-{i}.jsonl")));
         let provider = h.provider.clone();
+        let ready = ready.clone();
         jobs.spawn(async move {
-            let mut session = provider.open_session(config).await.unwrap();
+            let started = std::time::Instant::now();
+            let mut session = provider.open_session(config).await.unwrap_or_else(|error| {
+                panic!(
+                    "session {i} startup failed after {:?}: {error}",
+                    started.elapsed()
+                )
+            });
+            let startup = started.elapsed();
+            // No participant can close before all 24 processes have completed the
+            // handshake. This preserves actual concurrency despite a larger deadline.
+            timeout(WAIT_BUDGET, ready.wait())
+                .await
+                .unwrap_or_else(|_| panic!("session {i} readiness barrier timed out"));
+            let info = serde_json::to_value(session.inspect().await.unwrap()).unwrap();
+            assert_eq!(info["provider"], "pi", "session {i} provider");
+            assert_eq!(info["model"], "xc/gpt-6.1-sol", "session {i} model");
+            assert_eq!(info["thinkingOptionId"], "max", "session {i} thinking");
             for round in 0..3 {
                 let prompt = format!("session {i} round {round}");
-                let events = collect(&mut session.send(&prompt).await.unwrap()).await;
+                let mut turn = session.send(&prompt).await.unwrap();
+                let events = collect_with_timeout(&mut turn, WAIT_BUDGET).await;
                 terminal(&events, TurnStatus::Completed);
                 let text = events
                     .iter()
@@ -300,13 +332,32 @@ async fn concurrent_persistent_sessions_never_share_turn_state() {
                     .collect::<String>();
                 assert_eq!(text, prompt);
             }
+            let pid = session.pid();
             session.close().await.unwrap();
+            stopped(pid).await;
+            (pid, startup)
         });
     }
+    let mut pids = std::collections::BTreeSet::new();
+    let mut max_startup = Duration::ZERO;
     while let Some(result) = jobs.join_next().await {
-        result.unwrap();
+        let (pid, startup) = result.unwrap();
+        assert!(pids.insert(pid), "each session must have its own process");
+        max_startup = max_startup.max(startup);
     }
-    assert_eq!(h.records("spawns.jsonl").len(), 24);
+    assert_eq!(pids.len(), SESSIONS);
+    let records = h.records("spawns.jsonl");
+    assert_eq!(records.len(), SESSIONS);
+    let recorded: std::collections::BTreeSet<_> = records
+        .into_iter()
+        .map(|record| record["pid"].as_u64().unwrap() as u32)
+        .collect();
+    assert_eq!(recorded, pids);
+    eprintln!(
+        "persistent concurrency: sessions={SESSIONS}, rounds=3, request_budget_ms={}, max_startup_ms={}",
+        request_budget.as_millis(),
+        max_startup.as_millis()
+    );
 }
 
 #[tokio::test]

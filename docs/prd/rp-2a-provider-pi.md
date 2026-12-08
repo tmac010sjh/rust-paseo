@@ -1,6 +1,6 @@
 # W2.1 Pi Agent Provider 实施与验收合同
 
-- 子项目：`rp-2a-provider-pi`，第 1–8 轮；父 PRD：[`rust-paseo-core.md`](rust-paseo-core.md) §2–4。
+- 子项目：`rp-2a-provider-pi`，第 1–9 轮；父 PRD：[`rust-paseo-core.md`](rust-paseo-core.md) §2–4。
 - 前置：`rp-1a-protocol-schema` 已合入，`rp-1c-storage-index` 已交付；进入正式迭代，不再受预研 40% 上限限制。
 - 对照：只读 `@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/{runtime,agent,history-mapper,tool-call-mapper}.js`，v0.18.2。
 
@@ -95,6 +95,13 @@
 - 三轮串行 release 工具 helper 对比，每进程 5,000 × 21 个工具生命周期、210,000 事件。最终墙钟中位数 Rust **52,220.79ms** / Node **8,968.68ms**；Rust 相较优化前 **108,305.74ms** 观测提速 **2.07×**，但相对 Node 墙钟仍慢 **5.82×**（循环耗时慢 **7.07×**）。RSS 采样中位数 Rust **5.67MiB** / Node **150.12MiB**，降低 **96.22%**。未隐藏退化或主机负载波动。
 - 最终每进程整轮（21 工具）P99 中位数为 Rust **96.99ms** / Node **33.19ms**。此 helper 的工作范围和系统 WS 请求不同，不能作为系统级 P99 <50ms 的验收。VmHWM 每 1ms 在 exec 后采样，可能遗漏最后间隔峰值；墙钟含 benchmark 进程启动，循环排除 Pi/模型/daemon/relay。原始六样本、优化前六样本、版本与内容摘要及口径详见[验收报告](../../crates/paseo-providers/tools/results/README.md)。
 - Provider 范围验收完成；daemon 路由、官方客户端/Noise 全链路和 W2.2 合流继续由下游集成验证，本任务不修改占位 daemon 或生产服务。
+
+## 13. 第 9 轮自动验收超时修复合同
+
+- 外层验收在 `concurrent_persistent_sessions_never_share_turn_state` 的 `open_session` 首次 `get_state` 阶段返回 `Timeout`，其他 8 个 session 用例通过。该用例沿用了普通小规模 fake 测试的 2s 请求预算，其中包含 24 个 Python 解释器的并发启动/调度时间；生产默认请求预算为 15s。
+- 只调整测试合同：允许 Harness 显式指定请求预算，24 常驻会话用例采用 `ProviderLimits::default().request_timeout`；其他用例（尤其无响应 RPC 和 abort 超时回收）继续保留原来的短预算。Provider 的超时和清理实现不因此放宽。
+- 为并发用例增加有界就绪屏障，要求全部 24 个会话已握手且保持存活才开始三轮消息；继续逐轮严格断言内容隔离、inspect 三元组、24 个不同进程与最终清理。流接收与屏障使用独立、有限的测试等待预算，失败诊断注明阶段与会话编号。
+- 验证定向用例连续重复、完整指定命令退出码和全部 targets 的 Clippy；脱敏证据保存到 `crates/paseo-providers/tools/results/round9/`，不覆盖第 8 轮原始样本。本轮若仅改测试，不重测/重算之前的 release 性能数据。
 
 ## 7. 第 1 轮预研交付记录
 
