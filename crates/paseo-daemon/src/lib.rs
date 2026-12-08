@@ -16,6 +16,7 @@ mod session_context;
 mod sharded;
 pub mod singleflight;
 pub mod timeline;
+mod timeline_projection;
 pub mod transport;
 
 pub const DAEMON_NAME: &str = "rust-paseo-daemon";

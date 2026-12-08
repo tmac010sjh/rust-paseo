@@ -7,7 +7,7 @@ use std::{
 
 use paseo_storage::{Storage, TimelineEntry, TimelineRow};
 use serde_json::{Value, json};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{Semaphore, broadcast, mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::{
@@ -164,6 +164,7 @@ pub(crate) struct DurableTimeline {
     storage: Storage,
     manager: Arc<AgentManager>,
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
+    readers: Arc<Semaphore>,
 }
 
 pub(crate) struct LiveTimeline {
@@ -186,6 +187,7 @@ impl DurableTimeline {
             storage,
             manager,
             cells: ShardedIndex::new(32),
+            readers: Arc::new(Semaphore::new(2)),
         }
     }
 
@@ -309,15 +311,11 @@ impl DurableTimeline {
         let id = request["agentId"]
             .as_str()
             .ok_or_else(|| DispatchError::invalid("Invalid Agent ID"))?;
-        if request["wholeTurns"] == true {
-            return Err(DispatchError::unsupported(
-                "Whole-turn paging is not integrated yet",
-            ));
-        }
         let projection = request["projection"].as_str().unwrap_or("projected");
-        if projection != "canonical" {
+        let whole_turns = request["wholeTurns"] == true;
+        if projection == "canonical" && whole_turns {
             return Err(DispatchError::unsupported(
-                "Projected paging is not integrated yet",
+                "Whole-turn paging requires projected history",
             ));
         }
         let state = self.request(id, Command::Snapshot).await?;
@@ -331,20 +329,15 @@ impl DurableTimeline {
         let reset = stale || gap;
         let cursor_seq = if reset { None } else { seq };
         let actual_direction = if reset { "tail" } else { direction };
-        let limit = request["limit"].as_u64().unwrap_or(100).clamp(1, 500) as usize;
-        let hot_start = state.rows.first().map_or(state.head + 1, |row| row.seq);
-        let use_hot = actual_direction == "tail" && state.rows.len() >= limit
-            || actual_direction == "after"
-                && cursor_seq.is_some_and(|value| value.saturating_add(1) >= hot_start);
-        let entries = if use_hot {
-            let mut page = Page::new(actual_direction, cursor_seq, limit, PAGE_BYTES);
-            for row in &state.rows {
-                if !page.push(row)? {
-                    break;
-                }
-            }
-            page.entries()
-        } else {
+        let limit = request["limit"].as_u64().unwrap_or(200).clamp(1, 500) as usize;
+        let (entries, start, end, has_older, has_newer) = if projection == "projected" {
+            // The permit belongs to the blocking closure, so dropping a request
+            // cannot release capacity while its scan is still running.
+            let permit = self
+                .readers
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
             let path = self
                 .storage
                 .home
@@ -352,18 +345,74 @@ impl DurableTimeline {
                 .join("timelines")
                 .join(format!("{id}.jsonl"));
             let direction = actual_direction.to_owned();
+            let provider = agent["provider"].as_str().unwrap_or("unknown").to_owned();
             let head = state.head;
-            tokio::task::spawn_blocking(move || {
-                disk_page(&path, head, &direction, cursor_seq, limit, PAGE_BYTES)
+            let hot = state.rows.first().is_some_and(|row| row.seq == 1) || head == 0;
+            let selected = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                let mut projected = crate::timeline_projection::Projection::new(provider);
+                if hot {
+                    for row in &state.rows {
+                        projected.append(row)?;
+                    }
+                } else {
+                    scan_history(&path, head, |row| {
+                        projected.append(row)?;
+                        Ok(true)
+                    })?;
+                }
+                projected.select(&direction, cursor_seq, limit, whole_turns, head, PAGE_BYTES)
             })
             .await
-            .map_err(|_| DispatchError::internal("Timeline reader failed"))??
-            .iter()
-            .map(canonical)
-            .collect::<Result<Vec<_>>>()?
+            .map_err(|_| DispatchError::internal("Timeline reader failed"))??;
+            (
+                selected.entries,
+                selected.start,
+                selected.end,
+                selected.has_older,
+                selected.has_newer,
+            )
+        } else {
+            let hot_start = state.rows.first().map_or(state.head + 1, |row| row.seq);
+            let use_hot = actual_direction == "tail" && state.rows.len() >= limit
+                || actual_direction == "after"
+                    && cursor_seq.is_some_and(|value| value.saturating_add(1) >= hot_start);
+            let entries = if use_hot {
+                let mut page = Page::new(actual_direction, cursor_seq, limit, PAGE_BYTES);
+                for row in &state.rows {
+                    if !page.push(row)? {
+                        break;
+                    }
+                }
+                page.entries()
+            } else {
+                let path = self
+                    .storage
+                    .home
+                    .path()
+                    .join("timelines")
+                    .join(format!("{id}.jsonl"));
+                let direction = actual_direction.to_owned();
+                let head = state.head;
+                tokio::task::spawn_blocking(move || {
+                    disk_page(&path, head, &direction, cursor_seq, limit, PAGE_BYTES)
+                })
+                .await
+                .map_err(|_| DispatchError::internal("Timeline reader failed"))??
+                .iter()
+                .map(canonical)
+                .collect::<Result<Vec<_>>>()?
+            };
+            let start = entries.first().and_then(|row| row["seqStart"].as_u64());
+            let end = entries.last().and_then(|row| row["seqEnd"].as_u64());
+            let has_older =
+                start.map_or(cursor_seq.is_some_and(|value| value > 1), |value| value > 1);
+            let has_newer = end.map_or(
+                cursor_seq.is_some_and(|value| value < state.head),
+                |value| value < state.head,
+            );
+            (entries, start, end, has_older, has_newer)
         };
-        let start = entries.first().and_then(|row| row["seqStart"].as_u64());
-        let end = entries.last().and_then(|row| row["seqEnd"].as_u64());
         let cursor_value = |seq| json!({"epoch":state.epoch,"seq":seq});
         let mut response = reply(
             "fetch_agent_timeline_response",
@@ -373,8 +422,7 @@ impl DurableTimeline {
                 "reset":reset,"staleCursor":stale,"gap":gap,
                 "window":{"minSeq":if state.head==0 {0}else{1},"maxSeq":state.head,"nextSeq":state.head+1},
                 "startCursor":start.map(cursor_value),"endCursor":end.map(cursor_value),
-                "hasOlder":start.map_or(cursor_seq.is_some_and(|value| value>1),|value| value>1),
-                "hasNewer":end.map_or(cursor_seq.is_some_and(|value| value<state.head),|value| value<state.head),
+                "hasOlder":has_older,"hasNewer":has_newer,
                 "entries":entries,"error":null
             }),
         );
@@ -494,7 +542,7 @@ async fn run_writer(
     }
 }
 
-fn canonical(row: &TimelineRow) -> Result<Value> {
+pub(crate) fn canonical(row: &TimelineRow) -> Result<Value> {
     let mut value = json!({
         "provider":row.entry.extra.get("provider").cloned().unwrap_or(json!("unknown")),
         "item":row.entry.item,"timestamp":row.entry.timestamp,"seqStart":row.seq,
@@ -502,6 +550,10 @@ fn canonical(row: &TimelineRow) -> Result<Value> {
     });
     for field in ["turnId", "turnMetrics"] {
         if let Some(item) = row.entry.extra.get(field) {
+            // Node canonicalization treats an empty turnId as absent.
+            if field == "turnId" && item.as_str() == Some("") {
+                continue;
+            }
             value[field] = item.clone();
         }
     }
@@ -569,16 +621,25 @@ fn disk_page(
     limit: usize,
     budget: usize,
 ) -> Result<Vec<TimelineRow>> {
+    let mut page = Page::new(direction, cursor, limit, budget);
+    scan_history(path, head, |row| page.push(row))?;
+    Ok(page.rows.into_iter().map(|(row, _, _)| row).collect())
+}
+
+fn scan_history(
+    path: &Path,
+    head: u64,
+    mut visit: impl FnMut(&TimelineRow) -> Result<bool>,
+) -> Result<()> {
     use std::{
         fs::File,
         io::{BufRead, BufReader, Read},
     };
     if head == 0 {
-        return Ok(vec![]);
+        return Ok(());
     }
     let file = File::open(path).map_err(|_| DispatchError::internal("Timeline read failed"))?;
     let mut reader = BufReader::new(file);
-    let mut page = Page::new(direction, cursor, limit, budget);
     let mut expected = 1;
     loop {
         let mut line = Vec::new();
@@ -596,13 +657,13 @@ fn disk_page(
         if row.seq != expected {
             return Err(DispatchError::internal("Non-contiguous timeline history"));
         }
-        let keep_reading = page.push(&row)?;
+        let keep_reading = visit(&row)?;
         if row.seq == head || !keep_reading {
             break;
         }
         expected += 1;
     }
-    Ok(page.rows.into_iter().map(|(row, _, _)| row).collect())
+    Ok(())
 }
 
 #[cfg(test)]

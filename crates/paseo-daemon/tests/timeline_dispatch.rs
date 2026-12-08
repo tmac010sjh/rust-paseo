@@ -118,10 +118,10 @@ async fn canonical_disk_paging_and_restart_reset_keep_every_committed_sequence()
 }
 
 #[tokio::test]
-async fn unsupported_projection_and_sessionless_subscription_do_not_fake_success() {
+async fn whole_turns_require_projected_history_and_sessionless_subscriptions_fail() {
     let fixture = Fixture::new().await;
     let mut request = fetch_request();
-    request["projection"] = json!("projected");
+    request["wholeTurns"] = json!(true);
     let response = fixture.dispatcher.dispatch(request).await;
     assert_eq!(response["payload"]["code"], "UNSUPPORTED_REQUEST");
     let response = fixture.dispatcher.dispatch(json!({"type":"agent.timeline.set_subscription.request","requestId":"subscribe","agentIds":[AGENT]})).await;

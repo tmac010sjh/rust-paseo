@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 6 轮正式集成。六项前置已完成；已有正式 SessionDispatcher、持久化目录/Agent CRUD、启动入口与部分 Git 查询。本轮接续未提交的 Timeline 草稿，先落地每 Agent 的有界单写者、正式会话订阅及持久化补读，再接入真实 Provider send/cancel。预研 60% 是起点，不代表最终兼容验收。
+- 阶段：第 9 轮正式集成。六项前置已完成；持久化 Timeline 单写者及 Pi/Claude/Codex send/cancel 已提交。本轮接续投影草稿，对照 Node 的增量 TimelineProjection，接入默认 projected 分页、wholeTurns 与不连续 sourceSeqRanges，并补独立投影差分及真实 SDK 默认分页/重连验证。预研 60% 是起点，不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -53,7 +53,9 @@
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
+| `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
+| `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
 | `crates/paseo-daemon/tests/` | 多线程状态/背压/取消/并发补读与隔离传输测试 |
 | `crates/paseo-daemon/examples/` | 离线 hello 差分输入适配、可重复的内存基准 |
@@ -181,6 +183,16 @@ node scripts/rp-3a-timeline-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 ```
 
 下一轮先对照 Node timeline projection 实现 projected/wholeTurns 与 sourceSeqRanges，再接 PTY、diff 和剩余客户端路由；保持未支持的请求明确失败。
+
+## 第 9 轮 projected / wholeTurns 实现合同
+
+- 只读 Node `timeline-projection.js` 的 **TimelineProjection 增量路径**为投影基线，不用批处理 `projectTimelineRows` 替代。工具 callId 且相同 turnId 的生命周期合并、插件 pluginId/id 更新、相邻 reasoning、assistant messageId 跨插入用户消息的续接均保留原锚点及不连续 sourceSeqRanges。工具 detail 的 unknown 不覆盖已知 detail；metadata 合并，completed/canceled 清除 error。
+- 默认 projection 为 projected，投影响应的 provider 按 Node session 取 Agent 快照的 provider，而不是原始事件的 provider；插件/混合历史不把来源标记冒充 Agent provider。显式 canonical 保留既有原始行（含来源 provider）分页合同；Node v0.18.2 session 实际忽略 projection 并总返回 projected，本实现将 canonical 作为明确的兼容扩展保留。canonical + wholeTurns 不假装生效，明确拒绝该组合；wholeTurns 作用于默认/projected 的 tail/before，与 Node 一致，after 仍按连续 source coverage 推进。完成后 hello 的 server_info 须声明 `wholeTurnTimeline=true`，否则真实 SDK 会删去 wholeTurns 参数，造成测试假通过。
+- projected limit 按显示行计数，tail 扩大到覆盖交错工具更新的最早锚点；before 以 seqStart 选窗，wholeTurns 同时补齐左右轮边界；after 以最早未读 sourceSeq 选择显示行，endCursor 只能越过连续已覆盖的 source ranges，不能因某行较大的 seqEnd 跳过其他行。整轮优先于 limit。缺 turnId 时 user_message 与 heartbeat/agent_* 已交付提示工具开始新轮；有双侧 turnId 时以 ID 为准。
+- projected 默认 200 显示行，`limit=0` 按协议表示当前窗口全部匹配行，正数不静默截断为 500，仍受投影/响应预算约束；canonical 保留既有 1..500 上限扩展合同。空历史的 tail/before/after 标志和缺省 cursor 按 Node 对拍（无 cursor 的 after 不存在 older）；空 turnId 按 Node canonicalization 视为缺失。既有 Rust 的 future cursor 明确 reset/gap 策略保留，与 Node 的空 after 响应存在已知扩展差异；差分正常 cursor 覆盖 0 至 head，future/reset 另外测试，不混为完全一致。
+- 快照先在单写者取得已提交 head；冷历史严格只读到该 head，热窗口覆盖完整历史时可复用。磁盘扫描和投影均在 spawn_blocking 内；每个 dispatcher 最多两个并发投影扫描，超额请求明确 busy，不占住 Tokio worker 或阻塞其他 Agent 的发布/心跳。
+- 本轮仍无磁盘投影索引。扫描逐行消费，不保存原始历史；投影序列化工作集上限 4 MiB、8192 显示行、32768 source ranges，单条存储行上限仍为 4 MiB，响应上限仍为 40 KiB。超预算（包括单个整轮超响应预算）明确失败，不静默截断 source coverage 或拆开整轮，不宣称任意大历史已通过。后续磁盘索引/内容截断须另行实现并对拍。
+- 验证须覆盖跨热窗口的冷合并、重启换 epoch、交错生命周期与 after 小页无缺口、steer/messageId、同 callId 跨 turn 不合并、wholeTurns 的缺 ID/提示工具/同 ID steer，以及超预算不影响后续 canonical/其他请求。独立 Oracle 从同一批持久化输入构造 Node TimelineProjection，比较完整 entries、cursors、hasOlder/hasNewer；另使用真实 strict DaemonClient 完成默认 fetch、wholeTurns 和断线补读。所有数据/端口均隔离。
 
 ## 前置完成后的第一步
 

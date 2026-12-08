@@ -1,0 +1,329 @@
+use paseo_daemon::dispatch::SessionDispatcher;
+use serde_json::{Value, json};
+use std::{collections::BTreeSet, sync::Arc};
+
+const AGENT: &str = "00000000-0000-4000-8000-000000000456";
+const TIMESTAMP: &str = "2026-12-09T00:00:00Z";
+
+struct Fixture {
+    home: tempfile::TempDir,
+    dispatcher: Arc<SessionDispatcher>,
+}
+impl Fixture {
+    async fn seed(rows: &[Value]) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+        let created = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":AGENT,"config":{"provider":"pi","cwd":home.path()}})).await;
+        assert_eq!(created["type"], "agent.create.response", "{created}");
+        let mut data = Vec::new();
+        for (index, row) in rows.iter().enumerate() {
+            // Validate fixture items at the real protocol boundary before they
+            // are placed on disk. Extra fields model persisted provider history.
+            serde_json::from_value::<paseo_protocol::AgentTimelineItem>(row["item"].clone())
+                .unwrap();
+            let mut row = row.clone();
+            row["seq"] = json!(index + 1);
+            row["timestamp"] = json!(TIMESTAMP);
+            if row.get("provider").is_none() {
+                row["provider"] = json!("pi");
+            }
+            data.extend(serde_json::to_vec(&row).unwrap());
+            data.push(b'\n');
+        }
+        tokio::fs::create_dir_all(home.path().join("timelines"))
+            .await
+            .unwrap();
+        tokio::fs::write(
+            home.path().join("timelines").join(format!("{AGENT}.jsonl")),
+            data,
+        )
+        .await
+        .unwrap();
+        Self { home, dispatcher }
+    }
+    async fn fetch(&self, options: Value) -> Value {
+        let mut request =
+            json!({"type":"fetch_agent_timeline_request","requestId":"fetch","agentId":AGENT});
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(options.as_object().unwrap().clone());
+        self.dispatcher.dispatch(request).await
+    }
+    async fn page(&self, options: Value) -> Value {
+        let response = self.fetch(options).await;
+        assert_eq!(
+            response["type"], "fetch_agent_timeline_response",
+            "{response}"
+        );
+        response["payload"].clone()
+    }
+}
+fn cases() -> Vec<Value> {
+    serde_json::from_str(include_str!("../fixtures/projection-cases.json")).unwrap()
+}
+fn starts(page: &Value) -> Vec<u64> {
+    page["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["seqStart"].as_u64().unwrap())
+        .collect()
+}
+fn source_seqs(page: &Value) -> BTreeSet<u64> {
+    page["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|entry| {
+            entry["sourceSeqRanges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|range| {
+                    range["startSeq"].as_u64().unwrap()..=range["endSeq"].as_u64().unwrap()
+                })
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn incremental_identity_projection_preserves_interleaving_and_never_skips_sources() {
+    let rows = cases()[0]["rows"].as_array().unwrap().clone();
+    let fixture = Fixture::seed(&rows).await;
+    let page = fixture.page(json!({"limit":500})).await;
+    assert_eq!(page["projection"], "projected");
+    assert_eq!(starts(&page), vec![1, 2, 3, 4, 8]);
+    let a = &page["entries"][1];
+    assert_eq!(a["seqEnd"], 7);
+    assert_eq!(
+        a["sourceSeqRanges"],
+        json!([{"startSeq":2,"endSeq":2},{"startSeq":5,"endSeq":5},{"startSeq":7,"endSeq":7}])
+    );
+    assert_eq!(a["item"]["detail"]["type"], "shell");
+    assert_eq!(a["item"]["metadata"], json!({"original":1,"shared":"new"}));
+    assert_eq!(a["item"]["error"], Value::Null);
+    assert_eq!(a["collapsed"], json!(["tool_lifecycle"]));
+    assert_eq!(page["entries"][4]["item"]["text"], "done!");
+    assert_eq!(page["entries"][4]["turnMetrics"], json!([]));
+    let epoch = page["epoch"].clone();
+    for limit in 1..=4 {
+        let mut cursor = 0;
+        let mut seen = BTreeSet::new();
+        // With limit 1 an updated anchor can appear again. Only the source
+        // coverage, rather than that anchor's seqEnd, may advance the cursor.
+        for _ in 0..=rows.len() {
+            let page = fixture
+                .page(json!({"cursor":{"epoch":epoch,"seq":cursor},"limit":limit}))
+                .await;
+            seen.extend(source_seqs(&page));
+            if page["entries"].as_array().unwrap().is_empty() {
+                break;
+            }
+            let next = page["endCursor"]["seq"].as_u64().unwrap();
+            assert!(next > cursor);
+            assert!((cursor + 1..=next).all(|seq| seen.contains(&seq)));
+            cursor = next;
+        }
+        assert_eq!(cursor, 9);
+        assert_eq!(seen, (1..=9).collect());
+    }
+    let after_a = fixture
+        .page(json!({"cursor":{"epoch":epoch,"seq":1},"limit":1}))
+        .await;
+    assert_eq!(starts(&after_a), vec![2]);
+    assert_eq!(after_a["endCursor"]["seq"], 2); // not 7
+    let tail = fixture.page(json!({"limit":2})).await;
+    assert_eq!(starts(&tail), vec![2, 3, 4, 8]); // coverage expands beyond limit
+    assert_eq!(tail["endCursor"]["seq"], 9);
+}
+
+#[tokio::test]
+async fn assistant_ids_control_steer_merges_and_reasoning_stays_within_turn() {
+    let fixture = Fixture::seed(cases()[1]["rows"].as_array().unwrap()).await;
+    let page = fixture.page(json!({})).await;
+    assert_eq!(starts(&page), vec![1, 2, 3, 5, 7, 8, 9, 10, 11, 13, 14]);
+    assert_eq!(page["entries"][1]["item"]["text"], "Hello world");
+    assert_eq!(
+        page["entries"][1]["sourceSeqRanges"],
+        json!([{"startSeq":2,"endSeq":2},{"startSeq":4,"endSeq":4}])
+    );
+    assert_eq!(page["entries"][3]["item"]["text"], "onetwo");
+    assert_eq!(page["entries"][8]["item"]["text"], "C!");
+    assert_eq!(page["entries"][10]["item"]["text"], "after tool");
+}
+
+#[tokio::test]
+async fn whole_turn_windows_use_ids_triggers_and_both_before_edges() {
+    let fixture = Fixture::seed(cases()[2]["rows"].as_array().unwrap()).await;
+    let page = fixture
+        .page(json!({"limit":1,"wholeTurns":true,"mergeWindow":true}))
+        .await;
+    assert_eq!(starts(&page), vec![9, 10]);
+    assert_eq!(page["mergeWindow"], true);
+    let epoch = page["epoch"].clone();
+    let before = fixture.page(json!({"direction":"before","cursor":{"epoch":epoch,"seq":4},"limit":1,"wholeTurns":true})).await;
+    assert_eq!(starts(&before), vec![1, 2, 3, 4, 5]);
+    assert_eq!(before["startCursor"]["seq"], 1);
+    assert_eq!(before["endCursor"]["seq"], 5);
+    assert_eq!(before["hasOlder"], false);
+    assert_eq!(before["hasNewer"], true);
+    // Call IDs reused in a different turn remain distinct projected rows.
+    let full = fixture.page(json!({})).await;
+    assert!(starts(&full).contains(&2));
+    assert!(starts(&full).contains(&7));
+    let inferred = Fixture::seed(cases()[3]["rows"].as_array().unwrap()).await;
+    let last = inferred.page(json!({"limit":1,"wholeTurns":true})).await;
+    assert_eq!(starts(&last), vec![9, 10]);
+    let prior = inferred.page(json!({"direction":"before","cursor":{"epoch":last["epoch"],"seq":9},"limit":1,"wholeTurns":true})).await;
+    assert_eq!(starts(&prior), vec![7, 8]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cold_projection_merges_across_hot_eviction_and_restart_resets_epoch() {
+    let mut rows = vec![
+        json!({"item":{"type":"plugin","pluginId":"p","id":"anchor","kind":"test","version":1,"data":0}}),
+    ];
+    for _ in 2..=530 {
+        rows.push(json!({"item":{"type":"reasoning","text":"r"}}));
+    }
+    rows.push(json!({"item":{"type":"plugin","pluginId":"p","id":"anchor","kind":"test","version":2,"data":531}}));
+    let fixture = Fixture::seed(&rows).await;
+    let page = fixture.page(json!({"direction":"after","limit":1})).await;
+    assert_eq!(starts(&page), vec![1]);
+    assert_eq!(page["entries"][0]["seqEnd"], 531);
+    assert_eq!(page["endCursor"]["seq"], 1);
+    let cursor = page["endCursor"].clone();
+    let restarted = Fixture {
+        dispatcher: SessionDispatcher::open(fixture.home.path()).await.unwrap(),
+        home: fixture.home,
+    };
+    let reset = restarted.page(json!({"cursor":cursor,"limit":1})).await;
+    assert_eq!(reset["reset"], true);
+    assert_eq!(reset["staleCursor"], true);
+    assert_ne!(reset["epoch"], page["epoch"]);
+    assert_eq!(reset["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(source_seqs(&reset), (1..=531).collect());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn oversized_whole_turn_fails_without_truncating_or_poisoning_other_reads() {
+    let rows = (1..=4).map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(16000)},"turnId":"huge"})).collect::<Vec<_>>();
+    let fixture = Fixture::seed(&rows).await;
+    let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
+    assert_eq!(response["payload"]["code"], "INTERNAL_ERROR");
+    assert_eq!(
+        response["payload"]["error"],
+        "Projected timeline page exceeds response budget"
+    );
+    let small = fixture.page(json!({"limit":1})).await;
+    assert_eq!(starts(&small), vec![4]);
+    let canonical = fixture
+        .page(json!({"projection":"canonical","direction":"after","limit":1}))
+        .await;
+    assert_eq!(starts(&canonical), vec![1]);
+    let projects = fixture
+        .dispatcher
+        .dispatch(json!({"type":"project.list.request","requestId":"unaffected"}))
+        .await;
+    assert_eq!(projects["type"], "project.list.response");
+}
+
+#[tokio::test]
+async fn projected_provider_comes_from_agent_while_canonical_retains_source_provenance() {
+    let rows = vec![
+        json!({"provider":"plugin","item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":1,"data":0}}),
+        json!({"provider":"codex","item":{"type":"assistant_message","text":"imported"}}),
+    ];
+    let fixture = Fixture::seed(&rows).await;
+    let projected = fixture.page(json!({})).await;
+    assert!(
+        projected["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["provider"] == "pi")
+    );
+    let canonical = fixture.page(json!({"projection":"canonical"})).await;
+    assert_eq!(canonical["entries"][0]["provider"], "plugin");
+    assert_eq!(canonical["entries"][1]["provider"], "codex");
+}
+
+#[tokio::test]
+async fn plugin_updates_preserve_anchors_but_do_not_cross_tool_identity_collisions() {
+    let fixture = Fixture::seed(cases()[4]["rows"].as_array().unwrap()).await;
+    let page = fixture.page(json!({})).await;
+    assert_eq!(starts(&page), vec![1, 2, 3, 5, 6, 7]);
+    assert_eq!(page["entries"][0]["seqEnd"], 4);
+    assert_eq!(page["entries"][0]["turnId"], "second");
+    assert_eq!(page["entries"][0]["item"]["data"], json!({"v":3}));
+    assert_eq!(page["entries"][0]["collapsed"], json!(["identity"]));
+    assert_eq!(
+        page["entries"][0]["sourceSeqRanges"],
+        json!([{"startSeq":1,"endSeq":1},{"startSeq":4,"endSeq":4}])
+    );
+    assert_eq!(page["entries"][3]["item"]["type"], "tool_call");
+    assert_eq!(page["entries"][4]["item"]["data"], json!({"v":4}));
+    assert_eq!(page["entries"][5]["item"]["version"], 2);
+    assert_eq!(
+        page["entries"][5]["sourceSeqRanges"],
+        json!([{"startSeq":7,"endSeq":8}])
+    );
+}
+
+#[tokio::test]
+async fn empty_turn_ids_are_absent_and_mixed_ids_use_visible_trigger_boundaries() {
+    let fixture = Fixture::seed(cases()[5]["rows"].as_array().unwrap()).await;
+    let page = fixture.page(json!({})).await;
+    assert_eq!(starts(&page), vec![1, 2, 4, 6, 7, 8, 9]);
+    assert!(page["entries"][0].get("turnId").is_none());
+    assert_eq!(page["entries"][1]["item"]["text"], "onetwo");
+    assert_eq!(page["entries"][2]["item"]["text"], "AB");
+    assert!(page["entries"][2]["item"].get("messageId").is_none());
+    let tail = fixture.page(json!({"wholeTurns":true,"limit":1})).await;
+    assert_eq!(starts(&tail), vec![8, 9]);
+    let canonical = fixture.page(json!({"projection":"canonical"})).await;
+    assert!(canonical["entries"][0].get("turnId").is_none());
+    assert!(canonical["entries"][2].get("turnId").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn projection_working_set_limits_fail_explicitly_and_keep_canonical_history_readable() {
+    let histories = [
+        (0..8193).map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}})).collect::<Vec<_>>(),
+        (0..270).map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(16000)}})).collect::<Vec<_>>(),
+    ];
+    for rows in histories {
+        let fixture = Fixture::seed(&rows).await;
+        let response = fixture.fetch(json!({"limit":1})).await;
+        assert_eq!(response["payload"]["code"], "INTERNAL_ERROR");
+        assert_eq!(
+            response["payload"]["error"],
+            "Timeline projection exceeds working-set budget"
+        );
+        let canonical = fixture
+            .page(json!({"projection":"canonical","limit":1}))
+            .await;
+        assert_eq!(starts(&canonical), vec![rows.len() as u64]);
+        assert_eq!(canonical["window"]["maxSeq"], rows.len());
+    }
+}
+
+#[tokio::test]
+async fn invalid_future_cursor_resets_and_before_start_is_empty() {
+    let fixture = Fixture::seed(cases()[2]["rows"].as_array().unwrap()).await;
+    let full = fixture.page(json!({})).await;
+    let empty = fixture
+        .page(json!({"direction":"before","cursor":{"epoch":full["epoch"],"seq":0}}))
+        .await;
+    assert_eq!(starts(&empty), Vec::<u64>::new());
+    assert_eq!(empty["startCursor"], Value::Null);
+    assert_eq!(empty["hasNewer"], true);
+    let reset = fixture
+        .page(json!({"cursor":{"epoch":full["epoch"],"seq":20},"limit":1}))
+        .await;
+    assert_eq!(reset["reset"], true);
+    assert_eq!(reset["gap"], true);
+    assert_eq!(reset["staleCursor"], false);
+    assert_eq!(starts(&reset), vec![10]);
+}

@@ -152,7 +152,7 @@ impl SessionDispatcher {
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
             "features": {"directorySync":false, "terminalCollection":false, "creationLifecycle":false,
-                "selectiveAgentTimeline":true,"timelineFreshnessCheck":true}
+                "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }
 
