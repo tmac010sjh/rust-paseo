@@ -89,6 +89,7 @@ pub(crate) fn parse_size(value: &Value) -> Result<TerminalSize> {
 pub(crate) struct TerminalService {
     manager: TerminalManager,
     records: ShardedIndex<String, Arc<TerminalRecord>>,
+    capacity: Arc<Semaphore>,
     changes: tokio::sync::broadcast::Sender<()>,
     home: PathBuf,
 }
@@ -113,7 +114,7 @@ impl TerminalService {
         let _ = self.changes.send(());
     }
 
-
+    pub async fn get(&self, id: &str) -> Result<Arc<TerminalRecord>> {
         self.records
             .read(&id.to_owned(), |record| record.cloned())
             .await
