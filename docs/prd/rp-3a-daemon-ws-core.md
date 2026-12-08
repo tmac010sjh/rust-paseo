@@ -275,6 +275,9 @@ node scripts/rp-3a-terminal-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 - daemon 内增加有界 VTE 事件适配层；仅屏幕模型在宽字符即将跨越末尾空 cell 时填充当前属性的空格并回退，再让 vt100 执行宽字符，从而保存软换行。实时 Output 继续传输未经修改的原始字节。字符宽度取同版本 unicode-width；不据此宣称复杂字素簇兼容。
 - 适配层完整保留当前已支持的 print/control/ESC/CSI 语义，OSC/DCS 不影响现有屏幕状态且不向客户端回写。使用固定容量 VTE（关闭 default features），参数数量受解析器内置上限约束。分裂 UTF-8、ANSI 与 PTY chunk 不得改变结果；硬换行不得误标为软换行。扩展单测及独立 Node 向量后再报告恢复通过。
 - 修正后 `cargo test -p paseo-daemon --lib` **24 项全部通过**；新增宽字符软/硬换行边界，以及 1/2/3/7 字节分块下 CSI 子参数、嵌入控制符、取消序列、OSC/DCS 的既有模型语义对照。Node 完整矩阵与全量网络测试待下面独立记录，不能用本项单测代替。
+- 独立 Node 已通过原 `wide-wrap` 失败点，新增带颜色向量在后续滚屏时暴露另一个差异：xterm 的滚屏新行及擦除 cell 仅保留背景色，不继承前景和字形属性；vt100 的滚屏新行丢弃背景，擦除又继承所有属性。本轮适配完整滚动区域下 LF/VT/FF、自动换行的新行背景，以及 ED/EL/ECH 的擦除属性；临时 SGR/定位不得改变原光标、绘制属性或 DECSC 保存槽。部分滚动区域、origin 模式、pending-wrap 状态直接 LF 等边界仍单独验收，不宣称这些范围一致。
+- 彩色滚屏/擦除修正后 `cargo test -p paseo-daemon --lib` **25 项全部通过**；新测试检查新行 cell 只留背景、当前绘制样式保持、独立 ESC7/ESC8 保存槽不被背景修正覆盖，以及恢复后继续输入。最终 Node 与全量结果仍以下面的独立记录为准。
+- 检查中另记录尚待修正的恢复边界：snapshot cut 可能正处于尚未结束的 UTF-8/ANSI 序列，单纯序列化 grid 不能还原解析器的待处理前缀。下一阶段须通过有界 parser-tail 或安全 cut 方案测试该断点；当前整序列向量通过不代表该边界通过。
 
 ## 前置完成后的第一步
 

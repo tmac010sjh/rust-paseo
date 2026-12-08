@@ -151,6 +151,38 @@ fn wide_character_at_last_column_is_a_soft_wrap_but_explicit_newline_is_not() {
 }
 
 #[test]
+fn colored_scroll_and_erase_keep_only_background_without_changing_active_or_saved_state() {
+    let mut model = parser(size(2, 8));
+    model.process(b"\x1b[1;3H\x1b7\x1b[2;1H\x1b[1;3;31;44mA\r\nB");
+    let screen = model.screen();
+    assert_eq!(screen.cursor_position(), (1, 1));
+    assert_eq!(screen.fgcolor(), vt100::Color::Idx(1));
+    assert!(screen.bold() && screen.italic());
+    for col in 1..8 {
+        let cell = screen.cell(1, col).unwrap();
+        assert!(!cell.has_contents() && !cell.bold() && !cell.italic());
+        assert_eq!(cell.fgcolor(), vt100::Color::Default);
+        assert_eq!(cell.bgcolor(), vt100::Color::Idx(4));
+    }
+    model.process(b"\x1b8");
+    assert_eq!(model.screen().cursor_position(), (0, 2));
+    model.process(b"\x1b[1;3;31;44m\x1b[K");
+    let cell = model.screen().cell(0, 2).unwrap();
+    assert!(!cell.has_contents() && !cell.bold() && !cell.italic());
+    assert_eq!(cell.fgcolor(), vt100::Color::Default);
+    assert_eq!(cell.bgcolor(), vt100::Color::Idx(4));
+    assert_eq!(model.screen().fgcolor(), vt100::Color::Idx(1));
+    assert!(model.screen().bold() && model.screen().italic());
+    for input in [
+        &b"\x1b[1;31;44m123456789abcdefghij"[..],
+        &b"\x1b[38;2;7;19;103mRGB\x1b[48;5;22m\x1b[K"[..],
+        &b"\x1b[31;44mA\r\nB\r\nC\x1b[1;3H\x1b[X"[..],
+    ] {
+        assert_roundtrip(input, 2, 8);
+    }
+}
+
+#[test]
 fn model_adapter_preserves_split_controls_csi_subparameters_and_ignored_strings() {
     let input = b"\x1b]2;title text\x1b\\abc\x1bP1;2qignored payload\x1b\\\r\n\x1b[38:2::7:19:103mRGB\x1b[0m\x1b[2;4H!\x1b[?1h\x1b[?2004h\x1b=\x1b[5 q\x1b[?25l\x1b[3\x08C?\x1b[123\x18x\x1b[2;3H\x1b7X\x1b8+\x1b[1K\x1b[3@z\x1b[2P";
     let mut native = vt100::Parser::new(

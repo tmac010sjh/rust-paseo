@@ -146,6 +146,8 @@ try {
     { name: "wrap-clear-modes", rows: 3, cols: 8, input: "123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[Kz\x1b[?25l\x1b[?2004h\x1b[?1h\x1b[5 q" },
     { name: "alternate", rows: 4, cols: 12, input: "normal\r\nretained\x1b[?1049h\x1b[2J\x1b[H\x1b[32mALT\x1b[2;2H!", suffix: "\x1b[?1049l" },
     { name: "styles", rows: 3, cols: 16, input: "\x1b[2;3;4;7;38;5;120;48;2;1;2;3mSTYLES\x1b[0m\r\nplain\x1b[95;104m bright" },
+    { name: "colored-scroll-save", rows: 2, cols: 8, input: "\x1b[1;3H\x1b7\x1b[2;1H\x1b[1;3;31;44mA\r\nB\x1b8!" },
+    { name: "colored-wrap-scroll", rows: 2, cols: 8, input: "\x1b[1;31;44m123456789abcdefghij" },
     { name: "erase-rgb", rows: 4, cols: 20, input: "\x1b[38;2;7;19;103mRGB\x1b[48;5;22m\x1b[K\x1b[0m\r\nspaces  \x1b[2D!\x1b[3;6Hend" },
     { name: "bounded-history", rows: 3, cols: 16, input: Array.from({ length: 280 }, (_, i) => `L${i}\r\n`).join("") + "tail" },
     { name: "chunked-styles", rows: 48, cols: 128, input: Array.from({ length: 48 }, () => "\x1b[31ma\x1b[32mb".repeat(64)).join("\r\n") },
