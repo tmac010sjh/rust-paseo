@@ -1,0 +1,135 @@
+{
+  "baseline": "@getpaseo/server@0.18.2",
+  "launches": [
+    {
+      "name": "qualified-model",
+      "argv": [
+        "--mode",
+        "rpc",
+        "--model",
+        "xc/gpt-6.1-sol",
+        "--thinking",
+        "max",
+        "--no-session"
+      ]
+    },
+    {
+      "name": "explicit-provider",
+      "argv": [
+        "--mode",
+        "rpc",
+        "--provider",
+        "xc",
+        "--model",
+        "gpt-6.1-sol",
+        "--thinking",
+        "max",
+        "--no-session"
+      ]
+    },
+    {
+      "name": "resume",
+      "argv": [
+        "--mode",
+        "rpc",
+        "--model",
+        "xc/gpt-6.1-sol",
+        "--thinking",
+        "high",
+        "--session",
+        "/isolated/home/a session.jsonl"
+      ]
+    },
+    {
+      "name": "json-core",
+      "argv": [
+        "--mode",
+        "json",
+        "--model",
+        "xc/gpt-6.1-sol",
+        "--thinking",
+        "max",
+        "--no-session"
+      ]
+    }
+  ],
+  "runtime": [
+    {
+      "provider": "pi",
+      "sessionId": "fake-session",
+      "model": "xc/gpt-6.1-sol",
+      "thinkingOptionId": "max"
+    },
+    {
+      "provider": "pi",
+      "sessionId": "other-session",
+      "model": "anthropic/claude/fixture",
+      "thinkingOptionId": "xhigh"
+    },
+    {
+      "provider": "pi",
+      "sessionId": "empty-session",
+      "model": null,
+      "thinkingOptionId": "off"
+    },
+    {
+      "provider": "pi",
+      "sessionId": "missing-model",
+      "model": null,
+      "thinkingOptionId": "minimal"
+    }
+  ],
+  "semantic": [
+    {
+      "type": "thinking",
+      "text": "Check first."
+    },
+    {
+      "type": "text",
+      "text": "Hello oracle"
+    },
+    {
+      "type": "tool_call",
+      "call_id": "call-1",
+      "name": "bash",
+      "command": "printf fixture"
+    },
+    {
+      "type": "tool_result",
+      "call_id": "call-1",
+      "name": "bash",
+      "text": "fixture",
+      "is_error": false
+    },
+    {
+      "type": "text",
+      "text": "Done."
+    }
+  ],
+  "boundaries": [
+    {
+      "type": "turn_end"
+    },
+    {
+      "type": "agent_end",
+      "willRetry": true
+    },
+    {
+      "type": "agent_end",
+      "willRetry": false
+    },
+    {
+      "type": "agent_settled"
+    },
+    {
+      "type": "agent_settled"
+    }
+  ],
+  "boundaryCompletions": [
+    0,
+    0,
+    0,
+    1,
+    1
+  ]
+}

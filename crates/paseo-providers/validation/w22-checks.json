@@ -1,0 +1,100 @@
+{
+  "checks": [
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "-p",
+        "paseo-providers",
+        "--",
+        "--check"
+      ],
+      "target": "/dev/shm/rust-paseo-wt-rp-2b-provider-claude-codex",
+      "exit_code": 0,
+      "wall_seconds": 0.5727500109933317
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers"
+      ],
+      "target": "/dev/shm/rust-paseo-wt-rp-2b-provider-claude-codex",
+      "exit_code": 0,
+      "wall_seconds": 82.94273652601987
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "target": "/dev/shm/rust-paseo-wt-rp-2b-provider-claude-codex",
+      "exit_code": 0,
+      "wall_seconds": 13.146712439018302
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers",
+        "--release"
+      ],
+      "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2b-provider-claude-codex",
+      "exit_code": 0,
+      "wall_seconds": 288.6208940149518
+    },
+    {
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "paseo-providers",
+        "--release",
+        "--example",
+        "w22_probe"
+      ],
+      "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2b-provider-claude-codex",
+      "exit_code": 0,
+      "wall_seconds": 0.40798699809238315
+    },
+    {
+      "command": [
+        "/usr/bin/python3",
+        "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/worktrees/rp-2b-provider-claude-codex/crates/paseo-providers/validation/run_w22.py",
+        "--rust-bin",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2b-provider-claude-codex/release/examples/w22_probe",
+        "--turns",
+        "1000"
+      ],
+      "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2b-provider-claude-codex",
+      "exit_code": 0,
+      "wall_seconds": 68.49750679300632
+    }
+  ],
+  "source_sha256": {
+    "crates/paseo-providers/src/claude.rs": "624c2f8a80edaefc886408b30aa35de9be56848478047477e2a39e59d47fcbc9",
+    "crates/paseo-providers/src/codex.rs": "dd110160d6a5076ef86aca1f8c6e571c9a26e43bfc29746405b637e66f173444",
+    "crates/paseo-providers/src/contract.rs": "bcfa92a257e4180b3abdbedbc729680b72113ffb2caf145dfbc3babc05b0d7c7",
+    "crates/paseo-providers/src/lib.rs": "d0aa534e8f25b24bcf0782589af80de3862509325270383410c84501d7bf2008",
+    "crates/paseo-providers/src/registry.rs": "bf9348a15ec6a00e3e6a166e2a5c17cfd17759a13dbe1fff6170e5bb482cf18d",
+    "crates/paseo-providers/src/runtime.rs": "e49703c67c0d7373dd4e013f0d40ce3abf41a809b0999a0f34b5c105652703f1",
+    "crates/paseo-providers/tests/support/mock_peer.py": "ee0e96dcd57d0d62e564e43d1f4abd3e62f19ee1be9232776923b9b7c6934cce",
+    "crates/paseo-providers/tests/support/mod.rs": "e2222afaa91d8853641f3db54ef17dab9fa8b775ed5d6464fa44a2c083bf72ec",
+    "crates/paseo-providers/tests/w22_claude.rs": "c10f989fa379009048208132bc69d81dba7792b6ab95490d063b8057d84f2c68",
+    "crates/paseo-providers/tests/w22_codex.rs": "c66fa2f08849462fcd11f40f56ce6ae5968cb41e65a02325b872f88c83243618",
+    "crates/paseo-providers/tests/w22_runtime.rs": "3bd2a081c2f45454b3ee82f88574d2baeddc4b6d1df98d0ed305b4b61c787173",
+    "crates/paseo-providers/examples/w22_probe.rs": "453da3c04dec8d3aaed439e1f135416610ac62bd29463f1763f07bcc44070018",
+    "crates/paseo-providers/validation/node_oracle.mjs": "468e7b90b9ded95f632328fb301d57e4568e5593c5d93d2637c5963bd9095a0c",
+    "crates/paseo-providers/validation/run_w22.py": "5558cca54e34f2b027feae727a882ae0085647bf1ed2f5d7cc5150816c11a98e",
+    "crates/paseo-providers/validation/verify_w22.py": "9f605054bd7ba24e395c7271ee77259b5614a9b9b6adde13bfd77dfbcb4376da"
+  },
+  "all_passed": true
+}

@@ -2,14 +2,14 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：预研；前置公共接口尚未合入本 worktree，预研完成时交付进度为 60%，不宣称官方客户端完整兼容。第 2 轮调度器列出的未完成前置为 Git 与两个 Provider；本分支的 protocol/storage/PTY 也仍是占位实现，正式接入时须先同步前置提交。
+- 阶段：第 3 轮正式集成。调度器确认六项前置已完成；本轮从已通过 workspace gates 的 `pi-dev/merge-integration-main` 提取 protocol/storage/Git/PTY/providers 的公共实现与 Cargo 依赖，保留本分支 daemon 预研代码。预研 60% 是起点，不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
 
 最终提供多线程 Tokio 本地 TCP WebSocket 和 Unix Domain Socket WebSocket；本地默认监听 `127.0.0.1`，端口可配。读取显式 `--home` 下的 `local-credential`，在 hello 完成鉴权后才接纳业务消息。连接和写入均有超时、容量上限，慢订阅者不得拖慢发布者、其他客户端或心跳。
 
-本轮先交付可离线测试的分片内存状态、timeline 回放/广播、Singleflight 原型、hello 凭据边界和本地传输骨架。Project/Workspace 是内存模型，Agent 不启动真实 Provider；磁盘持久化、真实 terminal/Git、完整协议路由和生产启动入口在前置集成阶段完成。原型数据结构是 daemon 内部 API，不替代 `paseo-protocol` 的最终 wire 类型。
+第 3 轮开始接入正式公共接口：优先交付经过 protocol schema 验证的 SessionDispatcher、hello 初始状态、持久化 Project/Workspace 与 Agent 请求；随后接入 Provider、canonical/projected timeline、PTY 与 Git。保留已有分片内存、回放和背压边界测试。凡尚未接入的请求必须显式返回错误，不用夹具应答冒充完整支持；验证和交付记录逐项标明范围。所有磁盘操作交给 storage 异步 API 或 `spawn_blocking`，不在 Tokio worker 执行同步 I/O。
 
 ## 冻结的内部数据结构
 
@@ -113,6 +113,13 @@ TCP 小帧对照实测（debug、4 个 Tokio worker、128 字节 payload，同�
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo run --quiet -p paseo-daemon --example local_transport_bench
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo run --quiet -p paseo-daemon --example local_transport_bench -- crates/paseo-daemon/fixtures/small-frames-workload.json
 ```
+
+## 第 3 轮正式接口核对
+
+- 同步源为集成提交 `02782bf` 的五项公共 crate（包含 storage/PTY），不覆盖本分支 daemon，也不导入其他子项目文档或 AGENTS/ROADMAP。
+- 只读 Node `session.js:3106` 显示正式 `project.remove` 级联归档活动 Workspace/Agent 后删除 Project，与预研 `Directory` 的非空拒绝策略不同。正式持久化目录按 Node 语义执行；预研原型保留为独立边界测试，不再作为正式行为承诺。项目级互斥协调创建/归档/删除，锁不影响其他项目。
+- Node `session.js:1056` 的 `sendInitialState()` 不主动推送 Agent 列表；WebSocket admission 发送 `status` / `server_info`。正式 dispatcher 遵循这个初始化顺序，不伪造目录 hydration。
+- 本轮先接入正式 schema 边界、隔离服务启动 API、持久化目录 CRUD 和 Agent 创建/查询/归档。暂未适配的 Provider、terminal、Git/diff 请求返回明确的 `rpc_error`，不把未执行的副作用报告为成功。只有真实端到端、官方客户端、独立 Oracle 与三轮性能比较全部完成才可报 done。
 
 ## 前置完成后的第一步
 
