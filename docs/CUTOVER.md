@@ -1,6 +1,6 @@
 # rust-paseo 隔离迁移与灰度回滚演练
 
-本包当前为 W4.3 的 **25% 预研交付**，需求及合同见 [W4.3 PRD](prd/rp-4c-cutover-readiness-pack.md)，上位验收见 [核心 PRD](prd/rust-paseo-core.md)。它能复现离线快照检查与原子文件路由回滚；真实 Rust 加载、官方客户端/Relay 与高负载门禁仍待前置项目交付。本包没有生产执行模式。
+本包当前为 W4.3 的 **50% 预研交付**，需求及合同见 [W4.3 PRD](prd/rp-4c-cutover-readiness-pack.md)，上位验收见 [核心 PRD](prd/rust-paseo-core.md)。它能复现离线快照检查、真实 Rust 存储读取/写回及原子文件路由回滚；Daemon、官方客户端/Relay 与高负载门禁仍待前置项目交付。本包没有生产执行模式。
 
 ## 本轮可复现的命令
 
@@ -33,9 +33,9 @@ python3 -B scripts/cutover_verify.py --dry-run --report /tmp/cutover-rehearsal-n
 - 副本使用独立 inode；拒绝软链接、硬链接和特殊文件，拒绝路径逃逸及重叠源/目标。读取期间发现源变化时失败，不生成成功报告。
 - 最小离线投影保留活动/归档 Agent、Project/Workspace 关联及默认字段，并显式兼容 `allowedHosts → hostnames` 和 `featureValues → providerOptions`（当前值优先）。
 
-`load-home` 的加载者目前是 Python 原型，**不是 Rust 存储模块**。它只验证约定投影与合成输入的网络/启动安全配置，不是完整 Node Schema 校验器。配置固定为 `127.0.0.1:0`、Relay 关闭、恢复 Agent 关闭、插件关闭。默认命令不启动服务，也不发出任何网络请求。
+`cutover_verify.py --dry-run` 中 `load-home` 的加载者是 Python 原型，**不是 Rust 存储模块**。它只验证约定投影与合成输入的网络/启动安全配置，不是完整 Node Schema 校验器。配置固定为 `127.0.0.1:0`、Relay 关闭、恢复 Agent 关闭、插件关闭。默认命令不启动服务，也不发出任何网络请求。真实 Rust 存储验证是下面显式选择的独立入口。
 
-“零丢失”当前只指**已脱敏合成输入至两个副本**的完整性。没有原始生产数据与脱敏后快照之间的等价性证明，也没有 Rust 读取及写回的兼容性证明。正式阶段必须将数据脱敏的有意变化单独列账，不能把这些变化隐去。
+“零丢失”当前指**已脱敏合成输入至两个副本**的字节完整性，以及本节后续探针验证的全记录存储语义保全。没有原始生产数据与脱敏后快照之间的等价性证明，也没有真实 Daemon 的灰度写入证明。正式阶段必须将数据脱敏的有意变化单独列账，不能把这些变化隐去。
 
 ## 独立 Node Oracle 与已发现的静默丢失
 
@@ -51,7 +51,33 @@ Oracle 子进程清除继承的认证、代理及 Node 注入变量，并指定�
 | 一个 Agent JSON 损坏 | 报错后跳过该记录，仅 1 Agent | Python 拒绝损坏；记录数检查能发现丢失 |
 | Workspace 索引 JSON 损坏 | 报错后工作区列表为 0 | Python 拒绝损坏；记录数检查能发现丢失 |
 
-不能只用“加载器没有抛出异常”或“进程退出 0”判断完整性。Rust 接入后必须同时比对全部 ID/关联、记录数、关键字段投影及允许的写回差异。Node 会忽略部分未知顶层字段；本轮只证明原始快照字节没有丢，尚不证明加载后再写回会保留这些字段。
+不能只用“加载器没有抛出异常”或“进程退出 0”判断完整性，必须同时比对全部 ID/关联、记录数、全字段及允许的写回差异。Node 会忽略部分未知顶层字段；下面的全记录校验覆盖了仅比较 Node 投影会漏掉的未知字段损失。
+
+## 真实 Rust 存储预研入口
+
+当前分支已有可独立使用的 `paseo-storage`，Daemon/CLI 尚为占位。先构建专用 example，再运行隔离驱动：
+
+```bash
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo build --locked -p paseo-storage --example cutover_probe
+python3 -B scripts/cutover_storage.py --probe /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/debug/examples/cutover_probe
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo test --locked -p paseo-storage --example cutover_probe
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings
+```
+
+探针路径只允许本子项目专用 Cargo target 的 debug/release example（也支持用户约定的 `/dev/shm/rust-paseo-wt-rp-4c-cutover-readiness-pack`）。脚本不接收任意数据目录。Rust 端还独立校验临时父目录、合成标记、固定合成 server-id、安全配置及无链接输入；不会调用身份生成、Provider、TTL 或服务启动 API。超时为 20 秒，错误只输出固定码。
+
+两个正常场景都使用相同的 **10 文件、7 目录、2 Agent、1 Project、1 Workspace** 合成源，并各自创建只读源、只读快照和加载副本：
+
+- **只读加载**：实际调用 Rust `Storage::open`、HomeStorage 读取和索引列表，再重新打开。完整记录摘要、身份和所有 ID/关联一致，加载副本的内容及 stat 清单不变，`load_issues=0`。
+- **写回/重开/Node 复读**：在可写副本中写回配置、三个身份文件、全部 Agent 及两种 Registry；重新打开 Rust 校验全部字段，再用真实 Node v0.18.2 加载器复读，Node 投影摘要一致。未知顶层字段也参与 Rust 全记录摘要，避免被 Node Schema 的裁剪掩盖。
+
+写回允许的变化仅为 JSON 排版/键序、Registry 排序、文档列明的 Agent 默认字段与可空字段省略，以及语料 `rust_writeback_paths` 逐项列出的两个 cwd 路径迁移。旧目录、空目录、timeline 和不透明文件必须保留；配置/keypair/Registry 全字段语义不变，server-id 与 credential 字节不变。多一个目录或临时文件、少一个未知字段、同数量 ID 替换或关联改变都失败。原始源和快照在两个场景结束后仍须完全未改写。
+
+四个实际 Rust 负例覆盖损坏 Agent、损坏 Workspace Registry、重复 Agent ID 和无效 credential。探针均在第一次写入前失败，副本内容及 stat 清单不变。另有 Rust 边界测试直接验证合成标记、关闭网络/恢复/插件、软/硬链接及目录别名检查；Python 离线测试覆盖写回白名单与摘要反例。
+
+第二轮修正了旧语料中不符合 Rust 读取要求的公开测试 credential，改为 43 位 Base64URL 形状。它仍是公开合成值，不能用于连接；快照字节数从 1953 变为 1954，聚合摘要随之更新。没有读取生产 credential。
+
+该入口通过仅代表 **合成快照的真实 Rust 存储读写兼容**，不覆盖 Daemon 启动、客户端、Relay、生产快照脱敏或真实入口恢复时间。其报告固定为 `scope=isolated_rust_storage_rehearsal`、`ready_for_production=false`。
 
 ## 原子切换与十秒回滚原型
 
@@ -78,7 +104,7 @@ Oracle 子进程清除继承的认证、代理及 Node 注入变量，并指定�
 | 阶段 | 操作与隔离条件 | 必留证据 / 通过条件 |
 | --- | --- | --- |
 | 输入确认 | 用已批准的只读、已脱敏快照；明确一致性时间点、脱敏字段与 ID 映射；拒绝活动生产目录 | 脱敏差异台账、完整路径/字节清单的私有证据及公开聚合摘要 |
-| Rust 实际加载 | 独立临时 `--home`、内核随机 loopback 端口、关闭恢复 Agent/插件/生产 Relay；使用最终 Rust 启动接口 | 所有 ID/关联/字段投影一致，无静默跳过；读写后只出现白名单变化 |
+| Daemon 实际加载 | 在存储探针通过的基础上，使用独立临时 `--home`、内核随机 loopback 端口、关闭恢复 Agent/插件/生产 Relay；使用最终 Rust 启动接口 | 所有 ID/关联/字段投影一致，无静默跳过；经真实 API 读写后只出现白名单变化 |
 | W4.1 互通 | 调用依赖交付的 Node 客户端及 CLI 隔离验收，不连接 6767 | status/project/workspace/create/send/timeline/stop/archive 等真实报告全部通过 |
 | W4.2 负载 | 使用其最终 release 同口径负载入口，全部 fake Provider 与临时 home | P99 < 50ms、空闲 RSS < 35 MiB、0 崩溃/超时/孤儿；记录真实样本与测量窗口 |
 | 官方客户端 | 用隔离新身份配对 `https://app.paseo.sh`；不得导入快照里的身份或公开测试密钥 | Hello/Auth、列项目、创建隔离 Agent、消息与流式输出、终端输入/resize、停止/归档、重连的端到端证据 |
@@ -95,7 +121,7 @@ Oracle 子进程清除继承的认证、代理及 Node 注入变量，并指定�
 - `status: passed`：实际执行的离线检查全部通过。
 - `scope: offline_rehearsal`：只证明合成快照与文件路由算法。
 - `ready_for_production: false`：固定为 false；不能用于自动批准生产割接。
-- `pending_gates`：Rust 实际加载/写回、W4.1、W4.2、官方页面/Relay、真实入口回滚与写入保全。
+- `pending_gates`：默认 dry-run 仍包含未执行的 Rust 存储验证；独立存储报告将其替换为 Daemon 加载/写回。两者均保留 W4.1、W4.2、官方页面/Relay、真实入口回滚与写入保全。
 - `rollback.measurement: local_file_route_model_only`：限定耗时口径。
 
-本轮固定脱敏结果见 [预研验证证据](validation/rp-4c-pre-research.json)。性能提升和内存降低均未测量；不引用文件路由时间作为 Daemon 性能数据。依赖未完成前任务进度保持 25%，`done=false`。
+本轮固定脱敏结果见 [预研验证证据](validation/rp-4c-pre-research.json)。性能提升和内存降低均未测量；不引用文件路由时间作为 Daemon 性能数据。预研 PRD、原型、Oracle、独立语料和离线测试已齐备，依赖未完成前进度保持 50%，`pre_research_done=true`、`done=false`，等待监督器在前置完成后唤醒。

@@ -2,6 +2,10 @@
   "schema_version": 1,
   "synthetic": true,
   "empty_dirs": ["creations/empty"],
+  "rust_writeback_paths": {
+    "agents/synthetic-project/agent-active.json": "agents/synthetic-项目/agent-active.json",
+    "agents/agent-archived.json": "agents/C-synthetic-fixture/agent-archived.json"
+  },
   "files": {
     "config.json": {
       "encoding": "json",
@@ -19,7 +23,7 @@
       }
     },
     "server-id": {"encoding": "text", "value": "synthetic-server-never-register\n"},
-    "local-credential": {"encoding": "text", "value": "public-offline-test-credential-not-for-use\n"},
+    "local-credential": {"encoding": "text", "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"},
     "daemon-keypair.json": {
       "encoding": "json",
       "value": {

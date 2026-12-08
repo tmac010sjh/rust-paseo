@@ -1,26 +1,27 @@
 {
   "schema_version": 1,
   "phase": "pre_research",
+  "round": 2,
+  "progress_pct": 50,
+  "pre_research_done": true,
   "prd": "docs/prd/rp-4c-cutover-readiness-pack.md",
   "production_touched": false,
-  "rust_storage_verified": false,
+  "rust_storage_verified": true,
+  "rust_storage_scope": "synthetic_metadata_only",
+  "rust_daemon_verified": false,
   "official_app_relay_verified": false,
   "ready_for_production": false,
   "unit_tests": {
-    "command": "python3 -B -m unittest discover -s tests -p 'test_cutover_*.py' -v",
+    "command": "python3 -B -m unittest discover -s tests -p test_cutover_*.py -v",
     "status": "passed",
-    "tests_run": 27,
-    "elapsed_seconds": 21.490,
-    "coverage_note": "Offline byte fidelity, source change detection, malformed data, path/link/FIFO boundaries, atomic route update, failed commit recovery, stale states, bounded lock contention, concurrent reads/writes, rollback retries and budget errors, safe CLI/report diagnostics."
+    "tests_run": 40,
+    "elapsed_seconds": 11.919,
+    "coverage_note": "Original 27 offline snapshot/route tests plus 13 full-record, exact writeback allowlist, same-count ID/association/unknown-field loss, boolean/number mismatch, subprocess isolation, timeout and safe CLI negative tests."
   },
   "dry_run": {
     "command": "python3 -B scripts/cutover_verify.py --dry-run",
     "exit_code": 0,
     "report": {
-      "schema_version": 1,
-      "status": "passed",
-      "scope": "offline_rehearsal",
-      "ready_for_production": false,
       "checks": {
         "atomic_route_model_switch": "passed",
         "byte_exact_copy": "passed",
@@ -31,66 +32,204 @@
         "source_unchanged": "passed",
         "synthetic_input_only": "passed"
       },
-      "snapshot": {
-        "agents": 2,
-        "bytes": 1953,
-        "directories": 7,
-        "files": 10,
-        "manifest_sha256": "36b904582d73b64547e29ab059fecaf85bda194761e4f5ae037a94bcee8f990f",
-        "projects": 1,
-        "workspaces": 1
-      },
-      "rollback": {
-        "budget_ms": 10000,
-        "elapsed_ms": 20.815,
-        "measurement": "local_file_route_model_only",
-        "restored": true
-      },
       "pending_gates": [
         "rust_storage_load_and_writeback",
         "rp-4a-node-client-compat-e2e",
         "rp-4b-high-concurrency-bench",
         "official_app_and_isolated_relay",
         "live_endpoint_rollback_and_write_preservation"
-      ]
+      ],
+      "ready_for_production": false,
+      "rollback": {
+        "budget_ms": 10000,
+        "elapsed_ms": 13.545,
+        "measurement": "local_file_route_model_only",
+        "restored": true
+      },
+      "schema_version": 1,
+      "scope": "offline_rehearsal",
+      "snapshot": {
+        "agents": 2,
+        "bytes": 1954,
+        "directories": 7,
+        "files": 10,
+        "manifest_sha256": "9b88c25a7f2568f4c377ed866604e94e134f70b9a3745831334f647ecc279cb4",
+        "projects": 1,
+        "workspaces": 1
+      },
+      "status": "passed"
     }
   },
   "node_oracle": {
     "command": "python3 -B scripts/cutover_oracle.py",
     "exit_code": 0,
-    "baseline_version": "0.18.2",
-    "scope": "offline_node_storage_oracle",
-    "status": "passed",
-    "cases": [
-      {
-        "case": "synthetic_baseline",
-        "counts": {"agents": 2, "projects": 1, "workspaces": 1},
-        "projection_match": true,
-        "projection_sha256": "4e916c3e65de72477eb1a768583ac1fb0a6f568d596ae72fb96061777111d930",
-        "source_and_copy_unchanged": true
-      },
-      {
-        "case": "corrupt_agent",
-        "node_counts": {"agents": 1, "projects": 1, "workspaces": 1},
-        "node_silent_loss_detected": true,
-        "python_rejected": true,
-        "source_and_copy_unchanged": true
-      },
-      {
-        "case": "corrupt_workspace_registry",
-        "node_counts": {"agents": 2, "projects": 1, "workspaces": 0},
-        "node_silent_loss_detected": true,
-        "python_rejected": true,
-        "source_and_copy_unchanged": true
-      }
-    ]
+    "report": {
+      "baseline_version": "0.18.2",
+      "cases": [
+        {
+          "case": "synthetic_baseline",
+          "counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "projection_match": true,
+          "projection_sha256": "4e916c3e65de72477eb1a768583ac1fb0a6f568d596ae72fb96061777111d930",
+          "source_and_copy_unchanged": true
+        },
+        {
+          "case": "corrupt_agent",
+          "node_counts": {
+            "agents": 1,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "node_silent_loss_detected": true,
+          "python_rejected": true,
+          "source_and_copy_unchanged": true
+        },
+        {
+          "case": "corrupt_workspace_registry",
+          "node_counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 0
+          },
+          "node_silent_loss_detected": true,
+          "python_rejected": true,
+          "source_and_copy_unchanged": true
+        }
+      ],
+      "pending_gates": [
+        "rust_storage_load_and_writeback",
+        "rp-4a-node-client-compat-e2e",
+        "rp-4b-high-concurrency-bench",
+        "official_app_and_isolated_relay",
+        "live_endpoint_rollback_and_write_preservation"
+      ],
+      "ready_for_production": false,
+      "schema_version": 1,
+      "scope": "offline_node_storage_oracle",
+      "status": "passed"
+    }
   },
+  "rust_storage_rehearsal": {
+    "command": "python3 -B scripts/cutover_storage.py --probe /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/debug/examples/cutover_probe",
+    "exit_code": 0,
+    "report": {
+      "cases": [
+        {
+          "case": "read-only",
+          "counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "full_record_sha256": "1614b9c99f8fef745cacf0e903f76af73c88dfc650856372ccfc07667ea38b83",
+          "identity_read_and_reopen": true,
+          "loaded_copy_unchanged": true,
+          "node_projection_match": true,
+          "source_and_snapshot_unchanged": true,
+          "status": "passed"
+        },
+        {
+          "case": "writeback",
+          "counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "full_record_sha256": "1614b9c99f8fef745cacf0e903f76af73c88dfc650856372ccfc07667ea38b83",
+          "identity_read_and_reopen": true,
+          "node_projection_match": true,
+          "source_and_snapshot_unchanged": true,
+          "status": "passed",
+          "writeback": {
+            "agent_relocations": 2,
+            "exact_allowlist_matched": true,
+            "full_record_and_unknown_fields_preserved": true,
+            "identity_and_opaque_bytes_preserved": true,
+            "manifest_sha256": "00ff2410c6b410e05ced94abe76ec6faa7aa9d52fe00eee89f4aa3359ff83730"
+          }
+        },
+        {
+          "case": "corrupt_agent",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        },
+        {
+          "case": "corrupt_workspace_registry",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        },
+        {
+          "case": "duplicate_agent_id",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        },
+        {
+          "case": "invalid_credential",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        }
+      ],
+      "pending_gates": [
+        "rust_daemon_load_and_writeback",
+        "rp-4a-node-client-compat-e2e",
+        "rp-4b-high-concurrency-bench",
+        "official_app_and_isolated_relay",
+        "live_endpoint_rollback_and_write_preservation"
+      ],
+      "ready_for_production": false,
+      "schema_version": 1,
+      "scope": "isolated_rust_storage_rehearsal",
+      "status": "passed"
+    }
+  },
+  "cargo_validation": {
+    "build": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo build --locked -p paseo-storage --example cutover_probe",
+      "status": "passed"
+    },
+    "probe_unit_tests": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo test --locked -p paseo-storage --example cutover_probe",
+      "status": "passed",
+      "tests_run": 3,
+      "failed": 0,
+      "ignored": 0,
+      "coverage_note": "Direct Rust guard tests: private 0700 temporary parent, marker, disabled relay/resume/plugins, soft/hard/directory links, home and marker aliases."
+    },
+    "clippy": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings",
+      "status": "passed"
+    },
+    "format": {
+      "command": "rustfmt --edition 2024 --check crates/paseo-storage/examples/cutover_probe.rs",
+      "status": "passed"
+    }
+  },
+  "dependencies": {
+    "rp-4a-node-client-compat-e2e": {
+      "done": false,
+      "progress_pct": 30
+    },
+    "rp-4b-high-concurrency-bench": {
+      "done": false,
+      "progress_pct": 30
+    }
+  },
+  "fixture_change": "Replaced an invalid public synthetic credential with a 43-character Base64URL test value accepted by Rust HomeStorage. Byte count is now 1954; no production data was consulted.",
   "limitations": [
     "Only hand-authored synthetic metadata was used; no production snapshot was read or written.",
-    "The Python projection is compared to real Node loaders; Rust storage and daemon remain unverified.",
+    "Rust Storage::open, full records including unknown fields, identity reads, writeback, reopen and Node reload were verified; real Daemon/CLI integration remains pending.",
+    "The dry-run and storage reports have different scopes. The dry-run intentionally retains its Rust storage pending gate because it runs no compiled probe.",
     "Rollback timing is one local file-route sample including lock/journal/fsync/readback, not live endpoint recovery or a service latency benchmark.",
     "No Daemon, Provider, official app session, production relay identity, production port 6767 or external network connection was used.",
-    "W4.1 and W4.2 handoffs both still report done=false; production eligibility is explicitly false."
+    "W4.1 and W4.2 handoffs still report done=false; pre-research is complete and production eligibility is explicitly false."
   ],
   "perf_gain": "待测",
   "mem_reduction": "待测"

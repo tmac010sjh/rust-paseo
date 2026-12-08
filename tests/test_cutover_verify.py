@@ -349,7 +349,9 @@ class CliTests(unittest.TestCase):
         self.assertFalse(report["ready_for_production"])
         self.assertEqual(len(report["pending_gates"]), 5)
         self.assertEqual(set(report["checks"].values()), {"passed"})
-        self.assertNotIn("public-offline-test-credential", serialized)
+        corpus = cutover.load_corpus()
+        self.assertNotIn(corpus["files"]["local-credential"]["value"].strip(), serialized)
+        self.assertNotIn(corpus["files"]["daemon-keypair.json"]["value"]["secretKeyB64"], serialized)
         self.assertNotIn("secretKeyB64", serialized)
         self.assertNotIn("/tmp/", serialized)
 
