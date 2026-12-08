@@ -55,3 +55,14 @@ python3 crates/paseo-providers/validation/run_w22.py \
 wall 时间包括进程启动、Node 模块加载、mock 启动、全部轮次和关闭；RSS 为适配进程的 `/proc/self/status` VmHWM，不含两端相同的 Python mock 子进程。每个 turn 的耗时包括本地进程管道、mock 调度及 mock 写入隔离目录的测试报文。P99 使用 nearest-rank `ceil(n*0.99)-1`，保留全部排序后的原始耗时。对比不能推导真实模型推理速度、完整 Paseo AgentSession 或 Daemon 的收益。
 
 首组 100 turn × 三轮的结果保存在 `w22-results-initial.json`，包括一次 Rust Codex 最大耗时 77.923 ms。首组旧下标算法实际取到了最大值，已如实改名 `max_turn_ms`，不把它称作 P99，也未删除这组结果。正式长样本与最终检查结果见同目录的 JSON 证据。
+
+第 7 轮最终实现提交为 `6bea4f1`（包含 `d375346` 的意外 EOF 修复与 `98c0bb6` 的背压用例同步）。修复前，新增退出矩阵在 `Claude/idle_exit` 复现 `ExitReport { code: Some(0), error: None }` 且没有 `SessionFailed`；修复后两 Provider 共 18 种 EOF/退出场景均通过。Codex 缺省上下文回归覆盖新建、resume、提前到达通知、显式外部 ID、无 turnId 的失败通知及可选扩展噪声。
+
+最终 `w22-checks.json` 记录格式、debug 25 项、Clippy `-D warnings`、release 25 项、release 探针构建及 Oracle 六步退出码均为 0；15 个 Rust/Python/Node 源文件 SHA-256 与本版源码一致。`w22-results.json` 的三轮串行长样本包含 12 个隔离适配进程，每进程 1,000 turn，共 12,000 个完成 turn（6,000 对 Rust/Node 语义投影）。全部匹配预期，Rust 关闭时 pending_count 均为 0。每个进程的 1,000 个原始延迟和 nearest-rank P99 均已核对。
+
+| Provider | Rust wall 中位数 | Node wall 中位数 | Rust 耗时变化 | Rust / Node RSS 峰值中位数 | RSS 降幅 | Rust 三轮 P99 范围 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude | 4,814.22 ms | 6,896.67 ms | -30.2%（1.43×） | 3.95 / 94.30 MiB | 95.8% | 5.93–77.42 ms |
+| Codex | 4,696.16 ms | 4,665.30 ms | +0.7% | 4.00 / 69.75 MiB | 94.3% | 19.94–91.07 ms |
+
+这些中位数来自相同向量下的三轮全部样本；不能把 Claude 的 wall 改善套用到 Codex。采样时共享主机 load average 约 22–31，调度差异明显，原始慢轮次全部保留。Rust 六个进程的 RSS 峰值均低于 4.1 MiB，但 P99 未稳定低于 50 ms，尚不能证明核心 PRD 中整套 Daemon 的延迟/RSS 目标；本证据完成的是 W2.2 功能、离线对拍和性能对比范围。
