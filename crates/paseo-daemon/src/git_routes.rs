@@ -3,8 +3,77 @@ use paseo_git::{GitError, GitService};
 use serde_json::{Value, json};
 
 use crate::dispatch::{DispatchError, Result, reply, text};
+use crate::git_execution::{DiffError, DiffSpec, GitExecution};
 
-pub(crate) async fn route(git: &GitService, request: &Value) -> Result<Value> {
+pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<Value> {
+    let kind = text(request, "type")?;
+    if matches!(
+        kind,
+        "checkout.diff.get.request" | "checkout.commits.file_diff.request"
+    ) {
+        return diff_route(execution, request).await;
+    }
+    let execution = execution.clone();
+    let request = request.clone();
+    // Existing GitService reads also outlive disconnected callers. Keep the
+    // common outer permit in their owning task until those reads complete.
+    tokio::spawn(async move {
+        let _permit = execution.permit().await;
+        route_read(execution.service(), &request).await
+    })
+    .await
+    .map_err(|_| DispatchError::internal("Git worker stopped"))?
+}
+
+async fn diff_route(execution: &GitExecution, request: &Value) -> Result<Value> {
+    let cwd = text(request, "cwd")?;
+    let id = text(request, "requestId")?;
+    let commit = request["type"] == "checkout.commits.file_diff.request";
+    let spec = if commit {
+        DiffSpec::CommitFile {
+            sha: text(request, "sha")?.into(),
+            path: text(request, "path")?.into(),
+        }
+    } else {
+        let compare = &request["compare"];
+        DiffSpec::Checkout {
+            mode: text(compare, "mode")?.into(),
+            base_ref: compare["baseRef"].as_str().map(str::to_owned),
+            ignore_whitespace: compare["ignoreWhitespace"].as_bool().unwrap_or(false),
+        }
+    };
+    let result = execution.read(cwd, spec).await;
+    let mut payload = json!({"requestId":id,"cwd":cwd,"error":null});
+    if commit {
+        payload["sha"] = request["sha"].clone();
+        payload["path"] = request["path"].clone();
+        payload["file"] = match &result {
+            Ok(files) => files.first().cloned().unwrap_or(Value::Null),
+            Err(_) => Value::Null,
+        };
+    } else {
+        payload["files"] = match &result {
+            Ok(files) => json!(files.as_ref()),
+            Err(_) => json!([]),
+        };
+    }
+    if let Err(error) = result {
+        payload["error"] = error.payload();
+        if error == DiffError::TooLarge && !commit {
+            payload["diffTooLarge"] = json!(true);
+        }
+    }
+    Ok(reply(
+        if commit {
+            "checkout.commits.file_diff.response"
+        } else {
+            "checkout.diff.get.response"
+        },
+        payload,
+    ))
+}
+
+async fn route_read(git: &GitService, request: &Value) -> Result<Value> {
     let cwd = text(request, "cwd")?;
     let id = text(request, "requestId")?;
     match text(request, "type")? {
