@@ -18,12 +18,11 @@ impl PiLaunch {
                 "cwd and home must be absolute paths".into(),
             ));
         }
-        if let Some(thinking) = &config.thinking {
-            if !["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        if let Some(thinking) = &config.thinking
+            && !["off", "minimal", "low", "medium", "high", "xhigh", "max"]
                 .contains(&thinking.as_str())
-            {
-                return Err(ProviderError::Config("unsupported thinking level".into()));
-            }
+        {
+            return Err(ProviderError::Config("unsupported thinking level".into()));
         }
         let mut args: Vec<OsString> = vec!["--mode".into(), config.mode.as_str().into()];
         if let Some(provider) = &config.upstream_provider {

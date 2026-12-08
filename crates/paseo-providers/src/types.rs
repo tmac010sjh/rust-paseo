@@ -127,11 +127,12 @@ impl Default for RuntimeInfo {
 impl RuntimeInfo {
     pub fn from_state(state: &Value) -> Self {
         let model = state.get("model").and_then(|m| {
-            Some(format!(
-                "{}/{}",
-                m.get("provider")?.as_str()?,
-                m.get("id")?.as_str()?
-            ))
+            let provider = m.get("provider")?.as_str()?;
+            let id = m.get("id")?.as_str()?;
+            if provider.is_empty() || id.is_empty() {
+                return None;
+            }
+            Some(format!("{provider}/{id}"))
         });
         Self {
             provider: "pi".into(),

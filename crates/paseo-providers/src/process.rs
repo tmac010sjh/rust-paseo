@@ -131,7 +131,17 @@ impl PiProcess {
         if self.exit.is_none() {
             tokio::select! {
                 biased;
-                frame = self.stdout.next() => return frame,
+                frame = self.stdout.next() => {
+                    let frame = frame?;
+                    if frame.is_none() {
+                        // EOF can precede wait readiness by a scheduler tick. Preserve the
+                        // real failure code rather than terminating an already exiting child.
+                        if let Ok(Ok(status)) = timeout(Duration::from_millis(200), self.child.wait()).await {
+                            self.exit = Some(status);
+                        }
+                    }
+                    return Ok(frame);
+                },
                 status = self.child.wait() => { self.exit = Some(status?); }
             }
             // A descendant may retain stdout after the leader exits. Reclaim it before draining.
@@ -140,6 +150,10 @@ impl PiProcess {
         timeout(Duration::from_millis(200), self.stdout.next())
             .await
             .unwrap_or(Ok(None))
+    }
+
+    pub fn exit_code(&self) -> Option<i32> {
+        self.exit.and_then(|status| status.code())
     }
 
     pub async fn request(
@@ -183,10 +197,10 @@ impl PiProcess {
             }
         }
         self.group.signal(libc::SIGTERM);
-        if self.exit.is_none() {
-            if let Ok(Ok(status)) = timeout(grace, self.child.wait()).await {
-                self.exit = Some(status);
-            }
+        if self.exit.is_none()
+            && let Ok(Ok(status)) = timeout(grace, self.child.wait()).await
+        {
+            self.exit = Some(status);
         }
         // Kill descendants even if the leader exited gracefully or closed its pipes early.
         self.group.signal(libc::SIGKILL);
@@ -201,6 +215,9 @@ impl PiProcess {
 
 impl Drop for PiProcess {
     fn drop(&mut self) {
+        // Signal before Child's destructor can reap/release the leader PID.
+        self.group.signal(libc::SIGKILL);
+        self.group.0 = None;
         self.stderr_drain.abort();
     }
 }

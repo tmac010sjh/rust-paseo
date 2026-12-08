@@ -53,3 +53,15 @@
 - Node Oracle 对照同一组 CLI 参数、运行时 inspect 三元组与文本/思考/工具语义投影；记录使用的包版本，不启动真实 Pi、不读取凭据。
 - 本轮不对 P99 <50ms / RSS <35MiB 作无依据宣称；fake 目录 spawn 次数只用于去重正确性，不代表生产性能。
 - 待协议前置完成：采用正式 timeline/schema 类型、实现工具 detail 与完整多轮会话 API、daemon inspect 集成、真实隔离端到端对拍及性能验收。
+
+## 7. 第 1 轮预研交付记录
+
+- 已实现独立原型，未接入尚未交付的协议类型。第一次阶段提交：`46dfa43`。
+- 离线测试：22 项通过（6 个事件状态机测试、12 个 fake pi 进程集成测试、2 个缓存生命周期测试、2 个 Oracle 合同测试）。全部使用临时 home，不开端口、不运行真实模型。
+- 并发正确性：24 个并发会话内容互不串线；成功、失败、超时三种目录场景各 48 个读者共享 1 次 spawn，后续 TTL 内查询仍不增加 spawn。该计数用于正确性验证，不是生产提速数据。
+- 取消/清理：RPC abort、拒绝退出后的 SIGKILL、JSON 取消、满队列取消、wait future 超时后再关闭、句柄释放、父进程先退但后代持管道等场景均验证。
+- `cargo clippy -p paseo-providers --all-targets -- -D warnings` 通过（使用本任务指定的独立 target 与 `CARGO_INCREMENTAL=0`）。
+- Node Oracle `--check` 与只读 `@getpaseo/server@0.18.2` 匹配：4 组启动参数、4 组 runtime inspect、5 条语义 timeline 记录、5 个 retry/settled 边界；包含 `pi / xc/gpt-6.1-sol / max`。
+- 回放烟测（debug build、共享主机当前负载）：1,000 轮 / 16,000 帧 / 7,000 事件，254.37 ms，约 3,931 轮/秒。无 Node 基线，无生产 P99/RSS 结论；重现入口见 crate README。
+- 已知差异/待接线：单 prompt 生命周期（未提供常驻多轮 steer/send/resume 管理）；内部工具结果保留原始 JSON，尚未转换完整 Paseo tool detail 或图片资源；错误提示尚未复刻原版附带的模型/响应/partial 诊断字符串；JSON 模式不伪造运行时 inspect 值。上述内容必须在正式开发阶段完成和验收。
+- 预研完成后停在 40%，等待 `rp-1a-protocol-schema`；不得标记 `done=true`。

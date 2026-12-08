@@ -51,10 +51,10 @@ impl<T: Send + Sync + 'static> Singleflight<T> {
         let mut rx = {
             // Only the metadata of this provider's catalog is locked, never I/O or await.
             let mut state = self.0.state.lock().expect("catalog metadata lock");
-            if let Some((deadline, result)) = &state.ready {
-                if Instant::now() < *deadline {
-                    return result.clone();
-                }
+            if let Some((deadline, result)) = &state.ready
+                && Instant::now() < *deadline
+            {
+                return result.clone();
             }
             if let Some(rx) = &state.flight {
                 rx.clone()

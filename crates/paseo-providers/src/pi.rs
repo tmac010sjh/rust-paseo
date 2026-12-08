@@ -274,7 +274,9 @@ async fn drive(
                     }
                     translator.translate(&frame)
                 }
-                Ok(None) => translator.fail(ProviderError::EarlyExit(None).to_string()),
+                Ok(None) => {
+                    translator.fail(ProviderError::EarlyExit(process.exit_code()).to_string())
+                }
                 Err(error) => translator.fail(error.to_string()),
             };
             if !emit(&tx, &mut cancel, events).await {

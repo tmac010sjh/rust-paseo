@@ -38,12 +38,12 @@ impl PiEventTranslator {
                 }
                 let event = &frame["assistantMessageEvent"];
                 let thinking = event["type"] == "thinking_delta";
-                if thinking || event["type"] == "text_delta" {
-                    if let Some(delta) = event["delta"].as_str().filter(|d| !d.is_empty()) {
-                        let index = event["contentIndex"].as_u64().unwrap_or(0) as usize;
-                        *self.emitted_bytes.entry((index, thinking)).or_default() += delta.len();
-                        out.push(content_event(index, thinking, delta));
-                    }
+                if (thinking || event["type"] == "text_delta")
+                    && let Some(delta) = event["delta"].as_str().filter(|d| !d.is_empty())
+                {
+                    let index = event["contentIndex"].as_u64().unwrap_or(0) as usize;
+                    *self.emitted_bytes.entry((index, thinking)).or_default() += delta.len();
+                    out.push(content_event(index, thinking, delta));
                 }
             }
             "message_end" if frame["message"]["role"] == "assistant" => {
@@ -83,26 +83,24 @@ impl PiEventTranslator {
             "tool_execution_end" => {
                 if let (Some(id), Some(name)) =
                     (frame["toolCallId"].as_str(), frame["toolName"].as_str())
+                    && self.tool_results.insert(id.into())
                 {
-                    if self.tool_results.insert(id.into()) {
-                        out.push(ProviderEvent::ToolResult {
-                            call_id: id.into(),
-                            name: name.into(),
-                            result: frame["result"].clone(),
-                            is_error: frame["isError"].as_bool().unwrap_or(false),
-                        });
-                    }
+                    out.push(ProviderEvent::ToolResult {
+                        call_id: id.into(),
+                        name: name.into(),
+                        result: frame["result"].clone(),
+                        is_error: frame["isError"].as_bool().unwrap_or(false),
+                    });
                 }
             }
             "agent_end" => {
                 // New Pi emits agent_end per attempt. Only agent_settled closes the prompt.
                 self.pending_error = None;
                 self.pending_canceled = false;
-                if let Some(messages) = frame["messages"].as_array() {
-                    if let Some(message) = messages.iter().rev().find(|m| m["role"] == "assistant")
-                    {
-                        self.observe_terminal_message(message);
-                    }
+                if let Some(messages) = frame["messages"].as_array()
+                    && let Some(message) = messages.iter().rev().find(|m| m["role"] == "assistant")
+                {
+                    self.observe_terminal_message(message);
                 }
                 if frame.get("willRetry").is_none() {
                     out.extend(self.complete());
@@ -175,14 +173,14 @@ impl PiEventTranslator {
     }
 
     fn tool_call(&mut self, id: &Value, name: &Value, args: &Value, out: &mut Vec<ProviderEvent>) {
-        if let (Some(id), Some(name)) = (id.as_str(), name.as_str()) {
-            if self.tool_calls.insert(id.into()) {
-                out.push(ProviderEvent::ToolCall {
-                    call_id: id.into(),
-                    name: name.into(),
-                    arguments: args.clone(),
-                });
-            }
+        if let (Some(id), Some(name)) = (id.as_str(), name.as_str())
+            && self.tool_calls.insert(id.into())
+        {
+            out.push(ProviderEvent::ToolCall {
+                call_id: id.into(),
+                name: name.into(),
+                arguments: args.clone(),
+            });
         }
     }
 }
