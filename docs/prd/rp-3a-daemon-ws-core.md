@@ -279,6 +279,24 @@ node scripts/rp-3a-terminal-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 - 彩色滚屏/擦除修正后 `cargo test -p paseo-daemon --lib` **25 项全部通过**；新测试检查新行 cell 只留背景、当前绘制样式保持、独立 ESC7/ESC8 保存槽不被背景修正覆盖，以及恢复后继续输入。最终 Node 与全量结果仍以下面的独立记录为准。
 - 检查中另记录尚待修正的恢复边界：snapshot cut 可能正处于尚未结束的 UTF-8/ANSI 序列，单纯序列化 grid 不能还原解析器的待处理前缀。下一阶段须通过有界 parser-tail 或安全 cut 方案测试该断点；当前整序列向量通过不代表该边界通过。
 
+## 第 16 轮独立 Oracle 结果与剩余差异
+
+- 控制顺序修正已提交 `2dca8ee`；宽字符末列 wrap 修正已提交 `06805b8`；xterm 风格擦除属性及完整区域下彩色滚屏新行背景修正已提交 `22262c7`。所有解析/修正仍位于 blocking pool 中，每终端串行执行；原始 live 二进制不改写。
+- 最终 `cargo test -p paseo-daemon` **95 项通过、0 失败、0 跳过**（含 25 项单元测试、9 项真实 PTY 网络集成）。与上轮已核验的 89 项相比，新增 3 项控制顺序/多帧 cut/输入饱和隔离集成及 3 项 ANSI 模型边界单测。Clippy `--all-targets -- -D warnings` 退出 0；仍仅有未接入 Relay 的原有 manifest unused dependency 警告，无 Rust 代码 lint 警告。格式、`node --check` 和 diff 检查通过。构建使用 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`，测试均为临时 home 与端口 0。
+- 最新二进制的低层 strict SDK live Oracle **通过**：3 个客户端、14 个 schema JSON 帧、9 个 Output 帧、4 个 Input/Resize 帧、100 字节交付与 2 个进程树成员回收。`fixtures/terminal-oracle-result.json` 的既有统计和范围继续成立；这仍不是屏幕恢复或官方 UI 终验。
+- 独立屏幕 Oracle **未通过，退出码 1**。完整完成前 8 组（覆盖宽字符末列、颜色、覆盖旧 cell、滚入历史与硬换行），验证 **45 次 capture、48 次恢复后 live 往返、124 个 strict schema JSON 帧、220 个 Node 解码二进制帧和 16 个已核实回收的进程树成员**。JSON/codec 校验没有失败；在第 9 组 `wrap-clear-modes:default-chunked:compare`，`EL` 从非零列擦到行尾后，vt100 清除了该行的 outgoing-wrap，而 xterm 保留下一行的 incoming `isWrapped`。真实 Node 屏幕行标记因此不一致，不能宣布默认/full/visible 恢复全部兼容。
+- 脱敏证据为 `fixtures/terminal-screen-oracle-result.json`，明确 `passed=false`；脚本在失败时也输出固定统计和阶段，绝不输出原始 SDK 异常或凭据。完整矩阵仍包含后面的 alternate、styles、RGB erase、256 行历史和多帧预算向量，失败后的向量本次未执行，不能把它们算成 Node 对拍通过。Rust 中相应单元/网络测试另行核验，不混淆两种口径。
+- 背景修正遇到任意 scroll-region/origin 控制后保守停用，直到 RIS 重置；`IL/DL/SU/SD`、pending-wrap 后不带 CR 的 LF、横向 reflow、复杂字素簇、保存 VT 状态和 palette/mouse/ownership 仍无完整差分验收。snapshot 落在半个 UTF-8/ANSI 序列中的 parser-tail 也待修正。完整 terminal capability 保持关闭。
+- **done=false，blocked=false**：已定位的 wrap metadata 和 parser-tail 都是本分支可继续修正的实现问题，不是外部环境阻塞。完整 Git diff/写操作、Timeline 索引/内容截断、初始 prompt/worktree/resume/queue/权限附件与增量目录，在线 Provider/官方 Relay+UI/CLI 和性能终验仍未完成；本轮不报告新的提速、内存降低或 P99/RSS 达标。
+
+复现独立屏幕差异（只启动临时 home、端口 0；当前预期会暴露未修复差异并非零退出）：
+
+```sh
+node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+```
+
+下一轮先为 EL/ED/ECH 的 incoming/outgoing wrap 语义建立独立元数据方案并对拍，再补 parser-tail 的有界恢复；之后接 terminal collection 增量与完整 Git diff。
+
 ## 前置完成后的第一步
 
 先对照新合入的 protocol/storage/provider/Git/PTY 公共接口，将本内部模型映射到真实 wire 和持久化结构；检查 legacy `archive_agent_request`、hello 初始化状态和 timeline canonical/projected 的差异。随后增加正式 SessionDispatcher 与后台任务/取消资源的有界管理，最后接入生命周期 main 和真实 Node client 完整闭环。

@@ -25,6 +25,8 @@ const exists = async (path) => { try { await access(path); return true; } catch 
 const home = await mkdtemp(join(tmpdir(), "rp-3a-screen-oracle-"));
 const clients = [], models = [], handles = [];
 let child, exited, stage = "load-oracle", wireFailure = false, diagnostic;
+let jsonFrames = 0, binaryFrames = 0, capturePages = 0, restores = 0, replayChunks = 0, processes = 0, completedVectors = 0;
+const opcodes = {};
 try {
   for (const name of ["protocol", "server", "client"]) {
     assert.equal(JSON.parse(await readFile(join(oracleRoot, name, "package.json"), "utf8")).version, "0.18.2");
@@ -55,8 +57,6 @@ try {
   assert.match(ready.address, /^127\.0\.0\.1:\d+$/);
   assert.notEqual(ready.address, "127.0.0.1:6767");
   const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return this; } };
-  let jsonFrames = 0, binaryFrames = 0, capturePages = 0, restores = 0, replayChunks = 0, processes = 0;
-  const opcodes = {};
   async function sdk(chunked) {
     const client = new DaemonClient({ url: `ws://${ready.address}`, clientId: "screen-oracle", clientType: "cli", localCredential: () => token,
       capabilities: { terminal_chunked_replay: chunked }, logger, reconnect: { enabled: false }, livenessHeartbeat: false, webSocketFactory: (url) => {
@@ -235,6 +235,7 @@ try {
     assert.equal((await deadline(a.killTerminal(id))).success, true);
     await until(async () => !await exists(`/proc/${pids.pid}`) && !await exists(`/proc/${pids.child}`));
     processes += 2;
+    completedVectors++;
   }
   stage = "missing-capture";
   const missing = await deadline(a.captureTerminal("missing-terminal"));
@@ -255,9 +256,14 @@ try {
   const kind = error?.message === "deadline" ? "deadline" : error instanceof assert.AssertionError ? "assertion" : "sdk-or-setup";
   const location = String(error?.stack ?? "").match(/rp-3a-terminal-screen-oracle\.mjs:(\d+):(\d+)/);
   console.error(`Screen Oracle failed at ${stage} (${kind}, script-line=${location?.[1] ?? "unknown"}, wire-failure=${wireFailure})`);
+  console.log(JSON.stringify({ baseline: "0.18.2", passed: false, failed_stage: stage, failure_kind: kind,
+    completed_vectors: completedVectors, capture_pages: capturePages, restore_live_roundtrips: restores,
+    schema_checked_json_frames: jsonFrames, node_decoded_binary_frames: binaryFrames, replay_data_chunks: replayChunks,
+    opcodes, validated_process_tree_members_reaped: processes, wire_failure: wireFailure,
+    scope: "partial isolated PTY/SDK/codec/xterm differential run; failed_stage is unresolved; counters describe only checks before failure, not full terminal compatibility or performance" }, null, 2));
   if (diagnostic) console.error(JSON.stringify(diagnostic));
   // Bounded synthetic comparisons contain no host or authentication data.
-  if (error instanceof assert.AssertionError && stage.endsWith(":compare")) {
+  if (error instanceof assert.AssertionError && (stage.endsWith(":compare") || stage.endsWith(":compare-live"))) {
     const a = JSON.stringify(error.actual), b = JSON.stringify(error.expected);
     let offset = 0;
     while (offset < a.length && a[offset] === b[offset]) offset++;
