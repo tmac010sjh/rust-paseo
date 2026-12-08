@@ -9,13 +9,21 @@ use crate::Result;
 /// New files are private (0600 on Unix); RAII removes temporaries on any failure.
 /// Synchronous: callers on an async executor must use a blocking worker.
 pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
-    let mut temporary = Builder::new().prefix(".paseo-").suffix(".tmp").tempfile_in(parent)?;
+    let mut temporary = Builder::new()
+        .prefix(".paseo-")
+        .suffix(".tmp")
+        .tempfile_in(parent)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        temporary.as_file().set_permissions(fs::Permissions::from_mode(0o600))?;
+        temporary
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))?;
     }
     temporary.write_all(bytes)?;
     temporary.as_file().sync_all()?;

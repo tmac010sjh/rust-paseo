@@ -52,12 +52,20 @@ where
 }
 
 pub(crate) fn component(value: &str) -> Result<()> {
-    if value.is_empty()
-        || value == "."
-        || value == ".."
-        || value.contains(['/', '\\', '\0'])
-    {
+    if value.is_empty() || value == "." || value == ".." || value.contains(['/', '\\', '\0']) {
         return Err(StorageError::Invalid("unsafe path component"));
+    }
+    Ok(())
+}
+
+pub(crate) fn no_reserved_fields(
+    extra: &std::collections::BTreeMap<String, serde_json::Value>,
+    reserved: &[&str],
+) -> Result<()> {
+    if reserved.iter().any(|key| extra.contains_key(*key)) {
+        return Err(StorageError::Invalid(
+            "extension fields cannot override stored fields",
+        ));
     }
     Ok(())
 }

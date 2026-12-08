@@ -8,7 +8,11 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Result, StorageError, blocking, component, index::{KeyedLocks, ShardedIndex}, remove_optional, write_json_atomic};
+use crate::{
+    Result, StorageError, blocking, component,
+    index::{KeyedLocks, ShardedIndex},
+    remove_optional, write_json_atomic,
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -33,10 +37,27 @@ pub struct AgentRecord {
     pub extra: BTreeMap<String, Value>,
 }
 
-fn closed() -> String { "closed".into() }
+fn closed() -> String {
+    "closed".into()
+}
 
 impl AgentRecord {
     pub fn validate(&self) -> Result<()> {
+        crate::no_reserved_fields(
+            &self.extra,
+            &[
+                "id",
+                "provider",
+                "cwd",
+                "createdAt",
+                "updatedAt",
+                "workspaceId",
+                "archivedAt",
+                "lastStatus",
+                "labels",
+                "metadata",
+            ],
+        )?;
         component(&self.id)?;
         component(&Self::project_directory(&self.cwd))?;
         if self.cwd.is_empty() || self.provider.is_empty() {
@@ -48,26 +69,71 @@ impl AgentRecord {
     /// Node path.win32.parse + root/separator sanitization, on every host OS.
     pub fn project_directory(cwd: &str) -> String {
         let is_sep = |c: char| c == '/' || c == '\\';
-        let (root, rest) = if cwd.len() >= 2 && cwd.as_bytes()[0].is_ascii_alphabetic() && cwd.as_bytes()[1] == b':' {
-            let root_end = if cwd.as_bytes().get(2).is_some_and(|b| *b == b'/' || *b == b'\\') { 3 } else { 2 };
+        let (root, rest) = if cwd.len() >= 2
+            && cwd.as_bytes()[0].is_ascii_alphabetic()
+            && cwd.as_bytes()[1] == b':'
+        {
+            let root_end = if cwd
+                .as_bytes()
+                .get(2)
+                .is_some_and(|b| *b == b'/' || *b == b'\\')
+            {
+                3
+            } else {
+                2
+            };
             (&cwd[..root_end], &cwd[root_end..])
-        } else if cwd.starts_with("\\\\") || cwd.starts_with("//") {
-            // UNC roots consume server and share (and one trailing separator).
+        } else if cwd
+            .as_bytes()
+            .first()
+            .is_some_and(|b| *b == b'/' || *b == b'\\')
+            && cwd
+                .as_bytes()
+                .get(1)
+                .is_some_and(|b| *b == b'/' || *b == b'\\')
+        {
+            // UNC is valid only with a nonempty server and share. An incomplete
+            // UNC (or a third leading separator) has a one-character root.
             let bytes = cwd.as_bytes();
+            let separator = |b: u8| b == b'/' || b == b'\\';
             let mut end = 2;
-            for _ in 0..2 {
-                while end < bytes.len() && bytes[end] != b'/' && bytes[end] != b'\\' { end += 1; }
-                if end < bytes.len() { end += 1; }
+            while end < bytes.len() && !separator(bytes[end]) {
+                end += 1;
             }
-            (&cwd[..end], &cwd[end..])
+            let server_end = end;
+            while end < bytes.len() && separator(bytes[end]) {
+                end += 1;
+            }
+            let share_start = end;
+            while end < bytes.len() && !separator(bytes[end]) {
+                end += 1;
+            }
+            if server_end > 2 && end > share_start {
+                if end < bytes.len() {
+                    end += 1;
+                }
+                (&cwd[..end], &cwd[end..])
+            } else {
+                (&cwd[..1], &cwd[1..])
+            }
         } else if cwd.starts_with(is_sep) {
             (&cwd[..1], &cwd[1..])
-        } else { ("", cwd) };
-        let root = collapse_separators(root, true).trim_matches('-').to_string();
+        } else {
+            ("", cwd)
+        };
+        let root = collapse_separators(root, true)
+            .trim_matches('-')
+            .to_string();
         let rest = rest.trim_end_matches(is_sep);
-        if rest.is_empty() { return if root.is_empty() { "root".into() } else { root }; }
+        if rest.is_empty() {
+            return if root.is_empty() { "root".into() } else { root };
+        }
         let rest = collapse_separators(rest, false);
-        if root.is_empty() { rest } else { format!("{root}-{rest}") }
+        if root.is_empty() {
+            rest
+        } else {
+            format!("{root}-{rest}")
+        }
     }
 }
 
@@ -77,8 +143,12 @@ fn collapse_separators(value: &str, colon: bool) -> String {
     for ch in value.chars() {
         let separator = ch == '/' || ch == '\\' || (colon && ch == ':');
         if separator {
-            if !previous { result.push('-'); }
-        } else { result.push(ch); }
+            if !previous {
+                result.push('-');
+            }
+        } else {
+            result.push(ch);
+        }
         previous = separator;
     }
     result
@@ -104,7 +174,9 @@ struct Inner {
 }
 
 #[derive(Clone)]
-pub struct AgentStorage { inner: Arc<Inner> }
+pub struct AgentStorage {
+    inner: Arc<Inner>,
+}
 
 impl AgentStorage {
     pub async fn open(directory: impl AsRef<Path>) -> Result<Self> {
@@ -116,45 +188,90 @@ impl AgentStorage {
             paths.sort();
             let mut issues = Vec::new();
             for path in paths {
-                let record = fs::read(&path).map_err(StorageError::from)
+                let record = fs::read(&path)
+                    .map_err(StorageError::from)
                     .and_then(|bytes| Ok(serde_json::from_slice::<AgentRecord>(&bytes)?))
-                    .and_then(|record| { record.validate()?; Ok(record) });
+                    .and_then(|record| {
+                        record.validate()?;
+                        Ok(record)
+                    });
                 match record {
                     Ok(record) => {
                         let old = records.get(&record.id);
-                        let mut paths = old.as_ref().map_or_else(Vec::new, |entry| entry.paths.clone());
+                        let mut paths = old
+                            .as_ref()
+                            .map_or_else(Vec::new, |entry| entry.paths.clone());
                         paths.push(path);
                         // Duplicate legacy files cannot resurrect an older snapshot.
-                        let chosen = old.as_ref().filter(|entry| entry.record.updated_at > record.updated_at)
+                        let chosen = old
+                            .as_ref()
+                            .filter(|entry| entry.record.updated_at > record.updated_at)
                             .map_or_else(|| Arc::new(record.clone()), |entry| entry.record.clone());
-                        records.insert(record.id.clone(), IndexedAgent { record: chosen, paths });
+                        records.insert(
+                            record.id.clone(),
+                            IndexedAgent {
+                                record: chosen,
+                                paths,
+                            },
+                        );
                     }
-                    Err(_) => issues.push(LoadIssue { path, reason: "unreadable or invalid agent record" }),
+                    Err(_) => issues.push(LoadIssue {
+                        path,
+                        reason: "unreadable or invalid agent record",
+                    }),
                 }
             }
-            Ok(Self { inner: Arc::new(Inner { directory, records, writes: KeyedLocks::default(), issues }) })
-        }).await
+            Ok(Self {
+                inner: Arc::new(Inner {
+                    directory,
+                    records,
+                    writes: KeyedLocks::default(),
+                    issues,
+                }),
+            })
+        })
+        .await
     }
 
-    pub fn load_issues(&self) -> &[LoadIssue] { &self.inner.issues }
+    pub fn load_issues(&self) -> &[LoadIssue] {
+        &self.inner.issues
+    }
 
     pub fn get(&self, id: &str) -> Option<Arc<AgentRecord>> {
         self.inner.records.get(id).map(|entry| entry.record.clone())
     }
 
     pub fn list_all(&self) -> Vec<Arc<AgentRecord>> {
-        self.inner.records.values().iter().map(|entry| entry.record.clone()).collect()
+        self.inner
+            .records
+            .values()
+            .iter()
+            .map(|entry| entry.record.clone())
+            .collect()
     }
 
     pub fn list_active(&self) -> Vec<Arc<AgentRecord>> {
-        self.list_all().into_iter().filter(|record| record.archived_at.as_deref().is_none_or(str::is_empty)).collect()
+        self.list_all()
+            .into_iter()
+            .filter(|record| record.archived_at.as_deref().is_none_or(str::is_empty))
+            .collect()
     }
 
-    pub fn list_by_workspaces(&self, ids: &[&str], include_archived: bool) -> Vec<Arc<AgentRecord>> {
-        self.list_all().into_iter().filter(|record| {
-            record.workspace_id.as_deref().is_some_and(|id| ids.contains(&id))
-                && (include_archived || record.archived_at.as_deref().is_none_or(str::is_empty))
-        }).collect()
+    pub fn list_by_workspaces(
+        &self,
+        ids: &[&str],
+        include_archived: bool,
+    ) -> Vec<Arc<AgentRecord>> {
+        self.list_all()
+            .into_iter()
+            .filter(|record| {
+                record
+                    .workspace_id
+                    .as_deref()
+                    .is_some_and(|id| ids.contains(&id))
+                    && (include_archived || record.archived_at.as_deref().is_none_or(str::is_empty))
+            })
+            .collect()
     }
 
     pub async fn upsert(&self, record: AgentRecord) -> Result<()> {
@@ -164,27 +281,35 @@ impl AgentStorage {
         blocking(move || {
             let _guard = guard;
             commit(&inner, record)
-        }).await
+        })
+        .await
     }
 
     /// Mutation runs under the per-agent queue, avoiding stale snapshot overwrites.
     /// Cancellation after admission cannot separate the disk and cache commit.
     pub async fn update<F>(&self, id: &str, update: F) -> Result<Option<Arc<AgentRecord>>>
-    where F: FnOnce(&mut AgentRecord) -> Result<()> + Send + 'static {
+    where
+        F: FnOnce(&mut AgentRecord) -> Result<()> + Send + 'static,
+    {
         component(id)?;
         let guard = self.inner.writes.get(id).lock_owned().await;
         let id = id.to_owned();
         let inner = self.inner.clone();
         blocking(move || {
             let _guard = guard;
-            let Some(entry) = inner.records.get(&id) else { return Ok(None); };
+            let Some(entry) = inner.records.get(&id) else {
+                return Ok(None);
+            };
             let mut record = (*entry.record).clone();
             update(&mut record)?;
-            if record.id != id { return Err(StorageError::Invalid("agent update cannot change ID")); }
+            if record.id != id {
+                return Err(StorageError::Invalid("agent update cannot change ID"));
+            }
             record.validate()?;
             commit(&inner, record)?;
             Ok(inner.records.get(&id).map(|entry| entry.record.clone()))
-        }).await
+        })
+        .await
     }
 
     pub async fn remove(&self, id: &str) -> Result<()> {
@@ -195,16 +320,22 @@ impl AgentStorage {
         blocking(move || {
             let _guard = guard;
             if let Some(entry) = inner.records.get(&id) {
-                for path in &entry.paths { remove_optional(path)?; }
+                for path in &entry.paths {
+                    remove_optional(path)?;
+                }
                 inner.records.remove(&id);
             }
             Ok(())
-        }).await
+        })
+        .await
     }
 }
 
 fn commit(inner: &Inner, record: AgentRecord) -> Result<()> {
-    let path = inner.directory.join(AgentRecord::project_directory(&record.cwd)).join(format!("{}.json", record.id));
+    let path = inner
+        .directory
+        .join(AgentRecord::project_directory(&record.cwd))
+        .join(format!("{}.json", record.id));
     let previous = inner.records.get(&record.id);
     write_json_atomic(&path, &record)?;
     // Publish the durable snapshot even if deleting an obsolete duplicate fails.
@@ -212,10 +343,18 @@ fn commit(inner: &Inner, record: AgentRecord) -> Result<()> {
     let mut paths = vec![path.clone()];
     if let Some(previous) = previous {
         for old in &previous.paths {
-            if old != &path && remove_optional(old).is_err() { paths.push(old.clone()); }
+            if old != &path && remove_optional(old).is_err() {
+                paths.push(old.clone());
+            }
         }
     }
-    inner.records.insert(record.id.clone(), IndexedAgent { record: Arc::new(record), paths });
+    inner.records.insert(
+        record.id.clone(),
+        IndexedAgent {
+            record: Arc::new(record),
+            paths,
+        },
+    );
     Ok(())
 }
 
@@ -228,8 +367,11 @@ fn scan_level(directory: &Path, descend: bool, paths: &mut Vec<PathBuf>) -> Resu
     for entry in entries {
         let entry = entry?;
         let kind = entry.file_type()?;
-        if descend && kind.is_dir() { scan_level(&entry.path(), false, paths)?; }
-        else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "json") { paths.push(entry.path()); }
+        if descend && kind.is_dir() {
+            scan_level(&entry.path(), false, paths)?;
+        } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "json") {
+            paths.push(entry.path());
+        }
     }
     Ok(())
 }

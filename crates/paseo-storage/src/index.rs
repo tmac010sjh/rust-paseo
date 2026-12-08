@@ -29,21 +29,39 @@ impl<T> ShardedIndex<T> {
     }
 
     pub fn get(&self, key: &str) -> Option<Arc<T>> {
-        self.shards[self.shard(key)].read().unwrap_or_else(|e| e.into_inner()).get(key).cloned()
+        self.shards[self.shard(key)]
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .cloned()
     }
 
     pub fn insert(&self, key: String, value: T) {
-        self.shards[self.shard(&key)].write().unwrap_or_else(|e| e.into_inner()).insert(key, Arc::new(value));
+        self.shards[self.shard(&key)]
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, Arc::new(value));
     }
 
     pub fn remove(&self, key: &str) {
-        self.shards[self.shard(key)].write().unwrap_or_else(|e| e.into_inner()).remove(key);
+        self.shards[self.shard(key)]
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(key);
     }
 
     pub fn values(&self) -> Vec<Arc<T>> {
-        self.shards.iter().flat_map(|shard| {
-            shard.read().unwrap_or_else(|e| e.into_inner()).values().cloned().collect::<Vec<_>>()
-        }).collect()
+        self.shards
+            .iter()
+            .flat_map(|shard| {
+                shard
+                    .read()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .values()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 }
 
@@ -58,7 +76,9 @@ pub(crate) struct KeyedLocks {
 impl KeyedLocks {
     pub fn get(&self, key: &str) -> Arc<Mutex<()>> {
         let bucket = self.hasher.hash_one(key) as usize % SHARDS;
-        let mut shard = self.shards[bucket].lock().unwrap_or_else(|e| e.into_inner());
+        let mut shard = self.shards[bucket]
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some(lock) = shard.get(key).and_then(Weak::upgrade) {
             return lock;
         }
