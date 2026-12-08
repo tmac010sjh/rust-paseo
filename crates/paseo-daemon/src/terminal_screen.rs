@@ -372,7 +372,15 @@ fn buffer(
                 // Empty cells are not literal spaces. Erase runs with their
                 // attributes, moving without introducing trailing contents.
                 push(output, &format!("\x1b[{count}X"))?;
-                let movement = count.min(cols - col - 1);
+                let movement = if !next_wrap && col + count == cols {
+                    // ECH does not move the cursor.  When the erased run reaches
+                    // the end of a hard-broken row there is no following cell
+                    // to position, and moving right would make the subsequent
+                    // CR/LF apply BCE at a different column than xterm.
+                    0
+                } else {
+                    count.min(cols - col - 1)
+                };
                 if movement > 0 {
                     push(output, &format!("\x1b[{movement}C"))?;
                 }
@@ -381,11 +389,14 @@ fn buffer(
         }
         wrapping = next_wrap;
         if index + 1 < end && !wrapping {
-            // Scrolling during replay must create default blank rows. The
-            // preceding cell's rendition is unrelated to the new row; its
-            // actual cells will be encoded below, including BCE-only cells.
-            push(output, "\x1b[0m\r\n")?;
-            last_style = "\x1b[0m".to_owned();
+            // Keep the current rendition through the line feed so xterm's BCE
+            // colors the newly exposed row correctly.  Reset only after the
+            // break, before encoding the next row's cells.
+            push(output, "\r\n")?;
+            if last_style != "\x1b[0m" {
+                push(output, "\x1b[0m")?;
+                last_style = "\x1b[0m".to_owned();
+            }
         }
     }
     if let Some(saved) = saved {

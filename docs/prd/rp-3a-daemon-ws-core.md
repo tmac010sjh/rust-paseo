@@ -334,6 +334,12 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 
 
 - 已在屏幕模型侧车记录 normal/alternate 各自最后一次 DEC save cursor 的位置和 rendition，并在生成 snapshot 时恢复该 saved slot；reset 后会清空侧车状态。新增回归验证恢复快照后执行 DECRC，光标、写入内容及 cell 属性与源模型一致。
-- `saved-cursor-minimal` 独立 state Oracle：兼容轨道通过；12 项 Rust-vs-source 探针全部通过（savedX 丢失已对 Rust 修复）。Node serializer-vs-source 与 Rust-vs-Node 仍各有 12 项差异，属于参考 Node 序列化本身未保留该隐藏 saved cursor 状态；不将其记为 Rust source loss。
+## 第 25 轮连续终端恢复差异复核
+
+- Rust 连续恢复回归新增 6 次可见历史快照/实时续写循环，源屏幕的 cell 内容与样式在每次恢复前后均一致；`cargo test -p paseo-daemon --lib terminal_screen::tests::visible_history_replay_preserves_scrolled_background_cells` 通过。
+- 修正 replay 序列化两处顺序边界：对硬换行行尾的空 cell 不再多发光标右移，且先以当前 rendition 执行 CR/LF，再为下一行恢复默认样式，避免改变 BCE 新行背景。相关终端单测 13 项通过，全量 `cargo test -p paseo-daemon` 为 **102 项通过、0 失败**；两个 daemon 源文件单独 rustfmt 检查和 `git diff --check` 通过。
+- 本轮重跑完整 16 向量 Node screen chain：**15 个场景完成、90 次恢复/live 对拍通过、2 次 legacy 预算拒绝符合预期、1 次失败**，仍在 `colored-scroll-save:visible-one-chunked` 的历史行末尾空白 cell 背景差异（row 2, col 4）。差异方向为 Rust 重放空白默认背景、Node serializer 期望蓝色背景；不将这条链报告为通过。
+- 只读 Node state Oracle 对 `colored-scroll-save,saved-rendition` 的 24 个 Rust-vs-source 语义探针全部通过；Node serializer 自身对源状态 24/24 有差异。DEC saved-cursor boundary 脚本仍通过：12 个恢复用例、24 个语义探针，Rust-vs-source 24/24，Rust 源语义损失分类为 0。Node serializer 的隐藏 saved cursor 丢失仍是另一个明确兼容边界。
+- `cargo fmt --check` 仍会因 workspace 内 `vendor/vt100` 的既有格式差异失败；本轮修改的两个 daemon 源文件使用 rustfmt 单独检查通过。没有新性能、RSS 或 P99 对照数据；整体 `done=false`，连续 colored-scroll-save Oracle 的差异仍须后续裁决/修复，不以 Rust 自洽测试或独立模式替代链式验收。
 - `colored-scroll-save` 独立 screen Oracle 在新代码下通过（6 种恢复、6 次 live 往返、12 个 PTY 子进程成员回收）。连续 `--mode chain` 仍于恢复索引 3 / 输入 47 字节因最后行空白格背景不同失败；源语义对拍确认该场景的 Node serializer 回放自身也与原始 xterm source 有一格 BCE 背景偏差。此问题继续保留为未通过，不能用独立模式结果替代连续模式。
 - 使用隔离磁盘 target 和 `CARGO_INCREMENTAL=0` 的全量 `cargo test -p paseo-daemon` 为 **102 项通过、0 失败**；rustfmt 和 `git diff --check` 通过。未测新的性能/RSS 对照，不报告提速或内存降低。

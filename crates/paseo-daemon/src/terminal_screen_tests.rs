@@ -143,10 +143,11 @@ fn snapshot_preserves_decsc_cursor_and_rendition_for_later_decrc() {
 #[test]
 fn visible_history_replay_preserves_scrolled_background_cells() {
     let input = b"\x1b[1;3H\x1b7\x1b[2;1H\x1b[1;3;31;44mA\r\nB\x1b8!";
+    let suffix = b"+\r\nLIVE";
     let mut original = parser(size(2, 8));
     original.process(input);
-    original.process(b"+\r\nLIVE");
-    original.process(b"+\r\nLIVE");
+    original.process(suffix);
+    original.process(suffix);
     let replay = serialize(original.screen(), 1, &original.wraps()).unwrap();
     let mut restored = parser(size(2, 8));
     restored.process(&replay.data);
@@ -174,6 +175,49 @@ fn visible_history_replay_preserves_scrolled_background_cells() {
                 "cell ({offset}, {col}) contents"
             );
             assert_eq!(style(a), style(b), "cell ({offset}, {col}) style");
+        }
+    }
+
+    // Repeatedly capture the continuously advancing source, restore into a new
+    // parser, and consume the same live suffix on both sides. This checks the
+    // third and later cuts rather than only a standalone snapshot.
+    for round in 0..6 {
+        let replay = serialize(original.screen(), 1, &original.wraps()).unwrap();
+        let mut restored = parser(size(2, 8));
+        restored.process(&replay.data);
+        for row in 0..2 {
+            for col in 0..8 {
+                let actual = restored.screen().cell(row, col).unwrap();
+                let expected = original.screen().cell(row, col).unwrap();
+                assert_eq!(
+                    actual.contents(),
+                    expected.contents(),
+                    "round {round}, cell ({row}, {col})"
+                );
+                assert_eq!(
+                    style(actual),
+                    style(expected),
+                    "round {round}, cell ({row}, {col})"
+                );
+            }
+        }
+        original.process(suffix);
+        restored.process(suffix);
+        for row in 0..2 {
+            for col in 0..8 {
+                let actual = restored.screen().cell(row, col).unwrap();
+                let expected = original.screen().cell(row, col).unwrap();
+                assert_eq!(
+                    actual.contents(),
+                    expected.contents(),
+                    "round {round}, live cell ({row}, {col})"
+                );
+                assert_eq!(
+                    style(actual),
+                    style(expected),
+                    "round {round}, live cell ({row}, {col})"
+                );
+            }
         }
     }
 }
