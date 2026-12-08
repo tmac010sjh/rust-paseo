@@ -8,8 +8,11 @@ use crate::contract::{
     Action, Codec, Command, PermissionDecision, PermissionMode, ProviderError, ProviderEvent,
     ProviderKind, Result, ResumeHandle, SessionSpec, TurnOutcome,
 };
-use serde_json::{json, Value};
-use std::{collections::{BTreeMap, BTreeSet, VecDeque}, path::PathBuf};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    path::PathBuf,
+};
 
 #[derive(Debug, Default)]
 struct Block {
@@ -35,7 +38,10 @@ struct Permission {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum Control { Initialize, Interrupt }
+enum Control {
+    Initialize,
+    Interrupt,
+}
 
 /// Synchronous state machine. All pipe I/O and deadlines belong to the runtime.
 #[derive(Debug, Default)]
@@ -55,7 +61,9 @@ pub struct ClaudeCodec {
 }
 
 impl ClaudeCodec {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     fn control(&mut self, kind: Control, request: Value) -> Action {
         self.sequence += 1;
@@ -65,51 +73,90 @@ impl ClaudeCodec {
     }
 
     fn session(&mut self, frame: &Value, actions: &mut Vec<Action>) -> Result<()> {
-        let Some(id) = frame.get("session_id").and_then(Value::as_str).filter(|s| !s.is_empty()) else { return Ok(()) };
+        let Some(id) = frame
+            .get("session_id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(());
+        };
+        if id.len() > 1024 {
+            return Err(protocol("Claude native session ID exceeds limit"));
+        }
         if let Some(previous) = &self.native_id {
             if previous != id {
-                return Err(protocol("Claude native session ID changed (including resume mismatch)"));
+                return Err(protocol(
+                    "Claude native session ID changed (including resume mismatch)",
+                ));
             }
         } else {
             self.native_id = Some(id.into());
-            actions.push(Action::Emit(ProviderEvent::PersistenceUpdated(ResumeHandle {
-                provider: ProviderKind::Claude, native_id: id.into(), cwd: self.cwd.clone(),
-            })));
+            actions.push(Action::Emit(ProviderEvent::PersistenceUpdated(
+                ResumeHandle {
+                    provider: ProviderKind::Claude,
+                    native_id: id.into(),
+                    cwd: self.cwd.clone(),
+                },
+            )));
         }
         Ok(())
     }
 
     fn finish(&mut self, outcome: TurnOutcome, actions: &mut Vec<Action>) {
         if let Some(turn) = self.turn.take() {
-            actions.push(Action::Emit(ProviderEvent::TurnFinished { turn_id: turn.id, outcome }));
+            actions.push(Action::Emit(ProviderEvent::TurnFinished {
+                turn_id: turn.id,
+                outcome,
+            }));
         }
         self.permissions.clear();
-        self.controls.retain(|_, kind| matches!(kind, Control::Initialize));
+        self.controls
+            .retain(|_, kind| matches!(kind, Control::Initialize));
     }
 
     fn permission(&mut self, frame: &Value) -> Result<Vec<Action>> {
         let id = required_str(frame, "request_id")?.to_owned();
         let request = &frame["request"];
         if request["subtype"] != "can_use_tool" {
-            return Ok(vec![Action::WriteJson(json!({"type":"control_response", "response":{
-                "subtype":"error", "request_id":id, "error":"Unsupported control request subtype"
-            }}))]);
+            return Ok(vec![Action::WriteJson(
+                json!({"type":"control_response", "response":{
+                    "subtype":"error", "request_id":id, "error":"Unsupported control request subtype"
+                }}),
+            )]);
         }
         let name = required_str(request, "tool_name")?.to_owned();
-        let input = request.get("input").filter(|v| v.is_object())
-            .ok_or_else(|| protocol("can_use_tool requires an input object"))?.clone();
-        let pending = Permission { input: input.clone(), tool_id: request["tool_use_id"].as_str().map(str::to_owned) };
+        let input = request
+            .get("input")
+            .filter(|v| v.is_object())
+            .ok_or_else(|| protocol("can_use_tool requires an input object"))?
+            .clone();
+        let pending = Permission {
+            input: input.clone(),
+            tool_id: request["tool_use_id"].as_str().map(str::to_owned),
+        };
         if let Some(previous) = self.permissions.get(&id) {
-            if previous != &pending { return Err(protocol("conflicting permission request ID")); }
+            if previous != &pending {
+                return Err(protocol("conflicting permission request ID"));
+            }
             return Ok(vec![]);
         }
         if self.permissions.len() >= self.queue_limit
-            || self.permissions.values().map(|p| p.input.to_string().len()).sum::<usize>().saturating_add(input.to_string().len()) > self.state_limit {
+            || self
+                .permissions
+                .values()
+                .map(|p| p.input.to_string().len())
+                .sum::<usize>()
+                .saturating_add(input.to_string().len())
+                > self.state_limit
+        {
             return Err(protocol("Claude pending permission state overflow"));
         }
         self.permissions.insert(id.clone(), pending);
         Ok(vec![Action::Emit(ProviderEvent::PermissionRequest {
-            request_id: id, turn_id: self.turn.as_ref().map(|t| t.id.clone()), tool_name: name, input,
+            request_id: id,
+            turn_id: self.turn.as_ref().map(|t| t.id.clone()),
+            tool_name: name,
+            input,
         })])
     }
 
@@ -117,17 +164,27 @@ impl ClaudeCodec {
         let response = &frame["response"];
         let id = required_str(response, "request_id")?;
         // A stale or unrelated response must not consume the current handshake/interrupt.
-        let Some(kind) = self.controls.get(id).copied() else { return Ok(vec![]) };
+        let Some(kind) = self.controls.get(id).copied() else {
+            return Ok(vec![]);
+        };
         let subtype = required_str(response, "subtype")?;
-        if subtype != "success" && subtype != "error" { return Err(protocol("invalid control response subtype")); }
+        if subtype != "success" && subtype != "error" {
+            return Err(protocol("invalid control response subtype"));
+        }
         self.controls.remove(id);
         if subtype == "error" {
-            let message = response["error"].as_str().unwrap_or("Claude control request failed").to_owned();
+            let message = response["error"]
+                .as_str()
+                .unwrap_or("Claude control request failed")
+                .to_owned();
             if matches!(kind, Control::Initialize) {
                 self.closed = true;
                 self.controls.clear();
                 self.permissions.clear();
-                return Ok(vec![Action::Emit(ProviderEvent::SessionFailed { message }), Action::Close]);
+                return Ok(vec![
+                    Action::Emit(ProviderEvent::SessionFailed { message }),
+                    Action::Close,
+                ]);
             }
             return Err(protocol(&message));
         }
@@ -137,14 +194,18 @@ impl ClaudeCodec {
             actions.push(Action::Emit(ProviderEvent::Ready));
             // Newer CLIs redeliver outstanding native-session permission prompts here.
             if let Some(requests) = response["pending_permission_requests"].as_array() {
-                for request in requests { actions.extend(self.permission(request)?); }
+                for request in requests {
+                    actions.extend(self.permission(request)?);
+                }
             }
         }
         Ok(actions)
     }
 
     fn stream(&mut self, frame: &Value) -> Result<Vec<Action>> {
-        let Some(turn) = self.turn.as_mut() else { return Ok(vec![]) };
+        let Some(turn) = self.turn.as_mut() else {
+            return Ok(vec![]);
+        };
         let event = &frame["event"];
         let mut actions = vec![];
         match event["type"].as_str() {
@@ -152,61 +213,113 @@ impl ClaudeCodec {
                 turn.message = Some(required_str(&event["message"], "id")?.to_owned());
             }
             Some("content_block_start") | Some("content_block_delta") => {
-                let message = turn.message.clone().ok_or_else(|| protocol("content block before message_start"))?;
-                let index = event["index"].as_u64().ok_or_else(|| protocol("content block requires an index"))?;
+                let message = turn
+                    .message
+                    .clone()
+                    .ok_or_else(|| protocol("content block before message_start"))?;
+                let index = event["index"]
+                    .as_u64()
+                    .ok_or_else(|| protocol("content block requires an index"))?;
                 if event["type"] == "content_block_start" {
                     let block = &event["content_block"];
                     match block["type"].as_str() {
-                        Some("text") => snapshot(turn, &message, index, false, block["text"].as_str().unwrap_or(""), &mut actions)?,
-                        Some("thinking") => snapshot(turn, &message, index, true, block["thinking"].as_str().unwrap_or(""), &mut actions)?,
-                        _ => {},
+                        Some("text") => snapshot(
+                            turn,
+                            &message,
+                            index,
+                            false,
+                            block["text"].as_str().unwrap_or(""),
+                            &mut actions,
+                        )?,
+                        Some("thinking") => snapshot(
+                            turn,
+                            &message,
+                            index,
+                            true,
+                            block["thinking"].as_str().unwrap_or(""),
+                            &mut actions,
+                        )?,
+                        _ => {}
                     }
                 } else {
                     let delta = &event["delta"];
                     let (thinking, text) = match delta["type"].as_str() {
                         Some("text_delta") => (false, required_str_allow_empty(delta, "text")?),
-                        Some("thinking_delta") => (true, required_str_allow_empty(delta, "thinking")?),
+                        Some("thinking_delta") => {
+                            (true, required_str_allow_empty(delta, "thinking")?)
+                        }
                         // input_json_delta/signature_delta are not user-visible text.
                         _ => return Ok(vec![]),
                     };
-                    if turn.blocks.len() >= 1024 && !turn.blocks.contains_key(&(message.clone(), index)) {
+                    if turn.blocks.len() >= 1024
+                        && !turn.blocks.contains_key(&(message.clone(), index))
+                    {
                         return Err(protocol("Claude content block state overflow"));
                     }
                     turn.bytes = turn.bytes.saturating_add(text.len());
-                    if turn.bytes > turn.limit { return Err(protocol("Claude turn content exceeds state limit")); }
+                    if turn.bytes > turn.limit {
+                        return Err(protocol("Claude turn content exceeds state limit"));
+                    }
                     let block = turn.blocks.entry((message.clone(), index)).or_default();
-                    if thinking { block.thinking.push_str(text); } else { block.text.push_str(text); }
+                    if thinking {
+                        block.thinking.push_str(text);
+                    } else {
+                        block.text.push_str(text);
+                    }
                     emit_delta(&turn.id, Some(message), thinking, text, &mut actions);
                 }
             }
             // message_stop is not a turn boundary: tools may lead to another message.
-            _ => {},
+            _ => {}
         }
         Ok(actions)
     }
 
     fn assistant(&mut self, frame: &Value) -> Result<Vec<Action>> {
-        let Some(turn) = self.turn.as_mut() else { return Ok(vec![]) };
+        let Some(turn) = self.turn.as_mut() else {
+            return Ok(vec![]);
+        };
         let msg = &frame["message"];
         let id = required_str(msg, "id")?.to_owned();
-        let content = msg["content"].as_array().ok_or_else(|| protocol("assistant content must be an array"))?;
+        let content = msg["content"]
+            .as_array()
+            .ok_or_else(|| protocol("assistant content must be an array"))?;
         let mut actions = vec![];
         for (index, block) in content.iter().enumerate() {
             match block["type"].as_str() {
-                Some("text") => snapshot(turn, &id, index as u64, false, required_str_allow_empty(block, "text")?, &mut actions)?,
-                Some("thinking") => snapshot(turn, &id, index as u64, true, required_str_allow_empty(block, "thinking")?, &mut actions)?,
+                Some("text") => snapshot(
+                    turn,
+                    &id,
+                    index as u64,
+                    false,
+                    required_str_allow_empty(block, "text")?,
+                    &mut actions,
+                )?,
+                Some("thinking") => snapshot(
+                    turn,
+                    &id,
+                    index as u64,
+                    true,
+                    required_str_allow_empty(block, "thinking")?,
+                    &mut actions,
+                )?,
                 Some("tool_use") => {
                     let tool_id = required_str(block, "id")?.to_owned();
                     let name = required_str(block, "name")?.to_owned();
                     if turn.tools.insert(tool_id.clone()) {
                         turn.bytes = turn.bytes.saturating_add(tool_id.len());
-                        if turn.bytes > turn.limit || turn.tools.len() > 1024 { return Err(protocol("Claude tool state overflow")); }
+                        if turn.bytes > turn.limit || turn.tools.len() > 1024 {
+                            return Err(protocol("Claude tool state overflow"));
+                        }
                         actions.push(Action::Emit(ProviderEvent::ToolCall {
-                            turn_id: turn.id.clone(), tool_id, name, input: block["input"].clone(),
+                            turn_id: turn.id.clone(),
+                            tool_id,
+                            name,
+                            input: block["input"].clone(),
                         }));
                     }
                 }
-                _ => {},
+                _ => {}
             }
         }
         turn.message = Some(id);
@@ -215,31 +328,56 @@ impl ClaudeCodec {
 
     fn result(&mut self, frame: &Value) -> Result<Vec<Action>> {
         if let Some(uuid) = frame["uuid"].as_str() {
-            if self.results.iter().any(|id| id == uuid) { return Ok(vec![]) }
+            if uuid.len() > 1024 {
+                return Err(protocol("Claude result UUID exceeds limit"));
+            }
+            if self.results.iter().any(|id| id == uuid) {
+                return Ok(vec![]);
+            }
         }
-        let Some(turn) = self.turn.as_ref() else { return Ok(vec![]) };
+        let Some(turn) = self.turn.as_ref() else {
+            return Ok(vec![]);
+        };
         let mut actions = vec![];
         let failed = frame["is_error"].as_bool().unwrap_or(false) || frame["subtype"] != "success";
         // result.result is a last-message snapshot, not an additional text delta.
-        if !failed && !turn.interrupted {
-            if let Some(text) = frame["result"].as_str() {
-                let previous: String = turn.blocks.iter()
-                    .filter(|((id, _), _)| Some(id) == turn.message.as_ref())
-                    .map(|(_, b)| b.text.as_str()).collect();
-                if let Some(suffix) = text.strip_prefix(&previous) {
-                    emit_delta(&turn.id, turn.message.clone(), false, suffix, &mut actions);
-                }
+        if !failed
+            && !turn.interrupted
+            && let Some(text) = frame["result"].as_str()
+        {
+            let previous: String = turn
+                .blocks
+                .iter()
+                .filter(|((id, _), _)| Some(id) == turn.message.as_ref())
+                .map(|(_, b)| b.text.as_str())
+                .collect();
+            if let Some(suffix) = text.strip_prefix(&previous) {
+                emit_delta(&turn.id, turn.message.clone(), false, suffix, &mut actions);
             }
         }
-        let outcome = if turn.interrupted { TurnOutcome::Interrupted } else if failed {
-            let message = frame["errors"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; "))
-                .filter(|s| !s.is_empty()).or_else(|| frame["result"].as_str().map(str::to_owned))
+        let outcome = if turn.interrupted {
+            TurnOutcome::Interrupted
+        } else if failed {
+            let message = frame["errors"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                })
+                .filter(|s| !s.is_empty())
+                .or_else(|| frame["result"].as_str().map(str::to_owned))
                 .unwrap_or_else(|| format!("Claude result: {}", frame["subtype"]));
             TurnOutcome::Failed { message }
-        } else { TurnOutcome::Completed };
+        } else {
+            TurnOutcome::Completed
+        };
         if let Some(uuid) = frame["uuid"].as_str() {
             self.results.push_back(uuid.into());
-            if self.results.len() > 256 { self.results.pop_front(); }
+            if self.results.len() > 256 {
+                self.results.pop_front();
+            }
         }
         self.finish(outcome, &mut actions);
         Ok(actions)
@@ -249,75 +387,158 @@ impl ClaudeCodec {
 impl Codec for ClaudeCodec {
     fn configure(&self, spec: &mut SessionSpec) -> Result<()> {
         spec.validate()?;
-        if spec.provider != ProviderKind::Claude { return Err(protocol("Claude codec requires Claude provider")); }
+        if spec.provider != ProviderKind::Claude {
+            return Err(protocol("Claude codec requires Claude provider"));
+        }
         // Extra argv may select a wrapper executable/script, but must not override
         // the explicit permission policy, framing, or native-session identity.
         for arg in &spec.args {
             let flag = arg.split('=').next().unwrap_or(arg);
-            if matches!(flag, "--permission-mode" | "--permission-prompt-tool" | "--dangerously-skip-permissions"
-                | "--allow-dangerously-skip-permissions" | "--input-format" | "--output-format"
-                | "--resume" | "--model" | "--continue" | "--session-id" | "--fork-session" | "--no-session-persistence") {
+            if matches!(
+                flag,
+                "--permission-mode"
+                    | "--permission-prompt-tool"
+                    | "--dangerously-skip-permissions"
+                    | "--allow-dangerously-skip-permissions"
+                    | "--input-format"
+                    | "--output-format"
+                    | "--resume"
+                    | "--model"
+                    | "--continue"
+                    | "--session-id"
+                    | "--fork-session"
+                    | "--no-session-persistence"
+            ) {
                 return Err(protocol("extra arguments override a managed Claude option"));
             }
         }
-        spec.args.extend(["--print", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
-            "--include-partial-messages", "--permission-prompt-tool=stdio", "--permission-mode"].map(str::to_owned));
-        spec.args.push(match spec.permission_mode {
-            PermissionMode::Default => "default", PermissionMode::AcceptEdits => "acceptEdits",
-            PermissionMode::Plan => "plan", PermissionMode::Bypass => "bypassPermissions",
-        }.into());
+        spec.args.extend(
+            [
+                "--print",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--input-format",
+                "stream-json",
+                "--include-partial-messages",
+                "--permission-prompt-tool=stdio",
+                "--permission-mode",
+            ]
+            .map(str::to_owned),
+        );
+        spec.args.push(
+            match spec.permission_mode {
+                PermissionMode::Default => "default",
+                PermissionMode::AcceptEdits => "acceptEdits",
+                PermissionMode::Plan => "plan",
+                PermissionMode::Bypass => "bypassPermissions",
+            }
+            .into(),
+        );
         if spec.permission_mode == PermissionMode::Bypass {
-            spec.args.push("--allow-dangerously-skip-permissions".into());
+            spec.args
+                .push("--allow-dangerously-skip-permissions".into());
         }
-        if let Some(model) = &spec.model { spec.args.extend(["--model".into(), model.clone()]); }
-        if let Some(handle) = &spec.resume { spec.args.extend(["--resume".into(), handle.native_id.clone()]); }
+        if let Some(model) = &spec.model {
+            spec.args.extend(["--model".into(), model.clone()]);
+        }
+        if let Some(handle) = &spec.resume {
+            spec.args
+                .extend(["--resume".into(), handle.native_id.clone()]);
+        }
         Ok(())
     }
 
     fn start(&mut self, spec: &SessionSpec) -> Result<Vec<Action>> {
         spec.validate()?;
-        if spec.provider != ProviderKind::Claude { return Err(protocol("Claude codec requires Claude provider")); }
-        if self.started || self.closed { return Err(protocol("Claude codec already started")); }
+        if spec.provider != ProviderKind::Claude {
+            return Err(protocol("Claude codec requires Claude provider"));
+        }
+        if self.started || self.closed {
+            return Err(protocol("Claude codec already started"));
+        }
         self.started = true;
         self.state_limit = spec.max_frame_bytes;
         self.queue_limit = spec.queue_capacity;
         self.cwd = spec.cwd.clone();
         self.native_id = spec.resume.as_ref().map(|h| h.native_id.clone());
-        Ok(vec![self.control(Control::Initialize, json!({"subtype":"initialize"}))])
+        Ok(vec![self.control(
+            Control::Initialize,
+            json!({"subtype":"initialize"}),
+        )])
     }
 
     fn on_command(&mut self, command: Command) -> Result<Vec<Action>> {
-        if self.closed { return Err(ProviderError::Closed); }
+        if self.closed {
+            return Err(ProviderError::Closed);
+        }
         match command {
             Command::Send { turn_id, text } => {
-                if !self.ready { return Err(protocol("Claude handshake not complete")); }
-                if self.turn.is_some() || !self.permissions.is_empty() { return Err(ProviderError::Backpressure("Claude turn")); }
-                if turn_id.is_empty() { return Err(protocol("turn ID must not be empty")); }
-                self.turn = Some(Turn { id: turn_id, message: None, blocks: BTreeMap::new(), tools: BTreeSet::new(), interrupted: false, bytes: 0, limit: self.state_limit });
-                Ok(vec![Action::WriteJson(json!({"type":"user", "session_id":self.native_id.as_deref().unwrap_or(""),
-                    "message":{"role":"user", "content":text}, "parent_tool_use_id":null}))])
+                if !self.ready {
+                    return Err(protocol("Claude handshake not complete"));
+                }
+                if self.turn.is_some() || !self.permissions.is_empty() {
+                    return Err(ProviderError::Backpressure("Claude turn"));
+                }
+                if turn_id.is_empty() || turn_id.len() > 1024 {
+                    return Err(protocol("turn ID must be nonempty and at most 1024 bytes"));
+                }
+                self.turn = Some(Turn {
+                    id: turn_id,
+                    message: None,
+                    blocks: BTreeMap::new(),
+                    tools: BTreeSet::new(),
+                    interrupted: false,
+                    bytes: 0,
+                    limit: self.state_limit,
+                });
+                Ok(vec![Action::WriteJson(
+                    json!({"type":"user", "session_id":self.native_id.as_deref().unwrap_or(""),
+                    "message":{"role":"user", "content":text}, "parent_tool_use_id":null}),
+                )])
             }
-            Command::ReplyPermission { request_id, decision } => {
-                let permission = self.permissions.get(&request_id).ok_or_else(|| protocol("unknown Claude permission request ID"))?;
+            Command::ReplyPermission {
+                request_id,
+                decision,
+            } => {
+                let permission = self
+                    .permissions
+                    .get(&request_id)
+                    .ok_or_else(|| protocol("unknown Claude permission request ID"))?;
                 let mut answer = match decision {
                     PermissionDecision::Allow { updated_input } => {
                         let input = updated_input.unwrap_or_else(|| permission.input.clone());
-                        if !input.is_object() { return Err(protocol("updatedInput must be an object")); }
+                        if !input.is_object() {
+                            return Err(protocol("updatedInput must be an object"));
+                        }
                         json!({"behavior":"allow", "updatedInput":input})
                     }
-                    PermissionDecision::Deny { message } => json!({"behavior":"deny", "message":message.unwrap_or_else(|| "Permission denied".into())}),
+                    PermissionDecision::Deny { message } => {
+                        json!({"behavior":"deny", "message":message.unwrap_or_else(|| "Permission denied".into())})
+                    }
                 };
-                if let Some(id) = &permission.tool_id { answer["toolUseID"] = Value::String(id.clone()); }
+                if let Some(id) = &permission.tool_id {
+                    answer["toolUseID"] = Value::String(id.clone());
+                }
                 self.permissions.remove(&request_id);
-                Ok(vec![Action::WriteJson(json!({"type":"control_response", "response":{
-                    "subtype":"success", "request_id":request_id, "response":answer
-                }}))])
+                Ok(vec![Action::WriteJson(
+                    json!({"type":"control_response", "response":{
+                        "subtype":"success", "request_id":request_id, "response":answer
+                    }}),
+                )])
             }
             Command::Interrupt => {
-                let Some(turn) = self.turn.as_mut() else { return Ok(vec![]) };
-                if turn.interrupted { return Ok(vec![]) }
+                let Some(turn) = self.turn.as_mut() else {
+                    return Ok(vec![]);
+                };
+                if turn.interrupted {
+                    return Ok(vec![]);
+                }
                 turn.interrupted = true;
-                Ok(vec![self.control(Control::Interrupt, json!({"subtype":"interrupt"}))])
+                Ok(vec![self.control(
+                    Control::Interrupt,
+                    json!({"subtype":"interrupt"}),
+                )])
             }
             Command::Close => {
                 let mut actions = vec![];
@@ -331,16 +552,28 @@ impl Codec for ClaudeCodec {
     }
 
     fn on_frame(&mut self, frame: Value) -> Result<Vec<Action>> {
-        if self.closed { return Ok(vec![]) }
-        if !self.started { return Err(protocol("Claude frame received before start")); }
+        if self.closed {
+            return Ok(vec![]);
+        }
+        if !self.started {
+            return Err(protocol("Claude frame received before start"));
+        }
         let mut actions = vec![];
         self.session(&frame, &mut actions)?;
         // Child agent text belongs to a separate transcript, never the main turn.
-        if frame.get("parent_tool_use_id").is_some_and(|id| !id.is_null()) { return Ok(actions) }
+        if frame
+            .get("parent_tool_use_id")
+            .is_some_and(|id| !id.is_null())
+        {
+            return Ok(actions);
+        }
         actions.extend(match required_str(&frame, "type")? {
             "control_response" => self.response(&frame)?,
             "control_request" => self.permission(&frame)?,
-            "control_cancel_request" => { self.permissions.remove(required_str(&frame, "request_id")?); vec![] },
+            "control_cancel_request" => {
+                self.permissions.remove(required_str(&frame, "request_id")?);
+                vec![]
+            }
             "stream_event" => self.stream(&frame)?,
             "assistant" => self.assistant(&frame)?,
             "result" => self.result(&frame)?,
@@ -351,43 +584,102 @@ impl Codec for ClaudeCodec {
     }
 
     fn on_exit(&mut self, code: Option<i32>) -> Result<Vec<Action>> {
-        if self.closed { return Ok(vec![]) }
+        if self.closed {
+            return Ok(vec![]);
+        }
         let mut actions = vec![];
         let message = format!("Claude process exited ({code:?})");
         let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupted);
-        self.finish(if interrupted { TurnOutcome::Interrupted } else { TurnOutcome::Failed { message: message.clone() } }, &mut actions);
-        if !self.ready || code != Some(0) { actions.push(Action::Emit(ProviderEvent::SessionFailed { message })); }
+        self.finish(
+            if interrupted {
+                TurnOutcome::Interrupted
+            } else {
+                TurnOutcome::Failed {
+                    message: message.clone(),
+                }
+            },
+            &mut actions,
+        );
+        if !self.ready || code != Some(0) {
+            actions.push(Action::Emit(ProviderEvent::SessionFailed { message }));
+        }
         self.controls.clear();
         self.permissions.clear();
         self.closed = true;
         Ok(actions)
     }
 
-    fn pending_count(&self) -> usize { self.controls.len() + self.permissions.len() + usize::from(self.turn.is_some()) }
+    fn pending_count(&self) -> usize {
+        self.controls.len() + self.permissions.len() + usize::from(self.turn.is_some())
+    }
 }
 
-fn protocol(message: &str) -> ProviderError { ProviderError::Protocol(message.into()) }
+fn protocol(message: &str) -> ProviderError {
+    ProviderError::Protocol(message.into())
+}
 fn required_str_allow_empty<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
-    value.get(key).and_then(Value::as_str).ok_or_else(|| protocol(&format!("Claude frame requires string {key}")))
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| protocol(&format!("Claude frame requires string {key}")))
 }
 fn required_str<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
-    required_str_allow_empty(value, key).and_then(|s| if s.is_empty() { Err(protocol(&format!("Claude {key} must not be empty"))) } else { Ok(s) })
+    required_str_allow_empty(value, key).and_then(|s| {
+        if s.is_empty() || s.len() > 1024 {
+            Err(protocol(&format!(
+                "Claude {key} must be nonempty and at most 1024 bytes"
+            )))
+        } else {
+            Ok(s)
+        }
+    })
 }
-fn emit_delta(turn_id: &str, message_id: Option<String>, thinking: bool, text: &str, actions: &mut Vec<Action>) {
-    if text.is_empty() { return }
+fn emit_delta(
+    turn_id: &str,
+    message_id: Option<String>,
+    thinking: bool,
+    text: &str,
+    actions: &mut Vec<Action>,
+) {
+    if text.is_empty() {
+        return;
+    }
     actions.push(Action::Emit(if thinking {
-        ProviderEvent::ThinkingDelta { turn_id: turn_id.into(), message_id, text: text.into() }
-    } else { ProviderEvent::TextDelta { turn_id: turn_id.into(), message_id, text: text.into() } }));
+        ProviderEvent::ThinkingDelta {
+            turn_id: turn_id.into(),
+            message_id,
+            text: text.into(),
+        }
+    } else {
+        ProviderEvent::TextDelta {
+            turn_id: turn_id.into(),
+            message_id,
+            text: text.into(),
+        }
+    }));
 }
-fn snapshot(turn: &mut Turn, message: &str, index: u64, thinking: bool, text: &str, actions: &mut Vec<Action>) -> Result<()> {
+fn snapshot(
+    turn: &mut Turn,
+    message: &str,
+    index: u64,
+    thinking: bool,
+    text: &str,
+    actions: &mut Vec<Action>,
+) -> Result<()> {
     if turn.blocks.len() >= 1024 && !turn.blocks.contains_key(&(message.into(), index)) {
         return Err(protocol("Claude content block state overflow"));
     }
     let block = turn.blocks.entry((message.into(), index)).or_default();
-    let previous = if thinking { &mut block.thinking } else { &mut block.text };
+    let previous = if thinking {
+        &mut block.thinking
+    } else {
+        &mut block.text
+    };
     if let Some(suffix) = text.strip_prefix(previous.as_str()) {
         turn.bytes = turn.bytes.saturating_add(suffix.len());
-        if turn.bytes > turn.limit { return Err(protocol("Claude turn content exceeds state limit")); }
+        if turn.bytes > turn.limit {
+            return Err(protocol("Claude turn content exceeds state limit"));
+        }
         emit_delta(&turn.id, Some(message.into()), thinking, suffix, actions);
         *previous = text.into();
     } else if !previous.starts_with(text) {

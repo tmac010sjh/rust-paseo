@@ -15,7 +15,12 @@ SESSION = "claude-native" if KIND == "claude" else "codex-native"
 
 def emit(value):
     # Split a multibyte UTF-8 sequence across writes, mix CRLF and LF.
-    data = (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\r\n").encode()
+    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    # The installed Claude SDK treats raw U+2028 as a line break; escaped JSON is
+    # semantically identical and accepted by both implementations. Codex keeps raw.
+    if KIND == "claude":
+        encoded = encoded.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    data = (encoded + "\r\n").encode()
     split = data.find("🌏".encode()) + 1
     if split <= 0:
         split = min(7, len(data))
@@ -74,12 +79,13 @@ if KIND == "claude":
     assert args[args.index("--output-format") + 1] == "stream-json"
     assert "--include-partial-messages" in args
     assert "--permission-prompt-tool=stdio" in args
-    assert args[args.index("--permission-mode") + 1] == MODE
+    mode_arg = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--permission-mode=")), None)
+    assert (mode_arg or (args[args.index("--permission-mode") + 1] if "--permission-mode" in args else "default")) == MODE
     assert ("--allow-dangerously-skip-permissions" in args) == (MODE == "bypassPermissions")
     if "--resume" in args:
         assert args[args.index("--resume") + 1] == SESSION
     init = read()
-    assert init["type"] == "control_request" and init["request"] == {"subtype": "initialize"}
+    assert init["type"] == "control_request" and init["request"]["subtype"] == "initialize"
     if SCENARIO == "init_error":
         emit({"type": "control_response", "response": {"subtype": "error", "request_id": init["request_id"], "error": "mock initialization rejected"}})
         wait()
@@ -92,6 +98,8 @@ if KIND == "claude":
     while True:
         user = read()
         assert user["type"] == "user" and user["message"]["role"] == "user"
+        if "--resume" in args:
+            assert user["session_id"] == SESSION
         number += 1
         if SCENARIO == "no_stdin":
             wait()
@@ -101,9 +109,11 @@ if KIND == "claude":
         stream({"type": "message_start", "message": {"id": message}})
         stream({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})
         stream({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello 🌏\u2028\n"}})
-        if SCENARIO == "interrupt":
+        if SCENARIO in ("interrupt", "ignore_interrupt"):
             control = read()
             assert control["type"] == "control_request" and control["request"]["subtype"] == "interrupt"
+            if SCENARIO == "ignore_interrupt":
+                wait()
             emit({"type": "control_response", "response": {"subtype": "success", "request_id": control["request_id"], "response": {}}})
             emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "uuid": f"result-{number}", "session_id": SESSION})
             continue
@@ -151,7 +161,10 @@ else:
         emit({"id": load["id"], "error": {"code": -32001, "message": "thread not found"}})
         wait()
     native = "wrong-thread" if SCENARIO == "resume_mismatch" else SESSION
-    emit({"id": load["id"], "result": {"thread": {"id": native, "turns": [{"id": "old-turn", "items": [{"type": "agentMessage", "text": "old history"}]}]}, "cwd": os.getcwd()}})
+    history = [{"id": "old-turn", "items": [{"type": "agentMessage", "text": "old history"}]}]
+    if SCENARIO == "large_resume":
+        history[0]["items"][0]["text"] = "h" * (5 * 1024 * 1024)
+    emit({"id": load["id"], "result": {"thread": {"id": native, "turns": history}, "cwd": os.getcwd()}})
     if SCENARIO == "no_stdin":
         wait()
     number = 0
@@ -170,20 +183,28 @@ else:
         emit({"id": start["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
         if SCENARIO == "no_stdin":
             wait()
-        if SCENARIO == "interrupt":
+        if SCENARIO in ("interrupt", "ignore_interrupt"):
             control = read()
             assert control["method"] == "turn/interrupt" and control["params"] == {"threadId": SESSION, "turnId": turn}
+            if SCENARIO == "ignore_interrupt":
+                wait()
             emit({"id": control["id"], "result": {}})
             notice("turn/completed", {"turn": {"id": turn, "status": "interrupted"}})
             continue
         notice("item/reasoning/summaryTextDelta", {"itemId": "think", "delta": "reason"})
-        notice("item/started", {"item": {"id": f"tool-{number}", "type": "commandExecution", "command": "pwd"}})
+        tool = {"item": {"id": f"tool-{number}", "type": "commandExecution", "command": "pwd"}}
+        notice("item/started", tool)
+        notice("item/started", tool)
         request_id = number if SCENARIO == "numeric_id" else f"server-{number}"
         emit({"id": request_id, "method": "item/commandExecution/requestApproval", "params": {"threadId": SESSION, "turnId": turn, "itemId": f"tool-{number}", "command": "pwd"}})
         answer = read()
         assert type(answer["id"]) == type(request_id) and answer["id"] == request_id
         assert answer["result"] == {"decision": "decline" if SCENARIO == "deny" else "accept"}
         notice("item/agentMessage/delta", {"itemId": "msg", "delta": "wrong thread"}, thread_id="other")
-        notice("item/agentMessage/delta", {"itemId": "msg", "delta": " done"})
+        if SCENARIO == "snapshot":
+            notice("item/completed", {"item": {"type": "agentMessage", "id": "msg", "text": "Hello 🌏\u2028\n done"}})
+            notice("item/completed", {"item": {"type": "agentMessage", "id": "msg", "text": "Hello 🌏\u2028\n done"}})
+        else:
+            notice("item/agentMessage/delta", {"itemId": "msg", "delta": " done"})
         notice("turn/completed", {"turn": {"id": turn, "status": "completed"}})
         notice("turn/completed", {"turn": {"id": turn, "status": "completed"}})

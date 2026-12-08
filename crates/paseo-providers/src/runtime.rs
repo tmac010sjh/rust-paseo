@@ -1,12 +1,34 @@
 //! Bounded Tokio actor shared by both protocols. Cancellation never traverses an I/O queue.
-use std::{collections::{HashSet, VecDeque}, process::{ExitStatus, Stdio}, sync::{Arc, atomic::{AtomicU64, Ordering}}, time::Duration};
-use tokio::{io::{AsyncReadExt, AsyncWriteExt}, process::Command as ProcessCommand, sync::{mpsc, watch}, task::JoinHandle, time::{Instant, timeout}};
 use crate::contract::*;
+use std::{
+    collections::{HashSet, VecDeque},
+    process::{ExitStatus, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::Command as ProcessCommand,
+    sync::{mpsc, watch},
+    task::JoinHandle,
+    time::{Instant, timeout},
+};
 
 #[derive(Debug, Clone)]
-pub struct ExitReport { pub code: Option<i32>, pub pending_count: usize, pub stderr_bytes: u64, pub error: Option<String> }
+pub struct ExitReport {
+    pub code: Option<i32>,
+    pub pending_count: usize,
+    pub stderr_bytes: u64,
+    pub error: Option<String>,
+}
 #[derive(Debug, Clone, Copy, Default)]
-struct Control { interrupt: u64, close: bool }
+struct Control {
+    interrupt: u64,
+    close: bool,
+}
 pub struct SessionHandle {
     pub events: mpsc::Receiver<ProviderEvent>,
     commands: mpsc::Sender<Command>,
@@ -15,72 +37,154 @@ pub struct SessionHandle {
 }
 impl SessionHandle {
     pub async fn send(&self, command: Command) -> Result<()> {
-        match command { Command::Interrupt => self.interrupt(), Command::Close => { self.control.send_modify(|v| v.close = true); Ok(()) }, command => self.commands.send(command).await.map_err(|_| ProviderError::Closed) }
+        match command {
+            Command::Interrupt => self.interrupt(),
+            Command::Close => {
+                self.control.send_modify(|v| v.close = true);
+                Ok(())
+            }
+            command => self
+                .commands
+                .send(command)
+                .await
+                .map_err(|_| ProviderError::Closed),
+        }
     }
     pub fn interrupt(&self) -> Result<()> {
-        if self.control.is_closed() { return Err(ProviderError::Closed); }
-        self.control.send_modify(|v| v.interrupt = v.interrupt.wrapping_add(1)); Ok(())
+        if self.control.is_closed() {
+            return Err(ProviderError::Closed);
+        }
+        self.control
+            .send_modify(|v| v.interrupt = v.interrupt.wrapping_add(1));
+        Ok(())
     }
     pub async fn close(&mut self) -> Result<ExitReport> {
         self.control.send_modify(|v| v.close = true);
         let task = self.task.take().ok_or(ProviderError::Closed)?;
-        task.await.map_err(|e| ProviderError::Protocol(format!("actor join: {e}")))
+        task.await
+            .map_err(|e| ProviderError::Protocol(format!("actor join: {e}")))
     }
 }
-impl Drop for SessionHandle { fn drop(&mut self) { self.control.send_modify(|v| v.close = true); } }
+impl Drop for SessionHandle {
+    fn drop(&mut self) {
+        self.control.send_modify(|v| v.close = true);
+    }
+}
 
-pub async fn spawn_session(mut spec: SessionSpec, mut codec: Box<dyn Codec>) -> Result<SessionHandle> {
+pub async fn spawn_session(
+    mut spec: SessionSpec,
+    mut codec: Box<dyn Codec>,
+) -> Result<SessionHandle> {
     spec.validate()?;
     codec.configure(&mut spec)?;
     spec.validate()?;
     let initial = codec.start(&spec)?;
     let mut process = ProcessCommand::new(&spec.binary);
-    process.args(&spec.args).current_dir(&spec.cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    if spec.clear_env { process.env_clear(); }
+    process
+        .args(&spec.args)
+        .current_dir(&spec.cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    if spec.clear_env {
+        process.env_clear();
+    }
     process.envs(&spec.env);
-    #[cfg(unix)] process.process_group(0);
+    #[cfg(unix)]
+    process.process_group(0);
     // Adopt only descendants of our children. Reaping below always targets this session's group.
     #[cfg(target_os = "linux")]
-    if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 { return Err(std::io::Error::last_os_error().into()); }
+    if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
     let child = process.spawn()?;
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
-    let task = tokio::spawn(run_actor(spec, codec, child, initial, command_rx, events_tx, control_rx));
-    Ok(SessionHandle { events, commands, control, task: Some(task) })
+    let task = tokio::spawn(run_actor(
+        spec, codec, child, initial, command_rx, events_tx, control_rx,
+    ));
+    Ok(SessionHandle {
+        events,
+        commands,
+        control,
+        task: Some(task),
+    })
 }
 
 struct ProcessGroup(i32);
 impl ProcessGroup {
-    fn signal(&self, signal: i32) { #[cfg(unix)] unsafe { libc::kill(-self.0, signal); } }
+    fn signal(&self, signal: i32) {
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(-self.0, signal);
+        }
+    }
 }
-impl Drop for ProcessGroup { fn drop(&mut self) { self.signal(libc::SIGKILL); } }
-enum Input { Frame(Vec<u8>), Eof, Error(String) }
+impl Drop for ProcessGroup {
+    fn drop(&mut self) {
+        self.signal(libc::SIGKILL);
+    }
+}
+enum Input {
+    Frame(Vec<u8>),
+    Eof,
+    Error(String),
+}
 
-async fn read_frames(mut stdout: tokio::process::ChildStdout, tx: mpsc::Sender<Input>, limit: usize) {
+async fn read_frames(
+    mut stdout: tokio::process::ChildStdout,
+    tx: mpsc::Sender<Input>,
+    limit: usize,
+) {
     let mut chunk = [0u8; 8192];
     let mut line = Vec::new();
     loop {
         match stdout.read(&mut chunk).await {
             Ok(0) => {
-                let message = if line.is_empty() { Input::Eof } else { Input::Error("partial frame at EOF".into()) };
-                let _ = tx.send(message).await; return;
+                let message = if line.is_empty() {
+                    Input::Eof
+                } else {
+                    Input::Error("partial frame at EOF".into())
+                };
+                let _ = tx.send(message).await;
+                return;
             }
             Ok(n) => {
                 for segment in chunk[..n].split_inclusive(|b| *b == b'\n') {
                     let newline = segment.last() == Some(&b'\n');
-                    let bytes = if newline { &segment[..segment.len()-1] } else { segment };
+                    let bytes = if newline {
+                        &segment[..segment.len() - 1]
+                    } else {
+                        segment
+                    };
                     if line.len().saturating_add(bytes.len()) > limit {
-                        let _ = tx.send(Input::Error("stdout frame exceeds limit".into())).await; return;
+                        let _ = tx
+                            .send(Input::Error("stdout frame exceeds limit".into()))
+                            .await;
+                        return;
                     }
                     line.extend_from_slice(bytes);
                     if newline {
-                        if line.last() == Some(&b'\r') { line.pop(); }
-                        if !line.is_empty() && tx.send(Input::Frame(std::mem::take(&mut line))).await.is_err() { return; }
+                        if line.last() == Some(&b'\r') {
+                            line.pop();
+                        }
+                        if !line.is_empty()
+                            && tx
+                                .send(Input::Frame(std::mem::take(&mut line)))
+                                .await
+                                .is_err()
+                        {
+                            return;
+                        }
                     }
                 }
             }
-            Err(e) => { let _ = tx.send(Input::Error(format!("stdout: {e}"))).await; return; }
+            Err(e) => {
+                let _ = tx.send(Input::Error(format!("stdout: {e}"))).await;
+                return;
+            }
         }
     }
 }
@@ -99,13 +203,19 @@ impl Actions {
         match &event {
             ProviderEvent::Ready => self.ready = true,
             ProviderEvent::TurnFinished { turn_id, .. } => {
-                if self.finished.contains(turn_id) { return; }
+                if self.finished.contains(turn_id) {
+                    return;
+                }
                 self.finished.push_back(turn_id.clone());
-                if self.finished.len() > 256 { self.finished.pop_front(); }
+                if self.finished.len() > 256 {
+                    self.finished.pop_front();
+                }
                 self.active.remove(turn_id);
             }
             ProviderEvent::SessionFailed { message } => {
-                if self.failure.is_some() { return; }
+                if self.failure.is_some() {
+                    return;
+                }
                 self.failure = Some(message.clone());
             }
             _ => {}
@@ -114,14 +224,21 @@ impl Actions {
     }
     fn apply(&mut self, actions: Vec<Action>, bound: usize, max_frame_bytes: usize) -> Result<()> {
         // A codec cannot use one input frame to grow the bounded runtime without limit.
-        if self.outbox.len().saturating_add(actions.len()) > bound * 4 + 16 { return Err(ProviderError::Backpressure("codec actions")); }
+        if self.outbox.len().saturating_add(actions.len()) > bound * 4 + 16 {
+            return Err(ProviderError::Backpressure("codec actions"));
+        }
         for action in actions {
             match action {
                 Action::WriteJson(value) => {
-                    let mut data = serde_json::to_vec(&value).map_err(|e| ProviderError::Protocol(e.to_string()))?;
-                    if data.len() > max_frame_bytes { return Err(ProviderError::Protocol("stdin frame exceeds limit".into())); }
+                    let mut data = serde_json::to_vec(&value)
+                        .map_err(|e| ProviderError::Protocol(e.to_string()))?;
+                    if data.len() > max_frame_bytes {
+                        return Err(ProviderError::Protocol("stdin frame exceeds limit".into()));
+                    }
                     data.push(b'\n');
-                    if self.writes.len() >= bound.saturating_add(1) { return Err(ProviderError::Backpressure("stdin")); }
+                    if self.writes.len() >= bound.saturating_add(1) {
+                        return Err(ProviderError::Backpressure("stdin"));
+                    }
                     self.writes.push_back(data);
                 }
                 Action::Emit(event) => self.emit(event),
@@ -132,7 +249,15 @@ impl Actions {
     }
 }
 
-async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: tokio::process::Child, initial: Vec<Action>, mut commands: mpsc::Receiver<Command>, events: mpsc::Sender<ProviderEvent>, mut control: watch::Receiver<Control>) -> ExitReport {
+async fn run_actor(
+    spec: SessionSpec,
+    mut codec: Box<dyn Codec>,
+    mut child: tokio::process::Child,
+    initial: Vec<Action>,
+    mut commands: mpsc::Receiver<Command>,
+    events: mpsc::Sender<ProviderEvent>,
+    mut control: watch::Receiver<Control>,
+) -> ExitReport {
     let group = ProcessGroup(child.id().expect("spawned child PID") as i32);
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
@@ -141,23 +266,43 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
     let bytes = stderr_bytes.clone();
     let stderr_task = tokio::spawn(async move {
         let mut buf = [0u8; 8192];
-        while let Ok(n) = stderr.read(&mut buf).await { if n == 0 { break; } bytes.fetch_add(n as u64, Ordering::Relaxed); }
+        while let Ok(n) = stderr.read(&mut buf).await {
+            if n == 0 {
+                break;
+            }
+            bytes.fetch_add(n as u64, Ordering::Relaxed);
+        }
     });
     let (write_tx, mut write_rx) = mpsc::channel::<Vec<u8>>(spec.queue_capacity);
     let (io_tx, mut io_rx) = mpsc::channel::<String>(1);
     let mut writer = tokio::spawn(async move {
         while let Some(data) = write_rx.recv().await {
-            if let Err(e) = stdin.write_all(&data).await { let _ = io_tx.send(format!("stdin: {e}")).await; return; }
+            if let Err(e) = stdin.write_all(&data).await {
+                let _ = io_tx.send(format!("stdin: {e}")).await;
+                return;
+            }
         }
     });
     let (input_tx, mut input_rx) = mpsc::channel(spec.queue_capacity);
     let reader = tokio::spawn(read_frames(stdout, input_tx, spec.max_frame_bytes));
-    let mut state = Actions { outbox: VecDeque::new(), writes: VecDeque::new(), active: HashSet::new(), finished: VecDeque::new(), ready: false, failure: None, close: false };
-    let mut error = state.apply(initial, spec.queue_capacity, spec.max_frame_bytes).err().map(|e| e.to_string());
+    let mut state = Actions {
+        outbox: VecDeque::new(),
+        writes: VecDeque::new(),
+        active: HashSet::new(),
+        finished: VecDeque::new(),
+        ready: false,
+        failure: None,
+        close: false,
+    };
+    let mut error = state
+        .apply(initial, spec.queue_capacity, spec.max_frame_bytes)
+        .err()
+        .map(|e| e.to_string());
     let handshake = Instant::now() + spec.handshake_timeout;
     let mut status: Option<ExitStatus> = None;
     let mut exit_deadline = None;
     let mut interrupt = 0;
+    let mut interrupt_deadline = None;
     while error.is_none() && !state.close {
         let actions: Result<Vec<Action>> = tokio::select! {
             biased;
@@ -167,8 +312,14 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
                 if signal.close { state.close = true; codec.on_command(Command::Close) }
                 else if signal.interrupt != interrupt {
                     interrupt = signal.interrupt;
+                    if !state.active.is_empty() && interrupt_deadline.is_none() {
+                        interrupt_deadline = Some(Instant::now() + spec.shutdown_timeout);
+                    }
                     codec.on_command(Command::Interrupt)
                 } else { Ok(vec![]) }
+            }
+            _ = async { if let Some(deadline) = interrupt_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } }, if !state.active.is_empty() => {
+                Err(ProviderError::Timeout("interrupt"))
             }
             _ = tokio::time::sleep_until(handshake), if !state.ready => Err(ProviderError::Timeout("handshake")),
             _ = async { if let Some(deadline) = exit_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
@@ -203,34 +354,93 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
                 match io_error { Some(message) => Err(ProviderError::Protocol(message)), None => Ok(vec![]) }
             }
         };
-        match actions.and_then(|actions| state.apply(actions, spec.queue_capacity, spec.max_frame_bytes)) { Ok(()) => {}, Err(e) => error = Some(e.to_string()) }
+        match actions
+            .and_then(|actions| state.apply(actions, spec.queue_capacity, spec.max_frame_bytes))
+        {
+            Ok(()) => {}
+            Err(e) => error = Some(e.to_string()),
+        }
+        if state.active.is_empty() {
+            interrupt_deadline = None;
+        }
     }
     commands.close();
     drop(write_tx);
-    if timeout(Duration::from_millis(150), &mut writer).await.is_err() { writer.abort(); }
+    if timeout(Duration::from_millis(150), &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
     // Always terminate the whole group, including descendants retaining stdout/stderr.
     group.signal(libc::SIGTERM);
     if status.is_none() {
-        match timeout(spec.shutdown_timeout.min(Duration::from_millis(200)), child.wait()).await {
+        match timeout(
+            spec.shutdown_timeout.min(Duration::from_millis(200)),
+            child.wait(),
+        )
+        .await
+        {
             Ok(Ok(s)) => status = Some(s),
-            _ => { group.signal(libc::SIGKILL); if let Ok(Ok(s)) = timeout(spec.shutdown_timeout, child.wait()).await { status = Some(s); } }
+            _ => {
+                group.signal(libc::SIGKILL);
+                if let Ok(Ok(s)) = timeout(spec.shutdown_timeout, child.wait()).await {
+                    status = Some(s);
+                }
+            }
         }
     }
     group.signal(libc::SIGKILL);
-    reap_group(group.0, spec.shutdown_timeout.min(Duration::from_millis(200))).await;
+    reap_group(
+        group.0,
+        spec.shutdown_timeout.min(Duration::from_millis(200)),
+    )
+    .await;
     reader.abort();
     let mut stderr_task = stderr_task;
-    if timeout(Duration::from_millis(100), &mut stderr_task).await.is_err() { stderr_task.abort(); }
-    let code = status.and_then(|s| s.code());
-    match codec.on_exit(code) {
-        Ok(actions) => { for action in actions { if let Action::Emit(event) = action { state.emit(event); } } }
-        Err(e) => { error.get_or_insert_with(|| e.to_string()); }
+    if timeout(Duration::from_millis(100), &mut stderr_task)
+        .await
+        .is_err()
+    {
+        stderr_task.abort();
     }
-    if error.is_none() { error = state.failure.clone(); }
-    if error.is_none() && code.is_some_and(|code| code != 0) && !state.active.is_empty() { error = Some(format!("process exited with code {code:?}")); }
-    if let Some(message) = &error { state.emit(ProviderEvent::SessionFailed { message: message.clone() }); }
+    let code = status.and_then(|s| s.code());
+    // Preserve the originating protocol/deadline error over the expected kill signal.
+    if let Some(message) = &error {
+        state.emit(ProviderEvent::SessionFailed {
+            message: message.clone(),
+        });
+    }
+    match codec.on_exit(code) {
+        Ok(actions) => {
+            for action in actions {
+                if let Action::Emit(event) = action {
+                    state.emit(event);
+                }
+            }
+        }
+        Err(e) => {
+            error.get_or_insert_with(|| e.to_string());
+        }
+    }
+    if error.is_none() {
+        error = state.failure.clone();
+    }
+    if error.is_none() && code.is_some_and(|code| code != 0) && !state.active.is_empty() {
+        error = Some(format!("process exited with code {code:?}"));
+    }
+    if let Some(message) = &error {
+        state.emit(ProviderEvent::SessionFailed {
+            message: message.clone(),
+        });
+    }
     for turn_id in state.active.clone() {
-        let outcome = match &error { Some(message) => TurnOutcome::Failed { message: message.clone() }, None => TurnOutcome::Interrupted };
+        let outcome = match &error {
+            Some(message) => TurnOutcome::Failed {
+                message: message.clone(),
+            },
+            None => TurnOutcome::Interrupted,
+        };
         state.emit(ProviderEvent::TurnFinished { turn_id, outcome });
     }
     // Process cleanup completes even when the consumer has stopped. Preserve bounded tail
@@ -240,21 +450,36 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
         let delivery_budget = spec.shutdown_timeout;
         tokio::spawn(async move {
             let _ = timeout(delivery_budget, async move {
-                for event in state.outbox { if events.send(event).await.is_err() { break; } }
-            }).await;
+                for event in state.outbox {
+                    if events.send(event).await.is_err() {
+                        break;
+                    }
+                }
+            })
+            .await;
         });
     }
-    ExitReport { code, pending_count, stderr_bytes: stderr_bytes.load(Ordering::Relaxed), error }
+    ExitReport {
+        code,
+        pending_count,
+        stderr_bytes: stderr_bytes.load(Ordering::Relaxed),
+        error,
+    }
 }
 
 async fn reap_group(pgid: i32, budget: Duration) {
-    #[cfg(unix)] {
+    #[cfg(unix)]
+    {
         let deadline = Instant::now() + budget;
         loop {
             let mut status = 0;
             let result = unsafe { libc::waitpid(-pgid, &mut status, libc::WNOHANG) };
-            if result > 0 { continue; }
-            if result < 0 || Instant::now() >= deadline { break; }
+            if result > 0 {
+                continue;
+            }
+            if result < 0 || Instant::now() >= deadline {
+                break;
+            }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }

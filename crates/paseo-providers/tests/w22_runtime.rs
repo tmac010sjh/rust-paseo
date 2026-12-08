@@ -8,21 +8,41 @@ use tokio::time::{Instant, timeout};
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handshake_and_framing_failures_reap_children_and_clear_pending() {
     for provider in [ProviderKind::Claude, ProviderKind::Codex] {
-        for scenario in ["silent", "malformed", "partial", "oversize", "early_exit", "eof", "init_error"] {
+        for scenario in [
+            "silent",
+            "malformed",
+            "partial",
+            "oversize",
+            "early_exit",
+            "eof",
+            "init_error",
+        ] {
             let mut peer = Peer::new(provider, scenario);
             peer.spec.handshake_timeout = Duration::from_millis(600);
             peer.spec.max_frame_bytes = 1024;
             let mut session = peer.spawn().await;
             let event = next(&mut session).await;
-            assert!(matches!(event, ProviderEvent::SessionFailed { .. }), "{provider:?}/{scenario}: {event:?}");
-            let report = timeout(Duration::from_secs(2), session.close()).await.unwrap().unwrap();
-            assert_eq!(report.pending_count, 0, "{provider:?}/{scenario}: {report:?}");
+            assert!(
+                matches!(event, ProviderEvent::SessionFailed { .. }),
+                "{provider:?}/{scenario}: {event:?}"
+            );
+            let report = timeout(Duration::from_secs(2), session.close())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                report.pending_count, 0,
+                "{provider:?}/{scenario}: {report:?}"
+            );
             assert!(report.error.is_some(), "{report:?}");
             if let Ok(pid) = fs::read_to_string(peer.file("pid")) {
                 let pid: i32 = pid.parse().unwrap();
                 assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "child {pid} survived");
             }
-            assert!(session.events.recv().await.is_none(), "duplicate failure event");
+            assert!(
+                session.events.recv().await.is_none(),
+                "duplicate failure event"
+            );
         }
     }
 }
@@ -49,66 +69,196 @@ async fn close_and_drop_kill_only_session_process_group_including_stubborn_desce
         let peer = Peer::new(ProviderKind::Claude, "descendant");
         let mut session = peer.spawn().await;
         ready(&mut session).await;
-        let parent: i32 = fs::read_to_string(peer.file("pid")).unwrap().parse().unwrap();
-        let descendant: i32 = fs::read_to_string(peer.file("descendant")).unwrap().parse().unwrap();
-        if drop_only { drop(session); } else { session.close().await.unwrap(); }
+        let parent: i32 = fs::read_to_string(peer.file("pid"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let descendant: i32 = fs::read_to_string(peer.file("descendant"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        if drop_only {
+            drop(session);
+        } else {
+            session.close().await.unwrap();
+        }
         timeout(Duration::from_secs(3), async {
-            while unsafe { libc::kill(parent, 0) } == 0 || unsafe { libc::kill(descendant, 0) } == 0 {
+            while unsafe { libc::kill(parent, 0) } == 0 || unsafe { libc::kill(descendant, 0) } == 0
+            {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
-        }).await.expect("session process group leaked");
+        })
+        .await
+        .expect("session process group leaked");
     }
-    other.send(Command::Send { turn_id: "still-alive".into(), text: "hi".into() }).await.unwrap();
-    assert!(matches!(next(&mut other).await, ProviderEvent::TextDelta { .. }));
+    other
+        .send(Command::Send {
+            turn_id: "still-alive".into(),
+            text: "hi".into(),
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        next(&mut other).await,
+        ProviderEvent::TextDelta { .. }
+    ));
     other.close().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn close_is_prompt_with_full_event_queue_and_unread_stdin() {
+async fn close_is_prompt_with_unread_stdin() {
     for provider in [ProviderKind::Claude, ProviderKind::Codex] {
         let mut peer = Peer::new(provider, "no_stdin");
         peer.spec.queue_capacity = 1;
         let mut session = peer.spawn().await;
         ready(&mut session).await;
-        session.send(Command::Send { turn_id: "stalled".into(), text: "x".repeat(2 * 1024 * 1024) }).await.unwrap();
+        session
+            .send(Command::Send {
+                turn_id: "stalled".into(),
+                text: "x".repeat(2 * 1024 * 1024),
+            })
+            .await
+            .unwrap();
         // Let the writer enter write_all while the peer is consuming/stalling.
         tokio::time::sleep(Duration::from_millis(50)).await;
         let started = Instant::now();
-        let report = timeout(Duration::from_secs(2), session.close()).await.unwrap().unwrap();
+        let report = timeout(Duration::from_secs(2), session.close())
+            .await
+            .unwrap()
+            .unwrap();
         assert!(started.elapsed() < Duration::from_secs(2));
         assert_eq!(report.pending_count, 0);
         let mut terminals = 0;
         while let Some(event) = session.events.recv().await {
-            if let ProviderEvent::TurnFinished { turn_id, .. } = event { assert_eq!(turn_id, "stalled"); terminals += 1; }
+            if let ProviderEvent::TurnFinished { turn_id, .. } = event {
+                assert_eq!(turn_id, "stalled");
+                terminals += 1;
+            }
         }
         assert_eq!(terminals, 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_bypasses_a_full_event_queue_and_settles_permission_state() {
+    for provider in [ProviderKind::Claude, ProviderKind::Codex] {
+        let mut peer = Peer::new(provider, "normal");
+        peer.spec.queue_capacity = 1;
+        let mut session = peer.spawn().await;
+        ready(&mut session).await;
+        session
+            .send(Command::Send {
+                turn_id: "slow-consumer".into(),
+                text: "hi".into(),
+            })
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let report = timeout(Duration::from_secs(2), session.close())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(report.pending_count, 0);
+        let mut terminals = 0;
+        while let Some(event) = session.events.recv().await {
+            match event {
+                ProviderEvent::TurnFinished { outcome, .. } => {
+                    assert_eq!(outcome, TurnOutcome::Interrupted);
+                    terminals += 1;
+                }
+                ProviderEvent::SessionFailed { message } => panic!("{message}"),
+                _ => {}
+            }
+        }
+        assert_eq!(terminals, 1);
+    }
+}
+
+#[tokio::test]
+async fn ignored_interrupt_has_a_deadline_and_does_not_leave_pending_requests() {
+    for provider in [ProviderKind::Claude, ProviderKind::Codex] {
+        let mut peer = Peer::new(provider, "ignore_interrupt");
+        peer.spec.shutdown_timeout = Duration::from_millis(150);
+        let mut session = peer.spawn().await;
+        ready(&mut session).await;
+        session
+            .send(Command::Send {
+                turn_id: "ignored".into(),
+                text: "hi".into(),
+            })
+            .await
+            .unwrap();
+        assert!(matches!(
+            next(&mut session).await,
+            ProviderEvent::TextDelta { .. }
+        ));
+        session.interrupt().unwrap();
+        let mut failed = false;
+        let mut terminal = false;
+        while !failed || !terminal {
+            match next(&mut session).await {
+                ProviderEvent::SessionFailed { message } => {
+                    assert!(message.contains("interrupt"));
+                    failed = true;
+                }
+                ProviderEvent::TurnFinished { .. } => terminal = true,
+                e => panic!("unexpected ignored-interrupt event {e:?}"),
+            }
+        }
+        let report = session.close().await.unwrap();
+        assert_eq!(report.pending_count, 0);
+        assert!(report.error.unwrap().contains("interrupt"));
     }
 }
 
 /// Deliberately floods the shared actor while a real child refuses to read.
 struct FloodCodec;
 impl Codec for FloodCodec {
-    fn start(&mut self, _: &SessionSpec) -> Result<Vec<Action>> { Ok(vec![Action::Emit(ProviderEvent::Ready)]) }
+    fn start(&mut self, _: &SessionSpec) -> Result<Vec<Action>> {
+        Ok(vec![Action::Emit(ProviderEvent::Ready)])
+    }
     fn on_command(&mut self, command: Command) -> Result<Vec<Action>> {
         Ok(match command {
-            Command::Send { .. } => (0..8).map(|_| Action::WriteJson(serde_json::json!({"large":"x".repeat(128 * 1024)}))).collect(),
+            Command::Send { .. } => (0..8)
+                .map(|_| Action::WriteJson(serde_json::json!({"large":"x".repeat(128 * 1024)})))
+                .collect(),
             Command::Close => vec![Action::Close],
             _ => vec![],
         })
     }
-    fn on_frame(&mut self, _: serde_json::Value) -> Result<Vec<Action>> { Ok(vec![]) }
-    fn on_exit(&mut self, _: Option<i32>) -> Result<Vec<Action>> { Ok(vec![]) }
+    fn on_frame(&mut self, _: serde_json::Value) -> Result<Vec<Action>> {
+        Ok(vec![])
+    }
+    fn on_exit(&mut self, _: Option<i32>) -> Result<Vec<Action>> {
+        Ok(vec![])
+    }
 }
 
 #[tokio::test]
 async fn saturated_stdin_queue_fails_explicitly_and_cleans_up() {
     let mut peer = Peer::new(ProviderKind::Claude, "silent");
     peer.spec.queue_capacity = 1;
-    let mut session = spawn_session(peer.spec.clone(), Box::new(FloodCodec)).await.unwrap();
+    let mut session = spawn_session(peer.spec.clone(), Box::new(FloodCodec))
+        .await
+        .unwrap();
     assert_eq!(next(&mut session).await, ProviderEvent::Ready);
-    session.send(Command::Send { turn_id: "flood".into(), text: "go".into() }).await.unwrap();
-    assert!(matches!(next(&mut session).await, ProviderEvent::SessionFailed { message } if message.contains("queue is full")));
-    assert!(matches!(next(&mut session).await, ProviderEvent::TurnFinished { outcome: TurnOutcome::Failed { .. }, .. }));
+    session
+        .send(Command::Send {
+            turn_id: "flood".into(),
+            text: "go".into(),
+        })
+        .await
+        .unwrap();
+    assert!(
+        matches!(next(&mut session).await, ProviderEvent::SessionFailed { message } if message.contains("queue is full"))
+    );
+    assert!(matches!(
+        next(&mut session).await,
+        ProviderEvent::TurnFinished {
+            outcome: TurnOutcome::Failed { .. },
+            ..
+        }
+    ));
     let report = session.close().await.unwrap();
     assert_eq!(report.pending_count, 0);
     assert!(report.error.unwrap().contains("queue is full"));
@@ -119,9 +269,15 @@ async fn parallel_sessions_do_not_share_state_or_native_turns() {
     let mut tasks = tokio::task::JoinSet::new();
     for ordinal in 0..12 {
         tasks.spawn(async move {
-            let kind = if ordinal % 2 == 0 { ProviderKind::Claude } else { ProviderKind::Codex };
+            let kind = if ordinal % 2 == 0 {
+                ProviderKind::Claude
+            } else {
+                ProviderKind::Codex
+            };
             conversation(&Peer::new(kind, "normal"), false).await;
         });
     }
-    while let Some(result) = tasks.join_next().await { result.unwrap(); }
+    while let Some(result) = tasks.join_next().await {
+        result.unwrap();
+    }
 }

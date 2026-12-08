@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "versions": {
+    "@getpaseo/server": "0.18.2",
+    "@anthropic-ai/claude-agent-sdk": "0.3.326"
+  },
+  "turns_per_process": 100,
+  "rounds": 3,
+  "oracle_equal": true,
+  "normalized_sample": {
+    "text": "Hello 🌏 \n done",
+    "thinking": "reason",
+    "tools": 1,
+    "permissions": 1,
+    "outcome": "completed"
+  },
+  "records": [
+    {
+      "elapsed_ms": 122.537697,
+      "hwm_kib": 3164,
+      "pending_count": 0,
+      "provider": "claude",
+      "ready_ms": 39.838658,
+      "turns": 100,
+      "wall_ms": 128.86390602216125,
+      "round": 1,
+      "implementation": "rust",
+      "max_turn_ms": 7.19393
+    },
+    {
+      "provider": "claude",
+      "turns": 100,
+      "ready_ms": 273.780155,
+      "elapsed_ms": 420.61112699999995,
+      "hwm_kib": 89652,
+      "wall_ms": 499.629641068168,
+      "round": 1,
+      "implementation": "node",
+      "max_turn_ms": 32.16640699999999
+    },
+    {
+      "elapsed_ms": 104.726151,
+      "hwm_kib": 3180,
+      "pending_count": 0,
+      "provider": "codex",
+      "ready_ms": 40.751459,
+      "turns": 100,
+      "wall_ms": 108.48291707225144,
+      "round": 1,
+      "implementation": "rust",
+      "max_turn_ms": 1.735603
+    },
+    {
+      "provider": "codex",
+      "turns": 100,
+      "ready_ms": 200.89325,
+      "elapsed_ms": 350.326505,
+      "hwm_kib": 67812,
+      "wall_ms": 408.71706895995885,
+      "round": 1,
+      "implementation": "node",
+      "max_turn_ms": 9.220573000000002
+    },
+    {
+      "elapsed_ms": 97.274261,
+      "hwm_kib": 3164,
+      "pending_count": 0,
+      "provider": "claude",
+      "ready_ms": 34.69625,
+      "turns": 100,
+      "wall_ms": 99.3739030091092,
+      "round": 2,
+      "implementation": "rust",
+      "max_turn_ms": 1.813843
+    },
+    {
+      "provider": "claude",
+      "turns": 100,
+      "ready_ms": 195.708043,
+      "elapsed_ms": 306.844603,
+      "hwm_kib": 88312,
+      "wall_ms": 369.9496539775282,
+      "round": 2,
+      "implementation": "node",
+      "max_turn_ms": 24.19491500000001
+    },
+    {
+      "elapsed_ms": 91.083052,
+      "hwm_kib": 3168,
+      "pending_count": 0,
+      "provider": "codex",
+      "ready_ms": 29.226523,
+      "turns": 100,
+      "wall_ms": 94.90565699525177,
+      "round": 2,
+      "implementation": "rust",
+      "max_turn_ms": 1.089121
+    },
+    {
+      "provider": "codex",
+      "turns": 100,
+      "ready_ms": 111.412801,
+      "elapsed_ms": 241.433949,
+      "hwm_kib": 67372,
+      "wall_ms": 295.8907469874248,
+      "round": 2,
+      "implementation": "node",
+      "max_turn_ms": 2.947685000000007
+    },
+    {
+      "elapsed_ms": 90.587211,
+      "hwm_kib": 3148,
+      "pending_count": 0,
+      "provider": "claude",
+      "ready_ms": 29.340723,
+      "turns": 100,
+      "wall_ms": 93.02597399801016,
+      "round": 3,
+      "implementation": "rust",
+      "max_turn_ms": 1.995082
+    },
+    {
+      "provider": "claude",
+      "turns": 100,
+      "ready_ms": 292.764942,
+      "elapsed_ms": 429.7849,
+      "hwm_kib": 89252,
+      "wall_ms": 506.1402498977259,
+      "round": 3,
+      "implementation": "node",
+      "max_turn_ms": 30.552044000000024
+    },
+    {
+      "elapsed_ms": 250.173881,
+      "hwm_kib": 3156,
+      "pending_count": 0,
+      "provider": "codex",
+      "ready_ms": 49.094111000000005,
+      "turns": 100,
+      "wall_ms": 254.30300703737885,
+      "round": 3,
+      "implementation": "rust",
+      "max_turn_ms": 77.922833
+    },
+    {
+      "provider": "codex",
+      "turns": 100,
+      "ready_ms": 419.66792599999997,
+      "elapsed_ms": 597.290542,
+      "hwm_kib": 68676,
+      "wall_ms": 928.263099049218,
+      "round": 3,
+      "implementation": "node",
+      "max_turn_ms": 12.006136999999967
+    }
+  ],
+  "scope": "Claude: installed SDK ProcessTransport/Query; Codex: installed Paseo CodexAppServerClient. Semantic projection of each completed turn; isolated Python mock only, no real API. Wall includes process startup/imports/spawn/turns/close; HWM is adapter process only, excludes identical mock child. Not a full Node daemon or full Paseo AgentSession comparison.",
+  "measurement_note": "Initial 100-turn run used floor(n*0.99) as a zero-based index, which selects the maximum for n=100. Relabeled as max_turn_ms; P99 is not recoverable without the original latency vector. Retained rather than discarded. Final run stores all latencies and uses nearest-rank P99."
+}

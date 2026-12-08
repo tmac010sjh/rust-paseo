@@ -1,23 +1,40 @@
 //! Shared provider contract. Codecs are synchronous state machines; the runtime owns all I/O.
-use std::{collections::BTreeMap, fmt, path::PathBuf, time::Duration};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::{collections::BTreeMap, fmt, path::PathBuf, time::Duration};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ProviderKind { Claude, Codex }
+pub enum ProviderKind {
+    Claude,
+    Codex,
+}
 impl TryFrom<&str> for ProviderKind {
     type Error = ProviderError;
     fn try_from(value: &str) -> Result<Self> {
-        match value { "claude" => Ok(Self::Claude), "codex" => Ok(Self::Codex), _ => Err(ProviderError::Unsupported(value.into())) }
+        match value {
+            "claude" => Ok(Self::Claude),
+            "codex" => Ok(Self::Codex),
+            _ => Err(ProviderError::Unsupported(value.into())),
+        }
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ResumeHandle { pub provider: ProviderKind, pub native_id: String, pub cwd: PathBuf }
+pub struct ResumeHandle {
+    pub provider: ProviderKind,
+    pub native_id: String,
+    pub cwd: PathBuf,
+}
 pub type PersistenceHandle = ResumeHandle;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum PermissionMode { #[default] Default, AcceptEdits, Plan, Bypass }
+pub enum PermissionMode {
+    #[default]
+    Default,
+    AcceptEdits,
+    Plan,
+    Bypass,
+}
 #[derive(Debug, Clone)]
 pub struct SessionSpec {
     pub provider: ProviderKind,
@@ -35,66 +52,157 @@ pub struct SessionSpec {
     pub shutdown_timeout: Duration,
 }
 impl SessionSpec {
-    pub fn new(provider: ProviderKind, binary: impl Into<PathBuf>, cwd: impl Into<PathBuf>) -> Self {
-        Self { provider, binary: binary.into(), args: vec![], cwd: cwd.into(), env: BTreeMap::new(), clear_env: true,
-            model: None, permission_mode: PermissionMode::Default, resume: None, queue_capacity: 64,
-            max_frame_bytes: 4 * 1024 * 1024, handshake_timeout: Duration::from_secs(2), shutdown_timeout: Duration::from_secs(2) }
+    pub fn new(
+        provider: ProviderKind,
+        binary: impl Into<PathBuf>,
+        cwd: impl Into<PathBuf>,
+    ) -> Self {
+        Self {
+            provider,
+            binary: binary.into(),
+            args: vec![],
+            cwd: cwd.into(),
+            env: BTreeMap::new(),
+            clear_env: true,
+            model: None,
+            permission_mode: PermissionMode::Default,
+            resume: None,
+            queue_capacity: 64,
+            max_frame_bytes: match provider {
+                ProviderKind::Claude => 4 * 1024 * 1024,
+                ProviderKind::Codex => 128 * 1024 * 1024,
+            },
+            handshake_timeout: Duration::from_secs(2),
+            shutdown_timeout: Duration::from_secs(2),
+        }
     }
     pub fn validate(&self) -> Result<()> {
-        if self.queue_capacity == 0 || self.max_frame_bytes == 0 { return Err(ProviderError::Protocol("queue/frame limits must be positive".into())); }
-        if let Some(h) = &self.resume {
-            if h.provider != self.provider || h.native_id.is_empty() || h.cwd != self.cwd {
-                return Err(ProviderError::Protocol("resume provider/native ID/cwd mismatch".into()));
-            }
+        if self.queue_capacity == 0 || self.max_frame_bytes == 0 {
+            return Err(ProviderError::Protocol(
+                "queue/frame limits must be positive".into(),
+            ));
+        }
+        if let Some(h) = &self.resume
+            && (h.provider != self.provider
+                || h.native_id.is_empty()
+                || h.native_id.len() > 1024
+                || h.cwd != self.cwd)
+        {
+            return Err(ProviderError::Protocol(
+                "resume provider/native ID/cwd mismatch".into(),
+            ));
         }
         Ok(())
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum PermissionDecision { Allow { updated_input: Option<Value> }, Deny { message: Option<String> } }
+pub enum PermissionDecision {
+    Allow { updated_input: Option<Value> },
+    Deny { message: Option<String> },
+}
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
-    Send { turn_id: String, text: String },
-    ReplyPermission { request_id: String, decision: PermissionDecision },
+    Send {
+        turn_id: String,
+        text: String,
+    },
+    ReplyPermission {
+        request_id: String,
+        decision: PermissionDecision,
+    },
     Interrupt,
     Close,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum TurnOutcome { Completed, Interrupted, Failed { message: String } }
+pub enum TurnOutcome {
+    Completed,
+    Interrupted,
+    Failed { message: String },
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ProviderEvent {
     Ready,
-    TextDelta { turn_id: String, message_id: Option<String>, text: String },
-    ThinkingDelta { turn_id: String, message_id: Option<String>, text: String },
-    ToolCall { turn_id: String, tool_id: String, name: String, input: Value },
-    PermissionRequest { request_id: String, turn_id: Option<String>, tool_name: String, input: Value },
-    TurnFinished { turn_id: String, outcome: TurnOutcome },
-    SessionFailed { message: String },
+    TextDelta {
+        turn_id: String,
+        message_id: Option<String>,
+        text: String,
+    },
+    ThinkingDelta {
+        turn_id: String,
+        message_id: Option<String>,
+        text: String,
+    },
+    ToolCall {
+        turn_id: String,
+        tool_id: String,
+        name: String,
+        input: Value,
+    },
+    PermissionRequest {
+        request_id: String,
+        turn_id: Option<String>,
+        tool_name: String,
+        input: Value,
+    },
+    TurnFinished {
+        turn_id: String,
+        outcome: TurnOutcome,
+    },
+    SessionFailed {
+        message: String,
+    },
     PersistenceUpdated(ResumeHandle),
 }
 pub type Event = ProviderEvent;
 #[derive(Debug, Clone, PartialEq)]
-pub enum Action { WriteJson(Value), Emit(ProviderEvent), Close }
+pub enum Action {
+    WriteJson(Value),
+    Emit(ProviderEvent),
+    Close,
+}
 pub trait Codec: Send + 'static {
     /// Called before spawn. Append provider-specific arguments here; do not perform I/O.
-    fn configure(&self, _spec: &mut SessionSpec) -> Result<()> { Ok(()) }
+    fn configure(&self, _spec: &mut SessionSpec) -> Result<()> {
+        Ok(())
+    }
     fn start(&mut self, spec: &SessionSpec) -> Result<Vec<Action>>;
     fn on_command(&mut self, command: Command) -> Result<Vec<Action>>;
     fn on_frame(&mut self, frame: Value) -> Result<Vec<Action>>;
     fn on_line(&mut self, line: &[u8]) -> Result<Vec<Action>> {
-        let frame = serde_json::from_slice(line).map_err(|e| ProviderError::Protocol(format!("invalid JSON frame: {e}")))?;
+        let frame = serde_json::from_slice(line)
+            .map_err(|e| ProviderError::Protocol(format!("invalid JSON frame: {e}")))?;
         self.on_frame(frame)
     }
     fn on_exit(&mut self, code: Option<i32>) -> Result<Vec<Action>>;
-    fn pending_count(&self) -> usize { 0 }
+    fn pending_count(&self) -> usize {
+        0
+    }
 }
 #[derive(Debug)]
-pub enum ProviderError { Io(std::io::Error), Protocol(String), Unsupported(String), Closed, Timeout(&'static str), Backpressure(&'static str) }
+pub enum ProviderError {
+    Io(std::io::Error),
+    Protocol(String),
+    Unsupported(String),
+    Closed,
+    Timeout(&'static str),
+    Backpressure(&'static str),
+}
 impl fmt::Display for ProviderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self { Self::Io(e) => write!(f, "{e}"), Self::Protocol(s) => write!(f, "protocol: {s}"), Self::Unsupported(s) => write!(f, "unsupported provider: {s}"), Self::Closed => write!(f, "session closed"), Self::Timeout(s) => write!(f, "{s} deadline exceeded"), Self::Backpressure(s) => write!(f, "{s} queue is full") }
+        match self {
+            Self::Io(e) => write!(f, "{e}"),
+            Self::Protocol(s) => write!(f, "protocol: {s}"),
+            Self::Unsupported(s) => write!(f, "unsupported provider: {s}"),
+            Self::Closed => write!(f, "session closed"),
+            Self::Timeout(s) => write!(f, "{s} deadline exceeded"),
+            Self::Backpressure(s) => write!(f, "{s} queue is full"),
+        }
     }
 }
 impl std::error::Error for ProviderError {}
-impl From<std::io::Error> for ProviderError { fn from(e: std::io::Error) -> Self { Self::Io(e) } }
+impl From<std::io::Error> for ProviderError {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e)
+    }
+}
 pub type Result<T> = std::result::Result<T, ProviderError>;
