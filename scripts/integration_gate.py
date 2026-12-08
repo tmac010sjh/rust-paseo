@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""One-shot integration planning and Cargo gates; never merges or polls."""
+
+import argparse
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+INTEGRATOR = "merge-integration-main"
+TARGET = Path("/dev/shm/rust-paseo-wt-merge-integration-main")
+
+
+class IntegrationError(Exception):
+    pass
+
+
+def indexed(items, label):
+    result = {}
+    for item in items:
+        name = item["id"]
+        if name in result:
+            raise IntegrationError(f"duplicate {label} id: {name}")
+        result[name] = item
+    return result
+
+
+def integration_plan(config, state, resolve, is_ancestor):
+    """Use supervisor verification, not an agent's self-reported done flag."""
+    projects = indexed(config["subprojects"], "config")
+    statuses = indexed(state["subprojects"], "state")
+    if statuses.keys() - projects.keys():
+        raise IntegrationError("state contains projects absent from config")
+    order, visiting, visited = [], set(), set()
+
+    def visit(name):
+        if name not in projects:
+            raise IntegrationError(f"unknown dependency: {name}")
+        if name in visiting:
+            raise IntegrationError(f"dependency cycle at {name}")
+        if name in visited:
+            return
+        visiting.add(name)
+        dependencies = projects[name].get("depends_on", [])
+        status = statuses.get(name, {})
+        if "depends_on" in status and status["depends_on"] != dependencies:
+            raise IntegrationError(f"state/config dependency mismatch: {name}")
+        for dependency in dependencies:
+            visit(dependency)
+        visiting.remove(name)
+        visited.add(name)
+        order.append(name)
+
+    for name in projects:
+        visit(name)
+    ready, integrated, waiting, accepted = [], [], [], set()
+    for name in order:
+        if name == INTEGRATOR:
+            continue
+        status = statuses.get(name, {})
+        branch = f"pi-dev/{name}"
+        if status.get("branch", branch) != branch:
+            raise IntegrationError(f"unexpected source branch for {name}")
+        reason = ""
+        if status.get("blocked"):
+            reason = "supervisor reports blocked"
+        elif status.get("status") != "done":
+            reason = "not done"
+        elif not status.get("last_verify_status", "").startswith("✅ 通过"):
+            reason = "independent supervisor verification has not passed"
+        if reason:
+            waiting.append({"id": name, "reason": reason})
+            continue
+        sha = resolve(branch)
+        if sha is None:
+            waiting.append({"id": name, "reason": "local branch missing"})
+            continue
+        entry = {"id": name, "branch": branch, "sha": sha,
+                 "verification": status["last_verify_status"]}
+        if is_ancestor(sha):
+            integrated.append(entry)
+            accepted.add(name)
+            continue
+        unmet = [d for d in projects[name].get("depends_on", []) if d not in accepted]
+        if unmet:
+            waiting.append({"id": name, "reason": "dependencies not ready", "unmet": unmet})
+            continue
+        ready.append(entry)
+        accepted.add(name)
+    return {"state_updated_at": state.get("updated_at"), "ready": ready,
+            "already_integrated": integrated, "waiting": waiting}
+
+
+def git(*args, check=True):
+    return subprocess.run(["git", "-C", str(ROOT), *args], check=check,
+                          text=True, capture_output=True)
+
+
+def resolve(branch):
+    result = git("rev-parse", "--verify", "--end-of-options",
+                 f"refs/heads/{branch}^{{commit}}", check=False)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def is_ancestor(sha):
+    result = git("merge-base", "--is-ancestor", sha, "HEAD", check=False)
+    if result.returncode not in (0, 1):
+        raise IntegrationError(result.stderr.strip())
+    return result.returncode == 0
+
+
+def fingerprint():
+    # Includes staged and unstaged tracked content, plus HEAD. Gate evidence must
+    # not certify a tree that changed while cargo was compiling it.
+    digest = hashlib.sha256()
+    for args in [("rev-parse", "HEAD"), ("diff", "--binary", "HEAD", "--"),
+                 ("status", "--porcelain=v1", "--untracked-files=all")]:
+        digest.update(git(*args).stdout.encode())
+    return digest.hexdigest()
+
+
+def run_gate(report_path):
+    if git("branch", "--show-current").stdout.strip() != f"pi-dev/{INTEGRATOR}":
+        raise IntegrationError("gate requires the isolated pi-dev/merge-integration-main branch")
+    if git("diff", "--name-only", "--diff-filter=U").stdout.strip():
+        raise IntegrationError("resolve all merge conflicts before running the gate")
+    if git("ls-files", "--others", "--exclude-standard").stdout.strip():
+        raise IntegrationError("stage new files before running the gate so their contents are certified")
+    if git("diff", "--name-only").stdout.strip():
+        raise IntegrationError("stage tracked changes before running the gate so the index matches the tested tree")
+    TARGET.mkdir(parents=True, exist_ok=True)
+    report_path = report_path.resolve()
+    if not report_path.is_relative_to(ROOT / "target" / "integration"):
+        raise IntegrationError("reports must stay inside this worktree's target/integration/")
+    commands = [
+        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts/tests", "-v"],
+        ["cargo", "fmt", "--all", "--", "--check"],
+        ["cargo", "test", "--locked", "--workspace"],
+        ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        ["git", "diff", "--check", "HEAD"],
+    ]
+    env = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=str(TARGET))
+    with (TARGET / "integration-gate.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise IntegrationError("another integration gate is running") from error
+        before = fingerprint()
+        report = {"started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                  "head": git("rev-parse", "HEAD").stdout.strip(), "target_dir": str(TARGET),
+                  "incremental": "0", "before_fingerprint": before, "checks": [], "passed": False}
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            for command in commands:
+                print("+ " + " ".join(command), flush=True)
+                started = time.monotonic()
+                result = subprocess.run(command, cwd=ROOT, env=env, check=False)
+                report["checks"].append({"command": command, "returncode": result.returncode,
+                                         "duration_sec": round(time.monotonic() - started, 3)})
+                if result.returncode:
+                    return result.returncode
+            report["after_fingerprint"] = fingerprint()
+            if report["after_fingerprint"] != before:
+                raise IntegrationError("worktree changed during gate; rerun against the final tree")
+            report["passed"] = True
+            return 0
+        except Exception as error:
+            report["error"] = str(error)
+            raise
+        finally:
+            report["finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+            print(f"Gate report: {report_path}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    plan = commands.add_parser("plan", help="print one read-only supervisor state snapshot")
+    plan.add_argument("--state", type=Path, required=True)
+    gate = commands.add_parser("gate", help="run workspace gates; leave commits to the integrator")
+    gate.add_argument("--report", type=Path, default=ROOT / "target/integration/gate.json")
+    args = parser.parse_args()
+    try:
+        if args.command == "gate":
+            return run_gate(args.report)
+        config = json.loads((ROOT / "scripts/pi_parallel_rust_paseo.json").read_text())
+        state = json.loads(args.state.read_text())
+        result = integration_plan(config, state, resolve, is_ancestor)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (IntegrationError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print(f"Integration gate: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -80,3 +80,11 @@
 
 ## 5. 未决事项（割接前确认）
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。
+
+## 6. 常驻集成主干与 Cargo 门禁（W5）
+
+- 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。
+- `scripts/integration_gate.py plan --state <status.json>` 结合受版本管理的子项目依赖图，列出完成且外层独立验收通过的本地分支及固定提交 SHA，按拓扑顺序排列。未完成、验收未通过、被阻塞或前置未就绪的分支不能进入计划；已是当前 HEAD 祖先的提交不重复合并。依赖缺失、循环或状态与配置不一致时明确报错，不能猜测放行。
+- 计划仅用于审阅，不执行合并。集成者核对源 worktree 干净及验收对应的提交，按固定 SHA 合并；保留原分支提交和两个父提交的 merge commit。Cargo.lock 冲突应保留各方 manifest 依赖并重新解析，PRD 冲突应保留各自约定；不回滚他人成果。
+- `scripts/integration_gate.py gate` 仅在上述隔离分支运行，要求新文件和所有修改均已暂存，确保待提交内容与实测内容一致；强制 `CARGO_INCREMENTAL=0` 和专用 target，依次执行脚本测试、`cargo fmt --all -- --check`、`cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 及 diff 空白检查。任一失败即停止，输出命令、返回码及门禁前后受版本管理文件状态的 JSON 证据；未解决的冲突不得运行或提交。
+- 脚本及测试路径为 `scripts/integration_gate.py`、`scripts/tests/test_integration_gate.py`，本轮原始日志和门禁报告存入本 worktree 忽略的 `target/integration/`。交接记录本轮合入 SHA、实际测试结果及尚未完成的上游；部分基础 crate 全绿不能宣称整体产品已完成。
