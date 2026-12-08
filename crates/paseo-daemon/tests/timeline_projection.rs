@@ -264,7 +264,7 @@ async fn plugin_updates_preserve_anchors_but_do_not_cross_tool_identity_collisio
     );
     assert_eq!(page["entries"][3]["item"]["type"], "tool_call");
     assert_eq!(page["entries"][4]["item"]["data"], json!({"v":4}));
-    assert_eq!(page["entries"][5]["item"]["version"], 2);
+    assert_eq!(page["entries"][5]["item"]["version"].as_f64(), Some(2.0));
     assert_eq!(
         page["entries"][5]["sourceSeqRanges"],
         json!([{"startSeq":7,"endSeq":8}])
@@ -307,6 +307,74 @@ async fn projection_working_set_limits_fail_explicitly_and_keep_canonical_histor
         assert_eq!(starts(&canonical), vec![rows.len() as u64]);
         assert_eq!(canonical["window"]["maxSeq"], rows.len());
     }
+}
+
+#[tokio::test]
+async fn empty_projection_flags_match_node_with_and_without_cursors() {
+    let fixture = Fixture::seed(&[]).await;
+    let tail = fixture.page(json!({})).await;
+    assert_eq!(tail["hasOlder"], false);
+    assert_eq!(tail["hasNewer"], false);
+    let after = fixture.page(json!({"direction":"after"})).await;
+    assert_eq!(after["hasOlder"], false);
+    // Node uses minSeq - 1 (-1) as the absent after cursor on empty history.
+    assert_eq!(after["hasNewer"], true);
+    let after_zero = fixture
+        .page(json!({"direction":"after","cursor":{"epoch":tail["epoch"],"seq":0}}))
+        .await;
+    assert_eq!(after_zero["hasOlder"], true);
+    assert_eq!(after_zero["hasNewer"], false);
+    let before = fixture.page(json!({"direction":"before"})).await;
+    assert_eq!(before["hasOlder"], true);
+    assert_eq!(before["hasNewer"], false);
+    for page in [tail, after, after_zero, before] {
+        assert_eq!(page["entries"], json!([]));
+        assert_eq!(page["startCursor"], Value::Null);
+        assert_eq!(page["endCursor"], Value::Null);
+    }
+}
+
+#[tokio::test]
+async fn zero_limit_reads_all_matches_and_keeps_directional_coverage() {
+    let fixture = Fixture::seed(cases()[0]["rows"].as_array().unwrap()).await;
+    let full = fixture.page(json!({"limit":0})).await;
+    assert_eq!(starts(&full), vec![1, 2, 3, 4, 8]);
+    assert_eq!(source_seqs(&full), (1..=9).collect());
+    let epoch = full["epoch"].clone();
+    let after = fixture
+        .page(json!({"cursor":{"epoch":epoch,"seq":2},"limit":0}))
+        .await;
+    assert_eq!(starts(&after), vec![2, 3, 4, 8]);
+    assert_eq!(after["startCursor"]["seq"], 3);
+    assert_eq!(after["endCursor"]["seq"], 9);
+    assert_eq!(after["hasOlder"], true);
+    assert_eq!(after["hasNewer"], false);
+    let before = fixture
+        .page(json!({"direction":"before","cursor":{"epoch":epoch,"seq":4},"limit":0}))
+        .await;
+    assert_eq!(starts(&before), vec![1, 2, 3]);
+    assert_eq!(before["endCursor"]["seq"], 3);
+    assert_eq!(before["hasOlder"], false);
+    assert_eq!(before["hasNewer"], true);
+    let whole = fixture.page(json!({"limit":0,"wholeTurns":true})).await;
+    assert_eq!(whole["entries"], full["entries"]);
+}
+
+#[tokio::test]
+async fn unlimited_and_large_pages_fail_explicitly_instead_of_silently_shrinking() {
+    let rows = (0..600)
+        .map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}}))
+        .collect::<Vec<_>>();
+    let fixture = Fixture::seed(&rows).await;
+    for limit in [0, 501, 1000] {
+        let response = fixture.fetch(json!({"limit":limit})).await;
+        assert_eq!(response["payload"]["code"], "INTERNAL_ERROR", "{response}");
+        assert_eq!(
+            response["payload"]["error"],
+            "Projected timeline page exceeds response budget"
+        );
+    }
+    assert_eq!(starts(&fixture.page(json!({"limit":1})).await), vec![600]);
 }
 
 #[tokio::test]

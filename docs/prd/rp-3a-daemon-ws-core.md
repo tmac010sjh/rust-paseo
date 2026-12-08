@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 9 轮正式集成。六项前置已完成；持久化 Timeline 单写者及 Pi/Claude/Codex send/cancel 已提交。本轮接续投影草稿，对照 Node 的增量 TimelineProjection，接入默认 projected 分页、wholeTurns 与不连续 sourceSeqRanges，并补独立投影差分及真实 SDK 默认分页/重连验证。预研 60% 是起点，不代表最终兼容验收。
+- 阶段：第 11 轮正式集成。六项前置已完成；持久化 Timeline 单写者及 Pi/Claude/Codex send/cancel 已提交。本轮核实第 9 轮 checkpoint 中的投影草稿与未提交修正，补齐默认 projected 分页、wholeTurns、不连续 sourceSeqRanges 和 limit=0/大 limit 合同，运行独立投影差分及真实 SDK 默认分页/重连验证。预研 60% 是起点，不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -193,6 +193,20 @@ node scripts/rp-3a-timeline-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 - 快照先在单写者取得已提交 head；冷历史严格只读到该 head，热窗口覆盖完整历史时可复用。磁盘扫描和投影均在 spawn_blocking 内；每个 dispatcher 最多两个并发投影扫描，超额请求明确 busy，不占住 Tokio worker 或阻塞其他 Agent 的发布/心跳。
 - 本轮仍无磁盘投影索引。扫描逐行消费，不保存原始历史；投影序列化工作集上限 4 MiB、8192 显示行、32768 source ranges，单条存储行上限仍为 4 MiB，响应上限仍为 40 KiB。超预算（包括单个整轮超响应预算）明确失败，不静默截断 source coverage 或拆开整轮，不宣称任意大历史已通过。后续磁盘索引/内容截断须另行实现并对拍。
 - 验证须覆盖跨热窗口的冷合并、重启换 epoch、交错生命周期与 after 小页无缺口、steer/messageId、同 callId 跨 turn 不合并、wholeTurns 的缺 ID/提示工具/同 ID steer，以及超预算不影响后续 canonical/其他请求。独立 Oracle 从同一批持久化输入构造 Node TimelineProjection，比较完整 entries、cursors、hasOlder/hasNewer；另使用真实 strict DaemonClient 完成默认 fetch、wholeTurns 和断线补读。所有数据/端口均隔离。
+
+## 第 11 轮投影收尾与验证合同
+
+- checkpoint 和未提交草稿不是验收结果。本轮先补上 projected limit 的实现差异：0 选择全部匹配显示行，默认 200，正数不截为 500；仍严格执行工作集与响应预算，超限明确失败。
+- 差分须含 limit=0、未显式传 limit、大于 500 的正数，以及现有交错/缺失 ID/冷历史向量。Node TimelineProjection 自身无请求默认值；Oracle 比较缺省 limit 时须按 AgentManager/TimelineStore 的默认 200 传入，不能以 projection 的内部 0 默认冒充会话行为。单元测试用可容纳全部数据的预算核实 >500 的窗口大小；wire 测试另验证超过 40 KiB 明确失败而不静默缩页。
+- 当前无磁盘投影索引与内容截断，继续明确记录预算边界，不能把通过受限历史向量解释为任意长历史可用。增补投影 reader 容量与取消安全验证；投影失败不得占住其他 Agent 的写入、canonical 补读或服务退出。
+- 本轮编译使用已授权磁盘 target `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`，共享 `/dev/shm` 剩余不足 1 GiB，不删除他人构建产物。
+
+## 第 11 轮阶段验证
+
+- 本轮保留并核验 checkpoint 的投影实现，修正缺省空历史 after 标志、`limit=0` 被改成 1、正数 limit 被截为 500 的差异。`cargo test -p paseo-daemon --test timeline_projection --lib` 的 **25 项（12 单元 + 13 投影集成）全部通过**；覆盖冷合并、重启、source coverage 小页、双侧整轮、0/大 limit、预算拒绝与恢复。
+- 新增确定性的取消/容量测试：占住独立测试 runtime 的 blocking worker，把两个投影扫描排队后取消请求，配额仍保持占用；第三次投影明确 busy，canonical 热读不阻塞，后台扫描释放后可继续落盘和投影。该测试验证资源生命周期，不把它称作负载性能测试。
+- 真实 v0.18.2 strict SDK 已通过 **40 个 schema 验证帧（6 seed + 34 SDK）**：默认与 0 limit 都得到 5 个投影行，两次 wholeTurns 参数实际发送；9 条实时交付、10 条该 Agent 持久化行、旧锚点 identity 更新的重连补读及重连后实时输出通过。脱敏结果为 `fixtures/timeline-oracle-result.json`。
+- 更大规模独立 Node 差分、全量 daemon 测试及 Clippy 正在本轮单独运行，结果待核验；目前只报告以上已完成范围。PTY/diff/正式恢复与控制、官方 UI/在线 Provider/完整 CLI、5 分钟负载与三轮独立 Node/RSS 对照仍未完成。
 
 ## 前置完成后的第一步
 

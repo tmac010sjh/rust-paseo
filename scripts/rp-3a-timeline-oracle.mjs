@@ -142,6 +142,9 @@ try {
   assert.equal(defaultPage.projection, "projected");
   assert.deepEqual(defaultPage.entries.map((row) => row.seqStart), [1, 2, 3, 4, 8]);
   assert.deepEqual(defaultPage.entries[1].sourceSeqRanges, [{ startSeq: 2, endSeq: 2 }, { startSeq: 5, endSeq: 5 }, { startSeq: 7, endSeq: 7 }]);
+  const zeroPage = await deadline(client.fetchAgentTimeline(projectionAgent, { limit: 0 }));
+  assert.deepEqual(zeroPage.entries, defaultPage.entries);
+  assert.equal(timelineRequests.at(-1).limit, 0);
   const small = await deadline(client.fetchAgentTimeline(projectionAgent, { cursor: { epoch: defaultPage.epoch, seq: 1 }, limit: 1 }));
   assert.equal(small.entries[0].seqEnd, 7);
   assert.equal(small.endCursor.seq, 2);
@@ -172,6 +175,7 @@ try {
   stage = "sdk-reconnect-default-projected-replay";
   const replay = await deadline(restarted.fetchAgentTimeline(agentId, { cursor: { epoch: last.epoch, seq: last.seq }, limit: 1 }));
   assert.equal(replay.projection, "projected");
+  assert.equal(replay.entries[0].provider, "pi");
   assert.deepEqual(replay.entries.map((row) => row.seqStart), [1]);
   assert.equal(replay.entries[0].seqEnd, 9);
   assert.deepEqual(replay.entries[0].sourceSeqRanges, [{ startSeq: 1, endSeq: 1 }, { startSeq: 9, endSeq: 9 }]);
@@ -201,7 +205,7 @@ try {
   const [code, signal] = await deadline(exited);
   assert.equal(code, 0);
   assert.equal(signal, null);
-  console.log(JSON.stringify({ baseline: pkg.version, passed: true, schema_checked_seed_frames: validatedFrames, schema_checked_sdk_frames: sdkValidatedFrames, sdk_live_rows: received.length + 1, persisted_live_agent_rows: rows.length, seeded_projection_rows: fixtures[0].rows.length + fixtures[2].rows.length, sdk_default_projected_rows: defaultPage.entries.length, sdk_whole_turn_requests_on_wire: timelineRequests.filter((request) => request.wholeTurns === true).length, sdk_reconnect_replay_rows: replay.entries.length, scope: "real v0.18.2 strict DaemonClient; default projected, wholeTurns actually sent, mergeWindow, discontiguous lifecycle coverage, canonical extension, selective subscriptions, stale/current freshness, disconnected append, projected replay and reconnected live delivery; isolated Rust binary, no provider, official UI or Node daemon performance baseline" }, null, 2));
+  console.log(JSON.stringify({ baseline: pkg.version, passed: true, schema_checked_seed_frames: validatedFrames, schema_checked_sdk_frames: sdkValidatedFrames, sdk_live_rows: received.length + 1, persisted_live_agent_rows: rows.length, seeded_projection_rows: fixtures[0].rows.length + fixtures[2].rows.length, sdk_default_projected_rows: defaultPage.entries.length, sdk_zero_limit_rows: zeroPage.entries.length, sdk_whole_turn_requests_on_wire: timelineRequests.filter((request) => request.wholeTurns === true).length, sdk_reconnect_replay_rows: replay.entries.length, scope: "real v0.18.2 strict DaemonClient; default projected, wholeTurns actually sent, mergeWindow, discontiguous lifecycle coverage, canonical extension, selective subscriptions, stale/current freshness, disconnected append, projected replay and reconnected live delivery; isolated Rust binary, no provider, official UI or Node daemon performance baseline" }, null, 2));
 } catch {
   // Never print SDK exceptions: errors may include an outbound hello/config.
   console.error(`Timeline Oracle failed at ${stage}`);

@@ -246,6 +246,7 @@ impl Projection {
         head: u64,
         budget: usize,
     ) -> Result<Selection> {
+        let limit = if limit == 0 { self.rows.len() } else { limit };
         let min = u64::from(head > 0);
         if self.rows.is_empty() {
             // An absent after cursor is minSeq - 1 in Node, including -1 for
@@ -260,7 +261,7 @@ impl Projection {
                     _ => false,
                 },
                 has_newer: match direction {
-                    "after" => cursor.is_some_and(|seq| seq < head),
+                    "after" => cursor.is_none_or(|seq| seq < head),
                     "before" => cursor.unwrap_or(head + 1) <= head,
                     _ => false,
                 },
@@ -430,4 +431,39 @@ fn merge_tool(previous: &Value, incoming: &Value) -> Value {
 
 fn budget_error() -> DispatchError {
     DispatchError::internal("Timeline projection exceeds working-set budget")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_does_not_cap_large_limits_and_zero_selects_every_matching_row() {
+        let mut projection = Projection::new("pi".into());
+        for seq in 1..=650 {
+            let row = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z",
+                "item":{"type":"notification","level":"info","message":seq.to_string()}
+            }))
+            .unwrap();
+            projection.append(&row).unwrap();
+        }
+        // Use a sufficient budget to test count semantics independently of the
+        // wire's stricter 40 KiB response budget (tested through the dispatcher).
+        for (direction, cursor, limit, count, start, end) in [
+            ("tail", None, 501, 501, 150, 650),
+            ("before", Some(620), 501, 501, 119, 619),
+            ("after", Some(10), 501, 501, 11, 511),
+            ("tail", None, 0, 650, 1, 650),
+            ("before", Some(620), 0, 619, 1, 619),
+            ("after", Some(10), 0, 640, 11, 650),
+        ] {
+            let selected = projection
+                .select(direction, cursor, limit, false, 650, MAX_BYTES)
+                .unwrap();
+            assert_eq!(selected.entries.len(), count);
+            assert_eq!(selected.start, Some(start));
+            assert_eq!(selected.end, Some(end));
+        }
+    }
 }

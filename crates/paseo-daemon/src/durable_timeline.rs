@@ -329,8 +329,11 @@ impl DurableTimeline {
         let reset = stale || gap;
         let cursor_seq = if reset { None } else { seq };
         let actual_direction = if reset { "tail" } else { direction };
-        let limit = request["limit"].as_u64().unwrap_or(200).clamp(1, 500) as usize;
+        let requested_limit = request["limit"].as_u64().unwrap_or(200);
         let (entries, start, end, has_older, has_newer) = if projection == "projected" {
+            // Zero means every matching projected row. The selector enforces
+            // the response budget; do not silently change the requested window.
+            let limit = usize::try_from(requested_limit).unwrap_or(usize::MAX);
             // The permit belongs to the blocking closure, so dropping a request
             // cannot release capacity while its scan is still running.
             let permit = self
@@ -373,6 +376,7 @@ impl DurableTimeline {
                 selected.has_newer,
             )
         } else {
+            let limit = requested_limit.clamp(1, 500) as usize;
             let hot_start = state.rows.first().map_or(state.head + 1, |row| row.seq);
             let use_hot = actual_direction == "tail" && state.rows.len() >= limit
                 || actual_direction == "after"

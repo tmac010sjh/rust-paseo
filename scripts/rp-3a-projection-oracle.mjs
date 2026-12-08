@@ -36,6 +36,7 @@ try {
     ...Array.from({ length: 529 }, () => ({ item: { type: "reasoning", text: "r" } })),
     { item: { type: "plugin", pluginId: "p", id: "anchor", kind: "test", version: 2, data: 531 } },
   ] });
+  cases.push({ name: "large-limit-budget", rows: Array.from({ length: 650 }, (_, index) => ({ item: { type: "notification", level: "info", message: `n-${index}` } })) });
   // Deterministic adversarial interleaving, identity reuse across turns and
   // missing IDs. Node computes every expected result; no Rust algorithm copy.
   let seed = 0x3a09;
@@ -81,16 +82,16 @@ try {
   socket.send(JSON.stringify({ type: "hello", clientId: "projection-oracle", clientType: "cli", protocolVersion: 1, auth: { kind: "localCredential", token } }));
   assert.equal((await next()).payload.features.wholeTurnTimeline, true);
   let requestId = 0;
-  async function call(message) {
+  async function call(message, expectBudgetError = false) {
     message.requestId = `projection-${requestId++}`;
     schemas.WSInboundMessageSchema.parse({ type: "session", message });
     socket.send(JSON.stringify({ type: "session", message }));
     const response = await next();
-    assert.notEqual(response.type, "rpc_error");
+    assert.equal(response.type === "rpc_error", expectBudgetError);
     assert.equal(response.payload.requestId, message.requestId);
     return response.payload;
   }
-  let projectedPages = 0, canonicalPages = 0, sourceRows = 0;
+  let projectedPages = 0, canonicalPages = 0, sourceRows = 0, budgetFailures = 0;
   for (const [index, fixture] of cases.entries()) {
     stage = `seed-${fixture.name}`;
     const agentId = `00000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`;
@@ -100,7 +101,7 @@ try {
     sourceRows += rows.length;
     await mkdir(join(home, "timelines"), { recursive: true });
     await writeFile(join(home, "timelines", `${agentId}.jsonl`), rows.map((row) => JSON.stringify({ provider: "pi", ...row }) + "\n").join(""));
-    const epoch = (await call({ type: "fetch_agent_timeline_request", agentId, limit: 500 })).epoch;
+    const epoch = (await call({ type: "fetch_agent_timeline_request", agentId, projection: "canonical", limit: 1 })).epoch;
     const bounds = { minSeq: rows.length ? 1 : 0, maxSeq: rows.length, nextSeq: rows.length + 1 };
     // Exercise constructor replay and incremental append independently. They
     // must also agree before comparing Rust's reconstructed state.
@@ -108,17 +109,27 @@ try {
     const appended = new TimelineProjection();
     for (const row of rows) appended.append(row);
     assert.deepEqual(appended.getRows(), projected.getRows());
-    const cursors = rows.length > 40 ? [undefined, 0, 1, 2, 510, 529, 530, 531] : [undefined, ...Array.from({ length: rows.length + 1 }, (_, i) => i)];
+    const cursors = rows.length > 40 ? [undefined, 0, 1, 2, 510, rows.length - 2, rows.length - 1, rows.length]
+      : rows.length > 30 ? [undefined, 0, 1, 11, 12, 13, 23, 24, 25, 35, 36]
+      : [undefined, ...Array.from({ length: rows.length + 1 }, (_, i) => i)];
     for (const direction of ["tail", "before", "after"]) {
       for (const cursorSeq of direction === "tail" ? [undefined] : cursors) {
-        for (const limit of [1, 2, 4, 500]) {
+        for (const limit of [undefined, 0, 1, 2, 4, 500, 501, 1000]) {
           for (const wholeTurns of [false, true]) {
-            stage = `${fixture.name}/${direction}/${cursorSeq ?? "none"}/${limit}/${wholeTurns}`;
-            const expected = projected.selectPage({ bounds, direction, cursorSeq, limit, wholeTurns });
-            const actual = await call({ type: "fetch_agent_timeline_request", agentId, direction, limit, wholeTurns, ...(cursorSeq === undefined ? {} : { cursor: { epoch, seq: cursorSeq } }) });
+            stage = `${fixture.name}/${direction}/${cursorSeq ?? "none"}/${limit ?? "default"}/${wholeTurns}`;
+            // TimelineStore supplies 200 when the request omits limit.
+            const expected = projected.selectPage({ bounds, direction, cursorSeq, limit: limit ?? 200, wholeTurns });
             // Node's lifecycle merge creates optional keys with undefined;
             // compare the serialized wire shape, which omits those keys.
             const entries = JSON.parse(JSON.stringify(expected.entries.map(({ seq, providerMessageId, ...entry }) => ({ provider: "pi", ...entry }))));
+            const exceedsBudget = entries.reduce((bytes, entry) => bytes + Buffer.byteLength(JSON.stringify(entry)), 0) > 40 * 1024;
+            const actual = await call({ type: "fetch_agent_timeline_request", agentId, direction, limit, wholeTurns, ...(cursorSeq === undefined ? {} : { cursor: { epoch, seq: cursorSeq } }) }, exceedsBudget);
+            if (exceedsBudget) {
+              assert.equal(actual.code, "INTERNAL_ERROR");
+              assert.equal(actual.error, "Projected timeline page exceeds response budget");
+              budgetFailures++;
+              continue;
+            }
             try {
               assert.deepEqual(actual.entries, entries);
               assert.deepEqual(actual.window, bounds);
@@ -139,11 +150,12 @@ try {
           }
           // Canonical is an explicit Rust extension: Node session ignores it.
           // Compare its rows to Node's canonicalization, with raw-row paging.
-          if (rows.length > 40 && limit === 500) continue; // Rust byte-budget behavior has separate integration tests.
-          stage = `${fixture.name}/canonical/${direction}/${cursorSeq ?? "none"}/${limit}`;
+          if (rows.length > 40 && (limit === undefined || limit >= 500)) continue; // Canonical byte-budget sliding has separate integration tests.
+          stage = `${fixture.name}/canonical/${direction}/${cursorSeq ?? "none"}/${limit ?? "default"}`;
           const canonical = projectTimelineRows({ rows, mode: "canonical" });
           const eligible = canonical.filter((entry) => cursorSeq === undefined || (direction === "before" ? entry.seqStart < cursorSeq : direction !== "after" || entry.seqStart > cursorSeq));
-          const selected = direction === "after" ? eligible.slice(0, limit) : eligible.slice(-limit);
+          const canonicalLimit = Math.max(1, Math.min(limit ?? 200, 500));
+          const selected = direction === "after" ? eligible.slice(0, canonicalLimit) : eligible.slice(-canonicalLimit);
           const actual = await call({ type: "fetch_agent_timeline_request", agentId, projection: "canonical", direction, limit, ...(cursorSeq === undefined ? {} : { cursor: { epoch, seq: cursorSeq } }) });
           assert.deepEqual(actual.entries, selected.map((entry) => ({ provider: rows[entry.seqStart - 1].provider ?? "pi", ...entry })));
           assert.equal(actual.projection, "canonical");
@@ -158,7 +170,7 @@ try {
   const [code, signal] = await deadline(exited);
   assert.equal(code, 0);
   assert.equal(signal, null);
-  console.log(JSON.stringify({ baseline: "0.18.2", passed: true, cases: cases.length, source_rows: sourceRows, projected_pages: projectedPages, canonical_extension_pages: canonicalPages, schema_checked_frames: validatedFrames, scope: "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, low limits, wholeTurns, source coverage, empty and cold history; excludes content truncation, Node daemon, official UI and performance" }, null, 2));
+  console.log(JSON.stringify({ baseline: "0.18.2", passed: true, cases: cases.length, source_rows: sourceRows, projected_pages: projectedPages, projected_budget_rejections: budgetFailures, canonical_extension_pages: canonicalPages, schema_checked_frames: validatedFrames, scope: "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, default/zero/large limits, wholeTurns, source coverage, empty and cold history; oversized pages explicitly rejected; excludes content truncation, Node daemon, official UI and performance" }, null, 2));
 } catch {
   // No raw SDK/WS exceptions: they may contain authentication envelopes.
   console.error(`Projection Oracle failed at ${stage}`);

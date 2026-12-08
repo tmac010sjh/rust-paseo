@@ -252,6 +252,97 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
     );
 }
 
+#[test]
+fn cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (_home, timeline) = fixture().await;
+        let timeline = Arc::new(timeline);
+        timeline.publish(AGENT, event("committed")).await.unwrap();
+        // Occupy this test runtime's only blocking thread so scans remain
+        // queued deterministically. Dropping release also unblocks on panic.
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let (started, ready) = oneshot::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            started.send(()).unwrap();
+            let _ = wait.recv();
+        });
+        ready.await.unwrap();
+        let mut requests = Vec::new();
+        for remaining in [1, 0] {
+            let reader = timeline.clone();
+            requests.push(tokio::spawn(async move {
+                reader
+                    .fetch(
+                        &json!({"agentId":AGENT,"limit":1}),
+                        json!({"provider":"pi"}),
+                    )
+                    .await
+            }));
+            timeout(Duration::from_secs(5), async {
+                while timeline.readers.available_permits() != remaining {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        for request in requests {
+            request.abort();
+            assert!(request.await.unwrap_err().is_cancelled());
+        }
+        assert_eq!(timeline.readers.available_permits(), 0);
+        let busy = timeline
+            .fetch(&json!({"agentId":AGENT}), json!({"provider":"pi"}))
+            .await
+            .unwrap_err();
+        assert_eq!(busy.code, "CONFLICT");
+        assert_eq!(busy.message, "Timeline readers are busy");
+        // Even with both scans stuck and their callers gone, the per-agent
+        // writer still serves snapshots and canonical hot reads on workers.
+        let canonical = timeout(
+            Duration::from_secs(5),
+            timeline.fetch(
+                &json!({"agentId":AGENT,"projection":"canonical","limit":1}),
+                json!({"provider":"pi"}),
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(canonical["payload"]["entries"][0]["seqStart"], 1);
+        drop(release);
+        blocker.await.unwrap();
+        timeout(Duration::from_secs(5), async {
+            while timeline.readers.available_permits() != 2 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            timeline
+                .publish(AGENT, event("after cancellation"))
+                .await
+                .unwrap()["payload"]["seq"],
+            2
+        );
+        let page = timeline
+            .fetch(
+                &json!({"agentId":AGENT,"limit":0}),
+                json!({"provider":"pi"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(page["payload"]["endCursor"]["seq"], 2);
+    });
+}
+
 #[tokio::test]
 async fn invalid_or_oversized_events_never_enter_durable_history() {
     let (_home, timeline) = fixture().await;
