@@ -174,10 +174,11 @@ export function safeFailure(error, stage) {
 }
 
 // Optional evaluator adds the source-semantic track without weakening compatibility.
-export async function runScreenOracle({ daemon, selection, mode = "chain", allVectors = vectors, evaluate, tracks = "compatibility" } = {}) {
+export async function runScreenOracle({ daemon, selection, mode = "chain", allVectors = vectors, evaluate, tracks = "compatibility", restorePlan = restoreCases } = {}) {
   assert.ok(daemon, "--daemon is required (no production/default fallback)");
+  assert.ok(restorePlan.length > 0, "at least one restore case is required");
   const selected = selectVectors(allVectors, selection);
-  const results = selected.map((v) => ({ name: v.name, status: "not-run", captures: 0, cases: restoreCases.map((test) => ({ name: test.name, status: "not-run", stages: stagePlan(!!evaluate) })) }));
+  const results = selected.map((v) => ({ name: v.name, status: "not-run", captures: 0, cases: restorePlan.map((test) => ({ name: test.name, status: "not-run", stages: stagePlan(!!evaluate) })) }));
   const report = { baseline: "0.18.2", prd: "docs/prd/rp-3a-daemon-ws-core.md", daemon: resolve(daemon), mode, tracks, passed: false, results };
   const clients = new Set();
   let child, exited, home, stage = "load-oracle", wireFailure = false, oracle;
@@ -314,7 +315,7 @@ export async function runScreenOracle({ daemon, selection, mode = "chain", allVe
       try {
         let resource;
         if (mode === "chain") resource = await setup();
-        for (const [caseIndex, test] of restoreCases.entries()) {
+        for (const [caseIndex, test] of restorePlan.entries()) {
           currentCase = result.cases[caseIndex];
           if (mode === "independent") resource = await setup();
           currentCase.status = "running";

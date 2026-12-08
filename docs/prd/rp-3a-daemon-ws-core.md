@@ -54,6 +54,7 @@
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
 | `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen,terminal_model,terminal_wrap}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕、incoming-wrap 与安全 cut、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
+| `vendor/vt100/src/{grid,screen}.rs`、`scripts/rp-3a-terminal-region-boundary.mjs` | 屏幕内核滚动区/origin 只读查询与恢复；独立 Node 源状态、SDK replay 差异和 BCE 边界对拍 |
 | `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
@@ -343,3 +344,11 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - `cargo fmt --check` 仍会因 workspace 内 `vendor/vt100` 的既有格式差异失败；本轮修改的两个 daemon 源文件使用 rustfmt 单独检查通过。没有新性能、RSS 或 P99 对照数据；整体 `done=false`，连续 colored-scroll-save Oracle 的差异仍须后续裁决/修复，不以 Rust 自洽测试或独立模式替代链式验收。
 - `colored-scroll-save` 独立 screen Oracle 在新代码下通过（6 种恢复、6 次 live 往返、12 个 PTY 子进程成员回收）。连续 `--mode chain` 仍于恢复索引 3 / 输入 47 字节因最后行空白格背景不同失败；源语义对拍确认该场景的 Node serializer 回放自身也与原始 xterm source 有一格 BCE 背景偏差。此问题继续保留为未通过，不能用独立模式结果替代连续模式。
 - 使用隔离磁盘 target 和 `CARGO_INCREMENTAL=0` 的全量 `cargo test -p paseo-daemon` 为 **102 项通过、0 失败**；rustfmt 和 `git diff --check` 通过。未测新的性能/RSS 对照，不报告提速或内存降低。
+
+
+## 第 28 轮局部滚动区与 origin 恢复合同
+
+- 快照在默认滚动区/origin 关闭时重画内容，完成后恢复源模型的 DECSTBM 上下边界与 DECOM；最后定位光标须使用 origin 对应的相对行坐标，并保留正常/宽字符的 pending wrap。恢复后的 LF/RI/CUP 不得越过局部滚动区破坏页眉页脚，也不得把局部滚动当作全屏历史追加。
+- 内核持有滚动区与 origin 状态，daemon 只读查询，不增加滚动区侧车解析器；现有 DEC 保存光标侧车补记 saved origin，在全屏坐标系中重建 saved slot 后再设置活动边界与 origin，以免改变 saved 的绝对行位置。活动 origin 光标若经 DECRC 落到当前边界外，或处于已擦空的 pending-wrap cell，本阶段明确返回可恢复的 CONFLICT，不以 CUP 静默夹紧；PTY 后续输出回到支持的 cut 后仍可恢复。
+- 在各恢复窗口、legacy/chunked 下用独立 Node source screen 比较快照及相同后续 LF/RI/CUP/DECRC 字节的语义；Node serializer 若丢失 margin 或产生 BCE 差异继续独立报告失败，不能将源状态通过称作 SDK replay 兼容通过。新的 source-boundary 脚本逐个恢复计划取样，原 screen/state oracle 默认矩阵与失败策略不变。
+- `colored-scroll-save` 的 BCE 差异可由不含 ESC 7/8 的更短输入复现：两行终端先硬换行、以蓝底擦除整行、再硬换行并以默认样式擦除整行。addon-serialize 0.14 在滚动发生的行分隔符之后仍以默认色作为背景参照，最后默认空白行省略 ECH，回放留下上一个蓝底 LF 生成的颜色。保留该源状态/回放状态冲突，不为通过对拍而改变 Rust 的源网格。

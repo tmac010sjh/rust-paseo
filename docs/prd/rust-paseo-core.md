@@ -67,8 +67,8 @@
 4. **高并发压测验收**：模拟 50 并发客户端 + 每秒 20 次短连接轮询 + 10 活跃流式 Agent 持续压测 5 分钟：0 崩溃、0 孤儿泄漏、WS 请求 P99 < 50ms、RSS 稳定无持续增长。
 5. **终端快照链式验收**：在隔离 Daemon 上与 v0.18.2 Node screen oracle 对拍终端快照和恢复后的实时续写；滚动历史、DEC 保存光标、彩色 BCE 空白格及多轮连续快照必须在各自支持的恢复窗口内保持一致，不得将单次恢复正确当作链式兼容通过。若 Node serializer 的重放状态与同一输入前缀的源终端状态相异，必须单独记录两者差异并保留兼容失败，不能用源状态对拍替代 SDK 重放对拍。
 
-### 5.1 终端链式差异待决（2026-12-09）
-`colored-scroll-save` 的 `visible-one-chunked` 链在 47 字节前缀、保留 1 行历史时，v0.18.2 Node replay 在最后一行第 5 列空白格产生蓝色背景，而该向量经 `ESC 8` 恢复默认 rendition 后源 screen 的同一空白格背景为默认色。隔离对拍中 Rust replay 与源 screen 对齐；Node replay 与源 screen 不一致。此结果已由 Node screen chain 和独立 source-semantics track 复现；SDK replay compatibility 仍判失败，待确认兼容策略，不得以单侧语义通过覆盖失败。
+### 4.1 终端链式差异待决（2026-12-09）
+`colored-scroll-save` 的 `visible-one-chunked` 链在 47 字节前缀、保留 1 行历史时，v0.18.2 Node replay 在最后一行第 5 列空白格产生蓝色背景，而该向量经 `ESC 8` 恢复默认 rendition 后源 screen 的同一空白格背景为默认色。隔离对拍中 Rust replay 与源 screen 对齐；Node replay 与源 screen 不一致。进一步用不含保存光标的 19 字节输入复现：addon-serialize 0.14 在首次滚屏的 CR/LF 之后仍按默认背景参照，漏掉下一行默认空白格的擦除；只在诊断回放中插入该 ECH 即可与源 cell 状态完全对齐。可复现入口为 `scripts/rp-3a-terminal-region-boundary.mjs`。SDK replay compatibility 仍判失败，待确认兼容策略，不得以单侧语义通过覆盖失败。
 
 ---
 

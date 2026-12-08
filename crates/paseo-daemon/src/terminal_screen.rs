@@ -303,6 +303,54 @@ fn style(cell: &vt100::Cell) -> String {
     format!("\x1b[{}m", codes.join(";"))
 }
 
+fn cursor(output: &mut String, screen: &vt100::Screen) -> Result<()> {
+    if !screen.origin_mode() {
+        return push(output, &screen.cursor_state_formatted());
+    }
+    let (row, col) = screen.cursor_position();
+    let (top, bottom) = screen.scroll_region();
+    if !(top..=bottom).contains(&row) {
+        // DECRC can recover a physical row saved under older margins. CUP in
+        // origin mode would silently clamp it into the new scroll region.
+        return Err(DispatchError::conflict(
+            "Terminal origin cursor is outside the active scroll region",
+        ));
+    }
+    let cols = screen.size().1.get();
+    let row = row - top;
+    push(
+        output,
+        if screen.hide_cursor() {
+            "\x1b[?25l"
+        } else {
+            "\x1b[?25h"
+        },
+    )?;
+    if col < cols {
+        return push(output, &format!("\x1b[{};{}H", row + 1, col + 1));
+    }
+    // CUP cannot place x==cols. Reprint the last cell under its own rendition
+    // to reconstruct pending wrap, using a row relative to the active margins.
+    let physical_row = screen.cursor_position().0;
+    let mut last_col = cols - 1;
+    if screen
+        .cell(physical_row, last_col)
+        .unwrap()
+        .is_wide_continuation()
+    {
+        last_col = last_col.saturating_sub(1);
+    }
+    let cell = screen.cell(physical_row, last_col).unwrap();
+    if !cell.has_contents() {
+        return Err(DispatchError::conflict(
+            "Terminal origin cursor has an unsupported empty pending-wrap cell",
+        ));
+    }
+    push(output, &format!("\x1b[{};{}H", row + 1, last_col + 1))?;
+    push(output, &style(cell))?;
+    push(output, cell.contents())
+}
+
 fn buffer(
     output: &mut String,
     screen: &vt100::Screen,
@@ -400,14 +448,29 @@ fn buffer(
         }
     }
     if let Some(saved) = saved {
+        // The replay still uses full-screen margins here. Recreate the saved
+        // absolute row even if a later DECSTBM moved it outside today's region.
+        if saved.origin {
+            push(output, "\x1b[?6h")?;
+        }
         push(
             output,
             &format!("\x1b[{};{}H", saved.row + 1, saved.col + 1),
         )?;
         push(output, &saved.attributes)?;
         push(output, "\x1b7")?;
+        if saved.origin {
+            push(output, "\x1b[?6l")?;
+        }
     }
-    push(output, &screen.cursor_state_formatted())?;
+    let (top, bottom) = screen.scroll_region();
+    if top != 0 || bottom + 1 != screen.size().0.get() {
+        push(output, &format!("\x1b[{};{}r", top + 1, bottom + 1))?;
+    }
+    if screen.origin_mode() {
+        push(output, "\x1b[?6h")?;
+    }
+    cursor(output, screen)?;
     push(output, &screen.input_mode_formatted())?;
     push(output, &screen.attributes_formatted())?;
     Ok(())
@@ -453,7 +516,7 @@ fn serialize_with_saved(
         // xterm keeps rendition state across the 1049 transition. Seed the
         // restore slot with the active buffer's attributes before switching.
         push(&mut output, &screen.attributes_formatted())?;
-        push(&mut output, "\x1b[?1049h\x1b[H")?;
+        push(&mut output, "\x1b[?1049h\x1b[?6l\x1b[r\x1b[H")?;
         buffer(
             &mut output,
             screen,

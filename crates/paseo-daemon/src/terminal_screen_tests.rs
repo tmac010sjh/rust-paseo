@@ -229,6 +229,143 @@ fn visible_history_replay_preserves_scrolled_background_cells() {
     }
 }
 
+fn assert_region_state(actual: &TerminalModel, expected: &TerminalModel) {
+    let actual = actual.screen();
+    let expected = expected.screen();
+    assert_eq!(actual.scroll_region(), expected.scroll_region());
+    assert_eq!(actual.origin_mode(), expected.origin_mode());
+    assert_eq!(actual.cursor_position(), expected.cursor_position());
+    assert_eq!(
+        actual.attributes_formatted(),
+        expected.attributes_formatted()
+    );
+    assert_eq!(actual.alternate_screen(), expected.alternate_screen());
+    assert_eq!(actual.scrollback_len(), expected.scrollback_len());
+    let (rows, cols) = expected.size();
+    for row in 0..rows.get() {
+        for col in 0..cols.get() {
+            assert_eq!(
+                actual.cell(row, col),
+                expected.cell(row, col),
+                "cell ({row}, {col})"
+            );
+        }
+    }
+}
+
+#[test]
+fn snapshot_restores_scroll_region_and_origin_before_live_scrolling() {
+    for input in [
+        &b"HEAD\r\nregion\r\nbody\r\nFOOT\x1b[2;3r\x1b[3;1H\x1b[44m"[..],
+        &b"HEAD\r\nregion\r\nbody\r\nFOOT\x1b[2;3r\x1b[?6h\x1b[44m"[..],
+    ] {
+        let mut original = parser(size(4, 8));
+        for byte in input {
+            original.process(&[*byte]);
+        }
+        for _ in 0..6 {
+            let replay = serialize_with_saved(
+                original.screen(),
+                SCROLLBACK,
+                &original.wraps(),
+                original.saved_cursors(),
+            )
+            .unwrap();
+            let mut restored = parser(size(4, 8));
+            restored.process(&replay.data);
+            assert_region_state(&restored, &original);
+            for suffix in [&b"\x1b[2;1HX\r\nY\r\nZ"[..], &b"\x1b[1;1H\x1bM!"[..]] {
+                original.process(suffix);
+                restored.process(suffix);
+                assert_region_state(&restored, &original);
+            }
+            assert_eq!(original.screen().scrollback_len(), 0);
+            assert_eq!(original.screen().cell(3, 0).unwrap().contents(), "F");
+        }
+    }
+}
+
+#[test]
+fn origin_snapshot_preserves_narrow_and_wide_pending_wrap() {
+    for tail in ["12345678", "123456六"] {
+        let mut original = parser(size(4, 8));
+        original.process(b"HEAD\x1b[4;1HFOOT\x1b[2;3r\x1b[?6h\x1b[31;44m");
+        original.process(tail.as_bytes());
+        assert_eq!(original.screen().cursor_position(), (1, 8));
+        let replay = serialize(original.screen(), 0, &original.wraps()).unwrap();
+        let mut restored = parser(size(4, 8));
+        restored.process(&replay.data);
+        assert_region_state(&restored, &original);
+        original.process(b"+\r\nNEXT");
+        restored.process(b"+\r\nNEXT");
+        assert_region_state(&restored, &original);
+    }
+}
+
+#[test]
+fn snapshot_preserves_saved_origin_independent_of_current_margins() {
+    for input in [
+        &b"HEAD\x1b[4;1HFOOT\x1b[2;3r\x1b[?6h\x1b[2;3H\x1b[31;44m\x1b7\x1b[?6l\x1b[3;4r\x1b[0m\x1b[4;6H"[..],
+        &b"HEAD\x1b[4;1HFOOT\x1b[2;3H\x1b7\x1b[2;3r\x1b[?6h\x1b[44m"[..],
+    ] {
+        let mut original = parser(size(4, 8));
+        original.process(input);
+        let replay = serialize_with_saved(
+            original.screen(),
+            SCROLLBACK,
+            &original.wraps(),
+            original.saved_cursors(),
+        )
+        .unwrap();
+        let mut restored = parser(size(4, 8));
+        restored.process(&replay.data);
+        assert_region_state(&restored, &original);
+        for suffix in [b"\x1b8!".as_slice(), b"\r\nX\r\nY\x1b[1;1H+"] {
+            original.process(suffix);
+            restored.process(suffix);
+            assert_region_state(&restored, &original);
+        }
+    }
+}
+
+#[test]
+fn unsupported_origin_cursor_cuts_fail_instead_of_silently_clamping() {
+    for (input, message) in [
+        (
+            &b"\x1b[?6h\x1b[4;3H\x1b7\x1b[2;3r\x1b8"[..],
+            "outside the active scroll region",
+        ),
+        (
+            &b"\x1b[2;3r\x1b[?6h12345678\x1b[2K"[..],
+            "empty pending-wrap cell",
+        ),
+    ] {
+        let mut model = parser(size(4, 8));
+        model.process(input);
+        let error = serialize_with_saved(
+            model.screen(),
+            SCROLLBACK,
+            &model.wraps(),
+            model.saved_cursors(),
+        )
+        .err()
+        .expect("unsupported origin cursor must not produce an incorrect replay");
+        assert_eq!(error.code, "CONFLICT");
+        assert!(error.message.contains(message), "{}", error.message);
+        model.process(b"\x1b[?6l\x1b[H");
+        assert!(
+            serialize_with_saved(
+                model.screen(),
+                SCROLLBACK,
+                &model.wraps(),
+                model.saved_cursors(),
+            )
+            .is_ok(),
+            "the next valid cut must still be restorable"
+        );
+    }
+}
+
 #[test]
 fn snapshot_cut_waits_for_split_utf8_and_control_sequences_without_retaining_tails() {
     let mut model = parser(size(3, 8));

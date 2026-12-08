@@ -8,6 +8,7 @@ pub(crate) struct SavedCursor {
     pub row: u16,
     pub col: u16,
     pub attributes: String,
+    pub origin: bool,
 }
 
 #[derive(Default)]
@@ -57,6 +58,7 @@ impl TerminalModel {
                     row,
                     col,
                     attributes: screen.attributes_formatted(),
+                    origin: screen.origin_mode(),
                 };
                 self.saved.set(screen.alternate_screen(), saved);
                 self.terminal.process(&bytes[index..index + 1]);

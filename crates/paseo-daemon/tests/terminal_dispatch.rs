@@ -576,6 +576,75 @@ async fn chunked_default_and_legacy_reconnect_restore_offline_screen_and_continu
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reconnect_restores_origin_margins_and_keeps_live_scroll_out_of_headers() {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.unix().await;
+    let (terminal, pids) = fixture.peer(&mut control, "origin-region").await;
+    let control_slot = control.subscribe(&terminal).await;
+    control
+        .resize(control_slot, json!({"rows":4,"cols":8}))
+        .await;
+    let initial = b"HEAD\r\nregion\r\nbody\r\nFOOT\x1b[2;3r\x1b[?6h\x1b[44m";
+    let hex: String = initial.iter().map(|byte| format!("{byte:02x}")).collect();
+    control
+        .input(control_slot, format!("emit:{hex}\n").as_bytes())
+        .await;
+    assert_eq!(
+        control.output_until(control_slot, b"\x1b[44m").await,
+        initial
+    );
+    let parser = || vt100::Parser::new(4.try_into().unwrap(), 8.try_into().unwrap(), 256);
+    let mut source = parser();
+    source.process(initial);
+    let assert_state = |actual: &vt100::Parser, source: &vt100::Parser| {
+        let actual = actual.screen();
+        let expected = source.screen();
+        assert!(actual.origin_mode());
+        assert_eq!(actual.scroll_region(), (1, 2));
+        assert_eq!(actual.cursor_position(), expected.cursor_position());
+        assert_eq!(
+            actual.attributes_formatted(),
+            expected.attributes_formatted()
+        );
+        assert_eq!(actual.scrollback_len(), 0, "region scroll is not history");
+        for row in 0..4 {
+            for col in 0..8 {
+                assert_eq!(actual.cell(row, col), expected.cell(row, col));
+            }
+        }
+        assert_eq!(actual.cell(0, 0).unwrap().contents(), "H");
+        assert_eq!(actual.cell(3, 0).unwrap().contents(), "F");
+    };
+    for round in 0..6 {
+        let chunked = round % 2 == 0;
+        let mut client = fixture.tcp_with_replay(chunked).await;
+        let mut request = json!({"type":"subscribe_terminal_request","terminalId":terminal});
+        if round > 1 {
+            request["restore"] = json!({"mode":if round < 4 { "full-snapshot" } else { "visible-snapshot" },"scrollbackLines":0});
+        }
+        let response = client.rpc(request).await;
+        assert!(response["payload"]["error"].is_null(), "{response}");
+        let slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+        let (_, replay) = client.replay(slot, chunked).await;
+        let mut restored = parser();
+        restored.process(&replay);
+        assert_state(&restored, &source);
+        let suffix = b"\x1b[2;1HX\r\nY\r\nZ\x1b[1;1H\x1bM!\x1b[0m";
+        let hex: String = suffix.iter().map(|byte| format!("{byte:02x}")).collect();
+        client.input(slot, format!("emit:{hex}\n").as_bytes()).await;
+        let live = client.output_until(slot, b"\x1b[0m").await;
+        assert_eq!(live, suffix);
+        assert_eq!(control.output_until(control_slot, b"\x1b[0m").await, suffix);
+        source.process(suffix);
+        restored.process(&live);
+        assert_state(&restored, &source);
+        client.socket.close(None).await.unwrap();
+    }
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pipelined_unsubscribe_subscribe_and_json_input_preserve_socket_order() {
     let fixture = Fixture::new().await;
     let mut client = fixture.tcp().await;

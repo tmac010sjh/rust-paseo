@@ -783,6 +783,16 @@ impl Grid {
         self.rows[usize::from(self.scroll_bottom)].wrap(false);
     }
 
+    /// Inclusive, zero-based top and bottom margins of this grid.
+    pub fn scroll_region(&self) -> (u16, u16) {
+        (self.scroll_top, self.scroll_bottom)
+    }
+
+    /// Whether cursor addresses are relative to the scroll region.
+    pub fn origin_mode(&self) -> bool {
+        self.origin_mode
+    }
+
     pub fn set_scroll_region(&mut self, top: u16, bottom: u16) {
         let bottom = bottom.min(self.size().rows() - 1);
         if top < bottom {
