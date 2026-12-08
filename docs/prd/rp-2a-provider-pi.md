@@ -1,0 +1,55 @@
+# W2.1 Pi Agent Provider 预研合同
+
+- 子项目：`rp-2a-provider-pi`，第 1 轮预研；父 PRD：[`rust-paseo-core.md`](rust-paseo-core.md) §2–4。
+- 前置：`rp-1a-protocol-schema` 尚未交付。预研交付上限 40%，不声明正式线缆兼容或完成。
+- 对照：只读 `@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/{runtime,agent,history-mapper,tool-call-mapper}.js`，v0.18.2。
+
+## 1. 目标与交付边界
+
+实现独立于协议 crate 的 Pi Provider 核心原型：统一 `AgentProvider` 接口、启动合同、逐行 JSON 事件归一化、单轮异步进程驱动、进程组取消、目录 Singleflight 缓存、离线 fake pi 集成测试及 Node Oracle 对拍。禁止接触生产 Paseo/Pi 配置和服务，不调用真实模型。
+
+协议前置合入后再将内部事件映射为正式 `paseo-protocol` 类型，接入 daemon 的常驻多轮会话/inspect、补齐持久化与真实客户端链路。内部 `text/thinking/tool_call/tool_result/error/turn_end` **不是** Paseo 线缆标签：原版线缆为 `assistant_message/reasoning/tool_call`（工具结果更新同一 callId）、`turn_completed/turn_failed/turn_canceled`。不得把内部标签直接发给官方客户端。
+
+## 2. 冻结数据结构与接口
+
+- `AgentProvider`：`start_session(SessionConfig) -> ProviderSession`、`catalog() -> Arc<ProviderCatalog>`；可作为 `dyn AgentProvider + Send + Sync` 使用。
+- `SessionConfig`：工作目录、显式独立 home、环境覆盖、上游 provider（可选）、模型、thinking、JSON/RPC 模式、prompt、会话文件（可选）。
+- `RuntimeInfo`：`provider = "pi"`、`sessionId`、`model = "<upstream>/<id>" | null`、`thinkingOptionId`。RPC `get_state` 的实际结果为准，不能仅回显请求。`pi / xc/gpt-6.1-sol / max` 必须与原版 `getRuntimeInfo()` 一致。
+- `ProviderEvent`：带内容索引的 `Text/Thinking` 增量；带 `call_id/name/arguments` 的 `ToolCall`；带 `call_id/name/result/is_error` 的 `ToolResult`；`Error`；唯一 `TurnEnd { completed|failed|canceled }`。保留结构化工具结果，协议映射阶段再生成 shell/read/edit 等 detail。
+- `ProviderSession`：有界事件接收器、幂等取消、实际运行信息、完成状态。每会话独立 Tokio task、独立进程组；慢消费者不阻止取消。释放句柄触发清理。
+- `ProviderCatalog`：Pi 原始模型列表（保留上游 provider 与模型 id）、配置中的默认模型、thinking；不依赖尚未合入的协议类型。
+
+## 3. 冻结 CLI / RPC 合同
+
+- 程序路径可注入（测试用 fake pi），使用 `Command` 参数数组，不经过 shell。
+- 默认 `--mode rpc`，支持 `--mode json`；`--model xc/gpt-6.1-sol --thinking max` 与原版 `buildPiLaunch` 对齐；显式上游 provider 时兼容 `--provider xc --model gpt-6.1-sol`。
+- 新临时会话使用 `--no-session`，已有文件使用 `--session <path>`；JSON 模式通过 `--print -- <prompt>` 输入，RPC 通过 stdin JSONL 的 `prompt` 输入（含 `streamingBehavior: "followUp"`）。
+- 继承父环境后应用覆盖，再强制 `PI_OFFLINE=1`；显式 home 同时注入 `HOME` 与 `PI_CODING_AGENT_DIR=<home>/.pi/agent`，保证测试隔离。不得打印环境或 stderr 中可能存在的凭据。
+- RPC 首先发 `get_state`，收到匹配 request id 的响应后再发 prompt。目录探测发 `get_available_models` 与 `get_state`，结束后回收整个进程组。请求超时可配置。
+- cancel：先发 RPC `abort`，给予短暂退出窗口，再向独立进程组发 SIGTERM，超时 SIGKILL 并 reap；JSON 直接进入终止流程。父进程先退出时仍清理留存后代。
+
+## 4. 流式状态机与资源边界
+
+- 只翻译 assistant `message_update` 的 `text_delta/thinking_delta`，忽略未知前向兼容事件。
+- `message_end` 完整内容仅补未收到的尾部，防止增量/全文重复；工具启动和完成按 callId 关联并去重，完成事件无启动也能表示。
+- `turn_end` 是 Pi 内部工具轮边界，不代表整个 prompt 结束。旧版无 `willRetry` 的 `agent_end` 结束；新版存在 `willRetry` 的 `agent_end` 等 `agent_settled`，重试不能提前成功。
+- 异常退出、无终止事件的 EOF、无效 JSON/过长帧、握手失败各生成明确错误；取消优先，终止事件至多一次。
+- 帧大小上限默认 1 MiB，有界队列默认 128；stderr 持续排空但不落日志、不累积；每会话无全局锁。
+- 目录缓存每个 PiProvider 实例一份，配置/环境固定；成功缓存 5 分钟、失败缓存 30 秒（均可配置）。单次刷新由独立 task 持有 per-provider mutex；同批读者共享同一个 Arc 结果；取消首个调用者不能取消共享刷新；失败也必须缓存，防止重复 spawn 风暴。刷新设置总超时，不无限占用缓存。
+
+## 5. 文件路径台账（本任务不改 AGENTS / ROADMAP）
+
+| 路径 | 职责 |
+| --- | --- |
+| `docs/prd/rp-2a-provider-pi.md` | 本任务合同、差异与验收记录 |
+| `crates/paseo-providers/src/{lib,types,launch,translate,process,catalog,pi}.rs` | 公共接口、参数、归一化、进程与缓存原型 |
+| `crates/paseo-providers/tests/` | fake pi、流式语料、离线并发/取消/失败测试 |
+| `crates/paseo-providers/tools/` | 原版 Node Oracle 差分脚本（仅 fake 数据） |
+
+## 6. 验收与剩余风险
+
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-2a-provider-pi cargo test -p paseo-providers`。
+- 离线验证 JSON/RPC、参数及环境、text/thinking、工具往返、错误退出、取消、进程组后代回收、并发多会话隔离、成功与失败的目录 Singleflight、首个读者取消。
+- Node Oracle 对照同一组 CLI 参数、运行时 inspect 三元组与文本/思考/工具语义投影；记录使用的包版本，不启动真实 Pi、不读取凭据。
+- 本轮不对 P99 <50ms / RSS <35MiB 作无依据宣称；fake 目录 spawn 次数只用于去重正确性，不代表生产性能。
+- 待协议前置完成：采用正式 timeline/schema 类型、实现工具 detail 与完整多轮会话 API、daemon inspect 集成、真实隔离端到端对拍及性能验收。
