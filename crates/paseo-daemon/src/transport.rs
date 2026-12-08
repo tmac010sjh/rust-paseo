@@ -55,12 +55,53 @@ impl Default for LocalTransportConfig {
     }
 }
 
+/// Ordered application output. JSON and binary frames share one bounded FIFO.
+#[derive(Debug)]
+pub enum SessionFrame {
+    Json(Value),
+    Binary(Vec<u8>),
+}
+
+#[derive(Clone)]
+pub struct SessionOutput(mpsc::Sender<SessionFrame>);
+
+impl SessionOutput {
+    pub(crate) fn channel(capacity: usize) -> (Self, mpsc::Receiver<SessionFrame>) {
+        let (sender, receiver) = mpsc::channel(capacity);
+        (Self(sender), receiver)
+    }
+
+    pub async fn send(&self, message: Value) -> Result<(), mpsc::error::SendError<SessionFrame>> {
+        self.0.send(SessionFrame::Json(message)).await
+    }
+
+    pub fn try_send(&self, message: Value) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
+        self.0.try_send(SessionFrame::Json(message))
+    }
+
+    pub(crate) fn try_send_binary(
+        &self,
+        bytes: Vec<u8>,
+    ) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
+        self.0.try_send(SessionFrame::Binary(bytes))
+    }
+
+    pub async fn closed(&self) {
+        self.0.closed().await;
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.0.is_closed()
+    }
+}
+
 /// `inbound` / `outbound` carry the inner session.message, not the WS envelope.
 /// The hello identity is sanitized; no credential is retained in the session.
 pub struct LocalSession {
     pub hello: Hello,
     pub inbound: mpsc::Receiver<Value>,
-    pub outbound: mpsc::Sender<Value>,
+    pub binary_inbound: mpsc::Receiver<Vec<u8>>,
+    pub outbound: SessionOutput,
 }
 
 pub struct LocalServer {
@@ -266,11 +307,13 @@ async fn connection<S>(
         return;
     };
     let (request_tx, inbound) = mpsc::channel(config.channel_capacity.get());
-    let (outbound, mut response_rx) = mpsc::channel(config.channel_capacity.get());
+    let (binary_tx, binary_inbound) = mpsc::channel(config.channel_capacity.get());
+    let (outbound, mut response_rx) = SessionOutput::channel(config.channel_capacity.get());
     if sessions
         .try_send(LocalSession {
             hello,
             inbound,
+            binary_inbound,
             outbound,
         })
         .is_err()
@@ -284,8 +327,18 @@ async fn connection<S>(
             _ = request_tx.closed() => break,
             message = response_rx.recv() => {
                 let Some(message) = message else { break; };
-                let wrapped = json!({"type":"session","message":message});
-                if !send_json(&mut socket, wrapped, &config).await { break; }
+                match message {
+                    SessionFrame::Json(message) => {
+                        let wrapped = json!({"type":"session","message":message});
+                        if !send_json(&mut socket, wrapped, &config).await { break; }
+                    }
+                    SessionFrame::Binary(bytes) => {
+                        if bytes.len() > config.message_bytes.get() || !matches!(
+                            timeout(config.write_timeout, socket.send(Message::Binary(bytes.into()))).await,
+                            Ok(Ok(()))
+                        ) { break; }
+                    }
+                }
             },
             frame = socket.next() => match frame {
                 Some(Ok(Message::Text(text))) => {
@@ -301,6 +354,9 @@ async fn connection<S>(
                         },
                         _ => break,
                     }
+                },
+                Some(Ok(Message::Binary(bytes))) => {
+                    if binary_tx.try_send(bytes.to_vec()).is_err() { break; }
                 },
                 Some(Ok(Message::Ping(payload))) => {
                     if !matches!(timeout(config.write_timeout, socket.send(Message::Pong(payload))).await, Ok(Ok(()))) { break; }

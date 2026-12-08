@@ -1,7 +1,15 @@
 use super::*;
 use crate::dispatch::SessionDispatcher;
+use crate::transport::{SessionFrame, SessionOutput};
 use std::time::Duration;
 use tokio::time::timeout;
+
+fn json(frame: SessionFrame) -> Value {
+    match frame {
+        SessionFrame::Json(value) => value,
+        SessionFrame::Binary(_) => panic!("unexpected binary frame"),
+    }
+}
 
 const AGENT: &str = "00000000-0000-4000-8000-000000000888";
 async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
@@ -25,7 +33,7 @@ fn event() -> Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
     let (_home, timeline) = fixture().await;
-    let (slow_tx, _slow_rx) = mpsc::channel(1);
+    let (slow_tx, _slow_rx) = SessionOutput::channel(1);
     let slow = SessionContext::new(slow_tx);
     let mut stopped = slow.stopping.subscribe();
     slow.subscribe(&timeline, &subscribe(json!([AGENT])))
@@ -33,22 +41,24 @@ async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
         .unwrap();
     // The unread ack occupies its entire queue. Delivery of the next event
     // closes this owner instead of waiting for that client to start reading.
-    let (fast_tx, mut fast_rx) = mpsc::channel(8);
+    let (fast_tx, mut fast_rx) = SessionOutput::channel(8);
     let fast = SessionContext::new(fast_tx);
     fast.subscribe(&timeline, &subscribe(json!([AGENT])))
         .await
         .unwrap();
-    let ack = fast_rx.recv().await.unwrap();
+    let ack = json(fast_rx.recv().await.unwrap());
     timeline.publish(AGENT, event()).await.unwrap();
     timeout(Duration::from_secs(3), stopped.changed())
         .await
         .unwrap()
         .unwrap();
     assert!(*stopped.borrow());
-    let row = timeout(Duration::from_secs(3), fast_rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    let row = json(
+        timeout(Duration::from_secs(3), fast_rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
     assert_eq!(
         row["payload"]["subscriptionId"],
         ack["payload"]["subscriptionId"]
@@ -58,7 +68,7 @@ async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
     slow.shutdown();
     assert!(slow.tasks.lock().unwrap().is_empty());
     timeline.publish(AGENT, event()).await.unwrap();
-    assert_eq!(fast_rx.recv().await.unwrap()["payload"]["seq"], 2);
+    assert_eq!(json(fast_rx.recv().await.unwrap())["payload"]["seq"], 2);
     fast.shutdown();
     assert!(fast.tasks.lock().unwrap().is_empty());
     drop(fast);
@@ -73,23 +83,25 @@ async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn failed_replacement_preserves_old_owner_and_shutdown_rejects_new_tasks() {
     let (_home, timeline) = fixture().await;
-    let (output, mut rx) = mpsc::channel(8);
+    let (output, mut rx) = SessionOutput::channel(8);
     let context = SessionContext::new(output);
     context
         .subscribe(&timeline, &subscribe(json!([AGENT])))
         .await
         .unwrap();
-    let ack = rx.recv().await.unwrap();
+    let ack = json(rx.recv().await.unwrap());
     let error = context
         .subscribe(&timeline, &subscribe(json!([AGENT, "missing-agent"])))
         .await
         .unwrap_err();
     assert_eq!(error.code, "NOT_FOUND");
     timeline.publish(AGENT, event()).await.unwrap();
-    let row = timeout(Duration::from_secs(3), rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    let row = json(
+        timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
     assert_eq!(
         row["payload"]["subscriptionId"],
         ack["payload"]["subscriptionId"]

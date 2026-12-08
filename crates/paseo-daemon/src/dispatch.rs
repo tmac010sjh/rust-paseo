@@ -13,6 +13,8 @@ use crate::{
     persistent_directory::PersistentDirectory,
     provider_runs::{ProviderLaunchConfig, ProviderRuns},
     resource_locks::ResourceLocks,
+    terminal_service::TerminalService,
+    terminal_streams::TerminalStreams,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
@@ -77,6 +79,7 @@ pub struct SessionDispatcher {
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
+    terminals: Arc<TerminalService>,
     agent_locks: ResourceLocks,
     server_id: String,
 }
@@ -124,8 +127,10 @@ impl SessionDispatcher {
             manager.clone(),
         ));
         let providers = ProviderRuns::new(storage.clone(), timeline.clone(), config)?;
+        let terminals = TerminalService::new(storage.home.path());
         Ok(Arc::new(Self {
             directory: PersistentDirectory::new(storage, git),
+            terminals,
             manager,
             timeline,
             providers,
@@ -135,7 +140,7 @@ impl SessionDispatcher {
     }
 
     pub async fn shutdown(&self) {
-        self.providers.shutdown().await;
+        tokio::join!(self.providers.shutdown(), self.terminals.shutdown());
     }
 
     pub fn storage(&self) -> &Storage {
@@ -204,6 +209,25 @@ impl SessionDispatcher {
                                 "Timeline subscriptions require a live session",
                             ))
                         }
+                    } else if matches!(
+                        request["type"].as_str(),
+                        Some(
+                            "subscribe_terminal_request"
+                                | "unsubscribe_terminal_request"
+                                | "terminal_input"
+                        )
+                    ) {
+                        if let Some(context) = context {
+                            match self.route_terminal_session(&request, context).await {
+                                Ok(Some(response)) => Ok(response),
+                                Ok(None) => return None,
+                                Err(error) => Err(error),
+                            }
+                        } else {
+                            Err(DispatchError::unsupported(
+                                "Terminal streams and input require a live session",
+                            ))
+                        }
                     } else {
                         self.route(&request).await
                     }
@@ -226,6 +250,110 @@ impl SessionDispatcher {
                 ),
             },
         )
+    }
+
+    async fn route_terminal_session(
+        &self,
+        request: &Value,
+        context: &crate::session_context::SessionContext,
+    ) -> Result<Option<Value>> {
+        match text(request, "type")? {
+            "subscribe_terminal_request" => {
+                match context.terminals.subscribe(&self.terminals, request).await {
+                    Ok(()) => Ok(None),
+                    Err(error) => Ok(Some(reply(
+                        "subscribe_terminal_response",
+                        json!({"terminalId":request["terminalId"],"error":error.message,"requestId":request["requestId"]}),
+                    ))),
+                }
+            }
+            "unsubscribe_terminal_request" => {
+                context
+                    .terminals
+                    .unsubscribe(text(request, "terminalId")?)
+                    .await;
+                Ok(None)
+            }
+            "terminal_input" => {
+                TerminalStreams::json_input(&self.terminals, request).await?;
+                Ok(None)
+            }
+            _ => unreachable!("validated terminal session request"),
+        }
+    }
+
+    async fn create_terminal(&self, request: &Value) -> Result<Value> {
+        let cwd = PersistentDirectory::canonical_directory(text(request, "cwd")?).await?;
+        let workspace_id = if let Some(id) = request["workspaceId"].as_str() {
+            id.to_owned()
+        } else {
+            self.storage()
+                .workspaces
+                .list_active()
+                .iter()
+                .filter_map(|workspace| {
+                    let root = workspace["cwd"].as_str()?;
+                    cwd.starts_with(root)
+                        .then_some((root.len(), workspace["workspaceId"].as_str()?.to_owned()))
+                })
+                .max_by_key(|(length, _)| *length)
+                .map(|(_, id)| id)
+                .ok_or_else(|| DispatchError::invalid("workspaceId is required"))?
+        };
+        let (guard, _) = self.directory.lock_workspace(&workspace_id).await?;
+        self.terminals
+            .create(request, cwd, workspace_id, guard)
+            .await
+    }
+
+    async fn list_terminals(&self, request: &Value) -> Result<Value> {
+        let root = if request["workspaceId"].is_string() {
+            None
+        } else if let Some(cwd) = request["cwd"].as_str() {
+            Some(PersistentDirectory::canonical_directory(cwd).await?)
+        } else {
+            None
+        };
+        let roots: Vec<_> = self
+            .storage()
+            .workspaces
+            .list_active()
+            .iter()
+            .filter_map(|workspace| workspace["cwd"].as_str().map(std::path::PathBuf::from))
+            .collect();
+        let terminals: Vec<_> = self
+            .terminals
+            .list()
+            .await
+            .into_iter()
+            .filter(|terminal| {
+                if let Some(workspace_id) = request["workspaceId"].as_str() {
+                    return terminal.workspace_id == workspace_id;
+                }
+                if let Some(root) = &root {
+                    if !terminal.cwd.starts_with(root) {
+                        return false;
+                    }
+                    if let Some(owner) = roots
+                        .iter()
+                        .filter(|candidate| terminal.cwd.starts_with(candidate))
+                        .max_by_key(|candidate| candidate.as_os_str().len())
+                    {
+                        return owner == root;
+                    }
+                }
+                true
+            })
+            .map(|terminal| terminal.info())
+            .collect();
+        let mut payload = json!({"requestId":request["requestId"],"terminals":terminals});
+        if let Some(cwd) = request.get("cwd") {
+            payload["cwd"] = cwd.clone();
+        }
+        let response = reply("list_terminals_response", payload);
+        crate::timeline::encoded_size(&response, 40 * 1024)
+            .map_err(|_| DispatchError::internal("Terminal list exceeds response budget"))?;
+        Ok(response)
     }
 
     async fn route(&self, request: &Value) -> Result<Value> {
@@ -330,15 +458,8 @@ impl SessionDispatcher {
                 ))
             }
             "close_items_request" => {
-                if request["terminalIds"]
-                    .as_array()
-                    .is_some_and(|ids| !ids.is_empty())
-                {
-                    return Err(DispatchError::unsupported(
-                        "Terminal closure is not integrated yet",
-                    ));
-                }
                 let mut agents = Vec::new();
+                let mut terminals = Vec::new();
                 if let Some(ids) = request["agentIds"].as_array() {
                     for agent_id in ids {
                         let agent_id = agent_id
@@ -348,9 +469,43 @@ impl SessionDispatcher {
                         agents.push(json!({"agentId":agent_id,"archivedAt":timestamp}));
                     }
                 }
+                if let Some(ids) = request["terminalIds"].as_array() {
+                    for terminal_id in ids {
+                        let terminal_id = terminal_id
+                            .as_str()
+                            .ok_or_else(|| DispatchError::invalid("Invalid terminal ID"))?;
+                        terminals.push(json!({"terminalId":terminal_id,"success":self.terminals.kill(terminal_id).await}));
+                    }
+                }
                 Ok(reply(
                     "close_items_response",
-                    json!({"requestId":id,"agents":agents,"terminals":[]}),
+                    json!({"requestId":id,"agents":agents,"terminals":terminals}),
+                ))
+            }
+            "create_terminal_request" => {
+                let (terminal, error) = match self.create_terminal(request).await {
+                    Ok(info) => (info, Value::Null),
+                    Err(error) => (Value::Null, json!(error.message)),
+                };
+                Ok(reply(
+                    "create_terminal_response",
+                    json!({"requestId":id,"terminal":terminal,"error":error}),
+                ))
+            }
+            "list_terminals_request" => self.list_terminals(request).await,
+            "terminal.rename.request" => {
+                let error = self.terminals.rename(request).await.err();
+                Ok(reply(
+                    "terminal.rename.response",
+                    json!({"requestId":id,"success":error.is_none(),"error":error.map(|error| error.message)}),
+                ))
+            }
+            "kill_terminal_request" => {
+                let terminal_id = text(request, "terminalId")?;
+                let success = self.terminals.kill(terminal_id).await;
+                Ok(reply(
+                    "kill_terminal_response",
+                    json!({"requestId":id,"terminalId":terminal_id,"success":success}),
                 ))
             }
             "checkout_status_request"
@@ -628,6 +783,7 @@ impl SessionDispatcher {
                 self.archive_agent_locked(&record.id, timestamp).await?;
             }
         }
+        self.terminals.kill_workspace(ws_id).await;
         self.directory
             .archive_workspace_record(ws_id, timestamp)
             .await

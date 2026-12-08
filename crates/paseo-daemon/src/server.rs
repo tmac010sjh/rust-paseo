@@ -126,12 +126,27 @@ async fn serve_session(
     let context = crate::session_context::SessionContext::new(session.outbound.clone());
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
+    // One in-flight binary operation preserves Input/Resize order for this
+    // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
+    let mut binary_requests = JoinSet::new();
     loop {
         tokio::select! {
             biased;
             _ = stopping.changed() => break,
             _ = stream_stopping.changed() => break,
             _ = session.outbound.closed() => break,
+            Some(result) = binary_requests.join_next(), if !binary_requests.is_empty() => {
+                if !matches!(result, Ok(Ok(Ok(())))) { break; }
+            }
+            frame = session.binary_inbound.recv(), if binary_requests.is_empty() => match frame {
+                Some(frame) => {
+                    let streams = context.terminals.clone();
+                    binary_requests.spawn(async move {
+                        timeout(Duration::from_secs(2), streams.binary_input(&frame)).await
+                    });
+                }
+                None => break,
+            },
             Some(response) = requests.join_next(), if !requests.is_empty() => {
                 match response {
                     Ok(Some(response)) => {
@@ -155,6 +170,8 @@ async fn serve_session(
     // Disconnect does not cancel an accepted multi-step mutation. The owning
     // server gives all session tasks a bounded grace period during shutdown.
     context.shutdown();
+    binary_requests.abort_all();
+    while binary_requests.join_next().await.is_some() {}
     drop(session);
     while requests.join_next().await.is_some() {}
 }

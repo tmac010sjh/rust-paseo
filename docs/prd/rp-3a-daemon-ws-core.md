@@ -219,6 +219,26 @@ node scripts/rp-3a-timeline-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 - 会话拥有至多 256 个实时 slot；替换/取消/断线释放订阅，不杀仍由 daemon 拥有的终端。广播 lag 发显式 stream exit，输出队列满关闭所属会话。binary Input/Resize 只能访问该连接订阅的 slot；resize ioctl 交给 blocking pool。终端 kill、工作区/项目归档与 daemon shutdown 必须等待自己的进程树回收，不能影响生产 Node 或其他进程。
 - 真实 PTY 集成须覆盖 TCP/Unix、两个客户端 fanout、二进制非 UTF-8 字节、确认顺序、JSON/binary 输入与 resize、重订阅/断线后继续运行、非法/未知 slot、明确拒绝快照、背压隔离、退出与停机回收。Node Oracle 用只读 v0.18.2 codec 及真实 SDK 检查 live 订阅的帧，不将此阶段称为官方 UI、完整屏幕恢复或性能验收。
 
+## 第 13 轮阶段验证与已知缺口
+
+- 本轮实现真实 PTY 的 create/list/rename、JSON Input/Resize、二进制 Input/Resize/Output、live slot 订阅、替换/取消/断线清理、自然结束/kill/batch close、工作区/项目归档和 daemon shutdown 回收。二进制与 JSON 共用有界 FIFO，binary Input/Resize 独立顺序消费，慢输入不堵 JSON RPC 或传输心跳；未知/旧/其他连接的 slot 不访问终端。
+- `cargo test -p paseo-daemon` **80 项全部通过、0 失败、0 跳过**（原 73 项 + 3 单元 + 4 真实 PTY 集成）。测试覆盖 TCP 与 Unix 双客户端逐字节扇出、非 UTF-8 输出、Input/Resize 顺序、timeline 重订阅不取消终端、断线后继续运行/重新 live attach、原始历史不冒充快照、明确拒绝屏幕恢复和 capture、尺寸/配置校验、rename/list、最终输出先于 stream exit、归档/关闭/停机回收。
+- 新增单元测试确定性占住输出队列：未消费的订阅确认导致慢 owner 退出，健康 owner 仍收到 PTY 输出，终端不被关闭；260 次替换验证 slot 环绕、旧 owner 围栏、unsubscribe 与 shutdown；另用两槽配额验证自然结束记录仍占容量、kill 释放容量、shutdown 拒绝新建。容量上限针对进程和记录；JSON 与二进制各有有界 ingress，所有 egress 共用一个 FIFO。
+- 只读 v0.18.2 **strict DaemonClient + Node binary codec** Oracle 通过：3 个客户端、**14 个 schema JSON 帧、9 个 Node 解码 Output 帧、4 个 Node 编码 Input/Resize 帧、100 字节交付、2 个进程树成员回收**。真实 PTY 夹具的后代 `setsid` 后忽略 TERM/HUP；测试与 Oracle 均检查 `/proc` 消失。脱敏结果为 `fixtures/terminal-oracle-result.json`，脚本为 `scripts/rp-3a-terminal-oracle.mjs`，协议进程为 `tests/fixtures/terminal_peer.py`。这是低层 SDK 的显式 live 验证，不是默认/full restore、高层 workspace terminal API 或官方 UI 验收。
+- 第 11 轮完整独立投影矩阵已核验退出 0：**18 组、1531 条源行、3896 页投影、70 次预期预算拒绝、1949 页 canonical 扩展、5952 个 schema 帧**；证据为 `fixtures/projection-oracle-result.json`。冷语料主矩阵用 0/1/2，另有 `projection-cold-oracle-result.json` 覆盖冷语料的全部 limit；随机交错矩阵用 1/2/4，不宣称每个 fixture 都做了所有 limit 的笛卡尔积。
+- `cargo clippy -p paseo-daemon --all-targets -- -D warnings`、`cargo fmt -p paseo-daemon -- --check`、`git diff --check` 通过。只剩未接入 Relay 的 manifest 依赖警告；未屏蔽 lint。构建和测试继续使用获准磁盘 target `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`，`CARGO_INCREMENTAL=0`，所有 home/端口隔离。
+- **done=false**：终端默认/full/visible 屏幕恢复、ANSI grid/scrollback 与 capture、collection 增量/权限与 palette/mouse/ownership、跨 restart 终端存活尚未实现；不声明 terminalCollection/workspaceTerminals/restore 等能力。未支持功能明确拒绝。PTY env 仅传 PATH/TERM/LANG，HOME 隔离，实际工作流需要的可控环境/持久化策略仍须单独设计验证。
+- Timeline 磁盘投影索引与 Node 内容截断、完整 Git diff/patch/binary/写操作、initialPrompt/worktree 创建、正式 resume、queue/steer、权限/附件、目录/状态增量推送仍待完成。在线 Provider、官方 app + Relay、常用 CLI 闭环、50 客户端 5 分钟持续负载、3 轮串行 Node 耗时/RSS 对照和独立 release daemon RSS 也未验收。**本轮没有新的性能/RSS 对照数据，不宣称 P99/RSS 达标。**
+
+复现本轮 Oracle（先构建二进制；不访问生产 home/端口）：
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon
+node scripts/rp-3a-terminal-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+```
+
+下一轮优先接入 ANSI 屏幕状态与默认恢复/capture，并与 Node replay metadata/二进制 restore 进行差分；随后完整 diff 与剩余请求。现有 live 路径和不支持能力的明确错误作为回归边界。
+
 ## 前置完成后的第一步
 
 先对照新合入的 protocol/storage/provider/Git/PTY 公共接口，将本内部模型映射到真实 wire 和持久化结构；检查 legacy `archive_agent_request`、hello 初始化状态和 timeline canonical/projected 的差异。随后增加正式 SessionDispatcher 与后台任务/取消资源的有界管理，最后接入生命周期 main 和真实 Node client 完整闭环。

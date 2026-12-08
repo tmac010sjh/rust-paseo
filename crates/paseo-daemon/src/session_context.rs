@@ -8,29 +8,31 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tokio::{
-    sync::{mpsc, watch},
-    task::JoinHandle,
-};
+use tokio::{sync::watch, task::JoinHandle};
 
 use crate::{
     dispatch::{DispatchError, Result, reply},
     durable_timeline::DurableTimeline,
+    terminal_streams::TerminalStreams,
+    transport::SessionOutput,
 };
 
 pub(crate) struct SessionContext {
-    pub outbound: mpsc::Sender<Value>,
+    pub outbound: SessionOutput,
     pub stopping: watch::Sender<bool>,
+    pub terminals: Arc<TerminalStreams>,
     serial: tokio::sync::Mutex<()>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     closed: AtomicBool,
 }
 
 impl SessionContext {
-    pub fn new(outbound: mpsc::Sender<Value>) -> Arc<Self> {
+    pub fn new(outbound: SessionOutput) -> Arc<Self> {
+        let stopping = watch::channel(false).0;
         Arc::new(Self {
+            terminals: TerminalStreams::new(outbound.clone(), stopping.clone()),
             outbound,
-            stopping: watch::channel(false).0,
+            stopping,
             serial: tokio::sync::Mutex::new(()),
             tasks: Mutex::new(vec![]),
             closed: AtomicBool::new(false),
@@ -131,6 +133,7 @@ impl SessionContext {
     pub fn shutdown(&self) {
         self.closed.store(true, Ordering::Release);
         self.stopping.send_replace(true);
+        self.terminals.shutdown();
         for task in self.tasks.lock().unwrap().drain(..) {
             task.abort();
         }
