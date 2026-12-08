@@ -1,6 +1,9 @@
 """Exercise integration decisions and gate failures without starting services."""
 
+import contextlib
+import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -73,6 +76,39 @@ class PlanTests(unittest.TestCase):
             with self.subTest(projects=projects, statuses=statuses):
                 with self.assertRaises(gate.IntegrationError):
                     self.plan(projects, statuses)
+
+    def test_explicit_non_source_tasks_are_reported_without_resolving_a_branch(self):
+        projects = [dict(project("guardian"), worktree=False), project("source")]
+        statuses = [done("guardian", branch=""), done("source")]
+        with patch.object(gate, "resolve", return_value="source-sha") as resolve:
+            result = gate.integration_plan({"subprojects": projects}, {"subprojects": statuses},
+                                           resolve, lambda _: False)
+        self.assertEqual(result["non_sources"], ["guardian"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["source"])
+        resolve.assert_called_once_with("pi-dev/source")
+        # A branchless entry in state cannot authorize bypassing versioned config.
+        with self.assertRaisesRegex(gate.IntegrationError, "absent from config: guardian"):
+            self.plan([project("source")], statuses)
+        with self.assertRaisesRegex(gate.IntegrationError, "depends on non-source task"):
+            self.plan([projects[0], project("source", ["guardian"])], statuses)
+
+    def test_cli_uses_explicit_snapshot_and_records_exact_input_hashes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "config.json"
+            state = root / "state.json"
+            config.write_text(json.dumps({"subprojects": [project("source")]}))
+            state.write_text(json.dumps({"subprojects": [done("source")]}))
+            argv = ["integration_gate.py", "plan", "--config", str(config), "--state", str(state)]
+            output = io.StringIO()
+            with patch.object(gate.sys, "argv", argv), contextlib.redirect_stdout(output), \
+                    patch.object(gate, "resolve", return_value="source-sha"), \
+                    patch.object(gate, "is_ancestor", return_value=False):
+                self.assertEqual(gate.main(), 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["ready"][0]["sha"], "source-sha")
+            self.assertEqual(result["config_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
+            self.assertEqual(result["state_sha256"], hashlib.sha256(state.read_bytes()).hexdigest())
 
     def test_integrator_is_never_a_source(self):
         result = self.plan([project(gate.INTEGRATOR)], [done(gate.INTEGRATOR)])
