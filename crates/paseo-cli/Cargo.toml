@@ -9,6 +9,10 @@ name = "rust-paseo"
 path = "src/main.rs"
 
 [dependencies]
-paseo-protocol = { workspace = true }
-paseo-relay = { workspace = true }
-paseo-daemon = { workspace = true }
+clap = { version = "=4.5.49", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile = "3.27"

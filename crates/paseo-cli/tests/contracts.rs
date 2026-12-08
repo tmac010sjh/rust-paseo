@@ -1,0 +1,587 @@
+use clap::CommandFactory;
+use paseo_cli::{args::*, model::*, output::*, read_prompt, target::*};
+use serde_json::{Value, json};
+use std::{path::Path, process::Command as Process};
+
+fn parse(argv: &[&str]) -> Cli {
+    Cli::try_parse_from(std::iter::once("rust-paseo").chain(argv.iter().copied())).unwrap()
+}
+fn corpus() -> Value {
+    serde_json::from_str(include_str!("fixtures/contracts.json")).unwrap()
+}
+fn agents() -> Vec<AgentSnapshot> {
+    serde_json::from_value(corpus()["agents"].clone()).unwrap()
+}
+
+#[test]
+fn clap_contract_is_consistent() {
+    Cli::command().debug_assert();
+}
+
+#[test]
+fn supervisor_create_preserves_prompt_model_and_repeated_labels() {
+    let cli = parse(&[
+        "run",
+        "--provider",
+        "pi",
+        "--model",
+        "xc/gpt-6.1-sol",
+        "--thinking",
+        "max",
+        "--title",
+        "[并行开发] fixture",
+        "--cwd",
+        "/fixture/worktree",
+        "--no-wait",
+        "--json",
+        "--label",
+        "key=a=b",
+        "--label",
+        "key=last",
+        "--env",
+        "EMPTY=",
+        "task\n<<<PROGRESS_JSON>>>",
+    ]);
+    assert_eq!(cli.global.effective_format(), Format::Json);
+    let Command::Run(args) = cli.command else {
+        panic!()
+    };
+    assert!(args.no_wait);
+    assert_eq!(args.model.as_deref(), Some("xc/gpt-6.1-sol"));
+    assert_eq!(args.thinking.as_deref(), Some("max"));
+    assert_eq!(
+        args.label,
+        [("key".into(), "a=b".into()), ("key".into(), "last".into())]
+    );
+    assert_eq!(args.env, [("EMPTY".into(), "".into())]);
+    assert_eq!(args.prompt, "task\n<<<PROGRESS_JSON>>>");
+}
+
+#[test]
+fn supervisor_and_gc_argument_matrix() {
+    let commands: &[&[&str]] = &[
+        &["ls", "-g", "--json"],
+        &["logs", "fixture", "--tail", "18"],
+        &["logs", "fixture", "--json", "--tail", "12"],
+        &["logs", "fixture", "--json", "--tail", "200"],
+        &["logs", "fixture", "--json", "--tail", "0"],
+        &[
+            "logs",
+            "fixture",
+            "--follow",
+            "--filter",
+            "tools",
+            "--since",
+            "2026-12-08T00:00:00Z",
+        ],
+        &["inspect", "fixture", "--json"],
+        &[
+            "send",
+            "fixture",
+            "--prompt-file",
+            "/fixture/prompt.txt",
+            "--no-wait",
+            "--json",
+        ],
+        &["stop", "fixture"],
+        &["stop", "--all"],
+        &["stop", "--cwd", "/fixture/worktree"],
+        &["archive", "fixture"],
+        &["archive", "fixture", "--force"],
+        &["workspace", "ls", "--json"],
+        &["workspace", "ls", "--background"],
+        &["workspace", "archive", "wks-fixture"],
+        &["project", "ls", "--json"],
+        &["project", "delete", "prj-fixture"],
+        &["status", "--json"],
+        &["daemon", "status", "--json"],
+        &[
+            "daemon",
+            "start",
+            "--home",
+            "/fixture/home",
+            "--foreground",
+            "--listen",
+            "127.0.0.1:0",
+        ],
+        &[
+            "daemon",
+            "stop",
+            "--timeout",
+            "0.5",
+            "--force",
+            "--keep-terminals",
+            "--kill-timeout",
+            "2",
+        ],
+        &[
+            "import",
+            "session-fixture",
+            "--provider",
+            "pi",
+            "--cwd",
+            "/fixture/worktree",
+            "--label",
+            "scope=test",
+        ],
+        &["host", "ls", "--json"],
+        &[
+            "host",
+            "add",
+            "unix:///fixture/socket",
+            "--label",
+            "fixture",
+            "--meta",
+            "scope=test",
+        ],
+        &[
+            "host",
+            "update",
+            "registration-fixture",
+            "--connection",
+            "127.0.0.1:0",
+            "--replace-identity",
+            "--remove-meta",
+            "scope",
+        ],
+        &["host", "inspect", "registration-fixture"],
+        &["host", "enable", "registration-fixture"],
+        &["host", "disable", "registration-fixture"],
+        &["host", "rm", "registration-fixture"],
+    ];
+    for argv in commands {
+        parse(argv);
+    }
+}
+
+#[test]
+fn globals_work_before_between_and_after_commands() {
+    for argv in [
+        vec!["--home", "/fixture/home", "--json", "workspace", "ls"],
+        vec!["workspace", "--home", "/fixture/home", "ls", "--json"],
+        vec!["workspace", "ls", "--home", "/fixture/home", "--json"],
+    ] {
+        let cli = parse(&argv);
+        assert!(cli.global.json);
+        assert!(
+            cli.global
+                .home
+                .iter()
+                .all(|p| p == Path::new("/fixture/home"))
+        );
+    }
+    let cli = parse(&["--format", "yaml", "inspect", "fixture", "--json"]);
+    assert_eq!(cli.global.effective_format(), Format::Json);
+    assert_eq!(parse(&["ls", "-o", "cli"]).global.format, Format::Table);
+}
+
+#[test]
+fn aliases_and_agent_namespace_match() {
+    for flag in ["--no-wait", "-d", "--background", "--detach"] {
+        let Command::Run(args) = parse(&["agent", "run", flag, "--name", "fixture", "task"])
+            .command
+            .normalized()
+        else {
+            panic!()
+        };
+        assert!(args.no_wait);
+        assert_eq!(args.title.as_deref(), Some("fixture"));
+    }
+    for (command, extra) in [
+        ("inspect", vec![]),
+        ("logs", vec!["--tail", "200"]),
+        ("send", vec!["task", "--no-wait"]),
+        ("archive", vec![]),
+        ("stop", vec![]),
+    ] {
+        let mut argv = vec!["agent", command, "fixture"];
+        argv.extend(extra);
+        assert!(!matches!(
+            parse(&argv).command.normalized(),
+            Command::Agent { .. }
+        ));
+    }
+}
+
+#[test]
+fn invalid_arguments_are_rejected() {
+    for argv in [
+        vec!["logs", "fixture", "--tail", "-1"],
+        vec!["logs", "fixture", "--tail", "12oops"],
+        vec!["logs", "fixture", "--tail", "18446744073709551616"],
+        vec!["ls", "--format", "csv"],
+        vec!["send", "fixture"],
+        vec!["send", "fixture", "task", "--prompt", "second"],
+        vec![
+            "send",
+            "fixture",
+            "--prompt",
+            "task",
+            "--prompt-file",
+            "file",
+        ],
+        vec!["send", "fixture", "task", "--behavior", "discard"],
+        vec!["stop"],
+        vec!["archive"],
+        vec!["run", "--label", "missing-equals", "task"],
+        vec!["run", "--env", "=empty-key", "task"],
+        vec![
+            "run",
+            "--workspace",
+            "wks",
+            "--new-workspace",
+            "local",
+            "task",
+        ],
+        vec!["import", "session"],
+        vec!["daemon", "stop", "--timeout", "NaN"],
+        vec!["daemon", "stop", "--timeout", "0"],
+        vec!["ls", "--unknown"],
+    ] {
+        assert!(
+            Cli::try_parse_from(std::iter::once("rust-paseo").chain(argv.iter().copied())).is_err(),
+            "accepted {argv:?}"
+        );
+    }
+}
+
+#[test]
+fn prompt_files_preserve_utf8_whitespace_and_never_evaluate_shell_text() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("prompt with spaces.txt");
+    let text = "  中文\n`touch no` $(no) $HOME\n";
+    std::fs::write(&path, text).unwrap();
+    let cli = parse(&[
+        "send",
+        "fixture",
+        "--prompt-file",
+        path.to_str().unwrap(),
+        "--no-wait",
+        "--json",
+    ]);
+    let Command::Send(args) = cli.command else {
+        panic!()
+    };
+    assert_eq!(read_prompt(&args.prompt).unwrap(), text);
+    std::fs::write(&path, [0xff, 0xff]).unwrap();
+    assert_eq!(
+        read_prompt(&args.prompt).unwrap_err().code,
+        "PROMPT_FILE_READ_ERROR"
+    );
+    std::fs::write(&path, " \n ").unwrap();
+    assert_eq!(
+        read_prompt(&args.prompt).unwrap_err().code,
+        "MISSING_PROMPT"
+    );
+}
+
+#[test]
+fn inspect_is_a_capitalized_summary_with_exact_nullable_fields() {
+    let agents = agents();
+    let minimal = inspect_summary(&agents[0]);
+    assert_eq!(minimal.as_object().unwrap().len(), 18);
+    for key in [
+        "Id",
+        "Status",
+        "LastUsage",
+        "Capabilities",
+        "AvailableModes",
+        "Worktree",
+        "ParentAgentId",
+    ] {
+        assert!(minimal.get(key).is_some());
+    }
+    assert!(minimal.get("id").is_none());
+    assert_eq!(minimal["Model"], "-");
+    assert_eq!(minimal["Thinking"], "auto");
+    assert_eq!(minimal["PendingPermissions"], json!([]));
+    assert!(minimal["LastUsage"].is_null());
+    let rich = inspect_summary(&agents[1]);
+    assert_eq!(rich["Model"], "xc/gpt-fixture");
+    assert_eq!(
+        rich["LastUsage"],
+        json!({"InputTokens":12,"OutputTokens":7,"CachedTokens":3,"CostUsd":0.005})
+    );
+    assert_eq!(rich["Capabilities"]["McpServers"], false);
+    assert_eq!(
+        rich["AvailableModes"],
+        json!([{"id":"default","label":"Default"}])
+    );
+    assert_eq!(
+        rich["PendingPermissions"][1],
+        json!({"id":"permission-2","tool":"unknown"})
+    );
+    assert_eq!(rich["ParentAgentId"], "parent-fixture");
+    assert_eq!(inspect_summary(&agents[2])["LastUsage"]["InputTokens"], 0);
+    assert_eq!(inspect_summary(&agents[2])["Thinking"], "");
+    assert_eq!(agents[3].display_model(), Some("configured-fallback"));
+}
+
+#[test]
+fn run_and_send_use_original_summary_shapes() {
+    assert!(run_summary(&agents()[0]).get("title").is_none());
+    assert_eq!(run_summary(&agents()[0])["status"], "created");
+    assert_eq!(run_summary(&agents()[1])["status"], "running");
+    assert_eq!(
+        send_no_wait_summary("id", &json!({})),
+        json!({"agentId":"id","status":"sent","message":"Message sent, not waiting for completion"})
+    );
+    assert_eq!(
+        send_no_wait_summary(
+            "id",
+            &json!({"deliveryStatus":"queued","activeTurnBehavior":"queue","guidance":"wait"})
+        ),
+        json!({"agentId":"id","status":"queued","activeTurnBehavior":"queue","message":"wait"})
+    );
+}
+
+#[test]
+fn list_scope_filters_sort_and_field_shapes_match_supervisor() {
+    let Command::Ls(args) = parse(&["ls", "-g"]).command else {
+        panic!()
+    };
+    assert_eq!(list_fetch_options(&args).unwrap(), json!({}));
+    let data = list_summary(
+        &agents(),
+        &args,
+        corpus()["nowMs"].as_i64().unwrap(),
+        "/fixture/user",
+    );
+    assert_eq!(data.as_array().unwrap().len(), 3);
+    assert_eq!(data[0]["id"], agents()[1].id);
+    assert_eq!(data[1]["id"], agents()[3].id);
+    assert_eq!(data[0]["cwd"], "~/ws/项目 with spaces");
+    assert_eq!(data[0]["shortId"], "2000000");
+    let Command::Ls(args) = parse(&["ls"]).command else {
+        panic!()
+    };
+    assert_eq!(
+        list_fetch_options(&args).unwrap(),
+        json!({"scope":"active"})
+    );
+    let Command::Ls(args) = parse(&[
+        "ls",
+        "-a",
+        "--label",
+        "scope=other",
+        "--label",
+        "scope=parallel",
+        "--thinking",
+        " max ",
+    ])
+    .command
+    else {
+        panic!()
+    };
+    assert_eq!(
+        list_fetch_options(&args).unwrap(),
+        json!({"filter":{"includeArchived":true,"includeBackground":true,"labels":{"scope":"parallel"},"thinkingOptionId":"max"}})
+    );
+    assert_eq!(
+        list_summary(&agents(), &args, 0, "")
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let Command::Ls(args) = parse(&["ls", "--thinking", " "]).command else {
+        panic!()
+    };
+    assert_eq!(
+        list_fetch_options(&args).unwrap_err().code,
+        "INVALID_THINKING_OPTION"
+    );
+}
+
+#[test]
+fn project_and_workspace_use_display_dtos() {
+    assert_eq!(
+        workspace_summary(&corpus()["workspaces"][0]),
+        json!({"workspaceId":"wks-1","project":"Alpha","name":"Main","isolation":"local","cwd":"/fixture/user/ws/alpha","background":false})
+    );
+    assert_eq!(
+        workspace_summary(&corpus()["workspaces"][1])["isolation"],
+        "worktree"
+    );
+    assert_eq!(
+        project_summary(&corpus()["projects"][0]),
+        json!({"projectId":"prj-1","name":"Alpha","kind":"git","path":"/fixture/user/ws/alpha"})
+    );
+}
+
+#[test]
+fn output_priority_quiet_json_yaml_and_table() {
+    let output = CommandOutput {
+        data: json!([{"id":"a","title":"中文\n\u{1b}[31m"},{"id":"b","title":"second"}]),
+        quiet_ids: vec!["a".into(), "b".into()],
+        columns: vec![
+            Column {
+                header: "ID",
+                field: "id",
+            },
+            Column {
+                header: "TITLE",
+                field: "title",
+            },
+        ],
+    };
+    assert_eq!(
+        output.render(&parse(&["ls", "--quiet", "--json"]).global),
+        "a\nb"
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&output.render(&parse(&["ls", "--json"]).global)).unwrap(),
+        output.data
+    );
+    let table = output.render(&parse(&["ls"]).global);
+    assert!(table.starts_with("ID"));
+    assert!(!table.contains('\u{1b}'));
+    assert!(table.contains("\\n"));
+    assert!(
+        !output
+            .render(&parse(&["ls", "--no-headers"]).global)
+            .starts_with("ID")
+    );
+    assert_eq!(
+        yaml(&json!({"ambiguous":"true","empty":[],"nested":{"bool":true,"nil":null}})),
+        "\"ambiguous\": \"true\"\n\"empty\": []\n\"nested\":\n  \"bool\": true\n  \"nil\": null"
+    );
+}
+
+fn environment<'a>() -> TargetEnvironment<'a> {
+    TargetEnvironment {
+        user_home: Path::new("/fixture/user"),
+        cwd: Path::new("/fixture/work"),
+        paseo_home: None,
+        paseo_host: None,
+    }
+}
+
+#[test]
+fn target_precedence_expands_home_without_io() {
+    let mut env = environment();
+    assert_eq!(
+        resolve(&GlobalArgs::default(), &env, false).unwrap(),
+        DaemonTarget::Local {
+            home: "/fixture/user/.paseo".into()
+        }
+    );
+    env.paseo_host = Some("unix:///fixture/remote.sock");
+    assert!(matches!(
+        resolve(&GlobalArgs::default(), &env, false).unwrap(),
+        DaemonTarget::Endpoint { .. }
+    ));
+    let cli = parse(&["--home", "~/isolated/../home", "ls"]);
+    assert_eq!(
+        resolve(&cli.global, &env, false).unwrap(),
+        DaemonTarget::Local {
+            home: "/fixture/user/home".into()
+        }
+    );
+    env.paseo_home = Some("../test-home");
+    assert_eq!(
+        resolve(&GlobalArgs::default(), &env, false)
+            .unwrap_err()
+            .code,
+        "TARGET_AMBIGUOUS"
+    );
+    assert_eq!(
+        resolve(&GlobalArgs::default(), &env, true).unwrap(),
+        DaemonTarget::Local {
+            home: "/fixture/test-home".into()
+        }
+    );
+    let cli = parse(&["--host", "127.0.0.1:0", "ls"]);
+    assert!(matches!(
+        resolve(&cli.global, &env, false).unwrap(),
+        DaemonTarget::Endpoint { .. }
+    ));
+    assert_eq!(
+        resolve(&cli.global, &env, true).unwrap_err().code,
+        "LOCAL_OPERATION"
+    );
+}
+
+#[test]
+fn duplicate_or_conflicting_targets_are_not_silently_overridden() {
+    for argv in [
+        vec!["--home", "/fixture/one", "ls", "--home", "/fixture/two"],
+        vec!["--host", "127.0.0.1:0", "ls", "--host", "127.0.0.2:0"],
+        vec!["--home", "/fixture/home", "ls", "--host", "127.0.0.1:0"],
+    ] {
+        assert_eq!(
+            resolve(&parse(&argv).global, &environment(), false)
+                .unwrap_err()
+                .code,
+            "TARGET_AMBIGUOUS"
+        );
+    }
+    let cli = parse(&["--home", "/fixture/one", "ls", "--home", "/fixture/one"]);
+    assert!(resolve(&cli.global, &environment(), false).is_ok());
+    assert_eq!(
+        resolve(&parse(&["ls", "--host", ""]).global, &environment(), false)
+            .unwrap_err()
+            .code,
+        "TARGET_INVALID"
+    );
+}
+
+fn binary(home: &Path, argv: &[&str]) -> std::process::Output {
+    Process::new(env!("CARGO_BIN_EXE_rust-paseo"))
+        .args(argv)
+        .env_clear()
+        .env("HOME", home)
+        .current_dir(home)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn binary_help_version_and_parser_errors_do_not_touch_home() {
+    let home = tempfile::tempdir().unwrap();
+    for argv in [
+        vec!["--help"],
+        vec!["--version"],
+        vec!["-v"],
+        vec!["-V"],
+        vec!["agent", "logs", "--help"],
+        vec!["workspace", "ls", "--help"],
+    ] {
+        let result = binary(home.path(), &argv);
+        assert!(
+            result.status.success(),
+            "{:?}: {}",
+            argv,
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(result.stderr.is_empty());
+        assert!(!result.stdout.is_empty());
+    }
+    assert_eq!(
+        binary(home.path(), &["logs", "id", "--tail", "-1"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn binary_unwired_commands_fail_explicitly_with_clean_machine_stdout() {
+    let home = tempfile::tempdir().unwrap();
+    let result = binary(
+        home.path(),
+        &[
+            "inspect",
+            "fixture",
+            "--json",
+            "--home",
+            home.path().to_str().unwrap(),
+        ],
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&result.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "TRANSPORT_UNAVAILABLE");
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}

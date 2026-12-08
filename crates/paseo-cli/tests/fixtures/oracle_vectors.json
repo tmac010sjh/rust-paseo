@@ -1,0 +1,848 @@
+{
+  "baseline": "@getpaseo/cli@0.18.2",
+  "now": "2026-01-01T01:00:00Z",
+  "userHome": "/isolated/user",
+  "agents": [
+    {
+      "id": "1234567a-0000-4000-8000-000000000001",
+      "provider": "pi",
+      "status": "idle",
+      "cwd": "/isolated/user/work",
+      "createdAt": "2026-01-01T00:30:00Z",
+      "updatedAt": "2026-01-01T00:45:00Z",
+      "labels": {}
+    },
+    {
+      "id": "2345678b-0000-4000-8000-000000000002",
+      "title": "并行开发 — CLI",
+      "provider": "pi",
+      "status": "running",
+      "cwd": "/isolated/work tree",
+      "createdAt": "2025-12-31T23:00:00Z",
+      "updatedAt": "2026-01-01T00:55:00Z",
+      "model": "configured-model",
+      "runtimeInfo": {
+        "model": " xc/gpt-6.1-sol "
+      },
+      "effectiveThinkingOptionId": "max",
+      "currentModeId": "bypass",
+      "background": true,
+      "workspaceId": "workspace-cli",
+      "labels": {
+        "paseo.worktree": "cli",
+        "paseo.parent-agent-id": "parent-agent",
+        "team": "rust"
+      },
+      "lastUsage": {
+        "inputTokens": 512,
+        "outputTokens": 128,
+        "cachedInputTokens": 64,
+        "totalCostUsd": 0.0025
+      },
+      "capabilities": {
+        "supportsStreaming": true,
+        "supportsSessionPersistence": true,
+        "supportsDynamicModes": true,
+        "supportsMcpServers": false
+      },
+      "availableModes": [
+        {
+          "id": "bypass",
+          "label": "Bypass",
+          "extra": "must not leak into projection"
+        }
+      ],
+      "pendingPermissions": [
+        {
+          "id": "permission-1",
+          "name": "shell"
+        },
+        {
+          "id": "permission-2"
+        }
+      ]
+    },
+    {
+      "id": "3456789c-0000-4000-8000-000000000003",
+      "provider": "claude",
+      "status": "error",
+      "cwd": "/isolated/user/other",
+      "createdAt": "2025-12-28T01:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "title": "",
+      "model": " fallback-model ",
+      "runtimeInfo": {
+        "model": " DeFaUlT "
+      },
+      "archivedAt": "2026-01-01T00:00:00Z",
+      "lastUsage": {
+        "inputTokens": null
+      },
+      "capabilities": {},
+      "availableModes": [],
+      "pendingPermissions": [],
+      "labels": {
+        "team": "rust"
+      }
+    },
+    {
+      "id": "4567890d-0000-4000-8000-000000000004",
+      "provider": "codex",
+      "status": "running",
+      "cwd": "/outside/project",
+      "createdAt": "2026-01-01T01:00:01Z",
+      "updatedAt": "2026-01-01T01:00:01Z",
+      "model": "default",
+      "runtimeInfo": {
+        "model": " "
+      },
+      "labels": {
+        "team": "other"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "inspect-minimal-capitalized-fields",
+      "kind": "inspect",
+      "input": {
+        "agentIndex": 0
+      },
+      "expected": {
+        "Id": "1234567a-0000-4000-8000-000000000001",
+        "Name": "-",
+        "Provider": "pi",
+        "Model": "-",
+        "Thinking": "auto",
+        "Status": "idle",
+        "Archived": false,
+        "ArchivedAt": null,
+        "Mode": "default",
+        "Cwd": "/isolated/user/work",
+        "CreatedAt": "2026-01-01T00:30:00Z",
+        "UpdatedAt": "2026-01-01T00:45:00Z",
+        "LastUsage": null,
+        "Capabilities": null,
+        "AvailableModes": null,
+        "PendingPermissions": [],
+        "Worktree": null,
+        "ParentAgentId": null
+      }
+    },
+    {
+      "name": "inspect-runtime-model-usage-permissions",
+      "kind": "inspect",
+      "input": {
+        "agentIndex": 1
+      },
+      "expected": {
+        "Id": "2345678b-0000-4000-8000-000000000002",
+        "Name": "并行开发 — CLI",
+        "Provider": "pi",
+        "Model": "xc/gpt-6.1-sol",
+        "Thinking": "max",
+        "Status": "running",
+        "Archived": false,
+        "ArchivedAt": null,
+        "Mode": "bypass",
+        "Cwd": "/isolated/work tree",
+        "CreatedAt": "2025-12-31T23:00:00Z",
+        "UpdatedAt": "2026-01-01T00:55:00Z",
+        "LastUsage": {
+          "InputTokens": 512,
+          "OutputTokens": 128,
+          "CachedTokens": 64,
+          "CostUsd": 0.0025
+        },
+        "Capabilities": {
+          "Streaming": true,
+          "Persistence": true,
+          "DynamicModes": true,
+          "McpServers": false
+        },
+        "AvailableModes": [
+          {
+            "id": "bypass",
+            "label": "Bypass"
+          }
+        ],
+        "PendingPermissions": [
+          {
+            "id": "permission-1",
+            "tool": "shell"
+          },
+          {
+            "id": "permission-2",
+            "tool": "unknown"
+          }
+        ],
+        "Worktree": "cli",
+        "ParentAgentId": "parent-agent"
+      }
+    },
+    {
+      "name": "inspect-default-model-fallback-and-archive",
+      "kind": "inspect",
+      "input": {
+        "agentIndex": 2
+      },
+      "expected": {
+        "Id": "3456789c-0000-4000-8000-000000000003",
+        "Name": "",
+        "Provider": "claude",
+        "Model": "fallback-model",
+        "Thinking": "auto",
+        "Status": "error",
+        "Archived": true,
+        "ArchivedAt": "2026-01-01T00:00:00Z",
+        "Mode": "default",
+        "Cwd": "/isolated/user/other",
+        "CreatedAt": "2025-12-28T01:00:00Z",
+        "UpdatedAt": "2026-01-01T00:00:00Z",
+        "LastUsage": {
+          "InputTokens": 0,
+          "OutputTokens": 0,
+          "CachedTokens": 0,
+          "CostUsd": 0
+        },
+        "Capabilities": {
+          "Streaming": false,
+          "Persistence": false,
+          "DynamicModes": false,
+          "McpServers": false
+        },
+        "AvailableModes": [],
+        "PendingPermissions": [],
+        "Worktree": null,
+        "ParentAgentId": null
+      }
+    },
+    {
+      "name": "inspect-no-valid-model",
+      "kind": "inspect",
+      "input": {
+        "agentIndex": 3
+      },
+      "expected": {
+        "Id": "4567890d-0000-4000-8000-000000000004",
+        "Name": "-",
+        "Provider": "codex",
+        "Model": "-",
+        "Thinking": "auto",
+        "Status": "running",
+        "Archived": false,
+        "ArchivedAt": null,
+        "Mode": "default",
+        "Cwd": "/outside/project",
+        "CreatedAt": "2026-01-01T01:00:01Z",
+        "UpdatedAt": "2026-01-01T01:00:01Z",
+        "LastUsage": null,
+        "Capabilities": null,
+        "AvailableModes": null,
+        "PendingPermissions": [],
+        "Worktree": null,
+        "ParentAgentId": null
+      }
+    },
+    {
+      "name": "run-missing-title-is-omitted",
+      "kind": "run",
+      "input": {
+        "agentIndex": 0
+      },
+      "expected": {
+        "agentId": "1234567a-0000-4000-8000-000000000001",
+        "status": "created",
+        "provider": "pi",
+        "cwd": "/isolated/user/work"
+      }
+    },
+    {
+      "name": "run-keeps-running-state",
+      "kind": "run",
+      "input": {
+        "agentIndex": 1
+      },
+      "expected": {
+        "agentId": "2345678b-0000-4000-8000-000000000002",
+        "status": "running",
+        "provider": "pi",
+        "cwd": "/isolated/work tree",
+        "title": "并行开发 — CLI"
+      }
+    },
+    {
+      "name": "import-non-running-becomes-created",
+      "kind": "import",
+      "input": {
+        "agentIndex": 2
+      },
+      "expected": {
+        "agentId": "3456789c-0000-4000-8000-000000000003",
+        "status": "created",
+        "provider": "claude",
+        "cwd": "/isolated/user/other",
+        "title": ""
+      }
+    },
+    {
+      "name": "list-active-sorts-running-first",
+      "kind": "list",
+      "input": {
+        "args": []
+      },
+      "expected": [
+        {
+          "id": "4567890d-0000-4000-8000-000000000004",
+          "shortId": "4567890",
+          "name": "-",
+          "provider": "codex",
+          "thinking": "auto",
+          "status": "running",
+          "cwd": "/outside/project",
+          "created": "just now",
+          "background": false,
+          "labels": {
+            "team": "other"
+          },
+          "workspaceId": null
+        },
+        {
+          "id": "2345678b-0000-4000-8000-000000000002",
+          "shortId": "2345678",
+          "name": "并行开发 — CLI",
+          "provider": "pi/xc/gpt-6.1-sol",
+          "thinking": "max",
+          "status": "running",
+          "cwd": "/isolated/work tree",
+          "created": "2 hours ago",
+          "background": true,
+          "labels": {
+            "paseo.worktree": "cli",
+            "paseo.parent-agent-id": "parent-agent",
+            "team": "rust"
+          },
+          "workspaceId": "workspace-cli"
+        },
+        {
+          "id": "1234567a-0000-4000-8000-000000000001",
+          "shortId": "1234567",
+          "name": "-",
+          "provider": "pi",
+          "thinking": "auto",
+          "status": "idle",
+          "cwd": "~/work",
+          "created": "30 minutes ago",
+          "background": false,
+          "labels": {},
+          "workspaceId": null
+        }
+      ]
+    },
+    {
+      "name": "list-all-includes-archived",
+      "kind": "list",
+      "input": {
+        "args": [
+          "--all",
+          "--global"
+        ]
+      },
+      "expected": [
+        {
+          "id": "4567890d-0000-4000-8000-000000000004",
+          "shortId": "4567890",
+          "name": "-",
+          "provider": "codex",
+          "thinking": "auto",
+          "status": "running",
+          "cwd": "/outside/project",
+          "created": "just now",
+          "background": false,
+          "labels": {
+            "team": "other"
+          },
+          "workspaceId": null
+        },
+        {
+          "id": "2345678b-0000-4000-8000-000000000002",
+          "shortId": "2345678",
+          "name": "并行开发 — CLI",
+          "provider": "pi/xc/gpt-6.1-sol",
+          "thinking": "max",
+          "status": "running",
+          "cwd": "/isolated/work tree",
+          "created": "2 hours ago",
+          "background": true,
+          "labels": {
+            "paseo.worktree": "cli",
+            "paseo.parent-agent-id": "parent-agent",
+            "team": "rust"
+          },
+          "workspaceId": "workspace-cli"
+        },
+        {
+          "id": "1234567a-0000-4000-8000-000000000001",
+          "shortId": "1234567",
+          "name": "-",
+          "provider": "pi",
+          "thinking": "auto",
+          "status": "idle",
+          "cwd": "~/work",
+          "created": "30 minutes ago",
+          "background": false,
+          "labels": {},
+          "workspaceId": null
+        },
+        {
+          "id": "3456789c-0000-4000-8000-000000000003",
+          "shortId": "3456789",
+          "name": "",
+          "provider": "claude/fallback-model",
+          "thinking": "auto",
+          "status": "error",
+          "cwd": "~/other",
+          "created": "4 days ago",
+          "background": false,
+          "labels": {
+            "team": "rust"
+          },
+          "workspaceId": null
+        }
+      ]
+    },
+    {
+      "name": "list-label-filter",
+      "kind": "list",
+      "input": {
+        "args": [
+          "--all",
+          "--label",
+          "team=rust"
+        ]
+      },
+      "expected": [
+        {
+          "id": "2345678b-0000-4000-8000-000000000002",
+          "shortId": "2345678",
+          "name": "并行开发 — CLI",
+          "provider": "pi/xc/gpt-6.1-sol",
+          "thinking": "max",
+          "status": "running",
+          "cwd": "/isolated/work tree",
+          "created": "2 hours ago",
+          "background": true,
+          "labels": {
+            "paseo.worktree": "cli",
+            "paseo.parent-agent-id": "parent-agent",
+            "team": "rust"
+          },
+          "workspaceId": "workspace-cli"
+        },
+        {
+          "id": "3456789c-0000-4000-8000-000000000003",
+          "shortId": "3456789",
+          "name": "",
+          "provider": "claude/fallback-model",
+          "thinking": "auto",
+          "status": "error",
+          "cwd": "~/other",
+          "created": "4 days ago",
+          "background": false,
+          "labels": {
+            "team": "rust"
+          },
+          "workspaceId": null
+        }
+      ]
+    },
+    {
+      "name": "list-options-active",
+      "kind": "list_options",
+      "input": {
+        "args": []
+      },
+      "expected": {
+        "scope": "active"
+      }
+    },
+    {
+      "name": "list-options-global",
+      "kind": "list_options",
+      "input": {
+        "args": [
+          "--global"
+        ]
+      },
+      "expected": {}
+    },
+    {
+      "name": "list-options-all",
+      "kind": "list_options",
+      "input": {
+        "args": [
+          "--all"
+        ]
+      },
+      "expected": {
+        "filter": {
+          "includeArchived": true,
+          "includeBackground": true
+        }
+      }
+    },
+    {
+      "name": "list-options-background-label-thinking",
+      "kind": "list_options",
+      "input": {
+        "args": [
+          "--background",
+          "--label",
+          "team=old",
+          "--label",
+          "team=rust",
+          "--label",
+          "value=a=b",
+          "--thinking",
+          " max "
+        ]
+      },
+      "expected": {
+        "scope": "active",
+        "filter": {
+          "includeBackground": true,
+          "labels": {
+            "team": "rust",
+            "value": "a=b"
+          },
+          "thinkingOptionId": "max"
+        }
+      }
+    },
+    {
+      "name": "send-default-no-wait",
+      "kind": "send",
+      "input": {
+        "agentId": "agent-prefix",
+        "receipt": {}
+      },
+      "expected": {
+        "agentId": "agent-prefix",
+        "status": "sent",
+        "message": "Message sent, not waiting for completion"
+      }
+    },
+    {
+      "name": "send-queued-guidance",
+      "kind": "send",
+      "input": {
+        "agentId": "agent-prefix",
+        "receipt": {
+          "deliveryStatus": "queued",
+          "guidance": "排队等待当前轮结束",
+          "activeTurnBehavior": "queue"
+        }
+      },
+      "expected": {
+        "agentId": "agent-prefix",
+        "status": "queued",
+        "activeTurnBehavior": "queue",
+        "message": "排队等待当前轮结束"
+      }
+    },
+    {
+      "name": "send-queued-default-guidance",
+      "kind": "send",
+      "input": {
+        "agentId": "agent-prefix",
+        "receipt": {
+          "deliveryStatus": "queued"
+        }
+      },
+      "expected": {
+        "agentId": "agent-prefix",
+        "status": "queued",
+        "message": "Message queued for delivery after the current turn ends"
+      }
+    },
+    {
+      "name": "send-null-falls-back",
+      "kind": "send",
+      "input": {
+        "agentId": "agent-prefix",
+        "receipt": {
+          "deliveryStatus": null,
+          "activeTurnBehavior": ""
+        }
+      },
+      "expected": {
+        "agentId": "agent-prefix",
+        "status": "sent",
+        "message": "Message sent, not waiting for completion"
+      }
+    },
+    {
+      "name": "workspace-worktree",
+      "kind": "workspace",
+      "input": {
+        "id": "ws-1",
+        "projectDisplayName": "Rust",
+        "name": "CLI",
+        "workspaceKind": "worktree",
+        "workspaceDirectory": "/isolated/work tree",
+        "background": true
+      },
+      "expected": {
+        "workspaceId": "ws-1",
+        "project": "Rust",
+        "name": "CLI",
+        "isolation": "worktree",
+        "cwd": "/isolated/work tree",
+        "background": true
+      }
+    },
+    {
+      "name": "workspace-directory",
+      "kind": "workspace",
+      "input": {
+        "id": "ws-2",
+        "projectDisplayName": "Rust",
+        "name": "Default",
+        "workspaceKind": "directory",
+        "workspaceDirectory": "/isolated/project"
+      },
+      "expected": {
+        "workspaceId": "ws-2",
+        "project": "Rust",
+        "name": "Default",
+        "isolation": "local",
+        "cwd": "/isolated/project",
+        "background": false
+      }
+    },
+    {
+      "name": "project-fields",
+      "kind": "project",
+      "input": {
+        "projectId": "p-1",
+        "projectDisplayName": "Rust",
+        "projectKind": "git",
+        "projectRootPath": "/isolated/project",
+        "extra": 42
+      },
+      "expected": {
+        "projectId": "p-1",
+        "name": "Rust",
+        "kind": "git",
+        "path": "/isolated/project"
+      }
+    },
+    {
+      "name": "logs-tail-zero",
+      "kind": "logs",
+      "input": {
+        "agentId": "a",
+        "tail": 0,
+        "items": [
+          {
+            "type": "assistant_message",
+            "text": "hidden"
+          }
+        ]
+      },
+      "expected": {
+        "agentId": "a",
+        "items": []
+      }
+    },
+    {
+      "name": "logs-filter-before-tail",
+      "kind": "logs",
+      "input": {
+        "agentId": "a",
+        "filter": "text",
+        "tail": 1,
+        "items": [
+          {
+            "type": "user_message",
+            "text": "prompt"
+          },
+          {
+            "type": "reasoning",
+            "text": "thought"
+          },
+          {
+            "type": "assistant_message",
+            "text": "done",
+            "extension": {
+              "preserve": true
+            }
+          },
+          {
+            "type": "tool_call",
+            "name": "shell",
+            "status": "running"
+          }
+        ]
+      },
+      "expected": {
+        "agentId": "a",
+        "items": [
+          {
+            "type": "assistant_message",
+            "text": "done",
+            "extension": {
+              "preserve": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs-tool-status-and-extension-preserved",
+      "kind": "logs",
+      "input": {
+        "agentId": "a",
+        "filter": "tools",
+        "items": [
+          {
+            "type": "tool_call",
+            "name": "sub_agent",
+            "status": "running",
+            "input": {
+              "task": "test"
+            },
+            "extension": [
+              1,
+              2
+            ]
+          },
+          {
+            "type": "assistant_message",
+            "text": "text"
+          }
+        ]
+      },
+      "expected": {
+        "agentId": "a",
+        "items": [
+          {
+            "type": "tool_call",
+            "name": "sub_agent",
+            "status": "running",
+            "input": {
+              "task": "test"
+            },
+            "extension": [
+              1,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs-permissions-case-insensitive",
+      "kind": "logs",
+      "input": {
+        "agentId": "a",
+        "filter": "PERMISSIONS",
+        "tail": 20,
+        "items": [
+          {
+            "type": "permission_request",
+            "id": "p-1"
+          },
+          {
+            "type": "permission_response",
+            "id": "p-1"
+          },
+          {
+            "type": "error",
+            "message": "not permission"
+          }
+        ]
+      },
+      "expected": {
+        "agentId": "a",
+        "items": [
+          {
+            "type": "permission_request",
+            "id": "p-1"
+          },
+          {
+            "type": "permission_response",
+            "id": "p-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs-unfiltered-keeps-order",
+      "kind": "logs",
+      "input": {
+        "agentId": "a",
+        "items": [
+          {
+            "type": "user_message",
+            "text": "你好"
+          },
+          {
+            "type": "assistant_message",
+            "text": "done\nnext line"
+          }
+        ]
+      },
+      "expected": {
+        "agentId": "a",
+        "items": [
+          {
+            "type": "user_message",
+            "text": "你好"
+          },
+          {
+            "type": "assistant_message",
+            "text": "done\nnext line"
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs-unknown-filter-is-substring",
+      "kind": "logs",
+      "input": {
+        "agentId": "a",
+        "filter": "custom",
+        "items": [
+          {
+            "type": "custom_extension",
+            "extension": "kept"
+          },
+          {
+            "type": "assistant_message",
+            "text": "ignored"
+          }
+        ]
+      },
+      "expected": {
+        "agentId": "a",
+        "items": [
+          {
+            "type": "custom_extension",
+            "extension": "kept"
+          }
+        ]
+      }
+    }
+  ],
+  "sourceDigests": {
+    "chunk-ERESLTFI.js": "e0a8044b92d29848956a8137dd66d49071f372c3f83a34a37e2f551f4bf140c2",
+    "chunk-J3FEDTBD.js": "f3d6f6b616f92f5c67e07a1edcc32e0d7e9f2f89b2219ebe491cb49ef0bf56b3",
+    "chunk-ZY2I3PUH.js": "f522b07a7c9d89572fc6ba0705866777156aa3bee6fbcb1abeb93cf4d4f5aaff",
+    "chunk-BBMEPXH2.js": "8357bc700479aee85cbeeea370dc67ffd1a2726bfb9a754b9c2134642381c64d",
+    "chunk-PUM6NKOD.js": "61069c103a463927b6375201eed6ba5adffa94483b045c97862af1a66b9438ef",
+    "chunk-HELCKLNQ.js": "cc6b974e68e76cc7c087fe55589b72e34e7e9520d0216a9ba34b87ca8f20b003",
+    "project-C35ROK6W.js": "6e70952666f0f46f7997bc90b8045330be63536d1f20a10e9c31e0e1dedffb59",
+    "chunk-JQ45ALSL.js": "a8fb20b01b01f98c99064fc8627afdfb41bee7f82943e1f57413e3a0f5806312"
+  }
+}

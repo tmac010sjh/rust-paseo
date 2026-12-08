@@ -1,0 +1,68 @@
+# W3.3 纯 Rust 单二进制 CLI 预研合同
+
+- 子项目：`rp-3c-rust-cli`；阶段：Pre-Research（最多 35%，不代表可割接）。
+- 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
+- 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
+- 前置：`rp-1a-protocol-schema`、`rp-3a-daemon-ws-core` 尚未交付；目前协议、Daemon crate 只有占位。
+
+## 范围与文件台账
+
+| 路径 | 职责 |
+| --- | --- |
+| `docs/prd/rp-3c-rust-cli.md` | 本子项目命令、输出、隔离测试及前置接入合同 |
+| `crates/paseo-cli/src/{main,lib,args,target}.rs` | 单二进制入口、参数校验、目标选择、结构化错误 |
+| `crates/paseo-cli/src/{model,output,timeline}.rs` | 原版 JSON 投影、输出格式、分页尾读算法 |
+| `crates/paseo-cli/tests/` | 监督器参数组合、二进制边界测试、离线分页与 golden fixtures |
+| `crates/paseo-cli/examples/{cli_contract,oracle_projection}.rs` | 仅供测试的原型驱动器，不给正式 CLI 增加 fixture 后门 |
+| `scripts/cli_offline_oracle.mjs` | 在 VM 中执行只读原版源码的纯转换函数及带内存客户端的 handler，与 Rust 使用同一组离线语料对拍；校验原版源码 SHA-256 |
+| `scripts/cli_timeline_oracle.mjs` | 原版时间线分页与 JSON follow writer 对拍：5 组历史、30 组 filter/tail/follow 组合 |
+| `scripts/bench_cli_startup.py` | 隔离进程启动基准；请求延迟须待真实 Daemon 接入后再测 |
+
+依用户边界，不修改 `AGENTS.md` 或 `docs/ROADMAP.md`；本表作为新增独立范围的路径台账。
+
+## CLI 输入合同
+
+正式二进制名 `rust-paseo`。支持顶层 `run`、`ls`、`logs`、`inspect`、`send`、`stop`、`archive`、`workspace ls/archive`、`project ls/delete`、`daemon start/stop/status`、`status`、`host ls/add/update/inspect/enable/disable/rm`、`import`。兼容原版 `agent <command>` 分组入口。`--help`、`--version` 完全离线。
+
+全局 `--home`、`--host`、`--json`、`--format table|json|yaml`、`--quiet` 可出现在子命令前后；`--json` 优先于 `--format`，普通命令 quiet 输出 schema 的 ID。`run/send --no-wait` 不等待任务完成；`run` 兼容原版隐藏别名 `--detach`、`-d/--background`、`--name`。支持监督器的 `run --provider pi --model xc/gpt-6.1-sol --thinking max --title ... --cwd ... --no-wait --json <prompt>`、`send <id> <prompt> --no-wait --json`、`ls --all --global --json`、`inspect <id> --json`、`logs <id> --json --tail N`、`stop <id>`、`archive <id>`。
+
+`run` 还保留 mode、workspace、worktree、image、env、label、wait-timeout、output-schema 等常用参数；`send` 接受位置 prompt、`--prompt`、`--prompt-file` 中恰好一个来源。文件内容读取在后续执行层完成。`logs --tail` 为非负整数；`--filter`、`--since`、`--follow` 先冻结输入，跟随输出另行接入。`stop` 要求 id、`--all`、`--cwd` 至少一项。`daemon start --timeout` 默认 600 秒，`stop --timeout` 默认 15 秒、`--kill-timeout` 默认 3 秒；`start --listen/--foreground` 是预留 Rust 扩展，非原版选项。
+
+目标选择与原版保持一致：显式 home/host 互斥，显式选择覆盖环境；否则 `PASEO_HOME`、`PASEO_HOST` 同时设置为歧义；默认 `$HOME/.paseo`。本地操作 `daemon start` 拒绝显式 host，并忽略环境 host。不同值的重复选择器须拒绝，不能悄悄选最后一个。目标合同先表达本地实例或显式 endpoint；不臆造 Unix socket 文件名或 WS 帧。
+
+## 输出数据合同
+
+JSON 输出为单个合法 JSON 值加换行，错误为 `{ "error": { "code": "...", "message": "..." } }`；错误进程非零退出，输出留在 stderr，stdout 不混入提示。保留原版 null、大小写、字段缺省规则，尤其：
+
+- inspect：`Id, Name, Provider, Model, Thinking, Status, Archived, ArchivedAt, Mode, Cwd, CreatedAt, UpdatedAt, LastUsage, Capabilities, AvailableModes, PendingPermissions, Worktree, ParentAgentId`。Model 优先 runtimeInfo.model，空串和 default 回落；Thinking 默认 auto，Mode 默认 default。Usage 子字段 `InputTokens/OutputTokens/CachedTokens/CostUsd`，capabilities 子字段 `Streaming/Persistence/DynamicModes/McpServers`。
+- run/import：`agentId, status, provider, cwd`，原始 title 缺省时不补 null。run 无等待时 running 保留，其余映射 created；完成等待的状态由后续执行层决定。
+- send 无等待：`agentId, status, message`，仅响应包含 activeTurnBehavior 时增加该字段；queued 保留 guidance。
+- logs 一次读取：`{agentId, items: [...]}`，保留 timeline item 原结构与扩展字段；过滤后再取尾部，N=0 输出空数组。
+- ls：数组项为 `id, shortId, name, provider, thinking, status, cwd, created, background, labels, workspaceId`；shortId 是 ASCII UUID 的前 7 个字符，provider 拼接有效模型，created 按秒/分钟/小时/天相对显示。测试显式注入时间和用户 home。
+- project ls：`projectId, name, kind, path`；workspace ls：`workspaceId, project, name, isolation, cwd, background`。
+- stop：`stoppedCount, agentIds`；archive：`agentId, status: archived, archivedAt`；workspace archive：`workspaceId, status: archived, archivedAt`；project delete：`projectId, removedWorkspaceIds`。
+
+原版源码函数生成的 fixtures 与 Rust 转换共享 JSON 语料；不把 wire DTO 冻结成私有版本。正式 wire 类型接入前先核对前置 schema，未知 timeline 字段不得丢弃。
+
+## 离线分页原型合同
+
+Timeline 页使用 `epoch/entries/startCursor/hasOlder/reset/staleCursor/gap` 语义；entry 为 `timestamp/seqStart/item`。每页最大 200，读取最末页后按 before 游标向前；按时间过滤但保持最终原始时间线顺序。N=0 不请求；有条件过滤时必须继续向前直到收齐匹配项。遇到 reset、stale cursor、gap、epoch 变化、无效或不前进的游标立即报错，禁止死循环或返回混合世代历史。仅明确的 frame-too-large 错误才把 page size 减半，limit=1 仍超限时报错。分页适配器只在 CLI crate 内，前置完成后映射正式协议类型。
+
+## 预研与正式交付的界线
+
+本轮交付参数解析、目标选择、输出投影/渲染、分页算法、离线集成/差分测试与启动基准脚本。二进制对于需要 Daemon 的有效命令明确报 `TRANSPORT_UNAVAILABLE`；不得伪造执行成功、启动子 agent、创建 daemon、读写生产 home。只在测试驱动器注入 fixture。解析器自身报错目前遵循 clap 的 stderr/退出码；正式执行层需继续完善与原版错误码、quiet 和 logs 独立输出语义的一致性。
+
+正式阶段待办：接入共享协议 hello/auth/request correlation，优先正式发布的本地 Unix socket，其次 WS；实现生命周期、文件输入、wait/follow、provider/workspace 请求组织与所有命令真实闭环；与隔离 Node/Rust Daemon 进行完整差分，验证监督器行为，release 冷启动+请求 <20ms（上位冷启动目标 <15ms）。当前启动测量仅代表解析/投影，不宣称请求延迟或内存收益。
+
+## 验证
+
+```
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo test -p paseo-cli
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo run -p paseo-cli --example oracle_projection > target/rp-3c/rust-cli-oracle.json
+node scripts/cli_offline_oracle.mjs --rust-json target/rp-3c/rust-cli-oracle.json
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo build -p paseo-cli --example cli_contract
+node scripts/cli_timeline_oracle.mjs --rust-driver /dev/shm/rust-paseo-wt-rp-3c-rust-cli/debug/examples/cli_contract
+python3 scripts/bench_cli_startup.py --binary /path/to/rust-paseo --iterations 50
+```
+
+所有二进制测试使用临时 home，所有后续网络测试使用随机空闲端口；不连接 6767，不运行 `paseo run` / `paseo agent`。
