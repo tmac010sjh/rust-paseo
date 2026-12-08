@@ -149,6 +149,94 @@ fn logs_reject_oversized_records_and_invalid_policy_without_rotation() {
 }
 
 #[test]
+fn torn_tail_repair_preserves_complete_prefix_and_discards_uncommitted_bytes() {
+    // Include invalid UTF-8 and even valid JSON without its committing newline.
+    for tail in [
+        b"{\"time\":".as_slice(),
+        b"{\"hostname\":\"\xe4\xb8".as_slice(),
+        b"{\"time\":1001}".as_slice(),
+        b"\r".as_slice(),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let prefix = record(1000).json_line().unwrap();
+        let mut interrupted = prefix.clone();
+        interrupted.extend_from_slice(tail);
+        fs::write(home.path().join("daemon.log"), interrupted).unwrap();
+        fs::write(home.path().join("daemon.log.1"), b"archive-sentinel").unwrap();
+        let mut writer = JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
+        assert_eq!(writer.repaired_tail_bytes(), tail.len() as u64);
+        assert_eq!(fs::read(home.path().join("daemon.log")).unwrap(), prefix);
+        writer.write_record(&record(1002)).unwrap();
+        writer.sync_all().unwrap();
+        drop(writer);
+        let mut expected = prefix;
+        expected.extend_from_slice(&record(1002).json_line().unwrap());
+        assert_eq!(fs::read(home.path().join("daemon.log")).unwrap(), expected);
+        assert_eq!(
+            fs::read(home.path().join("daemon.log.1")).unwrap(),
+            b"archive-sentinel"
+        );
+        let writer = JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
+        assert_eq!(writer.repaired_tail_bytes(), 0, "repair is idempotent");
+    }
+}
+
+#[test]
+fn torn_tail_repair_searches_across_blocks_and_handles_no_complete_record() {
+    for prefix in [Vec::new(), record(1000).json_line().unwrap()] {
+        for tail_size in [8191, 8192, 8193, 24_577] {
+            let home = tempfile::tempdir().unwrap();
+            let mut bytes = prefix.clone();
+            bytes.resize(bytes.len() + tail_size, b'x');
+            fs::write(home.path().join("daemon.log"), bytes).unwrap();
+            let mut writer = JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
+            assert_eq!(writer.repaired_tail_bytes(), tail_size as u64);
+            assert_eq!(fs::read(home.path().join("daemon.log")).unwrap(), prefix);
+            writer.write_record(&record(1001)).unwrap();
+            writer.sync_all().unwrap();
+            let mut expected = prefix.clone();
+            expected.extend_from_slice(&record(1001).json_line().unwrap());
+            assert_eq!(fs::read(home.path().join("daemon.log")).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn complete_log_bytes_are_unchanged_and_repair_precedes_rotation_accounting() {
+    let home = tempfile::tempdir().unwrap();
+    let complete = record(1000).json_line().unwrap();
+    let max_bytes = (complete.len() * 2) as u64;
+    fs::write(home.path().join("daemon.log"), &complete).unwrap();
+    let policy = RotationPolicy {
+        max_bytes,
+        archives: 3,
+    };
+    let writer = JsonLogWriter::open(home.path(), policy).unwrap();
+    assert_eq!(writer.repaired_tail_bytes(), 0);
+    assert_eq!(fs::read(home.path().join("daemon.log")).unwrap(), complete);
+    drop(writer);
+    let mut torn = complete.clone();
+    torn.resize(max_bytes as usize + 19, b'x');
+    fs::write(home.path().join("daemon.log"), torn).unwrap();
+    let mut writer = JsonLogWriter::open(home.path(), policy).unwrap();
+    writer.write_record(&record(1001)).unwrap();
+    writer.sync_all().unwrap();
+    assert!(!home.path().join("daemon.log.1").exists());
+    assert_eq!(
+        fs::metadata(home.path().join("daemon.log")).unwrap().len(),
+        max_bytes
+    );
+    writer.write_record(&record(1002)).unwrap();
+    writer.sync_all().unwrap();
+    let mut expected_archive = complete;
+    expected_archive.extend_from_slice(&record(1001).json_line().unwrap());
+    assert_eq!(
+        fs::read(home.path().join("daemon.log.1")).unwrap(),
+        expected_archive
+    );
+}
+
+#[test]
 fn logs_refuse_symlink_active_guard_and_archive_paths() {
     for name in ["daemon.log", "daemon.log.lock"] {
         let home = tempfile::tempdir().unwrap();

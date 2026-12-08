@@ -1,10 +1,12 @@
 //! Lifecycle contracts for W3.4. All filesystem access requires an explicit home.
 //!
-//! The daemon/CLI entry points do not use these primitives yet. Blocking disk
-//! operations belong on a dedicated worker when the WebSocket core is integrated.
+//! The daemon/CLI entry points do not use these primitives yet. `log_worker`
+//! confines blocking log I/O to its own thread; other blocking disk operations
+//! must also stay off request tasks when the WebSocket core is integrated.
 
 pub mod gc;
 pub mod log;
+pub mod log_worker;
 pub mod metrics;
 pub mod pid;
 pub mod recovery;

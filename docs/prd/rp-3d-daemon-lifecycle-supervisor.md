@@ -1,9 +1,9 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 1 轮预研；依赖 W3.1 (`rp-3a-daemon-ws-core`) 与 W3.3 (`rp-3c-rust-cli`) 尚未交付，禁止声明完成。
+- 状态：第 2 轮预研；已复核 W3.1 (`rp-3a-daemon-ws-core`) 与 W3.3 (`rp-3c-rust-cli`) 的 handoff 均为 `done=false`，禁止声明完成。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 本轮范围：独立生命周期库、恢复/GC 判定原型、离线测试、Node v0.18.2 差分脚本。暂不替换 daemon/CLI 主入口、不启动实际网络服务、不接管 Provider/PTY。
+- 本轮范围：补齐有界后台日志 worker、断电尾行修复与离线测试；保留上一轮 PID/恢复/GC/健康原型及 Node 差分脚本。暂不替换 daemon/CLI 主入口、不启动实际网络服务、不接管 Provider/PTY。
 
 ## 1. 文件路径台账
 
@@ -15,7 +15,8 @@
 | PID 锁、JSON 日志、恢复判定、健康指标、GC 判定、停机协调 | `crates/paseo-daemon/src/lifecycle/` |
 | 隔离文件/进程测试与数据语料 | `crates/paseo-daemon/tests/lifecycle*.rs`、`crates/paseo-daemon/tests/fixtures/lifecycle/` |
 | Rust 差分探针 | `crates/paseo-daemon/examples/lifecycle_oracle.rs` |
-| 只读 Node 差分入口、脱敏验证结果 | `scripts/lifecycle_oracle.mjs`、`docs/validation/rp-3d-lifecycle.json` |
+| 有界日志队列与后台线程 | `crates/paseo-daemon/src/lifecycle/log_worker.rs` |
+| 只读 Node 差分入口、脱敏验证结果 | `scripts/lifecycle_oracle.mjs`、`docs/validation/rp-3d-lifecycle.json`、`docs/validation/rp-3d-lifecycle-round2.json` |
 | 待前置交付后接入 | `crates/paseo-daemon/src/main.rs`、daemon 路由/AgentManager、`crates/paseo-cli/src/` |
 
 ## 2. 已核对的基线与差异
@@ -38,7 +39,14 @@
 
 ### 3.2 日志
 
-`RotationPolicy { max_bytes: u64, archives: usize }`，默认 10 * 1024 * 1024、3。`JsonLogWriter` 单 writer、按完整 JSONL 记录边界在超过上限前轮转为 `daemon.log.1` … `.3`；拒绝单条超过上限的记录。重启追加前读取现存文件大小；shutdown 明确 `sync_all`。该同步原型在正式接入时放入有界队列的单独 blocking worker，禁止在 Tokio 请求路径同步写盘。默认不接受自由字段，调用方只能记录非敏感的生命周期事件。
+`RotationPolicy { max_bytes: u64, archives: usize }`，默认 10 * 1024 * 1024、3。`JsonLogWriter` 单 writer、按完整 JSONL 记录边界在超过上限前轮转为 `daemon.log.1` … `.3`；拒绝单条超过上限的记录。重启时在 writer 锁内修复尾行并读取文件大小，shutdown 明确 `sync_all`。默认不接受自由字段，调用方只能记录非敏感的生命周期事件。
+
+第 2 轮冻结以下独立库合同（不等于入口已经接通）：
+
+- **尾行提交边界**：只保留最后一个 `\n` 及其之前的原始字节；其后即使是合法 JSON，只要没有换行也视为未提交尾行。无换行则截至 0；完整换行结尾不改动。用固定 8 KiB 缓冲从尾部查找，不整文件读入内存；截断后 `sync_all`，再允许追加。仅修复 active `daemon.log`，不改归档、不解析或重写已换行的历史记录。重新打开部分写入失败的文件时也执行此策略，累计暴露 `repaired_tail_bytes`，不把丢弃的原始字节写到日志或结果中。
+- **后台 worker**：`LogWorker::start(home, hostname, config, metrics)` 在专用线程完成打开/修复后才返回；`LogHandle::try_log(time_ms, level, event)` 只投递固定大小事件，不在调用线程序列化、写盘或等待队列。hostname 为 worker 级常量，最多 255 字节；队列默认 1024，允许 1..=65536，内存占用有界。磁盘写入、轮转、尾行修复和 flush 均在该线程内执行。
+- **背压与故障**：队列满返回 `Full`，停机或失败后返回 `Closed`，每条拒绝计入 `logDropped`。磁盘写入失败立即关闭入队，当前记录及已接收但未写出的剩余记录计入 `logDropped`，`shutdown` 返回首个写入错误；不静默宣称已落盘、不无限重试。
+- **关闭**：独立控制通道优先触发接收端关闭，不与普通日志争抢队列槽位；排空已接收的记录后，对文件和父目录执行 `sync_all`（新日志的目录项也须持久化），再等待线程退出。`shutdown` 返回写入条数与累计尾行修复字节数。producer clone 不延长 worker 生命周期；丢弃 owner 或取消关闭 future 也会触发排空，但只有等待 `shutdown` 成功才能确认落盘；sync 失败原样报错，不猜测究竟哪些记录已经持久化。此轮不注册 OS signal，正式阶段由停机协调器调用此 API。
 
 ### 3.3 恢复
 
@@ -76,12 +84,12 @@
 预研：
 
 1. PID 独占/存活 Node/旧 boot/释放后重启/替换保护/权限与 symlink 拒绝单测。
-2. JSONL 10 MiB 边界、重启追加、三份保留、超大行拒绝单测。
+2. JSONL 10 MiB 边界、重启追加、三份保留、超大行拒绝；尾行修复（含跨缓冲、无换行和截断 UTF-8）、后台队列背压/并发/错误计数、排空/重启与 owner 丢弃测试。
 3. 恢复幂等、PID 重用/旧 boot/跨用户保护、GC 时间/类型/路径与公平 cursor 语料。
 4. 原子计数与幂等停机离线测试；独立 Node 差分脚本读取双方锁，核对默认轮转策略、基本 JSON 字段。脚本只 import 纯 helper，不启动 Node daemon、不发信号。
-5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit；pre_research_done=true、progress_pct=30、done=false。
+5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit；第 2 轮预研收尾使用 `pre_research_done=true`、`progress_pct=50`、`done=false`，前置未完成则进入 waiting_deps。
 
-正式阶段仍需：接入真实 daemon/CLI，持久化修复、受限孤儿清理、SIGTERM/SIGINT 与 SIGKILL 重启恢复测试、带认证健康端点与 GC 定时任务、完整启停重启隔离测试。日志原型尚未处理断电导致的半条 JSONL 尾行，接入 worker 时需明确隔离/修复策略。P99/RSS 需要真实服务压测，预研不能宣称达标。
+正式阶段仍需：接入真实 daemon/CLI，持久化修复、受限孤儿清理、SIGTERM/SIGINT 与 SIGKILL 重启恢复测试、带认证健康端点与 GC 定时任务、完整启停重启隔离测试。尾行修复与 worker 的独立测试不代表正式入口已接通；P99/RSS 需要真实服务压测，预研不能宣称达标。
 
 ## 6. 第 1 轮实测结果
 
@@ -90,3 +98,12 @@
 - 脱敏结果见 [rp-3d-lifecycle.json](../validation/rp-3d-lifecycle.json)。不保存动态 home、PID、hostname、bootId 或凭据；临时 home 自动清理，不涉及生产 daemon。
 - 所有 Rust 新文件经 rustfmt；`git diff --check` 通过。额外覆盖了 FIFO 路径不阻塞、显式 release 后可立即重新抢锁、同进程组禁止孤儿清理等边界。
 - 未测完整服务的性能和内存，不给出性能提升或 RSS 降低数值。预研交付完成，整体仍为 30%，等待前置交付后接入。
+
+## 7. 第 2 轮交付与等待条件
+
+- 新增 `log_worker.rs`：有界固定事件队列、单独日志线程、异步启动握手与线程 join，后台完成打开、尾行修复、JSON 序列化、10 MiB / 3 归档轮转及文件/目录同步；调用者只做 `try_log` 入队。
+- 完成 active JSONL 尾行修复；覆盖完整前缀不变、合法但无换行 JSON、截断 UTF-8、无完整记录、跨 8 KiB 缓冲、修复幂等和修复后轮转大小核算。
+- 验证满队列停机不抢槽位、8 路 producer 共 8000 次尝试的成功/拒绝/实际写入精确记账、写入失败关闭入队并在 shutdown 返回错误、owner 丢弃或尚未 poll 的 shutdown future 被取消时自动排空，以及持有旧 producer 的释放/重启。
+- 指定验收命令通过 **33 项**非空测试（3 个模块内测试 + 30 个集成测试，比第 1 轮增加 10 项）；CLI 仍为占位入口，没有正式 CLI 启停测试。`cargo clippy -p paseo-daemon -p paseo-cli --all-targets -- -D warnings` 通过，保留占位 manifest 的 unused dependency 警告；修复了上轮生命周期模块的 non-exhaustive 与嵌套 if 写法，不改运行语义。改动 Rust 文件的 rustfmt 检查与 `git diff --check` 通过。
+- 复跑只读 Node v0.18.2 oracle，8 项仍通过；旧报告内容未变，不重写无关历史证据。第 2 轮脱敏汇总、复现命令和范围见 [rp-3d-lifecycle-round2.json](../validation/rp-3d-lifecycle-round2.json)。未测完整 daemon 的性能、RSS、真实断电/信号持久化恢复，不填写性能提升数字。
+- 前置 handoff `rp-3a-daemon-ws-core`、`rp-3c-rust-cli` 均为 `done=false`；当前 worktree 的 daemon、CLI、storage、Provider/PTY 公共入口仍未交付。预研收尾设置 `progress_pct=50`、`pre_research_done=true`、`done=false`、`blocked=true`（等待前置），请监督器释放槽位进入 waiting_deps，不再重复预研。前置全部完成并同步到本 worktree 后，先核对公共 API，再按 §3–4 接入正式入口、恢复和停机流程。

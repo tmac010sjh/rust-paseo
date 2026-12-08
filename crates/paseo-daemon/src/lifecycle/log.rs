@@ -1,9 +1,10 @@
-//! Synchronous, single-owner JSONL writer. Run on a blocking worker at integration.
+//! Single-owner JSONL writer; the daemon adapter must use the bounded log worker.
 
 use super::{open_regular, private_options};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{self, Write};
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_LOG_MAX_BYTES: u64 = 10 * 1024 * 1024;
@@ -67,14 +68,13 @@ impl LifecycleEvent {
 }
 
 #[derive(Serialize)]
+#[non_exhaustive]
 pub struct LogRecord<'a> {
     pub time: u64,
     pub level: LogLevel,
     pub pid: u32,
     pub hostname: &'a str,
     pub event: LifecycleEvent,
-    #[serde(skip)]
-    _private: (),
 }
 
 impl<'a> LogRecord<'a> {
@@ -85,7 +85,6 @@ impl<'a> LogRecord<'a> {
             pid: std::process::id(),
             hostname,
             event,
-            _private: (),
         }
     }
 
@@ -103,6 +102,7 @@ pub struct JsonLogWriter {
     policy: RotationPolicy,
     file: Option<File>,
     size: u64,
+    repaired_tail_bytes: u64,
     _guard: File,
 }
 
@@ -129,6 +129,7 @@ impl JsonLogWriter {
             policy,
             file: None,
             size: 0,
+            repaired_tail_bytes: 0,
             _guard: guard,
         };
         writer.ensure_open()?;
@@ -138,12 +139,21 @@ impl JsonLogWriter {
     fn ensure_open(&mut self) -> io::Result<()> {
         if self.file.is_none() {
             let mut options = private_options();
-            options.append(true).create(true);
+            options.read(true).append(true).create(true);
             let file = open_regular(&self.path, &options)?;
-            self.size = file.metadata()?.len();
+            let original_size = file.metadata()?.len();
+            self.size = repair_tail(&file, original_size)?;
+            self.repaired_tail_bytes = self
+                .repaired_tail_bytes
+                .saturating_add(original_size - self.size);
             self.file = Some(file);
         }
         Ok(())
+    }
+
+    /// Bytes discarded from incomplete JSONL tails, including any reopen after an I/O error.
+    pub fn repaired_tail_bytes(&self) -> u64 {
+        self.repaired_tail_bytes
     }
 
     pub fn write_record(&mut self, record: &LogRecord<'_>) -> io::Result<()> {
@@ -165,7 +175,7 @@ impl JsonLogWriter {
                 Ok(())
             }
             Err(error) => {
-                // A partial disk write invalidates our size; retry must reopen/stat.
+                // A partial disk write invalidates the tail; retry must reopen/repair.
                 self.file = None;
                 Err(error)
             }
@@ -175,6 +185,9 @@ impl JsonLogWriter {
     pub fn sync_all(&self) -> io::Result<()> {
         if let Some(file) = &self.file {
             file.sync_all()?;
+            // The active log may have been created during this execution. File
+            // fsync alone does not persist its directory entry across power loss.
+            File::open(self.path.parent().expect("log parent"))?.sync_all()?;
         }
         Ok(())
     }
@@ -209,6 +222,31 @@ impl JsonLogWriter {
         self.ensure_open()?;
         File::open(self.path.parent().expect("log parent"))?.sync_all()
     }
+}
+
+/// A trailing newline is the commit boundary. Never deserialize/rewrite historic
+/// records or keep raw torn bytes in another file. Work in constant memory even
+/// when an externally supplied log contains an unusually large incomplete tail.
+fn repair_tail(file: &File, original_size: u64) -> io::Result<u64> {
+    let mut end = original_size;
+    let mut buffer = [0_u8; 8192];
+    let valid_size = loop {
+        if end == 0 {
+            break 0;
+        }
+        let start = end.saturating_sub(buffer.len() as u64);
+        let length = (end - start) as usize;
+        file.read_exact_at(&mut buffer[..length], start)?;
+        if let Some(last_newline) = buffer[..length].iter().rposition(|byte| *byte == b'\n') {
+            break start + last_newline as u64 + 1;
+        }
+        end = start;
+    };
+    if valid_size != original_size {
+        file.set_len(valid_size)?;
+        file.sync_all()?;
+    }
+    Ok(valid_size)
 }
 
 fn rename_if_present(from: &Path, to: &Path) -> io::Result<()> {

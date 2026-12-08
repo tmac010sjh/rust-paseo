@@ -51,10 +51,10 @@ impl PidLockInfo {
 
     pub fn owner_running(&self) -> io::Result<bool> {
         self.validate()?;
-        if let Some(boot) = &self.boot_id {
-            if *boot != boot_id()? {
-                return Ok(false);
-            }
+        if let Some(boot) = &self.boot_id
+            && *boot != boot_id()?
+        {
+            return Ok(false);
         }
         let observed = match process_identity(self.pid) {
             Ok(identity) => identity,
