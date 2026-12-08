@@ -159,7 +159,12 @@ async fn run(
                             Restore::Live => Ok(None),
                             Restore::Snapshot { scrollback } => {
                                 let result = tokio::task::spawn_blocking(move || {
-                                    let replay = serialize(model.screen(), scrollback, &model.wraps());
+                                    let replay = serialize_with_saved(
+                                        model.screen(),
+                                        scrollback,
+                                        &model.wraps(),
+                                        model.saved_cursors(),
+                                    );
                                     (model, replay)
                                 }).await;
                                 let Ok((returned, result)) = result else { break; };
@@ -303,6 +308,7 @@ fn buffer(
     screen: &vt100::Screen,
     scrollback: usize,
     incoming: &[bool],
+    saved: Option<&crate::terminal_model::SavedCursor>,
 ) -> Result<()> {
     let history = screen.scrollback_len();
     let rows = usize::from(screen.size().0.get());
@@ -382,16 +388,39 @@ fn buffer(
             last_style = "\x1b[0m".to_owned();
         }
     }
+    if let Some(saved) = saved {
+        push(
+            output,
+            &format!("\x1b[{};{}H", saved.row + 1, saved.col + 1),
+        )?;
+        push(output, &saved.attributes)?;
+        push(output, "\x1b7")?;
+    }
     push(output, &screen.cursor_state_formatted())?;
     push(output, &screen.input_mode_formatted())?;
     push(output, &screen.attributes_formatted())?;
     Ok(())
 }
 
+#[cfg(test)]
 fn serialize(
     screen: &vt100::Screen,
     scrollback: usize,
     wraps: &TerminalWrap,
+) -> Result<ScreenReplay> {
+    serialize_with_saved(
+        screen,
+        scrollback,
+        wraps,
+        &crate::terminal_model::SavedCursors::default(),
+    )
+}
+
+fn serialize_with_saved(
+    screen: &vt100::Screen,
+    scrollback: usize,
+    wraps: &TerminalWrap,
+    saved: &crate::terminal_model::SavedCursors,
 ) -> Result<ScreenReplay> {
     let mut output = String::from("\x1bc");
     let mut normal = screen.clone();
@@ -402,13 +431,25 @@ fn serialize(
         temporary.process(b"\x1b[?1049l");
         normal = temporary.screen().clone();
     }
-    buffer(&mut output, &normal, scrollback, &wraps.normal)?;
+    buffer(
+        &mut output,
+        &normal,
+        scrollback,
+        &wraps.normal,
+        saved.normal.as_ref(),
+    )?;
     if screen.alternate_screen() {
         // xterm keeps rendition state across the 1049 transition. Seed the
         // restore slot with the active buffer's attributes before switching.
         push(&mut output, &screen.attributes_formatted())?;
         push(&mut output, "\x1b[?1049h\x1b[H")?;
-        buffer(&mut output, screen, 0, &wraps.alternate)?;
+        buffer(
+            &mut output,
+            screen,
+            0,
+            &wraps.alternate,
+            saved.alternate.as_ref(),
+        )?;
         push(&mut output, &screen.attributes_formatted())?;
     }
     Ok(ScreenReplay {

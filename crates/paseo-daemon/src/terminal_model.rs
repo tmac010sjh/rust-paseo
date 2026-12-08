@@ -3,26 +3,90 @@
 use crate::terminal_wrap::TerminalWrap;
 use std::num::NonZeroU16;
 
+#[derive(Clone, Debug)]
+pub(crate) struct SavedCursor {
+    pub row: u16,
+    pub col: u16,
+    pub attributes: String,
+}
+
+#[derive(Default)]
+pub(crate) struct SavedCursors {
+    pub normal: Option<SavedCursor>,
+    pub alternate: Option<SavedCursor>,
+}
+
+impl SavedCursors {
+    fn set(&mut self, alternate: bool, cursor: SavedCursor) {
+        if alternate {
+            self.alternate = Some(cursor);
+        } else {
+            self.normal = Some(cursor);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.normal = None;
+        self.alternate = None;
+    }
+}
+
 pub(crate) struct TerminalModel {
     terminal: vt100::Parser,
     cut: ParserCut,
+    saved: SavedCursors,
 }
 
 impl TerminalModel {
     pub fn new(rows: NonZeroU16, cols: NonZeroU16, scrollback: usize) -> Self {
-        Self { terminal: vt100::Parser::new(rows, cols, scrollback), cut: ParserCut::default() }
+        Self {
+            terminal: vt100::Parser::new(rows, cols, scrollback),
+            cut: ParserCut::default(),
+            saved: SavedCursors::default(),
+        }
     }
 
     pub fn process(&mut self, bytes: &[u8]) {
-        self.terminal.process(bytes);
-        self.cut.advance(bytes);
+        let mut start = 0;
+        for (index, &byte) in bytes.iter().enumerate() {
+            if self.cut.is_decsc(byte) {
+                self.terminal.process(&bytes[start..index]);
+                let screen = self.terminal.screen();
+                let (row, col) = screen.cursor_position();
+                let saved = SavedCursor {
+                    row,
+                    col,
+                    attributes: screen.attributes_formatted(),
+                };
+                self.saved.set(screen.alternate_screen(), saved);
+                self.terminal.process(&bytes[index..index + 1]);
+                start = index + 1;
+            } else if self.cut.is_ris(byte) {
+                self.terminal.process(&bytes[start..index]);
+                self.saved.clear();
+                self.terminal.process(&bytes[index..index + 1]);
+                start = index + 1;
+            }
+            self.cut.advance(&[byte]);
+        }
+        self.terminal.process(&bytes[start..]);
     }
 
-    pub fn safe_cut(&self) -> bool { self.cut.is_safe() }
+    pub fn saved_cursors(&self) -> &SavedCursors {
+        &self.saved
+    }
 
-    pub fn screen(&self) -> &vt100::Screen { self.terminal.screen() }
+    pub fn safe_cut(&self) -> bool {
+        self.cut.is_safe()
+    }
 
-    pub fn wraps(&self) -> TerminalWrap { TerminalWrap::from_screen(self.screen()) }
+    pub fn screen(&self) -> &vt100::Screen {
+        self.terminal.screen()
+    }
+
+    pub fn wraps(&self) -> TerminalWrap {
+        TerminalWrap::from_screen(self.screen())
+    }
 
     pub fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
         self.terminal.set_size(rows, cols);
@@ -57,6 +121,14 @@ impl Default for ParserCut {
 }
 
 impl ParserCut {
+    fn is_decsc(&self, byte: u8) -> bool {
+        self.state == CutState::Escape && byte == b'7'
+    }
+
+    fn is_ris(&self, byte: u8) -> bool {
+        self.state == CutState::Escape && byte == b'c'
+    }
+
     fn advance(&mut self, bytes: &[u8]) {
         for &byte in bytes {
             if matches!(byte, 0x18 | 0x1a) && self.state != CutState::Ground {
@@ -140,4 +212,3 @@ impl ParserCut {
         self.state == CutState::Ground && self.utf8_remaining == 0
     }
 }
-

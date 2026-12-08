@@ -107,6 +107,40 @@ fn restore_policy_matches_node_legacy_full_and_chunked_history_selection() {
 }
 
 #[test]
+fn snapshot_preserves_decsc_cursor_and_rendition_for_later_decrc() {
+    let mut original = parser(size(3, 8));
+    original.process(b"\x1b[31;44m\x1b[3G\x1b7\x1b[0m\x1b[6G");
+    let replay = serialize_with_saved(
+        original.screen(),
+        SCROLLBACK,
+        &original.wraps(),
+        original.saved_cursors(),
+    )
+    .unwrap();
+    let mut restored = parser(size(3, 8));
+    restored.process(&replay.data);
+
+    original.process(b"\x1b8!");
+    restored.process(b"\x1b8!");
+    assert_eq!(
+        restored.screen().cursor_position(),
+        original.screen().cursor_position()
+    );
+    for row in 0..3 {
+        for col in 0..8 {
+            let actual = restored.screen().cell(row, col).unwrap();
+            let expected = original.screen().cell(row, col).unwrap();
+            assert_eq!(
+                actual.contents(),
+                expected.contents(),
+                "cell ({row}, {col}) contents"
+            );
+            assert_eq!(style(actual), style(expected), "cell ({row}, {col}) style");
+        }
+    }
+}
+
+#[test]
 fn visible_history_replay_preserves_scrolled_background_cells() {
     let input = b"\x1b[1;3H\x1b7\x1b[2;1H\x1b[1;3;31;44mA\r\nB\x1b8!";
     let mut original = parser(size(2, 8));

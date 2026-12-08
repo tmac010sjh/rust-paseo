@@ -326,4 +326,9 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - Terminal state Oracle 仍明确报告 `savedX` 的 source-semantic 差异：Rust replay 与 Node replay 全部一致，但二者都不能恢复 Node 内部保存光标隐藏状态；该差异没有被改写成通过，保存 VT 状态仍是未完成兼容边界。
 - 本轮回归使用磁盘隔离 target `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`、`CARGO_INCREMENTAL=0`；完整 `cargo test -p paseo-daemon` 为 **101 项通过、0 失败**，Git dispatch 定向回归为 4 项通过，格式、Node 语法和 `git diff --check` 均通过。未测得新的性能/RSS 对照，不报告提速或内存降低。
 
-先对照新合入的 protocol/storage/provider/Git/PTY 公共接口，将本内部模型映射到真实 wire 和持久化结构；检查 legacy `archive_agent_request`、hello 初始化状态和 timeline canonical/projected 的差异。随后增加正式 SessionDispatcher 与后台任务/取消资源的有界管理，最后接入生命周期 main 和真实 Node client 完整闭环。
+## 第 23 轮连续终端恢复与保存光标状态
+
+- 已在屏幕模型侧车记录 normal/alternate 各自最后一次 DEC save cursor 的位置和 rendition，并在生成 snapshot 时恢复该 saved slot；reset 后会清空侧车状态。新增回归验证恢复快照后执行 DECRC，光标、写入内容及 cell 属性与源模型一致。
+- `saved-cursor-minimal` 独立 state Oracle：兼容轨道通过；12 项 Rust-vs-source 探针全部通过（savedX 丢失已对 Rust 修复）。Node serializer-vs-source 与 Rust-vs-Node 仍各有 12 项差异，属于参考 Node 序列化本身未保留该隐藏 saved cursor 状态；不将其记为 Rust source loss。
+- `colored-scroll-save` 独立 screen Oracle 在新代码下通过（6 种恢复、6 次 live 往返、12 个 PTY 子进程成员回收）。连续 `--mode chain` 仍于恢复索引 3 / 输入 47 字节因最后行空白格背景不同失败；源语义对拍确认该场景的 Node serializer 回放自身也与原始 xterm source 有一格 BCE 背景偏差。此问题继续保留为未通过，不能用独立模式结果替代连续模式。
+- 使用隔离磁盘 target 和 `CARGO_INCREMENTAL=0` 的全量 `cargo test -p paseo-daemon` 为 **102 项通过、0 失败**；rustfmt 和 `git diff --check` 通过。未测新的性能/RSS 对照，不报告提速或内存降低。
