@@ -370,7 +370,7 @@ fn fixture_entrypoint() {
     let Ok(mode) = std::env::var("PASEO_PTY_FIXTURE") else {
         return;
     };
-    if mode == "binary" {
+    if mode == "binary" || mode == "roundtrip" {
         unsafe {
             let mut termios: libc::termios = std::mem::zeroed();
             assert_eq!(libc::tcgetattr(0, &mut termios), 0);
@@ -378,12 +378,26 @@ fn fixture_entrypoint() {
             assert_eq!(libc::tcsetattr(0, libc::TCSANOW, &termios), 0);
         }
         let mut out = std::io::stdout().lock();
-        out.write_all(b"BINARY_READY").unwrap();
-        out.flush().unwrap();
-        std::io::stdin().read_exact(&mut [0u8; 1]).unwrap();
-        let data: Vec<u8> = (0..16384).map(|n| (n % 256) as u8).collect();
-        for _ in 0..256 {
-            out.write_all(&data).unwrap();
+        if mode == "roundtrip" {
+            out.write_all(b"ROUNDTRIP_READY").unwrap();
+            out.flush().unwrap();
+            let mut remaining = 1024 * 1024;
+            let mut buffer = [0u8; 7919];
+            let mut input = std::io::stdin().lock();
+            while remaining > 0 {
+                let count = input.read(&mut buffer[..remaining.min(7919)]).unwrap();
+                assert!(count > 0);
+                out.write_all(&buffer[..count]).unwrap();
+                remaining -= count;
+            }
+        } else {
+            out.write_all(b"BINARY_READY").unwrap();
+            out.flush().unwrap();
+            std::io::stdin().read_exact(&mut [0u8; 1]).unwrap();
+            let data: Vec<u8> = (0..16384).map(|n| (n % 256) as u8).collect();
+            for _ in 0..256 {
+                out.write_all(&data).unwrap();
+            }
         }
         out.flush().unwrap();
     } else if mode == "detached" {
@@ -563,4 +577,125 @@ async fn blocked_input_does_not_block_resize_other_sessions_or_cleanup() {
     for writer in writers {
         assert!(within(writer).await.unwrap().is_err());
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_mib_binary_input_roundtrip_handles_partial_writes() {
+    let home = TempDir::new().unwrap();
+    let mut config = fixture_options(&home, "roundtrip");
+    config.max_input_bytes = 1024 * 1024;
+    config.replay_capacity = 2 * 1024 * 1024;
+    let session = within(Session::spawn(config)).await.unwrap();
+    until(&mut session.attach(), b"ROUNDTRIP_READY").await;
+    let start = session.replay().end_offset;
+    let data: Vec<u8> = (0..1024 * 1024).map(|n| (n % 251) as u8).collect();
+    within(session.write(&data)).await.unwrap();
+    let exit = within(session.wait()).await;
+    assert!(exit.success(), "{exit:?}");
+    assert_eq!(session.replay_from(start).unwrap().data, data);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn terminal_control_c_signals_foreground_group() {
+    let home = TempDir::new().unwrap();
+    let session = spawn(&home, "printf READY; exec sleep 600").await;
+    until(&mut session.attach(), b"READY").await;
+    within(session.write(&[3])).await.unwrap();
+    let exit = within(session.wait()).await;
+    assert_eq!(exit.signal, Some(libc::SIGINT), "{exit:?}");
+    assert_eq!(exit.error, None);
+    gone(session.pid()).await;
+}
+
+#[test]
+fn runtime_teardown_reaps_before_publishing_failure() {
+    let home = TempDir::new().unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let session = runtime.block_on(spawn(
+        &home,
+        "trap '' TERM HUP; printf READY; while IFS= read -r line; do :; done",
+    ));
+    runtime.block_on(until(&mut session.attach(), b"READY"));
+    let supervisor = supervisor_pid(&session);
+    let pid = session.pid();
+    drop(runtime);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let exit = runtime.block_on(within(session.wait()));
+    assert!(exit.error.as_ref().unwrap().contains("cancelled"));
+    // Completion must mean actual reaping, even when the original reactor died.
+    assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
+    assert!(!std::path::Path::new(&format!("/proc/{supervisor}")).exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn parallel_creation_shutdown_and_id_reuse_do_not_leak() {
+    let home = TempDir::new().unwrap();
+    let manager = TerminalManager::new();
+    let mut creating = vec![];
+    for n in 0..32 {
+        let manager = manager.clone();
+        let config = options(&home, "read line");
+        creating.push(tokio::spawn(async move {
+            manager.create(format!("terminal-{n}"), config).await
+        }));
+    }
+    // Wait for some starts and reservations, then race shutdown with both.
+    within(async {
+        while manager.list().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    within(manager.shutdown()).await;
+    for creating in creating {
+        match within(creating).await.unwrap() {
+            Ok(session) => {
+                assert!(session.exit_status().is_some());
+                assert!(!std::path::Path::new(&format!("/proc/{}", session.pid())).exists());
+            }
+            Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe),
+        }
+    }
+    let reusable = TerminalManager::new();
+    for _ in 0..32 {
+        let session = within(reusable.create("reused", options(&home, "printf ok")))
+            .await
+            .unwrap();
+        assert!(within(session.wait()).await.success());
+        assert_eq!(session.replay().data, b"ok");
+        reusable.remove("reused").unwrap();
+    }
+    within(reusable.shutdown()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelled_create_remains_owned_until_manager_shutdown() {
+    let home = TempDir::new().unwrap();
+    let manager = TerminalManager::new();
+    let task = {
+        let manager = manager.clone();
+        let config = options(&home, "printf '%s' \"$$\" > child.pid; read line");
+        tokio::spawn(async move { manager.create("cancelled", config).await })
+    };
+    within(async {
+        while !home.path().join("child.pid").exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    task.abort();
+    let _ = task.await;
+    within(manager.shutdown()).await;
+    let pid: u32 = std::fs::read_to_string(home.path().join("child.pid"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
 }

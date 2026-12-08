@@ -10,7 +10,7 @@ use std::{
         unix::ffi::OsStrExt,
     },
     ptr,
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
 };
 
 use crate::SessionOptions;
@@ -28,7 +28,34 @@ pub(crate) struct Spawned {
 pub(crate) struct Supervisor {
     pub pid: libc::pid_t,
     pub control: Control,
+    pub completion: Arc<Reaped>,
     reaped: bool,
+}
+
+/// Used only by runtime-teardown fallback threads. Normal completion uses pidfd
+/// readiness and never waits on this condition variable in the async runtime.
+#[derive(Default)]
+pub(crate) struct Reaped {
+    done: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl Reaped {
+    fn mark_done(&self) {
+        *self.done.lock().unwrap() = true;
+        self.changed.notify_all();
+    }
+
+    pub fn is_done(&self) -> bool {
+        *self.done.lock().unwrap()
+    }
+
+    pub fn wait(&self) {
+        let _done = self
+            .changed
+            .wait_while(self.done.lock().unwrap(), |done| !*done)
+            .unwrap();
+    }
 }
 
 impl Supervisor {
@@ -40,6 +67,7 @@ impl Supervisor {
             let result = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
             if result == self.pid {
                 self.reaped = true;
+                self.completion.mark_done();
                 return if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0 {
                     Ok(())
                 } else {
@@ -67,7 +95,11 @@ impl Drop for Supervisor {
             // Exceptional path (e.g. runtime teardown before the async reaper ran).
             // Closing control requests tree cleanup; wait off the runtime thread.
             let pid = self.pid;
-            std::thread::spawn(move || wait_blocking(pid));
+            let completion = self.completion.clone();
+            std::thread::spawn(move || {
+                wait_blocking(pid);
+                completion.mark_done();
+            });
         }
     }
 }
@@ -316,6 +348,7 @@ pub(crate) fn spawn(options: &SessionOptions) -> io::Result<Spawned> {
         supervisor: Supervisor {
             pid,
             control,
+            completion: Arc::new(Reaped::default()),
             reaped: false,
         },
     })

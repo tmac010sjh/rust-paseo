@@ -207,9 +207,50 @@ struct Registration {
 impl Drop for Registration {
     fn drop(&mut self) {
         let mut shard = self.state.shards[self.shard].lock().unwrap();
-        if matches!(shard.get(&self.id), Some(Entry::Starting(_))) {
+        let owns_reservation = match shard.get(&self.id) {
+            Some(Entry::Starting(receiver)) => self
+                .done
+                .as_ref()
+                .is_some_and(|done| receiver.same_channel(&done.subscribe())),
+            _ => false,
+        };
+        if owns_reservation {
             shard.remove(&self.id);
         }
         self.done.take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_registration_cannot_remove_a_new_reservation_for_the_same_id() {
+        let manager = TerminalManager::new();
+        let state = manager.0.0.clone();
+        let id = "reused".to_string();
+        let index = state.shard(&id);
+        let (old_done, old_rx) = watch::channel(());
+        state.shards[index]
+            .lock()
+            .unwrap()
+            .insert(id.clone(), Entry::Starting(old_rx));
+        let old = Registration {
+            state: state.clone(),
+            id: id.clone(),
+            shard: index,
+            done: Some(old_done),
+        };
+        // Equivalent to removal/reuse after the old create published Ready, but
+        // before its Registration guard got a chance to drop on another thread.
+        let (_new_done, new_rx) = watch::channel(());
+        state.shards[index]
+            .lock()
+            .unwrap()
+            .insert(id.clone(), Entry::Starting(new_rx.clone()));
+        drop(old);
+        assert!(matches!(state.shards[index].lock().unwrap().get(&id),
+            Some(Entry::Starting(receiver)) if receiver.same_channel(&new_rx)));
     }
 }

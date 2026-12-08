@@ -251,7 +251,10 @@ impl Session {
             pid: spawned.shell_pid,
             max_input_bytes,
         }));
-        let guard = RunGuard(state.clone());
+        let guard = RunGuard {
+            state: state.clone(),
+            reaped: spawned.supervisor.completion.clone(),
+        };
         tokio::spawn(async move {
             let _guard = guard;
             let (read, (), mut exit) = tokio::join!(
@@ -259,10 +262,10 @@ impl Session {
                 write_input(master.clone(), &state, receiver),
                 monitor(pidfd, spawned.status, spawned.supervisor, &state),
             );
-            if let Err(error) = read {
-                if exit.error.is_none() {
-                    exit.error = Some(error.to_string());
-                }
+            if let Err(error) = read
+                && exit.error.is_none()
+            {
+                exit.error = Some(error.to_string());
             }
             state.finish(exit);
         });
@@ -379,12 +382,29 @@ struct Input {
     ack: oneshot::Sender<io::Result<()>>,
 }
 
-struct RunGuard(Arc<State>);
+struct RunGuard {
+    state: Arc<State>,
+    reaped: Arc<native::Reaped>,
+}
 impl Drop for RunGuard {
     fn drop(&mut self) {
-        self.0.request_close();
-        self.0
-            .finish(SessionExit::failed("terminal task cancelled"));
+        self.state.request_close();
+        if self.state.exit.borrow().is_some() {
+            return;
+        }
+        let state = self.state.clone();
+        let reaped = self.reaped.clone();
+        let finish = move || {
+            reaped.wait();
+            state.finish(SessionExit::failed("terminal task cancelled"));
+        };
+        if self.reaped.is_done() {
+            finish();
+        } else {
+            // The runtime may already be gone. A fallback thread publishes the
+            // failure only after Supervisor's fallback has reaped the whole tree.
+            std::thread::spawn(finish);
+        }
     }
 }
 
