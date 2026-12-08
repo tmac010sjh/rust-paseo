@@ -74,8 +74,8 @@
 - **线缆模型**：外层 `ClientMessage` / `DaemonMessage` 对应原版 `WSInboundMessageSchema` / `WSOutboundMessageSchema`；内层 `ClientSessionMessage` / `DaemonSessionMessage` 对应核心 Session 子集。同时支持 legacy 下划线命名与新版点分命名，绝不自行更改 requestId / payload 层级。
 - **覆盖范围**：Hello/Auth/拒绝原因、Agent 生命周期与权限/Timeline/流事件/请求回执、Project、Workspace/Worktree、Terminal、Checkout/Git/Diff、Host、Status、核心 Provider 查询与会话订阅；语音、浏览器自动化、插件运行时、Chat/Schedule/Loop 不纳入本任务。共享数据上的不透明插件元数据仍作为 JSON 保留。
 - **兼容语义**：区分字段缺省与显式 null，遵守原版默认值、字面量、枚举、数字/字符串边界及 passthrough；已知消息的未知普通字段按原版剥离，开放扩展容器保留字段；未知消息 type 返回可定位错误，不伪装成已支持消息。provider 标识按原版开放字符串处理，运行时可支持的 provider 由其他 crate 决定。
-- **验证**：每个纳入的核心消息变体至少有原版 `safeParse` 导出的 golden 正例，并补齐坏类型、缺字段、错误标签、null、范围约束、默认值和扩展字段负例/兼容例；覆盖原版结果与 Rust serde JSON 再编码等价性。保留可重复导出命令与基线版本/内容摘要。
-- **协议差异记录**：当前仓库原实现只有版本常量，没有既存协议行为需要迁移。原版实测发现其 Zod 依赖按 Unicode 码点计算字符串长度（例如 256 个 emoji 可通过 256 字符上限），不能假设使用 JavaScript UTF-16 单元；导出时须探测并记录 Zod 版本、校验源码摘要和长度单位，Rust 按提取的规则执行，并保留 emoji/组合字符边界对拍。实现中若遇到 Zod 变换不能直接映射 serde 的情况，须在本节或 crate 文档说明映射及覆盖测试，不用宽松 JSON 占位掩盖核心结构。
+- **验证**：每个纳入的核心消息变体至少有原版 `safeParse` 导出的 golden 正例，并补齐坏类型、缺字段、错误标签、null、范围约束、默认值和扩展字段负例/兼容例；覆盖原版结果与 Rust serde JSON 再编码等价性。再生成时逐一覆盖枚举取值、字段 null 与数字/字符串边界，测试须核对消息标签清单，并让每个核心变体经过完整信封的字节编解码。保留可重复导出命令与基线版本/内容摘要。
+- **协议差异记录**：当前仓库原实现只有版本常量，没有既存协议行为需要迁移。原版实测发现其 Zod 依赖按 Unicode 码点计算字符串长度（例如 256 个 emoji 可通过 256 字符上限），不能假设使用 JavaScript UTF-16 单元；导出时须探测并记录 Zod 版本、校验源码摘要和长度单位，Rust 按提取的规则执行，并保留 emoji/组合字符边界对拍。进一步核对发现，Zod 的对象 passthrough 和 record 会丢弃 `__proto__` 属性，而初稿 Rust 会保留或校验它；Rust 须同步丢弃该属性，但 `z.unknown()` 对应的不透明 JSON 内容仍须原样保留，并补充原版对拍。实现中若遇到 Zod 变换不能直接映射 serde 的情况，须在本节或 crate 文档说明映射及覆盖测试，不用宽松 JSON 占位掩盖核心结构。
 
 ## 6. 未决事项（割接前确认）
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

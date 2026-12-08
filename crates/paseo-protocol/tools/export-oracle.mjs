@@ -8,7 +8,13 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const crate = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const dist = resolve(process.argv[2] ?? '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/protocol/dist');
+const args = process.argv.slice(2);
+const checkOnly = args.includes('--check');
+const positional = args.filter(arg => arg !== '--check');
+if (positional.length > 1 || positional.some(arg => arg.startsWith('--'))) {
+  throw new Error('Usage: export-oracle.mjs [--check] [protocol-dist-directory]');
+}
+const dist = resolve(positional[0] ?? '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/protocol/dist');
 const pkg = JSON.parse(await readFile(resolve(dist, '../package.json'), 'utf8'));
 if (pkg.version !== '0.18.2') throw new Error(`Expected protocol 0.18.2, got ${pkg.version}`);
 const m = await import(pathToFileURL(resolve(dist, 'messages.js')));
@@ -354,28 +360,62 @@ for (let id = 0; id < nodes.length; id++) {
   if (nodes[id].kind === 'union') {
     for (const [index, child] of nodes[id].options.entries()) fixture(ty, sourceSchemas[id], sample(child, true), `nested-variant-${index + 1}`);
   }
+  if (nodes[id].kind === 'enum') {
+    for (const value of nodes[id].values) fixture(ty, sourceSchemas[id], value, `enum-${value}`);
+  }
 }
 const negatives = [];
+function probe(name, schema, input, label) {
+  input = json(input);
+  const result = schema.safeParse(input);
+  if (result.success) fixtures.push({ schema: name, case: label, input, expected: json(result.data) });
+  else negatives.push({ schema: name, case: label, input });
+}
+function unwrapped(id) {
+  while (['optional', 'nullable', 'default', 'catch', 'prefault', 'alias', 'pipe'].includes(nodes[id].kind)) id = nodes[id].inner;
+  return nodes[id];
+}
 for (const [name, s] of fixtureRoots) {
-  const id = ids.get(s), n = nodes[id];
+  const id = ids.get(s), n = unwrapped(id);
+  if (n.kind === 'enum') {
+    for (const invalid of ['future-enum-value', null, 1]) probe(name, s, invalid, `invalid-enum-${JSON.stringify(invalid)}`);
+  }
   if (n.kind !== 'object') continue;
   const input = sample(id, true);
-  for (const [field] of n.fields) {
-    const invalid = { ...input, [field]: { invalid: true } };
-    if (!s.safeParse(invalid).success) negatives.push({ schema: name, case: `wrong-type-${field}`, input: json(invalid) });
+  // Deliberately ask Zod whether unknown properties are stripped or retained.
+  probe(name, s, { ...input, future_extension: { preserved: true } }, 'unknown-object-property');
+  for (const [field, child] of n.fields) {
+    probe(name, s, { ...input, [field]: { invalid: true } }, `wrong-type-${field}`);
+    probe(name, s, { ...input, [field]: null }, `null-${field}`);
     const missing = { ...input }; delete missing[field];
     const parsedMissing = s.safeParse(missing);
     if (!parsedMissing.success) negatives.push({ schema: name, case: `missing-${field}`, input: json(missing) });
     else if (parsedMissing.data[field] !== undefined) fixtures.push({ schema: name, case: `default-for-missing-${field}`, input: json(missing), expected: json(parsedMissing.data) });
+    const scalar = unwrapped(child);
+    if (scalar.kind === 'number') {
+      const values = new Set([-1, 0, 0.5, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1]);
+      for (const check of scalar.checks ?? []) {
+        if (['greater_than', 'less_than'].includes(check.kind)) for (const offset of [-1, 0, 1]) values.add(check.value + offset);
+      }
+      for (const value of values) probe(name, s, { ...input, [field]: value }, `number-${field}-${value}`);
+    }
+    if (scalar.kind === 'string') {
+      probe(name, s, { ...input, [field]: '' }, `empty-string-${field}`);
+      for (const check of scalar.checks ?? []) {
+        // Do not create 100 MiB base64 upload fixtures. The limit remains in schema.json.
+        if (!['min_length', 'max_length'].includes(check.kind) || check.value > 16384) continue;
+        for (const offset of [-1, 0, 1]) {
+          const length = Math.max(0, check.value + offset);
+          probe(name, s, { ...input, [field]: 'x'.repeat(length) }, `length-${field}-${length}`);
+        }
+      }
+    }
   }
 }
 // Focused edge cases use the public upstream exports as the oracle too.
 function edge(name, input, label) {
   const schema = ({ ClientMessage: m.WSInboundMessageSchema, DaemonMessage: m.WSOutboundMessageSchema, ClientSessionMessage: m.SessionInboundMessageSchema, DaemonSessionMessage: m.SessionOutboundMessageSchema })[name] ?? roots[name];
-  input = json(input);
-  const result = schema.safeParse(input);
-  if (result.success) fixtures.push({ schema: name, case: label, input: json(input), expected: json(result.data) });
-  else negatives.push({ schema: name, case: label, input: json(input) });
+  probe(name, schema, input, label);
 }
 const hello = { type: 'hello', clientId: 'test-cli', clientType: 'cli', protocolVersion: 1 };
 edge('ClientMessage', { ...hello, clientId: '' }, 'empty-client-id');
@@ -383,6 +423,10 @@ edge('ClientMessage', { ...hello, protocolVersion: 1.5 }, 'fractional-protocol-v
 edge('ClientMessage', { ...hello, protocolVersion: Number.MAX_SAFE_INTEGER }, 'max-safe-integer');
 edge('ClientMessage', { ...hello, protocolVersion: Number.MAX_SAFE_INTEGER + 1 }, 'unsafe-integer');
 edge('ClientMessage', { ...hello, extra: 'stripped', capabilities: { future_cap: { enabled: true } } }, 'future-capability');
+edge('ClientMessage', { ...hello, capabilities: JSON.parse('{"__proto__":42,"constructor":false,"prototype":7,"future":{"__proto__":{"preserved":true}}}') }, 'passthrough-prototype-key');
+edge('ClientSessionMessage', { type: 'hosts.add.request', requestId: 'r', input: { connection: 'example', metadata: JSON.parse('{"__proto__":{"ignored":true},"constructor":"kept","prototype":"kept"}') } }, 'record-prototype-key-before-value-validation');
+edge('AgentSessionConfig', { provider: 'pi', cwd: '/tmp/test-only', providerOptions: JSON.parse('{"__proto__":42,"normal":{"__proto__":{"preserved":true}}}') }, 'record-prototype-key-with-opaque-value');
+edge('DaemonMessage', { type: 'session', message: { type: 'status', payload: JSON.parse('{"status":"future","__proto__":42,"nested":{"__proto__":1}}') } }, 'status-prototype-key-with-opaque-value');
 edge('ClientMessage', { ...hello, capabilities: { voice: null } }, 'null-optional-bool');
 edge('ClientMessage', { ...hello, capabilities: { browser_host: { supportedCommands: [browser.BROWSER_AUTOMATION_COMMAND_NAMES[0], 'future.command', browser.BROWSER_AUTOMATION_COMMAND_NAMES[0]] } } }, 'filtered-browser-capabilities');
 edge('ClientMessage', { ...hello, capabilities: { browser_host: { supportedCommands: ['future.command'] } } }, 'unknown-browser-capability-only');
@@ -428,14 +472,18 @@ for (const path of ['package.json', 'v4/core/checks.js', 'v4/core/schemas.js', '
   hashes[`dependency:zod/${path}`] = createHash('sha256').update(await readFile(resolve(dirname(zodPackagePath), path))).digest('hex');
 }
 const manifest = { baseline: pkg.version, oracle_zod_version: zodPackage.version, string_length_unit: stringLengthUnit, source_sha256: hashes, client_session_types: inbound.map(s => s.shape.type.value), daemon_session_types: outbound.map(s => s.shape.type.value), schema_nodes: nodes.length, positive_fixtures: fixtures.length, negative_fixtures: negatives.length };
+const staleArtifacts = [];
 async function writeChanged(path, content) {
   const previous = await readFile(path, 'utf8').catch(error => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
-  if (previous !== content) await writeFile(path, content);
+  if (previous !== content) {
+    if (checkOnly) staleArtifacts.push(path.slice(crate.length + 1));
+    else await writeFile(path, content);
+  }
 }
-await mkdir(resolve(crate, 'tests/fixtures'), { recursive: true });
+if (!checkOnly) await mkdir(resolve(crate, 'tests/fixtures'), { recursive: true });
 const formattedRust = execFileSync('rustfmt', ['--edition', '2024', '--emit', 'stdout'], { input: rust, encoding: 'utf8' });
 await writeChanged(resolve(crate, 'src/generated.rs'), formattedRust);
 await writeChanged(resolve(crate, 'src/schema.json'), JSON.stringify({ string_length_unit: stringLengthUnit, roots: schemaRoots, nodes }) + '\n');
@@ -449,4 +497,5 @@ ${negatives.map(f => '    ' + JSON.stringify(f)).join(',\n')}
   ]
 }\n`;
 await writeChanged(resolve(crate, 'tests/fixtures/golden.json'), goldenText);
+if (staleArtifacts.length) throw new Error(`Stale oracle artifacts: ${staleArtifacts.join(', ')}. Regenerate without --check.`);
 console.log(JSON.stringify({ ...manifest, generated_types: emitted.size }, null, 2));

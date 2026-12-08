@@ -191,6 +191,9 @@ fn parse(
             };
             let mut output = Map::new();
             for (field, child) in &n.fields {
+                if field == "__proto__" {
+                    continue;
+                }
                 if let Some(value) = parse(
                     *child,
                     input.remove(field),
@@ -202,6 +205,11 @@ fn parse(
             }
             if let Some(catchall) = n.catchall {
                 for (key, value) in input {
+                    // Zod drops this key even on passthrough objects, before
+                    // checking its value. Strict objects still reject it.
+                    if key == "__proto__" && table().nodes[catchall].kind != Kind::Never {
+                        continue;
+                    }
                     if let Some(value) =
                         parse(catchall, Some(value), &format!("{path}.{key}"), next)?
                     {
@@ -273,11 +281,17 @@ fn parse(
             };
             let mut output = Map::new();
             for (key, item) in input {
+                if key == "__proto__" {
+                    continue;
+                }
                 let item_path = format!("{path}.{key}");
                 // Record key schemas may constrain or transform string keys.
                 let parsed_key =
                     parse(n.key, Some(Value::String(key)), &item_path, next)?.expect("record key");
                 let key = parsed_key.as_str().expect("string record key").to_owned();
+                if key == "__proto__" {
+                    continue;
+                }
                 if let Some(item) = parse(
                     n.value.as_u64().expect("record schema id") as usize,
                     Some(item),

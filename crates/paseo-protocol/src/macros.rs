@@ -36,6 +36,7 @@ macro_rules! wire_messages {
         #[serde(untagged)]
         pub enum $name { $( $variant(Box<$ty>), )* }
         impl $name {
+            pub const WIRE_TYPES: &'static [&'static str] = &[$($wire,)*];
             pub const fn wire_type(&self) -> &'static str { match self { $( Self::$variant(_) => $wire, )* } }
         }
         impl<'de> serde::Deserialize<'de> for $name {

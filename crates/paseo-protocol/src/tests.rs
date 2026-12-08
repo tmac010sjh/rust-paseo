@@ -108,6 +108,55 @@ fn original_zod_negative_values_are_rejected() {
 }
 
 #[test]
+fn core_message_manifest_and_checked_byte_codecs_cover_every_tag() {
+    let oracle = golden();
+    assert_eq!(
+        json!(ClientSessionMessage::WIRE_TYPES),
+        oracle.manifest["client_session_types"]
+    );
+    assert_eq!(
+        json!(DaemonSessionMessage::WIRE_TYPES),
+        oracle.manifest["daemon_session_types"]
+    );
+    for (name, types) in [
+        ("ClientMessage", ClientSessionMessage::WIRE_TYPES),
+        ("DaemonMessage", DaemonSessionMessage::WIRE_TYPES),
+    ] {
+        for tag in types {
+            for size in ["minimal", "populated"] {
+                let case = format!("{tag}-{size}-envelope");
+                let fixture = oracle
+                    .fixtures
+                    .iter()
+                    .find(|fixture| fixture.schema == name && fixture.case == case)
+                    .unwrap_or_else(|| panic!("missing upstream fixture {name}/{case}"));
+                let input = serde_json::to_vec(&fixture.input).unwrap();
+                let encoded = if name == "ClientMessage" {
+                    let message = decode_client(&input).unwrap();
+                    assert_eq!(message.wire_type(), "session");
+                    assert_eq!(message.as_session().unwrap().wire_type(), *tag);
+                    let encoded = encode_client(&message).unwrap();
+                    assert_eq!(decode_client(&encoded).unwrap(), message);
+                    encoded
+                } else {
+                    let message = decode_daemon(&input).unwrap();
+                    assert_eq!(message.wire_type(), "session");
+                    assert_eq!(message.as_session().unwrap().wire_type(), *tag);
+                    let encoded = encode_daemon(&message).unwrap();
+                    assert_eq!(decode_daemon(&encoded).unwrap(), message);
+                    encoded
+                };
+                assert_eq!(
+                    canonical_numbers(serde_json::from_slice(&encoded).unwrap()),
+                    canonical_numbers(fixture.expected.clone()),
+                    "{name}/{case}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn hello_auth_and_frame_boundaries() {
     for auth in [
         json!({"kind":"password", "password":"test-only"}),
