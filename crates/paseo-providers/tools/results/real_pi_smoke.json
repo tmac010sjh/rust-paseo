@@ -1,0 +1,66 @@
+{
+  "result": "matched",
+  "pi_version": "1.7.0",
+  "scope": "real Pi CLI via Rust and original v0.18.2 adapters; loopback ephemeral mock SSE only; 2 turns then native-file resume; minimal environment and temporary home/cwd/config; no external model/daemon/relay",
+  "requests_total": 6,
+  "implementations": [
+    {
+      "implementation": "rust",
+      "inspect": {
+        "modeId": null,
+        "model": "xc/gpt-6.1-sol",
+        "provider": "pi",
+        "thinkingOptionId": "max"
+      },
+      "resumed_same_session": true,
+      "same_process_two_turns": true,
+      "turns": [
+        {
+          "prompt": "rp-first",
+          "terminal": "turn_completed",
+          "text": "local:rp-first;history=1"
+        },
+        {
+          "prompt": "rp-second",
+          "terminal": "turn_completed",
+          "text": "local:rp-second;history=2"
+        },
+        {
+          "prompt": "rp-resume",
+          "terminal": "turn_completed",
+          "text": "local:rp-resume;history=3"
+        }
+      ],
+      "requests": 3
+    },
+    {
+      "implementation": "node-v0.18.2",
+      "inspect": {
+        "provider": "pi",
+        "model": "xc/gpt-6.1-sol",
+        "thinkingOptionId": "max",
+        "modeId": null
+      },
+      "turns": [
+        {
+          "prompt": "rp-first",
+          "text": "local:rp-first;history=1",
+          "terminal": "turn_completed"
+        },
+        {
+          "prompt": "rp-second",
+          "text": "local:rp-second;history=2",
+          "terminal": "turn_completed"
+        },
+        {
+          "prompt": "rp-resume",
+          "text": "local:rp-resume;history=3",
+          "terminal": "turn_completed"
+        }
+      ],
+      "same_process_two_turns": true,
+      "resumed_same_session": true,
+      "requests": 3
+    }
+  ]
+}
