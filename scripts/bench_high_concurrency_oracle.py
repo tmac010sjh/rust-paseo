@@ -38,7 +38,8 @@ def index_results(text, corpus):
     result = {}
     for line in text.splitlines():
         item = json.loads(line)
-        if (not isinstance(item, dict) or item.get("id") not in expected
+        if (not isinstance(item, dict) or not isinstance(item.get("id"), str)
+                or item["id"] not in expected
                 or item["id"] in result or type(item.get("accepted")) is not bool
                 or (item["accepted"] and not isinstance(item.get("normalized"), dict))):
             raise ValueError("invalid_validator_output")
@@ -48,13 +49,24 @@ def index_results(text, corpus):
     return result
 
 
+def json_equivalent(left, right):
+    # Python treats True == 1, which would hide a real wire-type mismatch.
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(json_equivalent(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(json_equivalent(a, b) for a, b in zip(left, right))
+    return left == right
+
+
 def compare_results(reference, candidate):
     differences = []
     for case_id, expected in reference.items():
         actual = candidate[case_id]
         if expected["accepted"] != actual["accepted"]:
             differences.append({"id": case_id, "reason": "acceptance_mismatch"})
-        elif expected["accepted"] and expected["normalized"] != actual["normalized"]:
+        elif expected["accepted"] and not json_equivalent(expected["normalized"], actual["normalized"]):
             differences.append({"id": case_id, "reason": "normalized_message_mismatch"})
     return differences
 

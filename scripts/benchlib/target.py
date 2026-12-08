@@ -86,6 +86,10 @@ class FixtureSession:
             return result
         finally:
             self.pending.pop(request_id, None)
+            if not future.done():
+                future.cancel()
+            elif not future.cancelled():
+                future.exception()  # Drain/connection failure may preempt awaiting it.
 
     async def next_event(self):
         if self.failed:

@@ -86,3 +86,10 @@
 | `scripts/bench_oracle_node.mjs` | 只读调用真实 v0.18.2 协议校验器 |
 | `scripts/fixtures/high_concurrency_requests.json` | 固定正反例协议语料 |
 | `scripts/tests/test_bench*.py` | 统计、过载、超时、流与清理回归测试 |
+| `docs/validation/rp-4b-high-concurrency-bench.json` | 本子项目预研验证的脱敏摘要，明确不等于性能达标 |
+
+## 8. 本轮预研验证边界
+
+release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。差分候选端仍待 Rust 协议/daemon 接入，故记录为 reference_only。详细复现命令与夹具样本计数见 §7 验证摘要。
+
+完整负载冒烟通过实际命令入口运行，避免 unittest 的 asyncio debug 栈采集拖慢负载发生器；故障、deadline 和取消测试仍使用 debug event loop。该区别不会关闭 deadline 或放宽达标阈值。完整负载报告持续明确 `acceptance.eligible=false`、`acceptance.passed=false`；尚未测得真实 Rust/Node 延迟、吞吐或资源对比。

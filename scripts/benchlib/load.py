@@ -36,6 +36,9 @@ async def offer_load(target, sessions, config, duration):
                 call = target.cli(operation, iteration % config.agents)
             await asyncio.wait_for(call, remaining)
             completed = loop.time()
+            if completed > scheduled + config.timeout:
+                # A blocked event loop can delay asyncio's timeout callback too.
+                raise asyncio.TimeoutError
             for bucket in buckets:
                 bucket.success(scheduled, sent, completed)
         except asyncio.TimeoutError:
@@ -124,7 +127,10 @@ async def run_benchmark(target, config):
             start = loop.time()
             try:
                 await asyncio.wait_for(target.cold_start(), config.timeout)
-                cold.success(start, start, loop.time())
+                completed = loop.time()
+                if completed > start + config.timeout:
+                    raise asyncio.TimeoutError
+                cold.success(start, start, completed)
             except asyncio.TimeoutError:
                 cold.failure("timeout")
             except (RuntimeError, OSError, ValueError):

@@ -75,6 +75,8 @@ def parse_proc(stat, statm, wall, ticks, page_size):
     fields = stat.rsplit(")", 1)[1].split()
     cpu = (int(fields[11]) + int(fields[12])) / ticks
     resident = int(statm.split()[1]) * page_size / (1024 * 1024)
+    if fields[0] in ("Z", "X", "x") or resident <= 0:
+        raise ValueError("process_not_live")
     return ProcSample(wall, cpu, resident, int(fields[19]))
 
 
