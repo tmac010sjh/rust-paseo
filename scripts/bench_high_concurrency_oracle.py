@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Independent v0.18.2 schema Oracle for the benchmark request corpus.
+
+No server connection, no credentials, no production data. --candidate is an argv
+list (last option), never evaluated by a shell. Without it this is reference-only,
+not proof of Rust wire compatibility or a performance comparison.
+"""
+
+import argparse
+import asyncio
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+from benchlib.process import isolated_env, stop_child
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_NODE_ROOT = Path("/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli")
+
+
+def load_corpus(path):
+    corpus = json.loads(path.read_text())
+    if not isinstance(corpus, list) or not corpus:
+        raise ValueError("invalid_corpus")
+    ids = set()
+    for case in corpus:
+        if (not isinstance(case, dict) or not isinstance(case.get("id"), str)
+                or case["id"] in ids or type(case.get("expected_accept")) is not bool
+                or not isinstance(case.get("message"), dict)):
+            raise ValueError("invalid_corpus")
+        ids.add(case["id"])
+    return corpus
+
+
+def index_results(text, corpus):
+    expected = {case["id"] for case in corpus}
+    result = {}
+    for line in text.splitlines():
+        item = json.loads(line)
+        if (not isinstance(item, dict) or item.get("id") not in expected
+                or item["id"] in result or type(item.get("accepted")) is not bool
+                or (item["accepted"] and not isinstance(item.get("normalized"), dict))):
+            raise ValueError("invalid_validator_output")
+        result[item["id"]] = item
+    if result.keys() != expected:
+        raise ValueError("incomplete_validator_output")
+    return result
+
+
+def compare_results(reference, candidate):
+    differences = []
+    for case_id, expected in reference.items():
+        actual = candidate[case_id]
+        if expected["accepted"] != actual["accepted"]:
+            differences.append({"id": case_id, "reason": "acceptance_mismatch"})
+        elif expected["accepted"] and expected["normalized"] != actual["normalized"]:
+            differences.append({"id": case_id, "reason": "normalized_message_mismatch"})
+    return differences
+
+
+async def invoke(argv, corpus):
+    data = "".join(json.dumps({"id": case["id"], "message": case["message"]}) + "\n"
+                   for case in corpus).encode()
+    with tempfile.TemporaryDirectory(prefix="paseo-bench-oracle-") as directory:
+        root = Path(directory)
+        child = await asyncio.create_subprocess_exec(
+            *argv, env=isolated_env(root), start_new_session=True,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            stdout, _ = await asyncio.wait_for(child.communicate(data), 30)
+            if child.returncode:
+                raise RuntimeError("validator_failed")
+            return index_results(stdout.decode(), corpus)
+        finally:
+            await stop_child(child)
+
+
+async def run(args):
+    corpus = load_corpus(args.corpus)
+    reference = await invoke([args.node, str(HERE / "bench_oracle_node.mjs"), str(args.node_root)], corpus)
+    differences = [{"id": case["id"], "reason": "corpus_expectation_mismatch"}
+                   for case in corpus if reference[case["id"]]["accepted"] != case["expected_accept"]]
+    if args.candidate:
+        candidate = await invoke(args.candidate, corpus)
+        differences += compare_results(reference, candidate)
+    return {
+        "schema_version": 1,
+        "measurement_kind": "protocol_schema_oracle",
+        "baseline": "@getpaseo/protocol@0.18.2",
+        "mode": "differential" if args.candidate else "reference_only",
+        "cases": len(corpus),
+        "accepted": sum(item["accepted"] for item in reference.values()),
+        "rejected": sum(not item["accepted"] for item in reference.values()),
+        "candidate_checked": bool(args.candidate),
+        "passed": not differences,
+        "differences": differences,
+        "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim.",
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--node", default="node")
+    parser.add_argument("--node-root", type=Path, default=DEFAULT_NODE_ROOT)
+    parser.add_argument("--corpus", type=Path, default=HERE / "fixtures/high_concurrency_requests.json")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--candidate", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    try:
+        report = asyncio.run(run(args))
+    except (OSError, ValueError, RuntimeError, asyncio.TimeoutError):
+        print(json.dumps({"schema_version": 1, "error": "oracle_failed"}))
+        return 1
+    text = json.dumps(report, indent=2)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + "\n")
+    print(text)
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
