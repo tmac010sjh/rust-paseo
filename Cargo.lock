@@ -527,7 +527,12 @@ dependencies = [
 name = "paseo-git"
 version = "0.1.0"
 dependencies = [
- "paseo-protocol",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

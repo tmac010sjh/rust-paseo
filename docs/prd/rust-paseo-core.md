@@ -134,6 +134,17 @@
 - 第 2 轮日志差异：W2.1 已提交的 Cargo 验收原始 `.log` 含命令自然输出的末尾空行。为保留源证据逐字节不变，`.gitattributes` 仅对 `crates/paseo-providers/tools/results/**/*.log`（含该目录直接文件）关闭 `blank-at-eof` 空白规则，其他空白错误与所有源码检查保持启用；不修写上游历史日志。
 - 第 3 轮 Provider 合流差异：W2.1 的 `ProviderEvent` / `ProviderError` 与 W2.2 同名类型具有不同事件、错误与生命周期语义，不能合并两个 glob re-export。保留根路径 W2.1 API 和 W2.2 `contract` 模块 API；根路径显式导出 W2.2 独有类型及 `CodecEvent` / `CodecError` / `CodecResult` 别名。W2.2 测试及示例改用 `contract` 中的类型，逻辑及原始验证数据保持不变。`AgentProvider` 当前只由 Pi 实现，`ProviderRegistry` 当前注册 Claude/Codex，统一 daemon 路由仍是 W3.1 的接线范围，不宣称三者已共用单个运行时。新增 `tests/provider_coexistence.rs` 在同一个 Tokio 进程中运行三种 fake Provider，验证并行对话、关闭一个后另两个仍可继续，以及进程组清理隔离。
 
+## 6.1 W1.4：有界异步 Git / Worktree / Diff 服务
+
+- 实现范围：`crates/paseo-git/`。提供工作树仓库探测（含 linked worktree 的公共 Git 目录）、本地/远端分支、worktree 枚举/创建/归档、porcelain v2 status、numstat diff 摘要。Git CLI 是本地仓库执行后端，服务、调度、缓存和解析均为 Rust / Tokio；不使用 Node、文件 watcher 或网络 fetch。
+- 同一规范化工作树与同一读取类型共享一份进行中任务及短 TTL 结果（包括短期错误缓存）；路径解析也使用单独的有界 TTL/Singleflight 表，避免每个别名请求都排队执行文件系统探测。默认最多 4 个 Git 子进程，排队不消耗命令执行超时。结果及路径缓存各自按键分片且有容量上限，不持有全局异步大锁。首个请求取消不取消共享读取；命令设置执行期限和输出大小上限，错误不得伪装为干净仓库或空列表。
+- 支持含空格、中文、制表符和换行的文件名，status / worktree / diff 使用 NUL 分隔格式。工作树路径按真实路径归一化，子目录和符号链接归入同一工作树；不同 worktree 的 status 不混用。裸仓库不在工作树服务范围，显式返回错误。
+- 创建支持新分支、已有分支和 detached HEAD；归档仅移除已注册的 linked worktree，保留分支，默认拒绝脏文件、锁定、主工作区和未注册路径。仓库内写操作串行，写操作前后使该仓库已登记工作树的读取缓存失效，外部编辑由显式失效或 TTL 更新。读取是短期快照，不承诺与正在进行的写入事务隔离。
+- 验收使用独立临时 Git 仓库：50 个同时请求同一工作树的 status 只执行 1 次底层 Git，冷批次与热缓存 P99 目标均 < 20ms。持续轮询（首批冷读 50 次 + 热读 5,000 次）的整体 P99 作为补充指标，不能替代冷批次门槛。验证 50+ worktree 并发查询、实际子进程并发上限、TTL/失效、首请求取消、错误合并/恢复、损坏仓库 fail-closed、脏工作区归档保护、中文及特殊路径、未提交仓库、冲突、重命名和二进制 diff。
+- **性能验收（第 3 轮重复严格验证通过）**：5 次独立测试进程均启用 `PASEO_GIT_REQUIRE_COLD_P99=1`，全部通过冷/热/整体 P99 < 20ms 门槛。每次 50 冷请求仅执行 1 次 Git，冷批次 P99 为 3.976–14.286ms，5,000 热请求 P99 为 0.031–0.296ms，5,050 次整体 P99 为 0.648–2.239ms；52 个独立脏 worktree 每次均 0 错误，配置 2 并发时峰值为 2。Rust 测试进程 RSS 为 5,956–6,784 KiB（不含 Git 子进程）。完整原始报告、复测命令和环境口径见 `crates/paseo-git/tests/evidence/w1-4-round3.json`；整包 22 项测试及 clippy 均通过，本子项目功能与性能验收完成。
+- **性能边界与历史差异**：上述通过范围为 4 worker、tmpfs 临时小仓库的 5 次独立进程测量，并非任意主机负载、仓库大小或磁盘条件下的硬实时保证；复测未停止其他项目进程，记录的后 4 次主机 1 分钟负载约 12.54–12.85，不能称为已取得专属低争用 CPU 窗口。前两轮通过样本仍见 `crates/paseo-git/tests/evidence/w1-4.json`；此前共享主机争用下冷批次曾达 20–120ms，整体 P99 曾达 44.398ms，失败样本 `w1-4-latest.json` 继续保留，不以本轮通过覆盖历史。全部绝对延迟门槛仍需显式启用严格模式，普通测试仅检查功能、合并和并发边界；整体 P99 不能替代冷批次门槛。首次大型仓库扫描、慢盘或建 worktree 的延迟单独报告。
+- 验证命令：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1d-git-worktree-service cargo test -p paseo-git`。
+
 ## 7. 未决事项（割接前确认）
 
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。
