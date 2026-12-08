@@ -12,7 +12,16 @@ pub enum CodexState { New, Initializing, LoadingThread, Ready, StartingTurn, Run
 #[derive(Debug)]
 enum Pending { Initialize, Thread { resume: Option<String> }, Turn { local: String }, Interrupt { local: String } }
 #[derive(Debug)]
-struct Turn { local: String, native: Option<String>, interrupt: bool, buffered: VecDeque<Value> }
+struct Turn {
+    local: String,
+    native: Option<String>,
+    interrupt: bool,
+    buffered: VecDeque<Value>,
+    buffered_bytes: usize,
+    text: HashMap<String, String>,
+    tools: HashSet<String>,
+    bytes: usize,
+}
 #[derive(Debug)]
 struct Approval { id: Value, local: String }
 
@@ -25,14 +34,13 @@ pub struct CodexCodec {
     thread: Option<String>,
     turn: Option<Turn>,
     // Native turn IDs from a resume transcript must never bind to a new local turn.
-    retired: HashSet<String>,
-    local_ids: HashSet<String>,
+    retired: VecDeque<String>,
 }
 impl Default for CodexCodec { fn default() -> Self { Self::new() } }
 impl CodexCodec {
     pub fn new() -> Self {
         Self { state: CodexState::New, spec: None, next_id: 1, pending: HashMap::new(),
-            approvals: HashMap::new(), thread: None, turn: None, retired: HashSet::new(), local_ids: HashSet::new() }
+            approvals: HashMap::new(), thread: None, turn: None, retired: VecDeque::new() }
     }
     pub fn state(&self) -> CodexState { self.state }
     pub fn thread_id(&self) -> Option<&str> { self.thread.as_deref() }
@@ -68,9 +76,13 @@ impl CodexCodec {
     fn cancel_approvals(&mut self) -> Vec<Action> {
         self.approvals.drain().map(|(_, p)| Action::WriteJson(json!({"id":p.id,"result":{"decision":"cancel"}}))).collect()
     }
+    fn retire(&mut self, id: String) {
+        if !self.retired.contains(&id) { self.retired.push_back(id); }
+        if self.retired.len() > 256 { self.retired.pop_front(); }
+    }
     fn finish(&mut self, outcome: TurnOutcome) -> Vec<Action> {
         let Some(turn) = self.turn.take() else { return vec![]; };
-        if let Some(native) = turn.native { self.retired.insert(native); }
+        if let Some(native) = turn.native { self.retire(native); }
         let mut actions = self.cancel_approvals();
         // A terminal notification also settles RPCs whose replies are still in flight.
         self.pending.retain(|_, p| !matches!(p, Pending::Turn { local } | Pending::Interrupt { local } if *local == turn.local));
@@ -125,13 +137,16 @@ impl CodexCodec {
                     return Ok(self.fail("Codex thread/resume returned a different native thread ID"));
                 }
                 let spec = self.spec.as_ref().unwrap();
-                if let Some(cwd) = thread.get("cwd").and_then(Value::as_str) {
+                if let Some(cwd) = result.get("cwd").or_else(|| thread.get("cwd")).and_then(Value::as_str) {
                     if std::path::Path::new(cwd) != spec.cwd { return Ok(self.fail("Codex resumed thread cwd mismatch")); }
                 }
+                let cwd = spec.cwd.clone();
                 if let Some(turns) = thread.get("turns").and_then(Value::as_array) {
-                    for turn in turns { if let Some(id) = nonempty(turn.get("id")) { self.retired.insert(id.into()); } }
+                    for turn in turns.iter().rev().take(256).rev() {
+                        if let Some(id) = nonempty(turn.get("id")) { self.retire(id.into()); }
+                    }
                 }
-                let handle = ResumeHandle { provider: ProviderKind::Codex, native_id: id.into(), cwd: spec.cwd.clone() };
+                let handle = ResumeHandle { provider: ProviderKind::Codex, native_id: id.into(), cwd };
                 self.thread = Some(id.into());
                 self.state = CodexState::Ready;
                 Ok(vec![Action::Emit(Event::PersistenceUpdated(handle)), Action::Emit(Event::Ready)])
@@ -141,10 +156,11 @@ impl CodexCodec {
                 let Some(native) = result.get("turn").and_then(|t| nonempty(t.get("id"))) else {
                     return Ok(self.fail("Codex turn/start response missing native turn ID"));
                 };
-                if self.retired.contains(native) { return Ok(self.fail("Codex reused a retired native turn ID")); }
+                if self.retired.iter().any(|id| id == native) { return Ok(self.fail("Codex reused a retired native turn ID")); }
                 self.turn.as_mut().unwrap().native = Some(native.into());
                 self.state = CodexState::Running;
                 let buffered = std::mem::take(&mut self.turn.as_mut().unwrap().buffered);
+                self.turn.as_mut().unwrap().buffered_bytes = 0;
                 let mut actions = vec![];
                 for frame in buffered {
                     actions.extend(self.dispatch(frame)?);
@@ -172,6 +188,9 @@ impl CodexCodec {
         }
         let key = format!("codex:{}", serde_json::to_string(&id).unwrap());
         if self.approvals.contains_key(&key) { return Ok(vec![]); }
+        if self.approvals.len() >= self.spec.as_ref().unwrap().queue_capacity {
+            return Ok(self.fail("Codex approval queue overflow"));
+        }
         let local = self.turn.as_ref().unwrap().local.clone();
         self.approvals.insert(key.clone(), Approval { id, local: local.clone() });
         Ok(vec![Action::Emit(Event::PermissionRequest { request_id: key, turn_id: Some(local),
@@ -180,7 +199,7 @@ impl CodexCodec {
     fn matches_turn(&self, params: &Value) -> bool {
         let Some(turn) = &self.turn else { return false; };
         params.get("threadId").and_then(Value::as_str) == self.thread.as_deref()
-            && params.get("turnId").and_then(Value::as_str).is_some_and(|id| turn.native.as_deref() == Some(id) && !self.retired.contains(id))
+            && params.get("turnId").and_then(Value::as_str).is_some_and(|id| turn.native.as_deref() == Some(id) && !self.retired.iter().any(|retired| retired == id))
     }
     fn notification(&mut self, frame: Value) -> Result<Vec<Action>> {
         let method = frame["method"].as_str().unwrap_or("");
@@ -194,8 +213,15 @@ impl CodexCodec {
         let event = match method {
             "item/agentMessage/delta" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
                 let Some(text) = params.get("delta").and_then(Value::as_str) else { return Ok(self.fail("Codex delta is not text")); };
-                if method == "item/agentMessage/delta" { Event::TextDelta { turn_id: local, message_id, text: text.into() } }
-                else { Event::ThinkingDelta { turn_id: local, message_id, text: text.into() } }
+                let turn = self.turn.as_mut().unwrap();
+                turn.bytes = turn.bytes.saturating_add(text.len());
+                if turn.bytes > self.spec.as_ref().unwrap().max_frame_bytes {
+                    return Ok(self.fail("Codex turn content exceeds state limit"));
+                }
+                if method == "item/agentMessage/delta" {
+                    if let Some(id) = &message_id { turn.text.entry(id.clone()).or_default().push_str(text); }
+                    Event::TextDelta { turn_id: local, message_id, text: text.into() }
+                } else { Event::ThinkingDelta { turn_id: local, message_id, text: text.into() } }
             }
             "item/started" => {
                 let item = &params["item"];
@@ -204,7 +230,37 @@ impl CodexCodec {
                     "mcpToolCall" => "mcp", _ => return Ok(vec![]),
                 };
                 let Some(id) = nonempty(item.get("id")) else { return Ok(self.fail("Codex tool missing item ID")); };
+                let turn = self.turn.as_mut().unwrap();
+                if !turn.tools.insert(id.into()) { return Ok(vec![]); }
+                if turn.tools.len() > self.spec.as_ref().unwrap().queue_capacity.saturating_mul(4) {
+                    return Ok(self.fail("Codex tool state overflow"));
+                }
                 Event::ToolCall { turn_id: local, tool_id: id.into(), name: name.into(), input: item.clone() }
+            }
+            "item/completed" if params["item"]["type"] == "agentMessage" => {
+                let item = &params["item"];
+                let (Some(id), Some(text)) = (nonempty(item.get("id")), item["text"].as_str()) else {
+                    return Ok(self.fail("Codex completed message missing ID/text"));
+                };
+                let turn = self.turn.as_mut().unwrap();
+                let previous = turn.text.entry(id.into()).or_default();
+                let Some(suffix) = text.strip_prefix(previous.as_str()) else {
+                    if previous.starts_with(text) { return Ok(vec![]); }
+                    return Ok(self.fail("Codex completed message conflicts with streamed content"));
+                };
+                let suffix = suffix.to_owned();
+                turn.bytes = turn.bytes.saturating_add(suffix.len());
+                if turn.bytes > self.spec.as_ref().unwrap().max_frame_bytes {
+                    return Ok(self.fail("Codex turn content exceeds state limit"));
+                }
+                *previous = text.into();
+                if suffix.is_empty() { return Ok(vec![]); }
+                Event::TextDelta { turn_id: local, message_id: Some(id.into()), text: suffix }
+            }
+            "error" if params["willRetry"] != true => {
+                return Ok(self.finish(TurnOutcome::Failed {
+                    message: params["error"]["message"].as_str().unwrap_or("Codex turn error").into(),
+                }));
             }
             "turn/completed" => {
                 let turn = &params["turn"];
@@ -247,13 +303,14 @@ impl Codec for CodexCodec {
         match command {
             Command::Send { turn_id, text } => {
                 if self.state != CodexState::Ready || self.turn.is_some() { return Err(ProviderError::Protocol("Codex session is not ready for a new turn".into())); }
-                if turn_id.is_empty() || !self.local_ids.insert(turn_id.clone()) { return Err(ProviderError::Protocol("Codex local turn ID must be unique and nonempty".into())); }
+                if turn_id.is_empty() { return Err(ProviderError::Protocol("Codex local turn ID must be nonempty".into())); }
                 let spec = self.spec.as_ref().unwrap();
                 let (approval, _, sandbox) = self.policy();
                 let mut params = json!({"threadId":self.thread,"cwd":spec.cwd,"input":[{"type":"text","text":text,"text_elements":[]}],
                     "approvalPolicy":approval,"sandboxPolicy":sandbox});
                 if let Some(model) = &spec.model { params["model"] = json!(model); }
-                self.turn = Some(Turn { local: turn_id.clone(), native: None, interrupt: false, buffered: VecDeque::new() });
+                self.turn = Some(Turn { local: turn_id.clone(), native: None, interrupt: false, buffered: VecDeque::new(),
+                    buffered_bytes: 0, text: HashMap::new(), tools: HashSet::new(), bytes: 0 });
                 self.state = CodexState::StartingTurn;
                 Ok(vec![self.rpc("turn/start", params, Pending::Turn { local: turn_id })])
             }
@@ -286,9 +343,15 @@ impl Codec for CodexCodec {
         // notifications to overtake the response without binding an old turn to this one.
         if self.turn.as_ref().is_some_and(|t| t.native.is_none()) && frame.get("method").is_some()
             && frame["params"]["threadId"].as_str() == self.thread.as_deref()
-            && (frame["params"].get("turnId").is_some() || frame["params"].get("turn").is_some()) {
+            && (frame["params"].get("turnId").is_some() || frame["params"].get("turn").is_some())
+            && !self.retired.iter().any(|id| Some(id.as_str()) == frame["params"]["turnId"].as_str()
+                .or_else(|| frame["params"]["turn"]["id"].as_str())) {
             let turn = self.turn.as_mut().unwrap();
-            if turn.buffered.len() >= 1024 { return Ok(self.fail("Codex pre-response event buffer overflow")); }
+            if turn.buffered.len() >= self.spec.as_ref().unwrap().queue_capacity
+                || turn.buffered_bytes.saturating_add(frame.to_string().len()) > self.spec.as_ref().unwrap().max_frame_bytes {
+                return Ok(self.fail("Codex pre-response event buffer overflow"));
+            }
+            turn.buffered_bytes += frame.to_string().len();
             turn.buffered.push_back(frame);
             return Ok(vec![]);
         }

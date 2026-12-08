@@ -24,6 +24,8 @@ struct Turn {
     blocks: BTreeMap<(String, u64), Block>,
     tools: BTreeSet<String>,
     interrupted: bool,
+    bytes: usize,
+    limit: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +50,8 @@ pub struct ClaudeCodec {
     turn: Option<Turn>,
     sequence: u64,
     results: VecDeque<String>,
+    state_limit: usize,
+    queue_limit: usize,
 }
 
 impl ClaudeCodec {
@@ -98,6 +102,10 @@ impl ClaudeCodec {
         if let Some(previous) = self.permissions.get(&id) {
             if previous != &pending { return Err(protocol("conflicting permission request ID")); }
             return Ok(vec![]);
+        }
+        if self.permissions.len() >= self.queue_limit
+            || self.permissions.values().map(|p| p.input.to_string().len()).sum::<usize>().saturating_add(input.to_string().len()) > self.state_limit {
+            return Err(protocol("Claude pending permission state overflow"));
         }
         self.permissions.insert(id.clone(), pending);
         Ok(vec![Action::Emit(ProviderEvent::PermissionRequest {
@@ -161,6 +169,11 @@ impl ClaudeCodec {
                         // input_json_delta/signature_delta are not user-visible text.
                         _ => return Ok(vec![]),
                     };
+                    if turn.blocks.len() >= 1024 && !turn.blocks.contains_key(&(message.clone(), index)) {
+                        return Err(protocol("Claude content block state overflow"));
+                    }
+                    turn.bytes = turn.bytes.saturating_add(text.len());
+                    if turn.bytes > turn.limit { return Err(protocol("Claude turn content exceeds state limit")); }
                     let block = turn.blocks.entry((message.clone(), index)).or_default();
                     if thinking { block.thinking.push_str(text); } else { block.text.push_str(text); }
                     emit_delta(&turn.id, Some(message), thinking, text, &mut actions);
@@ -186,6 +199,8 @@ impl ClaudeCodec {
                     let tool_id = required_str(block, "id")?.to_owned();
                     let name = required_str(block, "name")?.to_owned();
                     if turn.tools.insert(tool_id.clone()) {
+                        turn.bytes = turn.bytes.saturating_add(tool_id.len());
+                        if turn.bytes > turn.limit || turn.tools.len() > 1024 { return Err(protocol("Claude tool state overflow")); }
                         actions.push(Action::Emit(ProviderEvent::ToolCall {
                             turn_id: turn.id.clone(), tool_id, name, input: block["input"].clone(),
                         }));
@@ -241,7 +256,7 @@ impl Codec for ClaudeCodec {
             let flag = arg.split('=').next().unwrap_or(arg);
             if matches!(flag, "--permission-mode" | "--permission-prompt-tool" | "--dangerously-skip-permissions"
                 | "--allow-dangerously-skip-permissions" | "--input-format" | "--output-format"
-                | "--resume" | "--continue" | "--session-id" | "--fork-session" | "--no-session-persistence") {
+                | "--resume" | "--model" | "--continue" | "--session-id" | "--fork-session" | "--no-session-persistence") {
                 return Err(protocol("extra arguments override a managed Claude option"));
             }
         }
@@ -264,6 +279,8 @@ impl Codec for ClaudeCodec {
         if spec.provider != ProviderKind::Claude { return Err(protocol("Claude codec requires Claude provider")); }
         if self.started || self.closed { return Err(protocol("Claude codec already started")); }
         self.started = true;
+        self.state_limit = spec.max_frame_bytes;
+        self.queue_limit = spec.queue_capacity;
         self.cwd = spec.cwd.clone();
         self.native_id = spec.resume.as_ref().map(|h| h.native_id.clone());
         Ok(vec![self.control(Control::Initialize, json!({"subtype":"initialize"}))])
@@ -276,7 +293,7 @@ impl Codec for ClaudeCodec {
                 if !self.ready { return Err(protocol("Claude handshake not complete")); }
                 if self.turn.is_some() || !self.permissions.is_empty() { return Err(ProviderError::Backpressure("Claude turn")); }
                 if turn_id.is_empty() { return Err(protocol("turn ID must not be empty")); }
-                self.turn = Some(Turn { id: turn_id, message: None, blocks: BTreeMap::new(), tools: BTreeSet::new(), interrupted: false });
+                self.turn = Some(Turn { id: turn_id, message: None, blocks: BTreeMap::new(), tools: BTreeSet::new(), interrupted: false, bytes: 0, limit: self.state_limit });
                 Ok(vec![Action::WriteJson(json!({"type":"user", "session_id":self.native_id.as_deref().unwrap_or(""),
                     "message":{"role":"user", "content":text}, "parent_tool_use_id":null}))])
             }
@@ -363,9 +380,14 @@ fn emit_delta(turn_id: &str, message_id: Option<String>, thinking: bool, text: &
     } else { ProviderEvent::TextDelta { turn_id: turn_id.into(), message_id, text: text.into() } }));
 }
 fn snapshot(turn: &mut Turn, message: &str, index: u64, thinking: bool, text: &str, actions: &mut Vec<Action>) -> Result<()> {
+    if turn.blocks.len() >= 1024 && !turn.blocks.contains_key(&(message.into(), index)) {
+        return Err(protocol("Claude content block state overflow"));
+    }
     let block = turn.blocks.entry((message.into(), index)).or_default();
     let previous = if thinking { &mut block.thinking } else { &mut block.text };
     if let Some(suffix) = text.strip_prefix(previous.as_str()) {
+        turn.bytes = turn.bytes.saturating_add(suffix.len());
+        if turn.bytes > turn.limit { return Err(protocol("Claude turn content exceeds state limit")); }
         emit_delta(&turn.id, Some(message.into()), thinking, suffix, actions);
         *previous = text.into();
     } else if !previous.starts_with(text) {

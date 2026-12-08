@@ -68,7 +68,7 @@
 
 ---
 
-## 6. W2.2 Claude / Codex Provider 交付范围（第 5 轮补充）
+## 5. W2.2 Claude / Codex Provider 交付范围（第 5 轮补充）
 
 - 现状差异：此前分支仅有共享契约和 Tokio 运行时，注册表仍为占位实现，`w22_claude`、`w22_codex`、`w22_runtime` 测试入口不存在；旧蜂群结果不作为已验收依据。
 - Claude：实现双向 JSONL `stream-json`，初始化控制请求、用户输入、default / acceptEdits / plan / bypassPermissions 参数、权限允许/拒绝、文本/思考/工具事件、原生 session ID 持久化与 resume。流式事件与最终 assistant 快照不得重复输出；中断与异常退出须完成当前轮次并清空挂起控制请求。
@@ -79,5 +79,5 @@
 
 ---
 
-## 5. 未决事项（割接前确认）
+## 6. 未决事项（割接前确认）
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

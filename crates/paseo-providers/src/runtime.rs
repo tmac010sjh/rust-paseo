@@ -87,10 +87,11 @@ async fn read_frames(mut stdout: tokio::process::ChildStdout, tx: mpsc::Sender<I
 
 struct Actions {
     outbox: VecDeque<ProviderEvent>,
+    writes: VecDeque<Vec<u8>>,
     active: HashSet<String>,
     finished: VecDeque<String>,
     ready: bool,
-    failed: bool,
+    failure: Option<String>,
     close: bool,
 }
 impl Actions {
@@ -103,20 +104,25 @@ impl Actions {
                 if self.finished.len() > 256 { self.finished.pop_front(); }
                 self.active.remove(turn_id);
             }
-            ProviderEvent::SessionFailed { .. } => { if self.failed { return; } self.failed = true; }
+            ProviderEvent::SessionFailed { message } => {
+                if self.failure.is_some() { return; }
+                self.failure = Some(message.clone());
+            }
             _ => {}
         }
         self.outbox.push_back(event);
     }
-    fn apply(&mut self, actions: Vec<Action>, writer: &mpsc::Sender<Vec<u8>>, bound: usize) -> Result<()> {
+    fn apply(&mut self, actions: Vec<Action>, bound: usize, max_frame_bytes: usize) -> Result<()> {
         // A codec cannot use one input frame to grow the bounded runtime without limit.
         if self.outbox.len().saturating_add(actions.len()) > bound * 4 + 16 { return Err(ProviderError::Backpressure("codec actions")); }
         for action in actions {
             match action {
                 Action::WriteJson(value) => {
                     let mut data = serde_json::to_vec(&value).map_err(|e| ProviderError::Protocol(e.to_string()))?;
+                    if data.len() > max_frame_bytes { return Err(ProviderError::Protocol("stdin frame exceeds limit".into())); }
                     data.push(b'\n');
-                    writer.try_send(data).map_err(|_| ProviderError::Backpressure("stdin"))?;
+                    if self.writes.len() >= bound.saturating_add(1) { return Err(ProviderError::Backpressure("stdin")); }
+                    self.writes.push_back(data);
                 }
                 Action::Emit(event) => self.emit(event),
                 Action::Close => self.close = true,
@@ -146,8 +152,8 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
     });
     let (input_tx, mut input_rx) = mpsc::channel(spec.queue_capacity);
     let reader = tokio::spawn(read_frames(stdout, input_tx, spec.max_frame_bytes));
-    let mut state = Actions { outbox: VecDeque::new(), active: HashSet::new(), finished: VecDeque::new(), ready: false, failed: false, close: false };
-    let mut error = state.apply(initial, &write_tx, spec.queue_capacity).err().map(|e| e.to_string());
+    let mut state = Actions { outbox: VecDeque::new(), writes: VecDeque::new(), active: HashSet::new(), finished: VecDeque::new(), ready: false, failure: None, close: false };
+    let mut error = state.apply(initial, spec.queue_capacity, spec.max_frame_bytes).err().map(|e| e.to_string());
     let handshake = Instant::now() + spec.handshake_timeout;
     let mut status: Option<ExitStatus> = None;
     let mut exit_deadline = None;
@@ -169,15 +175,21 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
                 break;
             }
             result = child.wait(), if status.is_none() => {
-                match result { Ok(s) => { status = Some(s); group.signal(libc::SIGTERM); exit_deadline = Some(Instant::now() + Duration::from_millis(100)); Ok(vec![]) }, Err(e) => Err(e.into()) }
+                match result { Ok(s) => { status = Some(s); group.signal(libc::SIGTERM); exit_deadline = Some(Instant::now() + spec.shutdown_timeout); Ok(vec![]) }, Err(e) => Err(e.into()) }
+            }
+            permit = write_tx.reserve(), if !state.writes.is_empty() => {
+                match permit {
+                    Ok(permit) => { permit.send(state.writes.pop_front().unwrap()); Ok(vec![]) }
+                    Err(_) => Err(ProviderError::Closed),
+                }
             }
             permit = events.reserve(), if !state.outbox.is_empty() => {
                 match permit { Ok(permit) => { permit.send(state.outbox.pop_front().unwrap()); Ok(vec![]) }, Err(_) => break }
             }
-            incoming = input_rx.recv(), if state.outbox.len() < spec.queue_capacity => {
+            incoming = input_rx.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
                 match incoming { Some(Input::Frame(frame)) => codec.on_line(&frame), Some(Input::Error(e)) => Err(ProviderError::Protocol(e)), Some(Input::Eof) | None => break }
             }
-            command = commands.recv(), if state.outbox.len() < spec.queue_capacity => {
+            command = commands.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
                 match command {
                     Some(Command::Send { ref turn_id, .. }) if state.active.contains(turn_id) || state.finished.contains(turn_id) => Err(ProviderError::Protocol("duplicate turn ID".into())),
                     Some(command) => {
@@ -191,7 +203,7 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
                 match io_error { Some(message) => Err(ProviderError::Protocol(message)), None => Ok(vec![]) }
             }
         };
-        match actions.and_then(|actions| state.apply(actions, &write_tx, spec.queue_capacity)) { Ok(()) => {}, Err(e) => error = Some(e.to_string()) }
+        match actions.and_then(|actions| state.apply(actions, spec.queue_capacity, spec.max_frame_bytes)) { Ok(()) => {}, Err(e) => error = Some(e.to_string()) }
     }
     commands.close();
     drop(write_tx);
@@ -214,6 +226,7 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
         Ok(actions) => { for action in actions { if let Action::Emit(event) = action { state.emit(event); } } }
         Err(e) => { error.get_or_insert_with(|| e.to_string()); }
     }
+    if error.is_none() { error = state.failure.clone(); }
     if error.is_none() && code.is_some_and(|code| code != 0) && !state.active.is_empty() { error = Some(format!("process exited with code {code:?}")); }
     if let Some(message) = &error { state.emit(ProviderEvent::SessionFailed { message: message.clone() }); }
     for turn_id in state.active.clone() {
