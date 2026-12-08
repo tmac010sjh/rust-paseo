@@ -6,6 +6,7 @@ pub mod auth;
 pub mod directory;
 pub mod dispatch;
 mod durable_timeline;
+pub mod git_execution;
 mod git_routes;
 pub mod manager;
 mod persistent_directory;

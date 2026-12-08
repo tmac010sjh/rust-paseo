@@ -76,6 +76,7 @@ impl From<StorageError> for DispatchError {
 /// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
+    git_execution: crate::git_execution::GitExecution,
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
@@ -129,6 +130,7 @@ impl SessionDispatcher {
         let providers = ProviderRuns::new(storage.clone(), timeline.clone(), config)?;
         let terminals = TerminalService::new(storage.home.path());
         Ok(Arc::new(Self {
+            git_execution: crate::git_execution::GitExecution::new(git.clone()),
             directory: PersistentDirectory::new(storage, git),
             terminals,
             manager,
@@ -520,8 +522,10 @@ impl SessionDispatcher {
             }
             "checkout_status_request"
             | "checkout.worktrees.list.request"
-            | "branch_suggestions_request" => {
-                crate::git_routes::route(&self.directory.git, request).await
+            | "branch_suggestions_request"
+            | "checkout.diff.get.request"
+            | "checkout.commits.file_diff.request" => {
+                crate::git_routes::route(&self.git_execution, request).await
             }
             "fetch_agent_timeline_request" => {
                 let agent_id = text(request, "agentId")?;
