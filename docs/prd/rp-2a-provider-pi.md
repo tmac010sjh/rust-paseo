@@ -87,6 +87,15 @@
 - 并发满负载测试发现 500ms 的 fake 目录超时可能在 Python 写入 spawn 证据前杀死子进程，造成“spawn=0”的测试假阴性；该用例使用统一的 3s 启动/请求预算，继续严格断言 48 读者只启动 1 个进程且失败 TTL 内不重启。
 - 最终运行指定 providers 验收、格式检查、全部 targets 的 Clippy 与三个独立 Node Oracle，结果纳入本 PRD 及 `tools/results/`。交付边界为 Provider crate；daemon / 官方客户端 / Noise 链路由下游项目接线验收，不以本地 helper 基准代替。
 
+## 12. 第 8 轮最终交付与实测
+
+- 实现提交 `b4d0596`：补齐真实 Pi CLI 的回环 mock SSE 对拍入口，按已知 timeline item 类型减少外层重复 schema 校验，保留具体 payload 的原 schema 校验，并修复目录超时测试的启动时序假阴性。
+- 指定 `cargo test -p paseo-providers` **36 项通过**；`cargo fmt -p paseo-providers --check`、所有 targets 的 Clippy（`-D warnings`）、两个 example 构建和三个 v0.18.2 Node Oracle 均退出 0。所有 Cargo 操作使用 `CARGO_INCREMENTAL=0` 及本任务独立 target；[checks.json](../../crates/paseo-providers/tools/results/checks.json) 保存完整命令与退出码。
+- 真实 Pi CLI 1.7.0 经 Rust 和原版 runtime/session 各完成同进程两轮、关闭后原生 session 文件恢复第三轮；mock 严格核对恢复后的全部用户历史。六次请求均使用临时 home/config、最小环境、虚拟 key 和随机回环端口；inspect 三元组均为 `pi / xc/gpt-6.1-sol / max`，恢复前后原生 sessionId 相同。脱敏结果见 [real_pi_smoke.json](../../crates/paseo-providers/tools/results/real_pi_smoke.json)。
+- 三轮串行 release 工具 helper 对比，每进程 5,000 × 21 个工具生命周期、210,000 事件。最终墙钟中位数 Rust **52,220.79ms** / Node **8,968.68ms**；Rust 相较优化前 **108,305.74ms** 观测提速 **2.07×**，但相对 Node 墙钟仍慢 **5.82×**（循环耗时慢 **7.07×**）。RSS 采样中位数 Rust **5.67MiB** / Node **150.12MiB**，降低 **96.22%**。未隐藏退化或主机负载波动。
+- 最终每进程整轮（21 工具）P99 中位数为 Rust **96.99ms** / Node **33.19ms**。此 helper 的工作范围和系统 WS 请求不同，不能作为系统级 P99 <50ms 的验收。VmHWM 每 1ms 在 exec 后采样，可能遗漏最后间隔峰值；墙钟含 benchmark 进程启动，循环排除 Pi/模型/daemon/relay。原始六样本、优化前六样本、版本与内容摘要及口径详见[验收报告](../../crates/paseo-providers/tools/results/README.md)。
+- Provider 范围验收完成；daemon 路由、官方客户端/Noise 全链路和 W2.2 合流继续由下游集成验证，本任务不修改占位 daemon 或生产服务。
+
 ## 7. 第 1 轮预研交付记录
 
 - 已实现独立原型，未接入尚未交付的协议类型。第一次阶段提交：`46dfa43`。
