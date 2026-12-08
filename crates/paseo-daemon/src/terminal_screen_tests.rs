@@ -148,6 +148,13 @@ fn visible_history_replay_preserves_scrolled_background_cells() {
     original.process(input);
     original.process(suffix);
     original.process(suffix);
+    // In this chain, ESC 8 restores the default rendition. The source VT
+    // therefore leaves the newest row's untouched BCE tail at the default
+    // background; v0.18.2's replay serializer colors that tail blue instead.
+    assert_eq!(
+        original.screen().cell(1, 4).unwrap().bgcolor(),
+        vt100::Color::Default
+    );
     let replay = serialize(original.screen(), 1, &original.wraps()).unwrap();
     let mut restored = parser(size(2, 8));
     restored.process(&replay.data);

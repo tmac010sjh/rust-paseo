@@ -34,7 +34,7 @@
 | `paseo-relay` | Noise 握手、对称/加密状态机、`EncryptedChannel`、`protected-records`、Base64 线缆帧与中继自动重连心跳 | `@getpaseo/relay` |
 | `paseo-storage` | 兼容 `~/.paseo/` 的配置加载、原子持久化、内存索引缓存、agent timeline 分片存储、`creations/` 幂等锁与自动 TTL 清理 | `@getpaseo/server/dist/server/server/agent/agent-storage.js` 等 |
 | `paseo-git` | 有界异步 Git 仓库/Worktree/Branch/Status/Diff 服务与防风暴去抖缓存（彻底替代易超时的 chokidar/watcher 降级风暴） | `@getpaseo/server/.../diff`, `worktree`, `workspace-git-service` |
-| `paseo-pty` | 纯 Rust 原生 PTY 终端会话管理（创建、输入、resize、流式输出、优雅清理，替代 Node `terminal-worker.mjs`） | `@getpaseo/server/dist/server/terminal` |
+| `paseo-pty` | 纯 Rust 原生 PTY 终端会话管理（创建、输入、resize、流式输出、优雅清理，替代 Node `terminal-worker.mjs`）；终端快照恢复须保留 ANSI 样式、BCE 填充的空白格、软换行与恢复后的实时续写 | `@getpaseo/server/dist/server/terminal` |
 | `paseo-providers` | `pi`（JSON/RPC 流式、thinking/model/provider、rollover 兼容）、`claude`（stream-json、权限模式）、`codex` 三大 Provider 适配器与进程组级安全清理 | `@getpaseo/server/.../agent/providers/{pi,claude,codex}` |
 | `paseo-daemon` | 多线程 Tokio WS 服务（直连 + Unix Socket + Relay E2EE）、AgentManager 状态机、事件广播扇出、Provider 目录刷新防并发风暴、优雅停机与孤儿清理 | `@getpaseo/server/.../agent/agent-manager.js`, `websocket` |
 | `paseo-cli` | 纯 Rust `paseo` 单二进制 CLI：`run`、`ls`、`logs`、`inspect`、`send`、`stop`、`archive`、`workspace`、`project`、`daemon`、`status`、`host`、`import`（`--json`/`--format`/`--host`/`--home`），并支持低开销直连/Unix Socket 复用 | `@getpaseo/cli` + `@getpaseo/client` |
@@ -65,6 +65,10 @@
 2. **CLI 兼容验收**：`rust-atool` 监督器调用的全部 `paseo` 子命令（`run`、`ls`、`logs --json --tail`、`inspect --json`、`send`、`stop`、`archive`、`workspace ls/archive`、`project ls/delete`、`status --json`）经自动化契约测试全绿。
 3. **官方客户端真机/网页验收**：在独立隔离端口/临时配置下，通过 `app.paseo.sh` + 自建 Relay 完成连接、对话、流式输出与终端操作，无转圈卡死。
 4. **高并发压测验收**：模拟 50 并发客户端 + 每秒 20 次短连接轮询 + 10 活跃流式 Agent 持续压测 5 分钟：0 崩溃、0 孤儿泄漏、WS 请求 P99 < 50ms、RSS 稳定无持续增长。
+5. **终端快照链式验收**：在隔离 Daemon 上与 v0.18.2 Node screen oracle 对拍终端快照和恢复后的实时续写；滚动历史、DEC 保存光标、彩色 BCE 空白格及多轮连续快照必须在各自支持的恢复窗口内保持一致，不得将单次恢复正确当作链式兼容通过。若 Node serializer 的重放状态与同一输入前缀的源终端状态相异，必须单独记录两者差异并保留兼容失败，不能用源状态对拍替代 SDK 重放对拍。
+
+### 5.1 终端链式差异待决（2026-12-09）
+`colored-scroll-save` 的 `visible-one-chunked` 链在 47 字节前缀、保留 1 行历史时，v0.18.2 Node replay 在最后一行第 5 列空白格产生蓝色背景，而该向量经 `ESC 8` 恢复默认 rendition 后源 screen 的同一空白格背景为默认色。隔离对拍中 Rust replay 与源 screen 对齐；Node replay 与源 screen 不一致。此结果已由 Node screen chain 和独立 source-semantics track 复现；SDK replay compatibility 仍判失败，待确认兼容策略，不得以单侧语义通过覆盖失败。
 
 ---
 
