@@ -159,7 +159,7 @@ async fn run(
                             Restore::Live => Ok(None),
                             Restore::Snapshot { scrollback } => {
                                 let result = tokio::task::spawn_blocking(move || {
-                                    let replay = serialize(model.screen(), scrollback, model.wraps());
+                                    let replay = serialize(model.screen(), scrollback, &model.wraps());
                                     (model, replay)
                                 }).await;
                                 let Ok((returned, result)) = result else { break; };
@@ -375,7 +375,11 @@ fn buffer(
         }
         wrapping = next_wrap;
         if index + 1 < end && !wrapping {
-            push(output, "\r\n")?;
+            // Scrolling during replay must create default blank rows. The
+            // preceding cell's rendition is unrelated to the new row; its
+            // actual cells will be encoded below, including BCE-only cells.
+            push(output, "\x1b[0m\r\n")?;
+            last_style = "\x1b[0m".to_owned();
         }
     }
     push(output, &screen.cursor_state_formatted())?;

@@ -19,7 +19,7 @@ fn assert_roundtrip(input: &[u8], rows: u16, cols: u16) {
     for byte in input {
         original.process(&[*byte]);
     }
-    let replay = serialize(original.screen(), SCROLLBACK, original.wraps()).unwrap();
+    let replay = serialize(original.screen(), SCROLLBACK, &original.wraps()).unwrap();
     let mut restored = parser(size(rows, cols));
     restored.process(&replay.data);
     assert_eq!(
@@ -113,7 +113,7 @@ fn visible_history_replay_preserves_scrolled_background_cells() {
     original.process(input);
     original.process(b"+\r\nLIVE");
     original.process(b"+\r\nLIVE");
-    let replay = serialize(original.screen(), 1, original.wraps()).unwrap();
+    let replay = serialize(original.screen(), 1, &original.wraps()).unwrap();
     let mut restored = parser(size(2, 8));
     restored.process(&replay.data);
     let history = original.screen().scrollback_len();
@@ -308,7 +308,7 @@ fn alternate_screen_snapshot_keeps_saved_normal_screen_when_application_exits() 
     assert_roundtrip(input, 4, 12);
     let mut original = parser(size(4, 12));
     original.process(input);
-    let replay = serialize(original.screen(), SCROLLBACK, original.wraps()).unwrap();
+    let replay = serialize(original.screen(), SCROLLBACK, &original.wraps()).unwrap();
     let mut restored = parser(size(4, 12));
     restored.process(&replay.data);
     assert_eq!(restored.screen().fgcolor(), original.screen().fgcolor());
@@ -347,7 +347,7 @@ fn capture_has_inclusive_negative_and_clamped_ranges_and_rendered_text_for_both_
     let mut no_strip = request(None, None);
     no_strip["stripAnsi"] = json!(false);
     assert_eq!(capture(model.screen(), &no_strip).unwrap(), all);
-    let limited = serialize(model.screen(), 1, model.wraps()).unwrap();
+    let limited = serialize(model.screen(), 1, &model.wraps()).unwrap();
     let mut restored = parser(size(3, 8));
     restored.process(&limited.data);
     assert_eq!(
@@ -407,7 +407,7 @@ fn bounded_scrollback_and_large_alternating_styles_reject_oversized_responses_ex
     }
     assert_eq!(model.screen().scrollback_len(), SCROLLBACK);
     assert!(capture(model.screen(), &request(None, None)).is_err());
-    assert!(serialize(model.screen(), SCROLLBACK, model.wraps()).is_err());
+    assert!(serialize(model.screen(), SCROLLBACK, &model.wraps()).is_err());
     assert!(capture(model.screen(), &request(Some(-1), Some(-1))).is_ok());
-    assert!(serialize(model.screen(), 0, model.wraps()).is_ok());
+    assert!(serialize(model.screen(), 0, &model.wraps()).is_ok());
 }
