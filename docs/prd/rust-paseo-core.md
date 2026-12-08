@@ -68,5 +68,16 @@
 
 ---
 
+## 6. W2.2 Claude / Codex Provider 交付范围（第 5 轮补充）
+
+- 现状差异：此前分支仅有共享契约和 Tokio 运行时，注册表仍为占位实现，`w22_claude`、`w22_codex`、`w22_runtime` 测试入口不存在；旧蜂群结果不作为已验收依据。
+- Claude：实现双向 JSONL `stream-json`，初始化控制请求、用户输入、default / acceptEdits / plan / bypassPermissions 参数、权限允许/拒绝、文本/思考/工具事件、原生 session ID 持久化与 resume。流式事件与最终 assistant 快照不得重复输出；中断与异常退出须完成当前轮次并清空挂起控制请求。
+- Codex：以原版 `app-server` stdio JSON-RPC 为基线，实现 initialize / initialized、thread/start 或 thread/resume、turn/start / turn/interrupt、文本/思考/工具事件、审批响应与错误关联。保留 JSON-RPC 数字/字符串 ID 类型，忽略其他 thread/turn 的通知与可选扩展通知，不回放 resume 历史为新输出。
+- 共享运行时：默认注册两种真实 codec；有界命令、帧与事件队列，输入帧大小限制；握手超时、非 JSON/截断帧、stderr 洪泛、慢消费者、stdin 背压、关闭和 Drop 均须可终止；清理仅限当前会话进程组及后代。长会话不保留无限增长的完成轮次集合。
+- 验证：创建三个上述真实集成测试入口，全部用临时 HOME / cwd 内的独立 mock 可执行文件，不调用外部 API、不访问生产数据和端口。补充只读加载本机原版模块的离线 Oracle 与 release 生命周期/背压验证；保留可复现脚本及三轮串行耗时/RSS 数据，明确比较对象及不覆盖真实模型推理的限制。
+- 相关路径：`crates/paseo-providers/src/{contract,claude,codex,registry,runtime}.rs`、`crates/paseo-providers/tests/`、`crates/paseo-providers/examples/`、`crates/paseo-providers/validation/`。本节是核心 PRD 台账中 Providers 范围的细化，不改变其他子项目责任。
+
+---
+
 ## 5. 未决事项（割接前确认）
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

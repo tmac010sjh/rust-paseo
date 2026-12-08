@@ -88,7 +88,7 @@ async fn read_frames(mut stdout: tokio::process::ChildStdout, tx: mpsc::Sender<I
 struct Actions {
     outbox: VecDeque<ProviderEvent>,
     active: HashSet<String>,
-    finished: HashSet<String>,
+    finished: VecDeque<String>,
     ready: bool,
     failed: bool,
     close: bool,
@@ -98,7 +98,9 @@ impl Actions {
         match &event {
             ProviderEvent::Ready => self.ready = true,
             ProviderEvent::TurnFinished { turn_id, .. } => {
-                if !self.finished.insert(turn_id.clone()) { return; }
+                if self.finished.contains(turn_id) { return; }
+                self.finished.push_back(turn_id.clone());
+                if self.finished.len() > 256 { self.finished.pop_front(); }
                 self.active.remove(turn_id);
             }
             ProviderEvent::SessionFailed { .. } => { if self.failed { return; } self.failed = true; }
@@ -137,14 +139,14 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
     });
     let (write_tx, mut write_rx) = mpsc::channel::<Vec<u8>>(spec.queue_capacity);
     let (io_tx, mut io_rx) = mpsc::channel::<String>(1);
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         while let Some(data) = write_rx.recv().await {
             if let Err(e) = stdin.write_all(&data).await { let _ = io_tx.send(format!("stdin: {e}")).await; return; }
         }
     });
     let (input_tx, mut input_rx) = mpsc::channel(spec.queue_capacity);
     let reader = tokio::spawn(read_frames(stdout, input_tx, spec.max_frame_bytes));
-    let mut state = Actions { outbox: VecDeque::new(), active: HashSet::new(), finished: HashSet::new(), ready: false, failed: false, close: false };
+    let mut state = Actions { outbox: VecDeque::new(), active: HashSet::new(), finished: VecDeque::new(), ready: false, failed: false, close: false };
     let mut error = state.apply(initial, &write_tx, spec.queue_capacity).err().map(|e| e.to_string());
     let handshake = Instant::now() + spec.handshake_timeout;
     let mut status: Option<ExitStatus> = None;
@@ -156,8 +158,8 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
             changed = control.changed() => {
                 if changed.is_err() { break; }
                 let signal = *control.borrow_and_update();
-                if signal.close { let _ = codec.on_command(Command::Close); break; }
-                if signal.interrupt != interrupt {
+                if signal.close { state.close = true; codec.on_command(Command::Close) }
+                else if signal.interrupt != interrupt {
                     interrupt = signal.interrupt;
                     codec.on_command(Command::Interrupt)
                 } else { Ok(vec![]) }
@@ -222,7 +224,12 @@ async fn run_actor(spec: SessionSpec, mut codec: Box<dyn Codec>, mut child: toki
     // events in a separate delivery task so close() never waits for the event receiver.
     let pending_count = codec.pending_count();
     if !state.outbox.is_empty() {
-        tokio::spawn(async move { for event in state.outbox { if events.send(event).await.is_err() { break; } } });
+        let delivery_budget = spec.shutdown_timeout;
+        tokio::spawn(async move {
+            let _ = timeout(delivery_budget, async move {
+                for event in state.outbox { if events.send(event).await.is_err() { break; } }
+            }).await;
+        });
     }
     ExitReport { code, pending_count, stderr_bytes: stderr_bytes.load(Ordering::Relaxed), error }
 }
