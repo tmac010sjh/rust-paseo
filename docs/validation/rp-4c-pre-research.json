@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "phase": "pre_research",
+  "prd": "docs/prd/rp-4c-cutover-readiness-pack.md",
+  "production_touched": false,
+  "rust_storage_verified": false,
+  "official_app_relay_verified": false,
+  "ready_for_production": false,
+  "unit_tests": {
+    "command": "python3 -B -m unittest discover -s tests -p 'test_cutover_*.py' -v",
+    "status": "passed",
+    "tests_run": 27,
+    "elapsed_seconds": 21.490,
+    "coverage_note": "Offline byte fidelity, source change detection, malformed data, path/link/FIFO boundaries, atomic route update, failed commit recovery, stale states, bounded lock contention, concurrent reads/writes, rollback retries and budget errors, safe CLI/report diagnostics."
+  },
+  "dry_run": {
+    "command": "python3 -B scripts/cutover_verify.py --dry-run",
+    "exit_code": 0,
+    "report": {
+      "schema_version": 1,
+      "status": "passed",
+      "scope": "offline_rehearsal",
+      "ready_for_production": false,
+      "checks": {
+        "atomic_route_model_switch": "passed",
+        "byte_exact_copy": "passed",
+        "idempotent_rollback": "passed",
+        "offline_metadata_projection": "passed",
+        "route_model_rollback": "passed",
+        "snapshot_unchanged": "passed",
+        "source_unchanged": "passed",
+        "synthetic_input_only": "passed"
+      },
+      "snapshot": {
+        "agents": 2,
+        "bytes": 1953,
+        "directories": 7,
+        "files": 10,
+        "manifest_sha256": "36b904582d73b64547e29ab059fecaf85bda194761e4f5ae037a94bcee8f990f",
+        "projects": 1,
+        "workspaces": 1
+      },
+      "rollback": {
+        "budget_ms": 10000,
+        "elapsed_ms": 20.815,
+        "measurement": "local_file_route_model_only",
+        "restored": true
+      },
+      "pending_gates": [
+        "rust_storage_load_and_writeback",
+        "rp-4a-node-client-compat-e2e",
+        "rp-4b-high-concurrency-bench",
+        "official_app_and_isolated_relay",
+        "live_endpoint_rollback_and_write_preservation"
+      ]
+    }
+  },
+  "node_oracle": {
+    "command": "python3 -B scripts/cutover_oracle.py",
+    "exit_code": 0,
+    "baseline_version": "0.18.2",
+    "scope": "offline_node_storage_oracle",
+    "status": "passed",
+    "cases": [
+      {
+        "case": "synthetic_baseline",
+        "counts": {"agents": 2, "projects": 1, "workspaces": 1},
+        "projection_match": true,
+        "projection_sha256": "4e916c3e65de72477eb1a768583ac1fb0a6f568d596ae72fb96061777111d930",
+        "source_and_copy_unchanged": true
+      },
+      {
+        "case": "corrupt_agent",
+        "node_counts": {"agents": 1, "projects": 1, "workspaces": 1},
+        "node_silent_loss_detected": true,
+        "python_rejected": true,
+        "source_and_copy_unchanged": true
+      },
+      {
+        "case": "corrupt_workspace_registry",
+        "node_counts": {"agents": 2, "projects": 1, "workspaces": 0},
+        "node_silent_loss_detected": true,
+        "python_rejected": true,
+        "source_and_copy_unchanged": true
+      }
+    ]
+  },
+  "limitations": [
+    "Only hand-authored synthetic metadata was used; no production snapshot was read or written.",
+    "The Python projection is compared to real Node loaders; Rust storage and daemon remain unverified.",
+    "Rollback timing is one local file-route sample including lock/journal/fsync/readback, not live endpoint recovery or a service latency benchmark.",
+    "No Daemon, Provider, official app session, production relay identity, production port 6767 or external network connection was used.",
+    "W4.1 and W4.2 handoffs both still report done=false; production eligibility is explicitly false."
+  ],
+  "perf_gain": "待测",
+  "mem_reduction": "待测"
+}
