@@ -352,3 +352,12 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - 内核持有滚动区与 origin 状态，daemon 只读查询，不增加滚动区侧车解析器；现有 DEC 保存光标侧车补记 saved origin，在全屏坐标系中重建 saved slot 后再设置活动边界与 origin，以免改变 saved 的绝对行位置。活动 origin 光标若经 DECRC 落到当前边界外，或处于已擦空的 pending-wrap cell，本阶段明确返回可恢复的 CONFLICT，不以 CUP 静默夹紧；PTY 后续输出回到支持的 cut 后仍可恢复。
 - 在各恢复窗口、legacy/chunked 下用独立 Node source screen 比较快照及相同后续 LF/RI/CUP/DECRC 字节的语义；Node serializer 若丢失 margin 或产生 BCE 差异继续独立报告失败，不能将源状态通过称作 SDK replay 兼容通过。新的 source-boundary 脚本逐个恢复计划取样，原 screen/state oracle 默认矩阵与失败策略不变。
 - `colored-scroll-save` 的 BCE 差异可由不含 ESC 7/8 的更短输入复现：两行终端先硬换行、以蓝底擦除整行、再硬换行并以默认样式擦除整行。addon-serialize 0.14 在滚动发生的行分隔符之后仍以默认色作为背景参照，最后默认空白行省略 ECH，回放留下上一个蓝底 LF 生成的颜色。保留该源状态/回放状态冲突，不为通过对拍而改变 Rust 的源网格。
+
+## 第 28 轮局部滚动区与 origin 阶段验证
+
+- 实现提交 `9692f0c`：屏幕内核公开只读 margin/origin，快照重画后恢复上下边界、origin、saved origin 与相对光标；保留窄/宽字符 pending wrap。新增 4 项屏幕单测及 1 项 TCP/Unix 真实 PTY 集成，后者完成 6 次 legacy/chunked、默认/full/visible 断线重连与 LF/RI 实时续写，页眉页脚、空白格样式及无历史追加均逐格断言。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon`：**107 项通过、0 失败**。Clippy `--all-targets` 退出 0，但仍有既有 `subscribe_changes` dead code、未使用 `paseo-relay` 和 workspace package metadata 警告，不声称 `-D warnings` 通过。修改的 daemon 文件 rustfmt、Node 语法检查与 `git diff --check` 通过。
+- 新的 `scripts/rp-3a-terminal-region-boundary.mjs` 独立取样 5 个向量 × 6 种恢复窗口：**30 个恢复用例、60 个 Rust-vs-source 探针全部通过**；Node serializer 对源状态 **60/60 有差异**，SDK replay 兼容仍为 false。共 156 页 capture、300 个 schema JSON 帧、136 个 Node 解码二进制帧、60 个 PTY 进程成员回收；边界通过仅表示 Rust 保留源状态，不表示 Node replay 完全等价。
+- 原 16 向量 screen chain 未降低判断标准：**15 个完成、90 次恢复/live 对拍通过、2 次 legacy 预算拒绝符合预期、1 次失败**，仍为 `colored-scroll-save:visible-one-chunked` 的 `rows.2.cells.4.4` 背景差异。DEC saved-cursor boundary 另复核 **12 个恢复用例、24 个 Rust-vs-source 探针通过**。
+- 新 BCE 诊断用 19 字节输入不含 saved cursor，证实 Node 在首次滚屏后漏掉默认背景 ECH；仅在隔离诊断回放中插入一个 ECH，即可恢复全部源 cell 状态。未改 Node 安装或 Rust 网格来复制该偏差。脱敏摘要与复现命令保存于 `fixtures/terminal-region-boundary-result.json`。
+- **done=false，blocked=false**。origin 光标在边界外或已擦空的 pending-wrap 上仍明确拒绝；备用屏幕 origin 转换、自定义 tab、reflow/复杂字素簇与其他模式继续验收。Git 持续订阅/写操作、Provider 完整控制、官方 app/Relay/CLI、5 分钟负载与三轮耗时/RSS 对照仍未完成。本轮未测性能或 RSS，不报告提速或内存降低。
