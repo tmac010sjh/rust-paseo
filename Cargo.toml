@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/paseo-protocol",
+    "crates/paseo-relay",
+    "crates/paseo-storage",
+    "crates/paseo-git",
+    "crates/paseo-pty",
+    "crates/paseo-providers",
+    "crates/paseo-daemon",
+    "crates/paseo-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+paseo-protocol = { path = "crates/paseo-protocol" }
+paseo-relay = { path = "crates/paseo-relay" }
+paseo-storage = { path = "crates/paseo-storage" }
+paseo-git = { path = "crates/paseo-git" }
+paseo-pty = { path = "crates/paseo-pty" }
+paseo-providers = { path = "crates/paseo-providers" }
+paseo-daemon = { path = "crates/paseo-daemon" }

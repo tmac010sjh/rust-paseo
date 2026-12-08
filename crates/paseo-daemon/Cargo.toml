@@ -1,0 +1,13 @@
+[package]
+name = "paseo-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+paseo-protocol = { workspace = true }
+paseo-relay = { workspace = true }
+paseo-storage = { workspace = true }
+paseo-git = { workspace = true }
+paseo-pty = { workspace = true }
+paseo-providers = { workspace = true }

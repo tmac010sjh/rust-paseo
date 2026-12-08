@@ -1,0 +1,8 @@
+[package]
+name = "paseo-pty"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+paseo-protocol = { workspace = true }

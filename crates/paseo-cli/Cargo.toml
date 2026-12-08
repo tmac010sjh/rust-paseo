@@ -1,0 +1,14 @@
+[package]
+name = "paseo-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rust-paseo"
+path = "src/main.rs"
+
+[dependencies]
+paseo-protocol = { workspace = true }
+paseo-relay = { workspace = true }
+paseo-daemon = { workspace = true }
