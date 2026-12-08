@@ -1,10 +1,14 @@
 //! Multi-threaded high-concurrency Paseo daemon core.
 //!
-//! Pre-research internals; protocol/storage/provider adapters are integrated later.
+//! Local transport, sharded state and validated persistent session dispatch.
 
 pub mod auth;
 pub mod directory;
+pub mod dispatch;
 pub mod manager;
+mod persistent_directory;
+mod resource_locks;
+pub mod server;
 mod sharded;
 pub mod singleflight;
 pub mod timeline;

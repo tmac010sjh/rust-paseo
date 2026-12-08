@@ -1,0 +1,153 @@
+//! Bounded ownership of authenticated sessions and concurrent request tasks.
+use std::{io, net::SocketAddr, num::NonZeroUsize, sync::Arc, time::Duration};
+use tokio::{
+    sync::watch,
+    task::{JoinHandle, JoinSet},
+    time::timeout,
+};
+
+use crate::{
+    auth::LocalCredential,
+    dispatch::SessionDispatcher,
+    transport::{LocalServer, LocalSession, LocalTransportConfig},
+};
+
+#[derive(Clone, Debug)]
+pub struct SessionServerConfig {
+    pub transport: LocalTransportConfig,
+    pub requests_per_session: NonZeroUsize,
+    /// Allows accepted disk transactions to finish after the socket disconnects.
+    pub shutdown_timeout: Duration,
+}
+
+impl Default for SessionServerConfig {
+    fn default() -> Self {
+        let mut transport = LocalTransportConfig::default();
+        // Every admitted connection can finish hello during a burst, before
+        // the session supervisor is scheduled again. The budget stays bounded.
+        transport.pending_sessions = transport.max_connections;
+        Self {
+            transport,
+            requests_per_session: NonZeroUsize::new(16).unwrap(),
+            shutdown_timeout: Duration::from_secs(10),
+        }
+    }
+}
+
+pub struct SessionServer {
+    address: SocketAddr,
+    stop: watch::Sender<bool>,
+    supervisor: Option<JoinHandle<io::Result<()>>>,
+}
+
+impl SessionServer {
+    /// Lifecycle/CLI layers supply the explicit home through the dispatcher and
+    /// the credential without exposing it to session handlers or logs.
+    pub async fn bind(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        credential: LocalCredential,
+    ) -> io::Result<Self> {
+        if config.shutdown_timeout.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "shutdown timeout must be positive",
+            ));
+        }
+        let mut transport = LocalServer::bind(config.transport.clone(), credential).await?;
+        let address = transport.local_addr();
+        let (stop, mut stopping) = watch::channel(false);
+        let supervisor = tokio::spawn(async move {
+            let mut sessions = JoinSet::new();
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = stopping.changed() => break,
+                    Some(_) = sessions.join_next(), if !sessions.is_empty() => {},
+                    session = transport.accept() => match session {
+                        Some(session) if sessions.len() < config.transport.max_connections.get() => {
+                            sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone()));
+                        }
+                        Some(_) => {},
+                        None => break,
+                    }
+                }
+            }
+            let result = transport.shutdown().await;
+            let draining = async { while sessions.join_next().await.is_some() {} };
+            if timeout(config.shutdown_timeout, draining).await.is_err() {
+                sessions.abort_all();
+                while sessions.join_next().await.is_some() {}
+            }
+            result
+        });
+        Ok(Self {
+            address,
+            stop,
+            supervisor: Some(supervisor),
+        })
+    }
+
+    pub fn local_addr(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub async fn shutdown(mut self) -> io::Result<()> {
+        let _ = self.stop.send(true);
+        if let Some(supervisor) = self.supervisor.take() {
+            supervisor
+                .await
+                .map_err(|_| io::Error::other("session supervisor failed"))??;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for SessionServer {
+    fn drop(&mut self) {
+        let _ = self.stop.send(true);
+    }
+}
+
+async fn serve_session(
+    mut session: LocalSession,
+    dispatcher: Arc<SessionDispatcher>,
+    request_limit: usize,
+    mut stopping: watch::Receiver<bool>,
+) {
+    if session
+        .outbound
+        .try_send(dispatcher.initial_state())
+        .is_err()
+    {
+        return;
+    }
+    let mut requests = JoinSet::new();
+    loop {
+        tokio::select! {
+            biased;
+            _ = stopping.changed() => break,
+            _ = session.outbound.closed() => break,
+            Some(response) = requests.join_next(), if !requests.is_empty() => {
+                match response {
+                    Ok(response) => {
+                        if session.outbound.try_send(response).is_err() { break; }
+                    },
+                    // Fail closed on a slow reader or task failure, leaving other sessions healthy.
+                    _ => break,
+                }
+            }
+            request = session.inbound.recv(), if requests.len() < request_limit => match request {
+                Some(request) => {
+                    let dispatcher = dispatcher.clone();
+                    requests.spawn(async move { dispatcher.dispatch(request).await });
+                }
+                None => break,
+            }
+        }
+    }
+    // Disconnect does not cancel an accepted multi-step mutation. The owning
+    // server gives all session tasks a bounded grace period during shutdown.
+    drop(session);
+    while requests.join_next().await.is_some() {}
+}

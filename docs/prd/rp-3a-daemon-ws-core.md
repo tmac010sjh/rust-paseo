@@ -50,6 +50,8 @@
 | --- | --- |
 | `docs/prd/rp-3a-daemon-ws-core.md` | 本 PRD、冻结合同、差异与验证入口 |
 | `crates/paseo-daemon/src/{auth,sharded,manager,timeline,directory,singleflight,transport}.rs` | 无前置实现依赖的核心原型 |
+| `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
+| `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
 | `crates/paseo-daemon/tests/` | 多线程状态/背压/取消/并发补读与隔离传输测试 |
 | `crates/paseo-daemon/examples/` | 离线 hello 差分输入适配、可重复的内存基准 |
 | `crates/paseo-daemon/fixtures/` | 无凭据的协议/并发基准语料 |
@@ -120,6 +122,14 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core
 - 只读 Node `session.js:3106` 显示正式 `project.remove` 级联归档活动 Workspace/Agent 后删除 Project，与预研 `Directory` 的非空拒绝策略不同。正式持久化目录按 Node 语义执行；预研原型保留为独立边界测试，不再作为正式行为承诺。项目级互斥协调创建/归档/删除，锁不影响其他项目。
 - Node `session.js:1056` 的 `sendInitialState()` 不主动推送 Agent 列表；WebSocket admission 发送 `status` / `server_info`。正式 dispatcher 遵循这个初始化顺序，不伪造目录 hydration。
 - 本轮先接入正式 schema 边界、隔离服务启动 API、持久化目录 CRUD 和 Agent 创建/查询/归档。暂未适配的 Provider、terminal、Git/diff 请求返回明确的 `rpc_error`，不把未执行的副作用报告为成功。只有真实端到端、官方客户端、独立 Oracle 与三轮性能比较全部完成才可报 done。
+
+## 第 3 轮目录阶段修正
+
+- 正式 WorkspaceDescriptor 的状态枚举没有 `idle`；只读 Node `session.js:4783` 对无运行任务的 Workspace 使用 `done`。本实现按该投影返回，title 优先于 derived displayName。
+- Agent 创建请求的可选 `agentId` 必须是 UUID。集成测试使用稳定 UUID，保持正式 schema 校验，不将非法夹具数据视为实现合同。
+- 正式 SessionServer 默认接纳队列预算与连接预算相同（128），避免 50 个合法 hello 同时完成时因 supervisor 尚未获调度而被 16 槽队列拒绝。底层 LocalServer 继续支持较小的显式队列和 fail-closed 背压测试。
+
+- 本阶段 `cargo test -p paseo-daemon` 全部 **35 项通过**，其中新增 `session_dispatch` 7 项通过；覆盖持久化恢复、24 路幂等创建、同 ID 互斥、legacy archive、分页/可见性、Project 删除竞争及 50 个真实 WebSocket 客户端创建/重连。隔离 target 为 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`，测试仅使用临时目录和端口 0。本结果不包含 Provider 或性能终验。
 
 ## 前置完成后的第一步
 

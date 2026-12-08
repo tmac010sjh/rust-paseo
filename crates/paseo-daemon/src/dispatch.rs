@@ -1,0 +1,794 @@
+//! Validated session request boundary shared by local and future relay transports.
+use std::{collections::BTreeMap, path::Path, sync::Arc};
+
+use paseo_git::GitService;
+use paseo_protocol::{ClientSessionMessage, DaemonSessionMessage};
+use paseo_storage::{AgentRecord, CreationLease, Storage, StorageError, request_fingerprint};
+use serde_json::{Value, json};
+use tokio::sync::OwnedMutexGuard;
+use uuid::Uuid;
+
+use crate::{
+    manager::{AgentManager, NewAgent},
+    persistent_directory::PersistentDirectory,
+    resource_locks::ResourceLocks,
+};
+
+pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
+
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct DispatchError {
+    pub code: &'static str,
+    pub message: &'static str,
+}
+
+impl DispatchError {
+    pub(crate) fn invalid(message: &'static str) -> Self {
+        Self {
+            code: "INVALID_REQUEST",
+            message,
+        }
+    }
+    pub(crate) fn not_found(message: &'static str) -> Self {
+        Self {
+            code: "NOT_FOUND",
+            message,
+        }
+    }
+    pub(crate) fn conflict(message: &'static str) -> Self {
+        Self {
+            code: "CONFLICT",
+            message,
+        }
+    }
+    pub(crate) fn unsupported(message: &'static str) -> Self {
+        Self {
+            code: "UNSUPPORTED_REQUEST",
+            message,
+        }
+    }
+    pub(crate) fn internal(message: &'static str) -> Self {
+        Self {
+            code: "INTERNAL_ERROR",
+            message,
+        }
+    }
+}
+
+impl From<StorageError> for DispatchError {
+    fn from(error: StorageError) -> Self {
+        match error {
+            StorageError::RequestConflict => {
+                Self::conflict("Idempotency key was used with different input")
+            }
+            StorageError::ResourceConflict => Self::conflict("Resource ID is already claimed"),
+            StorageError::Invalid(_) => Self::invalid("Invalid persisted resource"),
+            // Never expose stored JSON, credentials, subprocess diagnostics or paths.
+            _ => Self::internal("Persistent storage operation failed"),
+        }
+    }
+}
+
+/// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
+pub struct SessionDispatcher {
+    directory: PersistentDirectory,
+    manager: Arc<AgentManager>,
+    agent_locks: ResourceLocks,
+    server_id: String,
+}
+
+impl SessionDispatcher {
+    pub async fn open(home: impl AsRef<Path>) -> Result<Arc<Self>> {
+        let storage = Storage::open(home).await?;
+        // GitService::default probes the executable synchronously.
+        let git = tokio::task::spawn_blocking(GitService::default)
+            .await
+            .map_err(|_| DispatchError::internal("Git service initialization failed"))?;
+        let server_id = storage.home.get_or_create_server_id().await?;
+        let manager = Arc::new(AgentManager::default());
+        for record in storage.agents.list_all() {
+            manager
+                .create(NewAgent {
+                    id: record.id.clone(),
+                    provider: record.provider.clone(),
+                    cwd: record.cwd.clone(),
+                    workspace_id: record.workspace_id.clone(),
+                    title: record
+                        .extra
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                })
+                .await
+                .map_err(|_| DispatchError::internal("Agent recovery failed"))?;
+            if record.archived_at.is_some() {
+                manager
+                    .archive(&record.id)
+                    .await
+                    .map_err(|_| DispatchError::internal("Agent recovery failed"))?;
+            }
+        }
+        Ok(Arc::new(Self {
+            directory: PersistentDirectory::new(storage, git),
+            manager,
+            agent_locks: ResourceLocks::default(),
+            server_id,
+        }))
+    }
+
+    pub fn storage(&self) -> &Storage {
+        &self.directory.storage
+    }
+    pub fn manager(&self) -> &Arc<AgentManager> {
+        &self.manager
+    }
+
+    /// This is the only unsolicited initialization message in the current profile.
+    pub fn initial_state(&self) -> Value {
+        json!({"type":"status", "payload": {
+            "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
+            "version":env!("CARGO_PKG_VERSION"),
+            "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
+            "features": {"directorySync":false, "terminalCollection":false, "creationLifecycle":false}
+        }})
+    }
+
+    /// Both ingress and egress pass the same schemas as the official Node client.
+    /// Unsupported requests fail explicitly and do not perform a partial side effect.
+    pub async fn dispatch(&self, request: Value) -> Value {
+        let request_id = request
+            .get("requestId")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty() && id.len() <= 512)
+            .unwrap_or("invalid-request")
+            .to_owned();
+        let request_type = request
+            .get("type")
+            .and_then(Value::as_str)
+            .filter(|kind| kind.len() <= 128)
+            .unwrap_or("invalid")
+            .to_owned();
+        let parsed = serde_json::from_value::<ClientSessionMessage>(request);
+        let result = match parsed {
+            Ok(parsed) => match serde_json::to_value(parsed) {
+                Ok(request) => self.route(&request).await,
+                Err(_) => Err(DispatchError::invalid("Invalid session request")),
+            },
+            Err(_) => Err(DispatchError::invalid("Invalid session request")),
+        };
+        let response = match result {
+            Ok(response) => response,
+            Err(error) => rpc_error(&request_id, &request_type, error),
+        };
+        match serde_json::from_value::<DaemonSessionMessage>(response) {
+            Ok(response) => serde_json::to_value(response).expect("protocol model serializes"),
+            Err(_) => rpc_error(
+                &request_id,
+                &request_type,
+                DispatchError::internal("Invalid daemon response"),
+            ),
+        }
+    }
+
+    async fn route(&self, request: &Value) -> Result<Value> {
+        let id = text(request, "requestId").unwrap_or("untracked");
+        let kind = text(request, "type")?;
+        match kind {
+            "ping" => {
+                let timestamp = time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
+                let mut payload = json!({"requestId":id,"serverReceivedAt":timestamp as i64,"serverSentAt":timestamp as i64});
+                if let Some(value) = request.get("clientSentAt") {
+                    payload["clientSentAt"] = value.clone();
+                }
+                Ok(reply("pong", payload))
+            }
+            "project.list.request" => {
+                let projects: Vec<_> = self
+                    .storage()
+                    .projects
+                    .list_active()
+                    .iter()
+                    .map(|p| PersistentDirectory::project_descriptor(p))
+                    .collect();
+                Ok(reply(
+                    "project.list.response",
+                    json!({"requestId":id,"projects":projects}),
+                ))
+            }
+            "project.add.request" => {
+                let result = self.directory.add_project(text(request, "cwd")?).await;
+                let (project, error, code) = match result {
+                    Ok(project) => (
+                        PersistentDirectory::project_descriptor(&project),
+                        Value::Null,
+                        Value::Null,
+                    ),
+                    Err(error) => (
+                        Value::Null,
+                        json!(error.message),
+                        if error.code == "NOT_FOUND" {
+                            json!("directory_not_found")
+                        } else {
+                            Value::Null
+                        },
+                    ),
+                };
+                Ok(reply(
+                    "project.add.response",
+                    json!({"requestId":id,"project":project,"error":error,"errorCode":code}),
+                ))
+            }
+            "project.remove.request" => self.remove_project(request).await,
+            "workspace.create.request" => {
+                let (workspace, creation) = self.create_workspace(request).await?;
+                let mut payload = json!({"requestId":id,"workspace":workspace,"setupTerminalId":null,"error":null});
+                if let Some(creation) = creation {
+                    payload["creation"] = creation;
+                }
+                Ok(reply("workspace.create.response", payload))
+            }
+            "fetch_workspaces_request" => self.list_workspaces(request),
+            "archive_workspace_request" => {
+                let ws_id = text(request, "workspaceId")?;
+                let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
+                let timestamp = now();
+                self.archive_workspace_contents(ws_id, &timestamp).await?;
+                Ok(reply(
+                    "archive_workspace_response",
+                    json!({"requestId":id,"workspaceId":ws_id,"archivedAt":timestamp,"error":null}),
+                ))
+            }
+            "agent.create.request" => {
+                let (agent, creation) = self.create_agent(request).await?;
+                let mut payload = json!({"requestId":id,"agent":agent,"error":null});
+                if let Some(creation) = creation {
+                    payload["creation"] = creation;
+                }
+                Ok(reply("agent.create.response", payload))
+            }
+            "fetch_agents_request" => self.list_agents(request).await,
+            "fetch_agent_request" => {
+                let record = self.storage().agents.get(text(request, "agentId")?);
+                let (agent, project, error) = if let Some(record) = record {
+                    (
+                        self.agent_snapshot(&record).await?,
+                        self.directory.placement_for_agent(&record),
+                        Value::Null,
+                    )
+                } else {
+                    (Value::Null, Value::Null, json!("Agent not found"))
+                };
+                Ok(reply(
+                    "fetch_agent_response",
+                    json!({"requestId":id,"agent":agent,"project":project,"error":error}),
+                ))
+            }
+            "archive_agent_request" => {
+                let agent_id = text(request, "agentId")?;
+                let timestamp = self.archive_agent(agent_id).await?;
+                Ok(reply(
+                    "agent_archived",
+                    json!({"requestId":id,"agentId":agent_id,"archivedAt":timestamp}),
+                ))
+            }
+            "close_items_request" => {
+                if request["terminalIds"]
+                    .as_array()
+                    .is_some_and(|ids| !ids.is_empty())
+                {
+                    return Err(DispatchError::unsupported(
+                        "Terminal closure is not integrated yet",
+                    ));
+                }
+                let mut agents = Vec::new();
+                if let Some(ids) = request["agentIds"].as_array() {
+                    for agent_id in ids {
+                        let agent_id = agent_id
+                            .as_str()
+                            .ok_or_else(|| DispatchError::invalid("Invalid Agent ID"))?;
+                        let timestamp = self.archive_agent(agent_id).await?;
+                        agents.push(json!({"agentId":agent_id,"archivedAt":timestamp}));
+                    }
+                }
+                Ok(reply(
+                    "close_items_response",
+                    json!({"requestId":id,"agents":agents,"terminals":[]}),
+                ))
+            }
+            // Provider and stream adapters are wired in the next implementation stage.
+            _ => Err(DispatchError::unsupported("Request is not integrated yet")),
+        }
+    }
+
+    async fn creation_lease(&self, kind: &str, request: &Value) -> Result<Option<CreationLease>> {
+        let Some(key) = request["idempotencyKey"].as_str() else {
+            return Ok(None);
+        };
+        let mut fingerprint = request.clone();
+        if let Some(object) = fingerprint.as_object_mut() {
+            for key in ["requestId", "subscribe"] {
+                object.remove(key);
+            }
+        }
+        Ok(Some(
+            self.storage()
+                .creations
+                .begin(kind, key, request_fingerprint(&fingerprint), json!({}))
+                .await?,
+        ))
+    }
+
+    async fn create_workspace(&self, request: &Value) -> Result<(Value, Option<Value>)> {
+        let lease = self.creation_lease("workspace", request).await?;
+        if let Some(lease) = &lease {
+            let record = lease.read().await?;
+            if record.snapshot["phase"] == "completed" {
+                return Ok((record.snapshot["workspace"].clone(), Some(record.snapshot)));
+            }
+            if record.in_flight.is_some() {
+                return Err(DispatchError::conflict(
+                    "Creation outcome requires reconciliation",
+                ));
+            }
+        }
+        // Mark the side effect before admission. A crash in this interval is
+        // explicitly uncertain; never allocate again from a stale receipt.
+        let request = request.clone();
+        if let Some(lease) = &lease {
+            let mut record = lease.read().await?;
+            record.snapshot["workspaceId"] = request["workspaceId"].clone();
+            record.in_flight = Some("workspace".into());
+            lease.save(record).await?;
+        }
+        let workspace = self.directory.create_workspace(&request).await?;
+        let creation = if let Some(lease) = lease {
+            let mut record = lease.read().await?;
+            record.snapshot["phase"] = json!("completed");
+            record.snapshot["revision"] = json!(1);
+            record.snapshot["workspaceId"] = workspace["id"].clone();
+            record.snapshot["workspace"] = workspace.clone();
+            record.in_flight = None;
+            lease.save(record.clone()).await?;
+            Some(record.snapshot)
+        } else {
+            None
+        };
+        Ok((workspace, creation))
+    }
+
+    async fn create_agent(&self, request: &Value) -> Result<(Value, Option<Value>)> {
+        // Reject unsupported side effects before allocating a receipt or resource.
+        if ["initialPrompt", "git", "worktree"]
+            .iter()
+            .any(|key| request.get(key).is_some())
+        {
+            return Err(DispatchError::unsupported(
+                "Agent launch and worktree setup are not integrated yet",
+            ));
+        }
+        let config = &request["config"];
+        let provider = text(config, "provider")?;
+        if !["pi", "claude", "codex"].contains(&provider) {
+            return Err(DispatchError::invalid("Unsupported provider"));
+        }
+        let cwd = PersistentDirectory::canonical_directory(text(config, "cwd")?)
+            .await?
+            .to_string_lossy()
+            .into_owned();
+        let _workspace_guard: Option<(OwnedMutexGuard<()>, Arc<Value>)> =
+            if let Some(ws_id) = request["workspaceId"].as_str() {
+                let guard = self.directory.lock_workspace(ws_id).await?;
+                if guard.1["cwd"] != cwd {
+                    return Err(DispatchError::invalid(
+                        "Agent directory does not match workspace",
+                    ));
+                }
+                Some(guard)
+            } else {
+                None
+            };
+        let lease = self.creation_lease("agent", request).await?;
+        if let Some(lease) = &lease {
+            let record = lease.read().await?;
+            if record.snapshot["phase"] == "completed" {
+                return Ok((record.snapshot["agent"].clone(), Some(record.snapshot)));
+            }
+            if record.in_flight.is_some() {
+                return Err(DispatchError::conflict(
+                    "Creation outcome requires reconciliation",
+                ));
+            }
+        }
+        let agent_id = request["agentId"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+        safe_id(&agent_id)?;
+        let _agent_guard = self.agent_locks.lock(agent_id.clone()).await;
+        if self.storage().agents.get(&agent_id).is_some() {
+            return Err(DispatchError::conflict("Agent ID already exists"));
+        }
+        if let Some(lease) = &lease {
+            lease.claim("agent", &agent_id, false).await?;
+            let mut receipt = lease.read().await?;
+            receipt.snapshot["agentId"] = json!(agent_id);
+            receipt.snapshot["workspaceId"] = request["workspaceId"].clone();
+            receipt.in_flight = Some("agent".into());
+            lease.save(receipt).await?;
+        }
+        let timestamp = now();
+        let mut extra = BTreeMap::new();
+        extra.insert("config".into(), config.clone());
+        for key in ["title", "model", "thinkingOptionId"] {
+            if let Some(value) = config.get(key) {
+                extra.insert(key.into(), value.clone());
+            }
+        }
+        for key in ["internal", "background"] {
+            if let Some(value) = request.get(key) {
+                extra.insert(key.into(), value.clone());
+            }
+        }
+        let record = AgentRecord {
+            id: agent_id.clone(),
+            provider: provider.into(),
+            cwd: cwd.clone(),
+            created_at: timestamp.clone(),
+            updated_at: timestamp,
+            workspace_id: request["workspaceId"].as_str().map(str::to_owned),
+            archived_at: None,
+            last_status: "idle".into(),
+            labels: serde_json::from_value(request["labels"].clone())
+                .map_err(|_| DispatchError::invalid("Invalid labels"))?,
+            metadata: serde_json::from_value(request.get("metadata").cloned().unwrap_or(json!({})))
+                .map_err(|_| DispatchError::invalid("Invalid metadata"))?,
+            extra,
+        };
+        self.storage().agents.upsert(record.clone()).await?;
+        self.manager
+            .create(NewAgent {
+                id: agent_id,
+                provider: provider.into(),
+                cwd,
+                workspace_id: record.workspace_id.clone(),
+                title: config["title"].as_str().map(str::to_owned),
+            })
+            .await
+            .map_err(|_| DispatchError::internal("Agent state creation failed"))?;
+        let agent = self.agent_snapshot(&record).await?;
+        let creation = if let Some(lease) = lease {
+            let mut receipt = lease.read().await?;
+            receipt.snapshot["phase"] = json!("completed");
+            receipt.snapshot["revision"] = json!(1);
+            receipt.snapshot["agent"] = agent.clone();
+            receipt.in_flight = None;
+            lease.save(receipt.clone()).await?;
+            Some(receipt.snapshot)
+        } else {
+            None
+        };
+        Ok((agent, creation))
+    }
+
+    async fn archive_agent(&self, id: &str) -> Result<String> {
+        let _guard = self.agent_locks.lock(id.to_owned()).await;
+        self.archive_agent_locked(id, &now()).await
+    }
+
+    async fn archive_agent_locked(&self, id: &str, timestamp: &str) -> Result<String> {
+        let record = self
+            .storage()
+            .agents
+            .get(id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(timestamp) = &record.archived_at {
+            return Ok(timestamp.clone());
+        }
+        // Persistent marker is written before publishing the in-memory state.
+        let archived_at = timestamp.to_owned();
+        self.storage()
+            .agents
+            .update(id, move |record| {
+                record.archived_at = Some(archived_at.clone());
+                record.updated_at = archived_at;
+                record.last_status = "closed".into();
+                Ok(())
+            })
+            .await?;
+        self.manager
+            .archive(id)
+            .await
+            .map_err(|_| DispatchError::internal("Agent archival failed"))?;
+        Ok(timestamp.to_owned())
+    }
+
+    async fn archive_workspace_contents(&self, ws_id: &str, timestamp: &str) -> Result<()> {
+        for record in self.storage().agents.list_all() {
+            if record.workspace_id.as_deref() == Some(ws_id) && record.archived_at.is_none() {
+                let _guard = self.agent_locks.lock(record.id.clone()).await;
+                self.archive_agent_locked(&record.id, timestamp).await?;
+            }
+        }
+        self.directory
+            .archive_workspace_record(ws_id, timestamp)
+            .await
+    }
+
+    async fn remove_project(&self, request: &Value) -> Result<Value> {
+        let id = text(request, "projectId")?;
+        let (_guard, _) = self.directory.lock_project(id).await?;
+        let mut removed = Vec::new();
+        for ws in self.storage().workspaces.list_active() {
+            if ws["projectId"] == id {
+                let ws_id = text(&ws, "workspaceId")?;
+                self.archive_workspace_contents(ws_id, &now()).await?;
+                removed.push(ws_id.to_owned());
+            }
+        }
+        self.storage().projects.remove(id).await?;
+        Ok(reply(
+            "project.remove.response",
+            json!({"requestId":request["requestId"],"projectId":id,"accepted":true,"removedWorkspaceIds":removed,"error":null}),
+        ))
+    }
+
+    pub async fn agent_snapshot(&self, record: &AgentRecord) -> Result<Value> {
+        let state = self
+            .manager
+            .get(&record.id)
+            .await
+            .map_err(|_| DispatchError::not_found("Agent not found"))?;
+        let mut snapshot = json!({
+            "id":record.id,"provider":record.provider,"cwd":record.cwd,
+            "model":record.extra.get("model").unwrap_or(&Value::Null),
+            "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":null,
+            "status":if state.archived || record.last_status == "closed" || record.last_status == "running" {"closed"} else {"idle"},
+            "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":false,
+                "supportsDynamicModes":false,"supportsMcpServers":false,"supportsReasoningStream":true,
+                "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
+            "currentModeId":null,"availableModes":[],"pendingPermissions":[],"persistence":null,
+            "title":record.extra.get("title").unwrap_or(&Value::Null),"labels":record.labels,"metadata":record.metadata,
+            "archivedAt":record.archived_at,
+        });
+        if let Some(ws_id) = &record.workspace_id {
+            snapshot["workspaceId"] = json!(ws_id);
+        }
+        for key in ["thinkingOptionId", "internal", "background"] {
+            if let Some(value) = record.extra.get(key) {
+                snapshot[key] = value.clone();
+            }
+        }
+        Ok(snapshot)
+    }
+
+    fn list_workspaces(&self, request: &Value) -> Result<Value> {
+        reject_subscriptions(request)?;
+        let filter = &request["filter"];
+        let mut entries = Vec::new();
+        for ws in self.storage().workspaces.list_active() {
+            if !visible(&ws, request)
+                || filter["projectId"]
+                    .as_str()
+                    .is_some_and(|id| ws["projectId"] != id)
+                || filter["idPrefix"].as_str().is_some_and(|prefix| {
+                    !ws["workspaceId"].as_str().unwrap_or("").starts_with(prefix)
+                })
+            {
+                continue;
+            }
+            let descriptor = self.directory.workspace_descriptor(&ws)?;
+            if filter["query"].as_str().is_some_and(|q| {
+                !descriptor["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&q.to_lowercase())
+            }) {
+                continue;
+            }
+            entries.push(descriptor);
+        }
+        sort_entries(&mut entries, request, "id", false);
+        let (entries, page) = paginate(entries, request, "id")?;
+        let empty: Vec<_> = self
+            .storage()
+            .projects
+            .list_active()
+            .into_iter()
+            .filter(|project| {
+                !self
+                    .storage()
+                    .workspaces
+                    .list_active()
+                    .iter()
+                    .any(|ws| ws["projectId"] == project["projectId"])
+                    && !filter["projectId"]
+                        .as_str()
+                        .is_some_and(|id| project["projectId"] != id)
+            })
+            .map(|p| PersistentDirectory::project_descriptor(&p))
+            .collect();
+        Ok(reply(
+            "fetch_workspaces_response",
+            json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"emptyProjects":empty,"pageInfo":page}),
+        ))
+    }
+
+    async fn list_agents(&self, request: &Value) -> Result<Value> {
+        reject_subscriptions(request)?;
+        let filter = &request["filter"];
+        let mut entries = Vec::new();
+        for record in self.storage().agents.list_all() {
+            if record.archived_at.is_some() && filter["includeArchived"] != true {
+                continue;
+            }
+            let agent = self.agent_snapshot(&record).await?;
+            if !visible(&agent, request) {
+                continue;
+            }
+            if filter["labels"]
+                .as_object()
+                .is_some_and(|labels| labels.iter().any(|(k, v)| agent["labels"][k] != *v))
+            {
+                continue;
+            }
+            if filter["statuses"]
+                .as_array()
+                .is_some_and(|statuses| !statuses.contains(&agent["status"]))
+            {
+                continue;
+            }
+            if filter["requiresAttention"] == true {
+                continue;
+            }
+            if let Some(thinking) = filter.get("thinkingOptionId") {
+                if agent.get("thinkingOptionId").unwrap_or(&Value::Null) != thinking {
+                    continue;
+                }
+            }
+            let project = self.directory.placement_for_agent(&record);
+            if filter["projectKeys"]
+                .as_array()
+                .is_some_and(|keys| !keys.contains(&project["projectKey"]))
+            {
+                continue;
+            }
+            entries.push(json!({"agent":agent,"project":project}));
+        }
+        sort_entries(&mut entries, request, "id", true);
+        let (entries, page) = paginate(entries, request, "agent.id")?;
+        Ok(reply(
+            "fetch_agents_response",
+            json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page}),
+        ))
+    }
+}
+
+fn visible(record: &Value, request: &Value) -> bool {
+    (record["internal"] != true || request["filter"]["includeInternal"] == true)
+        && (record["background"] != true
+            || request["filter"]["includeBackground"] == true
+            || request["includeBackground"] == true)
+}
+
+fn reject_subscriptions(request: &Value) -> Result<()> {
+    if request.get("subscribe").is_some() || request.get("sync").is_some() {
+        Err(DispatchError::unsupported(
+            "Directory subscriptions and incremental sync are not integrated yet",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn sort_entries(entries: &mut [Value], request: &Value, id: &str, agents: bool) {
+    let record = |v: &Value| {
+        if agents {
+            v["agent"].clone()
+        } else {
+            v.clone()
+        }
+    };
+    entries.sort_by(|a, b| {
+        let (a, b) = (record(a), record(b));
+        if let Some(sort) = request["sort"].as_array() {
+            for sort in sort {
+                let key = match sort["key"].as_str().unwrap_or("") {
+                    "created_at" => "createdAt",
+                    "updated_at" => "updatedAt",
+                    "activity_at" => "activityAt",
+                    "project_id" => "projectId",
+                    "title" => "title",
+                    "name" => "name",
+                    _ => "status",
+                };
+                let cmp = a[key]
+                    .as_str()
+                    .unwrap_or("")
+                    .cmp(b[key].as_str().unwrap_or(""));
+                let cmp = if sort["direction"] == "desc" {
+                    cmp.reverse()
+                } else {
+                    cmp
+                };
+                if !cmp.is_eq() {
+                    return cmp;
+                }
+            }
+        }
+        a[id]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b[id].as_str().unwrap_or(""))
+    });
+}
+
+fn paginate(entries: Vec<Value>, request: &Value, id_path: &str) -> Result<(Vec<Value>, Value)> {
+    let identity = |v: &Value| {
+        if id_path == "agent.id" {
+            v["agent"]["id"].as_str().unwrap_or("").to_owned()
+        } else {
+            v[id_path].as_str().unwrap_or("").to_owned()
+        }
+    };
+    let start = if let Some(cursor) = request["page"]["cursor"].as_str() {
+        let cursor = cursor
+            .strip_prefix("after:")
+            .ok_or_else(|| DispatchError::invalid("Invalid page cursor"))?;
+        entries
+            .iter()
+            .position(|entry| identity(entry) == cursor)
+            .ok_or_else(|| DispatchError::invalid("Stale page cursor"))?
+            + 1
+    } else {
+        0
+    };
+    let limit = request["page"]["limit"].as_u64().unwrap_or(100) as usize;
+    let has_more = entries.len().saturating_sub(start) > limit;
+    let page: Vec<_> = entries.into_iter().skip(start).take(limit).collect();
+    let next = if has_more {
+        page.last().map(|v| format!("after:{}", identity(v)))
+    } else {
+        None
+    };
+    Ok((
+        page,
+        json!({"nextCursor":next,"prevCursor":null,"hasMore":has_more}),
+    ))
+}
+
+pub(crate) fn reply(kind: &str, payload: Value) -> Value {
+    json!({"type":kind,"payload":payload})
+}
+fn rpc_error(id: &str, kind: &str, error: DispatchError) -> Value {
+    reply(
+        "rpc_error",
+        json!({"requestId":id,"requestType":kind,"code":error.code,"error":error.message}),
+    )
+}
+
+pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| DispatchError::invalid("Missing required string"))
+}
+
+pub(crate) fn now() -> String {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .expect("current UTC timestamp formats")
+}
+
+fn safe_id(id: &str) -> Result<()> {
+    if id.is_empty()
+        || id.len() > 200
+        || [".", ".."].contains(&id)
+        || id.contains(['/', '\\', '\0'])
+    {
+        Err(DispatchError::invalid("Invalid resource ID"))
+    } else {
+        Ok(())
+    }
+}

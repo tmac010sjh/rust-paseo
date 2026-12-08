@@ -1,7 +1,6 @@
-//! Dependency-independent local WebSocket transport prototype.
+//! Authenticated local WebSocket transport with bounded session channels.
 //!
-//! Accepts authenticated sessions into bounded channels. The final protocol
-//! dispatcher supplies initial status and validates every session payload.
+//! The session dispatcher supplies initial status and validates business messages.
 
 use crate::auth::{Hello, HelloRequest, LocalCredential};
 use futures_util::{SinkExt, StreamExt};
@@ -239,6 +238,14 @@ async fn connection<S>(
         let Some(Ok(Message::Text(text))) = socket.next().await else {
             return None;
         };
+        // Validate capability/permission extensions as well as the credential core.
+        // The decoded hello is deliberately dropped so no auth survives admission.
+        if !matches!(
+            paseo_protocol::decode_client(text.as_bytes()).ok()?,
+            paseo_protocol::ClientMessage::Hello(_)
+        ) {
+            return None;
+        }
         let value: Value = serde_json::from_str(&text).ok()?;
         let request = HelloRequest::parse(value).ok()?;
         match request.authenticate(&credential, config.protocol_version) {
