@@ -1,0 +1,3077 @@
+{
+  "passed": true,
+  "self_test": true,
+  "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+  "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+  "injected_differences": {
+    "passed": true,
+    "injections": [
+      "background-color",
+      "saved-cursor-node-only",
+      "shared-loss",
+      "empty-vs-space"
+    ],
+    "counts": {
+      "selected_vectors": 3,
+      "attempted_vectors": 2,
+      "completed_vectors": 1,
+      "failed_vectors": 1,
+      "not_run_vectors": 1,
+      "selected_restore_cases": 5,
+      "attempted_restore_cases": 3,
+      "successful_restores": 1,
+      "expected_rejections": 1,
+      "failed_restore_cases": 1,
+      "not_run_restore_cases": 2,
+      "stages": {
+        "passed": 2,
+        "failed": 1,
+        "not-run": 3
+      }
+    }
+  },
+  "node_serializer_witness": {
+    "name": "Node-0.18.2-DECSC-DECRC",
+    "rows": 3,
+    "cols": 8,
+    "prefix_hex": "1b5b33471b37",
+    "suffix_hex": "1b3821",
+    "prefix_bytes": 6,
+    "minimality": "deletion-minimal over complete VT controls for fixed ESC8! witness",
+    "token_deletions": [
+      {
+        "removed_token": 0,
+        "remaining_mismatch": false
+      },
+      {
+        "removed_token": 1,
+        "remaining_mismatch": false
+      }
+    ],
+    "replay_hex": "1b5b32431b5b313b33481b5b3f323568",
+    "snapshot": {
+      "passed": false,
+      "first_difference": {
+        "path": "internal.buffers.normal.savedX",
+        "actual": 0,
+        "expected": 2
+      },
+      "first_cell_difference": null,
+      "first_hidden_difference": {
+        "path": "internal.buffers.normal.savedX",
+        "actual": 0,
+        "expected": 2
+      }
+    },
+    "after_suffix": {
+      "passed": false,
+      "first_difference": {
+        "path": "rows.0.cells.0.0",
+        "actual": "!",
+        "expected": ""
+      },
+      "first_cell_difference": {
+        "buffer": "active",
+        "row": 0,
+        "col": 0,
+        "fields": [
+          "chars",
+          "width",
+          "fgMode",
+          "fg",
+          "bgMode",
+          "bg",
+          "bold",
+          "dim",
+          "italic",
+          "underline",
+          "inverse",
+          "blink",
+          "invisible",
+          "strikethrough",
+          "overline"
+        ],
+        "actual": [
+          "!",
+          1,
+          0,
+          -1,
+          0,
+          -1,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected": [
+          "",
+          1,
+          0,
+          -1,
+          0,
+          -1,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "first_hidden_difference": {
+        "path": "internal.buffers.normal.savedX",
+        "actual": 0,
+        "expected": 2
+      }
+    }
+  },
+  "baseline_exit_code": 1,
+  "baseline_continuation": {
+    "baseline": "0.18.2",
+    "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+    "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+    "mode": "chain",
+    "tracks": "compatibility",
+    "passed": false,
+    "results": [
+      {
+        "name": "colored-scroll-save",
+        "status": "failed",
+        "captures": 5,
+        "cases": [
+          {
+            "name": "default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 1,
+              "input_bytes": 33,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 2,
+              "input_bytes": 40,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-one-chunked",
+            "status": "failed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "failed"
+              },
+              {
+                "name": "await-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              }
+            ],
+            "cut": {
+              "restore_index": 3,
+              "input_bytes": 47,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": false,
+              "first_difference": {
+                "path": "rows.2.cells.4.4",
+                "actual": 0,
+                "expected": 16777216
+              },
+              "first_cell_difference": {
+                "buffer": "active",
+                "row": 2,
+                "col": 4,
+                "fields": [
+                  "chars",
+                  "width",
+                  "fgMode",
+                  "fg",
+                  "bgMode",
+                  "bg",
+                  "bold",
+                  "dim",
+                  "italic",
+                  "underline",
+                  "inverse",
+                  "blink",
+                  "invisible",
+                  "strikethrough",
+                  "overline"
+                ],
+                "actual": [
+                  "",
+                  1,
+                  0,
+                  -1,
+                  0,
+                  -1,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false
+                ],
+                "expected": [
+                  "",
+                  1,
+                  0,
+                  -1,
+                  16777216,
+                  4,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false
+                ]
+              },
+              "first_hidden_difference": null
+            },
+            "replay_hex": "1b631b5b303b313b333b33313b34346d411b5b306d1b5b31581b5b3143212b1b5b34581b5b33430d0a4c4956452b1b5b303b34346d1b5b33581b5b32430d0a1b5b306d4c4956451b5b34581b5b33431b5b3f3235681b5b323b35481b3e1b5b3f316c1b5b3f323030346c1b5b6d",
+            "expected_hex": "1b5b33313b34343b313b336d411b5b306d1b5b3143212b0d0a4c4956452b1b5b34346d1b5b33580d0a1b5b306d4c4956451b5b323b35481b5b3f323568",
+            "failure": {
+              "stage": "colored-scroll-save:visible-one-chunked:compare",
+              "kind": "assertion"
+            }
+          },
+          {
+            "name": "visible-default-chunked",
+            "status": "not-run",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "await-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              }
+            ],
+            "not_run_reason": "prior-vector-stage-failure"
+          },
+          {
+            "name": "full-zero-legacy",
+            "status": "not-run",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "await-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              }
+            ],
+            "not_run_reason": "prior-vector-stage-failure"
+          },
+          {
+            "name": "visible-zero-legacy",
+            "status": "not-run",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "await-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              },
+              {
+                "name": "compare-live",
+                "status": "not-run",
+                "reason": "prior-vector-stage-failure"
+              }
+            ],
+            "not_run_reason": "prior-vector-stage-failure"
+          }
+        ],
+        "failure": {
+          "stage": "colored-scroll-save:visible-one-chunked:compare",
+          "kind": "assertion"
+        },
+        "cleanup": {
+          "passed": true,
+          "failures": []
+        }
+      },
+      {
+        "name": "overwrite-sgr",
+        "status": "passed",
+        "captures": 5,
+        "cases": [
+          {
+            "name": "default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 1,
+              "input_bytes": 38,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 2,
+              "input_bytes": 45,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-one-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 3,
+              "input_bytes": 52,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 4,
+              "input_bytes": 59,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 5,
+              "input_bytes": 66,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 6,
+              "input_bytes": 73,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          }
+        ],
+        "cleanup": {
+          "passed": true,
+          "failures": []
+        }
+      }
+    ],
+    "shutdown_passed": true,
+    "selected_vectors": 2,
+    "attempted_vectors": 2,
+    "completed_vectors": 1,
+    "failed_vectors": 1,
+    "not_run_vectors": 0,
+    "selected_restore_cases": 12,
+    "attempted_restore_cases": 9,
+    "successful_restores": 8,
+    "expected_rejections": 0,
+    "failed_restore_cases": 1,
+    "not_run_restore_cases": 3,
+    "stages": {
+      "passed": 33,
+      "failed": 1,
+      "not-run": 14
+    },
+    "capture_pages": 11,
+    "restore_live_roundtrips": 8,
+    "schema_checked_json_frames": 30,
+    "node_decoded_binary_frames": 41,
+    "replay_data_chunks": 7,
+    "opcodes": {
+      "1": 18,
+      "5": 2,
+      "6": 7,
+      "7": 7,
+      "8": 7
+    },
+    "process_tree_members_reaped": 4,
+    "wire_failure": false,
+    "vectors": 2
+  },
+  "single_selection": {
+    "baseline": "0.18.2",
+    "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+    "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+    "mode": "chain",
+    "tracks": "compatibility",
+    "passed": true,
+    "results": [
+      {
+        "name": "overwrite-sgr",
+        "status": "passed",
+        "captures": 5,
+        "cases": [
+          {
+            "name": "default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 1,
+              "input_bytes": 38,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 2,
+              "input_bytes": 45,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-one-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 3,
+              "input_bytes": 52,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 4,
+              "input_bytes": 59,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 5,
+              "input_bytes": 66,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 6,
+              "input_bytes": 73,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          }
+        ],
+        "cleanup": {
+          "passed": true,
+          "failures": []
+        }
+      }
+    ],
+    "shutdown_passed": true,
+    "selected_vectors": 1,
+    "attempted_vectors": 1,
+    "completed_vectors": 1,
+    "failed_vectors": 0,
+    "not_run_vectors": 0,
+    "selected_restore_cases": 6,
+    "attempted_restore_cases": 6,
+    "successful_restores": 6,
+    "expected_rejections": 0,
+    "failed_restore_cases": 0,
+    "not_run_restore_cases": 0,
+    "stages": {
+      "passed": 24,
+      "failed": 0,
+      "not-run": 0
+    },
+    "capture_pages": 6,
+    "restore_live_roundtrips": 6,
+    "schema_checked_json_frames": 19,
+    "node_decoded_binary_frames": 27,
+    "replay_data_chunks": 4,
+    "opcodes": {
+      "1": 13,
+      "5": 2,
+      "6": 4,
+      "7": 4,
+      "8": 4
+    },
+    "process_tree_members_reaped": 2,
+    "wire_failure": false,
+    "vectors": 1
+  },
+  "independent_initial_state": {
+    "baseline": "0.18.2",
+    "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+    "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+    "mode": "independent",
+    "tracks": "compatibility",
+    "passed": true,
+    "results": [
+      {
+        "name": "colored-scroll-save",
+        "status": "passed",
+        "captures": 30,
+        "cases": [
+          {
+            "name": "default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 1,
+              "input_bytes": 33,
+              "mode": "independent"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 2,
+              "input_bytes": 33,
+              "mode": "independent"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-one-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 3,
+              "input_bytes": 33,
+              "mode": "independent"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 4,
+              "input_bytes": 33,
+              "mode": "independent"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 5,
+              "input_bytes": 33,
+              "mode": "independent"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 6,
+              "input_bytes": 33,
+              "mode": "independent"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          }
+        ],
+        "cleanup": {
+          "passed": true,
+          "failures": []
+        }
+      }
+    ],
+    "shutdown_passed": true,
+    "selected_vectors": 1,
+    "attempted_vectors": 1,
+    "completed_vectors": 1,
+    "failed_vectors": 0,
+    "not_run_vectors": 0,
+    "selected_restore_cases": 6,
+    "attempted_restore_cases": 6,
+    "successful_restores": 6,
+    "expected_rejections": 0,
+    "failed_restore_cases": 0,
+    "not_run_restore_cases": 0,
+    "stages": {
+      "passed": 24,
+      "failed": 0,
+      "not-run": 0
+    },
+    "capture_pages": 31,
+    "restore_live_roundtrips": 6,
+    "schema_checked_json_frames": 59,
+    "node_decoded_binary_frames": 32,
+    "replay_data_chunks": 4,
+    "opcodes": {
+      "1": 18,
+      "5": 2,
+      "6": 4,
+      "7": 4,
+      "8": 4
+    },
+    "process_tree_members_reaped": 12,
+    "wire_failure": false,
+    "vectors": 1
+  },
+  "legacy_budget": {
+    "baseline": "0.18.2",
+    "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+    "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+    "mode": "chain",
+    "tracks": "compatibility",
+    "passed": true,
+    "results": [
+      {
+        "name": "chunked-styles",
+        "status": "passed",
+        "captures": 5,
+        "cases": [
+          {
+            "name": "default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 1,
+              "input_bytes": 36958,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 2,
+              "input_bytes": 36965,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-one-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 3,
+              "input_bytes": 36972,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 4,
+              "input_bytes": 36979,
+              "mode": "chain"
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-legacy",
+            "status": "expected-rejection",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "not-run",
+                "reason": "expected-rejection"
+              },
+              {
+                "name": "await-live",
+                "status": "not-run",
+                "reason": "expected-rejection"
+              },
+              {
+                "name": "compare-live",
+                "status": "not-run",
+                "reason": "expected-rejection"
+              }
+            ],
+            "cut": {
+              "restore_index": 5,
+              "input_bytes": 36986,
+              "mode": "chain"
+            }
+          },
+          {
+            "name": "visible-zero-legacy",
+            "status": "expected-rejection",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "compare",
+                "status": "not-run",
+                "reason": "expected-rejection"
+              },
+              {
+                "name": "await-live",
+                "status": "not-run",
+                "reason": "expected-rejection"
+              },
+              {
+                "name": "compare-live",
+                "status": "not-run",
+                "reason": "expected-rejection"
+              }
+            ],
+            "cut": {
+              "restore_index": 6,
+              "input_bytes": 36986,
+              "mode": "chain"
+            }
+          }
+        ],
+        "cleanup": {
+          "passed": true,
+          "failures": []
+        }
+      }
+    ],
+    "shutdown_passed": true,
+    "selected_vectors": 1,
+    "attempted_vectors": 1,
+    "completed_vectors": 1,
+    "failed_vectors": 0,
+    "not_run_vectors": 0,
+    "selected_restore_cases": 6,
+    "attempted_restore_cases": 6,
+    "successful_restores": 4,
+    "expected_rejections": 2,
+    "failed_restore_cases": 0,
+    "not_run_restore_cases": 0,
+    "stages": {
+      "passed": 18,
+      "failed": 0,
+      "not-run": 6
+    },
+    "capture_pages": 6,
+    "restore_live_roundtrips": 4,
+    "schema_checked_json_frames": 19,
+    "node_decoded_binary_frames": 44,
+    "replay_data_chunks": 14,
+    "opcodes": {
+      "1": 22,
+      "6": 4,
+      "7": 14,
+      "8": 4
+    },
+    "process_tree_members_reaped": 2,
+    "wire_failure": false,
+    "vectors": 1
+  },
+  "dual_track": {
+    "baseline": "0.18.2",
+    "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+    "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+    "mode": "chain",
+    "tracks": "node-replay-compatibility+source-semantics",
+    "passed": false,
+    "results": [
+      {
+        "name": "saved-cursor-minimal",
+        "status": "passed",
+        "captures": 5,
+        "cases": [
+          {
+            "name": "default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "source-semantics",
+                "status": "passed",
+                "classification": "semantic-difference"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 1,
+              "input_bytes": 10,
+              "mode": "chain"
+            },
+            "semantic": {
+              "prefix_bytes": 10,
+              "probes": [
+                {
+                  "name": "snapshot",
+                  "suffix_hex": "",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                },
+                {
+                  "name": "DECRC",
+                  "suffix_hex": "1b3821",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": ""
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": ""
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                }
+              ]
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "source-semantics",
+                "status": "passed",
+                "classification": "semantic-difference"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 2,
+              "input_bytes": 17,
+              "mode": "chain"
+            },
+            "semantic": {
+              "prefix_bytes": 17,
+              "probes": [
+                {
+                  "name": "snapshot",
+                  "suffix_hex": "",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                },
+                {
+                  "name": "DECRC",
+                  "suffix_hex": "1b3821",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": ""
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": ""
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                }
+              ]
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-one-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "source-semantics",
+                "status": "passed",
+                "classification": "semantic-difference"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 3,
+              "input_bytes": 24,
+              "mode": "chain"
+            },
+            "semantic": {
+              "prefix_bytes": 24,
+              "probes": [
+                {
+                  "name": "snapshot",
+                  "suffix_hex": "",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                },
+                {
+                  "name": "DECRC",
+                  "suffix_hex": "1b3821",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": ""
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": ""
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                }
+              ]
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-default-chunked",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "source-semantics",
+                "status": "passed",
+                "classification": "semantic-difference"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 4,
+              "input_bytes": 31,
+              "mode": "chain"
+            },
+            "semantic": {
+              "prefix_bytes": 31,
+              "probes": [
+                {
+                  "name": "snapshot",
+                  "suffix_hex": "",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                },
+                {
+                  "name": "DECRC",
+                  "suffix_hex": "1b3821",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": "L"
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "L",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": "L"
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "L",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                }
+              ]
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "full-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "source-semantics",
+                "status": "passed",
+                "classification": "semantic-difference"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 5,
+              "input_bytes": 38,
+              "mode": "chain"
+            },
+            "semantic": {
+              "prefix_bytes": 38,
+              "probes": [
+                {
+                  "name": "snapshot",
+                  "suffix_hex": "",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                },
+                {
+                  "name": "DECRC",
+                  "suffix_hex": "1b3821",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": "L"
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "L",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": "L"
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "L",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                }
+              ]
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          },
+          {
+            "name": "visible-zero-legacy",
+            "status": "passed",
+            "stages": [
+              {
+                "name": "restore",
+                "status": "passed"
+              },
+              {
+                "name": "source-semantics",
+                "status": "passed",
+                "classification": "semantic-difference"
+              },
+              {
+                "name": "compare",
+                "status": "passed"
+              },
+              {
+                "name": "await-live",
+                "status": "passed"
+              },
+              {
+                "name": "compare-live",
+                "status": "passed"
+              }
+            ],
+            "cut": {
+              "restore_index": 6,
+              "input_bytes": 45,
+              "mode": "chain"
+            },
+            "semantic": {
+              "prefix_bytes": 45,
+              "probes": [
+                {
+                  "name": "snapshot",
+                  "suffix_hex": "",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    },
+                    "first_cell_difference": null,
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                },
+                {
+                  "name": "DECRC",
+                  "suffix_hex": "1b3821",
+                  "node_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": "L"
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "L",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_source": {
+                    "passed": false,
+                    "first_difference": {
+                      "path": "rows.0.cells.0.0",
+                      "actual": "!",
+                      "expected": "L"
+                    },
+                    "first_cell_difference": {
+                      "buffer": "active",
+                      "row": 0,
+                      "col": 0,
+                      "fields": [
+                        "chars",
+                        "width",
+                        "fgMode",
+                        "fg",
+                        "bgMode",
+                        "bg",
+                        "bold",
+                        "dim",
+                        "italic",
+                        "underline",
+                        "inverse",
+                        "blink",
+                        "invisible",
+                        "strikethrough",
+                        "overline"
+                      ],
+                      "actual": [
+                        "!",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ],
+                      "expected": [
+                        "L",
+                        1,
+                        0,
+                        -1,
+                        0,
+                        -1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false
+                      ]
+                    },
+                    "first_hidden_difference": {
+                      "path": "internal.buffers.normal.savedX",
+                      "actual": 0,
+                      "expected": 2
+                    }
+                  },
+                  "rust_vs_node": {
+                    "passed": true,
+                    "first_difference": null,
+                    "first_cell_difference": null,
+                    "first_hidden_difference": null
+                  },
+                  "classifications": [
+                    "node-serializer-loss",
+                    "rust-source-semantic-loss"
+                  ]
+                }
+              ]
+            },
+            "compatibility": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            },
+            "compatibility_live": {
+              "passed": true,
+              "first_difference": null,
+              "first_cell_difference": null,
+              "first_hidden_difference": null
+            }
+          }
+        ],
+        "cleanup": {
+          "passed": true,
+          "failures": []
+        }
+      }
+    ],
+    "shutdown_passed": true,
+    "selected_vectors": 1,
+    "attempted_vectors": 1,
+    "completed_vectors": 1,
+    "failed_vectors": 0,
+    "not_run_vectors": 0,
+    "selected_restore_cases": 6,
+    "attempted_restore_cases": 6,
+    "successful_restores": 6,
+    "expected_rejections": 0,
+    "failed_restore_cases": 0,
+    "not_run_restore_cases": 0,
+    "stages": {
+      "passed": 30,
+      "failed": 0,
+      "not-run": 0
+    },
+    "capture_pages": 6,
+    "restore_live_roundtrips": 6,
+    "schema_checked_json_frames": 19,
+    "node_decoded_binary_frames": 27,
+    "replay_data_chunks": 4,
+    "opcodes": {
+      "1": 13,
+      "5": 2,
+      "6": 4,
+      "7": 4,
+      "8": 4
+    },
+    "process_tree_members_reaped": 2,
+    "wire_failure": false,
+    "vectors": 1,
+    "compatibility_passed": true,
+    "source_semantics": {
+      "cases_evaluated": 6,
+      "node_vs_source": {
+        "attempted": 12,
+        "passed": 0,
+        "failed": 12
+      },
+      "rust_vs_source": {
+        "attempted": 12,
+        "passed": 0,
+        "failed": 12
+      },
+      "rust_vs_node": {
+        "attempted": 12,
+        "passed": 12,
+        "failed": 0
+      }
+    },
+    "source_semantics_passed": false,
+    "comparison_policy": {
+      "compatibility": "Original six snapshot/live chain; every cell color/style/width/wrap/cursor/mode; visual space equivalence only in this track",
+      "source_semantics": "Three independent Node models consume the exact PTY prefix, Node replay or Rust replay, then identical suffixes; raw cells, both buffers, saved cursor/rendition, DEC modes, margins and tabs",
+      "history": "Source semantics compare both visible viewports; omitted scrollback is a requested window, not state loss. Compatibility compares the entire requested history.",
+      "verdict": "Any compatibility or source-semantic loss exits nonzero, including known Node serializer loss"
+    }
+  }
+}
