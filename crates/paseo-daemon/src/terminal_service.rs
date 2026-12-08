@@ -89,21 +89,31 @@ pub(crate) fn parse_size(value: &Value) -> Result<TerminalSize> {
 pub(crate) struct TerminalService {
     manager: TerminalManager,
     records: ShardedIndex<String, Arc<TerminalRecord>>,
-    capacity: Arc<Semaphore>,
+    changes: tokio::sync::broadcast::Sender<()>,
     home: PathBuf,
 }
 
 impl TerminalService {
     pub fn new(home: &Path) -> Arc<Self> {
+        let (changes, _) = tokio::sync::broadcast::channel(32);
         Arc::new(Self {
             manager: TerminalManager::new(),
             records: ShardedIndex::new(16),
             capacity: Arc::new(Semaphore::new(MAX_TERMINALS)),
+            changes,
             home: home.join("terminal-home"),
         })
     }
 
-    pub async fn get(&self, id: &str) -> Result<Arc<TerminalRecord>> {
+    pub(crate) fn subscribe_changes(&self) -> tokio::sync::broadcast::Receiver<()> {
+        self.changes.subscribe()
+    }
+
+    fn notify_changed(&self) {
+        let _ = self.changes.send(());
+    }
+
+
         self.records
             .read(&id.to_owned(), |record| record.cloned())
             .await
@@ -210,6 +220,7 @@ impl TerminalService {
                     records.insert(id.clone(), record);
                 })
                 .await;
+            service.notify_changed();
             Ok(info)
         })
         .await
@@ -225,6 +236,7 @@ impl TerminalService {
         }
         let terminal = self.get(text(request, "terminalId")?).await?;
         *terminal.title.lock().unwrap() = Some(title.to_owned());
+        self.notify_changed();
         Ok(())
     }
 
@@ -244,6 +256,7 @@ impl TerminalService {
                 records.remove(id);
             })
             .await;
+        self.notify_changed();
         true
     }
 
@@ -265,6 +278,7 @@ impl TerminalService {
                 })
                 .await;
         }
+        self.notify_changed();
     }
 
     pub async fn shutdown(&self) {

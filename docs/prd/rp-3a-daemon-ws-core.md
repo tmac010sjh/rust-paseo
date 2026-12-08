@@ -326,7 +326,12 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - Terminal state Oracle 仍明确报告 `savedX` 的 source-semantic 差异：Rust replay 与 Node replay 全部一致，但二者都不能恢复 Node 内部保存光标隐藏状态；该差异没有被改写成通过，保存 VT 状态仍是未完成兼容边界。
 - 本轮回归使用磁盘隔离 target `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`、`CARGO_INCREMENTAL=0`；完整 `cargo test -p paseo-daemon` 为 **101 项通过、0 失败**，Git dispatch 定向回归为 4 项通过，格式、Node 语法和 `git diff --check` 均通过。未测得新的性能/RSS 对照，不报告提速或内存降低。
 
-## 第 23 轮连续终端恢复与保存光标状态
+## 第 24 轮终端 collection 增量推送
+
+- 本轮接入协议已有的 `subscribe_terminals_request` / `unsubscribe_terminals_request` 和 `terminals_changed`。hello 的 `terminalCollection` 能力只在真实订阅路由和临时 PTY 集成测试通过后开启。
+- 订阅按连接采用 legacy last-query-wins 语义：创建新订阅会替换同一连接的旧 collection 任务；过滤条件支持 `cwd` 与 `workspaceId`，首帧和每次终端创建/重命名/销毁后的推送都返回完整有界列表，不发送增量差分假数据。列表快照共享现有 40 KiB 响应预算，慢连接只关闭自身。
+- 终端服务使用有界 invalidation 广播；广播只表示“重新读取列表”，不会在 Tokio worker 中做同步 I/O 或跨 await 持有全局锁。workspace archive/批量关闭也触发 collection 更新。自然 PTY 退出的完整生命周期通知仍待后续补齐。
+
 
 - 已在屏幕模型侧车记录 normal/alternate 各自最后一次 DEC save cursor 的位置和 rendition，并在生成 snapshot 时恢复该 saved slot；reset 后会清空侧车状态。新增回归验证恢复快照后执行 DECRC，光标、写入内容及 cell 属性与源模型一致。
 - `saved-cursor-minimal` 独立 state Oracle：兼容轨道通过；12 项 Rust-vs-source 探针全部通过（savedX 丢失已对 Rust 修复）。Node serializer-vs-source 与 Rust-vs-Node 仍各有 12 项差异，属于参考 Node 序列化本身未保留该隐藏 saved cursor 状态；不将其记为 Rust source loss。
