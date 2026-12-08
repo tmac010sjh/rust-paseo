@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running tests/session.rs (/dev/shm/rust-paseo-wt-rp-2a-provider-pi/debug/build/paseo-providers/6073944481344a59/out/session-6073944481344a59)
+
+running 1 test
+persistent concurrency: sessions=24, rounds=3, request_budget_ms=15000, max_startup_ms=688
+test concurrent_persistent_sessions_never_share_turn_state ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.95s
+
