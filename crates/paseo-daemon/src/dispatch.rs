@@ -492,6 +492,16 @@ impl SessionDispatcher {
                     json!({"requestId":id,"terminal":terminal,"error":error}),
                 ))
             }
+            "capture_terminal_request" => {
+                let payload = match self.terminals.get(text(request, "terminalId")?).await {
+                    Ok(terminal) => terminal.screen.capture(request).await?,
+                    Err(error) if error.code == "NOT_FOUND" => {
+                        json!({"terminalId":request["terminalId"],"requestId":id,"lines":[],"totalLines":0})
+                    }
+                    Err(error) => return Err(error),
+                };
+                Ok(reply("capture_terminal_response", payload))
+            }
             "list_terminals_request" => self.list_terminals(request).await,
             "terminal.rename.request" => {
                 let error = self.terminals.rename(request).await.err();

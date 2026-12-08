@@ -34,7 +34,7 @@ fn event() -> Value {
 async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
     let (_home, timeline) = fixture().await;
     let (slow_tx, _slow_rx) = SessionOutput::channel(1);
-    let slow = SessionContext::new(slow_tx);
+    let slow = SessionContext::new(slow_tx, false);
     let mut stopped = slow.stopping.subscribe();
     slow.subscribe(&timeline, &subscribe(json!([AGENT])))
         .await
@@ -42,7 +42,7 @@ async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
     // The unread ack occupies its entire queue. Delivery of the next event
     // closes this owner instead of waiting for that client to start reading.
     let (fast_tx, mut fast_rx) = SessionOutput::channel(8);
-    let fast = SessionContext::new(fast_tx);
+    let fast = SessionContext::new(fast_tx, false);
     fast.subscribe(&timeline, &subscribe(json!([AGENT])))
         .await
         .unwrap();
@@ -84,7 +84,7 @@ async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
 async fn failed_replacement_preserves_old_owner_and_shutdown_rejects_new_tasks() {
     let (_home, timeline) = fixture().await;
     let (output, mut rx) = SessionOutput::channel(8);
-    let context = SessionContext::new(output);
+    let context = SessionContext::new(output, false);
     context
         .subscribe(&timeline, &subscribe(json!([AGENT])))
         .await

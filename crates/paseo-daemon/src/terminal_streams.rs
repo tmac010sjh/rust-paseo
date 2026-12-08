@@ -9,6 +9,7 @@ use tokio::{sync::watch, task::JoinHandle};
 
 use crate::{
     dispatch::{DispatchError, Result, reply, text},
+    terminal_screen::{Restore, ScreenEvent, ScreenReplay},
     terminal_service::{TerminalRecord, TerminalService},
     transport::{SessionFrame, SessionOutput},
 };
@@ -35,15 +36,17 @@ pub(crate) struct TerminalStreams {
     stopping: watch::Sender<bool>,
     serial: tokio::sync::Mutex<()>,
     state: Mutex<State>,
+    chunked: bool,
 }
 
 impl TerminalStreams {
-    pub fn new(output: SessionOutput, stopping: watch::Sender<bool>) -> Arc<Self> {
+    pub fn new(output: SessionOutput, stopping: watch::Sender<bool>, chunked: bool) -> Arc<Self> {
         Arc::new(Self {
             output,
             stopping,
             serial: tokio::sync::Mutex::new(()),
             state: Mutex::new(State::default()),
+            chunked,
         })
     }
 
@@ -53,22 +56,22 @@ impl TerminalStreams {
         request: &Value,
     ) -> Result<()> {
         let _serial = self.serial.lock().await;
-        if request["restore"]["mode"] != "live"
-            || request["restore"].get("scrollbackLines").is_some()
-        {
-            return Err(DispatchError::unsupported(
-                "Terminal screen restoration is not supported; request restore.mode=live",
-            ));
-        }
+        let restore = Restore::from_request(request, self.chunked)?;
         let terminal = service.get(text(request, "terminalId")?).await?;
         if let Some(size) = request["restore"].get("size") {
             terminal.resize(size).await?;
         }
-        // live deliberately starts at this cut. Raw replay is not a screen snapshot.
-        let mut subscription = terminal.session.attach();
-        // attach() also returns raw replay for other PTY consumers. live must
-        // not retain a separate historical byte copy for every WS subscriber.
-        subscription.replay.data = Vec::new();
+        let mut attachment = terminal.screen.attach(restore).await?;
+        if !self.chunked
+            && attachment
+                .replay
+                .as_ref()
+                .is_some_and(|replay| replay.data.len() > 40 * 1024)
+        {
+            return Err(DispatchError::conflict(
+                "Terminal replay exceeds legacy frame budget; use terminal_chunked_replay",
+            ));
+        }
         let subscription_id = format!("sub_{}", uuid::Uuid::new_v4().simple());
         let mut state = self.state.lock().unwrap();
         if state.closed {
@@ -99,13 +102,21 @@ impl TerminalStreams {
         let id = terminal.id.clone();
         let owner = subscription_id.clone();
         let task = tokio::spawn(async move {
+            if let Some(replay) = attachment.replay.take() {
+                let Some(streams) = weak.upgrade() else {
+                    return;
+                };
+                if !streams.replay(slot, &owner, replay).await {
+                    return;
+                }
+            }
             loop {
-                let event = subscription.recv().await;
+                let event = attachment.receiver.recv().await;
                 let Some(streams) = weak.upgrade() else {
                     break;
                 };
                 match event {
-                    Ok(chunk) => {
+                    Ok(ScreenEvent::Output(chunk)) => {
                         let mut frame = Vec::with_capacity(chunk.data.len() + 2);
                         frame.extend_from_slice(&[OUTPUT, slot]);
                         frame.extend_from_slice(&chunk.data);
@@ -113,11 +124,17 @@ impl TerminalStreams {
                             break;
                         }
                     }
-                    Err(error) => {
+                    exit => {
                         let mut payload = json!({"terminalId":id,"subscriptionId":owner});
-                        if matches!(error, tokio::sync::broadcast::error::RecvError::Lagged(_)) {
-                            payload["error"] =
-                                json!("Terminal output fell behind; subscribe again");
+                        let error = match exit {
+                            Ok(ScreenEvent::Exit(error)) => error,
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                Some("Terminal output fell behind; subscribe again")
+                            }
+                            _ => Some("Terminal screen stream stopped"),
+                        };
+                        if let Some(error) = error {
+                            payload["error"] = json!(error);
                         }
                         streams.deliver(
                             slot,
@@ -141,6 +158,49 @@ impl TerminalStreams {
             },
         );
         Ok(())
+    }
+
+    async fn replay(&self, slot: u8, owner: &str, replay: ScreenReplay) -> bool {
+        let mut frames = Vec::new();
+        if self.chunked {
+            let mut begin = vec![6, slot];
+            begin.extend_from_slice(
+                &serde_json::to_vec(&replay.metadata).expect("bounded replay metadata"),
+            );
+            frames.push(begin);
+            for data in replay.data.chunks(16 * 1024) {
+                let mut frame = vec![7, slot];
+                frame.extend_from_slice(data);
+                frames.push(frame);
+            }
+            frames.push(vec![8, slot]);
+        } else {
+            let mut frame = vec![5, slot];
+            frame.extend_from_slice(&replay.data);
+            frames.push(frame);
+        }
+        for frame in frames {
+            let reserved =
+                tokio::time::timeout(std::time::Duration::from_secs(2), self.output.reserve())
+                    .await;
+            let Ok(Ok(permit)) = reserved else {
+                self.stopping.send_replace(true);
+                return false;
+            };
+            let state = self.state.lock().unwrap();
+            if state.closed
+                || !state
+                    .streams
+                    .get(&slot)
+                    .is_some_and(|stream| stream.subscription_id == owner)
+            {
+                return false;
+            }
+            // Reservation waits outside the registration lock. Replacement and
+            // publication remain atomic; aborting this task releases its permit.
+            permit.send(SessionFrame::Binary(frame));
+        }
+        true
     }
 
     fn deliver(&self, slot: u8, owner: &str, frame: SessionFrame, finished: bool) -> bool {

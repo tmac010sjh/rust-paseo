@@ -37,8 +37,13 @@ enum Frame {
     Binary(Vec<u8>),
 }
 impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
-    async fn hello(mut socket: WebSocketStream<S>) -> Self {
+    async fn hello(socket: WebSocketStream<S>) -> Self {
+        Self::hello_with_replay(socket, false).await
+    }
+
+    async fn hello_with_replay(mut socket: WebSocketStream<S>, chunked: bool) -> Self {
         socket.send(Message::text(json!({"type":"hello","clientId":"terminal-test","clientType":"cli","protocolVersion":1,
+            "capabilities":{"terminal_chunked_replay":chunked},
             "auth":{"kind":"localCredential","token":TOKEN}}).to_string())).await.unwrap();
         let mut client = Self {
             socket,
@@ -95,6 +100,29 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                 Frame::Json(value) if value["payload"]["requestId"] == id => return value,
                 Frame::Json(value) => self.events.push_back(value),
                 Frame::Binary(bytes) => self.binary.push_back(bytes),
+            }
+        }
+    }
+
+    async fn replay(&mut self, slot: u8, chunked: bool) -> (Value, Vec<u8>) {
+        let mut metadata = Value::Null;
+        let mut data = vec![];
+        loop {
+            let Frame::Binary(frame) = self.next().await else {
+                panic!("replay precedes stream exit and live output");
+            };
+            assert_eq!(frame[1], slot);
+            match frame[0] {
+                5 if !chunked => return (metadata, frame[2..].to_vec()),
+                6 if chunked && metadata.is_null() => {
+                    metadata = serde_json::from_slice(&frame[2..]).unwrap();
+                }
+                7 if chunked && !metadata.is_null() => {
+                    assert!(frame.len() <= 16 * 1024 + 2);
+                    data.extend_from_slice(&frame[2..]);
+                }
+                8 if chunked && !metadata.is_null() => return (metadata, data),
+                _ => panic!("unexpected replay opcode or order"),
             }
         }
     }
@@ -204,12 +232,15 @@ impl Fixture {
         }
     }
     async fn tcp(&self) -> Client<TcpStream> {
+        self.tcp_with_replay(false).await
+    }
+    async fn tcp_with_replay(&self, chunked: bool) -> Client<TcpStream> {
         let stream = TcpStream::connect(self.server.local_addr()).await.unwrap();
         stream.set_nodelay(true).unwrap();
         let (socket, _) = client_async(format!("ws://{}", self.server.local_addr()), stream)
             .await
             .unwrap();
-        Client::hello(socket).await
+        Client::hello_with_replay(socket, chunked).await
     }
     async fn unix(&self) -> Client<UnixStream> {
         let stream = UnixStream::connect(&self.socket_path).await.unwrap();
@@ -368,11 +399,13 @@ async fn disconnect_keeps_pty_alive_and_reconnect_live_does_not_misrepresent_raw
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn unsupported_restores_and_invalid_creates_fail_explicitly_without_duplicate_processes() {
+async fn restored_subscriptions_and_invalid_creates_preserve_validation_and_process_ownership() {
     let fixture = Fixture::new().await;
     let mut client = fixture.tcp().await;
     for extra in [
         json!({"size":{"rows":65536,"cols":80}}),
+        json!({"size":{"rows":129,"cols":80}}),
+        json!({"size":{"rows":24,"cols":257}}),
         json!({"defaultColors":{"foreground":"#ffffff","background":"#000000"}}),
         json!({"agentId":"unsupported-agent"}),
     ] {
@@ -403,18 +436,22 @@ async fn unsupported_restores_and_invalid_creates_fail_explicitly_without_duplic
         }
         let response = client.rpc(request).await;
         assert_eq!(response["type"], "subscribe_terminal_response");
-        assert!(response["payload"].get("slot").is_none());
-        assert!(
-            response["payload"]["error"]
-                .as_str()
-                .unwrap()
-                .contains("restore.mode=live")
-        );
+        assert!(response["payload"]["error"].is_null());
+        let Frame::Binary(replay) = client.next().await else {
+            panic!("expected legacy restore after ack");
+        };
+        assert_eq!(replay[0], 5);
+        assert_eq!(replay[1] as u64, response["payload"]["slot"]);
+        let mut rendered = vt100::Parser::default();
+        rendered.process(&replay[2..]);
+        assert!(rendered.screen().contents().trim().is_empty());
     }
     let capture = client
         .rpc(json!({"type":"capture_terminal_request","terminalId":terminal,"stripAnsi":true}))
         .await;
-    assert_eq!(capture["type"], "rpc_error");
+    assert_eq!(capture["type"], "capture_terminal_response");
+    assert_eq!(capture["payload"]["totalLines"], 24);
+    assert_eq!(capture["payload"]["lines"].as_array().unwrap().len(), 24);
     let rename = client
         .rpc(json!({"type":"terminal.rename.request","terminalId":terminal,"title":"  Renamed  "}))
         .await;
@@ -466,5 +503,104 @@ async fn natural_exit_drains_final_bytes_and_workspace_archive_and_batch_close_r
     );
     let rejected = client.rpc(json!({"type":"create_terminal_request","cwd":fixture.cwd.path(),"workspaceId":fixture.workspace["id"]})).await;
     assert!(rejected["payload"]["terminal"].is_null());
+    fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn chunked_default_and_legacy_reconnect_restore_offline_screen_and_continue_live_without_gaps()
+ {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.unix().await;
+    let (terminal, pids) = fixture.peer(&mut control, "screen").await;
+    let slot = control.subscribe(&terminal).await;
+    control.resize(slot, json!({"rows":3,"cols":16})).await;
+    let initial = b"one\r\ntwo\r\nthree\r\nfour\r\n\x1b[31mLAST\x1b[0m";
+    let hex: String = initial.iter().map(|byte| format!("{byte:02x}")).collect();
+    control
+        .input(slot, format!("emit:{hex}\n").as_bytes())
+        .await;
+    assert_eq!(control.output_until(slot, b"\x1b[0m").await, initial);
+    let mut client = fixture.tcp_with_replay(true).await;
+    let response = client
+        .rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal}))
+        .await;
+    assert!(response["payload"]["error"].is_null());
+    let restored_slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+    let (metadata, replay) = client.replay(restored_slot, true).await;
+    assert_eq!(
+        metadata,
+        json!({"rows":3,"cols":16,"retainedHistoryLines":2})
+    );
+    let capture = control
+        .rpc(json!({"type":"capture_terminal_request","terminalId":terminal}))
+        .await;
+    assert_eq!(
+        capture["payload"]["lines"],
+        json!(["one", "two", "three", "four", "LAST"])
+    );
+    let mut model = vt100::Parser::new(3.try_into().unwrap(), 16.try_into().unwrap(), 256);
+    model.process(&replay);
+    assert_eq!(model.screen().contents(), "three\nfour\nLAST");
+    client.input(restored_slot, b"echo:+LIVE\n").await;
+    let live = client.output_until(restored_slot, b"+LIVE\n").await;
+    assert_eq!(live, b"+LIVE\n");
+    model.process(&live);
+    control.output_until(slot, b"+LIVE\n").await;
+    client.socket.close(None).await.unwrap();
+    control.input(slot, b"echo:OFFLINE\n").await;
+    control.output_until(slot, b"OFFLINE\n").await;
+    model.process(b"OFFLINE\n");
+    let mut reconnect = fixture.tcp().await;
+    let response = reconnect.rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal,"restore":{"mode":"full-snapshot"}})).await;
+    let new_slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+    let (_, replay) = reconnect.replay(new_slot, false).await;
+    let mut recovered = vt100::Parser::new(3.try_into().unwrap(), 16.try_into().unwrap(), 256);
+    recovered.process(&replay);
+    assert_eq!(recovered.screen().contents(), model.screen().contents());
+    assert_eq!(
+        recovered.screen().cursor_position(),
+        model.screen().cursor_position()
+    );
+    let range = reconnect.rpc(json!({"type":"capture_terminal_request","terminalId":terminal,"start":-2,"end":-1,"stripAnsi":false})).await;
+    assert_eq!(range["payload"]["lines"].as_array().unwrap().len(), 2);
+    assert!(range["payload"]["totalLines"].as_u64().unwrap() > 3);
+    let visible = reconnect.rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal,"restore":{"mode":"visible-snapshot","scrollbackLines":0}})).await;
+    let new_slot = visible["payload"]["slot"].as_u64().unwrap() as u8;
+    let (_, replay) = reconnect.replay(new_slot, false).await;
+    let mut visible = vt100::Parser::new(3.try_into().unwrap(), 16.try_into().unwrap(), 256);
+    visible.process(&replay);
+    assert_eq!(visible.screen().scrollback_len(), 0);
+    assert_eq!(visible.screen().contents(), model.screen().contents());
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ended_terminal_can_restore_final_screen_before_exit_and_missing_capture_is_empty() {
+    let fixture = Fixture::new().await;
+    let mut client = fixture.tcp().await;
+    let (terminal, pids) = fixture.peer(&mut client, "ended-screen").await;
+    let slot = client.subscribe(&terminal).await;
+    client.input(slot, b"echo:retained\nexit\n").await;
+    client.output_until(slot, b"FINAL\n").await;
+    client.exit(&terminal).await;
+    reaped(&pids).await;
+    let mut late = fixture.tcp_with_replay(true).await;
+    let response = late
+        .rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal}))
+        .await;
+    assert!(response["payload"]["error"].is_null());
+    let slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+    let (_, replay) = late.replay(slot, true).await;
+    let mut model = vt100::Parser::default();
+    model.process(&replay);
+    assert!(model.screen().contents().contains("retained"));
+    assert!(model.screen().contents().contains("FINAL"));
+    assert!(late.exit(&terminal).await["payload"].get("error").is_none());
+    let missing = late
+        .rpc(json!({"type":"capture_terminal_request","terminalId":"unknown"}))
+        .await;
+    assert_eq!(missing["payload"]["lines"], json!([]));
+    assert_eq!(missing["payload"]["totalLines"], 0);
     fixture.server.shutdown().await.unwrap();
 }

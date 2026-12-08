@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 13 轮正式集成。六项前置已完成；本轮核验第 11 轮全量结果与独立差分，并接入共享 PTY 的有界二进制传输、实时订阅、输入/resize 与清理。屏幕快照恢复和完整终端功能单独验收；预研进度不代表最终兼容验收。
+- 阶段：第 15 轮正式集成。六项前置已完成；本轮接续异常遗留的有界屏幕恢复草稿，核验 ANSI grid/scrollback、capture、默认/full/visible 恢复和 Node 二进制 replay。完整终端能力与官方客户端仍单独验收；预研进度不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -53,8 +53,8 @@
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
-| `crates/paseo-daemon/src/{terminal_service,terminal_streams}.rs` | 共享 PTY 的有界生命周期、会话拥有的实时二进制 slot、输入/resize、背压和订阅清理 |
-| `crates/paseo-daemon/tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal-oracle.mjs` | 真实隔离 PTY + TCP/Unix WebSocket 集成与只读 Node 二进制协议/SDK 验证 |
+| `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
+| `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
@@ -238,6 +238,30 @@ node scripts/rp-3a-terminal-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 ```
 
 下一轮优先接入 ANSI 屏幕状态与默认恢复/capture，并与 Node replay metadata/二进制 restore 进行差分；随后完整 diff 与剩余请求。现有 live 路径和不支持能力的明确错误作为回归边界。
+
+## 第 14 轮有界终端屏幕与恢复合同
+
+- 在 daemon 内引入纯 Rust `vt100 0.18.1`（关闭 default features，使 vte OSC 缓冲使用固定容量），每终端单个有界命令 actor 从共享 PTY 的原子 attach 取得初始 replay 和后续输出。只解析一次，屏幕提交后再扇出原始 Output 字节；capture、resize 与 snapshot/订阅在同一 actor 排序，订阅以模型 cut 为准，不重复或跳过 cut 之后的输出。
+- 初始 replay 已淘汰、后台 reader lag 或解析任务失败时必须明确失败/stream exit，不能把不完整状态当成完整恢复。actor 及生成快照不等待客户端网络；队列、广播、屏幕、历史与响应均有限额。解析/序列化和 ioctl 均在 blocking pool 内，每个终端最多一项在执行；命令取消不提前释放正在执行的工作。
+- 第一阶段屏幕尺寸上限 128 行、256 列、32768 visible cells；scrollback 256 行，限制巨大 resize 在副作用前返回错误。现有超范围终端请求不静默缩小。capture 返回 active buffer 的 scrollback + visible 行，保留空行，start/end 包含两端、负索引从末尾、越界夹紧、start>end 返回空；与 Node `captureTerminalLines` 对拍。stripAnsi=false 也按 Node 返回已渲染文本，不回放原始转义。
+- 默认/full-snapshot 返回保留的全部屏幕和历史；visible-snapshot 按请求 scrollbackLines，默认 200，旧协议上限 500；live 不发恢复。恢复重建 normal/alternate 状态、光标、受支持样式和输入模式；snapshot 与随后的 live 字节共用模型 cut。客户端 hello 的 `terminal_chunked_replay` 为 true 时发送 ReplayBegin(6)/ReplayData(7)/ReplayEnd(8)，metadata 为 rows/cols/retainedHistoryLines；否则使用单 Restore(5)，超单帧预算明确失败。
+- 输出确认先入同一 FIFO，之后恢复任务按有界配额等待输出队列空间（有超时）；新订阅替换后旧 owner 不得继续输出；活跃 tail 在独立有界广播中，超限明确失败，不占住 PTY、其他连接或心跳。快照最大 512 KiB，单 data frame 16 KiB，capture 最大 40 KiB，超限明确拒绝。
+- 已知与 Node xterm + grapheme addon 的差异先记录：vt100 的横向 resize 按截断/扩展处理，不做 xterm reflow；复杂 emoji ZWJ/旗帜/超长组合簇、全部 VT 扩展/调色板/鼠标 ownership 尚未验收。vt100 把 16 色与 256 色中的相同索引合并，恢复索引 0–15 时使用基础/亮色 SGR，无法保持显式 256 色低索引与基础色的区别；blink/strike/hyperlink、滚动区域、origin/insert mode、独立 DECSC 保存槽和自定义 tab stop 的恢复也未验收。scrollback 上限为本实现明确预算（Node 默认 10000）。本轮不提前声明完整 grapheme、reflow 或终端持久化兼容。
+- 新增 `src/terminal_screen.rs` 和对应单元/集成/Node Oracle，验证 ANSI overwrite/clear/SGR、软换行、scrollback、active alternate、capture 范围、restore 重放后屏幕和光标、恢复与 live 交接、legacy/chunked 协商与输出预算。测试仍使用临时 home 与随机端口，不改共享 PTY 或 Node 安装。
+
+## 第 15 轮草稿核验与交付合同
+
+- 第 14 轮异常留下的屏幕 actor/恢复草稿未经提交或验收。本轮先核验该草稿；初次屏幕单测发现序列化将未使用的空 cell 写成空格，导致后续 live 的内容状态变化，必须修正并扩展重放后继续输入的测试。
+- 快照恢复保持空 cell、宽字符、soft wrap、normal/alternate buffer 和 pending-wrap 光标；capture 与只读 Node `captureTerminalLines` 对拍，恢复 ANSI 用真实 Node headless xterm 消费，比较屏幕、光标、模式与随后 live 的结果。覆盖缺省/full/visible、legacy Restore 和协商后的 ReplayBegin/Data/End；不只验证同一 Rust 解析器的自洽。
+- 对齐 Node 的 legacy full-snapshot 忽略 scrollbackLines、chunked full/visible 按请求选择保留窗口；本实现屏幕历史仍限 256 行。ReplayBegin 的 retainedHistoryLines 按 Node 指 normal buffer 当前保留历史总数，不表示本次发送的行数。
+- 背压测试必须验证恢复等待可被替换/断线取消，旧 owner 不跨新确认继续写，恢复排队期间健康连接/PTY 不受阻；测试输出和 Oracle 证据不包含凭据。最终记录本轮实际通过的测试和仍未支持的兼容范围，不提升到完整终端或官方 UI 验收。
+
+- 新 Node SDK 恢复对拍发现 legacy unsubscribe → subscribe 的请求并发竞态：新恢复帧已收到，控制连接也确认 PTY 继续输出，但新订阅没有 live（一次记录为控制连接 59/59 字节、新观察者 0/7 字节）。会话层须按入站顺序将 subscribe/unsubscribe/JSON terminal_input 放入独立有界串行 lane；队列满仅关闭该连接，不能阻塞其他 RPC、二进制输入与传输心跳。断线时回收该 lane；已接纳的底层 PTY 命令仍由 daemon 拥有。
+
+## 第 15 轮屏幕阶段验证（控制请求排序修正前）
+
+- `cargo test -p paseo-daemon` **89 项通过、0 失败、0 跳过**；包含新增 6 项屏幕单测、1 项恢复背压单测及 2 项网络集成。Clippy `--all-targets -- -D warnings`、格式与 diff 检查通过。使用获准磁盘 target 和 `CARGO_INCREMENTAL=0`，测试数据全部隔离。
+- 既有 strict SDK live Oracle 再次通过，仍为 14 JSON、9 Output、4 Input/Resize 帧和 2 个进程树成员回收。屏幕 Oracle 尚未通过：其 ANSI/capture 初始向量已执行，但发现上述取消/重订阅顺序问题。本阶段不把初始向量或同解析器测试标作 Node 恢复兼容验收，下一阶段修正排序后重跑。
 
 ## 前置完成后的第一步
 

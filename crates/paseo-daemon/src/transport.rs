@@ -86,6 +86,12 @@ impl SessionOutput {
         self.0.try_send(SessionFrame::Binary(bytes))
     }
 
+    pub(crate) async fn reserve(
+        &self,
+    ) -> Result<mpsc::OwnedPermit<SessionFrame>, mpsc::error::SendError<()>> {
+        self.0.clone().reserve_owned().await
+    }
+
     pub async fn closed(&self) {
         self.0.closed().await;
     }

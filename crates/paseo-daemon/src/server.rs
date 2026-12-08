@@ -123,7 +123,10 @@ async fn serve_session(
     {
         return;
     }
-    let context = crate::session_context::SessionContext::new(session.outbound.clone());
+    let context = crate::session_context::SessionContext::new(
+        session.outbound.clone(),
+        session.hello.terminal_chunked_replay,
+    );
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
     // One in-flight binary operation preserves Input/Resize order for this

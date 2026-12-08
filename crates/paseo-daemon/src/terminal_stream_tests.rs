@@ -36,13 +36,13 @@ async fn unread_terminal_ack_closes_only_slow_owner_without_blocking_another_sub
     let (slow_output, _slow_rx) = SessionOutput::channel(1);
     let slow_stop = watch::channel(false).0;
     let mut stopping = slow_stop.subscribe();
-    let slow = TerminalStreams::new(slow_output, slow_stop);
+    let slow = TerminalStreams::new(slow_output, slow_stop, false);
     slow.subscribe(&service, &request(&terminal.id))
         .await
         .unwrap();
     let (fast_output, mut fast_rx) = SessionOutput::channel(8);
     let fast_stop = watch::channel(false).0;
-    let fast = TerminalStreams::new(fast_output, fast_stop.clone());
+    let fast = TerminalStreams::new(fast_output, fast_stop.clone(), false);
     fast.subscribe(&service, &request(&terminal.id))
         .await
         .unwrap();
@@ -76,7 +76,7 @@ async fn unread_terminal_ack_closes_only_slow_owner_without_blocking_another_sub
 async fn failed_restore_keeps_old_stream_and_slot_wrap_unsubscribe_shutdown_fence_stale_output() {
     let (_home, service, terminal) = fixture().await;
     let (output, mut rx) = SessionOutput::channel(4);
-    let streams = TerminalStreams::new(output, watch::channel(false).0);
+    let streams = TerminalStreams::new(output, watch::channel(false).0, false);
     streams
         .subscribe(&service, &request(&terminal.id))
         .await
@@ -88,14 +88,14 @@ async fn failed_restore_keeps_old_stream_and_slot_wrap_unsubscribe_shutdown_fenc
         .unwrap()
         .to_owned();
     let mut invalid = request(&terminal.id);
-    invalid["restore"]["mode"] = json!("full-snapshot");
+    invalid["restore"]["mode"] = json!("unknown-restore");
     assert_eq!(
         streams
             .subscribe(&service, &invalid)
             .await
             .unwrap_err()
             .code,
-        "UNSUPPORTED_REQUEST"
+        "INVALID_REQUEST"
     );
     assert!(streams.deliver(
         old_slot,
@@ -138,5 +138,99 @@ async fn failed_restore_keeps_old_stream_and_slot_wrap_unsubscribe_shutdown_fenc
             .code,
         "CONFLICT"
     );
+    service.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn paced_replay_unsubscribe_releases_blocked_reservation_and_fences_old_owner() {
+    let (_home, service, terminal) = fixture().await;
+    let (output, mut rx) = SessionOutput::channel(4);
+    let stop = watch::channel(false).0;
+    let streams = TerminalStreams::new(output, stop.clone(), true);
+    streams
+        .subscribe(&service, &request(&terminal.id))
+        .await
+        .unwrap();
+    let ack = json(rx.recv().await.unwrap());
+    let slot = ack["payload"]["slot"].as_u64().unwrap() as u8;
+    let owner = ack["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Deliberately leave the synthetic replay out of the registration's task:
+    // unsubscribe cannot abort it, so the ownership check must release its
+    // pending permit and prevent a late frame after the new acknowledgement.
+    let replay = ScreenReplay {
+        metadata: json!({"rows":24,"cols":80,"retainedHistoryLines":0}),
+        data: vec![b'x'; 512 * 1024],
+    };
+    let task_streams = streams.clone();
+    let task_owner = owner.clone();
+    let replay_task =
+        tokio::spawn(async move { task_streams.replay(slot, &task_owner, replay).await });
+    timeout(Duration::from_secs(5), async {
+        while rx.len() < 4 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        !replay_task.is_finished(),
+        "replay must pace instead of overflowing output"
+    );
+    assert!(!*stop.borrow());
+    // Another authenticated owner and the PTY remain independent of this queue.
+    let (fast_output, mut fast_rx) = SessionOutput::channel(8);
+    let fast = TerminalStreams::new(fast_output, watch::channel(false).0, false);
+    fast.subscribe(&service, &request(&terminal.id))
+        .await
+        .unwrap();
+    json(fast_rx.recv().await.unwrap());
+    streams.unsubscribe(&terminal.id).await;
+    terminal.write(b"healthy-during-replay\n").await.unwrap();
+    timeout(Duration::from_secs(5), async {
+        let mut output = vec![];
+        while output
+            .windows(7)
+            .filter(|bytes| *bytes == b"healthy")
+            .count()
+            < 2
+        {
+            let SessionFrame::Binary(bytes) = fast_rx.recv().await.unwrap() else {
+                panic!("expected independent live output");
+            };
+            output.extend_from_slice(&bytes[2..]);
+        }
+    })
+    .await
+    .unwrap();
+    while rx.try_recv().is_ok() {}
+    assert!(
+        !timeout(Duration::from_secs(5), replay_task)
+            .await
+            .unwrap()
+            .unwrap()
+    );
+    assert!(
+        rx.try_recv().is_err(),
+        "unsubscribed owner cannot publish a reserved replay frame"
+    );
+    streams
+        .subscribe(&service, &request(&terminal.id))
+        .await
+        .unwrap();
+    json(rx.recv().await.unwrap());
+    assert!(!streams.deliver(
+        slot,
+        &owner,
+        SessionFrame::Binary(vec![7, slot, b'!']),
+        false
+    ));
+    assert!(rx.try_recv().is_err());
+    assert!(!*stop.borrow());
+    assert!(!terminal.session.is_closing());
+    streams.shutdown();
+    fast.shutdown();
     service.shutdown().await;
 }

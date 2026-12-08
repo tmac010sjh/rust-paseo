@@ -70,6 +70,7 @@ pub struct Hello {
     pub client_id: String,
     pub client_type: ClientType,
     pub protocol_version: i64,
+    pub terminal_chunked_replay: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -118,6 +119,8 @@ struct RawHello {
     client_id: String,
     client_type: ClientType,
     protocol_version: serde_json::Number,
+    #[serde(default)]
+    capabilities: Value,
     #[serde(default, deserialize_with = "present")]
     auth: Option<HelloAuth>,
 }
@@ -145,6 +148,7 @@ impl HelloRequest {
                 client_id: raw.client_id,
                 client_type: raw.client_type,
                 protocol_version: version as i64,
+                terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
             },
             auth: raw.auth,
         })

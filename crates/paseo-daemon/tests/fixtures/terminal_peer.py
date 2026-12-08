@@ -31,6 +31,9 @@ while True:
         command, pending = pending.split(b"\n", 1)
         if command.startswith(b"echo:"):
             os.write(1, command[5:] + b"\n")
+        elif command.startswith(b"emit:"):
+            # Synthetic ANSI vectors supplied by isolated integration/Oracle tests.
+            os.write(1, bytes.fromhex(command[5:].decode("ascii")))
         elif command == b"binary":
             os.write(1, b"RAW:\x00\xff\xc3\x28:END\n")
         elif command == b"size":

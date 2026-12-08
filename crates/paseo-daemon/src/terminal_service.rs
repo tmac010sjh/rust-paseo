@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::{
     dispatch::{DispatchError, Result, now, text},
     sharded::ShardedIndex,
+    terminal_screen::TerminalScreen,
 };
 
 const MAX_TERMINALS: usize = 32;
@@ -22,6 +23,7 @@ pub(crate) struct TerminalRecord {
     pub cwd: PathBuf,
     pub workspace_id: String,
     pub session: Session,
+    pub screen: TerminalScreen,
     name: String,
     title: Mutex<Option<String>>,
     created_at: String,
@@ -54,12 +56,7 @@ impl TerminalRecord {
     pub async fn resize(&self, value: &Value) -> Result<()> {
         let size = parse_size(value)?;
         let _input = self.input.lock().await;
-        let session = self.session.clone();
-        // The shared API uses ioctl; do not perform synchronous I/O on workers.
-        tokio::task::spawn_blocking(move || session.resize(size))
-            .await
-            .map_err(|_| DispatchError::internal("Terminal resize task failed"))?
-            .map_err(|_| DispatchError::conflict("Terminal resize failed"))
+        self.screen.resize(size).await
     }
 }
 
@@ -77,10 +74,16 @@ pub(crate) fn parse_size(value: &Value) -> Result<TerminalSize> {
                 DispatchError::invalid("Terminal dimensions must be positive 16-bit integers")
             })
     };
-    Ok(TerminalSize {
+    let size = TerminalSize {
         rows: dimension("rows")?,
         cols: dimension("cols")?,
-    })
+    };
+    if size.rows > 128 || size.cols > 256 {
+        return Err(DispatchError::invalid(
+            "Terminal screen exceeds 128 rows or 256 columns",
+        ));
+    }
+    Ok(size)
 }
 
 pub(crate) struct TerminalService {
@@ -182,6 +185,7 @@ impl TerminalService {
                 .await
                 .map_err(|_| DispatchError::internal("Terminal home initialization failed"))?;
             let id = format!("term_{}", Uuid::new_v4().simple());
+            let size = options.size;
             let session = service
                 .manager
                 .create(&id, options)
@@ -191,6 +195,7 @@ impl TerminalService {
                 id: id.clone(),
                 cwd,
                 workspace_id,
+                screen: TerminalScreen::start(session.clone(), size),
                 session,
                 name,
                 title: Mutex::new(None),

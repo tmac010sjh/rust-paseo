@@ -27,10 +27,14 @@ pub(crate) struct SessionContext {
 }
 
 impl SessionContext {
-    pub fn new(outbound: SessionOutput) -> Arc<Self> {
+    pub fn new(outbound: SessionOutput, terminal_chunked_replay: bool) -> Arc<Self> {
         let stopping = watch::channel(false).0;
         Arc::new(Self {
-            terminals: TerminalStreams::new(outbound.clone(), stopping.clone()),
+            terminals: TerminalStreams::new(
+                outbound.clone(),
+                stopping.clone(),
+                terminal_chunked_replay,
+            ),
             outbound,
             stopping,
             serial: tokio::sync::Mutex::new(()),
