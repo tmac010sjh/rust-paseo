@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-paseo-protocol = { workspace = true }
 base64 = "0.22"
 chacha20poly1305 = { version = "0.10", features = ["std"] }
 salsa20 = "0.10"
@@ -23,3 +22,10 @@ zeroize = { version = "1", features = ["derive", "serde"] }
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
+
+[[bin]]
+name = "paseo-relay-interop"
+path = "tests/support/interop.rs"
+test = false
+bench = false

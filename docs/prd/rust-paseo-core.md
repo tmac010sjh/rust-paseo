@@ -70,6 +70,7 @@
 - 保留 legacy `nonce(24) || tag(16) || XSalsa20 ciphertext` 及二进制能力协商，最低模式可要求 protected；重试不得更换握手 transcript 或重置计数器。
 - Rust 提供独立于 WebSocket 的逐连接状态机与 Tokio 异步 transport 接口。Rust async open 等待握手完成后交回通道；握手中的排队、物理 WebSocket 路由、重连与心跳由调用方适配层管理，客户端 hello 每秒重试原文。
 - `cargo test -p paseo-relay` 覆盖状态转换、计数器耗尽、篡改/重放、分片与长度边界、降级策略；Node 跨语言脚本直接调用真实模块，验证 Rust/Node 双方作为发起端和响应端的握手与文本/二进制消息互通，并固定向量逐字节对拍。全部测试只用临时数据、管道或临时端口，不接触生产配置。
+- 实现与接入说明：`crates/paseo-relay/README.md`；跨语言验收入口：`crates/paseo-relay/tests/node_interop.mjs`（由 Cargo 集成测试自动运行）；脱敏验证结果：`crates/paseo-relay/tests/evidence/interop.json`。50 条独立 Tokio 连接用于功能并发验证，不计作完整 Daemon 的延迟或 RSS 达标证据。
 
 1. **协议与加密互通验收**：`paseo-relay` 与 `@getpaseo/relay`（Node 真实模块）双向 Noise 握手与加解密互测 100% 通过；`@getpaseo/client` 连接 `rust-paseo` Daemon 能完成 `hello`、列项目、建 Agent、发消息、读 Timeline、停/归档完整闭环。
 2. **CLI 兼容验收**：`rust-atool` 监督器调用的全部 `paseo` 子命令（`run`、`ls`、`logs --json --tail`、`inspect --json`、`send`、`stop`、`archive`、`workspace ls/archive`、`project ls/delete`、`status --json`）经自动化契约测试全绿。

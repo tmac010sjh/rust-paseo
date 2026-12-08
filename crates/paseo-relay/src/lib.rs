@@ -3,6 +3,8 @@
 //! Each channel owns its keys and counters. Drive one channel per connection;
 //! there is no shared lock or global protocol state. See `README.md` for adapters.
 
+#![forbid(unsafe_code)]
+
 pub mod base64;
 pub mod channel;
 pub mod crypto;
@@ -10,10 +12,14 @@ pub mod noise;
 pub mod protected_records;
 pub mod transport;
 
-pub use channel::{ClientHandshake, EncryptedChannel, SecurityMode, WireFrame, accept_daemon_hello};
+pub use channel::{
+    ClientHandshake, EncryptedChannel, SecurityMode, WireFrame, accept_daemon_hello,
+};
 pub use crypto::KeyPair;
 pub use protected_records::{Frame, FrameKind};
-pub use transport::{SecureChannel, Transport, open_client_secure_channel, open_daemon_secure_channel};
+pub use transport::{
+    SecureChannel, Transport, open_client_secure_channel, open_daemon_secure_channel,
+};
 
 use thiserror::Error;
 

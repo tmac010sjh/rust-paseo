@@ -7,7 +7,15 @@ use std::{future::Future, time::Duration};
 
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
-use crate::{Error, Result, channel::{ChannelEvent, ClientHandshake, EncryptedChannel, SecurityMode, WireFrame, accept_daemon_hello, PROTECTED_HANDSHAKE_FAILED_CLOSE_CODE}, crypto::{KeyPair, import_public_key}, protected_records::Frame};
+use crate::{
+    Error, Result,
+    channel::{
+        ChannelEvent, ClientHandshake, EncryptedChannel, PROTECTED_HANDSHAKE_FAILED_CLOSE_CODE,
+        SecurityMode, WireFrame, accept_daemon_hello,
+    },
+    crypto::{KeyPair, import_public_key},
+    protected_records::Frame,
+};
 
 pub trait Transport: Send {
     fn send(&mut self, message: WireFrame) -> impl Future<Output = Result<()>> + Send;
@@ -22,17 +30,51 @@ pub struct SecureChannel<T: Transport> {
     transport: T,
     endpoint: EncryptedChannel,
 }
+// Cancellation after nonce reservation must poison the endpoint; otherwise the
+// next send could silently skip an undelivered transport counter.
+struct PendingSend<'a> {
+    endpoint: &'a mut EncryptedChannel,
+    completed: bool,
+}
+impl Drop for PendingSend<'_> {
+    fn drop(&mut self) {
+        if !self.completed {
+            self.endpoint.close(1011, "transport send cancelled");
+        }
+    }
+}
+
 impl<T: Transport> SecureChannel<T> {
-    pub fn is_open(&self) -> bool { self.endpoint.is_open() }
-    pub fn security_mode(&self) -> SecurityMode { self.endpoint.security_mode() }
-    pub fn outbound_wire_byte_length(&self, frame: &Frame) -> u64 { self.endpoint.outbound_wire_byte_length(frame) }
-    pub fn endpoint(&self) -> &EncryptedChannel { &self.endpoint }
+    pub fn is_open(&self) -> bool {
+        self.endpoint.is_open()
+    }
+    pub fn security_mode(&self) -> SecurityMode {
+        self.endpoint.security_mode()
+    }
+    pub fn outbound_wire_byte_length(&self, frame: &Frame) -> u64 {
+        self.endpoint.outbound_wire_byte_length(frame)
+    }
+    pub fn endpoint(&self) -> &EncryptedChannel {
+        &self.endpoint
+    }
     pub async fn send(&mut self, frame: &Frame) -> Result<()> {
         let wire = match self.endpoint.encode(frame) {
             Ok(wire) => wire,
-            Err(error) => { self.propagate_close().await; return Err(error); },
+            Err(error) => {
+                self.propagate_close().await;
+                return Err(error);
+            }
         };
-        if let Err(error) = self.transport.send(wire).await {
+        let sent = {
+            let mut pending = PendingSend {
+                endpoint: &mut self.endpoint,
+                completed: false,
+            };
+            let sent = self.transport.send(wire).await;
+            pending.completed = true;
+            sent
+        };
+        if let Err(error) = sent {
             self.endpoint.close(1011, "transport send failed");
             self.propagate_close().await;
             return Err(error);
@@ -42,28 +84,37 @@ impl<T: Transport> SecureChannel<T> {
     /// Returns only complete authenticated application frames, answering retries
     /// internally. EOF closes and clears the endpoint; errors never return data.
     pub async fn receive(&mut self) -> Result<Option<Frame>> {
-        if !self.endpoint.is_open() { return Err(Error::Closed); }
+        if !self.endpoint.is_open() {
+            self.propagate_close().await;
+            return Err(Error::Closed);
+        }
         loop {
             let wire = match self.transport.receive().await {
                 Ok(Some(wire)) => wire,
-                Ok(None) => { self.endpoint.close(1006, "transport closed"); return Ok(None); },
+                Ok(None) => {
+                    self.endpoint.close(1006, "transport closed");
+                    return Ok(None);
+                }
                 Err(error) => {
                     self.endpoint.close(1011, "transport receive failed");
                     self.propagate_close().await;
                     return Err(error);
-                },
+                }
             };
             match self.endpoint.receive(&wire) {
                 Ok(ChannelEvent::Frame(frame)) => return Ok(Some(frame)),
-                Ok(ChannelEvent::Ignored) => {},
+                Ok(ChannelEvent::Ignored) => {}
                 Ok(ChannelEvent::Reply(reply)) => {
                     if let Err(error) = self.transport.send(reply).await {
                         self.endpoint.close(1011, "transport send failed");
                         self.propagate_close().await;
                         return Err(error);
                     }
-                },
-                Err(error) => { self.propagate_close().await; return Err(error); },
+                }
+                Err(error) => {
+                    self.propagate_close().await;
+                    return Err(error);
+                }
             }
         }
     }
@@ -73,6 +124,9 @@ impl<T: Transport> SecureChannel<T> {
     }
     async fn propagate_close(&mut self) {
         if let Some(close) = self.endpoint.close_info() {
+            if close.code == 1006 {
+                return;
+            } // an abnormal EOF is never sent on the wire
             let _ = self.transport.close(close.code, &close.reason).await;
         }
     }
@@ -81,11 +135,18 @@ impl<T: Transport> SecureChannel<T> {
 /// Sends a protected hello immediately and repeats that exact text every second
 /// until ready. Unrelated traffic is ignored. To impose a handshake deadline,
 /// wrap this future with tokio::time::timeout; dropping it also drops the keys.
-pub async fn open_client_secure_channel<T: Transport>(mut transport: T, daemon_public_key_b64: &str, minimum_mode: SecurityMode) -> Result<SecureChannel<T>> {
+pub async fn open_client_secure_channel<T: Transport>(
+    mut transport: T,
+    daemon_public_key_b64: &str,
+    minimum_mode: SecurityMode,
+) -> Result<SecureChannel<T>> {
     let public = import_public_key(daemon_public_key_b64)?;
     let mut handshake = ClientHandshake::new(public, minimum_mode)?;
     transport.send(handshake.hello().clone()).await?;
-    let mut retry = interval_at(Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
+    let mut retry = interval_at(
+        Instant::now() + Duration::from_secs(1),
+        Duration::from_secs(1),
+    );
     retry.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         let wire = tokio::select! {
@@ -96,10 +157,17 @@ pub async fn open_client_secure_channel<T: Transport>(mut transport: T, daemon_p
             }
         };
         match handshake.receive_ready(&wire) {
-            Ok(Some(endpoint)) => return Ok(SecureChannel { transport, endpoint }),
-            Ok(None) => {},
+            Ok(Some(endpoint)) => {
+                return Ok(SecureChannel {
+                    transport,
+                    endpoint,
+                });
+            }
+            Ok(None) => {}
             Err(error) => {
-                let _ = transport.close(PROTECTED_HANDSHAKE_FAILED_CLOSE_CODE, &error.to_string()).await;
+                let _ = transport
+                    .close(PROTECTED_HANDSHAKE_FAILED_CLOSE_CODE, &error.to_string())
+                    .await;
                 return Err(error);
             }
         }
@@ -108,16 +176,27 @@ pub async fn open_client_secure_channel<T: Transport>(mut transport: T, daemon_p
 
 /// Pull-based I/O leaves early records in the transport queue until ready has
 /// been sent. There is no callback replacement race and no unbounded app queue.
-pub async fn open_daemon_secure_channel<T: Transport>(mut transport: T, keypair: &KeyPair, minimum_mode: SecurityMode) -> Result<SecureChannel<T>> {
+pub async fn open_daemon_secure_channel<T: Transport>(
+    mut transport: T,
+    keypair: &KeyPair,
+    minimum_mode: SecurityMode,
+) -> Result<SecureChannel<T>> {
     let hello = transport.receive().await?.ok_or(Error::TransportClosed)?;
     let (endpoint, ready) = match accept_daemon_hello(keypair, minimum_mode, &hello) {
         Ok(accepted) => accepted,
         Err(error) => {
-            let code = if let Error::Rejected { code, .. } = &error { *code } else { 1011 };
+            let code = if let Error::Rejected { code, .. } = &error {
+                *code
+            } else {
+                1011
+            };
             let _ = transport.close(code, &error.to_string()).await;
             return Err(error);
         }
     };
     transport.send(ready).await?;
-    Ok(SecureChannel { transport, endpoint })
+    Ok(SecureChannel {
+        transport,
+        endpoint,
+    })
 }

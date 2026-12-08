@@ -1,9 +1,9 @@
 //! X25519 identity keys and the legacy NaCl box construction.
 use std::fmt;
 
-use salsa20::{hsalsa, cipher::consts::U10};
 use crypto_secretbox::{KeyInit, XSalsa20Poly1305, aead::Aead};
 use rand_core::{OsRng, RngCore};
+use salsa20::{cipher::consts::U10, hsalsa};
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -19,7 +19,9 @@ pub struct KeyPair {
 
 impl fmt::Debug for KeyPair {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("KeyPair").field("public_key", &export_public_key(&self.public_key)).finish_non_exhaustive()
+        f.debug_struct("KeyPair")
+            .field("public_key", &export_public_key(&self.public_key))
+            .finish_non_exhaustive()
     }
 }
 
@@ -32,7 +34,10 @@ impl KeyPair {
 
     pub fn from_secret(secret_key: [u8; 32]) -> Self {
         let public_key = PublicKey::from(&StaticSecret::from(secret_key)).to_bytes();
-        Self { public_key, secret_key }
+        Self {
+            public_key,
+            secret_key,
+        }
     }
 
     pub fn secret_key(&self) -> &[u8; 32] {
@@ -43,11 +48,15 @@ impl KeyPair {
     /// Reject a mismatched pair instead of silently replacing an existing identity.
     pub fn from_daemon_json(json: &str) -> Result<Self> {
         let doc: KeyDocument = serde_json::from_str(json).map_err(|_| Error::KeyDocument)?;
-        if doc.v != 2 { return Err(Error::KeyDocument); }
+        if doc.v != 2 {
+            return Err(Error::KeyDocument);
+        }
         let public = import_public_key(&doc.public_key_b64)?;
         let secret = import_secret_key(&doc.secret_key_b64)?;
         let pair = Self::from_secret(*secret);
-        if !bool::from(pair.public_key.ct_eq(&public)) { return Err(Error::KeyDocument); }
+        if !bool::from(pair.public_key.ct_eq(&public)) {
+            return Err(Error::KeyDocument);
+        }
         Ok(pair)
     }
 
@@ -71,19 +80,29 @@ struct KeyDocument {
     secret_key_b64: Zeroizing<String>,
 }
 
-pub fn export_public_key(key: &[u8; 32]) -> String { base64::encode(key) }
-pub fn export_secret_key(key: &[u8; 32]) -> Zeroizing<String> { Zeroizing::new(base64::encode(key)) }
+pub fn export_public_key(key: &[u8; 32]) -> String {
+    base64::encode(key)
+}
+pub fn export_secret_key(key: &[u8; 32]) -> Zeroizing<String> {
+    Zeroizing::new(base64::encode(key))
+}
 pub fn import_public_key(text: &str) -> Result<[u8; 32]> {
-    base64::decode_canonical(text)?.try_into().map_err(|_| Error::KeyLength)
+    base64::decode_canonical(text)?
+        .try_into()
+        .map_err(|_| Error::KeyLength)
 }
 pub fn import_secret_key(text: &str) -> Result<Zeroizing<[u8; 32]>> {
-    let bytes = Zeroizing::new(base64::decode_canonical(text)?);
-    Ok(Zeroizing::new(bytes.as_slice().try_into().map_err(|_| Error::KeyLength)?))
+    let bytes = Zeroizing::new(base64::decode(text)?);
+    Ok(Zeroizing::new(
+        bytes.as_slice().try_into().map_err(|_| Error::KeyLength)?,
+    ))
 }
 
 pub(crate) fn dh(secret: &[u8; 32], public: &[u8; 32]) -> Result<Zeroizing<[u8; 32]>> {
     let shared = StaticSecret::from(*secret).diffie_hellman(&PublicKey::from(*public));
-    if !shared.was_contributory() { return Err(Error::InvalidPublicKey); }
+    if !shared.was_contributory() {
+        return Err(Error::InvalidPublicKey);
+    }
     Ok(Zeroizing::new(shared.to_bytes()))
 }
 
@@ -91,9 +110,15 @@ pub(crate) fn dh(secret: &[u8; 32], public: &[u8; 32]) -> Result<Zeroizing<[u8; 
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct SharedKey([u8; 32]);
 impl SharedKey {
-    pub fn from_bytes(bytes: [u8; 32]) -> Self { Self(bytes) }
-    pub fn as_bytes(&self) -> &[u8; 32] { &self.0 }
-    pub fn clear(&mut self) { self.0.zeroize(); }
+    pub fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+    pub fn clear(&mut self) {
+        self.0.zeroize();
+    }
 }
 
 pub fn derive_shared_key(secret: &[u8; 32], public: &[u8; 32]) -> Result<SharedKey> {
@@ -110,9 +135,15 @@ pub fn encrypt(shared: &SharedKey, plaintext: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Explicit nonce is useful for deterministic protocol vectors. Never reuse a nonce with a key.
-pub fn encrypt_with_nonce(shared: &SharedKey, plaintext: &[u8], nonce: &[u8; 24]) -> Result<Vec<u8>> {
+pub fn encrypt_with_nonce(
+    shared: &SharedKey,
+    plaintext: &[u8],
+    nonce: &[u8; 24],
+) -> Result<Vec<u8>> {
     let cipher = XSalsa20Poly1305::new(shared.as_bytes().into());
-    let ciphertext = cipher.encrypt(nonce.into(), plaintext).map_err(|_| Error::Authentication)?;
+    let ciphertext = cipher
+        .encrypt(nonce.into(), plaintext)
+        .map_err(|_| Error::Authentication)?;
     let mut bundle = Vec::with_capacity(24 + ciphertext.len());
     bundle.extend_from_slice(nonce);
     bundle.extend_from_slice(&ciphertext);
@@ -120,7 +151,10 @@ pub fn encrypt_with_nonce(shared: &SharedKey, plaintext: &[u8], nonce: &[u8; 24]
 }
 
 pub fn decrypt(shared: &SharedKey, bundle: &[u8]) -> Result<Vec<u8>> {
-    if bundle.len() < 40 { return Err(Error::Protocol("ciphertext bundle too short")); }
+    if bundle.len() < 40 {
+        return Err(Error::Protocol("ciphertext bundle too short"));
+    }
     XSalsa20Poly1305::new(shared.as_bytes().into())
-        .decrypt(bundle[..24].into(), &bundle[24..]).map_err(|_| Error::Authentication)
+        .decrypt(bundle[..24].into(), &bundle[24..])
+        .map_err(|_| Error::Authentication)
 }
