@@ -5,6 +5,7 @@
 pub mod auth;
 pub mod directory;
 pub mod dispatch;
+mod git_routes;
 pub mod manager;
 mod persistent_directory;
 mod resource_locks;

@@ -131,6 +131,12 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core
 
 - 本阶段 `cargo test -p paseo-daemon` 全部 **35 项通过**，其中新增 `session_dispatch` 7 项通过；覆盖持久化恢复、24 路幂等创建、同 ID 互斥、legacy archive、分页/可见性、Project 删除竞争及 50 个真实 WebSocket 客户端创建/重连。隔离 target 为 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`，测试仅使用临时目录和端口 0。本结果不包含 Provider 或性能终验。
 
+## 第 3 轮下一阶段实现合同
+
+- 在 daemon 内接入共享 GitService 的 checkout status、worktree list 和 branch suggestions；保留其有界子进程、缓存与 Singleflight，不在 handler 同步执行 Git。缺失 remote/base 信息保持 null，不编造已探测的值。完整 patch/binary diff 与写操作仍须单独适配。
+- 正式 `paseo-daemon` 二进制接受显式绝对 `--home`、回环 `--listen`、可选 Unix socket 和正数 worker threads；在构建 Tokio 多线程 runtime 前解析参数。credential 只从显式 home 读取；缺失时由 storage 安全生成，不写入输出。SIGINT/SIGTERM 有界退出，测试通过子进程使用临时 home、端口 0 验证真实 TCP/Unix 请求、鉴权拒绝与 socket 清理。
+- Timeline 正式适配将以持久化 canonical rows 为事实来源，建立每 Agent 的有界热窗口；序号从磁盘恢复，restart 更换 epoch，cursor 必须明确 reset/gap。分页方向与 projected 合并须保留 sourceSeqRanges，不以空数组伪装历史完整。正式订阅由会话拥有，断线/改订阅/lag 释放任务。
+
 ## 前置完成后的第一步
 
 先对照新合入的 protocol/storage/provider/Git/PTY 公共接口，将本内部模型映射到真实 wire 和持久化结构；检查 legacy `archive_agent_request`、hello 初始化状态和 timeline canonical/projected 的差异。随后增加正式 SessionDispatcher 与后台任务/取消资源的有界管理，最后接入生命周期 main 和真实 Node client 完整闭环。

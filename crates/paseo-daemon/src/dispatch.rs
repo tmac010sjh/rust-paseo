@@ -296,6 +296,11 @@ impl SessionDispatcher {
                     json!({"requestId":id,"agents":agents,"terminals":[]}),
                 ))
             }
+            "checkout_status_request"
+            | "checkout.worktrees.list.request"
+            | "branch_suggestions_request" => {
+                crate::git_routes::route(&self.directory.git, request).await
+            }
             // Provider and stream adapters are wired in the next implementation stage.
             _ => Err(DispatchError::unsupported("Request is not integrated yet")),
         }

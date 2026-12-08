@@ -17,7 +17,7 @@ use crate::{
 
 pub(crate) struct PersistentDirectory {
     pub storage: Storage,
-    git: GitService,
+    pub(crate) git: GitService,
     locks: ResourceLocks,
 }
 
