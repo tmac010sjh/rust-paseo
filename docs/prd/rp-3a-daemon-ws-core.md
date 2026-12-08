@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 11 轮正式集成。六项前置已完成；持久化 Timeline 单写者及 Pi/Claude/Codex send/cancel 已提交。本轮核实第 9 轮 checkpoint 中的投影草稿与未提交修正，补齐默认 projected 分页、wholeTurns、不连续 sourceSeqRanges 和 limit=0/大 limit 合同，运行独立投影差分及真实 SDK 默认分页/重连验证。预研 60% 是起点，不代表最终兼容验收。
+- 阶段：第 13 轮正式集成。六项前置已完成；本轮核验第 11 轮全量结果与独立差分，并接入共享 PTY 的有界二进制传输、实时订阅、输入/resize 与清理。屏幕快照恢复和完整终端功能单独验收；预研进度不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -53,6 +53,8 @@
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
+| `crates/paseo-daemon/src/{terminal_service,terminal_streams}.rs` | 共享 PTY 的有界生命周期、会话拥有的实时二进制 slot、输入/resize、背压和订阅清理 |
+| `crates/paseo-daemon/tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal-oracle.mjs` | 真实隔离 PTY + TCP/Unix WebSocket 集成与只读 Node 二进制协议/SDK 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
@@ -207,6 +209,15 @@ node scripts/rp-3a-timeline-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 - 新增确定性的取消/容量测试：占住独立测试 runtime 的 blocking worker，把两个投影扫描排队后取消请求，配额仍保持占用；第三次投影明确 busy，canonical 热读不阻塞，后台扫描释放后可继续落盘和投影。该测试验证资源生命周期，不把它称作负载性能测试。
 - 真实 v0.18.2 strict SDK 已通过 **40 个 schema 验证帧（6 seed + 34 SDK）**：默认与 0 limit 都得到 5 个投影行，两次 wholeTurns 参数实际发送；9 条实时交付、10 条该 Agent 持久化行、旧锚点 identity 更新的重连补读及重连后实时输出通过。脱敏结果为 `fixtures/timeline-oracle-result.json`。
 - 更大规模独立 Node 差分、全量 daemon 测试及 Clippy 正在本轮单独运行，结果待核验；目前只报告以上已完成范围。PTY/diff/正式恢复与控制、官方 UI/在线 Provider/完整 CLI、5 分钟负载与三轮独立 Node/RSS 对照仍未完成。
+
+## 第 13 轮核验与终端实时接入合同
+
+- 已核验第 11 轮后台全量结果：`cargo test -p paseo-daemon` **73 项通过、0 失败**；Clippy `--all-targets -- -D warnings` 退出 0，仍有 PTY/Relay 未接入的 manifest 警告。独立冷历史差分 **531 条源行、272 页投影、68 页 canonical 扩展、343 个 schema 帧**通过，证据为 `fixtures/projection-cold-oracle-result.json`。完整矩阵另有运行任务，其完成前不宣称通过；旧 `projection-oracle.log` 是修正前的失败记录。
+- 二进制输出与 JSON 业务回复共用同一有界 FIFO，保持订阅确认先于数据、旧 slot 尾帧先于新订阅确认。只在 hello 鉴权成功后接纳二进制；输入帧同样有消息大小和排队上限，不能阻塞其他连接或顶层心跳。沿用 Node v0.18.2 两字节头：`opcode:u8, slot:u8, payload`，Output=1/Input=2/Resize=3。
+- 第一阶段仅支持显式 `restore.mode=live`；缺省/full-snapshot/visible-snapshot 和 capture 必须明确失败，不把原始 PTY replay 冒充带 ANSI 解析、网格和 scrollback 的屏幕快照。`terminalCollection`、snapshot/restore ownership 等完整功能尚未完成时不提前宣称 capability。
+- PTY 通过共享 TerminalManager 创建，注册表与输入锁按 terminal 分离；进程总数有硬上限，结束记录在 kill 前保留且继续占配额，避免无限保留。PTY 只继承明确白名单环境，HOME 指向显式 daemon home 内的隔离目录，不读取生产 home。命令/args 是正式终端协议能力，验证不使用在线模型或宿主机凭据。
+- 会话拥有至多 256 个实时 slot；替换/取消/断线释放订阅，不杀仍由 daemon 拥有的终端。广播 lag 发显式 stream exit，输出队列满关闭所属会话。binary Input/Resize 只能访问该连接订阅的 slot；resize ioctl 交给 blocking pool。终端 kill、工作区/项目归档与 daemon shutdown 必须等待自己的进程树回收，不能影响生产 Node 或其他进程。
+- 真实 PTY 集成须覆盖 TCP/Unix、两个客户端 fanout、二进制非 UTF-8 字节、确认顺序、JSON/binary 输入与 resize、重订阅/断线后继续运行、非法/未知 slot、明确拒绝快照、背压隔离、退出与停机回收。Node Oracle 用只读 v0.18.2 codec 及真实 SDK 检查 live 订阅的帧，不将此阶段称为官方 UI、完整屏幕恢复或性能验收。
 
 ## 前置完成后的第一步
 

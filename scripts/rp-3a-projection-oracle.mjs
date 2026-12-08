@@ -21,6 +21,7 @@ const deadline = (work, ms = 20000) => {
 const home = await mkdtemp(join(tmpdir(), "rp-3a-projection-oracle-"));
 let child, exited, socket;
 let stage = "load-oracle";
+let failureKind = "assertion-or-setup";
 try {
   for (const name of ["protocol", "server"]) {
     assert.equal(JSON.parse(await readFile(join(oracleRoot, name, "package.json"), "utf8")).version, "0.18.2");
@@ -70,14 +71,27 @@ try {
   assert.notEqual(ready.address, "127.0.0.1:6767");
   socket = new WebSocket(`ws://${ready.address}`);
   const queue = [], pending = [];
-  let validatedFrames = 0;
+  let validatedFrames = 0, closed = false;
   socket.on("message", (data) => {
-    const wrapped = schemas.WSOutboundMessageSchema.parse(JSON.parse(data.toString()));
-    validatedFrames++;
-    if (pending.length) pending.shift()(wrapped.message);
-    else queue.push(wrapped.message);
+    try {
+      const wrapped = schemas.WSOutboundMessageSchema.parse(JSON.parse(data.toString()));
+      validatedFrames++;
+      if (pending.length) pending.shift().resolve(wrapped.message);
+      else queue.push(wrapped.message);
+    } catch {
+      failureKind = "invalid-outbound-schema";
+      for (const waiter of pending.splice(0)) waiter.reject(new Error("invalid outbound schema"));
+      socket.terminate();
+    }
   });
-  const next = () => deadline(queue.length ? Promise.resolve(queue.shift()) : new Promise((resolve) => pending.push(resolve)));
+  socket.on("close", (code) => {
+    closed = true;
+    if (pending.length) {
+      failureKind = `socket-closed-${code}`;
+      for (const waiter of pending.splice(0)) waiter.reject(new Error("socket closed"));
+    }
+  });
+  const next = () => deadline(queue.length ? Promise.resolve(queue.shift()) : closed ? Promise.reject(new Error("socket closed")) : new Promise((resolve, reject) => pending.push({ resolve, reject })));
   await deadline(once(socket, "open"));
   socket.send(JSON.stringify({ type: "hello", clientId: "projection-oracle", clientType: "cli", protocolVersion: 1, auth: { kind: "localCredential", token } }));
   assert.equal((await next()).payload.features.wholeTurnTimeline, true);
@@ -87,12 +101,21 @@ try {
     schemas.WSInboundMessageSchema.parse({ type: "session", message });
     socket.send(JSON.stringify({ type: "session", message }));
     const response = await next();
-    assert.equal(response.type === "rpc_error", expectBudgetError);
-    assert.equal(response.payload.requestId, message.requestId);
+    if ((response.type === "rpc_error") !== expectBudgetError) {
+      const safeCodes = new Set(["CONFLICT", "INTERNAL_ERROR", "INVALID_REQUEST", "UNSUPPORTED_REQUEST", "NOT_FOUND"]);
+      failureKind = response.type === "rpc_error" ? `unexpected-rpc-${safeCodes.has(response.payload.code) ? response.payload.code : "unknown-code"}` : "missing-budget-error";
+      throw new Error("unexpected response kind");
+    }
+    if (response.payload.requestId !== message.requestId) {
+      failureKind = "request-id-mismatch";
+      throw new Error("request id mismatch");
+    }
     return response.payload;
   }
   let projectedPages = 0, canonicalPages = 0, sourceRows = 0, budgetFailures = 0;
-  for (const [index, fixture] of cases.entries()) {
+  const selectedCases = process.env.PASEO_PROJECTION_CASE ? cases.filter((fixture) => fixture.name === process.env.PASEO_PROJECTION_CASE) : cases;
+  assert.ok(selectedCases.length > 0, "requested fixture missing");
+  for (const [index, fixture] of selectedCases.entries()) {
     stage = `seed-${fixture.name}`;
     const agentId = `00000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`;
     await call({ type: "agent.create.request", agentId, config: { provider: "pi", cwd: home } });
@@ -112,9 +135,20 @@ try {
     const cursors = rows.length > 40 ? [undefined, 0, 1, 2, 510, rows.length - 2, rows.length - 1, rows.length]
       : rows.length > 30 ? [undefined, 0, 1, 11, 12, 13, 23, 24, 25, 35, 36]
       : [undefined, ...Array.from({ length: rows.length + 1 }, (_, i) => i)];
+    // Fixed small fixtures cover the entire limit vocabulary. Cold identity
+    // history has only two projected rows, so limits >= 2 select the same
+    // window; keep 0/1/2 at every cold boundary. The large display-row fixture
+    // independently covers default and >500 limits and explicit budget errors.
+    const limits = process.env.PASEO_PROJECTION_PROBE === "1" ? [undefined]
+      : process.env.PASEO_PROJECTION_EXHAUSTIVE === "1" ? [undefined, 0, 1, 2, 4, 500, 501, 1000]
+      : fixture.name === "cold-identity" ? [0, 1, 2]
+      : fixture.name === "large-limit-budget" ? [undefined, 0, 1, 501]
+      : fixture.name.startsWith("deterministic-interleaving-") ? [1, 2, 4]
+      : [undefined, 0, 1, 2, 4, 500, 501, 1000];
     for (const direction of ["tail", "before", "after"]) {
       for (const cursorSeq of direction === "tail" ? [undefined] : cursors) {
-        for (const limit of [undefined, 0, 1, 2, 4, 500, 501, 1000]) {
+        for (const limit of limits) {
+          if (process.env.PASEO_PROJECTION_PROBE === "1" && !(direction === "after" && cursorSeq === 1 && limit === undefined)) continue;
           for (const wholeTurns of [false, true]) {
             stage = `${fixture.name}/${direction}/${cursorSeq ?? "none"}/${limit ?? "default"}/${wholeTurns}`;
             // TimelineStore supplies 200 when the request omits limit.
@@ -170,10 +204,11 @@ try {
   const [code, signal] = await deadline(exited);
   assert.equal(code, 0);
   assert.equal(signal, null);
-  console.log(JSON.stringify({ baseline: "0.18.2", passed: true, cases: cases.length, source_rows: sourceRows, projected_pages: projectedPages, projected_budget_rejections: budgetFailures, canonical_extension_pages: canonicalPages, schema_checked_frames: validatedFrames, scope: "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, default/zero/large limits, wholeTurns, source coverage, empty and cold history; oversized pages explicitly rejected; excludes content truncation, Node daemon, official UI and performance" }, null, 2));
-} catch {
+  console.log(JSON.stringify({ baseline: "0.18.2", passed: true, probe_only: process.env.PASEO_PROJECTION_PROBE === "1", exhaustive_limits: process.env.PASEO_PROJECTION_EXHAUSTIVE === "1", cases: selectedCases.length, fixture_names: selectedCases.map((fixture) => fixture.name), source_rows: sourceRows, projected_pages: projectedPages, projected_budget_rejections: budgetFailures, canonical_extension_pages: canonicalPages, schema_checked_frames: validatedFrames, scope: process.env.PASEO_PROJECTION_PROBE === "1" ? "read-only Node TimelineProjection vs isolated Rust WS; only after cursor 1 with default limit, wholeTurns false/true, selected fixture; not the full paging matrix or performance validation" : "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, default/zero/large limits, wholeTurns, source coverage, empty and cold history; oversized pages explicitly rejected; excludes content truncation, Node daemon, official UI and performance" }, null, 2));
+} catch (error) {
   // No raw SDK/WS exceptions: they may contain authentication envelopes.
-  console.error(`Projection Oracle failed at ${stage}`);
+  if (error?.message === "deadline") failureKind = "deadline";
+  console.error(`Projection Oracle failed at ${stage} (${failureKind})`);
   process.exitCode = 1;
 } finally {
   socket?.terminate();
