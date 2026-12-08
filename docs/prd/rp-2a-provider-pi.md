@@ -1,14 +1,14 @@
-# W2.1 Pi Agent Provider 预研合同
+# W2.1 Pi Agent Provider 实施与验收合同
 
-- 子项目：`rp-2a-provider-pi`，第 1 轮预研；父 PRD：[`rust-paseo-core.md`](rust-paseo-core.md) §2–4。
+- 子项目：`rp-2a-provider-pi`，第 1–8 轮；父 PRD：[`rust-paseo-core.md`](rust-paseo-core.md) §2–4。
 - 前置：`rp-1a-protocol-schema` 已合入，`rp-1c-storage-index` 已交付；进入正式迭代，不再受预研 40% 上限限制。
 - 对照：只读 `@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/{runtime,agent,history-mapper,tool-call-mapper}.js`，v0.18.2。
 
 ## 1. 目标与交付边界
 
-实现独立于协议 crate 的 Pi Provider 核心原型：统一 `AgentProvider` 接口、启动合同、逐行 JSON 事件归一化、单轮异步进程驱动、进程组取消、目录 Singleflight 缓存、离线 fake pi 集成测试及 Node Oracle 对拍。禁止接触生产 Paseo/Pi 配置和服务，不调用真实模型。
+实现统一 `AgentProvider` / `PiProvider`、JSON/RPC 启动合同、流式归一化与正式 `paseo-protocol` 输出、常驻多轮会话/inspect/持久化句柄、进程组取消与清理、目录 Singleflight 缓存及离线 fake pi 集成测试。使用原版 v0.18.2 独立 Oracle，以及真实 Pi CLI 对本地 mock SSE 的隔离端到端验证；不调用外部模型，不接触生产 Paseo/Pi 配置和服务。
 
-协议前置合入后再将内部事件映射为正式 `paseo-protocol` 类型，接入 daemon 的常驻多轮会话/inspect、补齐持久化与真实客户端链路。内部 `text/thinking/tool_call/tool_result/error/turn_end` **不是** Paseo 线缆标签：原版线缆为 `assistant_message/reasoning/tool_call`（工具结果更新同一 callId）、`turn_completed/turn_failed/turn_canceled`。不得把内部标签直接发给官方客户端。
+内部 `text/thinking/tool_call/tool_result/error/turn_end` **不是** Paseo 线缆标签：原版线缆为 `assistant_message/reasoning/tool_call`（工具结果更新同一 callId）、`turn_completed/turn_failed/turn_canceled`。协议前置已合入，Provider 已输出正式类型，daemon 提供最终路由与存储接线；下游官方客户端/Noise 全链路验收不由此 crate 冒充。
 
 ## 2. 冻结数据结构与接口
 
@@ -52,7 +52,7 @@
 - 离线验证 JSON/RPC、参数及环境、text/thinking、工具往返、错误退出、取消、进程组后代回收、并发多会话隔离、成功与失败的目录 Singleflight、首个读者取消。
 - Node Oracle 对照同一组 CLI 参数、运行时 inspect 三元组与文本/思考/工具语义投影；记录使用的包版本，不启动真实 Pi、不读取凭据。
 - 本轮不对 P99 <50ms / RSS <35MiB 作无依据宣称；fake 目录 spawn 次数只用于去重正确性，不代表生产性能。
-- 待协议前置完成：采用正式 timeline/schema 类型、实现工具 detail 与完整多轮会话 API、daemon inspect 集成、真实隔离端到端对拍及性能验收。
+- Provider 已采用正式 timeline/schema 类型，并提供常驻 send/steer/interrupt/resume 与 inspect；daemon 路由、官方客户端与 Noise 链路作为下游集成验收。
 
 ## 8. 第 3 轮正式协议适配阶段（前置 rp-1a 已交付）
 
@@ -72,6 +72,20 @@
 - 验证增加完整工具 detail 的只读原版 Oracle、常驻多轮 fake RPC 集成、inspect 协议校验及 3 轮串行时间/RSS 同口径对比。回放与 fake 进程性能不等同生产模型、Daemon、Noise 链路性能；不得据此宣称整个系统的 P99/RSS 已验收。
 - 已核对的原版/schema 差异：原版 `isError=true` 且 result=null 时会构造 `failed/error:null`，正式 wire schema 禁止失败错误为 null；本适配器用非空 `"Tool failed"` 表达此异常组合，其他结构化错误保留原值。常驻 inspect 必须带 `modeId:null`（原版构造器默认值），不能沿用仅用 prototype Oracle 时省略 modeId 的内部序列化。
 - 持久化使用正式 `ResumeAgentRequestHandle`，只保存 provider/sessionId/nativeHandle/cwd/model/thinkingOptionId，不保存环境；恢复时由调用方重新提供明确 home 和环境。interrupt 先发 clear_queue，再发 abort，兼容旧 Pi 精确拒绝 `Unknown command: clear_queue`；被中断回合等 abort 确认及 settled 后再允许复用。
+
+## 10. 第 7 轮隔离真实 Pi 验证补充
+
+- 在临时目录创建 models.json，将 xc/gpt-6.1-sol 的唯一模型 API 指向本机回环随机端口的 mock SSE 服务，thinkingLevelMap.max 显式启用；只使用虚拟鉴权值，不调用外部模型。
+- 分别由 Rust PiProvider 和原版 v0.18.2 PiCliRuntime/PiRpcAgentSession 拉起本机只读安装的真实 Pi CLI，完成同进程连续两轮、关闭后使用原生 session_file 恢复一轮，核对 inspect 三元组与最终文本。
+- 临时 home/cwd/session/config 全部由测试生成并在结束后回收。结果只记录版本、模型、thinking、回合文本、请求数量和脱敏结论，不落原始请求头、环境或日志。复现入口位于 tools/real_pi_smoke.py 与 examples/pi_local_probe.rs。
+
+## 11. 第 8 轮验收补全合同
+
+- 完成已声明但尚未落地的 `real_pi_smoke.py` / `pi_local_probe.rs`，以真实 Pi CLI 对接仅监听 `127.0.0.1:0` 的临时 mock SSE，分别运行 Rust Provider 与原版 v0.18.2 会话，验证同进程两轮、原生文件恢复第三轮、inspect 三元组及恢复后的历史。
+- 基准宿主机没有 `/usr/bin/time`，不安装系统软件；改用单调时钟测墙钟，并在确认子进程 exec 后每 1ms 读取 Linux `/proc/<pid>/status` 的 VmHWM。保留三轮每实现的原始样本及采样次数，明确这是采样到的进程峰值，不把 Python 父进程 RSS 或累计 `getrusage` 当作 Rust RSS。
+- 初始实测发现 `serde_json::from_value::<AgentStreamEvent>` 会在 timeline 外壳、untagged timeline union、具体工具 payload 上重复校验同一内容。Provider 只生成固定 `pi` 外壳，调整为直接构造该外壳、按已知 item.type 选择正式 payload 类型；具体 payload（含 tool detail、error）仍走原 schema 反序列化，Oracle 与完整 schema 回读验证保持一致。
+- 并发满负载测试发现 500ms 的 fake 目录超时可能在 Python 写入 spawn 证据前杀死子进程，造成“spawn=0”的测试假阴性；该用例使用统一的 3s 启动/请求预算，继续严格断言 48 读者只启动 1 个进程且失败 TTL 内不重启。
+- 最终运行指定 providers 验收、格式检查、全部 targets 的 Clippy 与三个独立 Node Oracle，结果纳入本 PRD 及 `tools/results/`。交付边界为 Provider crate；daemon / 官方客户端 / Noise 链路由下游项目接线验收，不以本地 helper 基准代替。
 
 ## 7. 第 1 轮预研交付记录
 

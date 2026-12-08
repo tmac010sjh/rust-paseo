@@ -1,7 +1,10 @@
 //! Pi's internal labels never cross the schema boundary.
 use std::{collections::HashMap, path::PathBuf};
 
-use paseo_protocol::AgentStreamEvent;
+use paseo_protocol::{
+    AgentStreamEvent, AgentStreamEventTimeline, AgentStreamEventTimelineType, AgentTimelineItem,
+    Optional,
+};
 use serde_json::{Value, json};
 
 use crate::{
@@ -157,12 +160,40 @@ impl PiProtocolAdapter {
     }
 
     fn decode(&self, mut value: Value) -> Result<AgentStreamEvent, ProviderError> {
+        let invalid =
+            || ProviderError::Protocol("internal event did not match Paseo schema".into());
+        if value["type"] == "timeline" {
+            // This private builder owns the constant pi/timeline envelope. Validate the
+            // concrete payload once instead of recursively validating it at every
+            // envelope/untagged-union layer and retrying unrelated item variants.
+            let item = value["item"].take();
+            let item = match item["type"].as_str() {
+                Some("assistant_message") => serde_json::from_value(item)
+                    .map(|item| AgentTimelineItem::Variant2(Box::new(item))),
+                Some("reasoning") => serde_json::from_value(item)
+                    .map(|item| AgentTimelineItem::Variant3(Box::new(item))),
+                Some("tool_call") => serde_json::from_value(item)
+                    .map(|item| AgentTimelineItem::Variant4(Box::new(item))),
+                _ => return Err(invalid()),
+            }
+            .map_err(|_| invalid())?;
+            return Ok(AgentStreamEvent::Timeline(Box::new(
+                AgentStreamEventTimeline {
+                    r#type: AgentStreamEventTimelineType::Timeline,
+                    provider: "pi".into(),
+                    item,
+                    turn_id: self
+                        .turn_id
+                        .clone()
+                        .map(Optional::Present)
+                        .unwrap_or_default(),
+                },
+            )));
+        }
         if let Some(id) = &self.turn_id {
             value["turnId"] = json!(id);
         }
-        serde_json::from_value(value).map_err(|_| {
-            ProviderError::Protocol("internal event did not match Paseo schema".into())
-        })
+        serde_json::from_value(value).map_err(|_| invalid())
     }
 }
 

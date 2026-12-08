@@ -166,6 +166,56 @@ fn partial_tool_output_and_terminal_clear_state() {
 }
 
 #[test]
+fn dispatched_timeline_payloads_pass_the_complete_wire_schema() {
+    let mut adapter = PiProtocolAdapter::default();
+    adapter.set_turn_id("turn-你好".into());
+    let mut inputs = vec![
+        ProviderEvent::Text {
+            content_index: 0,
+            text: "quoted \"text\"\n\u{2028}\u{2029}你好".into(),
+        },
+        ProviderEvent::Thinking {
+            content_index: 1,
+            text: "reasoning".into(),
+        },
+    ];
+    // The failed-tool union accepts every non-null JSON shape; null has the
+    // documented non-null fallback. The full wire decoder remains the arbiter.
+    for (i, error) in [
+        json!(true),
+        json!(3.5),
+        json!("oops"),
+        json!([null, "x"]),
+        json!({"nested":{"code":1}}),
+        Value::Null,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        inputs.push(ProviderEvent::ToolCall {
+            call_id: format!("c{i}"),
+            name: "extension".into(),
+            arguments: json!({}),
+        });
+        inputs.push(ProviderEvent::ToolResult {
+            call_id: format!("c{i}"),
+            name: "extension".into(),
+            result: error,
+            is_error: true,
+        });
+    }
+    for input in inputs {
+        let event = adapter.translate(input).unwrap().unwrap();
+        let wire = serde_json::to_value(&event).unwrap();
+        assert_eq!(wire["turnId"], "turn-你好");
+        assert_eq!(
+            serde_json::from_value::<paseo_protocol::AgentStreamEvent>(wire).unwrap(),
+            event,
+        );
+    }
+}
+
+#[test]
 fn inspect_serializes_to_official_snapshot_schema() {
     let info = RuntimeInfo::from_state(
         &json!({"model":{"provider":"xc", "id":"gpt-6.1-sol"}, "thinkingLevel":"max", "sessionId":"fixture"}),

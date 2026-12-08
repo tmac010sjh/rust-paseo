@@ -399,10 +399,10 @@ async fn concurrent_sessions_keep_their_output_separate() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn catalog_success_failure_and_timeout_are_singleflight_and_cached() {
     for case in ["stream", "catalog_error", "catalog_timeout"] {
-        let mut h = Harness::new(case);
-        if case == "catalog_timeout" {
-            h.limits.request_timeout = Duration::from_millis(500);
-        }
+        // Include Python startup under the concurrent-session load in the normal
+        // 3s budget. A 500ms deadline can kill a spawned interpreter before it
+        // records its PID, which makes a valid singleflight look like zero spawns.
+        let h = Harness::new(case);
         let provider = Arc::new(h.provider());
         let mut tasks = JoinSet::new();
         for _ in 0..48 {
