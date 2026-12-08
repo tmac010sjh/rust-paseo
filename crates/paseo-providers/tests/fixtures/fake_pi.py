@@ -94,6 +94,33 @@ def prompt(message):
 
 
 mode = sys.argv[sys.argv.index("--mode") + 1]
+session_path = Path(sys.argv[sys.argv.index("--session") + 1]) if "--session" in sys.argv else None
+
+
+def multi_prompt(command):
+    message = command["message"]
+    record(os.environ.get("FAKE_PROMPT_LOG"), message)
+    if message == "reject":
+        response(command, error="fixture prompt rejected")
+        return
+    if message == "no-turn":
+        response(command, {"agentInvoked": False})
+        return
+    response(command, {"agentInvoked": True})
+    if session_path:
+        previous = session_path.read_text() if session_path.exists() else ""
+        record(str(session_path), {"type": "message", "message": {"role": "user", "content": message}})
+        if message == "history":
+            message = previous
+    if message == "crash":
+        sys.exit(31)
+    send({"type": "message_start", "message": {"role": "assistant", "content": []}})
+    send({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": message}})
+    if message != "hang":
+        send({"type": "agent_end", "willRetry": False, "messages": []})
+        send({"type": "agent_settled"})
+
+
 if mode == "json":
     prompt(sys.argv[-1])
     sys.exit(0)
@@ -124,10 +151,35 @@ for line in sys.stdin:
                 "name": "fixture model", "reasoning": True,
                 "thinkingLevelMap": {"max": "max"}}]})
     elif kind == "prompt":
-        response(command, {"agentInvoked": True})
-        prompt(command["message"])
+        if case.startswith("multi"):
+            multi_prompt(command)
+        else:
+            response(command, {"agentInvoked": True})
+            prompt(command["message"])
+    elif kind == "clear_queue":
+        if case == "multi_legacy_queue":
+            response(command, error="Unknown command: clear_queue")
+        else:
+            response(command, {})
+    elif kind == "get_commands":
+        response(command, {"commands": []})
+    elif kind == "get_session_stats":
+        response(command, {"tokens": {"input": 0, "output": 0}, "cost": 0})
+    elif kind == "steer":
+        if case.startswith("multi"):
+            if command["message"] == "reject":
+                response(command, error="No active turn to steer")
+            elif command["message"] != "timeout":
+                response(command, {})
+                send({"type":"message_update", "assistantMessageEvent":{"type":"text_delta", "delta":command["message"]}})
+                send({"type":"agent_end", "willRetry":False, "messages":[]})
+                send({"type":"agent_settled"})
     elif kind == "abort":
         record(os.environ.get("FAKE_ABORT_LOG"), command)
         response(command, {})
-        if case != "abort_hang":
+        if case.startswith("multi"):
+            if case != "multi_abort_hang":
+                send({"type":"agent_end", "willRetry":False, "messages":[{"role":"assistant", "stopReason":"aborted"}]})
+                send({"type":"agent_settled"})
+        elif case != "abort_hang":
             sys.exit(0)

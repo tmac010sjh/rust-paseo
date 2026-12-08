@@ -7,10 +7,11 @@ license.workspace = true
 [dependencies]
 async-trait = "0.1.89"
 libc = "0.2"
+base64 = "0.22"
+sha2 = "0.10"
+tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+paseo-protocol = { path = "../paseo-protocol" }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "time", "io-util"] }
-
-[dev-dependencies]
-tempfile = "3"

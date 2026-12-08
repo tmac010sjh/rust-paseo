@@ -1,7 +1,7 @@
 # W2.1 Pi Agent Provider 预研合同
 
 - 子项目：`rp-2a-provider-pi`，第 1 轮预研；父 PRD：[`rust-paseo-core.md`](rust-paseo-core.md) §2–4。
-- 前置：`rp-1a-protocol-schema` 尚未交付。预研交付上限 40%，不声明正式线缆兼容或完成。
+- 前置：`rp-1a-protocol-schema` 已合入，`rp-1c-storage-index` 已交付；进入正式迭代，不再受预研 40% 上限限制。
 - 对照：只读 `@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/agent/providers/pi/{runtime,agent,history-mapper,tool-call-mapper}.js`，v0.18.2。
 
 ## 1. 目标与交付边界
@@ -42,9 +42,9 @@
 | 路径 | 职责 |
 | --- | --- |
 | `docs/prd/rp-2a-provider-pi.md` | 本任务合同、差异与验收记录 |
-| `crates/paseo-providers/src/{lib,types,launch,translate,process,catalog,pi}.rs` | 公共接口、参数、归一化、进程与缓存原型 |
+| `crates/paseo-providers/src/{lib,types,launch,translate,process,catalog,pi,protocol,images,session}.rs` | 公共接口、参数、归一化、进程与缓存、正式协议适配、私有图片附件、常驻 RPC actor |
 | `crates/paseo-providers/tests/` | fake pi、流式语料、离线并发/取消/失败测试 |
-| `crates/paseo-providers/tools/` | 原版 Node Oracle 差分脚本（仅 fake 数据） |
+| `crates/paseo-providers/tools/`、`examples/pi_tool_bench.rs` | 原版 Node Oracle 差分脚本、隔离实跑 Oracle、三轮串行工具映射耗时/RSS 报告（仅 fake 数据） |
 
 ## 6. 验收与剩余风险
 
@@ -61,6 +61,17 @@
 - 本阶段不改 daemon：daemon 常驻会话路由、inspect API 和 send/steer/resume 需结合 daemon 会话 API 独立接线；不得为声称“端到端”而绕过其所有者模块或伪造接口。
 - 本阶段核对实际协议 enum/schema，尤其 tool detail 与 tool result 的真实字段形态；若 schema 无法表达 Pi 事件，在 PRD 记录差异并采用可验证兼容映射，不能仅凭猜测修改生成类型。
 - 验收：providers crate 指定离线测试全通过；新增映射对协议序列化/校验断言通过；协议与 provider 的 Oracle 数据不含真实凭据/模型调用。性能和 RSS 对比仅在有可重复基线及同口径测试时报告。
+
+## 9. 第 6 轮实施合同
+
+- 接续中断现场的未提交协议适配代码，逐字段对照 v0.18.2 修正缺省字段（缺失与 null 不等价）、标准工具参数校验、legacy edit、多 edit、find/grep/ls、结构化未知工具、失败 error 与图片脱离工具正文。
+- 依赖协议 `AgentStreamEvent`、`AgentTimelineItem`、`AgentSnapshotRuntimeInfo`，只在 Provider 边界构造校验后的类型，不修改生成 schema。提供 daemon 可直接消费的事件及 inspect API；当前分支 daemon 仍是占位 crate，不越权实现其 WebSocket 路由。
+- 增加常驻 RPC 会话句柄：同一进程连续 send、活动 turn steer、可恢复 interrupt、close/Drop 整组清理；临时 JSON 模式仍为单轮。多轮事件带 turnId，当前回合流与控制请求隔离；不使用全局锁。通过显式 session_file 启动/恢复与导出持久化句柄，Paseo 存储由调用方持有。
+- 图片输出使用显式隔离 home 下的私有 attachments 目录，内容哈希、原子发布，正文仅保留 `[image]` 与 file URI Markdown。不得把原始 base64、环境或 stderr 写到证据中。
+- 复刻原版 Pi 错误的 stopReason/model/responseModel/responseId/partial 诊断；保留严格有界帧和队列以及可取消等待。
+- 验证增加完整工具 detail 的只读原版 Oracle、常驻多轮 fake RPC 集成、inspect 协议校验及 3 轮串行时间/RSS 同口径对比。回放与 fake 进程性能不等同生产模型、Daemon、Noise 链路性能；不得据此宣称整个系统的 P99/RSS 已验收。
+- 已核对的原版/schema 差异：原版 `isError=true` 且 result=null 时会构造 `failed/error:null`，正式 wire schema 禁止失败错误为 null；本适配器用非空 `"Tool failed"` 表达此异常组合，其他结构化错误保留原值。常驻 inspect 必须带 `modeId:null`（原版构造器默认值），不能沿用仅用 prototype Oracle 时省略 modeId 的内部序列化。
+- 持久化使用正式 `ResumeAgentRequestHandle`，只保存 provider/sessionId/nativeHandle/cwd/model/thinkingOptionId，不保存环境；恢复时由调用方重新提供明确 home 和环境。interrupt 先发 clear_queue，再发 abort，兼容旧 Pi 精确拒绝 `Unknown command: clear_queue`；被中断回合等 abort 确认及 settled 后再允许复用。
 
 ## 7. 第 1 轮预研交付记录
 

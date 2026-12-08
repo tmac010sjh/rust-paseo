@@ -12,6 +12,8 @@ pub enum ProviderError {
     Io(String),
     #[error("invalid Pi JSONL frame")]
     InvalidFrame,
+    #[error("provider event could not be represented by the Paseo protocol: {0}")]
+    Protocol(String),
     #[error("Pi frame exceeded the configured limit")]
     FrameTooLarge,
     #[error("Pi request timed out")]
@@ -62,6 +64,39 @@ pub struct SessionConfig {
 }
 
 impl SessionConfig {
+    /// Recover a formal Paseo handle using a separately supplied home and environment.
+    /// Only provider launch metadata is persisted, never credentials or inherited environment.
+    pub fn from_resume(
+        handle: &paseo_protocol::ResumeAgentRequestHandle,
+        home: impl Into<PathBuf>,
+    ) -> Result<Self, ProviderError> {
+        let value = serde_json::to_value(handle).map_err(|_| ProviderError::InvalidFrame)?;
+        if value["provider"] != "pi" {
+            return Err(ProviderError::Config("resume handle is not for Pi".into()));
+        }
+        let file = value["nativeHandle"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ProviderError::Config("Pi resume requires a native session file".into())
+            })?;
+        let cwd = value["metadata"]["cwd"]
+            .as_str()
+            .ok_or_else(|| ProviderError::Config("Pi resume requires an explicit cwd".into()))?;
+        if !std::path::Path::new(file).is_absolute() || !std::path::Path::new(cwd).is_absolute() {
+            return Err(ProviderError::Config(
+                "Pi resume paths must be absolute".into(),
+            ));
+        }
+        let mut config = Self::new(cwd, home, "");
+        config.session_file = Some(file.into());
+        config.model = value["metadata"]["model"].as_str().map(str::to_owned);
+        config.thinking = value["metadata"]["thinkingOptionId"]
+            .as_str()
+            .map(str::to_owned);
+        Ok(config)
+    }
+
     pub fn new(
         cwd: impl Into<PathBuf>,
         home: impl Into<PathBuf>,
@@ -125,6 +160,15 @@ impl Default for RuntimeInfo {
 }
 
 impl RuntimeInfo {
+    /// Exact daemon snapshot runtimeInfo schema, including nulls for unknown fields.
+    pub fn as_protocol(&self) -> Result<paseo_protocol::AgentSnapshotRuntimeInfo, ProviderError> {
+        let mut value = serde_json::to_value(self).map_err(|_| ProviderError::InvalidFrame)?;
+        value["modeId"] = Value::Null;
+        serde_json::from_value(value).map_err(|_| {
+            ProviderError::Protocol("runtime inspect did not match Paseo schema".into())
+        })
+    }
+
     pub fn from_state(state: &Value) -> Self {
         let model = state.get("model").and_then(|m| {
             let provider = m.get("provider")?.as_str()?;
@@ -172,6 +216,10 @@ pub enum ProviderEvent {
         call_id: String,
         name: String,
         arguments: Value,
+    },
+    ToolUpdate {
+        call_id: String,
+        result: Value,
     },
     ToolResult {
         call_id: String,

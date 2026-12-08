@@ -162,7 +162,7 @@ async fn rpc_stream_tools_inspect_and_launch_environment() {
     let mut session = provider.start_session(h.config.clone()).await.unwrap();
     let events = collect(&mut session).await;
     terminal(&events, TurnStatus::Completed);
-    assert_eq!(events.len(), 7);
+    assert_eq!(events.len(), 8);
     assert_eq!(
         events[0],
         ProviderEvent::Thinking {
@@ -178,7 +178,10 @@ async fn rpc_stream_tools_inspect_and_launch_environment() {
         matches!(&events[3], ProviderEvent::ToolCall { call_id, name, .. } if call_id == "call-1" && name == "bash")
     );
     assert!(
-        matches!(&events[4], ProviderEvent::ToolResult { result, is_error: false, .. } if result["content"][0]["text"] == "fixture")
+        matches!(&events[4], ProviderEvent::ToolUpdate { call_id, result } if call_id == "call-1" && result["content"][0]["text"] == "fi")
+    );
+    assert!(
+        matches!(&events[5], ProviderEvent::ToolResult { result, is_error: false, .. } if result["content"][0]["text"] == "fixture")
     );
     let info = session.runtime_info();
     assert_eq!(info.provider, "pi");

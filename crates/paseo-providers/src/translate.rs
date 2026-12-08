@@ -80,6 +80,17 @@ impl PiEventTranslator {
                     &mut out,
                 );
             }
+            "tool_execution_update" => {
+                if let Some(id) = frame["toolCallId"].as_str()
+                    && self.tool_calls.contains(id)
+                    && !self.tool_results.contains(id)
+                {
+                    out.push(ProviderEvent::ToolUpdate {
+                        call_id: id.into(),
+                        result: frame["partialResult"].clone(),
+                    });
+                }
+            }
             "tool_execution_end" => {
                 if let (Some(id), Some(name)) =
                     (frame["toolCallId"].as_str(), frame["toolName"].as_str())
@@ -169,7 +180,7 @@ impl PiEventTranslator {
         self.pending_error = message["errorMessage"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
-            .map(str::to_owned);
+            .map(|_| format_pi_error(message));
     }
 
     fn tool_call(&mut self, id: &Value, name: &Value, args: &Value, out: &mut Vec<ProviderEvent>) {
@@ -182,6 +193,62 @@ impl PiEventTranslator {
                 arguments: args.clone(),
             });
         }
+    }
+}
+
+fn format_pi_error(message: &Value) -> String {
+    let headline = message["errorMessage"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Pi turn failed");
+    let mut details = vec![];
+    if let Some(reason) = message["stopReason"].as_str().filter(|s| !s.is_empty()) {
+        details.push(format!("stopReason={reason}"));
+    }
+    if let (Some(provider), Some(model)) = (message["provider"].as_str(), message["model"].as_str())
+        && !provider.is_empty()
+        && !model.is_empty()
+    {
+        details.push(format!("model={provider}/{model}"));
+    }
+    for key in ["responseModel", "responseId"] {
+        if let Some(value) = message[key].as_str().filter(|s| !s.is_empty()) {
+            details.push(format!("{key}={value}"));
+        }
+    }
+    if let Some(content) = message["content"].as_array() {
+        let text = content
+            .iter()
+            .filter_map(|part| match part["type"].as_str() {
+                Some("text") => part["text"].as_str(),
+                Some("thinking") => part["thinking"].as_str(),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        if !text.trim().is_empty() {
+            // JS slices UTF-16 code units and JSON.stringify preserves a split surrogate.
+            let mut partial: Vec<u16> = text.trim().encode_utf16().take(500).collect();
+            let split_surrogate = partial
+                .last()
+                .copied()
+                .filter(|u| (0xD800..=0xDBFF).contains(u));
+            if split_surrogate.is_some() {
+                partial.pop();
+            }
+            let mut encoded = serde_json::to_string(&String::from_utf16_lossy(&partial)).unwrap();
+            if let Some(unit) = split_surrogate {
+                encoded.pop();
+                encoded.push_str(&format!("\\u{unit:04x}\""));
+            }
+            details.push(format!("partial={encoded}"));
+        }
+    }
+    if details.is_empty() {
+        headline.into()
+    } else {
+        format!("{headline} ({})", details.join(", "))
     }
 }
 

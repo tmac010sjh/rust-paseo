@@ -1,6 +1,7 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::VecDeque, path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
+use paseo_protocol::AgentStreamEvent;
 use serde_json::json;
 use tokio::{
     sync::{mpsc, watch},
@@ -9,9 +10,9 @@ use tokio::{
 };
 
 use crate::{
-    AgentProvider, PiEventTranslator, PiLaunch, PiMode, ProviderCatalog, ProviderError,
-    ProviderEvent, ProviderLimits, RuntimeInfo, SessionConfig, SessionExit, Singleflight,
-    TurnStatus, process::PiProcess,
+    AgentProvider, PiEventTranslator, PiLaunch, PiMode, PiProtocolAdapter, ProviderCatalog,
+    ProviderError, ProviderEvent, ProviderLimits, RuntimeInfo, SessionConfig, SessionExit,
+    Singleflight, TurnStatus, process::PiProcess,
 };
 
 #[derive(Clone)]
@@ -62,6 +63,7 @@ impl AgentProvider for PiProvider {
         let (cancel, canceled) = watch::channel(false);
         let (info_tx, info) = watch::channel(RuntimeInfo::default());
         let limits = self.limits.clone();
+        let protocol = PiProtocolAdapter::new(config.home.join(".paseo/paseo-attachments"));
         let completion = tokio::spawn(drive(process, config, limits, tx, canceled, info_tx));
         Ok(ProviderSession {
             rx,
@@ -71,7 +73,13 @@ impl AgentProvider for PiProvider {
             terminal_seen: false,
             info,
             pid,
+            protocol,
+            protocol_pending: VecDeque::new(),
         })
+    }
+
+    async fn open_session(&self, config: SessionConfig) -> Result<crate::PiSession, ProviderError> {
+        crate::PiSession::open(self.executable.clone(), config, self.limits.clone()).await
     }
 
     async fn catalog(&self) -> Result<Arc<ProviderCatalog>, ProviderError> {
@@ -119,7 +127,7 @@ impl AgentProvider for PiProvider {
 }
 
 /// A single prompt's stream. Consume recv() until None, then inspect wait().
-/// Persistent multi-turn sessions will be wired after the protocol prerequisite merges.
+/// Use AgentProvider::open_session for persistent multi-turn RPC control.
 pub struct ProviderSession {
     rx: mpsc::Receiver<ProviderEvent>,
     cancel: watch::Sender<bool>,
@@ -128,6 +136,8 @@ pub struct ProviderSession {
     terminal_seen: bool,
     info: watch::Receiver<RuntimeInfo>,
     pid: u32,
+    protocol: PiProtocolAdapter,
+    protocol_pending: VecDeque<AgentStreamEvent>,
 }
 
 impl ProviderSession {
@@ -159,6 +169,20 @@ impl ProviderSession {
             .map(|exit| exit.status)
             .unwrap_or(TurnStatus::Failed);
         Some(ProviderEvent::TurnEnd { status })
+    }
+
+    /// Receive the next schema-validated Paseo event. This consumes the same stream as recv().
+    pub async fn recv_protocol_event(&mut self) -> Result<Option<AgentStreamEvent>, ProviderError> {
+        loop {
+            if let Some(event) = self.protocol_pending.pop_front() {
+                return Ok(Some(event));
+            }
+            let Some(event) = self.recv().await else {
+                return Ok(None);
+            };
+            self.protocol_pending
+                .extend(self.protocol.translate_all(event).await?);
+        }
     }
 
     pub async fn wait(&mut self) -> Result<SessionExit, ProviderError> {
