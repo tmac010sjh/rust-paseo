@@ -18,6 +18,7 @@ pub(crate) struct Counters {
     pub hits: AtomicU64,
     pub joins: AtomicU64,
     pub loads: AtomicU64,
+    pub path_resolutions: AtomicU64,
     pub commands: AtomicU64,
     pub active: AtomicUsize,
     pub peak: AtomicUsize,
@@ -88,7 +89,7 @@ impl Runner {
             command.as_std_mut().process_group(0);
         }
         let mut child = command.spawn().map_err(|e| io_error(operation, e))?;
-        let pid = child.id();
+        let mut group = ProcessGroup(child.id());
         self.counters.commands.fetch_add(1, Ordering::Relaxed);
         let active = self.counters.active.fetch_add(1, Ordering::Relaxed) + 1;
         self.counters.peak.fetch_max(active, Ordering::Relaxed);
@@ -97,15 +98,19 @@ impl Runner {
         let stderr = child.stderr.take().ok_or(GitError::WorkerStopped)?;
         let limit = self.options.max_output_bytes;
         let result = tokio::time::timeout(self.options.command_timeout, async {
-            tokio::try_join!(
+            let (stdout, stderr) = tokio::try_join!(
                 read_limited(stdout, limit, operation),
                 read_limited(stderr, limit, operation),
-                async { child.wait().await.map_err(|e| io_error(operation, e)) }
-            )
+            )?;
+            // Reap only after both pipes close. Keeping Git's PID reserved until
+            // then prevents PID reuse while a descendant still holds a pipe.
+            let status = child.wait().await.map_err(|e| io_error(operation, e))?;
+            Ok((stdout, stderr, status))
         })
         .await;
         match result {
             Ok(Ok((stdout, stderr, status))) => {
+                group.0 = None;
                 if status.success() {
                     Ok(stdout)
                 } else {
@@ -119,16 +124,7 @@ impl Runner {
             error => {
                 // Kill/reap the entire process group as well as Git, including any
                 // checkout filters which kept a pipe open after Git exited.
-                #[cfg(unix)]
-                if let Some(pid) = pid {
-                    // SAFETY: this PID was placed in its own group at spawn; a
-                    // negative PID targets that group, never the daemon's group.
-                    unsafe {
-                        libc::kill(-(pid as i32), libc::SIGKILL);
-                    }
-                }
-                #[cfg(not(unix))]
-                let _ = pid;
+                group.kill();
                 let _ = child.kill().await;
                 let _ = child.wait().await;
                 match error {
@@ -138,6 +134,29 @@ impl Runner {
                 }
             }
         }
+    }
+}
+
+// Also covers worker cancellation during runtime shutdown, when the normal
+// timeout/error arm does not run. Child::kill_on_drop handles the direct child.
+struct ProcessGroup(Option<u32>);
+impl ProcessGroup {
+    fn kill(&mut self) {
+        if let Some(pid) = self.0.take() {
+            #[cfg(unix)]
+            // SAFETY: spawn placed this still-unreaped PID in its own process
+            // group. A negative PID never targets the daemon's process group.
+            unsafe {
+                libc::kill(-(pid as i32), libc::SIGKILL);
+            }
+            #[cfg(not(unix))]
+            let _ = pid;
+        }
+    }
+}
+impl Drop for ProcessGroup {
+    fn drop(&mut self) {
+        self.kill();
     }
 }
 
@@ -155,7 +174,7 @@ pub(crate) fn io_error(operation: &'static str, error: std::io::Error) -> GitErr
     }
 }
 
-async fn read_limited(
+pub(crate) async fn read_limited(
     stream: impl AsyncRead + Unpin,
     limit: usize,
     operation: &'static str,

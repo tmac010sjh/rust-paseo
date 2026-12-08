@@ -8,6 +8,7 @@ pub struct GitServiceOptions {
     pub max_concurrency: usize,
     pub cache_ttl: Duration,
     pub error_ttl: Duration,
+    /// Capacity of each of the result and path-resolution caches.
     pub max_cache_entries: usize,
     pub command_timeout: Duration,
     /// Limit for each of stdout and stderr, including commands which fail.
@@ -24,7 +25,16 @@ impl Default for GitServiceOptions {
             max_cache_entries: 512,
             command_timeout: Duration::from_secs(30),
             max_output_bytes: 4 * 1024 * 1024,
-            git_program: "git".into(),
+            // Prefer the system executable on Linux: PATH entries may be shell
+            // launchers which spawn several helpers before Git even starts.
+            // Callers can explicitly select a different installation.
+            git_program: if cfg!(target_os = "linux")
+                && std::path::Path::new("/usr/bin/git").is_file()
+            {
+                "/usr/bin/git".into()
+            } else {
+                "git".into()
+            },
         }
     }
 }
@@ -197,4 +207,6 @@ pub struct GitMetrics {
     pub active_commands: usize,
     pub peak_commands: usize,
     pub cache_entries: usize,
+    pub path_resolutions: u64,
+    pub path_cache_entries: usize,
 }

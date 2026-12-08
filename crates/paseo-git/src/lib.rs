@@ -27,6 +27,7 @@ use runner::{Runner, io_error};
 struct Inner {
     runner: Runner,
     cache: Cache,
+    resolutions: Cache,
     mutations: Vec<Mutex<()>>,
 }
 
@@ -70,6 +71,7 @@ impl GitService {
         Ok(Self {
             inner: Arc::new(Inner {
                 cache: Cache::new(options.max_cache_entries),
+                resolutions: Cache::new(options.max_cache_entries),
                 runner: Runner::new(options),
                 mutations: (0..32).map(|_| Mutex::new(())).collect(),
             }),
@@ -120,8 +122,10 @@ impl GitService {
     /// Notify after an external edit. Invalidates every read type for this tree,
     /// including in-flight snapshots. TTL is the fallback when no event is sent.
     pub async fn invalidate(&self, cwd: impl AsRef<Path>) -> Result<()> {
+        let input = absolute_input(cwd.as_ref())?;
+        self.inner.resolutions.invalidate(&[input]);
         let root = normalize_worktree(cwd.as_ref()).await?;
-        self.inner.cache.invalidate(&[root]);
+        self.inner.invalidate(&[root]);
         Ok(())
     }
 
@@ -170,37 +174,66 @@ impl GitService {
             active_commands: c.active.load(Ordering::Relaxed),
             peak_commands: c.peak.load(Ordering::Relaxed),
             cache_entries: self.inner.cache.len(),
+            path_resolutions: c.path_resolutions.load(Ordering::Relaxed),
+            path_cache_entries: self.inner.resolutions.len(),
         }
     }
 
     async fn read(&self, cwd: &Path, operation: Operation) -> Result<Value> {
-        let key = Key {
-            cwd: normalize_worktree(cwd).await?,
-            operation,
+        let resolved = self
+            .cached(
+                Key {
+                    cwd: absolute_input(cwd)?,
+                    operation: Operation::Resolve,
+                },
+                &self.inner.resolutions,
+                false,
+            )
+            .await?;
+        let Value::Path(root) = resolved else {
+            unreachable!()
         };
-        let receiver = match self.inner.cache.lookup(key.clone())? {
+        self.cached(
+            Key {
+                cwd: root.as_ref().clone(),
+                operation,
+            },
+            &self.inner.cache,
+            true,
+        )
+        .await
+    }
+
+    async fn cached(&self, key: Key, cache: &Cache, count: bool) -> Result<Value> {
+        let receiver = match cache.lookup(key.clone())? {
             Lookup::Ready(result) => {
-                self.inner
-                    .runner
-                    .counters
-                    .hits
-                    .fetch_add(1, Ordering::Relaxed);
+                if count {
+                    self.inner
+                        .runner
+                        .counters
+                        .hits
+                        .fetch_add(1, Ordering::Relaxed);
+                }
                 return result;
             }
             Lookup::Wait(receiver) => {
-                self.inner
-                    .runner
-                    .counters
-                    .joins
-                    .fetch_add(1, Ordering::Relaxed);
+                if count {
+                    self.inner
+                        .runner
+                        .counters
+                        .joins
+                        .fetch_add(1, Ordering::Relaxed);
+                }
                 receiver
             }
             Lookup::Start(sender, receiver) => {
-                self.inner
-                    .runner
-                    .counters
-                    .loads
-                    .fetch_add(1, Ordering::Relaxed);
+                if count {
+                    self.inner
+                        .runner
+                        .counters
+                        .loads
+                        .fetch_add(1, Ordering::Relaxed);
+                }
                 let inner = self.inner.clone();
                 // The supervisor always publishes a terminal value, even on a
                 // worker panic. Dropping the initiating future cannot strand peers.
@@ -304,6 +337,11 @@ impl GitService {
 }
 
 impl Inner {
+    fn invalidate(&self, roots: &[PathBuf]) {
+        self.cache.invalidate(roots);
+        self.resolutions.invalidate(roots);
+    }
+
     async fn fresh_worktrees(&self, cwd: &Path) -> Result<Vec<Worktree>> {
         parse::worktrees(
             &self
@@ -320,9 +358,16 @@ impl Inner {
     async fn execute(&self, key: Key) -> Result<Value> {
         let cwd = &key.cwd;
         match key.operation {
+            Operation::Resolve => {
+                self.runner
+                    .counters
+                    .path_resolutions
+                    .fetch_add(1, Ordering::Relaxed);
+                Ok(Value::Path(Arc::new(normalize_worktree(cwd).await?)))
+            }
             Operation::Probe => {
-                // Two separate path outputs avoid newline ambiguity in repository
-                // names. Status/branches/diff do not need a preliminary Git probe.
+                // A single path output avoids newline ambiguity in repository
+                // names. Other reads do not need a preliminary Git probe.
                 let output = self
                     .runner
                     .run(
@@ -335,18 +380,22 @@ impl Inner {
                     return Err(GitError::NotWorkingTree(cwd.clone()));
                 };
                 let git_dir = parse::line_path("probe", path)?;
-                let output = self
-                    .runner
-                    .run(
-                        cwd,
-                        "probe",
-                        args(&["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-                    )
-                    .await?;
-                let common_dir = parse::line_path("probe", &output)?;
                 let git_dir = tokio::fs::canonicalize(git_dir)
                     .await
                     .map_err(|e| io_error("probe git directory", e))?;
+                // Git defines a linked worktree's common directory via this
+                // small relative/absolute path file. Reading it avoids a second
+                // Git process, while preserving newline-containing paths.
+                let common_dir = match tokio::fs::File::open(git_dir.join("commondir")).await {
+                    Ok(file) => {
+                        let bytes =
+                            runner::read_limited(file, 64 * 1024, "probe commondir").await?;
+                        let bytes = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
+                        git_dir.join(parse::path("probe commondir", bytes)?)
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => git_dir.clone(),
+                    Err(e) => return Err(io_error("probe commondir", e)),
+                };
                 let common_dir = tokio::fs::canonicalize(common_dir)
                     .await
                     .map_err(|e| io_error("probe common directory", e))?;
@@ -427,18 +476,22 @@ struct Invalidation {
 }
 impl Invalidation {
     fn new(inner: Arc<Inner>, roots: Vec<PathBuf>) -> Self {
-        inner.cache.invalidate(&roots);
+        inner.invalidate(&roots);
         Self { inner, roots }
     }
 }
 impl Drop for Invalidation {
     fn drop(&mut self) {
-        self.inner.cache.invalidate(&self.roots);
+        self.inner.invalidate(&self.roots);
     }
 }
 
 fn args(values: &[&str]) -> Vec<OsString> {
     values.iter().map(OsString::from).collect()
+}
+
+fn absolute_input(path: &Path) -> Result<PathBuf> {
+    std::path::absolute(path).map_err(|e| io_error("absolute working directory", e))
 }
 
 async fn normalize_worktree(path: &Path) -> Result<PathBuf> {
@@ -463,7 +516,7 @@ async fn normalize_worktree(path: &Path) -> Result<PathBuf> {
             Err(e) => return Err(io_error("discover working tree", e)),
         }
     }
-    Ok(canonical)
+    Err(GitError::NotWorkingTree(canonical))
 }
 
 async fn new_destination(path: &Path) -> Result<PathBuf> {

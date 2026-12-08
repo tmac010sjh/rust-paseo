@@ -12,6 +12,7 @@ use crate::{Branch, DiffSummary, DiffTarget, GitError, Repository, Result, Statu
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Operation {
+    Resolve,
     Probe,
     Branches,
     Worktrees,
@@ -27,6 +28,7 @@ pub(crate) struct Key {
 
 #[derive(Clone)]
 pub(crate) enum Value {
+    Path(Arc<PathBuf>),
     Repository(Arc<Repository>),
     Branches(Arc<Vec<Branch>>),
     Worktrees(Arc<Vec<Worktree>>),
