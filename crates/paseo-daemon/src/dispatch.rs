@@ -74,6 +74,7 @@ impl From<StorageError> for DispatchError {
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
     manager: Arc<AgentManager>,
+    timeline: crate::durable_timeline::DurableTimeline,
     agent_locks: ResourceLocks,
     server_id: String,
 }
@@ -109,9 +110,11 @@ impl SessionDispatcher {
                     .map_err(|_| DispatchError::internal("Agent recovery failed"))?;
             }
         }
+        let timeline = crate::durable_timeline::DurableTimeline::new(storage.clone());
         Ok(Arc::new(Self {
             directory: PersistentDirectory::new(storage, git),
             manager,
+            timeline,
             agent_locks: ResourceLocks::default(),
             server_id,
         }))
@@ -130,13 +133,32 @@ impl SessionDispatcher {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"directorySync":false, "terminalCollection":false, "creationLifecycle":false}
+            "features": {"directorySync":false, "terminalCollection":false, "creationLifecycle":false,
+                "selectiveAgentTimeline":true,"timelineFreshnessCheck":true}
         }})
     }
 
     /// Both ingress and egress pass the same schemas as the official Node client.
     /// Unsupported requests fail explicitly and do not perform a partial side effect.
     pub async fn dispatch(&self, request: Value) -> Value {
+        self.dispatch_inner(request, None)
+            .await
+            .expect("standalone response")
+    }
+
+    pub(crate) async fn dispatch_session(
+        &self,
+        request: Value,
+        context: &crate::session_context::SessionContext,
+    ) -> Option<Value> {
+        self.dispatch_inner(request, Some(context)).await
+    }
+
+    async fn dispatch_inner(
+        &self,
+        request: Value,
+        context: Option<&crate::session_context::SessionContext>,
+    ) -> Option<Value> {
         let request_id = request
             .get("requestId")
             .and_then(Value::as_str)
@@ -152,7 +174,22 @@ impl SessionDispatcher {
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
-                Ok(request) => self.route(&request).await,
+                Ok(request) => {
+                    if request["type"] == "agent.timeline.set_subscription.request" {
+                        if let Some(context) = context {
+                            match context.subscribe(&self.timeline, &request).await {
+                                Ok(()) => return None,
+                                Err(error) => Err(error),
+                            }
+                        } else {
+                            Err(DispatchError::unsupported(
+                                "Timeline subscriptions require a live session",
+                            ))
+                        }
+                    } else {
+                        self.route(&request).await
+                    }
+                }
                 Err(_) => Err(DispatchError::invalid("Invalid session request")),
             },
             Err(_) => Err(DispatchError::invalid("Invalid session request")),
@@ -161,14 +198,16 @@ impl SessionDispatcher {
             Ok(response) => response,
             Err(error) => rpc_error(&request_id, &request_type, error),
         };
-        match serde_json::from_value::<DaemonSessionMessage>(response) {
-            Ok(response) => serde_json::to_value(response).expect("protocol model serializes"),
-            Err(_) => rpc_error(
-                &request_id,
-                &request_type,
-                DispatchError::internal("Invalid daemon response"),
-            ),
-        }
+        Some(
+            match serde_json::from_value::<DaemonSessionMessage>(response) {
+                Ok(response) => serde_json::to_value(response).expect("protocol model serializes"),
+                Err(_) => rpc_error(
+                    &request_id,
+                    &request_type,
+                    DispatchError::internal("Invalid daemon response"),
+                ),
+            },
+        )
     }
 
     async fn route(&self, request: &Value) -> Result<Value> {
@@ -300,6 +339,58 @@ impl SessionDispatcher {
             | "checkout.worktrees.list.request"
             | "branch_suggestions_request" => {
                 crate::git_routes::route(&self.directory.git, request).await
+            }
+            "fetch_agent_timeline_request" => {
+                let agent_id = text(request, "agentId")?;
+                let record = self
+                    .storage()
+                    .agents
+                    .get(agent_id)
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+                let agent = self.agent_snapshot(&record).await?;
+                self.timeline.fetch(request, agent).await
+            }
+            "agent.timeline.append.request" => {
+                let agent_id = text(request, "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let item = &request["item"];
+                let item_id = text(item, "id")?;
+                let plugin_id = item["pluginId"].as_str().unwrap_or("external");
+                let event = json!({"type":"timeline","provider":"plugin","item":{"type":"plugin","id":item_id,"pluginId":plugin_id,"kind":text(item,"kind")?,"version":item["version"],"data":item["data"]}});
+                let stream = self.timeline.publish(agent_id, event).await?;
+                Ok(reply(
+                    "agent.timeline.append.response",
+                    json!({"requestId":request["requestId"],"seq":stream["payload"]["seq"],"epoch":stream["payload"]["epoch"]}),
+                ))
+            }
+            "send_agent_message_request" => Err(DispatchError::unsupported(
+                "Provider sessions are not integrated yet",
+            )),
+            "cancel_agent_request" => {
+                let agent_id = text(request, "agentId")?;
+                let timestamp = now();
+                self.manager
+                    .cancel(agent_id)
+                    .await
+                    .map_err(|_| DispatchError::not_found("Agent not found"))?;
+                self.storage()
+                    .agents
+                    .update(agent_id, move |record| {
+                        record.last_status = "idle".into();
+                        record.updated_at = timestamp;
+                        Ok(())
+                    })
+                    .await?
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+                let record = self
+                    .storage()
+                    .agents
+                    .get(agent_id)
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+                Ok(reply(
+                    "cancel_agent_response",
+                    json!({"requestId":request["requestId"],"agentId":agent_id,"agent":self.agent_snapshot(&record).await?,"error":null}),
+                ))
             }
             // Provider and stream adapters are wired in the next implementation stage.
             _ => Err(DispatchError::unsupported("Request is not integrated yet")),
@@ -647,10 +738,10 @@ impl SessionDispatcher {
             if filter["requiresAttention"] == true {
                 continue;
             }
-            if let Some(thinking) = filter.get("thinkingOptionId") {
-                if agent.get("thinkingOptionId").unwrap_or(&Value::Null) != thinking {
-                    continue;
-                }
+            if let Some(thinking) = filter.get("thinkingOptionId")
+                && agent.get("thinkingOptionId").unwrap_or(&Value::Null) != thinking
+            {
+                continue;
             }
             let project = self.directory.placement_for_agent(&record);
             if filter["projectKeys"]

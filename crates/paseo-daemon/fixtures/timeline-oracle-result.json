@@ -1,0 +1,9 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "schema_checked_seed_frames": 2,
+  "sdk_live_rows": 8,
+  "persisted_rows": 9,
+  "sdk_reconnect_replay_rows": 1,
+  "scope": "real v0.18.2 strict DaemonClient; plugin append, canonical fetch, selective subscription, freshness, release, reconnect; isolated Rust binary, no provider, no official UI or Node daemon performance baseline"
+}

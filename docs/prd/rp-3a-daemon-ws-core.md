@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 3 轮正式集成。调度器确认六项前置已完成；本轮从已通过 workspace gates 的 `pi-dev/merge-integration-main` 提取 protocol/storage/Git/PTY/providers 的公共实现与 Cargo 依赖，保留本分支 daemon 预研代码。预研 60% 是起点，不代表最终兼容验收。
+- 阶段：第 6 轮正式集成。六项前置已完成；已有正式 SessionDispatcher、持久化目录/Agent CRUD、启动入口与部分 Git 查询。本轮接续未提交的 Timeline 草稿，先落地每 Agent 的有界单写者、正式会话订阅及持久化补读，再接入真实 Provider send/cancel。预研 60% 是起点，不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -51,11 +51,14 @@
 | `docs/prd/rp-3a-daemon-ws-core.md` | 本 PRD、冻结合同、差异与验证入口 |
 | `crates/paseo-daemon/src/{auth,sharded,manager,timeline,directory,singleflight,transport}.rs` | 无前置实现依赖的核心原型 |
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
+| `crates/paseo-daemon/src/{durable_timeline,session_context}.rs` | 每 Agent 有界单写者、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
+| `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
 | `crates/paseo-daemon/tests/` | 多线程状态/背压/取消/并发补读与隔离传输测试 |
 | `crates/paseo-daemon/examples/` | 离线 hello 差分输入适配、可重复的内存基准 |
 | `crates/paseo-daemon/fixtures/` | 无凭据的协议/并发基准语料 |
 | `scripts/rp-3a-daemon-oracle.mjs` | 只读加载 Node schema 的离线 Oracle；不连接生产 daemon |
+| `scripts/rp-3a-timeline-oracle.mjs` | 使用真实 v0.18.2 strict DaemonClient 对隔离二进制进行 canonical/订阅闭环验证 |
 
 ## 验证与退出条件
 
@@ -136,6 +139,24 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core
 - 在 daemon 内接入共享 GitService 的 checkout status、worktree list 和 branch suggestions；保留其有界子进程、缓存与 Singleflight，不在 handler 同步执行 Git。缺失 remote/base 信息保持 null，不编造已探测的值。完整 patch/binary diff 与写操作仍须单独适配。
 - 正式 `paseo-daemon` 二进制接受显式绝对 `--home`、回环 `--listen`、可选 Unix socket 和正数 worker threads；在构建 Tokio 多线程 runtime 前解析参数。credential 只从显式 home 读取；缺失时由 storage 安全生成，不写入输出。SIGINT/SIGTERM 有界退出，测试通过子进程使用临时 home、端口 0 验证真实 TCP/Unix 请求、鉴权拒绝与 socket 清理。
 - Timeline 正式适配将以持久化 canonical rows 为事实来源，建立每 Agent 的有界热窗口；序号从磁盘恢复，restart 更换 epoch，cursor 必须明确 reset/gap。分页方向与 projected 合并须保留 sourceSeqRanges，不以空数组伪装历史完整。正式订阅由会话拥有，断线/改订阅/lag 释放任务。
+
+## 第 5 轮 Timeline 正式实现合同
+
+- 每个被访问的 Agent 使用独立有界命令队列和单写者任务，串行完成 schema 验证后的 append、落盘、head 更新与广播。请求方断线或取消等待不取消已经接纳的写入；写入失败不推进 head、不发送成功事件。不同 Agent 不共享 I/O 锁，分片索引锁不跨 await。
+- canonical 历史以 storage 的 JSONL 为事实来源，热窗口同时限制条数/字节，cold 分页逐行扫描并只保留单页预算，禁止整段历史载入内存。restart 更换 epoch；默认有 cursor 时 direction 为 after。所有返回事件、分页和订阅确认通过正式 protocol schema。
+- 订阅先在单写者中创建 receiver、再检查 head；只有 epoch 和 seq 均等于当前 head 才回答 current。会话先排入订阅确认、随后发送该 subscriptionId 的实时事件；替换集合取消旧任务。lag/输出队列满只关闭所属会话，断线和服务退出回收任务。无会话的直接 dispatcher 调用不得假装建立持续订阅。
+- 只读 Oracle 确认 v0.18.2 Node client 在 `ownedSubscriptions` 未启用时使用 selective timeline 的聚合集合协议。初始化状态须实际声明 `selectiveAgentTimeline=true` 与 `timelineFreshnessCheck=true`，否则 Node client 不会发订阅请求。保持 `ownedSubscriptions`/`creationLifecycle` 未启用，现代多 owner 与创建恢复未实现时不得提前宣称支持。
+- 50 客户端连续交付验收使用显式 128 槽连接队列，覆盖每轮 64 条事件与控制帧的有界突发预算；默认 32 槽队列保持不变。第 5 轮全量复核曾在默认预算下触发部分连接主动关闭（测试误把 Close 帧解析为 JSON），因此该测试不再假设调度器必定在第 33 条入队前消费输出。慢会话满队列退出与健康会话隔离另由确定性的小队列测试验收，不依赖宿主机调度速度。
+- 先验收 canonical 和插件 append 的真实网络闭环。projected/wholeTurns、Provider send/cancel 和 terminal/diff 仍须各自真实实现后才算完成，不能将本阶段结果标作完整客户端兼容。
+
+## 第 6 轮 Provider 接入合同
+
+- Provider 启动、用户消息入库、运行/取消/结束状态与输出事件都以每 Agent 的单写者命令排序。只有当前 RunToken 的输出可以落盘或广播；取消确认之后旧运行的 terminal/output 不得覆盖新运行。每 Agent 的请求锁协调 send/cancel/archive，不持分片索引锁执行 I/O。
+- 先持久化用户消息再启动进程。messageId 的指纹保存在 canonical row 的额外字段中，跨连接/重启重复提交不再启动第二个进程；相同 messageId 不同输入返回冲突。崩溃后已入库而未确定执行结果的消息保持已接纳/结果未知，禁止自动重发。磁盘查重逐行扫描且限制单行长度，不整体加载历史。
+- Pi 使用共享 PiProvider 的正式进程/协议适配器；Claude/Codex 使用共享 Registry/Codec。所有进程只使用显式 daemon home 下的隔离 Provider home；配置通过 Rust 参数结构传入，不允许 wire 请求选择可执行文件或注入环境变量。Provider 数量以共享信号量限制；输出必须经过同一 durable sink。
+- 默认 activeTurnBehavior 按 Node 采用 interrupt，先围栏旧输出并完成进程清理再启动新运行。queue/steer、图片、附件、跨 Agent 消息与 sessionMode 尚未实现时必须在副作用前明确拒绝。Claude/Codex 权限请求暂按不支持终止本轮运行，不能自动授予权限或伪造已处理。
+- 显式 server shutdown 必须停止并等待自己的 Provider 任务与进程组；单个 WebSocket 断线不取消已接纳运行。测试使用临时可执行协议夹具执行真实子进程并检查入库、去重、取消、重发、归档与回收，不把协议夹具表述为在线模型服务验证。
+- projected/wholeTurns、完整 PTY/diff、官方 UI 与三轮独立性能/RSS 对照继续独立验收，本阶段不宣称已完成。
 
 ## 前置完成后的第一步
 

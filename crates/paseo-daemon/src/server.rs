@@ -122,17 +122,21 @@ async fn serve_session(
     {
         return;
     }
+    let context = crate::session_context::SessionContext::new(session.outbound.clone());
+    let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
     loop {
         tokio::select! {
             biased;
             _ = stopping.changed() => break,
+            _ = stream_stopping.changed() => break,
             _ = session.outbound.closed() => break,
             Some(response) = requests.join_next(), if !requests.is_empty() => {
                 match response {
-                    Ok(response) => {
+                    Ok(Some(response)) => {
                         if session.outbound.try_send(response).is_err() { break; }
                     },
+                    Ok(None) => {},
                     // Fail closed on a slow reader or task failure, leaving other sessions healthy.
                     _ => break,
                 }
@@ -140,7 +144,8 @@ async fn serve_session(
             request = session.inbound.recv(), if requests.len() < request_limit => match request {
                 Some(request) => {
                     let dispatcher = dispatcher.clone();
-                    requests.spawn(async move { dispatcher.dispatch(request).await });
+                    let context = context.clone();
+                    requests.spawn(async move { dispatcher.dispatch_session(request, &context).await });
                 }
                 None => break,
             }
@@ -148,6 +153,7 @@ async fn serve_session(
     }
     // Disconnect does not cancel an accepted multi-step mutation. The owning
     // server gives all session tasks a bounded grace period during shutdown.
+    context.shutdown();
     drop(session);
     while requests.join_next().await.is_some() {}
 }
