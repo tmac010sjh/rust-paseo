@@ -54,6 +54,14 @@
 - 本轮不对 P99 <50ms / RSS <35MiB 作无依据宣称；fake 目录 spawn 次数只用于去重正确性，不代表生产性能。
 - 待协议前置完成：采用正式 timeline/schema 类型、实现工具 detail 与完整多轮会话 API、daemon inspect 集成、真实隔离端到端对拍及性能验收。
 
+## 8. 第 3 轮正式协议适配阶段（前置 rp-1a 已交付）
+
+- 前置协议提交：`pi-dev/rp-1a-protocol-schema`（`f6142bb`，包含 `167ca1c`），正式 Rust 协议类型位于 `paseo-protocol`。
+- 本阶段调整范围：将 `paseo-providers` 接入协议 crate，增加显式适配层，把内部事件映射为官方时间线 `assistant_message` / `reasoning` / `tool_call` 与回合结束事件；工具执行结果更新已创建的同一 `callId`，不得输出非官方内部事件名。增加映射与 schema 校验测试。
+- 本阶段不改 daemon：daemon 常驻会话路由、inspect API 和 send/steer/resume 需结合 daemon 会话 API 独立接线；不得为声称“端到端”而绕过其所有者模块或伪造接口。
+- 本阶段核对实际协议 enum/schema，尤其 tool detail 与 tool result 的真实字段形态；若 schema 无法表达 Pi 事件，在 PRD 记录差异并采用可验证兼容映射，不能仅凭猜测修改生成类型。
+- 验收：providers crate 指定离线测试全通过；新增映射对协议序列化/校验断言通过；协议与 provider 的 Oracle 数据不含真实凭据/模型调用。性能和 RSS 对比仅在有可重复基线及同口径测试时报告。
+
 ## 7. 第 1 轮预研交付记录
 
 - 已实现独立原型，未接入尚未交付的协议类型。第一次阶段提交：`46dfa43`。
