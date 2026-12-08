@@ -200,7 +200,14 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(request) => {
-                    if request["type"] == "agent.timeline.set_subscription.request" {
+                    if request["type"] == "unsubscribe_checkout_diff_request" {
+                        if context.is_some() {
+                            return None;
+                        }
+                        Err(DispatchError::unsupported(
+                            "Diff subscription release requires a live session",
+                        ))
+                    } else if request["type"] == "agent.timeline.set_subscription.request" {
                         if let Some(context) = context {
                             match context.subscribe(&self.timeline, &request).await {
                                 Ok(()) => return None,
@@ -524,6 +531,7 @@ impl SessionDispatcher {
             | "checkout.worktrees.list.request"
             | "branch_suggestions_request"
             | "checkout.diff.get.request"
+            | "subscribe_checkout_diff_request"
             | "checkout.commits.file_diff.request" => {
                 crate::git_routes::route(&self.git_execution, request).await
             }

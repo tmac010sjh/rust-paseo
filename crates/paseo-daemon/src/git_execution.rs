@@ -538,7 +538,7 @@ fn unquote(input: &[u8]) -> std::result::Result<Vec<u8>, DiffError> {
                 if i + 1 < input.len()
                     && input[i..i + 2].iter().all(|b| (b'0'..=b'7').contains(b)) =>
             {
-                let byte = (escape - b'0') * 64 + (input[i] - b'0') * 8 + input[i + 1] - b'0';
+                let byte = (escape - b'0') * 64 + (input[i] - b'0') * 8 + (input[i + 1] - b'0');
                 i += 2;
                 byte
             }

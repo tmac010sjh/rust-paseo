@@ -9,7 +9,9 @@ pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<V
     let kind = text(request, "type")?;
     if matches!(
         kind,
-        "checkout.diff.get.request" | "checkout.commits.file_diff.request"
+        "checkout.diff.get.request"
+            | "subscribe_checkout_diff_request"
+            | "checkout.commits.file_diff.request"
     ) {
         return diff_route(execution, request).await;
     }
@@ -29,6 +31,7 @@ async fn diff_route(execution: &GitExecution, request: &Value) -> Result<Value> 
     let cwd = text(request, "cwd")?;
     let id = text(request, "requestId")?;
     let commit = request["type"] == "checkout.commits.file_diff.request";
+    let legacy_subscription = request["type"] == "subscribe_checkout_diff_request";
     let spec = if commit {
         DiffSpec::CommitFile {
             sha: text(request, "sha")?.into(),
@@ -44,6 +47,9 @@ async fn diff_route(execution: &GitExecution, request: &Value) -> Result<Value> 
     };
     let result = execution.read(cwd, spec).await;
     let mut payload = json!({"requestId":id,"cwd":cwd,"error":null});
+    if legacy_subscription {
+        payload["subscriptionId"] = request["subscriptionId"].clone();
+    }
     if commit {
         payload["sha"] = request["sha"].clone();
         payload["path"] = request["path"].clone();
@@ -66,6 +72,8 @@ async fn diff_route(execution: &GitExecution, request: &Value) -> Result<Value> 
     Ok(reply(
         if commit {
             "checkout.commits.file_diff.response"
+        } else if legacy_subscription {
+            "subscribe_checkout_diff_response"
         } else {
             "checkout.diff.get.response"
         },

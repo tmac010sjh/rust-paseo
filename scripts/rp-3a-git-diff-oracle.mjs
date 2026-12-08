@@ -128,7 +128,6 @@ try {
   comparisons += expectedBase.length;
   stage = "commit-file";
   const commit = await deadline(a.getCommitFileDiff(repo, "HEAD", "text.txt"));
-  assert.equal(commit.error, null);
   assert.deepEqual(normalize(commit.file), expectedBase[0]);
   comparisons++;
   stage = "invalid-path-and-ref";

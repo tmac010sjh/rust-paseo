@@ -313,6 +313,17 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - 屏幕 Oracle 的完整运行摘要保存在 `crates/paseo-daemon/fixtures/terminal-screen-oracle-result.json`。当前变更已完成 Rust 格式检查；不报告性能或 RSS 改善数据。
 - **done=false，blocked=false**：下一步先检查连续 snapshot/live 后滚动入新行的背景属性来源，修复并重跑筛选场景，再跑完整屏幕 Oracle。之后继续 terminal collection 增量、完整 Git diff/写操作、Provider resume/queue/附件与剩余性能和官方客户端验收。
 
-## 前置完成后的第一步
+## 第 22 轮 Git 客户端兼容性差异与修复结果
+
+- 复现确认官方 v0.18.2 `DaemonClient.getCheckoutDiff()` 在 hello 未声明 `ownedSubscriptions` 时，会把一次性 diff 请求降级为 `subscribe_checkout_diff_request`；此前 daemon 未接入该 legacy 首帧路由，因此空 diff 在分发层返回 `UNSUPPORTED_REQUEST`。
+- 已在 `SessionDispatcher` 接入 legacy diff subscribe 请求的首帧兼容：复用有界 `GitExecution` diff 读取，返回 `subscribe_checkout_diff_response`，并对客户端随后发送的 unsubscribe 做无副作用释放。新的一次性 `checkout.diff.get.request` 和提交文件 diff 路径保持不变。
+- 使用官方 v0.18.2 strict `DaemonClient` 的真实隔离 WS Oracle 已通过：空 diff、暂存、工作区、指定基线、提交文件、binary、非 UTF-8、未跟踪、quoted path、非法路径/引用、24 路并发 Singleflight、健康 peer 以及结构化响应预算全部通过；35 个 JSON 帧通过 schema 校验，Node patch 对拍 4 项，健康 peer 测得 5.33 ms（单次短测）。Oracle 使用临时 home、临时 Git 仓库和端口 0，未触碰生产 daemon。
+- 本轮不声明完整 Git 写操作或持续 diff subscription 已完成；`subscribe_checkout_diff_request` 目前只提供 legacy 一次性首帧兼容，后续更新订阅仍未接入。
+
+## 第 22 轮终端与回归验证补充
+
+- `colored-scroll-save` 独立 screen Oracle 已修复并通过：6 种恢复路径、30 次 capture、6 次恢复后 live 往返，兼容性轨道无差异；完整屏幕 Oracle 16 个向量全部完成，96 次恢复中 94 次成功、2 次按 legacy frame budget 预期拒绝，378 个阶段通过、0 个失败，192 个 PTY 进程成员完成回收。JSON/二进制 schema 与 replay/live 对拍均通过。
+- Terminal state Oracle 仍明确报告 `savedX` 的 source-semantic 差异：Rust replay 与 Node replay 全部一致，但二者都不能恢复 Node 内部保存光标隐藏状态；该差异没有被改写成通过，保存 VT 状态仍是未完成兼容边界。
+- 本轮回归使用磁盘隔离 target `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`、`CARGO_INCREMENTAL=0`；完整 `cargo test -p paseo-daemon` 为 **101 项通过、0 失败**，Git dispatch 定向回归为 4 项通过，格式、Node 语法和 `git diff --check` 均通过。未测得新的性能/RSS 对照，不报告提速或内存降低。
 
 先对照新合入的 protocol/storage/provider/Git/PTY 公共接口，将本内部模型映射到真实 wire 和持久化结构；检查 legacy `archive_agent_request`、hello 初始化状态和 timeline canonical/projected 的差异。随后增加正式 SessionDispatcher 与后台任务/取消资源的有界管理，最后接入生命周期 main 和真实 Node client 完整闭环。

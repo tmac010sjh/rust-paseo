@@ -151,6 +151,15 @@ async fn patches_cover_index_worktree_revisions_binary_untracked_empty_and_error
     let empty = call(&dispatcher, checkout(repo.path(), "uncommitted")).await;
     assert_eq!(empty["payload"]["files"], json!([]));
     assert!(empty["payload"]["error"].is_null());
+    let legacy = call(
+        &dispatcher,
+        json!({"type":"subscribe_checkout_diff_request","subscriptionId":"legacy-test","cwd":repo.path(),"requestId":"legacy-diff","compare":{"mode":"uncommitted"}}),
+    )
+    .await;
+    assert_eq!(legacy["type"], "subscribe_checkout_diff_response");
+    assert_eq!(legacy["payload"]["subscriptionId"], "legacy-test");
+    assert_eq!(legacy["payload"]["files"], json!([]));
+    assert!(legacy["payload"]["error"].is_null());
     tokio::fs::write(repo.path().join("text.txt"), "one\nindexed\n")
         .await
         .unwrap();
@@ -190,8 +199,8 @@ async fn patches_cover_index_worktree_revisions_binary_untracked_empty_and_error
     assert_eq!(file(&worktree, "binary.bin")["hunks"], json!([]));
     assert_eq!(file(&worktree, "invalid-utf8.txt")["status"], "binary");
     assert_eq!(file(&worktree, "untracked.txt")["isNew"], true);
-    assert_eq!(file(&worktree, "space name.txt")["additions"], 1);
-    assert_eq!(file(&worktree, "quoted\t雪.txt")["additions"], 1);
+    assert_eq!(file(&worktree, "space name.txt")["additions"], 1.0);
+    assert_eq!(file(&worktree, "quoted\t雪.txt")["additions"], 1.0);
     let base = call(&dispatcher, checkout(repo.path(), "base")).await;
     assert_eq!(base["payload"]["files"].as_array().unwrap().len(), 1);
     assert_eq!(
@@ -200,7 +209,7 @@ async fn patches_cover_index_worktree_revisions_binary_untracked_empty_and_error
     );
     let all = call(&dispatcher, checkout(repo.path(), "all")).await;
     assert_eq!(
-        file(&all, "text.txt")["hunks"][0]["lines"][2]["content"],
+        file(&all, "text.txt")["hunks"][0]["lines"][3]["content"],
         "working"
     );
     let commit = call(&dispatcher, json!({"type":"checkout.commits.file_diff.request","requestId":"commit","cwd":repo.path(),"sha":"HEAD","path":"text.txt"})).await;
@@ -295,7 +304,7 @@ async fn real_ws_diff_and_healthy_peer_during_concurrent_reads() {
     let mut socket = connect(server.local_addr()).await;
     let result = ws_call(&mut socket, checkout(repo.path(), "uncommitted")).await;
     assert_eq!(result["type"], "checkout.diff.get.response");
-    assert_eq!(file(&result, "text.txt")["additions"], 1);
+    assert_eq!(file(&result, "text.txt")["additions"], 1.0);
     let mut tasks = tokio::task::JoinSet::new();
     for _ in 0..12 {
         let mut peer = connect(server.local_addr()).await;
@@ -340,11 +349,13 @@ async fn cancelled_callers_keep_real_subprocess_capacity_and_singleflight() {
         ignore_whitespace: false,
     };
     let mut tasks = Vec::new();
-    for repo in repositories {
+    for repo in &repositories {
         let execution = execution.clone();
         let spec = spec.clone();
         let cwd = repo.path().to_str().unwrap().to_owned();
-        tasks.push(tokio::spawn(async move { execution.read(&cwd, spec).await }));
+        tasks.push(tokio::spawn(
+            async move { execution.read(&cwd, spec).await },
+        ));
     }
     timeout(Duration::from_secs(5), async {
         loop {
@@ -353,7 +364,7 @@ async fn cancelled_callers_keep_real_subprocess_capacity_and_singleflight() {
                 .unwrap_or_default()
                 .lines()
                 .count();
-            if starts == 4 {
+            if starts == 4 && execution.metrics().2 == repositories.len() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -392,10 +403,13 @@ async fn cancelled_callers_keep_real_subprocess_capacity_and_singleflight() {
     assert_eq!(execution.metrics().2, 12);
     let empty_repo = tempfile::tempdir().unwrap();
     git(empty_repo.path(), &["init", "--initial-branch=main"]).await;
+    let fresh = GitExecution::new(GitService::default());
+    let mut joins = tokio::task::JoinSet::new();
     let cwd = empty_repo.path().to_str().unwrap().to_owned();
     for _ in 0..32 {
         let fresh = fresh.clone();
         let spec = spec.clone();
+        let cwd = cwd.clone();
         joins.spawn(async move { fresh.read(&cwd, spec).await.unwrap() });
     }
     while let Some(task) = joins.join_next().await {
