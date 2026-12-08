@@ -1,0 +1,252 @@
+use super::*;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+struct Golden {
+    manifest: Value,
+    fixtures: Vec<Positive>,
+    negatives: Vec<Negative>,
+}
+#[derive(Deserialize)]
+struct Positive {
+    schema: String,
+    case: String,
+    input: Value,
+    expected: Value,
+}
+#[derive(Deserialize)]
+struct Negative {
+    schema: String,
+    case: String,
+    input: Value,
+}
+fn golden() -> Golden {
+    serde_json::from_str(include_str!("../tests/fixtures/golden.json")).unwrap()
+}
+
+// JSON has one number domain: serde's 1.0 and JSON.stringify's 1 are equivalent.
+fn canonical_numbers(value: Value) -> Value {
+    match value {
+        Value::Number(ref number) => {
+            let value = number.as_f64().unwrap();
+            if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 {
+                json!(value as i64)
+            } else {
+                value.into()
+            }
+        }
+        Value::Array(values) => Value::Array(values.into_iter().map(canonical_numbers).collect()),
+        Value::Object(values) => Value::Object(
+            values
+                .into_iter()
+                .map(|(k, v)| (k, canonical_numbers(v)))
+                .collect(),
+        ),
+        value => value,
+    }
+}
+
+#[test]
+fn original_zod_golden_values_round_trip() {
+    let oracle = golden();
+    assert_eq!(oracle.manifest["baseline"], PROTOCOL_BASELINE_VERSION);
+    assert_eq!(oracle.manifest["oracle_zod_version"], ORACLE_ZOD_VERSION);
+    assert_eq!(
+        oracle.manifest["string_length_unit"],
+        ORACLE_STRING_LENGTH_UNIT
+    );
+    assert_eq!(oracle.manifest["positive_fixtures"], oracle.fixtures.len());
+    let mut failures = Vec::new();
+    for fixture in oracle.fixtures {
+        match generated::fixture_round_trip(&fixture.schema, fixture.input) {
+            Ok(actual) => {
+                if canonical_numbers(actual) != canonical_numbers(fixture.expected) {
+                    failures.push(format!(
+                        "{}/{}: different canonical output",
+                        fixture.schema, fixture.case
+                    ));
+                }
+            }
+            Err(error) => failures.push(format!("{}/{}: {error}", fixture.schema, fixture.case)),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} golden mismatches:\n{}",
+        failures.len(),
+        failures
+            .iter()
+            .take(20)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+fn original_zod_negative_values_are_rejected() {
+    let oracle = golden();
+    assert_eq!(oracle.manifest["negative_fixtures"], oracle.negatives.len());
+    let mut failures = Vec::new();
+    for fixture in oracle.negatives {
+        if generated::fixture_round_trip(&fixture.schema, fixture.input).is_ok() {
+            failures.push(format!("{}/{}", fixture.schema, fixture.case));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "accepted {} invalid fixtures:\n{}",
+        failures.len(),
+        failures
+            .iter()
+            .take(20)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+fn hello_auth_and_frame_boundaries() {
+    for auth in [
+        json!({"kind":"password", "password":"test-only"}),
+        json!({"kind":"localCredential", "token":"test-only"}),
+    ] {
+        let hello = json!({"type":"hello", "clientId":"test-cli", "clientType":"cli", "protocolVersion":1, "auth":auth});
+        let client: ClientMessage = serde_json::from_value(hello.clone()).unwrap();
+        assert!(matches!(client, ClientMessage::Hello(_)));
+        assert_eq!(serde_json::to_value(client).unwrap(), hello);
+    }
+    for input in [
+        json!({"type":"hello", "clientId":"", "clientType":"cli", "protocolVersion":1}),
+        json!({"type":"hello", "clientId":"cli", "clientType":"other", "protocolVersion":1}),
+        json!({"type":"hello", "clientId":"cli", "clientType":"cli", "protocolVersion":1.5}),
+        json!({"type":"hello", "clientId":"cli", "clientType":"cli", "protocolVersion":1, "auth":{"kind":"password","token":"wrong-shape"}}),
+        json!({"type":"project.list.request","requestId":"r"}),
+        json!({"type":"session","message":{"type":"future.request"}}),
+    ] {
+        assert!(serde_json::from_value::<ClientMessage>(input).is_err());
+    }
+    let request: ClientSessionMessage =
+        serde_json::from_value(json!({"type":"project.list.request","requestId":"r"})).unwrap();
+    let envelope = ClientMessage::session(request);
+    let encoded = encode_client(&envelope).unwrap();
+    assert_eq!(decode_client(&encoded).unwrap(), envelope);
+    assert!(envelope.as_session().is_some());
+}
+
+#[test]
+fn optional_null_and_required_nullable_are_distinct() {
+    // Missing optional strings survive as missing; required-but-nullable fields
+    // in snapshots and responses must still be present.
+    let base = json!({"type":"fetch_agent_request","requestId":"r","agentId":"agent"});
+    let request: ClientSessionMessage = serde_json::from_value(base).unwrap();
+    assert!(matches!(
+        request,
+        ClientSessionMessage::FetchAgentRequest(_)
+    ));
+    for value in [Value::Null, json!(1), json!(false)] {
+        assert!(
+            serde_json::from_value::<ClientSessionMessage>(
+                json!({"type":"fetch_agent_request","requestId":"r","agentId":value})
+            )
+            .is_err()
+        );
+    }
+    let base = json!({"type":"hosts.update.request", "requestId":"r", "registrationId":"host", "patch":{}});
+    let omitted: ClientSessionMessage = serde_json::from_value(base.clone()).unwrap();
+    let mut explicit = base;
+    explicit["patch"]["label"] = Value::Null;
+    let nullable: ClientSessionMessage = serde_json::from_value(explicit.clone()).unwrap();
+    assert_ne!(omitted, nullable);
+    assert_eq!(serde_json::to_value(nullable).unwrap(), explicit);
+}
+
+#[test]
+fn string_lengths_follow_oracle_unicode_rules_and_integer_lexemes_are_accepted() {
+    let hello = br#"{"type":"hello","clientId":"cli","clientType":"cli","protocolVersion":1e0}"#;
+    let decoded = decode_client(hello).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap()["protocolVersion"], 1);
+    for count in [128, 129, 256, 257] {
+        let value = json!({"type":"hosts.update.request","requestId":"r","registrationId":"h","patch":{"label":"😀".repeat(count)}});
+        assert_eq!(
+            serde_json::from_value::<ClientSessionMessage>(value).is_ok(),
+            count
+                <= if ORACLE_STRING_LENGTH_UNIT == "utf16" {
+                    128
+                } else {
+                    256
+                }
+        );
+    }
+}
+
+#[test]
+fn unknown_extensions_follow_upstream_strip_and_passthrough_rules() {
+    let input = json!({"type":"hello","clientId":"cli","clientType":"cli","protocolVersion":1,"unknown":"stripped","capabilities":{"future_capability":{"enabled":true}}});
+    let value =
+        serde_json::to_value(serde_json::from_value::<ClientMessage>(input).unwrap()).unwrap();
+    assert!(value.get("unknown").is_none());
+    assert_eq!(
+        value["capabilities"]["future_capability"],
+        json!({"enabled":true})
+    );
+    let status = json!({"type":"session","message":{"type":"status","payload":{"status":"future_status","nested":{"forward":true}}}});
+    let message = decode_daemon(&serde_json::to_vec(&status).unwrap()).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&encode_daemon(&message).unwrap()).unwrap(),
+        status
+    );
+}
+
+#[test]
+fn integer_bounds_and_default_values_match_zod() {
+    for limit in [0, 1, 200, 201, -1] {
+        let input = json!({"type":"fetch_agents_request","requestId":"r","page":{"limit":limit}});
+        assert_eq!(
+            serde_json::from_value::<ClientSessionMessage>(input).is_ok(),
+            (1..=200).contains(&limit)
+        );
+    }
+    let capture = json!({"type":"capture_terminal_request","terminalId":"t","requestId":"r"});
+    let parsed: ClientSessionMessage = serde_json::from_value(capture).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap()["stripAnsi"], true);
+    let create = json!({"type":"create_agent_request","requestId":"r","config":{"provider":"pi/xc","cwd":"/tmp/isolated"}});
+    let parsed: ClientSessionMessage = serde_json::from_value(create).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap()["labels"], json!({}));
+}
+
+#[test]
+fn unknown_json_values_still_require_their_object_key() {
+    let request = json!({"type":"set_agent_feature_request", "agentId":"a", "featureId":"feature", "requestId":"r", "value":null});
+    assert!(serde_json::from_value::<ClientSessionMessage>(request.clone()).is_ok());
+    let mut missing = request;
+    missing.as_object_mut().unwrap().remove("value");
+    let error = serde_json::from_value::<ClientSessionMessage>(missing)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("$.value"));
+}
+
+#[test]
+fn checked_encoding_rejects_invalid_rust_constructed_values() {
+    let mut message = decode_client(
+        br#"{"type":"hello","clientId":"cli","clientType":"cli","protocolVersion":1}"#,
+    )
+    .unwrap();
+    if let ClientMessage::Hello(hello) = &mut message {
+        hello.protocol_version = i64::MAX;
+    } else {
+        panic!("expected hello");
+    }
+    assert!(encode_client(&message).is_err());
+}
+
+#[test]
+fn validation_errors_do_not_echo_credentials() {
+    let invalid = br#"{"type":"hello","clientId":"x","clientType":"cli","protocolVersion":1,"auth":{"kind":"password","password":{"secret":"must-not-appear"}}}"#;
+    let error = decode_client(invalid).unwrap_err().to_string();
+    assert!(error.contains("auth.password"));
+    assert!(!error.contains("must-not-appear"));
+}
