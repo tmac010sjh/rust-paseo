@@ -59,6 +59,29 @@
 
 ---
 
+## 3.1 W1.3 存储实施与验收约定（2026-12-08）
+
+- 对照位置校正：本机 v0.18.2 server 实际位于只读 `@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/`，以 `agent/agent-storage.js`、`workspace-registry.js`、`creation/index.js`、`persisted-config.js`、identity 文件模块为依据；生产目录只核对目录布局与文件数量，不读取或输出凭据。
+- 存储 API 显式接收 home，不隐式使用生产 `~/.paseo`。兼容配置 JSON 对象、换行结尾的 server-id / local-credential、`v: 2` Base64 keypair、项目/工作区 JSON 数组、按 cwd 编码分目录的 Agent JSON（兼容根目录旧文件）；拒绝会让目录名变成 `.` / `..` 的 cwd（Node 的 path.join 会在这种情况下越过 agents 子目录，Rust 明确收紧）。保留未识别 JSON 字段。所有替换均在同目录写私有临时文件、同步后 rename；失败不得发布新缓存或留下临时文件。
+- 初始化扫描一次；之后 project.list / fetch_agents / get 均从 32 分片内存索引返回。每个 Agent 独立串行写入；项目和工作区各自按文件串行提交，慢盘期间不持有索引锁。外部文件改动在重新打开 store 后生效，不做每请求全盘扫描。
+- 差异记录：Node v0.18.2 的 `InMemoryAgentTimelineStore` 不落盘，历史由 Provider 恢复。因此 Rust 新增 `timelines/<agent-id>.jsonl` 作为追加日志扩展，行结构沿用 `seq / timestamp / item / turnId / providerMessageId`。反向分块读尾页，内存与读取量随尾页大小增长；忽略崩溃留下的未完整末行，下次追加前截断，序号从最后完整行恢复。
+- creations 收据沿用 SHA-256 identity JSON 与资源 `.claim` 文本格式；原子排他声明、同 owner 重入、异 owner 冲突。收据 fingerprint 不匹配时拒绝覆盖。执行期通过 lease 固定请求，防止同请求重复执行与 TTL 删除；持久化的非空 `inFlight` 或 `snapshot.outcomeUnknown: true` 不自动过期，必须先由调用者调和为明确结果。
+- TTL 默认：终态/明确失败收据 24 小时、未执行/损坏的遗留收据与孤立声明 7 天。年龄以文件 mtime 计算；每轮限制扫描数量，保留目录游标，避免每轮从头扫描和一次加载全部文件；跳过活动请求、符号链接、未知文件与繁忙锁。定时 Tokio 引擎显式启动并支持停止，磁盘工作在线程池执行。
+- 验收：只在 tempfile 目录中测试 Node 格式往返、原子失败/并发提交、索引不重复扫盘、追加/崩溃恢复/大文件尾读、并发幂等冲突、TTL 与 claim 关联及活动请求保护、定时清理与批量回收。Node 对拍脚本只生成隔离测试数据。未实测的 P99/RSS 不作达标声明。
+
+## 3.2 W1.5 原生 PTY 会话引擎（本轮实现约定）
+
+- `crates/paseo-pty` 提供 Linux（含 arm64）原生 PTY，会话可配置 executable/args、cwd、继承或清空环境、env 覆盖、rows/cols；支持有界异步输入和 resize，不依赖 Node 或外部 PTY worker。
+- PTY master 采用非阻塞 fd + Tokio readiness。输出按原始字节广播；每会话有独立锁保护的定长字节环形缓冲，使用单调 byte offset；attach 原子取得回放快照与直播订阅，避免接缝丢失或重复。慢订阅者收到明确的 lag 通知，可按 offset 重新回放，不阻塞其他订阅者或 PTY 读循环。
+- 管理器按 ID 分片；同 ID 并发创建只允许一个成功。支持获取、枚举、移除、整体关闭；关闭拒绝新建，已创建/创建中的会话均须回收。退出状态在输出排空与进程树回收后发布，重复关闭与多方等待应幂等。
+- Linux 每会话使用独立的 Rust fork supervisor/subreaper（仅在子进程设置，不改变 daemon 的进程级信号/收养行为）。关闭先发 TERM，超时后 KILL，按进程组处理并回收被收养的后代；shell 自然退出、句柄丢弃、管理器关闭与创建失败均须清理。fork 后 exec 前仅使用异步信号安全的系统调用；不在 Tokio 工作线程上等待进程退出。
+- 回放容量、直播队列、输入单次大小和输入队列均有界。接口保留二进制字节和退出 code/signal；终端协议与 ANSI 屏幕重建由上层适配，本模块不冒充已完成官方客户端端到端接入。
+- 验收：独立临时 cwd/HOME 下运行 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1e-pty-terminal cargo test -p paseo-pty`，覆盖 echo/cwd/env、初始尺寸与 SIGWINCH resize、多订阅 attach/detach、回放接缝与截断、自然退出、TERM/KILL 升级、后台/脱离进程组后代回收、输入/输出背压、并发会话和失败路径。测试无需 daemon 或网络端口，不访问生产数据。
+- 交付验证（W1.5）：已实现 `SessionOptions` / `Session` / `Subscription` / `TerminalManager`，接口与清理边界见 `crates/paseo-pty/README.md`。Linux arm64 上 3 个单元测试与 19 个集成测试入口全部通过，严格 Clippy 无警告；包括 1 MiB 二进制输入往返、4 MiB 输出快/慢订阅者背压、32 会话并发创建/关闭、取消创建与 Tokio 运行时销毁。
+- 资源实测：两个独立测试进程分别使用普通信号状态，以及继承 SIGCHLD/SIGTERM 忽略、SIGINT 屏蔽状态；各执行 32 次成功与 32 次失败启动后 fd 均为 `8 → 8`，全部线程子进程清单残留为 `0`。未做 Node 性能对拍或 daemon 全局 P99/RSS 验收；官方客户端与 wire 协议接线属于上层集成范围。
+
+---
+
 ## 4. 验收标准
 
 1. **协议与加密互通验收**：`paseo-relay` 与 `@getpaseo/relay`（Node 真实模块）双向 Noise 握手与加解密互测 100% 通过；`@getpaseo/client` 连接 `rust-paseo` Daemon 能完成 `hello`、列项目、建 Agent、发消息、读 Timeline、停/归档完整闭环。
@@ -70,3 +93,11 @@
 
 ## 5. 未决事项（割接前确认）
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。
+
+## 6. 常驻集成主干与 Cargo 门禁（W5）
+
+- 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。
+- `scripts/integration_gate.py plan --state <status.json>` 结合受版本管理的子项目依赖图，列出完成且外层独立验收通过的本地分支及固定提交 SHA，按拓扑顺序排列。未完成、验收未通过、被阻塞或前置未就绪的分支不能进入计划；已是当前 HEAD 祖先的提交不重复合并。依赖缺失、循环或状态与配置不一致时明确报错，不能猜测放行。
+- 计划仅用于审阅，不执行合并。集成者核对源 worktree 干净及验收对应的提交，按固定 SHA 合并；保留原分支提交和两个父提交的 merge commit。Cargo.lock 冲突应保留各方 manifest 依赖并重新解析，PRD 冲突应保留各自约定；不回滚他人成果。
+- `scripts/integration_gate.py gate` 仅在上述隔离分支运行，要求新文件和所有修改均已暂存，确保待提交内容与实测内容一致；强制 `CARGO_INCREMENTAL=0` 和专用 target，依次执行脚本测试、`cargo fmt --all -- --check`、`cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 及 diff 空白检查。任一失败即停止，输出命令、返回码及门禁前后受版本管理文件状态的 JSON 证据；未解决的冲突不得运行或提交。
+- 脚本及测试路径为 `scripts/integration_gate.py`、`scripts/tests/test_integration_gate.py`，本轮原始日志和门禁报告存入本 worktree 忽略的 `target/integration/`。交接记录本轮合入 SHA、实际测试结果及尚未完成的上游；部分基础 crate 全绿不能宣称整体产品已完成。
