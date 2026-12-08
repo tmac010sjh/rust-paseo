@@ -1,0 +1,327 @@
+//! Dependency-independent local WebSocket transport prototype.
+//!
+//! Accepts authenticated sessions into bounded channels. The final protocol
+//! dispatcher supplies initial status and validates every session payload.
+
+use crate::auth::{Hello, HelloRequest, LocalCredential};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use std::{
+    io,
+    net::{Ipv4Addr, SocketAddr},
+    num::NonZeroUsize,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    net::{TcpListener, UnixListener},
+    sync::{Semaphore, mpsc, watch},
+    task::{JoinHandle, JoinSet},
+    time::timeout,
+};
+use tokio_tungstenite::{
+    WebSocketStream, accept_async_with_config,
+    tungstenite::{Message, protocol::WebSocketConfig},
+};
+
+#[derive(Clone, Debug)]
+pub struct LocalTransportConfig {
+    pub listen: SocketAddr,
+    pub unix_socket: Option<PathBuf>,
+    pub protocol_version: i64,
+    pub max_connections: NonZeroUsize,
+    pub pending_sessions: NonZeroUsize,
+    pub channel_capacity: NonZeroUsize,
+    pub message_bytes: NonZeroUsize,
+    pub handshake_timeout: Duration,
+    pub write_timeout: Duration,
+}
+
+impl Default for LocalTransportConfig {
+    fn default() -> Self {
+        Self {
+            // Port zero intentionally prevents a pre-research default production bind.
+            listen: (Ipv4Addr::LOCALHOST, 0).into(),
+            unix_socket: None,
+            protocol_version: 1,
+            max_connections: NonZeroUsize::new(128).unwrap(),
+            pending_sessions: NonZeroUsize::new(16).unwrap(),
+            channel_capacity: NonZeroUsize::new(32).unwrap(),
+            message_bytes: NonZeroUsize::new(64 * 1024).unwrap(),
+            handshake_timeout: Duration::from_secs(5),
+            write_timeout: Duration::from_secs(2),
+        }
+    }
+}
+
+/// `inbound` / `outbound` carry the inner session.message, not the WS envelope.
+/// The hello identity is sanitized; no credential is retained in the session.
+pub struct LocalSession {
+    pub hello: Hello,
+    pub inbound: mpsc::Receiver<Value>,
+    pub outbound: mpsc::Sender<Value>,
+}
+
+pub struct LocalServer {
+    address: SocketAddr,
+    sessions: mpsc::Receiver<LocalSession>,
+    shutdown: watch::Sender<bool>,
+    supervisor: Option<JoinHandle<io::Result<()>>>,
+}
+
+impl LocalServer {
+    pub async fn bind(
+        config: LocalTransportConfig,
+        credential: LocalCredential,
+    ) -> io::Result<Self> {
+        if !config.listen.ip().is_loopback() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "local transport requires a loopback address",
+            ));
+        }
+        if config.message_bytes.get() > 16 * 1024 * 1024
+            || config.handshake_timeout.is_zero()
+            || config.write_timeout.is_zero()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid local transport limits",
+            ));
+        }
+        let tcp = TcpListener::bind(config.listen).await?;
+        let address = tcp.local_addr()?;
+        // Never remove an existing socket: bind must fail instead of stealing it.
+        let unix = if let Some(path) = config.unix_socket.clone() {
+            Some(
+                tokio::task::spawn_blocking(move || UnixListener::bind(path))
+                    .await
+                    .map_err(|_| io::Error::other("Unix listener bind task failed"))??,
+            )
+        } else {
+            None
+        };
+        let socket_identity = if let Some(path) = &config.unix_socket {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = tokio::fs::symlink_metadata(path).await?;
+            Some((metadata.dev(), metadata.ino()))
+        } else {
+            None
+        };
+        let (session_tx, sessions) = mpsc::channel(config.pending_sessions.get());
+        let (shutdown, stop) = watch::channel(false);
+        let supervisor = tokio::spawn(supervise(
+            tcp,
+            unix,
+            config,
+            Arc::new(credential),
+            session_tx,
+            stop,
+            socket_identity,
+        ));
+        Ok(Self {
+            address,
+            sessions,
+            shutdown,
+            supervisor: Some(supervisor),
+        })
+    }
+
+    pub fn local_addr(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub async fn accept(&mut self) -> Option<LocalSession> {
+        self.sessions.recv().await
+    }
+
+    pub async fn shutdown(mut self) -> io::Result<()> {
+        let _ = self.shutdown.send(true);
+        if let Some(supervisor) = self.supervisor.take() {
+            supervisor
+                .await
+                .map_err(|_| io::Error::other("local transport supervisor failed"))??;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for LocalServer {
+    fn drop(&mut self) {
+        let _ = self.shutdown.send(true);
+    }
+}
+
+async fn supervise(
+    tcp: TcpListener,
+    unix: Option<UnixListener>,
+    config: LocalTransportConfig,
+    credential: Arc<LocalCredential>,
+    sessions: mpsc::Sender<LocalSession>,
+    mut shutdown: watch::Receiver<bool>,
+    socket_identity: Option<(u64, u64)>,
+) -> io::Result<()> {
+    let permits = Arc::new(Semaphore::new(config.max_connections.get()));
+    let mut connections = JoinSet::new();
+    let config = Arc::new(config);
+    let result = loop {
+        tokio::select! {
+            _ = shutdown.changed() => break Ok(()),
+            Some(_) = connections.join_next(), if !connections.is_empty() => {},
+            accepted = tcp.accept() => match accepted {
+                Ok((stream, _)) => {
+                    if let Ok(permit) = permits.clone().try_acquire_owned() {
+                        let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
+                    }
+                }
+                Err(error) => break Err(error),
+            },
+            accepted = async {
+                match &unix {
+                    Some(unix) => unix.accept().await,
+                    None => std::future::pending().await,
+                }
+            } => match accepted {
+                Ok((stream, _)) => {
+                    if let Ok(permit) = permits.clone().try_acquire_owned() {
+                        let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
+                    }
+                }
+                Err(error) => break Err(error),
+            },
+        }
+    };
+    // Each connection also observes shutdown. Abort handshakes immediately and
+    // drain tasks so shutdown cannot detach workers or leave channels alive.
+    connections.abort_all();
+    while connections.join_next().await.is_some() {}
+    drop((tcp, unix));
+    if let (Some(path), Some(identity)) = (&config.unix_socket, socket_identity) {
+        use std::os::unix::fs::MetadataExt;
+        match tokio::fs::symlink_metadata(path).await {
+            Ok(metadata) if (metadata.dev(), metadata.ino()) == identity => {
+                tokio::fs::remove_file(path).await?;
+            }
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    result
+}
+
+async fn connection<S>(
+    stream: S,
+    config: Arc<LocalTransportConfig>,
+    credential: Arc<LocalCredential>,
+    sessions: mpsc::Sender<LocalSession>,
+    mut shutdown: watch::Receiver<bool>,
+) where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let ws_config = WebSocketConfig::default()
+        .read_buffer_size(4096)
+        .write_buffer_size(4096)
+        .max_message_size(Some(config.message_bytes.get()))
+        .max_frame_size(Some(config.message_bytes.get()));
+    let handshake = async {
+        let mut socket = accept_async_with_config(stream, Some(ws_config))
+            .await
+            .ok()?;
+        let Some(Ok(Message::Text(text))) = socket.next().await else {
+            return None;
+        };
+        let value: Value = serde_json::from_str(&text).ok()?;
+        let request = HelloRequest::parse(value).ok()?;
+        match request.authenticate(&credential, config.protocol_version) {
+            Ok(hello) => Some((socket, hello)),
+            Err(rejection) => {
+                let _ = socket
+                    .send(Message::text(
+                        json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":[]})
+                            .to_string(),
+                    ))
+                    .await;
+                let _ = socket.close(None).await;
+                None
+            }
+        }
+    };
+    let Ok(Some((mut socket, hello))) = timeout(config.handshake_timeout, handshake).await else {
+        return;
+    };
+    let (request_tx, inbound) = mpsc::channel(config.channel_capacity.get());
+    let (outbound, mut response_rx) = mpsc::channel(config.channel_capacity.get());
+    if sessions
+        .try_send(LocalSession {
+            hello,
+            inbound,
+            outbound,
+        })
+        .is_err()
+    {
+        let _ = timeout(config.write_timeout, socket.close(None)).await;
+        return;
+    }
+    loop {
+        tokio::select! {
+            _ = shutdown.changed() => break,
+            _ = request_tx.closed() => break,
+            message = response_rx.recv() => {
+                let Some(message) = message else { break; };
+                let wrapped = json!({"type":"session","message":message});
+                if !send_json(&mut socket, wrapped, &config).await { break; }
+            },
+            frame = socket.next() => match frame {
+                Some(Ok(Message::Text(text))) => {
+                    let Ok(mut value) = serde_json::from_str::<Value>(&text) else { break; };
+                    match value.get("type").and_then(Value::as_str) {
+                        Some("ping") => {
+                            if !send_json(&mut socket, json!({"type":"pong"}), &config).await { break; }
+                        },
+                        Some("session") if value.get("message").is_some_and(Value::is_object) => {
+                            // A busy dispatcher closes this connection instead of blocking a worker.
+                            let message = value.get_mut("message").expect("checked above").take();
+                            if request_tx.try_send(message).is_err() { break; }
+                        },
+                        _ => break,
+                    }
+                },
+                Some(Ok(Message::Ping(payload))) => {
+                    if !matches!(timeout(config.write_timeout, socket.send(Message::Pong(payload))).await, Ok(Ok(()))) { break; }
+                },
+                Some(Ok(Message::Pong(_))) => {},
+                _ => break,
+            },
+        }
+    }
+    let _ = timeout(config.write_timeout, socket.close(None)).await;
+}
+
+async fn send_json<S>(
+    socket: &mut WebSocketStream<S>,
+    value: Value,
+    config: &LocalTransportConfig,
+) -> bool
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let Ok(size) = crate::timeline::encoded_size(&value, config.message_bytes.get()) else {
+        return false;
+    };
+    // Only serialize bounded output; avoid unbounded tungstenite write buffers.
+    let mut text = Vec::with_capacity(size);
+    if serde_json::to_writer(&mut text, &value).is_err() {
+        return false;
+    }
+    let Ok(text) = String::from_utf8(text) else {
+        return false;
+    };
+    matches!(
+        timeout(config.write_timeout, socket.send(Message::text(text))).await,
+        Ok(Ok(()))
+    )
+}
