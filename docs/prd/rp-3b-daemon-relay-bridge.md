@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3b-daemon-relay-bridge`，第 1–2 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 状态：独立原型；等待 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 正式接口合入。未接入 daemon 启动入口，不能宣称远端 E2EE 已交付。
+- 状态：独立原型，预研验收通过；等待 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 正式接口合入。未接入 daemon 启动入口，不能宣称远端 E2EE 已交付。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
 
 ## 1. 目标与本轮边界
@@ -76,5 +76,5 @@
 - 网络测试覆盖重复通知、增量 sync、多远端复用、代号隔离、控制断线后回收与重连、最大连接数为 1 时连续快速替换、ready 与半开连接超时、停机/Drop 取消、数据任务 panic 后槽位回收，以及真实 TLS ClientHello 失败后的 TLS 重试（不降级到 HTTP）。
 - 优先队列并发语料：4 个 Tokio worker，两类各 4,096 条，共 **8,192 条**，有界容量 32；逐类 FIFO 与完整交付通过。该测试验证功能，不提供性能提升或完整 daemon 延迟口径。
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs`：与真实 Node v0.18.2 **8 组 URL、14 组控制帧、5 个路由事件、4 组会话元数据一致**，Node stop 后假计时器为 0。结果保存在 `crates/paseo-daemon/fixtures/relay-bridge/oracle-result.json`。脚本只使用假 WebSocket/计时器，不联网。
-- 格式检查与 diff 检查通过；Clippy 正在执行，结果在本轮收尾补记。Cargo 对原始 workspace 预留而尚未接入的 `paseo-git`、`paseo-providers`、`paseo-pty`、`paseo-relay` 依赖提示 unused dependency；保留这些前置接入依赖，没有通过空引用隐藏提示。
+- `cargo clippy -p paseo-daemon --all-targets -- -D warnings`、格式检查与 diff 检查均通过；脱敏验收摘要与复现命令保存在 `crates/paseo-daemon/fixtures/relay-bridge/validation-result.json`。Oracle 的 Cargo 调用使用 `--offline --locked`，依赖缓存缺失时直接失败，不访问网络。Cargo 对原始 workspace 预留而尚未接入的 `paseo-git`、`paseo-providers`、`paseo-pty`、`paseo-relay` 依赖提示 unused dependency；保留这些前置接入依赖，没有通过空引用隐藏提示。
 - 本轮仍**未验证完整 E2EE/公共鉴权/业务路由、受信证书的正向 TLS mock、官方客户端、生产中继或完整 daemon 的 P99/RSS**；`RelayDataHandler` 测试实现只记录任务生命周期，不输出应用消息。等待 `rp-3a` 接口和已完成的 `rp-1b` 实现合入后继续正式接入。

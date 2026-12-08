@@ -84,7 +84,7 @@ if (process.argv.includes('--node-only')) {
   console.log(JSON.stringify({ node_only: true, node_version: version, ...observed }, null, 2));
   process.exit(0);
 }
-const rust = spawnSync('cargo', ['run', '--quiet', '--locked', '-p', 'paseo-daemon', '--example', 'relay_bridge_probe'], {
+const rust = spawnSync('cargo', ['run', '--quiet', '--offline', '--locked', '-p', 'paseo-daemon', '--example', 'relay_bridge_probe'], {
   cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024,
   env: {
     ...process.env, CARGO_INCREMENTAL: '0', CARGO_BUILD_JOBS: '2',

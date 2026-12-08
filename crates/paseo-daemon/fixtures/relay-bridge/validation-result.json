@@ -1,0 +1,56 @@
+{
+  "scope": "rp-3b-daemon-relay-bridge pre-research prototype",
+  "prd": "docs/prd/rp-3b-daemon-relay-bridge.md",
+  "cargo_test": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon",
+    "exit_code": 0,
+    "passed": 24,
+    "failed": 0,
+    "ignored": 0,
+    "offline_contract_state_and_queue_tests": 15,
+    "loopback_websocket_and_tls_failure_tests": 9,
+    "listener_address": "127.0.0.1:0",
+    "home_access": "none; only explicit synthetic configuration and identities"
+  },
+  "clippy": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge cargo clippy -p paseo-daemon --all-targets -- -D warnings",
+    "exit_code": 0,
+    "cargo_manifest_warnings": [
+      "unused bootstrap dependency paseo-git",
+      "unused bootstrap dependency paseo-providers",
+      "unused bootstrap dependency paseo-pty",
+      "unused bootstrap dependency paseo-relay"
+    ]
+  },
+  "format": {
+    "command": "cargo fmt --all -- --check",
+    "exit_code": 0
+  },
+  "oracle": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs",
+    "exit_code": 0,
+    "details": "oracle-result.json",
+    "cargo_offline": true,
+    "real_network": false
+  },
+  "queue_workload": {
+    "tokio_workers": 4,
+    "remote_messages": 4096,
+    "local_messages": 4096,
+    "delivered_messages": 8192,
+    "capacity_per_queue": 32,
+    "remote_burst": 8,
+    "per_priority_fifo_verified": true
+  },
+  "not_yet_verified": [
+    "daemon secure-channel adapter, Noise and protected records over the mock relay",
+    "trusted-certificate positive TLS mock",
+    "shared daemon authentication and request dispatcher",
+    "per-remote encrypted application queues and startup integration",
+    "official client and production relay compatibility",
+    "full daemon latency P99 and RSS"
+  ],
+  "performance_gain": null,
+  "memory_reduction": null,
+  "performance_note": "Functional prototype verification only; no Node performance comparison or full daemon P99/RSS measurements."
+}
