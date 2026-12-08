@@ -197,8 +197,16 @@ async fn close_is_prompt_with_unread_stdin() {
             })
             .await
             .unwrap();
-        // Let the writer enter write_all while the peer is consuming/stalling.
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        // The peer consumes only a prefix and acknowledges that write_all reached
+        // its pipe. Even under contention this tests cancellation of an actual
+        // blocked writer, rather than racing the encoding of a 2 MiB command.
+        timeout(Duration::from_secs(10), async {
+            while !peer.file("stdin-stalled").exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("peer never entered the stalled-stdin state");
         let started = Instant::now();
         let report = timeout(Duration::from_secs(2), session.close())
             .await

@@ -24,7 +24,7 @@ cargo test -p paseo-providers
 - `w22_codex`：四种权限模式、审批 ID 类型、恢复及历史隔离、5 MiB 恢复帧、恢复失败/ID 不匹配、提前到达事件、最终消息快照、未知服务端 RPC 和缓冲字节上限。
 - `w22_runtime`：握手失败/超时、非法和截断/超长帧、空闲/活动/完成后三阶段的 EOF/零码退出/异常退出（两 Provider 共 18 种组合）、尾帧保留、stderr 洪泛、进程组与 stubborn 后代清理、Drop、满事件队列、停止读取 stdin、明确背压错误、忽略中断的截止时间、12 个并行会话隔离。
 
-测试对端 `tests/support/mock_peer.py` 会检查适配器实际发出的协议报文。每次在临时目录复制为可执行文件，HOME、CODEX_HOME、cwd、TMPDIR 都在隔离目录内；不调用真实模型、不消耗 API、不使用网络端口。
+测试对端 `tests/support/mock_peer.py` 会检查适配器实际发出的协议报文。stdin 背压用例等待对端读到 2 MiB 大帧的 32 字节前缀并写入隔离标记后，才开始验证 2 秒关闭预算；不以固定 sleep 猜测 writer 状态。每次在临时目录复制为可执行文件，HOME、CODEX_HOME、cwd、TMPDIR 都在隔离目录内；不调用真实模型、不消耗 API、不使用网络端口。
 
 release 模式使用同一组测试：
 

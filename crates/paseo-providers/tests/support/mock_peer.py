@@ -43,6 +43,16 @@ def wait():
         time.sleep(0.05)
 
 
+def stall_stdin():
+    if SCENARIO == "no_stdin":
+        # Acknowledge that the large command reached the pipe before stalling.
+        # This avoids charging adapter-side encoding/scheduling to close().
+        assert len(sys.stdin.buffer.read(32)) == 32
+        with open("stdin-stalled", "w") as marker:
+            marker.write("prefix read; remaining frame deliberately unread")
+        wait()
+
+
 def end_at(phase):
     if SCENARIO == f"{phase}_eof":
         os.close(1)
@@ -103,8 +113,7 @@ if KIND == "claude":
     emit({"type": "control_response", "response": {"subtype": "success", "request_id": init["request_id"], "response": {}}})
     emit({"type": "system", "subtype": "init", "session_id": SESSION})
     end_at("idle")
-    if SCENARIO == "no_stdin":
-        wait()
+    stall_stdin()
     number = 0
     while True:
         user = read()
@@ -112,8 +121,6 @@ if KIND == "claude":
         if "--resume" in args:
             assert user["session_id"] == SESSION
         number += 1
-        if SCENARIO == "no_stdin":
-            wait()
         message = f"message-{number}"
         def stream(event, parent=None):
             emit({"type": "stream_event", "session_id": SESSION, "parent_tool_use_id": parent, "event": event})
@@ -179,8 +186,7 @@ else:
         history[0]["items"][0]["text"] = "h" * (5 * 1024 * 1024)
     emit({"id": load["id"], "result": {"thread": {"id": native, "turns": history}, "cwd": os.getcwd()}})
     end_at("idle")
-    if SCENARIO == "no_stdin":
-        wait()
+    stall_stdin()
     number = 0
     while True:
         start = read()
@@ -196,8 +202,6 @@ else:
         notice("item/agentMessage/delta", {"itemId": "msg", "delta": "Hello 🌏\u2028\n"})
         emit({"id": start["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
         end_at("running")
-        if SCENARIO == "no_stdin":
-            wait()
         if SCENARIO in ("interrupt", "ignore_interrupt"):
             control = read()
             assert control["method"] == "turn/interrupt" and control["params"] == {"threadId": SESSION, "turnId": turn}
