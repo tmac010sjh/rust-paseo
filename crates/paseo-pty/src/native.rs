@@ -79,6 +79,14 @@ impl Supervisor {
                 if error.kind() == io::ErrorKind::Interrupted {
                     continue;
                 }
+                if error.raw_os_error() == Some(libc::ECHILD) {
+                    // SIGCHLD=SIG_IGN / SA_NOCLDWAIT in the host can auto-reap
+                    // our child. pidfd already proved that exact process exited;
+                    // the private status pipe still supplies the shell result.
+                    self.reaped = true;
+                    self.completion.mark_done();
+                    return Ok(());
+                }
                 return Err(error);
             }
             return Err(io::Error::other(
@@ -232,10 +240,23 @@ fn own_fd(fd: RawFd) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(duplicate) })
 }
 
-fn pipe() -> io::Result<(OwnedFd, OwnedFd)> {
+fn pipe(control: bool) -> io::Result<(OwnedFd, OwnedFd)> {
     let mut pair = [-1; 2];
-    // SAFETY: pair has space for both returned descriptors.
-    if unsafe { libc::pipe2(pair.as_mut_ptr(), libc::O_CLOEXEC) } < 0 {
+    // SAFETY: pair has space for both returned descriptors. Control uses a
+    // socketpair so the startup acknowledgement can suppress SIGPIPE locally.
+    let result = unsafe {
+        if control {
+            libc::socketpair(
+                libc::AF_UNIX,
+                libc::SOCK_STREAM | libc::SOCK_CLOEXEC,
+                0,
+                pair.as_mut_ptr(),
+            )
+        } else {
+            libc::pipe2(pair.as_mut_ptr(), libc::O_CLOEXEC)
+        }
+    };
+    if result < 0 {
         return Err(io::Error::last_os_error());
     }
     // Wrap both descriptors before relocation can fail.
@@ -284,9 +305,9 @@ pub(crate) fn spawn(options: &SessionOptions) -> io::Result<Spawned> {
     })?;
     resize(master.as_raw_fd(), options.size)?;
     nonblocking(master.as_raw_fd())?;
-    let (status_read, status_write) = pipe()?;
-    let (control_read, control_write) = pipe()?;
-    let (error_read, error_write) = pipe()?;
+    let (status_read, status_write) = pipe(false)?;
+    let (control_read, control_write) = pipe(true)?;
+    let (error_read, error_write) = pipe(false)?;
     let mut keep = [
         slave.as_raw_fd(),
         status_write.as_raw_fd(),
@@ -300,11 +321,28 @@ pub(crate) fn spawn(options: &SessionOptions) -> io::Result<Spawned> {
         return Err(io::Error::last_os_error());
     }
     let max_fd = limit.rlim_cur.min(i32::MAX as _) as RawFd;
+    // Block inherited daemon handlers across fork. This changes only the calling
+    // blocking-pool thread's mask, restored immediately in the parent branch.
+    let mut all: libc::sigset_t = unsafe { std::mem::zeroed() };
+    let mut previous: libc::sigset_t = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::sigfillset(&mut all);
+    }
+    let mask_error = unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &all, &mut previous) };
+    if mask_error != 0 {
+        return Err(io::Error::from_raw_os_error(mask_error));
+    }
     // SAFETY: child paths below exclusively use async-signal-safe syscalls and
     // immutable preallocated data. They terminate via _exit, never return to Rust.
     let pid = unsafe { libc::fork() };
+    let fork_error = errno();
+    if pid != 0 {
+        unsafe {
+            libc::pthread_sigmask(libc::SIG_SETMASK, &previous, ptr::null_mut());
+        }
+    }
     if pid < 0 {
-        return Err(io::Error::last_os_error());
+        return Err(io::Error::from_raw_os_error(fork_error));
     }
     if pid == 0 {
         supervisor_main(
@@ -338,6 +376,25 @@ pub(crate) fn spawn(options: &SessionOptions) -> io::Result<Spawned> {
     }
     let pidfd = own_fd(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) as RawFd })?;
     nonblocking(status_read.as_raw_fd())?;
+    loop {
+        // The supervisor stays alive until this ack. pidfd_open therefore cannot
+        // race auto-reaping when the embedding host ignores SIGCHLD.
+        let result = unsafe {
+            libc::send(
+                guard.control.as_ref().unwrap().as_raw_fd(),
+                [1u8].as_ptr().cast(),
+                1,
+                libc::MSG_NOSIGNAL,
+            )
+        };
+        if result == 1 {
+            break;
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
     let control = Arc::new(Mutex::new(guard.control.take()));
     guard.pid = 0;
     Ok(Spawned {
@@ -460,12 +517,12 @@ fn child_exec(exec: &Exec, slave: RawFd, error: RawFd, max_fd: RawFd) -> ! {
     unsafe {
         let mut empty: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut empty);
-        libc::sigprocmask(libc::SIG_SETMASK, &empty, ptr::null_mut());
         for signal in 1..65 {
             if signal != libc::SIGKILL && signal != libc::SIGSTOP {
                 disposition(signal, libc::SIG_DFL);
             }
         }
+        libc::sigprocmask(libc::SIG_SETMASK, &empty, ptr::null_mut());
         let mut error_code = 0;
         if libc::setsid() < 0 || libc::ioctl(slave, libc::TIOCSCTTY, 0) < 0 {
             error_code = errno();
@@ -570,8 +627,8 @@ fn supervisor_main(
         let mut mask: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut mask);
         libc::sigaddset(&mut mask, libc::SIGCHLD);
-        // Replace the inherited thread signal mask; SIGCHLD is delivered via fd.
-        libc::sigprocmask(libc::SIG_SETMASK, &mask, ptr::null_mut());
+        // Keep all inherited handlers blocked. SIGCHLD is consumed explicitly
+        // through signalfd; the shell resets dispositions and unblocks at exec.
         let signals = libc::signalfd(-1, &mask, libc::SFD_CLOEXEC | libc::SFD_NONBLOCK);
         if signals < 0 {
             write_packet(status_fd, [0, errno()]);
@@ -617,6 +674,14 @@ fn supervisor_main(
         }
         libc::close(error_read);
         write_packet(status_fd, [shell, startup[1]]);
+        let mut ack = 0u8;
+        let connected = loop {
+            let count = libc::read(control, (&mut ack as *mut u8).cast(), 1);
+            if count < 0 && errno() == libc::EINTR {
+                continue;
+            }
+            break count == 1 && ack == 1;
+        };
         let mut pollfds = [
             libc::pollfd {
                 fd: control,
@@ -631,7 +696,11 @@ fn supervisor_main(
         ];
         let mut shell_status = 0;
         let mut shell_done = false;
-        let mut deadline = None;
+        let mut deadline = if connected {
+            None
+        } else {
+            Some(monotonic_ms() + grace_ms)
+        };
         let mut cleanup_error = 0;
         loop {
             let no_children = loop {
@@ -676,8 +745,8 @@ fn supervisor_main(
                 continue;
             }
             if pollfds[0].revents != 0 {
-                // Parent never writes to this pipe. EOF means explicit close,
-                // last handle dropped, or daemon death.
+                // Parent sends only the startup ack. Subsequent EOF means
+                // explicit close, last handle dropped, or daemon death.
                 libc::close(control);
                 pollfds[0].fd = -1;
                 if deadline.is_none() {

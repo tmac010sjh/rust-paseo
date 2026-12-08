@@ -370,7 +370,67 @@ fn fixture_entrypoint() {
     let Ok(mode) = std::env::var("PASEO_PTY_FIXTURE") else {
         return;
     };
-    if mode == "binary" || mode == "roundtrip" {
+    if mode == "resources" || mode == "inherited-signals" {
+        if mode == "inherited-signals" {
+            // This fixture is an isolated OS process: never change the parallel
+            // test runner's process-wide dispositions or another test's mask.
+            unsafe {
+                libc::signal(libc::SIGCHLD, libc::SIG_IGN);
+                libc::signal(libc::SIGTERM, libc::SIG_IGN);
+                let mut mask: libc::sigset_t = std::mem::zeroed();
+                libc::sigemptyset(&mut mask);
+                libc::sigaddset(&mut mask, libc::SIGINT);
+                libc::pthread_sigmask(libc::SIG_BLOCK, &mask, std::ptr::null_mut());
+            }
+        }
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let home = TempDir::new().unwrap();
+            // Warm the blocking pool/reactor before measuring open descriptors.
+            let warmup = spawn(&home, "exit 0").await;
+            assert!(within(warmup.wait()).await.success());
+            drop(warmup);
+            tokio::task::yield_now().await;
+            let fd_count = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+            let before = fd_count();
+            for _ in 0..32 {
+                let session = spawn(&home, "printf done").await;
+                assert!(within(session.wait()).await.success());
+                assert_eq!(session.replay().data, b"done");
+                let mut missing = options(&home, "");
+                missing.command = home.path().join("missing-executable");
+                assert!(within(Session::spawn(missing)).await.is_err());
+            }
+            let waiting = spawn(&home, "printf READY; exec sleep 600").await;
+            until(&mut waiting.attach(), b"READY").await;
+            within(waiting.write(&[3])).await.unwrap();
+            assert_eq!(within(waiting.wait()).await.signal, Some(libc::SIGINT));
+            drop(waiting);
+            tokio::task::yield_now().await;
+            assert_eq!(
+                fd_count(),
+                before,
+                "open descriptors grew across successful/failed startups"
+            );
+            let mut children = 0;
+            for task in std::fs::read_dir("/proc/self/task").unwrap() {
+                let task = task.unwrap();
+                if let Ok(child_pids) = std::fs::read_to_string(task.path().join("children")) {
+                    children += child_pids.split_whitespace().count();
+                }
+            }
+            assert_eq!(children, 0, "unreaped or running child left behind");
+            println!(
+                "RESOURCE_AUDIT_OK: cycles=32 fds_before={before} fds_after={} children={children}",
+                fd_count()
+            );
+        });
+        drop(runtime);
+    } else if mode == "binary" || mode == "roundtrip" {
         unsafe {
             let mut termios: libc::termios = std::mem::zeroed();
             assert_eq!(libc::tcgetattr(0, &mut termios), 0);
@@ -698,4 +758,42 @@ async fn cancelled_create_remains_owned_until_manager_shutdown() {
         .parse()
         .unwrap();
     assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
+}
+
+#[test]
+fn isolated_resource_audit_and_inherited_signal_state() {
+    for mode in ["resources", "inherited-signals"] {
+        let home = TempDir::new().unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "fixture_entrypoint", "--nocapture"])
+            .current_dir(home.path())
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", "/bin:/usr/bin")
+            .env("PASEO_PTY_FIXTURE", mode)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while child.try_wait().unwrap().is_none() {
+            if std::time::Instant::now() > deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("resource audit timed out: {mode}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains("RESOURCE_AUDIT_OK"), "{stdout}");
+        println!("{mode}: {}", stdout.trim());
+    }
 }

@@ -254,9 +254,10 @@ impl Session {
         let guard = RunGuard {
             state: state.clone(),
             reaped: spawned.supervisor.completion.clone(),
+            publication_handed_off: false,
         };
         tokio::spawn(async move {
-            let _guard = guard;
+            let mut guard = guard;
             let (read, (), mut exit) = tokio::join!(
                 read_output(master.clone(), &state),
                 write_input(master.clone(), &state, receiver),
@@ -267,7 +268,19 @@ impl Session {
             {
                 exit.error = Some(error.to_string());
             }
-            state.finish(exit);
+            drop(master);
+            if guard.reaped.is_done() {
+                state.finish(exit);
+            } else {
+                // A reactor/I/O failure may have sent the supervisor to its
+                // fallback reaper. Preserve the same completion guarantee.
+                let reaped = guard.reaped.clone();
+                std::thread::spawn(move || {
+                    reaped.wait();
+                    state.finish(exit);
+                });
+                guard.publication_handed_off = true;
+            }
         });
         Ok(session)
     }
@@ -385,11 +398,12 @@ struct Input {
 struct RunGuard {
     state: Arc<State>,
     reaped: Arc<native::Reaped>,
+    publication_handed_off: bool,
 }
 impl Drop for RunGuard {
     fn drop(&mut self) {
         self.state.request_close();
-        if self.state.exit.borrow().is_some() {
+        if self.publication_handed_off || self.state.exit.borrow().is_some() {
             return;
         }
         let state = self.state.clone();
