@@ -51,7 +51,8 @@
 | `docs/prd/rp-3a-daemon-ws-core.md` | 本 PRD、冻结合同、差异与验证入口 |
 | `crates/paseo-daemon/src/{auth,sharded,manager,timeline,directory,singleflight,transport}.rs` | 无前置实现依赖的核心原型 |
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
-| `crates/paseo-daemon/src/{durable_timeline,session_context}.rs` | 每 Agent 有界单写者、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
+| `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
+| `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
 | `crates/paseo-daemon/tests/` | 多线程状态/背压/取消/并发补读与隔离传输测试 |
@@ -59,6 +60,7 @@
 | `crates/paseo-daemon/fixtures/` | 无凭据的协议/并发基准语料 |
 | `scripts/rp-3a-daemon-oracle.mjs` | 只读加载 Node schema 的离线 Oracle；不连接生产 daemon |
 | `scripts/rp-3a-timeline-oracle.mjs` | 使用真实 v0.18.2 strict DaemonClient 对隔离二进制进行 canonical/订阅闭环验证 |
+| `scripts/rp-3a-provider-oracle.mjs` | 使用真实 v0.18.2 strict DaemonClient 对隔离二进制与三种离线子进程执行 send/去重/cancel/回收验证 |
 
 ## 验证与退出条件
 
@@ -152,11 +154,33 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core
 ## 第 6 轮 Provider 接入合同
 
 - Provider 启动、用户消息入库、运行/取消/结束状态与输出事件都以每 Agent 的单写者命令排序。只有当前 RunToken 的输出可以落盘或广播；取消确认之后旧运行的 terminal/output 不得覆盖新运行。每 Agent 的请求锁协调 send/cancel/archive，不持分片索引锁执行 I/O。
-- 先持久化用户消息再启动进程。messageId 的指纹保存在 canonical row 的额外字段中，跨连接/重启重复提交不再启动第二个进程；相同 messageId 不同输入返回冲突。崩溃后已入库而未确定执行结果的消息保持已接纳/结果未知，禁止自动重发。磁盘查重逐行扫描且限制单行长度，不整体加载历史。
+- 先持久化用户消息再启动进程。messageId 的指纹保存在 canonical row 的额外字段中，跨连接/重启重复提交不再启动第二个进程；相同 messageId 不同输入返回冲突。崩溃后已入库而未确定执行结果的消息保持已接纳/结果未知，禁止自动重发。重放响应明确提示从 Timeline 检查执行结果，不能把该次重放解释为新执行成功；启动失败同样保留原接纳记录。磁盘查重逐行扫描且限制单行长度，不整体加载历史。
 - Pi 使用共享 PiProvider 的正式进程/协议适配器；Claude/Codex 使用共享 Registry/Codec。所有进程只使用显式 daemon home 下的隔离 Provider home；配置通过 Rust 参数结构传入，不允许 wire 请求选择可执行文件或注入环境变量。Provider 数量以共享信号量限制；输出必须经过同一 durable sink。
 - 默认 activeTurnBehavior 按 Node 采用 interrupt，先围栏旧输出并完成进程清理再启动新运行。queue/steer、图片、附件、跨 Agent 消息与 sessionMode 尚未实现时必须在副作用前明确拒绝。Claude/Codex 权限请求暂按不支持终止本轮运行，不能自动授予权限或伪造已处理。
+- 二进制新增可信主机侧 `--pi-binary` / `--claude-binary` / `--codex-binary` 参数，以便部署时选择已安装的适配器、Oracle 时选择临时协议夹具。它们不会出现在 wire Agent config；不开放客户端选择程序或环境变量。
 - 显式 server shutdown 必须停止并等待自己的 Provider 任务与进程组；单个 WebSocket 断线不取消已接纳运行。测试使用临时可执行协议夹具执行真实子进程并检查入库、去重、取消、重发、归档与回收，不把协议夹具表述为在线模型服务验证。
+- Claude/Codex 必须实际收到 Ready 后再发送首条命令；共享 Codec 不会缓存未就绪的 Send。三种适配器同进程使用 Linux subreaper；Pi 运行结束后由 daemon 仅对该 PGID 执行非阻塞 waitpid，补齐共享 Pi 适配器只杀后代但未回收被收养后代的集成缺口。禁止使用 waitpid(-1) 回收其他服务的子进程。
 - projected/wholeTurns、完整 PTY/diff、官方 UI 与三轮独立性能/RSS 对照继续独立验收，本阶段不宣称已完成。
+
+## 第 6 轮验证结果与后续缺口
+
+- 提交 `fc6d96c` 收好上轮异常留下的 Timeline 草稿；随后完成 Provider 阶段。最终 `cargo test -p paseo-daemon` 共 **58 项通过、0 失败、0 跳过**，其中 Provider 集成测试 **7 项**、正式 Timeline 集成测试 **4 项**、单元测试 **10 项**。实际构建使用 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core`；共享 `/dev/shm` 当时余量不足 1 GiB，停止本轮自己的 shm 编译后切换到已获准的磁盘 target，没有清理他人产物。
+- 50 个正式 WebSocket 订阅者再次完成 1–64 实时、65–80 断线补读及 81 重连实时，共 **4,050 条有序交付**；530 条持久化历史覆盖冷分页、restart epoch reset 和追加续号。该测试是持久化+网络测试，仍未包含在线 Provider 的持续负载。
+- Provider 测试使用可复现的 `tests/fixtures/provider_peer.py` 离线进程：三类适配器的真实握手/收发、24 路同 messageId 只执行一次、跨重启去重、默认中断替换、取消/归档/服务停机、配额、启动失败的结果未知接纳，以及整个进程组回收均通过。单写者另验证热窗口淘汰后的冷查重、重启查重及取消后陈旧输出/结束/恢复句柄全部拒绝。
+- `scripts/rp-3a-provider-oracle.mjs` 使用只读 v0.18.2 strict DaemonClient，真实隔离 Rust 二进制与离线 Provider 进程完成 **48 个 schema 验证帧、3 次完成、3 次取消、12 条持久化行**；**6 个 Provider 进程与 3 个后代进程全部从 /proc 消失**。结果保存在 `fixtures/provider-oracle-result.json`。这不是在线模型调用或官方 UI 验证。
+- 最新二进制的 `scripts/rp-3a-timeline-oracle.mjs` 再次通过：8 条 SDK 实时行、9 条磁盘行与 1 条重连补读，结果口径同 `fixtures/timeline-oracle-result.json`。两个 Oracle 都只用临时 home、回环端口 0，SDK 异常只输出预设阶段，绝不打印 hello/环境/原始异常。
+- `cargo clippy -p paseo-daemon --all-targets -- -D warnings`、`cargo fmt -p paseo-daemon -- --check` 与 `git diff --check` 通过。仍有 `paseo-pty` / `paseo-relay` 两条 manifest 未接入依赖警告，没有 Rust 代码 Clippy 告警；没有通过移除未来依赖或屏蔽 lint 隐藏缺口。
+- 本阶段 **done=false**：默认 projected/wholeTurns、PTY 二进制终端协议、完整 diff/写操作、initialPrompt/worktree 创建、副作用恢复/正式 resume、queue/steer、权限与附件，以及目录增量推送仍待完成。Provider native resume 信息已内部持久化，但 wire 的 `supportsSessionPersistence` 保持 false，尚未实现正式 resume 路由，不能据此宣称完整会话恢复兼容。重启也不会自动重发未确定结果的旧消息。
+- 未进行本轮在线模型/官方 UI/完整 CLI 验收，也未进行三轮串行 Node 对照、50 客户端 5 分钟真实 Provider 负载或独立 release daemon RSS。**不报告新的提速、内存改善或 P99/RSS 达标**；既有夹具小帧数据仍只适用于原范围。
+
+复现新增 SDK 闭环（先按上面的隔离 target 构建二进制）：
+
+```sh
+node scripts/rp-3a-provider-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+node scripts/rp-3a-timeline-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+```
+
+下一轮先对照 Node timeline projection 实现 projected/wholeTurns 与 sourceSeqRanges，再接 PTY、diff 和剩余客户端路由；保持未支持的请求明确失败。
 
 ## 前置完成后的第一步
 

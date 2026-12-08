@@ -9,6 +9,7 @@ mod durable_timeline;
 mod git_routes;
 pub mod manager;
 mod persistent_directory;
+pub mod provider_runs;
 mod resource_locks;
 pub mod server;
 mod session_context;

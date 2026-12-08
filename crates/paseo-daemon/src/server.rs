@@ -79,6 +79,7 @@ impl SessionServer {
                 sessions.abort_all();
                 while sessions.join_next().await.is_some() {}
             }
+            dispatcher.shutdown().await;
             result
         });
         Ok(Self {

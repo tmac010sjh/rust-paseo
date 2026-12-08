@@ -9,8 +9,9 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use crate::{
-    manager::{AgentManager, NewAgent},
+    manager::{AgentManager, AgentPhase, NewAgent},
     persistent_directory::PersistentDirectory,
+    provider_runs::{ProviderLaunchConfig, ProviderRuns},
     resource_locks::ResourceLocks,
 };
 
@@ -74,13 +75,21 @@ impl From<StorageError> for DispatchError {
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
     manager: Arc<AgentManager>,
-    timeline: crate::durable_timeline::DurableTimeline,
+    timeline: Arc<crate::durable_timeline::DurableTimeline>,
+    providers: ProviderRuns,
     agent_locks: ResourceLocks,
     server_id: String,
 }
 
 impl SessionDispatcher {
     pub async fn open(home: impl AsRef<Path>) -> Result<Arc<Self>> {
+        Self::open_with_providers(home, ProviderLaunchConfig::default()).await
+    }
+
+    pub async fn open_with_providers(
+        home: impl AsRef<Path>,
+        config: ProviderLaunchConfig,
+    ) -> Result<Arc<Self>> {
         let storage = Storage::open(home).await?;
         // GitService::default probes the executable synchronously.
         let git = tokio::task::spawn_blocking(GitService::default)
@@ -110,14 +119,23 @@ impl SessionDispatcher {
                     .map_err(|_| DispatchError::internal("Agent recovery failed"))?;
             }
         }
-        let timeline = crate::durable_timeline::DurableTimeline::new(storage.clone());
+        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::new(
+            storage.clone(),
+            manager.clone(),
+        ));
+        let providers = ProviderRuns::new(storage.clone(), timeline.clone(), config)?;
         Ok(Arc::new(Self {
             directory: PersistentDirectory::new(storage, git),
             manager,
             timeline,
+            providers,
             agent_locks: ResourceLocks::default(),
             server_id,
         }))
+    }
+
+    pub async fn shutdown(&self) {
+        self.providers.shutdown().await;
     }
 
     pub fn storage(&self) -> &Storage {
@@ -363,25 +381,27 @@ impl SessionDispatcher {
                     json!({"requestId":request["requestId"],"seq":stream["payload"]["seq"],"epoch":stream["payload"]["epoch"]}),
                 ))
             }
-            "send_agent_message_request" => Err(DispatchError::unsupported(
-                "Provider sessions are not integrated yet",
-            )),
+            "send_agent_message_request" => {
+                let agent_id = text(request, "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let result = self.providers.send(request).await;
+                let (accepted, error, replayed) = match result {
+                    Ok(replayed) => (true, Value::Null, replayed),
+                    Err(error) => (false, json!(error.message), false),
+                };
+                let mut payload =
+                    json!({"requestId":id,"agentId":agent_id,"accepted":accepted,"error":error});
+                if replayed {
+                    payload["guidance"] = json!(
+                        "Message was already admitted; inspect the timeline for its execution outcome"
+                    );
+                }
+                Ok(reply("send_agent_message_response", payload))
+            }
             "cancel_agent_request" => {
                 let agent_id = text(request, "agentId")?;
-                let timestamp = now();
-                self.manager
-                    .cancel(agent_id)
-                    .await
-                    .map_err(|_| DispatchError::not_found("Agent not found"))?;
-                self.storage()
-                    .agents
-                    .update(agent_id, move |record| {
-                        record.last_status = "idle".into();
-                        record.updated_at = timestamp;
-                        Ok(())
-                    })
-                    .await?
-                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                self.providers.cancel(agent_id).await?;
                 let record = self
                     .storage()
                     .agents
@@ -392,7 +412,7 @@ impl SessionDispatcher {
                     json!({"requestId":request["requestId"],"agentId":agent_id,"agent":self.agent_snapshot(&record).await?,"error":null}),
                 ))
             }
-            // Provider and stream adapters are wired in the next implementation stage.
+            // Remaining request families fail explicitly until their adapters are wired.
             _ => Err(DispatchError::unsupported("Request is not integrated yet")),
         }
     }
@@ -581,7 +601,9 @@ impl SessionDispatcher {
         if let Some(timestamp) = &record.archived_at {
             return Ok(timestamp.clone());
         }
-        // Persistent marker is written before publishing the in-memory state.
+        self.providers.cancel(id).await?;
+        // Persistent marker is written after provider cleanup and before publishing
+        // the in-memory archive state. No old run can commit past cancellation.
         let archived_at = timestamp.to_owned();
         self.storage()
             .agents
@@ -638,8 +660,8 @@ impl SessionDispatcher {
         let mut snapshot = json!({
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
             "model":record.extra.get("model").unwrap_or(&Value::Null),
-            "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":null,
-            "status":if state.archived || record.last_status == "closed" || record.last_status == "running" {"closed"} else {"idle"},
+            "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
+            "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else {"idle"},
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":false,
                 "supportsDynamicModes":false,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},

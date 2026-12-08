@@ -10,7 +10,7 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
     let response = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":AGENT,"config":{"provider":"pi","cwd":cwd.path()}})).await;
     assert_eq!(response["type"], "agent.create.response", "{response}");
-    let timeline = DurableTimeline::new(dispatcher.storage().clone());
+    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
     (home, timeline)
 }
 fn event(text: &str) -> Value {
@@ -25,7 +25,7 @@ async fn accepted_append_survives_dropped_response_and_commits_before_broadcast(
     let (tx, rx) = oneshot::channel();
     assert!(
         sender
-            .try_send(Command::Publish(event("committed"), tx))
+            .try_send(Command::Publish(None, event("committed"), tx))
             .is_ok()
     );
     drop(rx);
@@ -119,6 +119,137 @@ async fn live_lag_is_explicit_and_freshness_only_calls_the_exact_head_current() 
         .await
         .unwrap();
     assert!(current.current);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn durable_run_fence_rejects_old_output_completion_and_resume_after_cancel() {
+    let (_home, timeline) = fixture().await;
+    let user = |turn: &str| json!({"type":"timeline","provider":"pi","turnId":turn,"item":{"type":"user_message","text":turn,"clientMessageId":turn}});
+    let old = timeline
+        .begin_run(AGENT, user("old"), "fingerprint-old".into())
+        .await
+        .unwrap();
+    timeline
+        .publish_run(AGENT, old, event("before cancel"))
+        .await
+        .unwrap();
+    timeline.cancel_run(AGENT).await.unwrap();
+    let new = timeline
+        .begin_run(AGENT, user("new"), "fingerprint-new".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        timeline
+            .publish_run(AGENT, old, event("stale output"))
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert_eq!(
+        timeline
+            .finish_run(AGENT, old, json!({"type":"turn_completed","provider":"pi"}))
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert_eq!(
+        timeline
+            .resume_run(AGENT, old, json!({"native_id":"stale"}))
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert_eq!(
+        timeline.manager.get(AGENT).await.unwrap().phase,
+        AgentPhase::Running
+    );
+    timeline
+        .publish_run(AGENT, new, event("new output"))
+        .await
+        .unwrap();
+    timeline
+        .finish_run(AGENT, new, json!({"type":"turn_completed","provider":"pi"}))
+        .await
+        .unwrap();
+    let rows = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
+    assert_eq!(rows.rows.len(), 4);
+    assert_eq!(rows.rows.last().unwrap().seq, 4);
+    assert_eq!(rows.rows.last().unwrap().entry.item["text"], "new output");
+    assert_eq!(
+        timeline.manager.get(AGENT).await.unwrap().phase,
+        AgentPhase::Idle
+    );
+    assert!(
+        !timeline
+            .storage
+            .agents
+            .get(AGENT)
+            .unwrap()
+            .extra
+            .contains_key("providerResume")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_history() {
+    let (_home, timeline) = fixture().await;
+    let user = json!({"type":"timeline","provider":"pi","turnId":"original","item":{"type":"user_message","text":"first","clientMessageId":"durable-message"}});
+    let run = timeline
+        .begin_run(AGENT, user, "same-input".into())
+        .await
+        .unwrap();
+    timeline
+        .finish_run(AGENT, run, json!({"type":"turn_completed","provider":"pi"}))
+        .await
+        .unwrap();
+    // Exceed the byte budget with fewer than the row-count limit.
+    for _ in 0..140 {
+        timeline
+            .publish(AGENT, event(&"x".repeat(8192)))
+            .await
+            .unwrap();
+    }
+    assert!(
+        timeline
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap()
+            .rows
+            .first()
+            .unwrap()
+            .seq
+            > 1
+    );
+    assert!(
+        timeline
+            .receipt(AGENT, "durable-message", "same-input")
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        timeline
+            .receipt(AGENT, "durable-message", "changed-input")
+            .await
+            .unwrap_err()
+            .code,
+        "CONFLICT"
+    );
+    let restarted = DurableTimeline::new(timeline.storage.clone(), timeline.manager.clone());
+    assert!(
+        restarted
+            .receipt(AGENT, "durable-message", "same-input")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !restarted
+            .receipt(AGENT, "new-message", "new-input")
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]

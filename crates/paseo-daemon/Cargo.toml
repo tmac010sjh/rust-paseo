@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+libc = "0.2"
 paseo-protocol = { workspace = true }
 paseo-relay = { workspace = true }
 paseo-storage = { workspace = true }

@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     dispatch::{DispatchError, Result, now, reply},
+    manager::{AgentManager, AgentPhase, ManagerError, RunToken},
     sharded::ShardedIndex,
 };
 
@@ -24,7 +25,12 @@ const LIVE_EVENTS: usize = 128;
 const STORAGE_ROW_BYTES: usize = 4 * 1024 * 1024;
 
 enum Command {
-    Publish(Value, oneshot::Sender<Result<Value>>),
+    Publish(Option<RunToken>, Value, oneshot::Sender<Result<Value>>),
+    Receipt(String, String, oneshot::Sender<Result<bool>>),
+    Begin(Value, String, oneshot::Sender<Result<RunToken>>),
+    Finish(RunToken, Value, oneshot::Sender<Result<()>>),
+    Cancel(oneshot::Sender<Result<()>>),
+    Resume(RunToken, Value, oneshot::Sender<Result<()>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
 }
@@ -36,6 +42,7 @@ struct State {
     bytes: usize,
     rows: VecDeque<(Arc<TimelineRow>, usize)>,
     sender: broadcast::Sender<Arc<Value>>,
+    turn_id: Option<String>,
 }
 
 impl State {
@@ -47,6 +54,7 @@ impl State {
             bytes: 0,
             rows: VecDeque::new(),
             sender: broadcast::channel(LIVE_EVENTS).0,
+            turn_id: None,
         }
     }
 
@@ -96,7 +104,13 @@ impl State {
         Ok(())
     }
 
-    async fn publish(&mut self, storage: &Storage, id: &str, event: Value) -> Result<Value> {
+    async fn publish(
+        &mut self,
+        storage: &Storage,
+        id: &str,
+        event: Value,
+        fingerprint: Option<String>,
+    ) -> Result<Value> {
         let record = storage
             .agents
             .get(id)
@@ -112,6 +126,9 @@ impl State {
             }
             let mut extra = BTreeMap::new();
             extra.insert("provider".into(), event["provider"].clone());
+            if let Some(fingerprint) = fingerprint {
+                extra.insert("messageFingerprint".into(), json!(fingerprint));
+            }
             if let Some(turn) = event.get("turnId") {
                 extra.insert("turnId".into(), turn.clone());
             }
@@ -145,6 +162,7 @@ struct Snapshot {
 
 pub(crate) struct DurableTimeline {
     storage: Storage,
+    manager: Arc<AgentManager>,
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
 }
 
@@ -163,9 +181,10 @@ impl LiveTimeline {
 }
 
 impl DurableTimeline {
-    pub(crate) fn new(storage: Storage) -> Self {
+    pub(crate) fn new(storage: Storage, manager: Arc<AgentManager>) -> Self {
         Self {
             storage,
+            manager,
             cells: ShardedIndex::new(32),
         }
     }
@@ -181,7 +200,12 @@ impl DurableTimeline {
                     .entry(id.to_owned())
                     .or_insert_with(|| {
                         let (tx, rx) = mpsc::channel(COMMANDS);
-                        tokio::spawn(run_writer(self.storage.clone(), id.to_owned(), rx));
+                        tokio::spawn(run_writer(
+                            self.storage.clone(),
+                            self.manager.clone(),
+                            id.to_owned(),
+                            rx,
+                        ));
                         tx
                     })
                     .clone()
@@ -203,14 +227,76 @@ impl DurableTimeline {
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
     }
 
-    pub(crate) async fn publish(&self, id: &str, event: Value) -> Result<Value> {
+    fn validate_event(event: Value) -> Result<Value> {
         let event: paseo_protocol::AgentStreamEvent = serde_json::from_value(event)
             .map_err(|_| DispatchError::invalid("Invalid stream event"))?;
         let event = serde_json::to_value(event).expect("protocol event");
         if serde_json::to_vec(&event).expect("JSON event").len() > EVENT_BYTES {
             return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
         }
-        self.request(id, |reply| Command::Publish(event, reply))
+        Ok(event)
+    }
+
+    pub(crate) async fn publish(&self, id: &str, event: Value) -> Result<Value> {
+        let event = Self::validate_event(event)?;
+        self.request(id, |reply| Command::Publish(None, event, reply))
+            .await
+    }
+
+    pub(crate) async fn publish_run(
+        &self,
+        id: &str,
+        token: RunToken,
+        event: Value,
+    ) -> Result<Value> {
+        let event = Self::validate_event(event)?;
+        self.request(id, |reply| Command::Publish(Some(token), event, reply))
+            .await
+    }
+
+    pub(crate) async fn receipt(&self, id: &str, key: &str, fingerprint: &str) -> Result<bool> {
+        self.request(id, |reply| {
+            Command::Receipt(key.into(), fingerprint.into(), reply)
+        })
+        .await
+    }
+
+    pub(crate) async fn begin_run(
+        &self,
+        id: &str,
+        event: Value,
+        fingerprint: String,
+    ) -> Result<RunToken> {
+        let event = Self::validate_event(event)?;
+        self.request(id, |reply| Command::Begin(event, fingerprint, reply))
+            .await
+    }
+
+    pub(crate) async fn finish_run(&self, id: &str, token: RunToken, event: Value) -> Result<()> {
+        let event = Self::validate_event(event)?;
+        let cell = self.cell(id).await?;
+        let (tx, rx) = oneshot::channel();
+        cell.send(Command::Finish(token, event, tx))
+            .await
+            .map_err(|_| DispatchError::internal("Agent event writer stopped"))?;
+        rx.await
+            .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
+    }
+
+    pub(crate) async fn cancel_run(&self, id: &str) -> Result<()> {
+        // Control admission waits for space; it never fails just because output
+        // commands occupy the bounded queue. No lock is held on a Tokio worker.
+        let cell = self.cell(id).await?;
+        let (tx, rx) = oneshot::channel();
+        cell.send(Command::Cancel(tx))
+            .await
+            .map_err(|_| DispatchError::internal("Agent event writer stopped"))?;
+        rx.await
+            .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
+    }
+
+    pub(crate) async fn resume_run(&self, id: &str, token: RunToken, handle: Value) -> Result<()> {
+        self.request(id, |reply| Command::Resume(token, handle, reply))
             .await
     }
 
@@ -299,13 +385,30 @@ impl DurableTimeline {
     }
 }
 
-async fn run_writer(storage: Storage, id: String, mut commands: mpsc::Receiver<Command>) {
+#[path = "durable_runs.rs"]
+mod runs;
+
+async fn run_writer(
+    storage: Storage,
+    manager: Arc<AgentManager>,
+    id: String,
+    mut commands: mpsc::Receiver<Command>,
+) {
     let mut state = State::new();
     while let Some(command) = commands.recv().await {
         // Failure never latches an empty history. Subsequent commands may retry.
         if let Err(error) = state.load(&storage, &id).await {
             match command {
-                Command::Publish(_, tx) => {
+                Command::Publish(_, _, tx) => {
+                    let _ = tx.send(Err(error));
+                }
+                Command::Receipt(_, _, tx) => {
+                    let _ = tx.send(Err(error));
+                }
+                Command::Begin(_, _, tx) => {
+                    let _ = tx.send(Err(error));
+                }
+                Command::Finish(_, _, tx) | Command::Resume(_, _, tx) | Command::Cancel(tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Subscribe(_, tx) => {
@@ -318,8 +421,56 @@ async fn run_writer(storage: Storage, id: String, mut commands: mpsc::Receiver<C
             continue;
         }
         match command {
-            Command::Publish(event, tx) => {
-                let _ = tx.send(state.publish(&storage, &id, event).await);
+            Command::Publish(run, event, tx) => {
+                let result = async {
+                    if let Some(token) = run {
+                        manager
+                            .validate_run(&id, token)
+                            .await
+                            .map_err(runs::manager_error)?;
+                    }
+                    state.publish(&storage, &id, event, None).await
+                }
+                .await;
+                let _ = tx.send(result);
+            }
+            Command::Receipt(key, fingerprint, tx) => {
+                let _ = tx.send(state.receipt(&storage, &id, key, fingerprint).await);
+            }
+            Command::Begin(event, fingerprint, tx) => {
+                let _ = tx.send(
+                    state
+                        .begin_run(&storage, &manager, &id, event, fingerprint)
+                        .await,
+                );
+            }
+            Command::Finish(token, event, tx) => {
+                let _ = tx.send(
+                    state
+                        .finish_run(&storage, &manager, &id, token, event)
+                        .await,
+                );
+            }
+            Command::Cancel(tx) => {
+                let _ = tx.send(state.cancel_run(&storage, &manager, &id).await);
+            }
+            Command::Resume(token, handle, tx) => {
+                let result = async {
+                    manager
+                        .validate_run(&id, token)
+                        .await
+                        .map_err(runs::manager_error)?;
+                    storage
+                        .agents
+                        .update(&id, move |record| {
+                            record.extra.insert("providerResume".into(), handle);
+                            Ok(())
+                        })
+                        .await?;
+                    Ok(())
+                }
+                .await;
+                let _ = tx.send(result);
             }
             Command::Subscribe(cursor, tx) => {
                 let receiver = state.sender.subscribe();

@@ -3,6 +3,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use paseo_daemon::{
     auth::LocalCredential,
     dispatch::SessionDispatcher,
+    provider_runs::ProviderLaunchConfig,
     server::{SessionServer, SessionServerConfig},
 };
 
@@ -11,16 +12,18 @@ struct Args {
     listen: SocketAddr,
     unix_socket: Option<PathBuf>,
     workers: usize,
+    providers: ProviderLaunchConfig,
 }
 
 fn args() -> Result<Option<Args>, &'static str> {
     let mut args = std::env::args().skip(1);
+    let mut providers = ProviderLaunchConfig::default();
     let (mut home, mut listen, mut unix_socket, mut workers) =
         (None, "127.0.0.1:0".parse::<SocketAddr>().unwrap(), None, 4);
     while let Some(arg) = args.next() {
         if arg == "--help" || arg == "-h" {
             println!(
-                "paseo-daemon --home <absolute-path> [--listen 127.0.0.1:0] [--unix-socket <absolute-path>] [--worker-threads <positive>]"
+                "paseo-daemon --home <absolute-path> [--listen 127.0.0.1:0] [--unix-socket <absolute-path>] [--worker-threads <positive>] [--pi-binary <path>] [--claude-binary <path>] [--codex-binary <path>]"
             );
             return Ok(None);
         }
@@ -29,6 +32,9 @@ fn args() -> Result<Option<Args>, &'static str> {
             "--home" => home = Some(PathBuf::from(value)),
             "--listen" => listen = value.parse().map_err(|_| "invalid listen address")?,
             "--unix-socket" => unix_socket = Some(PathBuf::from(value)),
+            "--pi-binary" => providers.pi = value.into(),
+            "--claude-binary" => providers.claude = value.into(),
+            "--codex-binary" => providers.codex = value.into(),
             "--worker-threads" => workers = value.parse().map_err(|_| "invalid worker count")?,
             _ => return Err("unknown argument"),
         }
@@ -48,6 +54,7 @@ fn args() -> Result<Option<Args>, &'static str> {
         listen,
         unix_socket,
         workers,
+        providers,
     }))
 }
 
@@ -70,7 +77,7 @@ fn main() {
 }
 
 async fn run(args: Args) -> Result<(), String> {
-    let dispatcher = SessionDispatcher::open(&args.home)
+    let dispatcher = SessionDispatcher::open_with_providers(&args.home, args.providers)
         .await
         .map_err(|error| error.to_string())?;
     let home = &dispatcher.storage().home;

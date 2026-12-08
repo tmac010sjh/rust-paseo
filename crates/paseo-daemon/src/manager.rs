@@ -196,6 +196,11 @@ impl AgentManager {
         Ok(cell.snapshot.clone())
     }
 
+    /// Durable event writers call this inside their per-agent command order.
+    pub async fn validate_run(&self, id: &str, token: RunToken) -> Result<(), ManagerError> {
+        self.cell(id).await?.lock().await.check_run(token)
+    }
+
     pub async fn finish_run(&self, id: &str, token: RunToken) -> Result<(), ManagerError> {
         let cell = self.cell(id).await?;
         let mut cell = cell.lock().await;

@@ -10,7 +10,10 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
     let response = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":AGENT,"config":{"provider":"pi","cwd":cwd.path()}})).await;
     assert_eq!(response["type"], "agent.create.response", "{response}");
-    (home, DurableTimeline::new(dispatcher.storage().clone()))
+    (
+        home,
+        DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone()),
+    )
 }
 fn subscribe(ids: Value) -> Value {
     json!({"type":"agent.timeline.set_subscription.request","requestId":"subscribe","agentIds":ids})
