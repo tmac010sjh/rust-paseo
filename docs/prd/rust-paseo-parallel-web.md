@@ -5,10 +5,10 @@
 - **状态**：已获用户授权
 
 ## 1. 目标
-沿用 `rust-atool` 已验证成熟的多子项目并行开发工作流（`pi_parallel_dev.py` + `pi_parallel_swarm.py` + `pi_parallel_web.py` + `paseo_parallel_gc.py`），在 `/home/ubuntu/ws/project/rust-paseo` 建立独立并行开发控制台，并接入 ONE 统一门户 `https://one.215566.xyz/app/rust-paseo/`。
+沿用 `rust-atool` 已验证成熟的多子项目并行开发工作流（`pi_parallel_dev.py` + `pi_parallel_swarm.py` + `pi_parallel_web.py` + `paseo_parallel_gc.py`），在 `/home/ubuntu/ws/project/rust-paseo` 建立独立并行开发控制台，并接入阿里云 ONE 统一门户 `https://one.culab.top/app/rust-paseo/`（旧 `.xyz` 域名已弃用）。
 
 ## 2. 关键契约
-1. **端口与门户**：通过 `~/ws/project/one/bin/one-ctl alloc-port` 分配独立回环端口 `127.0.0.1:8812`，通过 `one-app.json` 与 `one-ctl register ./one-app.json` 接入 ONE 门户，保留 `ONE_PROXY_SECRET_FILE` 网关鉴权、`--allowed-origin https://one.215566.xyz` 与相对路径资源/API 规范。
+1. **端口与门户**：通过 `~/ws/project/one/bin/one-ctl alloc-port` 分配独立回环端口 `127.0.0.1:8812`，本机经 `one-ctl register ./one-app.json` 注册并同步挂载到阿里云 `https://one.culab.top/app/rust-paseo/`，保留 `ONE_PROXY_SECRET_FILE` 网关鉴权、`--allowed-origin https://one.culab.top` 与相对路径资源/API 规范。
 2. **默认暂停保护 4 核主机**：systemd 服务 `rust-paseo-control.service` 启动参数固定带 `--no-auto-start`（默认 `global_paused=true`），避免在 `rust-atool` 仍在高并发运行时立刻抢占 4 核 CPU；待用户手动点击「全部继续」或按需单独启动任务后才开始跑。
 3. **模型固定与并发配额**：`lock_model: true`，固定 `pi / xc / gpt-6.1-sol / max`；默认 `max_concurrency: 4`、`swarm_max_concurrent_tasks: 1`、`paseo_run_timeout_sec: 120`、`paseo_max_concurrent_spawns: 2`，适配 4 核主机并保护现有 Paseo。
 4. **私有配置与状态隔离**：私有任务配置存放于 `/home/ubuntu/.config/rust-paseo/tasks.json`（权限 `0600`），运行日志与 worktree 存放于 `/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live`，与 `rust-atool` 完全隔离。

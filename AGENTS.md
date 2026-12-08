@@ -16,12 +16,12 @@
 | 范围 | PRD | 相关路径 | 备注 |
 | --- | --- | --- | --- |
 | 纯 Rust Paseo 核心兼容版（Daemon / Noise E2EE Relay / Protocol / Storage / Providers / PTY / Git / CLI） | `docs/prd/rust-paseo-core.md` | `AGENTS.md`、`docs/prd/rust-paseo-core.md`、`docs/ROADMAP.md`、`Cargo.toml`、`crates/paseo-{protocol,relay,storage,git,pty,providers,daemon,cli}/` | 以本机 `@getpaseo/*` v0.18.2 为协议对照基线，覆盖官方 `app.paseo.sh` 客户端、自建中继 E2EE、核心 CLI、`pi`/`claude`/`codex` Provider、Workspace/Worktree/Git 与 PTY；砍掉语音/听写/浏览器自动化/插件市场/冷门 Provider。 |
-| `rust-paseo` 多子项目并行开发控制台与 ONE 门户接入 | `docs/prd/rust-paseo-parallel-web.md` | `one-app.json`、`scripts/pi_parallel_rust_paseo.json`、`scripts/run_parallel_web.py`、`/home/ubuntu/.config/rust-paseo/tasks.json`（私有 `0600`）、`/etc/systemd/system/rust-paseo-control.service` | 复用 `rust-atool` 成熟并行开发引擎（含蜂群圆桌、周期巡检与防环熔断），独立监听 `127.0.0.1:8812`，经 `one-ctl register` 接入 `https://one.215566.xyz/app/rust-paseo/`，启动默认 `--no-auto-start`（暂停待手动启动，避免与 `rust-atool` 争抢 4 核 CPU），模型锁定 `pi / xc / gpt-6.1-sol / max`。 |
+| `rust-paseo` 多子项目并行开发控制台与 ONE 门户接入 | `docs/prd/rust-paseo-parallel-web.md` | `one-app.json`、`scripts/pi_parallel_rust_paseo.json`、`scripts/run_parallel_web.py`、`/home/ubuntu/.config/rust-paseo/tasks.json`（私有 `0600`）、`/etc/systemd/system/rust-paseo-control.service` | 复用 `rust-atool` 成熟并行开发引擎（含蜂群圆桌、周期巡检与防环熔断），独立监听 `127.0.0.1:8812`，本机与阿里云 ONE 统一门户入口 `https://one.culab.top/app/rust-paseo/`（旧 `.xyz` 域名已弃用），启动默认 `--no-auto-start`（暂停待手动启动，避免与 `rust-atool` 争抢 4 核 CPU），模型锁定 `pi / xc / gpt-6.1-sol / max`。 |
 
 ## ONE 统一门户约束
 
-- 并行开发控制台（`127.0.0.1:8812`）接入统一门户 `~/ws/project/one`（slug: `rust-paseo`，入口 `https://one.215566.xyz/app/rust-paseo/`，清单见 `one-app.json`）。
-- 必须保留 `ONE_PROXY_SECRET_FILE`（`X-One-Proxy-Secret`）网关鉴权、`--allowed-origin https://one.215566.xyz`、相对路径资源/API 调用、`SAMEORIGIN`（网关请求）及子路径跳过根 Service Worker；详细规范见 `~/.agents/skills/one-portal/SKILL.md`。
+- 并行开发控制台（`127.0.0.1:8812`）接入统一门户（slug: `rust-paseo`，正式入口为阿里云 `https://one.culab.top/app/rust-paseo/`，清单见 `one-app.json`）。
+- 必须保留 `ONE_PROXY_SECRET_FILE`（`X-One-Proxy-Secret`）网关鉴权、`--allowed-origin https://one.culab.top`、相对路径资源/API 调用、`SAMEORIGIN`（网关请求）及子路径跳过根 Service Worker；详细规范见 `~/ws/project/one/AGENTS.md` 与 `~/.agents/skills/one-portal/SKILL.md`。
 
 ## 并行开发模型与安全红线
 

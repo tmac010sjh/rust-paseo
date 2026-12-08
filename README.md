@@ -5,7 +5,7 @@
 - 核心需求：[docs/prd/rust-paseo-core.md](docs/prd/rust-paseo-core.md)
 - 并行控制台需求：[docs/prd/rust-paseo-parallel-web.md](docs/prd/rust-paseo-parallel-web.md)
 - 路线图：[docs/ROADMAP.md](docs/ROADMAP.md)
-- 统一门户入口：`https://one.215566.xyz/app/rust-paseo/`（本地 `127.0.0.1:8812`）
+- 统一门户入口：`https://one.culab.top/app/rust-paseo/`（本地 `127.0.0.1:8812`）
 
 ## Workspace Crates
 - `paseo-protocol`：核心协议 Schema 与消息类型

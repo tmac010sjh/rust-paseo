@@ -81,7 +81,7 @@ def _patch_html_for_rust_paseo() -> None:
     )
     if count != 1:
         raise RuntimeError(f"Expected 1 ANDROID_TOOLCHAIN_SUITES block in pi_parallel_web.HTML_PAGE, got {count}")
-    html = html.replace("https://one.215566.xyz/#/rust-atool", "https://one.215566.xyz/#/rust-paseo")
+    html = html.replace("https://one.215566.xyz/#/rust-atool", "https://one.culab.top/#/rust-paseo")
     html = html.replace("Android 工具链 Rust 替换进度", "rust-paseo 模块构建进度")
     web.HTML_PAGE = html
 
