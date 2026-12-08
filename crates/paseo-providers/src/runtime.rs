@@ -323,7 +323,7 @@ async fn run_actor(
             }
             _ = tokio::time::sleep_until(handshake), if !state.ready => Err(ProviderError::Timeout("handshake")),
             _ = async { if let Some(deadline) = exit_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
-                break;
+                Err(ProviderError::Timeout("process stdout drain"))
             }
             result = child.wait(), if status.is_none() => {
                 match result { Ok(s) => { status = Some(s); group.signal(libc::SIGTERM); exit_deadline = Some(Instant::now() + spec.shutdown_timeout); Ok(vec![]) }, Err(e) => Err(e.into()) }
@@ -338,7 +338,13 @@ async fn run_actor(
                 match permit { Ok(permit) => { permit.send(state.outbox.pop_front().unwrap()); Ok(vec![]) }, Err(_) => break }
             }
             incoming = input_rx.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
-                match incoming { Some(Input::Frame(frame)) => codec.on_line(&frame), Some(Input::Error(e)) => Err(ProviderError::Protocol(e)), Some(Input::Eof) | None => break }
+                match incoming {
+                    Some(Input::Frame(frame)) => codec.on_line(&frame),
+                    Some(Input::Error(e)) => Err(ProviderError::Protocol(e)),
+                    // Both protocols keep stdout open for the entire session. A successful
+                    // exit code does not make an unsolicited EOF a clean session close.
+                    Some(Input::Eof) | None => Err(ProviderError::Protocol("provider stdout closed unexpectedly".into())),
+                }
             }
             command = commands.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
                 match command {

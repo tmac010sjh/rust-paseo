@@ -48,6 +48,84 @@ async fn handshake_and_framing_failures_reap_children_and_clear_pending() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unexpected_eof_and_exit_fail_idle_or_live_sessions_without_losing_tail_frames() {
+    for provider in [ProviderKind::Claude, ProviderKind::Codex] {
+        for phase in ["idle", "running", "completed"] {
+            for ending in ["eof", "exit", "crash"] {
+                let scenario = format!("{phase}_{ending}");
+                let peer = Peer::new(provider, &scenario);
+                let mut session = peer.spawn().await;
+                ready(&mut session).await;
+                if phase != "idle" {
+                    session
+                        .send(Command::Send {
+                            turn_id: scenario.clone(),
+                            text: "offline prompt".into(),
+                        })
+                        .await
+                        .unwrap();
+                }
+                let (mut failures, mut outcomes, mut text) = (vec![], vec![], String::new());
+                timeout(Duration::from_secs(5), async {
+                    while let Some(event) = session.events.recv().await {
+                        match event {
+                            ProviderEvent::SessionFailed { message } => failures.push(message),
+                            ProviderEvent::TurnFinished { turn_id, outcome } => {
+                                assert_eq!(turn_id, scenario);
+                                outcomes.push(outcome);
+                            }
+                            ProviderEvent::TextDelta { text: delta, .. } => text.push_str(&delta),
+                            ProviderEvent::PermissionRequest { request_id, .. } => {
+                                session
+                                    .send(Command::ReplyPermission {
+                                        request_id,
+                                        decision: PermissionDecision::Allow {
+                                            updated_input: (provider == ProviderKind::Claude).then(
+                                                || serde_json::json!({"command":"echo allowed"}),
+                                            ),
+                                        },
+                                    })
+                                    .await
+                                    .unwrap();
+                            }
+                            ProviderEvent::ThinkingDelta { .. }
+                            | ProviderEvent::ToolCall { .. } => {}
+                            event => panic!("unexpected {provider:?}/{scenario} event: {event:?}"),
+                        }
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| panic!("{provider:?}/{scenario} did not close its stream"));
+                let report = session.close().await.unwrap();
+                assert_eq!(failures.len(), 1, "{provider:?}/{scenario}: {report:?}");
+                assert_eq!(report.error.as_ref(), failures.first());
+                assert_eq!(report.pending_count, 0);
+                match phase {
+                    "idle" => {
+                        assert!(outcomes.is_empty());
+                        assert!(text.is_empty());
+                    }
+                    "running" => {
+                        assert!(matches!(outcomes.as_slice(), [TurnOutcome::Failed { .. }]));
+                        assert_eq!(text, "Hello 🌏\u{2028}\n");
+                    }
+                    "completed" => {
+                        assert_eq!(outcomes, [TurnOutcome::Completed]);
+                        assert_eq!(text, "Hello 🌏\u{2028}\n done");
+                    }
+                    _ => unreachable!(),
+                }
+                let pid: i32 = fs::read_to_string(peer.file("pid"))
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "child {pid} survived");
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stderr_is_drained_without_buffering_or_blocking_protocol() {
     for provider in [ProviderKind::Claude, ProviderKind::Codex] {
         let peer = Peer::new(provider, "stderr");

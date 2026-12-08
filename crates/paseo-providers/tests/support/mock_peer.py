@@ -43,6 +43,16 @@ def wait():
         time.sleep(0.05)
 
 
+def end_at(phase):
+    if SCENARIO == f"{phase}_eof":
+        os.close(1)
+        wait()
+    if SCENARIO == f"{phase}_exit":
+        sys.exit(0)
+    if SCENARIO == f"{phase}_crash":
+        sys.exit(7)
+
+
 assert os.environ["HOME"] == os.getcwd(), "test HOME must be isolated"
 assert os.environ["CODEX_HOME"] == os.getcwd()
 with open("argv.json", "w") as log:
@@ -92,6 +102,7 @@ if KIND == "claude":
     emit({"type": "control_response", "response": {"subtype": "success", "request_id": "stale", "response": {}}})
     emit({"type": "control_response", "response": {"subtype": "success", "request_id": init["request_id"], "response": {}}})
     emit({"type": "system", "subtype": "init", "session_id": SESSION})
+    end_at("idle")
     if SCENARIO == "no_stdin":
         wait()
     number = 0
@@ -109,6 +120,7 @@ if KIND == "claude":
         stream({"type": "message_start", "message": {"id": message}})
         stream({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})
         stream({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello 🌏\u2028\n"}})
+        end_at("running")
         if SCENARIO in ("interrupt", "ignore_interrupt"):
             control = read()
             assert control["type"] == "control_request" and control["request"]["subtype"] == "interrupt"
@@ -140,6 +152,7 @@ if KIND == "claude":
         result = {"type": "result", "subtype": "success", "is_error": False, "session_id": SESSION, "uuid": f"result-{number}", "result": "Hello 🌏\u2028\n done"}
         emit(result)
         emit(result)
+        end_at("completed")
 else:
     assert "app-server" in sys.argv[1:]
     init = read()
@@ -165,6 +178,7 @@ else:
     if SCENARIO == "large_resume":
         history[0]["items"][0]["text"] = "h" * (5 * 1024 * 1024)
     emit({"id": load["id"], "result": {"thread": {"id": native, "turns": history}, "cwd": os.getcwd()}})
+    end_at("idle")
     if SCENARIO == "no_stdin":
         wait()
     number = 0
@@ -181,6 +195,7 @@ else:
         notice("item/agentMessage/delta", {"itemId": "old", "delta": "must not replay"}, "old-turn")
         notice("item/agentMessage/delta", {"itemId": "msg", "delta": "Hello 🌏\u2028\n"})
         emit({"id": start["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
+        end_at("running")
         if SCENARIO == "no_stdin":
             wait()
         if SCENARIO in ("interrupt", "ignore_interrupt"):
@@ -208,3 +223,4 @@ else:
             notice("item/agentMessage/delta", {"itemId": "msg", "delta": " done"})
         notice("turn/completed", {"turn": {"id": turn, "status": "completed"}})
         notice("turn/completed", {"turn": {"id": turn, "status": "completed"}})
+        end_at("completed")

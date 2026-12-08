@@ -6,7 +6,7 @@
 
 Claude 使用双向 stream-json，支持 default、acceptEdits、plan 和 bypassPermissions，映射文本、思考、工具、权限及结果；对部分流、assistant 和 result 快照去重。Codex 使用 `app-server` stdio RPC，完成初始化、创建/恢复线程、发起/中断 turn、审批和事件关联；数字/字符串 RPC ID 保持类型，不把 resume 历史或其他 thread/turn 的事件发到当前 turn。Codex 最终 agentMessage 快照补齐尚未流式发送的后缀。
 
-共享 Tokio actor 使用独立进程组、独立有界队列及 watch 控制通道，没有全局状态锁。关闭和 Drop 终止本会话进程组；Linux 下作为 subreaper 仅按该进程组回收后代。stderr 只累计字节数，不保存内容。握手使用 `handshake_timeout`；中断使用 `shutdown_timeout` 作为等待终止事件的预算，超时关闭会话。出错后 `ExitReport.error` 优先保留原始协议/超时原因，挂起请求归零。
+共享 Tokio actor 使用独立进程组、独立有界队列及 watch 控制通道，没有全局状态锁。关闭和 Drop 终止本会话进程组；Linux 下作为 subreaper 仅按该进程组回收后代。stderr 只累计字节数，不保存内容。握手使用 `handshake_timeout`；中断使用 `shutdown_timeout` 作为等待终止事件的预算，超时关闭会话。未主动关闭时，stdout EOF（包括零码退出）和退出后排空超时均报告会话失败；已读到的合法尾帧保留，已完成 turn 不重复结束。出错后 `ExitReport.error` 优先保留原始协议/超时原因，挂起请求归零。
 
 资源边界：默认 queue_capacity 为 64，默认 Claude 帧上限为 4 MiB，Codex 为 128 MiB（对齐本机原版 Codex transport 的大线程恢复上限）。单个 turn 的流式内容、尚未绑定 native turn 的缓冲、权限/工具/消息数量均有限制；近期完成 turn / result ID 的去重窗口为 256。合法的大帧可能使 RSS 高于小消息基准，部署方可按工作负载调低 `max_frame_bytes`。慢消费者不会阻塞进程清理；关闭后的尾部事件只保留到 `shutdown_timeout`，接收端须及时消费，最终清理结果通过 `close()` 的 `ExitReport` 返回。
 
@@ -18,11 +18,11 @@ CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-2b-provider-claude-codex \
 cargo test -p paseo-providers
 ```
 
-三个真实目标共 22 个测试：
+三个真实目标共 23 个测试：
 
 - `w22_claude`：四种权限模式、新建和恢复后的双向对话、权限允许/拒绝/取消、重复快照、中断与复用、状态字节上限、受管理参数保护。
 - `w22_codex`：四种权限模式、审批 ID 类型、恢复及历史隔离、5 MiB 恢复帧、恢复失败/ID 不匹配、提前到达事件、最终消息快照、未知服务端 RPC 和缓冲字节上限。
-- `w22_runtime`：握手失败/超时、非法和截断/超长帧、异常退出、stderr 洪泛、进程组与 stubborn 后代清理、Drop、满事件队列、停止读取 stdin、明确背压错误、忽略中断的截止时间、12 个并行会话隔离。
+- `w22_runtime`：握手失败/超时、非法和截断/超长帧、空闲/活动/完成后三阶段的 EOF/零码退出/异常退出（两 Provider 共 18 种组合）、尾帧保留、stderr 洪泛、进程组与 stubborn 后代清理、Drop、满事件队列、停止读取 stdin、明确背压错误、忽略中断的截止时间、12 个并行会话隔离。
 
 测试对端 `tests/support/mock_peer.py` 会检查适配器实际发出的协议报文。每次在临时目录复制为可执行文件，HOME、CODEX_HOME、cwd、TMPDIR 都在隔离目录内；不调用真实模型、不消耗 API、不使用网络端口。
 
