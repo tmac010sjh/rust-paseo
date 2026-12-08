@@ -1,22 +1,22 @@
 {
   "baseline": "0.18.2",
   "passed": false,
-  "failed_stage": "wrap-clear-modes:default-chunked:compare",
+  "failed_stage": "colored-scroll-save:visible-one-chunked:compare",
   "failure_kind": "assertion",
-  "completed_vectors": 8,
-  "capture_pages": 45,
-  "restore_live_roundtrips": 48,
-  "schema_checked_json_frames": 124,
-  "node_decoded_binary_frames": 220,
-  "replay_data_chunks": 33,
+  "completed_vectors": 11,
+  "capture_pages": 60,
+  "restore_live_roundtrips": 68,
+  "schema_checked_json_frames": 168,
+  "node_decoded_binary_frames": 311,
+  "replay_data_chunks": 47,
   "opcodes": {
-    "1": 105,
-    "5": 16,
-    "6": 33,
-    "7": 33,
-    "8": 33
+    "1": 148,
+    "5": 22,
+    "6": 47,
+    "7": 47,
+    "8": 47
   },
-  "validated_process_tree_members_reaped": 16,
+  "validated_process_tree_members_reaped": 22,
   "wire_failure": false,
-  "scope": "partial isolated PTY/SDK/codec/xterm differential run; failed_stage is unresolved; counters describe only checks before failure, not full terminal compatibility or performance"
+  "scope": "partial isolated PTY/SDK/codec/xterm differential run; wrap-clear-modes and 10 earlier vectors completed; visible-history restore in colored-scroll-save diverges in trailing blank-cell background; later vectors remain untested"
 }

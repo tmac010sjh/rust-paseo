@@ -19,7 +19,7 @@ fn assert_roundtrip(input: &[u8], rows: u16, cols: u16) {
     for byte in input {
         original.process(&[*byte]);
     }
-    let replay = serialize(original.screen(), SCROLLBACK).unwrap();
+    let replay = serialize(original.screen(), SCROLLBACK, original.wraps()).unwrap();
     let mut restored = parser(size(rows, cols));
     restored.process(&replay.data);
     assert_eq!(
@@ -54,12 +54,9 @@ fn assert_roundtrip(input: &[u8], rows: u16, cols: u16) {
         restored.screen().cursor_style(),
         original.screen().cursor_style()
     );
+    assert_eq!(restored.wraps().normal, original.wraps().normal);
+    assert_eq!(restored.wraps().alternate, original.wraps().alternate);
     for row in 0..rows {
-        assert_eq!(
-            restored.screen().row_wrapped(row),
-            original.screen().row_wrapped(row),
-            "wrap at {row}"
-        );
         for col in 0..cols {
             let a = restored.screen().cell(row, col).unwrap();
             let b = original.screen().cell(row, col).unwrap();
@@ -110,6 +107,70 @@ fn restore_policy_matches_node_legacy_full_and_chunked_history_selection() {
 }
 
 #[test]
+fn visible_history_replay_preserves_scrolled_background_cells() {
+    let input = b"\x1b[1;3H\x1b7\x1b[2;1H\x1b[1;3;31;44mA\r\nB\x1b8!";
+    let mut original = parser(size(2, 8));
+    original.process(input);
+    original.process(b"+\r\nLIVE");
+    original.process(b"+\r\nLIVE");
+    let replay = serialize(original.screen(), 1, original.wraps()).unwrap();
+    let mut restored = parser(size(2, 8));
+    restored.process(&replay.data);
+    let history = original.screen().scrollback_len();
+    let total = 1 + usize::from(original.screen().size().0.get());
+    let start = history.saturating_sub(1);
+    let mut expected = original.screen().clone();
+    let mut actual = restored.screen().clone();
+    for offset in 0..total {
+        let index = start + offset;
+        expected.set_scrollback(history.saturating_sub(index));
+        actual.set_scrollback(1usize.saturating_sub(offset));
+        let expected_row = if index < history {
+            0
+        } else {
+            (index - history) as u16
+        };
+        let actual_row = if offset == 0 { 0 } else { (offset - 1) as u16 };
+        for col in 0..8 {
+            let a = actual.cell(actual_row, col).unwrap();
+            let b = expected.cell(expected_row, col).unwrap();
+            assert_eq!(
+                a.contents(),
+                b.contents(),
+                "cell ({offset}, {col}) contents"
+            );
+            assert_eq!(style(a), style(b), "cell ({offset}, {col}) style");
+        }
+    }
+}
+
+#[test]
+fn snapshot_cut_waits_for_split_utf8_and_control_sequences_without_retaining_tails() {
+    let mut model = parser(size(3, 8));
+    for (prefix, suffix) in [
+        (&b"text\xf0\x9f"[..], &b"\x98\x80"[..]),
+        (&b"\x1b[31;"[..], &b"1mred"[..]),
+        (&b"\x1b]2;title"[..], &b"\x07"[..]),
+        (&b"\x1bP1;2qpayload\x1b"[..], &b"\\"[..]),
+        (&b"\x1b "[..], &b"F"[..]),
+    ] {
+        model.process(prefix);
+        assert!(!model.safe_cut(), "unsafe cut after {prefix:?}");
+        model.process(suffix);
+        assert!(model.safe_cut(), "safe cut after {suffix:?}");
+    }
+
+    model.process(b"\x1b]");
+    model.process(&vec![b'x'; 64 * 1024]);
+    assert!(
+        !model.safe_cut(),
+        "unterminated string remains unsafe at a bounded cut"
+    );
+    model.process(b"\x1b\\");
+    assert!(model.safe_cut());
+}
+
+#[test]
 fn ansi_snapshot_reconstructs_overwrites_colors_wide_text_wrap_and_pending_cursor() {
     for input in [
         &b"old\rNEW\x1b[31;1m red\x1b[0m\r\nline2\x1b[1A\x1b[2C!"[..],
@@ -118,10 +179,44 @@ fn ansi_snapshot_reconstructs_overwrites_colors_wide_text_wrap_and_pending_curso
         "1234567六a".as_bytes(),
         &b"123456789\x1b[2;1H\x1b[2K"[..],
         &b"123456789\x1b[1;1H\x1b[7X"[..],
+        &b"\x1b[1;3H\x1b7\x1b[2;1H\x1b[1;3;31;44mA\r\nB\x1b8!"[..],
         &b"\x1b[48;5;22m\x1b[2J\x1b[2;5H\x1b[38;2;7;19;103mRGB\x1b[?1h\x1b=\x1b[5 q"[..],
         &b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[Kz\x1b[?25l\x1b[?2004h"[..],
     ] {
         assert_roundtrip(input, 3, 8);
+    }
+    for input in [
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[Kz\x1b[?25l\x1b[?2004h\x1b[?1h\x1b[5 q"
+            .as_slice(),
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[0Kz",
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[1Kz",
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[2Kz",
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[Xz",
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[0Jz",
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[1Jz",
+        b"123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[2Jz",
+    ] {
+        assert_roundtrip(input, 3, 8);
+    }
+}
+
+#[test]
+fn incoming_wrap_tracks_erase_modes_without_erasing_neighbor_rows() {
+    let source = b"123456789abcdefghij";
+    let cases: &[(&[u8], &[bool])] = &[
+        (b"\x1b[2;3H\x1b[K", &[false, true, true]),
+        (b"\x1b[2;3H\x1b[2K", &[false, false, true]),
+        (b"\x1b[2;1H\x1b[K", &[false, false, true]),
+        (b"\x1b[2;3H\x1b[X", &[false, true, true]),
+        (b"\x1b[1;1H\x1b[J", &[false, false, false]),
+        (b"\x1b[2;3H\x1b[1J", &[false, false, true]),
+    ];
+    for (suffix, expected) in cases {
+        let mut model = parser(size(3, 8));
+        model.process(source);
+        assert_eq!(&model.wraps().normal[..3], &[false, true, true]);
+        model.process(suffix);
+        assert_eq!(&model.wraps().normal[..3], *expected, "{suffix:?}");
     }
 }
 
@@ -213,9 +308,14 @@ fn alternate_screen_snapshot_keeps_saved_normal_screen_when_application_exits() 
     assert_roundtrip(input, 4, 12);
     let mut original = parser(size(4, 12));
     original.process(input);
-    let replay = serialize(original.screen(), SCROLLBACK).unwrap();
+    let replay = serialize(original.screen(), SCROLLBACK, original.wraps()).unwrap();
     let mut restored = parser(size(4, 12));
     restored.process(&replay.data);
+    assert_eq!(restored.screen().fgcolor(), original.screen().fgcolor());
+    assert_eq!(
+        restored.screen().attributes_formatted(),
+        original.screen().attributes_formatted()
+    );
     original.process(b"\x1b[?1049l");
     restored.process(b"\x1b[?1049l");
     assert_eq!(restored.screen().contents(), original.screen().contents());
@@ -247,7 +347,7 @@ fn capture_has_inclusive_negative_and_clamped_ranges_and_rendered_text_for_both_
     let mut no_strip = request(None, None);
     no_strip["stripAnsi"] = json!(false);
     assert_eq!(capture(model.screen(), &no_strip).unwrap(), all);
-    let limited = serialize(model.screen(), 1).unwrap();
+    let limited = serialize(model.screen(), 1, model.wraps()).unwrap();
     let mut restored = parser(size(3, 8));
     restored.process(&limited.data);
     assert_eq!(
@@ -307,7 +407,7 @@ fn bounded_scrollback_and_large_alternating_styles_reject_oversized_responses_ex
     }
     assert_eq!(model.screen().scrollback_len(), SCROLLBACK);
     assert!(capture(model.screen(), &request(None, None)).is_err());
-    assert!(serialize(model.screen(), SCROLLBACK).is_err());
+    assert!(serialize(model.screen(), SCROLLBACK, model.wraps()).is_err());
     assert!(capture(model.screen(), &request(Some(-1), Some(-1))).is_ok());
-    assert!(serialize(model.screen(), 0).is_ok());
+    assert!(serialize(model.screen(), 0, model.wraps()).is_ok());
 }

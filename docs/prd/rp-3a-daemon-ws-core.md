@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 16 轮正式集成。六项前置已完成；本轮接续第 15 轮提交与控制请求排序草稿，先验证重订阅竞态修复，再完成独立 Node 屏幕/capture/replay 对拍。完整终端能力与官方客户端仍单独验收；预研进度不代表最终兼容验收。
+- 阶段：第 20 轮正式集成。六项前置已完成；本轮接续第 17 轮 incoming-wrap 元数据与安全 cut 实现，修复 alternate buffer 恢复属性，并继续完成独立 Node 屏幕/capture/replay 对拍。完整终端能力与官方客户端仍单独验收；预研进度不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -53,7 +53,7 @@
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
-| `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen,terminal_model}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕与宽字符边界适配、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
+| `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen,terminal_model,terminal_wrap}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕、incoming-wrap 与安全 cut、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
 | `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
@@ -296,6 +296,22 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 ```
 
 下一轮先为 EL/ED/ECH 的 incoming/outgoing wrap 语义建立独立元数据方案并对拍，再补 parser-tail 的有界恢复；之后接 terminal collection 增量与完整 Git diff。
+
+## 第 17 轮 wrap 元数据与安全 cut 合同
+
+- 网格继续由 vt100 管理，daemon 单独维护 xterm 的 incoming `isWrapped` 元数据；normal/alternate 各自限于可见行数 + 保留历史（normal 最多 256 行历史，alternate 无历史）。元数据随自动换行、LF/RI、滚动、IL/DL、ED3、buffer 切换和有界 resize 移动，不能以擦除后的空白内容猜测原来的软/硬换行。
+- ED/EL/ECH 按只读 xterm InputHandler 的规则修改当前行的 incoming 标志；局部 EL/ECH 不清除下一行标志。序列化用下一行的 incoming 标志决定当前行是否连写；正常/备用屏幕与 metadata 行数不一致时明确失败，不能发送看似完整的快照。
+- 独立 Oracle 增补局部/整行 EL、ED 各模式、ECH、清行后的滚入历史、备用屏幕和恢复后 live；保留上轮失败向量及 strict schema、budget 和背压边界。复杂 reflow、字素簇和全部 VT 状态继续单独验收，不因一个向量通过扩大兼容声明。
+- 半序列恢复采用有界安全 cut：快照若处于未完成 UTF-8/ANSI 控制序列，先明确返回可重试错误，原 PTY 和 live 观察者继续工作；后续字节完成后可立即恢复。不得无限等待 PTY 输出或把丢失前缀的 grid 快照当作连续恢复；测试覆盖分裂 UTF-8、CSI、OSC/DCS、控制字符及超长未终止序列。该行为是显式的受限兼容边界，非持久化 parser-tail 重放。
+
+## 第 20 轮验证结果与剩余差异
+
+- incoming-wrap 元数据已接入 normal/alternate buffer、滚动、行擦除与 snapshot 序列化；安全 cut 会拒绝落在半个 UTF-8/ANSI 序列中的屏幕恢复请求。新增 wrap 清除矩阵和 split UTF-8/CSI/OSC/DCS/ESC 测试。
+- 修正了 alternate buffer snapshot 的 active rendition 恢复顺序，之后的 live 字符会继承正确的颜色属性。
+- 全量 `cargo test -p paseo-daemon` 使用本任务专属磁盘 target 目录通过：98 项测试、0 失败。首次尝试使用 `/dev/shm` 因该 tmpfs 余量不足而在链接阶段失败；后续磁盘 target 构建和测试均通过。
+- 独立屏幕 Oracle 原先 `wrap-clear-modes` 失败点已通过；完整运行完成 11 个场景、60 次 capture、68 次恢复后 live 往返、168 个 schema JSON 帧、311 个二进制帧与 22 个进程树成员回收。随后在 `colored-scroll-save:visible-one-chunked:compare` 因最后一行空白格背景与 Node xterm 不同而失败。场景筛选开关 `PASEO_SCREEN_ORACLE_VECTOR=colored-scroll-save` 可独立复现；这是本轮尚未修复的问题，不能扩大完整恢复兼容声明。
+- 屏幕 Oracle 的完整运行摘要保存在 `crates/paseo-daemon/fixtures/terminal-screen-oracle-result.json`。当前变更已完成 Rust 格式检查；不报告性能或 RSS 改善数据。
+- **done=false，blocked=false**：下一步先检查连续 snapshot/live 后滚动入新行的背景属性来源，修复并重跑筛选场景，再跑完整屏幕 Oracle。之后继续 terminal collection 增量、完整 Git diff/写操作、Provider resume/queue/附件与剩余性能和官方客户端验收。
 
 ## 前置完成后的第一步
 

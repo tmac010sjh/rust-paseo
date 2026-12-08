@@ -152,6 +152,10 @@ try {
     { name: "bounded-history", rows: 3, cols: 16, input: Array.from({ length: 280 }, (_, i) => `L${i}\r\n`).join("") + "tail" },
     { name: "chunked-styles", rows: 48, cols: 128, input: Array.from({ length: 48 }, () => "\x1b[31ma\x1b[32mb".repeat(64)).join("\r\n") },
   ];
+  const selectedVectors = process.env.PASEO_SCREEN_ORACLE_VECTOR
+    ? vectors.filter((vector) => vector.name === process.env.PASEO_SCREEN_ORACLE_VECTOR)
+    : vectors;
+  assert.ok(selectedVectors.length > 0, "selected terminal screen vector exists");
   const restoreCases = [
     { name: "default-chunked", client: a },
     { name: "full-zero-chunked", client: a, restore: { mode: "full-snapshot", scrollbackLines: 0 }, history: 0 },
@@ -160,7 +164,7 @@ try {
     { name: "full-zero-legacy", client: b, restore: { mode: "full-snapshot", scrollbackLines: 0 } },
     { name: "visible-zero-legacy", client: b, restore: { mode: "visible-snapshot", scrollbackLines: 0 }, history: 0 },
   ];
-  for (const vector of vectors) {
+  for (const vector of selectedVectors) {
     stage = `${vector.name}:create`;
     const readyPath = join(cwd, `${vector.name}.json`);
     const created = await deadline(a.createTerminal(cwd, vector.name, undefined, { workspaceId, command: "/usr/bin/python3",
@@ -211,7 +215,16 @@ try {
       await write(restored, "stale\r\nold\r\nbuffer\x1b[?1049h\x1b[?25l");
       await write(restored, observation.replay());
       stage = `${vector.name}:${test.name}:compare`;
-      assert.deepEqual(state(restored), state(expected));
+      try {
+        assert.deepEqual(state(restored), state(expected));
+      } catch (error) {
+        diagnostic = {
+          replay_hex: observation.replay().toString("hex"),
+          expected_hex: serializeOriginal({ scrollbackLines: test.history }).toString("hex"),
+          source_rows: state(original).rows.map((row) => ({ wrapped: row.wrapped, backgrounds: row.cells.map((cell) => [cell[4], cell[5]]) })),
+        };
+        throw error;
+      }
       // Exercise pending wrap and returning from alternate buffer after replay.
       const suffix = Buffer.from((original.buffer.active === original.buffer.alternate ? vector.suffix ?? "" : "") + "+\r\nLIVE");
       const previous = control.live().length;
@@ -268,6 +281,22 @@ try {
     let offset = 0;
     while (offset < a.length && a[offset] === b[offset]) offset++;
     console.error(JSON.stringify({ first_difference: offset, actual: a.slice(Math.max(0, offset - 60), offset + 120), expected: b.slice(Math.max(0, offset - 60), offset + 120) }));
+    if (Array.isArray(error.actual?.rows) && Array.isArray(error.expected?.rows)) {
+      console.error(JSON.stringify({ state_rows: {
+        actual: error.actual.rows.map((row) => row.cells.map((cell) => cell[0]).join("")),
+        expected: error.expected.rows.map((row) => row.cells.map((cell) => cell[0]).join("")),
+      } }));
+      for (let row = 0; row < Math.min(error.actual.rows.length, error.expected.rows.length); row++) {
+        for (let col = 0; col < Math.min(error.actual.rows[row].cells.length, error.expected.rows[row].cells.length); col++) {
+          const actualCell = error.actual.rows[row].cells[col], expectedCell = error.expected.rows[row].cells[col];
+          if (JSON.stringify(actualCell) !== JSON.stringify(expectedCell)) {
+            console.error(JSON.stringify({ first_cell_difference: { row, col, actual: actualCell, expected: expectedCell } }));
+            row = error.actual.rows.length;
+            break;
+          }
+        }
+      }
+    }
   }
   process.exitCode = 1;
 } finally {

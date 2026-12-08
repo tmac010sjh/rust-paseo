@@ -2,6 +2,7 @@
 use crate::{
     dispatch::{DispatchError, Result},
     terminal_model::TerminalModel,
+    terminal_wrap::TerminalWrap,
 };
 use paseo_pty::{OutputChunk, Session, Subscription, TerminalSize};
 use serde_json::{Value, json};
@@ -143,6 +144,12 @@ async fn run(
                             let _ = reply.send(Err(DispatchError::conflict(message)));
                             continue;
                         }
+                        if matches!(restore, Restore::Snapshot { .. }) && !model.safe_cut() {
+                            let _ = reply.send(Err(DispatchError::conflict(
+                                "Terminal output ends inside a UTF-8 or ANSI sequence; retry after more output",
+                            )));
+                            continue;
+                        }
                         let receiver = if source_closed {
                             let (closed, receiver) = broadcast::channel(1);
                             let _ = closed.send(ScreenEvent::Exit(None));
@@ -152,7 +159,7 @@ async fn run(
                             Restore::Live => Ok(None),
                             Restore::Snapshot { scrollback } => {
                                 let result = tokio::task::spawn_blocking(move || {
-                                    let replay = serialize(model.screen(), scrollback);
+                                    let replay = serialize(model.screen(), scrollback, model.wraps());
                                     (model, replay)
                                 }).await;
                                 let Ok((returned, result)) = result else { break; };
@@ -291,9 +298,23 @@ fn style(cell: &vt100::Cell) -> String {
     format!("\x1b[{}m", codes.join(";"))
 }
 
-fn buffer(output: &mut String, screen: &vt100::Screen, scrollback: usize) -> Result<()> {
+fn buffer(
+    output: &mut String,
+    screen: &vt100::Screen,
+    scrollback: usize,
+    incoming: &[bool],
+) -> Result<()> {
     let history = screen.scrollback_len();
+    let rows = usize::from(screen.size().0.get());
+    if incoming.len() != history + rows {
+        return Err(DispatchError::internal(
+            "Terminal wrap metadata does not match screen history",
+        ));
+    }
     let mut view = screen.clone();
+    let row_offset = incoming
+        .len()
+        .saturating_sub(history + usize::from(screen.size().0.get()));
     let start = history.saturating_sub(scrollback);
     let end = history + usize::from(screen.size().0.get());
     let mut last_style = String::new();
@@ -305,6 +326,10 @@ fn buffer(output: &mut String, screen: &vt100::Screen, scrollback: usize) -> Res
         } else {
             (index - history) as u16
         };
+        let next_wrap = incoming
+            .get(row_offset + index + 1)
+            .copied()
+            .unwrap_or(false);
         if wrapping {
             // Trigger the previous row's pending wrap even when this row starts
             // with empty cells, then erase the temporary character in place.
@@ -326,14 +351,14 @@ fn buffer(output: &mut String, screen: &vt100::Screen, scrollback: usize) -> Res
             if cell.has_contents() {
                 push(output, cell.contents())?;
                 col += if cell.is_wide() { 2 } else { 1 };
-            } else if col + 1 == cols && view.row_wrapped(row) {
+            } else if col + 1 == cols && next_wrap {
                 // Leave a pending wrap so the next row is joined to this one.
                 push(output, " ")?;
                 col += 1;
             } else {
                 let mut count = 1;
                 while col + count < cols
-                    && !(view.row_wrapped(row) && col + count + 1 == cols)
+                    && !(next_wrap && col + count + 1 == cols)
                     && view.cell(row, col + count) == Some(cell)
                 {
                     count += 1;
@@ -348,18 +373,22 @@ fn buffer(output: &mut String, screen: &vt100::Screen, scrollback: usize) -> Res
                 col += count;
             }
         }
-        wrapping = view.row_wrapped(row);
+        wrapping = next_wrap;
         if index + 1 < end && !wrapping {
             push(output, "\r\n")?;
         }
     }
     push(output, &screen.cursor_state_formatted())?;
-    push(output, &screen.attributes_formatted())?;
     push(output, &screen.input_mode_formatted())?;
+    push(output, &screen.attributes_formatted())?;
     Ok(())
 }
 
-fn serialize(screen: &vt100::Screen, scrollback: usize) -> Result<ScreenReplay> {
+fn serialize(
+    screen: &vt100::Screen,
+    scrollback: usize,
+    wraps: &TerminalWrap,
+) -> Result<ScreenReplay> {
     let mut output = String::from("\x1bc");
     let mut normal = screen.clone();
     if screen.alternate_screen() {
@@ -369,10 +398,14 @@ fn serialize(screen: &vt100::Screen, scrollback: usize) -> Result<ScreenReplay> 
         temporary.process(b"\x1b[?1049l");
         normal = temporary.screen().clone();
     }
-    buffer(&mut output, &normal, scrollback)?;
+    buffer(&mut output, &normal, scrollback, &wraps.normal)?;
     if screen.alternate_screen() {
+        // xterm keeps rendition state across the 1049 transition. Seed the
+        // restore slot with the active buffer's attributes before switching.
+        push(&mut output, &screen.attributes_formatted())?;
         push(&mut output, "\x1b[?1049h\x1b[H")?;
-        buffer(&mut output, screen, 0)?;
+        buffer(&mut output, screen, 0, &wraps.alternate)?;
+        push(&mut output, &screen.attributes_formatted())?;
     }
     Ok(ScreenReplay {
         metadata: json!({"rows":screen.size().0.get(),"cols":screen.size().1.get(),"retainedHistoryLines":normal.scrollback_len()}),

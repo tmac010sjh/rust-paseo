@@ -19,6 +19,7 @@ mod terminal_model;
 mod terminal_screen;
 mod terminal_service;
 mod terminal_streams;
+mod terminal_wrap;
 pub mod timeline;
 mod timeline_projection;
 pub mod transport;
