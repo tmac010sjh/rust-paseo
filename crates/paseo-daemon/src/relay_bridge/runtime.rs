@@ -15,7 +15,7 @@ use tokio::{
     time::{Instant, MissedTickBehavior, interval_at, sleep, sleep_until, timeout},
 };
 use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async_with_config,
+    Connector, MaybeTlsStream, WebSocketStream, connect_async_tls_with_config,
     tungstenite::{Message, protocol::WebSocketConfig},
 };
 use url::Url;
@@ -195,7 +195,12 @@ impl Drop for RelayBridge {
     }
 }
 
-async fn connect(url: Url, max_bytes: usize, deadline: Duration) -> Result<RelayWebSocket> {
+async fn connect(
+    url: Url,
+    max_bytes: usize,
+    deadline: Duration,
+    connector: Option<Connector>,
+) -> Result<RelayWebSocket> {
     let config = WebSocketConfig::default()
         .max_message_size(Some(max_bytes))
         .max_frame_size(Some(max_bytes))
@@ -205,7 +210,7 @@ async fn connect(url: Url, max_bytes: usize, deadline: Duration) -> Result<Relay
     // insecure connector or plaintext fallback is provided.
     timeout(
         deadline,
-        connect_async_with_config(url.as_str(), Some(config), true),
+        connect_async_tls_with_config(url.as_str(), Some(config), true, connector),
     )
     .await
     .map_err(|_| BridgeError::Timeout)?
@@ -246,7 +251,7 @@ impl DataTasks {
         &mut self,
         limits: &RelayLimits,
         handler: &Arc<H>,
-        require_protected_security: bool,
+        config: &ResolvedRelayConfig,
     ) {
         // Include cancelled-but-not-yet-reaped jobs in the task bound. New
         // generations retain admission while waiting for their predecessors.
@@ -256,15 +261,16 @@ impl DataTasks {
             };
             let context = RelaySessionContext {
                 token: token.clone(),
-                require_protected_security,
+                require_protected_security: config.require_protected_security,
                 handshake_timeout: limits.handshake_timeout,
                 write_timeout: limits.write_timeout,
             };
             let handler = handler.clone();
             let max_bytes = limits.max_wire_bytes.get();
             let deadline = limits.data_connect_timeout;
+            let connector = config.connector();
             let abort = self.jobs.spawn(async move {
-                if let Ok(socket) = connect(url, max_bytes, deadline).await {
+                if let Ok(socket) = connect(url, max_bytes, deadline, connector).await {
                     handler.serve(context, socket).await;
                 }
             });
@@ -307,7 +313,7 @@ async fn supervise<H: RelayDataHandler>(
         let dialed = tokio::select! {
             biased;
             _ = stopping.changed() => break,
-            result = connect(url, limits.max_wire_bytes.get(), limits.connect_timeout) => result,
+            result = connect(url, limits.max_wire_bytes.get(), limits.connect_timeout, config.connector()) => result,
         };
         if let Ok(mut socket) = dialed {
             snapshot.phase = BridgePhase::AwaitingReady;
@@ -335,7 +341,7 @@ async fn supervise<H: RelayDataHandler>(
                             };
                             if let Some(token) = data.complete(id) {
                                 state.complete(&token);
-                                data.pump(&limits, &handler, config.require_protected_security);
+                                data.pump(&limits, &handler, &config);
                                 snapshot.active_sessions = state.active_sessions();
                                 status.send_replace(snapshot);
                             }
@@ -385,7 +391,7 @@ async fn supervise<H: RelayDataHandler>(
                                     }
                                 }
                             }
-                            data.pump(&limits, &handler, config.require_protected_security);
+                            data.pump(&limits, &handler, &config);
                             snapshot.active_sessions = state.active_sessions();
                             status.send_replace(snapshot);
                             if failed { break; }

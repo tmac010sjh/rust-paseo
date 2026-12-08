@@ -1,6 +1,6 @@
 # W3.2 Relay E2EE 出站桥接与远端高优通道 PRD
 
-- 子项目：`rp-3b-daemon-relay-bridge`，第 1 轮预研。
+- 子项目：`rp-3b-daemon-relay-bridge`，第 1–2 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
 - 状态：独立原型；等待 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 正式接口合入。未接入 daemon 启动入口，不能宣称远端 E2EE 已交付。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
@@ -15,7 +15,7 @@
 
 来自 `protocol/dist/daemon-endpoints.js`、`server/dist/server/server/relay-transport.js` 和 `websocket/secure-relay-ingress.js`：
 
-- `endpoint` 为 `host:port` 或 `[IPv6]:port`，不接受完整 URL、路径或凭据。出站 URL 为 `wss://<endpoint>/ws?serverId=<form encoded>&role=server&v=2`；数据连接追加 `connectionId`，默认端口的省略与 WHATWG URL 一致。
+- `endpoint` 为 `host:port` 或 `[IPv6]:port`，不接受完整 URL、路径或凭据。出站 URL 为 `wss://<endpoint>/ws?serverId=<form encoded>&role=server&v=2`；数据连接追加 `connectionId`，默认端口的省略与 WHATWG URL 一致。TLS connector 显式选用 rustls ring provider 与 WebPKI 根证书，不依赖进程全局 provider 的隐式推断；TLS 错误不得回退明文。
 - 控制消息：`ping`、`pong`、`sync {connectionIds: string[]}`、`connected {connectionId}`、`disconnected {connectionId}`。额外字段忽略；无效 JSON/未知 type 忽略。`connected`/`disconnected` 的 ID trim，`sync` 只过滤空白 ID、保留原字符串；sync 仅添加，不是权威删除快照。
 - 每个 ID 独立数据连接，并给业务层元数据 `transport=relay`、`externalSessionKey=session:<id>`、`relayConnectionId=<id>`。控制连接不运送应用明文。
 - WebSocket 建连超时 10s，数据建连超时 15s，E2EE 握手超时 15s；控制 ready 超时 8s，协议 Ping 10s，失活阈值 30s。WebSocket Pong 仅证明存活，不足以标记控制 ready；有效 JSON 控制消息才能 ready。JSON ping 回复 `{"type":"pong","ts":<unix ms>}`。
@@ -68,4 +68,13 @@
 | `crates/paseo-daemon/fixtures/relay-bridge/` | URL/控制基准语料与脱敏 Oracle 结果 |
 | `scripts/relay_bridge_oracle.mjs` | Node/Rust 独立差分脚本（不连接中继） |
 
-本轮验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`；有界队列、去重/失效代、指数退避极限、ready/心跳超时、TLS URL、mock 多连接/重连/回收均需覆盖。`cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check`。具体实测结果随实现落盘，不预填 P99/RSS 或性能提升。
+本轮验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`；有界队列、去重/失效代、指数退避极限、ready/心跳超时、TLS URL、mock 多连接/重连/回收均需覆盖。`cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check`。具体实测结果见下文，不预填 P99/RSS 或性能提升。
+
+## 7. 预研实测结果（第 2 轮）
+
+- `cargo test -p paseo-daemon`：**24/24 通过**，其中离线合同/状态机/优先队列 15 项，真实 loopback WebSocket 网络测试 9 项。所有 listener 均使用 `127.0.0.1:0`；原型不读取任何 home，测试仅传入合成配置与 ID。
+- 网络测试覆盖重复通知、增量 sync、多远端复用、代号隔离、控制断线后回收与重连、最大连接数为 1 时连续快速替换、ready 与半开连接超时、停机/Drop 取消、数据任务 panic 后槽位回收，以及真实 TLS ClientHello 失败后的 TLS 重试（不降级到 HTTP）。
+- 优先队列并发语料：4 个 Tokio worker，两类各 4,096 条，共 **8,192 条**，有界容量 32；逐类 FIFO 与完整交付通过。该测试验证功能，不提供性能提升或完整 daemon 延迟口径。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs`：与真实 Node v0.18.2 **8 组 URL、14 组控制帧、5 个路由事件、4 组会话元数据一致**，Node stop 后假计时器为 0。结果保存在 `crates/paseo-daemon/fixtures/relay-bridge/oracle-result.json`。脚本只使用假 WebSocket/计时器，不联网。
+- 格式检查与 diff 检查通过；Clippy 正在执行，结果在本轮收尾补记。Cargo 对原始 workspace 预留而尚未接入的 `paseo-git`、`paseo-providers`、`paseo-pty`、`paseo-relay` 依赖提示 unused dependency；保留这些前置接入依赖，没有通过空引用隐藏提示。
+- 本轮仍**未验证完整 E2EE/公共鉴权/业务路由、受信证书的正向 TLS mock、官方客户端、生产中继或完整 daemon 的 P99/RSS**；`RelayDataHandler` 测试实现只记录任务生命周期，不输出应用消息。等待 `rp-3a` 接口和已完成的 `rp-1b` 实现合入后继续正式接入。

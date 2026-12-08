@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use serde::Deserialize;
+use tokio_tungstenite::Connector;
 use url::Url;
 
 use super::{BridgeError, Result};
@@ -26,6 +29,7 @@ pub struct ResolvedRelayConfig {
     pub public_use_tls: bool,
     pub require_protected_security: bool,
     base_url: Url,
+    tls: Option<Arc<rustls::ClientConfig>>,
 }
 
 impl RelayConfig {
@@ -54,6 +58,21 @@ impl RelayConfig {
         let base_url = endpoint_url(&endpoint, use_tls)?;
         let public_use_tls = self.public_use_tls.unwrap_or(use_tls);
         endpoint_url(&public_endpoint, public_use_tls)?;
+        let tls = if use_tls {
+            let roots = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            let client = rustls::ClientConfig::builder_with_provider(Arc::new(
+                rustls::crypto::ring::default_provider(),
+            ))
+            .with_safe_default_protocol_versions()
+            .map_err(|_| BridgeError::Config("TLS provider has no supported protocol versions"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+            Some(Arc::new(client))
+        } else {
+            None
+        };
         Ok(ResolvedRelayConfig {
             enabled: self.enabled.unwrap_or(false),
             endpoint,
@@ -62,11 +81,18 @@ impl RelayConfig {
             public_use_tls,
             require_protected_security: self.require_protected_security.unwrap_or(false),
             base_url,
+            tls,
         })
     }
 }
 
 impl ResolvedRelayConfig {
+    // Immutable roots/provider configuration is shared across this bridge's
+    // control and data dials, without installing a process-global provider.
+    pub(super) fn connector(&self) -> Option<Connector> {
+        self.tls.clone().map(Connector::Rustls)
+    }
+
     /// v2 daemon control/data URL, matching URLSearchParams form encoding.
     pub fn websocket_url(&self, server_id: &str, connection_id: Option<&str>) -> Result<Url> {
         if server_id.trim().is_empty() || server_id.len() > 1024 {
