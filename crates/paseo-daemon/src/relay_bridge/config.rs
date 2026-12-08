@@ -8,6 +8,22 @@ use super::{BridgeError, Result};
 
 const DEFAULT_ENDPOINT: &str = "relay.paseo.sh:443";
 
+#[cfg(test)]
+mod tests;
+
+// Keep the provider, protocol versions and verifier identical for every dial.
+// Only unit tests can replace the root store with an in-memory fixture CA.
+fn tls_client_config(roots: rustls::RootCertStore) -> Result<Arc<rustls::ClientConfig>> {
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|_| BridgeError::Config("TLS provider has no supported protocol versions"))?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    Ok(Arc::new(client))
+}
+
 /// Persisted config fields only. CLI/env precedence belongs to the daemon core.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -62,14 +78,7 @@ impl RelayConfig {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
-            let client = rustls::ClientConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .map_err(|_| BridgeError::Config("TLS provider has no supported protocol versions"))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-            Some(Arc::new(client))
+            Some(tls_client_config(roots)?)
         } else {
             None
         };

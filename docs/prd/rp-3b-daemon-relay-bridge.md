@@ -1,6 +1,6 @@
 # W3.2 Relay E2EE 出站桥接与远端高优通道 PRD
 
-- 子项目：`rp-3b-daemon-relay-bridge`，第 1–2 轮预研。
+- 子项目：`rp-3b-daemon-relay-bridge`，第 1–3 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
 - 状态：独立原型，预研验收通过；等待 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 正式接口合入。未接入 daemon 启动入口，不能宣称远端 E2EE 已交付。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
@@ -64,6 +64,8 @@
 | `docs/prd/rp-3b-daemon-relay-bridge.md` | 本需求、差异、合同与验证记录 |
 | `crates/paseo-daemon/src/relay_bridge/` | 独立桥接原型（配置、控制、重连、调度、出站监督任务） |
 | `crates/paseo-daemon/tests/relay_bridge.rs` | 离线算法与 loopback mock 测试 |
+| `crates/paseo-daemon/tests/relay_bridge_transport.rs` | 独立 WebSocket 控制 / 数据生命周期与 TLS 不降级测试 |
+| `crates/paseo-daemon/src/relay_bridge/config/tests.rs` | 内存临时 CA 的正向 TLS mock 与证书校验 / 会话隔离测试 |
 | `crates/paseo-daemon/examples/relay_bridge_probe.rs` | 离线协议语料探针 |
 | `crates/paseo-daemon/fixtures/relay-bridge/` | URL/控制基准语料与脱敏 Oracle 结果 |
 | `scripts/relay_bridge_oracle.mjs` | Node/Rust 独立差分脚本（不连接中继） |
@@ -78,3 +80,25 @@
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs`：与真实 Node v0.18.2 **8 组 URL、14 组控制帧、5 个路由事件、4 组会话元数据一致**，Node stop 后假计时器为 0。结果保存在 `crates/paseo-daemon/fixtures/relay-bridge/oracle-result.json`。脚本只使用假 WebSocket/计时器，不联网。
 - `cargo clippy -p paseo-daemon --all-targets -- -D warnings`、格式检查与 diff 检查均通过；脱敏验收摘要与复现命令保存在 `crates/paseo-daemon/fixtures/relay-bridge/validation-result.json`。Oracle 的 Cargo 调用使用 `--offline --locked`，依赖缓存缺失时直接失败，不访问网络。Cargo 对原始 workspace 预留而尚未接入的 `paseo-git`、`paseo-providers`、`paseo-pty`、`paseo-relay` 依赖提示 unused dependency；保留这些前置接入依赖，没有通过空引用隐藏提示。
 - 本轮仍**未验证完整 E2EE/公共鉴权/业务路由、受信证书的正向 TLS mock、官方客户端、生产中继或完整 daemon 的 P99/RSS**；`RelayDataHandler` 测试实现只记录任务生命周期，不输出应用消息。等待 `rp-3a` 接口和已完成的 `rp-1b` 实现合入后继续正式接入。
+
+## 8. 第 3 轮预研补充合同：受信 TLS mock
+
+`rp-3a` 仍未 done，本 worktree 的 `paseo-relay` 仍是占位模块；本轮不提前冻结前置尚未交付的正式接口。补齐可独立执行的 TLS 传输验收，然后按监督器合同以 55% / `pre_research_done=true` 等待前置。
+
+- 测试在内存中生成临时 CA、服务端证书与私钥，不保存密钥或读取主机证书配置；使用 `127.0.0.1:0`，无 DNS / 外网请求，无 home 访问。
+- 生产配置仍使用 WebPKI 根证书和标准 rustls 主机名、有效期与证书链校验。测试仅在私有单测模块注入临时 CA，复用生产 TLS builder；不增加禁用验证、公开自定义 verifier 或 TLS 降级入口。
+- 正向用例必须经过真正的 TLS + WebSocket upgrade，覆盖 v2 控制 URL、两个独立数据连接、最低安全模式上下文、Ping/Pong、TLS 控制断线后的数据任务回收和 TLS 重连。
+- 反向用例必须分别验证默认根不信任临时 CA、受信 CA 下主机名不匹配和过期证书均在 WebSocket upgrade / 数据 handler 之前失败；重试仍是 TLS，不准以手工 verifier 伪造通过。
+- 本轮仅验证 TLS 传输与生命周期，不发送明文业务载荷，不把 TLS 当作 Noise E2EE 或 daemon 公共鉴权的替代品。完整 E2EE 和真实远端优先队列仍在正式接入范围。
+
+`/dev/shm` 空间不足时使用本任务专属的磁盘 `CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge`，不清理其他任务构建产物。
+
+## 9. 预研实测结果（第 3 轮）
+
+- `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test --offline --locked -p paseo-daemon`：**29/29 通过**（新增 TLS 单测 5 项，原合同 / 调度单测 15 项、网络测试 9 项全部回归通过）。
+- 正向 TLS mock 经真实证书链校验、TLS 握手与 WebSocket upgrade，覆盖控制连接和两个数据连接、v2 URL、最低安全模式上下文、JSON Ping/Pong、控制断线回收、TLS 重连的新代号和停机回收。临时 CA / 服务端密钥每次在内存中生成，不保存密钥。
+- 三类控制证书错误均验证两次 TLS 拨号，分别收到 rustls `UnknownCA`、`BadCertificate`（主机名不符）、`CertificateExpired` 告警；不会进入 WebSocket upgrade 或数据 handler。数据连接证书主机名错误单独验证了名额释放、健康数据会话保留、控制心跳正常及新合法数据连接补位。
+- `cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings`、`cargo fmt --all -- --check`、`git diff --check` 均通过。Cargo 仍提示四项原始预留依赖未使用（Git / Providers / PTY / Relay），没有新增 unused dependency 提示。
+- 离线 Node v0.18.2 / Rust Oracle 再次通过：**8 组 URL、14 组控制帧、5 个路由事件、4 组会话元数据**一致，Node stop 后假计时器为 0。Oracle 语料与历史结果无需修改。
+- 脱敏结果与精确复现命令见 `crates/paseo-daemon/fixtures/relay-bridge/round3-validation.json`；不覆盖第 2 轮历史验收记录。完整 E2EE、公共鉴权、业务分发、加密应用队列、正式启停、官方客户端与完整 daemon P99 / RSS 仍未验收。
+- 预研交付（PRD、原型、离线语料与 Oracle、loopback WS / TLS 测试）已齐备；`rp-3a` 仍未 done，且当前 worktree 尚未同步已完成 `rp-1b` 的实现，因此本轮交接 **55% / done=false / pre_research_done=true / blocked=true**。待监督器合入前置后优先连接 `Transport` / `SessionDispatcher`，不继续重复运行预研。
