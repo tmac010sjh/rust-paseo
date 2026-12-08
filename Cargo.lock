@@ -547,6 +547,7 @@ dependencies = [
  "base64",
  "libc",
  "paseo-protocol",
+ "paseo-storage",
  "serde",
  "serde_json",
  "sha2",

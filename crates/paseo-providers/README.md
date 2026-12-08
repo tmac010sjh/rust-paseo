@@ -1,4 +1,10 @@
-# Pi Provider
+# Pi, Claude and Codex Providers
+
+The integrated crate keeps both session APIs. Pi uses `AgentProvider` / `PiProvider` and the root `ProviderEvent` / `ProviderError`. Claude and Codex use `ProviderRegistry` / `SessionHandle` and `contract::{ProviderEvent, ProviderError, Result}`; root aliases are `CodecEvent`, `CodecError`, and `CodecResult`. Import `paseo_providers::contract::*` when implementing a `Codec`. `ProviderRegistry::new()` registers Claude and Codex; Pi remains available through `PiProvider`. Daemon routing must select the matching session contract. See [core PRD §6](../../docs/prd/rust-paseo-core.md) and [Claude/Codex usage](validation/README.md).
+
+The `provider_coexistence` integration test runs all three mock providers in one process and checks that closing one leaves the others usable.
+
+## Pi Provider
 
 Implements [`rp-2a-provider-pi`](../../docs/prd/rp-2a-provider-pi.md). `AgentProvider` is `Send + Sync`; a shared `PiProvider` owns the executable, fixed catalog environment, limits and Singleflight cache.
 

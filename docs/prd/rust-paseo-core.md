@@ -111,8 +111,17 @@
 - **验证**：每个纳入的核心消息变体至少有原版 `safeParse` 导出的 golden 正例，并补齐坏类型、缺字段、错误标签、null、范围约束、默认值和扩展字段负例/兼容例；覆盖原版结果与 Rust serde JSON 再编码等价性。再生成时逐一覆盖枚举取值、字段 null 与数字/字符串边界，测试须核对消息标签清单，并让每个核心变体经过完整信封的字节编解码。保留可重复导出命令与基线版本/内容摘要。
 - **协议差异记录**：当前仓库原实现只有版本常量，没有既存协议行为需要迁移。原版实测发现其 Zod 依赖按 Unicode 码点计算字符串长度（例如 256 个 emoji 可通过 256 字符上限），不能假设使用 JavaScript UTF-16 单元；导出时须探测并记录 Zod 版本、校验源码摘要和长度单位，Rust 按提取的规则执行，并保留 emoji/组合字符边界对拍。进一步核对发现，Zod 的对象 passthrough 和 record 会丢弃 `__proto__` 属性，而初稿 Rust 会保留或校验它；Rust 须同步丢弃该属性，但 `z.unknown()` 对应的不透明 JSON 内容仍须原样保留，并补充原版对拍。实现中若遇到 Zod 变换不能直接映射 serde 的情况，须在本节或 crate 文档说明映射及覆盖测试，不用宽松 JSON 占位掩盖核心结构。
 
-## 6. 未决事项（割接前确认）
-- 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。
+## 5.1 W2.2 Claude / Codex Provider 交付范围（第 5 轮补充）
+
+- 现状差异：此前分支仅有共享契约和 Tokio 运行时，注册表仍为占位实现，`w22_claude`、`w22_codex`、`w22_runtime` 测试入口不存在；旧蜂群结果不作为已验收依据。
+- Claude：实现双向 JSONL `stream-json`，初始化控制请求、用户输入、default / acceptEdits / plan / bypassPermissions 参数、权限允许/拒绝、文本/思考/工具事件、原生 session ID 持久化与 resume。流式事件与最终 assistant 快照不得重复输出；中断与异常退出须完成当前轮次并清空挂起控制请求。
+- Codex：以原版 `app-server` stdio JSON-RPC 为基线，实现 initialize / initialized、thread/start 或 thread/resume、turn/start / turn/interrupt、文本/思考/工具事件、审批响应与错误关联。保留 JSON-RPC 数字/字符串 ID 类型，忽略其他 thread/turn 的通知与可选扩展通知，不回放 resume 历史为新输出。对齐原版 ItemTextDelta / TurnError 等 schema 中可省略上下文的通知：有显式 threadId / turnId 时严格匹配，无上下文 ID 时仅绑定该 transport 的当前根线程及已确认的活动 turn；在 turn/start 回复前按相同字节/数量预算缓冲受支持的本线程事件，可选未知通知不占用缓冲，空闲期不回放。
+- 共享运行时：默认注册两种真实 codec；有界命令、帧与事件队列，输入帧大小限制（Claude 默认 4 MiB，Codex 对齐原版为 128 MiB，并验证大于 4 MiB 的线程恢复）；握手超时、中断截止时间、非 JSON/截断帧、stderr 洪泛、慢消费者、stdin 背压、关闭和 Drop 均须可终止；清理仅限当前会话进程组及后代。长会话不保留无限增长的完成轮次集合，近期去重窗口为 256。
+- 第 7 轮退出语义核查：未主动关闭时，stdout EOF 或子进程退出后的输出排空超时必须报告 SessionFailed 并设置 ExitReport.error，包括空闲时退出及退出码为 0 的情形；不能把缺少终止帧的活动 turn 当作正常完成。已收到终止帧的 turn 保持原结局且不重复结束，尾部有效帧在 EOF 前按序处理；主动 Close / Drop 保持正常清理语义。新增 mock 覆盖空闲、活动、完成后三个阶段的 EOF / 零码退出 / 非零退出。stdin 背压验收由对端读取大帧前缀后明确置位的隔离文件驱动，再开始计算关闭耗时，不以固定 sleep 推断写入已阻塞。
+- 验证：创建三个上述真实集成测试入口，全部用临时 HOME / cwd 内的独立 mock 可执行文件，不调用外部 API、不访问生产数据和端口。补充只读加载本机 Claude SDK 与原版 Codex RPC transport 的离线 Oracle（逐 turn 语义投影，不等同完整 Node AgentSession/Daemon 对拍）与 release 生命周期/背压验证；保留可复现脚本及三轮串行耗时/RSS 数据，P99 使用 nearest-rank 并保留原始耗时，明确比较对象、主机调度影响及不覆盖真实模型推理的限制。
+- 相关路径：`crates/paseo-providers/src/{contract,claude,codex,registry,runtime}.rs`、`crates/paseo-providers/tests/`、`crates/paseo-providers/examples/`、`crates/paseo-providers/validation/`。本节是核心 PRD 台账中 Providers 范围的细化，不改变其他子项目责任。
+
+---
 
 ## 6. 常驻集成主干与 Cargo 门禁（W5）
 
@@ -123,3 +132,8 @@
 - `scripts/integration_gate.py gate` 仅在上述隔离分支运行，要求新文件和所有修改均已暂存，确保待提交内容与实测内容一致；强制 `CARGO_INCREMENTAL=0` 和专用 target，依次执行脚本测试、`cargo fmt --all -- --check`、`cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 及 diff 空白检查。任一失败即停止，输出命令、返回码及门禁前后受版本管理文件状态的 JSON 证据；未解决的冲突不得运行或提交。
 - 脚本及测试路径为 `scripts/integration_gate.py`、`scripts/tests/test_integration_gate.py`，本轮原始日志和门禁报告存入本 worktree 忽略的 `target/integration/`。交接记录本轮合入 SHA、实际测试结果及尚未完成的上游；部分基础 crate 全绿不能宣称整体产品已完成。
 - 第 2 轮日志差异：W2.1 已提交的 Cargo 验收原始 `.log` 含命令自然输出的末尾空行。为保留源证据逐字节不变，`.gitattributes` 仅对 `crates/paseo-providers/tools/results/**/*.log`（含该目录直接文件）关闭 `blank-at-eof` 空白规则，其他空白错误与所有源码检查保持启用；不修写上游历史日志。
+- 第 3 轮 Provider 合流差异：W2.1 的 `ProviderEvent` / `ProviderError` 与 W2.2 同名类型具有不同事件、错误与生命周期语义，不能合并两个 glob re-export。保留根路径 W2.1 API 和 W2.2 `contract` 模块 API；根路径显式导出 W2.2 独有类型及 `CodecEvent` / `CodecError` / `CodecResult` 别名。W2.2 测试及示例改用 `contract` 中的类型，逻辑及原始验证数据保持不变。`AgentProvider` 当前只由 Pi 实现，`ProviderRegistry` 当前注册 Claude/Codex，统一 daemon 路由仍是 W3.1 的接线范围，不宣称三者已共用单个运行时。新增 `tests/provider_coexistence.rs` 在同一个 Tokio 进程中运行三种 fake Provider，验证并行对话、关闭一个后另两个仍可继续，以及进程组清理隔离。
+
+## 7. 未决事项（割接前确认）
+
+- 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

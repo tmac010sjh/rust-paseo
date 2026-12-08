@@ -1,7 +1,8 @@
-//! Agent provider adapters and per-provider singleflight catalog refresh.
+//! Pi, Claude and Codex adapters with bounded per-session runtimes.
 //!
-//! Standard Paseo stream events and isolated Pi RPC sessions.
-//! See docs/prd/rp-2a-provider-pi.md for the implementation contract.
+//! Pi's event/error types live at the crate root. Claude/Codex codecs use
+//! [`contract`], also exported as [`CodecEvent`] and [`CodecError`]. Their
+//! session contracts differ; see the core PRD §6 for the integration boundary.
 
 mod catalog;
 mod images;
@@ -24,6 +25,20 @@ pub use session::{PiSession, PiSessionControl, PiTurn};
 pub use translate::PiEventTranslator;
 pub use types::*;
 
+pub mod claude;
+pub mod codex;
+pub mod contract;
+pub mod registry;
+pub mod runtime;
+pub use claude::ClaudeCodec;
+pub use codex::{CodexCodec, CodexState};
+pub use contract::{
+    Action, Codec, Command, Event, PermissionDecision, PermissionMode, PersistenceHandle,
+    ProviderError as CodecError, ProviderEvent as CodecEvent, ProviderKind, Result as CodecResult,
+    ResumeHandle, SessionSpec, TurnOutcome,
+};
+pub use registry::ProviderRegistry;
+pub use runtime::{ExitReport, SessionHandle, spawn_session};
 pub const PROVIDERS_MODULE: &str = "paseo-providers";
 
 #[async_trait]
