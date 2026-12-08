@@ -26,9 +26,10 @@
 - WS hello 位于顶层：`{type:"hello", clientId, clientType, protocolVersion, auth?:{kind:"localCredential",token}}`。clientType 枚举 `mobile/browser/cli/mcp/hub`。协议也允许 password，但本地原型只接受 localCredential，不将 HTTP Bearer 当成本地凭据。
 - `local-credential` 是 32 随机字节的 base64url 无 padding 编码（43 字符），文件可有末尾换行；比较使用恒定时间字节比较，不输出凭据。存储前置负责原子生成/轮换，本轮只显式读取隔离 home。
 - `ping`/`pong` 是 WS 顶层消息。业务消息必须包装为 `{type:"session",message:{...}}`。hello 成功的完整初始 status/目录推送由正式协议路由负责，不编造 `hello.ok`。
-- `project.list.request` / `project.remove.request` 是实际消息名。Agent list/get/send/cancel 并非统一 `agent.*`：分别为 `fetch_agents_request` / `fetch_agent_request` / `send_agent_message_request` / `cancel_agent_request`。创建为 `agent.create.request`；归档经 `close_items_request`，最终字段以 Oracle fixtures 和前置协议为准。
+- `project.list.request` / `project.remove.request` 是实际消息名。Agent list/get/send/cancel 并非统一 `agent.*`：分别为 `fetch_agents_request` / `fetch_agent_request` / `send_agent_message_request` / `cancel_agent_request`。创建为 `agent.create.request`；归档兼容 `archive_agent_request` 和批量 `close_items_request`。补读 Oracle 后纠正初稿仅记录批量关闭的遗漏；两种入口均已冻结在 fixtures 中，正式路由不可遗漏 legacy 入口。
 - Workspace list/archive 为 `fetch_workspaces_request` / `archive_workspace_request`；创建为 `workspace.create.request`。Timeline 为 `fetch_agent_timeline_request` 与 `agent.timeline.set_subscription.request`，cursor 为 `{epoch,seq}`。
 - 最终 daemon 启动参数冻结为 `--home <explicit-path> --listen <ip:port> [--unix-socket <path>] [--worker-threads <positive>]`。TCP 测试用 `127.0.0.1:0`，socket 放临时 home。`--home` 解析与生命周期集成由 W3.4 协作提供；本轮保持 main 入口，不额外占用正式 CLI。
+- 本地传输原型配置默认 `127.0.0.1:0`，避免无意占用生产默认端口；正式固定端口由生命周期/CLI 集成时显式传入。`shutdown()` 会排空连接任务并仅删除自己绑定的 socket inode，拒绝覆盖现有 socket/文件。
 - 本地传输原型只负责已验证 hello、顶层心跳及 session 通道，将 session payload 交给上层有界通道；不提前复制前置项目的完整消息 schema。handshake 差分仅比较已实现的 hello 字段，session 语料仅验证 Node schema，不将其报告为完整 Rust wire 兼容。
 
 ## 正式集成请求矩阵
@@ -60,3 +61,28 @@
 - Oracle 脚本导入本机真实 v0.18.2 schema；对预研 fixture 逐条比较成功/失败。若依赖缺失要清楚报错，禁止把跳过算作通过。
 - 基准只报告本原型实测吞吐/耗时，不把它等同于总 PRD 的 50 客户端 5 分钟生产负载，不臆造 P99/RSS 改善。
 - 预研全部提交后 `pre_research_done=true, progress_pct=35, done=false`，等待已知前置；正式阶段完成全部请求与端到端兼容才可 done。
+
+## 第 1 轮预研验证结果
+
+- `cargo test -p paseo-daemon`：26 项测试通过，包含真实临时 TCP/Unix WebSocket 的 8 客户端并发订阅和重连补读、连接/待接纳会话/收发消息容量上限、凭据校验、半开握手、队列溢出、任务回收与 socket 路径所有权。订阅的业务 dispatcher 是测试夹具，不启动 Provider，不冒充正式请求路由。
+- `cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt -p paseo-daemon -- --check` 通过。Cargo 仍报告原有 `paseo-{git,providers,pty,relay}` 四项尚未接入的依赖警告，正式适配阶段处理；Clippy 无 Rust 代码警告。
+- `scripts/rp-3a-daemon-oracle.mjs`：20 条 hello 核心字段向量完成 Rust/Node 接受结果差分；29 条 session 请求向量由真实 Node schema 验证。结果保存在 `crates/paseo-daemon/fixtures/oracle-result.json`。后者不是 Rust 请求兼容验收；hello 的 capability/permission 扩展字段仍待最终协议 crate 校验。
+- 内存并发基准使用 `fixtures/concurrency-workload.json`：4 个 Tokio worker，16 个 Agent，32 个订阅者，16,384 个事件，32,768 次交付，逐条断言序号，零丢失。本次 debug 构建耗时 **274.61 ms**，约 **59,663 事件/秒**，append P50 **12.72 µs**、P99 **6,371.691 µs（6.37 ms）**；原始结果保存在 `fixtures/benchmark-result.json`。
+- 上述基准仅测内存 append/fanout，未计 Provider、持久化或网络往返，未测 RSS，也没有 Node 基线。不能据此声称总 PRD 的生产 P99、RSS 或提速目标已达标。
+- 已提交的两个实现阶段为 `1dbe42f`（分片状态、回放、目录、Singleflight）和 `6b6ae94`（鉴权本地 TCP/Unix 传输）；本轮末尾另提交 Oracle、基准和补充边界测试。
+
+复现入口（全部在本 worktree 执行，不需要生产 home）：
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo clippy -p paseo-daemon --all-targets -- -D warnings
+cargo fmt -p paseo-daemon -- --check
+node scripts/rp-3a-daemon-oracle.mjs
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo run --quiet -p paseo-daemon --example fanout_bench
+```
+
+Oracle 缺失时会非零退出，不将跳过算通过；可通过 `PASEO_ORACLE_ROOT` 指定另一份只读 `@getpaseo` 包根目录，版本必须为 0.18.2。fixture 内的凭据全部为固定合成测试值，不读取生产凭据。
+
+## 前置完成后的第一步
+
+先对照新合入的 protocol/storage/provider/Git/PTY 公共接口，将本内部模型映射到真实 wire 和持久化结构；检查 legacy `archive_agent_request`、hello 初始化状态和 timeline canonical/projected 的差异。随后增加正式 SessionDispatcher 与后台任务/取消资源的有界管理，最后接入生命周期 main 和真实 Node client 完整闭环。

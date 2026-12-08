@@ -1,0 +1,14 @@
+{
+  "agents": 16,
+  "append_p50_us": 12.72,
+  "append_p99_us": 6371.691,
+  "delivered_events": 32768,
+  "elapsed_ms": 274.608543,
+  "events": 16384,
+  "events_per_second": 59663.11106351852,
+  "lost_events": 0,
+  "profile": "debug",
+  "runtime_workers": 4,
+  "scope": "in-memory prototype only; no Node baseline, disk/provider work, WS latency or RSS measurement",
+  "subscribers": 32
+}
