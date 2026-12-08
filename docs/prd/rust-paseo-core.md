@@ -59,6 +59,16 @@
 
 ---
 
+## 3.1 W1.3 存储实施与验收约定（2026-12-08）
+
+- 对照位置校正：本机 v0.18.2 server 实际位于只读 `@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/`，以 `agent/agent-storage.js`、`workspace-registry.js`、`creation/index.js`、`persisted-config.js`、identity 文件模块为依据；生产目录只核对目录布局与文件数量，不读取或输出凭据。
+- 存储 API 显式接收 home，不隐式使用生产 `~/.paseo`。兼容配置 JSON 对象、换行结尾的 server-id / local-credential、`v: 2` Base64 keypair、项目/工作区 JSON 数组、按 cwd 编码分目录的 Agent JSON（兼容根目录旧文件）；拒绝会让目录名变成 `.` / `..` 的 cwd（Node 的 path.join 会在这种情况下越过 agents 子目录，Rust 明确收紧）。保留未识别 JSON 字段。所有替换均在同目录写私有临时文件、同步后 rename；失败不得发布新缓存或留下临时文件。
+- 初始化扫描一次；之后 project.list / fetch_agents / get 均从 32 分片内存索引返回。每个 Agent 独立串行写入；项目和工作区各自按文件串行提交，慢盘期间不持有索引锁。外部文件改动在重新打开 store 后生效，不做每请求全盘扫描。
+- 差异记录：Node v0.18.2 的 `InMemoryAgentTimelineStore` 不落盘，历史由 Provider 恢复。因此 Rust 新增 `timelines/<agent-id>.jsonl` 作为追加日志扩展，行结构沿用 `seq / timestamp / item / turnId / providerMessageId`。反向分块读尾页，内存与读取量随尾页大小增长；忽略崩溃留下的未完整末行，下次追加前截断，序号从最后完整行恢复。
+- creations 收据沿用 SHA-256 identity JSON 与资源 `.claim` 文本格式；原子排他声明、同 owner 重入、异 owner 冲突。收据 fingerprint 不匹配时拒绝覆盖。执行期通过 lease 固定请求，防止同请求重复执行与 TTL 删除；持久化的非空 `inFlight` 或 `snapshot.outcomeUnknown: true` 不自动过期，必须先由调用者调和为明确结果。
+- TTL 默认：终态/明确失败收据 24 小时、未执行/损坏的遗留收据与孤立声明 7 天。年龄以文件 mtime 计算；每轮限制扫描数量，保留目录游标，避免每轮从头扫描和一次加载全部文件；跳过活动请求、符号链接、未知文件与繁忙锁。定时 Tokio 引擎显式启动并支持停止，磁盘工作在线程池执行。
+- 验收：只在 tempfile 目录中测试 Node 格式往返、原子失败/并发提交、索引不重复扫盘、追加/崩溃恢复/大文件尾读、并发幂等冲突、TTL 与 claim 关联及活动请求保护、定时清理与批量回收。Node 对拍脚本只生成隔离测试数据。未实测的 P99/RSS 不作达标声明。
+
 ## 4. 验收标准
 
 1. **协议与加密互通验收**：`paseo-relay` 与 `@getpaseo/relay`（Node 真实模块）双向 Noise 握手与加解密互测 100% 通过；`@getpaseo/client` 连接 `rust-paseo` Daemon 能完成 `hello`、列项目、建 Agent、发消息、读 Timeline、停/归档完整闭环。
