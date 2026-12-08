@@ -1,7 +1,7 @@
 //! Bounded ownership of authenticated sessions and concurrent request tasks.
 use std::{io, net::SocketAddr, num::NonZeroUsize, sync::Arc, time::Duration};
 use tokio::{
-    sync::watch,
+    sync::{mpsc, watch},
     task::{JoinHandle, JoinSet},
     time::timeout,
 };
@@ -129,6 +129,17 @@ async fn serve_session(
     );
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
+    // Subscribe, unsubscribe and JSON terminal input share the socket's order.
+    // Spawning them into the generic JoinSet lets a late unsubscribe remove an
+    // already acknowledged replacement. This independent bounded lane never
+    // waits in the socket/RPC loop; a saturated owner fails closed.
+    let (terminal_input, terminal_receiver) = mpsc::channel(request_limit);
+    let mut terminal_requests = JoinSet::new();
+    terminal_requests.spawn(serve_terminal_requests(
+        terminal_receiver,
+        dispatcher.clone(),
+        context.clone(),
+    ));
     // One in-flight binary operation preserves Input/Resize order for this
     // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
     let mut binary_requests = JoinSet::new();
@@ -138,6 +149,7 @@ async fn serve_session(
             _ = stopping.changed() => break,
             _ = stream_stopping.changed() => break,
             _ = session.outbound.closed() => break,
+            Some(_) = terminal_requests.join_next() => break,
             Some(result) = binary_requests.join_next(), if !binary_requests.is_empty() => {
                 if !matches!(result, Ok(Ok(Ok(())))) { break; }
             }
@@ -162,9 +174,13 @@ async fn serve_session(
             }
             request = session.inbound.recv(), if requests.len() < request_limit => match request {
                 Some(request) => {
-                    let dispatcher = dispatcher.clone();
-                    let context = context.clone();
-                    requests.spawn(async move { dispatcher.dispatch_session(request, &context).await });
+                    if matches!(request["type"].as_str(), Some("subscribe_terminal_request" | "unsubscribe_terminal_request" | "terminal_input")) {
+                        if terminal_input.try_send(request).is_err() { break; }
+                    } else {
+                        let dispatcher = dispatcher.clone();
+                        let context = context.clone();
+                        requests.spawn(async move { dispatcher.dispatch_session(request, &context).await });
+                    }
                 }
                 None => break,
             }
@@ -173,8 +189,38 @@ async fn serve_session(
     // Disconnect does not cancel an accepted multi-step mutation. The owning
     // server gives all session tasks a bounded grace period during shutdown.
     context.shutdown();
+    drop(terminal_input);
+    terminal_requests.abort_all();
     binary_requests.abort_all();
+    while terminal_requests.join_next().await.is_some() {}
     while binary_requests.join_next().await.is_some() {}
     drop(session);
     while requests.join_next().await.is_some() {}
+}
+
+async fn serve_terminal_requests(
+    mut inbound: mpsc::Receiver<serde_json::Value>,
+    dispatcher: Arc<SessionDispatcher>,
+    context: Arc<crate::session_context::SessionContext>,
+) {
+    while let Some(request) = inbound.recv().await {
+        match timeout(
+            Duration::from_secs(2),
+            dispatcher.dispatch_session(request, &context),
+        )
+        .await
+        {
+            Ok(Some(response)) => {
+                if context.outbound.try_send(response).is_err() {
+                    context.stopping.send_replace(true);
+                    return;
+                }
+            }
+            Ok(None) => {}
+            Err(_) => {
+                context.stopping.send_replace(true);
+                return;
+            }
+        }
+    }
 }

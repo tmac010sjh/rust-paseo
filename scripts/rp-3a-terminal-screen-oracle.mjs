@@ -141,6 +141,7 @@ try {
     { name: "wide-wrap", rows: 3, cols: 8, input: "1234567六a" },
     { name: "wrap-clear-modes", rows: 3, cols: 8, input: "123456789abcdefghijABCDEFGHIJ\x1b[2;3H\x1b[Kz\x1b[?25l\x1b[?2004h\x1b[?1h\x1b[5 q" },
     { name: "alternate", rows: 4, cols: 12, input: "normal\r\nretained\x1b[?1049h\x1b[2J\x1b[H\x1b[32mALT\x1b[2;2H!", suffix: "\x1b[?1049l" },
+    { name: "styles", rows: 3, cols: 16, input: "\x1b[2;3;4;7;38;5;120;48;2;1;2;3mSTYLES\x1b[0m\r\nplain\x1b[95;104m bright" },
     { name: "erase-rgb", rows: 4, cols: 20, input: "\x1b[38;2;7;19;103mRGB\x1b[48;5;22m\x1b[K\x1b[0m\r\nspaces  \x1b[2D!\x1b[3;6Hend" },
     { name: "bounded-history", rows: 3, cols: 16, input: Array.from({ length: 280 }, (_, i) => `L${i}\r\n`).join("") + "tail" },
     { name: "chunked-styles", rows: 48, cols: 128, input: Array.from({ length: 48 }, () => "\x1b[31ma\x1b[32mb".repeat(64)).join("\r\n") },
@@ -167,9 +168,13 @@ try {
     const control = await observe(controlClient, id, { mode: "live" });
     assert.equal(control.ack.error, null);
     const original = terminal(vector.rows, vector.cols);
+    const serializeOriginal = createTerminalSerializer(original);
     const input = Buffer.from(vector.input);
-    a.sendTerminalInput(id, { type: "input", data: `emit:${input.toString("hex")}\n` });
-    await until(() => control.live().length === input.length);
+    for (let offset = 0; offset < input.length; offset += 8 * 1024) {
+      const part = input.subarray(offset, offset + 8 * 1024);
+      a.sendTerminalInput(id, { type: "input", data: `emit:${part.toString("hex")}\n` });
+      await until(() => control.live().length === offset + part.length);
+    }
     assert.deepEqual(control.live(), input);
     await write(original, input);
     for (const options of [{}, { start: -2, end: -1 }, { start: -9999, end: 9999 }, { start: 2, end: 0 }, { start: 1, end: 2, stripAnsi: false }]) {
@@ -196,7 +201,7 @@ try {
         assert.equal(observation.begin().retainedHistoryLines, original.buffer.normal.baseY);
       }
       const expected = terminal(vector.rows, vector.cols), restored = terminal(vector.rows, vector.cols);
-      await write(expected, createTerminalSerializer(original)({ scrollbackLines: test.history }));
+      await write(expected, serializeOriginal({ scrollbackLines: test.history }));
       await write(restored, "stale\r\nold\r\nbuffer\x1b[?1049h\x1b[?25l");
       await write(restored, observation.replay());
       stage = `${vector.name}:${test.name}:compare`;
@@ -254,8 +259,8 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  for (const handle of handles) await deadline(handle.release(), 2000).catch(() => {});
-  for (const client of clients) await deadline(client.close(), 2000).catch(() => {});
+  await Promise.allSettled(handles.map((handle) => deadline(handle.release(), 2000)));
+  await Promise.allSettled(clients.map((client) => deadline(client.close(), 2000)));
   for (const model of models) model.dispose();
   if (child && child.exitCode === null && child.signalCode === null) {
     child.kill("SIGTERM");

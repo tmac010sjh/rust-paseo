@@ -43,5 +43,6 @@ while True:
             os.write(1, b"FINAL\n")
             sys.exit(0)
         elif command == b"pause":
+            os.write(1, b"PAUSED\n")
             while True:
                 signal.pause()

@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 15 轮正式集成。六项前置已完成；本轮接续异常遗留的有界屏幕恢复草稿，核验 ANSI grid/scrollback、capture、默认/full/visible 恢复和 Node 二进制 replay。完整终端能力与官方客户端仍单独验收；预研进度不代表最终兼容验收。
+- 阶段：第 16 轮正式集成。六项前置已完成；本轮接续第 15 轮提交与控制请求排序草稿，先验证重订阅竞态修复，再完成独立 Node 屏幕/capture/replay 对拍。完整终端能力与官方客户端仍单独验收；预研进度不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -262,6 +262,18 @@ node scripts/rp-3a-terminal-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 
 - `cargo test -p paseo-daemon` **89 项通过、0 失败、0 跳过**；包含新增 6 项屏幕单测、1 项恢复背压单测及 2 项网络集成。Clippy `--all-targets -- -D warnings`、格式与 diff 检查通过。使用获准磁盘 target 和 `CARGO_INCREMENTAL=0`，测试数据全部隔离。
 - 既有 strict SDK live Oracle 再次通过，仍为 14 JSON、9 Output、4 Input/Resize 帧和 2 个进程树成员回收。屏幕 Oracle 尚未通过：其 ANSI/capture 初始向量已执行，但发现上述取消/重订阅顺序问题。本阶段不把初始向量或同解析器测试标作 Node 恢复兼容验收，下一阶段修正排序后重跑。
+
+## 第 16 轮终端控制顺序与独立恢复验收合同
+
+- 沿用已记录的独立有界控制队列：subscribe/unsubscribe/JSON input 按同一连接入站顺序执行；generic RPC 与 binary lane 保持各自并发边界。队列满或执行超时关闭所属会话，断线回收控制任务，不中断 daemon 拥有的 PTY。不承诺 JSON 与 binary 两条 lane 之间的全局排序。
+- 草稿的多帧恢复集成测试曾失败：24×80 的序列化输出不足 16 KiB，未实际覆盖多帧边界。本轮将夹具扩大为 48×128，分块输入并逐段等待 actor 提交，断言确有多帧恢复及 cut 后 live 的连续性；不删除或削弱多帧断言。
+- 在本轮二进制上执行真实 v0.18.2 SDK/codec 与 headless xterm/serializer/capture 的独立对拍；修正 Oracle 自身的大输入分块和失败清理，证据只记录脱敏统计及明确排除范围。全量 daemon 测试与 Clippy 通过后提交阶段成果，不能以旧测试结果代替本轮验证。
+- 控制排序阶段定向测试：`cargo test -p paseo-daemon --test terminal_dispatch` **9 项全部通过**，包含 64 次流水重订阅、多帧恢复 cut 与后续 live、输入饱和连接隔离。独立 Node 对拍已越过原重订阅失败点，在 `wide-wrap` 发现 vt100 的已知 tmux 风格边界：宽字符在行尾只剩一格时不设置前行 wrap，xterm 设置为软换行；该差异不算通过。
+
+### 第 16 轮宽字符边界修正合同
+
+- daemon 内增加有界 VTE 事件适配层；仅屏幕模型在宽字符即将跨越末尾空 cell 时填充当前属性的空格并回退，再让 vt100 执行宽字符，从而保存软换行。实时 Output 继续传输未经修改的原始字节。字符宽度取同版本 unicode-width；不据此宣称复杂字素簇兼容。
+- 适配层完整保留当前已支持的 print/control/ESC/CSI 语义，OSC/DCS 不影响现有屏幕状态且不向客户端回写。使用固定容量 VTE（关闭 default features），参数数量受解析器内置上限约束。分裂 UTF-8、ANSI 与 PTY chunk 不得改变结果；硬换行不得误标为软换行。扩展单测及独立 Node 向量后再报告恢复通过。
 
 ## 前置完成后的第一步
 

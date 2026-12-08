@@ -576,6 +576,160 @@ async fn chunked_default_and_legacy_reconnect_restore_offline_screen_and_continu
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pipelined_unsubscribe_subscribe_and_json_input_preserve_socket_order() {
+    let fixture = Fixture::new().await;
+    let mut client = fixture.tcp().await;
+    let (terminal, pids) = fixture.peer(&mut client, "ordered-control").await;
+    client.subscribe(&terminal).await;
+    for turn in 0..64 {
+        let request_id = format!("replace-{turn}");
+        let marker = format!("TURN-{turn}\n");
+        // No response barrier or sleep between these frames. A late unsubscribe
+        // or early input used to remove/miss the acknowledged new observer.
+        client
+            .send(json!({"type":"unsubscribe_terminal_request","terminalId":terminal}))
+            .await;
+        client.send(json!({"type":"subscribe_terminal_request","terminalId":terminal,"requestId":request_id,"restore":{"mode":"live"}})).await;
+        client.send(json!({"type":"terminal_input","terminalId":terminal,"message":{"type":"input","data":format!("echo:{marker}")}})).await;
+        let response = loop {
+            let Frame::Json(response) = client.next().await else {
+                panic!("new ack precedes pipelined input output");
+            };
+            if response["payload"]["requestId"] == request_id {
+                break response;
+            }
+            client.events.push_back(response);
+        };
+        assert!(response["payload"]["error"].is_null(), "{response}");
+        let slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+        assert_eq!(
+            client.output_until(slot, marker.as_bytes()).await,
+            marker.as_bytes()
+        );
+    }
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn chunked_snapshot_and_pipelined_live_share_one_cut_and_never_interleave() {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.unix().await;
+    let (terminal, pids) = fixture.peer(&mut control, "replay-cut").await;
+    let slot = control.subscribe(&terminal).await;
+    control.resize(slot, json!({"rows":48,"cols":128})).await;
+    control.input(slot, b"size\n").await;
+    assert_eq!(control.output_until(slot, b"\n").await, b"SIZE:48x128\n");
+    // Enough independently styled cells to require multiple 16 KiB data frames.
+    let initial = (0..48)
+        .map(|_| "\x1b[31ma\x1b[32mb".repeat(64))
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    for part in initial.as_bytes().chunks(8 * 1024) {
+        let hex: String = part.iter().map(|byte| format!("{byte:02x}")).collect();
+        control
+            .input(slot, format!("emit:{hex}\n").as_bytes())
+            .await;
+        let mut bytes = Vec::new();
+        timeout(DEADLINE, async {
+            while bytes.len() < part.len() {
+                if let Frame::Binary(frame) = control.next().await {
+                    assert_eq!(&frame[..2], &[1, slot]);
+                    bytes.extend_from_slice(&frame[2..]);
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(bytes, part);
+    }
+    let mut restored = fixture.tcp_with_replay(true).await;
+    restored
+        .send(json!({"type":"subscribe_terminal_request","terminalId":terminal,"requestId":"cut"}))
+        .await;
+    // The ordered lane admits this input after the snapshot cut but while its
+    // multi-frame replay is still being delivered by the stream task.
+    restored.send(json!({"type":"terminal_input","terminalId":terminal,"message":{"type":"input","data":"echo:AFTER-CUT\n"}})).await;
+    let response = loop {
+        let Frame::Json(response) = restored.next().await else {
+            panic!("ack before replay");
+        };
+        if response["payload"]["requestId"] == "cut" {
+            break response;
+        }
+    };
+    assert!(response["payload"]["error"].is_null());
+    let slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+    let (_, replay) = restored.replay(slot, true).await;
+    assert!(
+        replay.len() > 16 * 1024,
+        "fixture must require multiple ReplayData frames"
+    );
+    assert!(!replay.windows(9).any(|bytes| bytes == b"AFTER-CUT"));
+    let live = restored.output_until(slot, b"AFTER-CUT\n").await;
+    assert_eq!(live, b"AFTER-CUT\n");
+    let mut expected =
+        vt100::Parser::new(48_u16.try_into().unwrap(), 128_u16.try_into().unwrap(), 256);
+    // The output barrier used to confirm resize also belongs to the screen.
+    expected.process(b"SIZE:48x128\n");
+    expected.process(initial.as_bytes());
+    expected.process(&live);
+    let mut actual =
+        vt100::Parser::new(48_u16.try_into().unwrap(), 128_u16.try_into().unwrap(), 256);
+    actual.process(&replay);
+    actual.process(&live);
+    assert_eq!(actual.screen().contents(), expected.screen().contents());
+    assert_eq!(
+        actual.screen().cursor_position(),
+        expected.screen().cursor_position()
+    );
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn full_terminal_control_lane_closes_only_its_owner_and_preserves_other_rpc_and_pty() {
+    let fixture = Fixture::new().await;
+    let mut stalled = fixture.tcp().await;
+    let mut healthy = fixture.unix().await;
+    let (paused, paused_pids) = fixture.peer(&mut stalled, "blocked-input").await;
+    let slot = stalled.subscribe(&paused).await;
+    stalled.input(slot, b"pause\n").await;
+    assert_eq!(stalled.output_until(slot, b"PAUSED\n").await, b"PAUSED\n");
+    // The peer has stopped reading. One write fills the PTY and waits, while
+    // subsequent tiny input frames saturate only this session's control lane.
+    stalled.send(json!({"type":"terminal_input","terminalId":paused,"message":{"type":"input","data":"x".repeat(48 * 1024)}})).await;
+    for _ in 0..32 {
+        let frame = json!({"type":"session","message":{"type":"terminal_input","terminalId":paused,"message":{"type":"input","data":"x"}}});
+        if stalled
+            .socket
+            .send(Message::text(frame.to_string()))
+            .await
+            .is_err()
+        {
+            break;
+        }
+    }
+    assert!(matches!(
+        timeout(DEADLINE, stalled.socket.next()).await.unwrap(),
+        Some(Ok(Message::Close(_))) | None | Some(Err(_))
+    ));
+    assert_eq!(healthy.rpc(json!({"type":"ping"})).await["type"], "pong");
+    let (other, other_pids) = fixture.peer(&mut healthy, "independent-input").await;
+    let slot = healthy.subscribe(&other).await;
+    healthy.input(slot, b"echo:HEALTHY\n").await;
+    assert_eq!(healthy.output_until(slot, b"HEALTHY\n").await, b"HEALTHY\n");
+    assert!(
+        tokio::fs::try_exists(format!("/proc/{}", paused_pids["pid"]))
+            .await
+            .unwrap()
+    );
+    fixture.server.shutdown().await.unwrap();
+    reaped(&paused_pids).await;
+    reaped(&other_pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn ended_terminal_can_restore_final_screen_before_exit_and_missing_capture_is_empty() {
     let fixture = Fixture::new().await;
     let mut client = fixture.tcp().await;
