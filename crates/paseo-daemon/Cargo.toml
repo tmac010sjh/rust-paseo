@@ -21,6 +21,8 @@ time = { version = "0.3", features = ["formatting"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 uuid = { version = "1", features = ["v4"] }
+unicode-width = "=0.2.3"
+vte = { version = "=0.15.0", default-features = false }
 vt100 = { version = "=0.18.1", default-features = false }
 
 [dev-dependencies]

@@ -53,7 +53,7 @@
 | `crates/paseo-daemon/src/{dispatch,persistent_directory,resource_locks,server}.rs` | 正式 schema 分发、持久化目录、资源级队列与有界会话所有权 |
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
-| `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
+| `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen,terminal_model}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕与宽字符边界适配、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
 | `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
@@ -274,6 +274,7 @@ node scripts/rp-3a-terminal-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target
 
 - daemon 内增加有界 VTE 事件适配层；仅屏幕模型在宽字符即将跨越末尾空 cell 时填充当前属性的空格并回退，再让 vt100 执行宽字符，从而保存软换行。实时 Output 继续传输未经修改的原始字节。字符宽度取同版本 unicode-width；不据此宣称复杂字素簇兼容。
 - 适配层完整保留当前已支持的 print/control/ESC/CSI 语义，OSC/DCS 不影响现有屏幕状态且不向客户端回写。使用固定容量 VTE（关闭 default features），参数数量受解析器内置上限约束。分裂 UTF-8、ANSI 与 PTY chunk 不得改变结果；硬换行不得误标为软换行。扩展单测及独立 Node 向量后再报告恢复通过。
+- 修正后 `cargo test -p paseo-daemon --lib` **24 项全部通过**；新增宽字符软/硬换行边界，以及 1/2/3/7 字节分块下 CSI 子参数、嵌入控制符、取消序列、OSC/DCS 的既有模型语义对照。Node 完整矩阵与全量网络测试待下面独立记录，不能用本项单测代替。
 
 ## 前置完成后的第一步
 

@@ -126,6 +126,56 @@ fn ansi_snapshot_reconstructs_overwrites_colors_wide_text_wrap_and_pending_curso
 }
 
 #[test]
+fn wide_character_at_last_column_is_a_soft_wrap_but_explicit_newline_is_not() {
+    for input in [
+        "1234567六a",
+        "\x1b[31;44m1234567六a",
+        "12345678\r\x1b[7C\x1b[32m六a",
+        "\x1b[7C六a",
+    ] {
+        let mut model = parser(size(3, 8));
+        for &byte in input.as_bytes() {
+            model.process(&[byte]);
+        }
+        assert!(model.screen().row_wrapped(0), "{input:?}");
+        assert_eq!(model.screen().cell(1, 0).unwrap().contents(), "六");
+        assert_eq!(model.screen().cursor_position(), (1, 3));
+        assert_roundtrip(input.as_bytes(), 3, 8);
+    }
+    let mut hard = parser(size(3, 8));
+    hard.process("1234567\r\n六a".as_bytes());
+    assert!(!hard.screen().row_wrapped(0));
+    // A pending wrap after a full row must not be mistaken for the gap case.
+    assert_roundtrip("12345678六a".as_bytes(), 3, 8);
+    assert_roundtrip("1234567六abcdef六abcdef六abcdef".as_bytes(), 2, 8);
+}
+
+#[test]
+fn model_adapter_preserves_split_controls_csi_subparameters_and_ignored_strings() {
+    let input = b"\x1b]2;title text\x1b\\abc\x1bP1;2qignored payload\x1b\\\r\n\x1b[38:2::7:19:103mRGB\x1b[0m\x1b[2;4H!\x1b[?1h\x1b[?2004h\x1b=\x1b[5 q\x1b[?25l\x1b[3\x08C?\x1b[123\x18x\x1b[2;3H\x1b7X\x1b8+\x1b[1K\x1b[3@z\x1b[2P";
+    let mut native = vt100::Parser::new(
+        NonZeroU16::new(4).unwrap(),
+        NonZeroU16::new(20).unwrap(),
+        SCROLLBACK,
+    );
+    native.process(input);
+    for chunk in [1, 2, 3, 7, input.len()] {
+        let mut model = parser(size(4, 20));
+        for part in input.chunks(chunk) {
+            model.process(part);
+        }
+        assert_eq!(
+            model.screen().state_formatted(),
+            native.screen().state_formatted()
+        );
+        assert_eq!(
+            capture(model.screen(), &request(None, None)).unwrap(),
+            capture(native.screen(), &request(None, None)).unwrap()
+        );
+    }
+}
+
+#[test]
 fn alternate_screen_snapshot_keeps_saved_normal_screen_when_application_exits() {
     let input = b"normal\r\nretained\x1b[?1049h\x1b[2J\x1b[H\x1b[32mALT\x1b[2;2H!";
     assert_roundtrip(input, 4, 12);

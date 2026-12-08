@@ -1,5 +1,8 @@
 //! Per-terminal ANSI state. Parsing and snapshots run off Tokio workers.
-use crate::dispatch::{DispatchError, Result};
+use crate::{
+    dispatch::{DispatchError, Result},
+    terminal_model::TerminalModel,
+};
 use paseo_pty::{OutputChunk, Session, Subscription, TerminalSize};
 use serde_json::{Value, json};
 use std::num::NonZeroU16;
@@ -103,8 +106,8 @@ impl Drop for TerminalScreen {
     }
 }
 
-fn parser(size: TerminalSize) -> vt100::Parser {
-    vt100::Parser::new(
+fn parser(size: TerminalSize) -> TerminalModel {
+    TerminalModel::new(
         NonZeroU16::new(size.rows).unwrap(),
         NonZeroU16::new(size.cols).unwrap(),
         SCROLLBACK,
