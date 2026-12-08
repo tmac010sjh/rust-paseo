@@ -22,6 +22,68 @@ async fn rpc_streaming_approval_typed_ids_and_resume_history() {
 }
 
 #[tokio::test]
+async fn notifications_with_optional_context_stream_after_start_and_resume() {
+    for scenario in ["thread_only", "unscoped"] {
+        let mut peer = Peer::new(ProviderKind::Codex, scenario);
+        let handle = conversation(&peer, false).await;
+        peer.spec.resume = Some(handle);
+        conversation(&peer, false).await;
+    }
+}
+
+#[test]
+fn optional_turn_context_is_bounded_by_the_live_turn_and_explicit_ids() {
+    use serde_json::json;
+    let peer = Peer::new(ProviderKind::Codex, "normal");
+    let mut codec = CodexCodec::new();
+    codec.start(&peer.spec).unwrap();
+    codec.on_frame(json!({"id":1,"result":{}})).unwrap();
+    codec
+        .on_frame(json!({"id":2,"result":{"thread":{"id":"thread"}}}))
+        .unwrap();
+    let delta = json!({"method":"item/agentMessage/delta","params":{"threadId":"thread","itemId":"msg","delta":"root text"}});
+    assert!(codec.on_frame(delta.clone()).unwrap().is_empty());
+    codec
+        .on_command(Command::Send {
+            turn_id: "local".into(),
+            text: "hi".into(),
+        })
+        .unwrap();
+    // Thread-only events may arrive before the native turn response. Optional
+    // extensions (even with turn fields) do not exhaust the pre-response budget.
+    for _ in 0..128 {
+        assert!(codec.on_frame(json!({"method":"future/optional","params":{"threadId":"thread","turnId":"turn"}})).unwrap().is_empty());
+    }
+    assert!(codec.on_frame(delta.clone()).unwrap().is_empty());
+    let actions = codec
+        .on_frame(json!({"id":3,"result":{"turn":{"id":"turn"}}}))
+        .unwrap();
+    assert!(
+        matches!(actions.as_slice(), [Action::Emit(ProviderEvent::TextDelta { turn_id, text, .. })] if turn_id == "local" && text == "root text")
+    );
+    for params in [
+        json!({"threadId":"other","itemId":"msg","delta":"foreign"}),
+        json!({"threadId":"thread","turnId":"other","itemId":"msg","delta":"foreign"}),
+        json!({"threadId":"thread","turnId":null,"itemId":"msg","delta":"invalid ID"}),
+    ] {
+        assert!(
+            codec
+                .on_frame(json!({"method":"item/agentMessage/delta","params":params}))
+                .unwrap()
+                .is_empty()
+        );
+    }
+    assert!(codec.on_frame(json!({"method":"error","params":{"threadId":"thread","willRetry":true,"error":{"message":"retrying"}}})).unwrap().is_empty());
+    let actions = codec.on_frame(json!({"method":"error","params":{"threadId":"thread","willRetry":false,"error":{"message":"failed without turnId"}}})).unwrap();
+    assert!(
+        matches!(actions.as_slice(), [Action::Emit(ProviderEvent::TurnFinished { turn_id, outcome: TurnOutcome::Failed { message } })] if turn_id == "local" && message == "failed without turnId")
+    );
+    assert_eq!(codec.state(), CodexState::Ready);
+    assert!(codec.on_frame(delta).unwrap().is_empty());
+    assert_eq!(codec.pending_count(), 0);
+}
+
+#[tokio::test]
 async fn decline_approval() {
     conversation(&Peer::new(ProviderKind::Codex, "deny"), true).await;
 }

@@ -197,10 +197,16 @@ else:
         number += 1
         turn = f"native-turn-{number}"
         def notice(method, extra, turn_id=turn, thread_id=SESSION):
-            emit({"method": method, "params": {"threadId": thread_id, "turnId": turn_id, **extra}})
+            params = {"threadId": thread_id, "turnId": turn_id, **extra}
+            if (SCENARIO in ("thread_only", "unscoped") or (SCENARIO == "mixed_context" and number % 2 == 0)) and turn_id == turn and thread_id == SESSION:
+                params.pop("turnId")
+                if SCENARIO == "unscoped" or (SCENARIO == "mixed_context" and number % 3 == 0):
+                    params.pop("threadId")
+            emit({"method": method, "params": params})
         notice("item/agentMessage/delta", {"itemId": "old", "delta": "must not replay"}, "old-turn")
         notice("item/agentMessage/delta", {"itemId": "msg", "delta": "Hello 🌏\u2028\n"})
         emit({"id": start["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
+        notice("item/agentMessage/delta", {"itemId": "foreign", "delta": "foreign turn must be ignored"}, "foreign-turn")
         end_at("running")
         if SCENARIO in ("interrupt", "ignore_interrupt"):
             control = read()
@@ -214,7 +220,7 @@ else:
         tool = {"item": {"id": f"tool-{number}", "type": "commandExecution", "command": "pwd"}}
         notice("item/started", tool)
         notice("item/started", tool)
-        request_id = number if SCENARIO == "numeric_id" else f"server-{number}"
+        request_id = number if SCENARIO in ("numeric_id", "mixed_context") else f"server-{number}"
         emit({"id": request_id, "method": "item/commandExecution/requestApproval", "params": {"threadId": SESSION, "turnId": turn, "itemId": f"tool-{number}", "command": "pwd"}})
         answer = read()
         assert type(answer["id"]) == type(request_id) and answer["id"] == request_id

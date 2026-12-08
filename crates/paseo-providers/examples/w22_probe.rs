@@ -21,7 +21,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         (
             "MOCK_SCENARIO".into(),
             if provider == ProviderKind::Codex {
-                "numeric_id"
+                "mixed_context"
             } else {
                 "normal"
             }

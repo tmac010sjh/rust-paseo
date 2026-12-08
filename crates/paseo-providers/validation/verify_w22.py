@@ -17,9 +17,9 @@ RELEASE_TARGET = '/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2b-provider-cl
 
 def main():
     report = {'checks': [], 'source_sha256': {}, 'all_passed': False}
-    for folder in ['src', 'tests', 'examples']:
+    for folder in ['src', 'tests', 'examples', 'validation']:
         for path in sorted((CRATE / folder).rglob('*')):
-            if path.is_file():
+            if path.is_file() and path.suffix in {'.rs', '.py', '.mjs'}:
                 report['source_sha256'][str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
     cases = [
         (['cargo', 'fmt', '-p', 'paseo-providers', '--', '--check'], DEBUG_TARGET),

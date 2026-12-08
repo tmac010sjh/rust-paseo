@@ -72,7 +72,7 @@
 
 - 现状差异：此前分支仅有共享契约和 Tokio 运行时，注册表仍为占位实现，`w22_claude`、`w22_codex`、`w22_runtime` 测试入口不存在；旧蜂群结果不作为已验收依据。
 - Claude：实现双向 JSONL `stream-json`，初始化控制请求、用户输入、default / acceptEdits / plan / bypassPermissions 参数、权限允许/拒绝、文本/思考/工具事件、原生 session ID 持久化与 resume。流式事件与最终 assistant 快照不得重复输出；中断与异常退出须完成当前轮次并清空挂起控制请求。
-- Codex：以原版 `app-server` stdio JSON-RPC 为基线，实现 initialize / initialized、thread/start 或 thread/resume、turn/start / turn/interrupt、文本/思考/工具事件、审批响应与错误关联。保留 JSON-RPC 数字/字符串 ID 类型，忽略其他 thread/turn 的通知与可选扩展通知，不回放 resume 历史为新输出。
+- Codex：以原版 `app-server` stdio JSON-RPC 为基线，实现 initialize / initialized、thread/start 或 thread/resume、turn/start / turn/interrupt、文本/思考/工具事件、审批响应与错误关联。保留 JSON-RPC 数字/字符串 ID 类型，忽略其他 thread/turn 的通知与可选扩展通知，不回放 resume 历史为新输出。对齐原版 ItemTextDelta / TurnError 等 schema 中可省略上下文的通知：有显式 threadId / turnId 时严格匹配，无上下文 ID 时仅绑定该 transport 的当前根线程及已确认的活动 turn；在 turn/start 回复前按相同字节/数量预算缓冲受支持的本线程事件，可选未知通知不占用缓冲，空闲期不回放。
 - 共享运行时：默认注册两种真实 codec；有界命令、帧与事件队列，输入帧大小限制（Claude 默认 4 MiB，Codex 对齐原版为 128 MiB，并验证大于 4 MiB 的线程恢复）；握手超时、中断截止时间、非 JSON/截断帧、stderr 洪泛、慢消费者、stdin 背压、关闭和 Drop 均须可终止；清理仅限当前会话进程组及后代。长会话不保留无限增长的完成轮次集合，近期去重窗口为 256。
 - 第 7 轮退出语义核查：未主动关闭时，stdout EOF 或子进程退出后的输出排空超时必须报告 SessionFailed 并设置 ExitReport.error，包括空闲时退出及退出码为 0 的情形；不能把缺少终止帧的活动 turn 当作正常完成。已收到终止帧的 turn 保持原结局且不重复结束，尾部有效帧在 EOF 前按序处理；主动 Close / Drop 保持正常清理语义。新增 mock 覆盖空闲、活动、完成后三个阶段的 EOF / 零码退出 / 非零退出。stdin 背压验收由对端读取大帧前缀后明确置位的隔离文件驱动，再开始计算关闭耗时，不以固定 sleep 推断写入已阻塞。
 - 验证：创建三个上述真实集成测试入口，全部用临时 HOME / cwd 内的独立 mock 可执行文件，不调用外部 API、不访问生产数据和端口。补充只读加载本机 Claude SDK 与原版 Codex RPC transport 的离线 Oracle（逐 turn 语义投影，不等同完整 Node AgentSession/Daemon 对拍）与 release 生命周期/背压验证；保留可复现脚本及三轮串行耗时/RSS 数据，P99 使用 nearest-rank 并保留原始耗时，明确比较对象、主机调度影响及不覆盖真实模型推理的限制。

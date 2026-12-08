@@ -18,10 +18,10 @@ CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-2b-provider-claude-codex \
 cargo test -p paseo-providers
 ```
 
-三个真实目标共 23 个测试：
+三个真实目标共 25 个测试：
 
 - `w22_claude`：四种权限模式、新建和恢复后的双向对话、权限允许/拒绝/取消、重复快照、中断与复用、状态字节上限、受管理参数保护。
-- `w22_codex`：四种权限模式、审批 ID 类型、恢复及历史隔离、5 MiB 恢复帧、恢复失败/ID 不匹配、提前到达事件、最终消息快照、未知服务端 RPC 和缓冲字节上限。
+- `w22_codex`：四种权限模式、审批 ID 类型、恢复及历史隔离、5 MiB 恢复帧、恢复失败/ID 不匹配、提前到达事件、缺省 thread/turn 上下文的关联与隔离、无 turnId 的重试/失败通知、最终消息快照、未知服务端 RPC、可选扩展噪声及缓冲字节上限。
 - `w22_runtime`：握手失败/超时、非法和截断/超长帧、空闲/活动/完成后三阶段的 EOF/零码退出/异常退出（两 Provider 共 18 种组合）、尾帧保留、stderr 洪泛、进程组与 stubborn 后代清理、Drop、满事件队列、停止读取 stdin、明确背压错误、忽略中断的截止时间、12 个并行会话隔离。
 
 测试对端 `tests/support/mock_peer.py` 会检查适配器实际发出的协议报文。stdin 背压用例等待对端读到 2 MiB 大帧的 32 字节前缀并写入隔离标记后，才开始验证 2 秒关闭预算；不以固定 sleep 猜测 writer 状态。每次在临时目录复制为可执行文件，HOME、CODEX_HOME、cwd、TMPDIR 都在隔离目录内；不调用真实模型、不消耗 API、不使用网络端口。
@@ -50,7 +50,7 @@ python3 crates/paseo-providers/validation/run_w22.py \
 
 脚本串行执行三轮，每轮分别启动 Rust 和 Node 的 Claude / Codex 会话；每个进程完成同样的本地 mock 对话。Claude Node 端只读加载已安装的 `@anthropic-ai/claude-agent-sdk` ProcessTransport/Query；Codex Node 端只读加载 `@getpaseo/server` 的 `CodexAppServerClient`，不是手写 Node 协议解析器。每个完成 turn 的文本、思考、工具数、权限数与完成结果必须与 Rust 一致。可通过 `--node-modules` 指定不同安装位置。
 
-本机基线为 `@getpaseo/server` 0.18.2、Claude SDK 0.3.326。共享向量对 Claude 使用 `\u2028`/`\u2029` JSON 转义，因为该 SDK 的读行器会拆分原样 Unicode 行分隔符；Codex 保留原样 U+2028。SDK 的 `--permission-mode=default` 与 Rust 的双参数形式等价。
+本机基线为 `@getpaseo/server` 0.18.2、Claude SDK 0.3.326。Codex 对拍向量交替覆盖显式 turnId、仅 threadId 及省略两者的根线程通知；该行为对应原版 `ItemTextDeltaNotificationSchema` / `TurnErrorNotificationSchema` 的可选上下文字段，显式其他 thread/turn 的通知仍须忽略。共享向量对 Claude 使用 `\u2028`/`\u2029` JSON 转义，因为该 SDK 的读行器会拆分原样 Unicode 行分隔符；Codex 保留原样 U+2028。SDK 的 `--permission-mode=default` 与 Rust 的双参数形式等价。
 
 wall 时间包括进程启动、Node 模块加载、mock 启动、全部轮次和关闭；RSS 为适配进程的 `/proc/self/status` VmHWM，不含两端相同的 Python mock 子进程。每个 turn 的耗时包括本地进程管道、mock 调度及 mock 写入隔离目录的测试报文。P99 使用 nearest-rank `ceil(n*0.99)-1`，保留全部排序后的原始耗时。对比不能推导真实模型推理速度、完整 Paseo AgentSession 或 Daemon 的收益。
 

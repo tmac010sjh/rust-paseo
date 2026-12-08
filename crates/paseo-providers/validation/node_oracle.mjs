@@ -76,7 +76,12 @@ if (provider === 'claude') {
         return { decision: 'accept' };
     });
     client.setNotificationHandler((method, params) => {
-        if (!current || params.threadId !== 'codex-native' || params.turnId !== expectedTurn) return;
+        if (!current) return;
+        // The baseline AgentSession schemas permit absent threadId/turnId. Route
+        // those to this transport's active root turn, but reject explicit strangers.
+        if (params.threadId !== undefined && params.threadId !== 'codex-native') return;
+        const nativeTurn = params.turnId ?? params.turn?.id;
+        if (nativeTurn !== undefined && nativeTurn !== expectedTurn) return;
         if (method === 'item/agentMessage/delta') current.text += params.delta;
         if (method === 'item/reasoning/summaryTextDelta') current.thinking += params.delta;
         if (method === 'item/started') toolIds.add(params.item.id);

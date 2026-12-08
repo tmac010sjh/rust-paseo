@@ -339,16 +339,20 @@ impl CodexCodec {
             input: params.clone(),
         })])
     }
+    fn matches_thread(&self, params: &Value) -> bool {
+        // Older app-server notifications may omit the root thread context. This
+        // transport owns one root thread; an explicit foreign/invalid ID never routes.
+        params.get("threadId").is_none_or(|id| {
+            id.as_str()
+                .is_some_and(|id| Some(id) == self.thread.as_deref())
+        })
+    }
     fn matches_turn(&self, params: &Value) -> bool {
-        let Some(turn) = &self.turn else {
+        let Some(native) = self.turn.as_ref().and_then(|turn| turn.native.as_deref()) else {
             return false;
         };
-        params.get("threadId").and_then(Value::as_str) == self.thread.as_deref()
-            && params
-                .get("turnId")
-                .and_then(Value::as_str)
-                .or_else(|| params["turn"]["id"].as_str())
-                .is_some_and(|id| turn.native.as_deref() == Some(id))
+        self.matches_thread(params)
+            && native_turn_id(params).is_none_or(|id| id.as_str() == Some(native))
     }
     fn notification(&mut self, frame: Value) -> Result<Vec<Action>> {
         let method = frame["method"].as_str().unwrap_or("");
@@ -500,6 +504,11 @@ impl CodexCodec {
         }
     }
 }
+fn native_turn_id(params: &Value) -> Option<&Value> {
+    params
+        .get("turnId")
+        .or_else(|| params.get("turn").and_then(|turn| turn.get("id")))
+}
 fn nonempty(value: Option<&Value>) -> Option<&str> {
     value
         .and_then(Value::as_str)
@@ -628,17 +637,28 @@ impl Codec for CodexCodec {
                 self.fail("Codex RPC ID must be an integer or a string of at most 1024 bytes")
             );
         }
-        // Buffer only turn-scoped events while start is pending. This permits requests and
-        // notifications to overtake the response without binding an old turn to this one.
+        // The start response remains authoritative even when notifications omit
+        // turnId (as permitted by the original transport's notification schemas).
+        // Buffer supported turn traffic only; optional extension noise must not
+        // consume this budget. Foreign explicit IDs are still rejected on replay.
         if self.turn.as_ref().is_some_and(|t| t.native.is_none())
-            && frame.get("method").is_some()
-            && frame["params"]["threadId"].as_str() == self.thread.as_deref()
-            && (frame["params"].get("turnId").is_some() || frame["params"].get("turn").is_some())
+            && matches!(
+                frame["method"].as_str(),
+                Some(
+                    "item/agentMessage/delta"
+                        | "item/reasoning/summaryTextDelta"
+                        | "item/reasoning/textDelta"
+                        | "item/started"
+                        | "item/completed"
+                        | "error"
+                        | "turn/completed"
+                        | "item/commandExecution/requestApproval"
+                        | "item/fileChange/requestApproval"
+                )
+            )
+            && self.matches_thread(&frame["params"])
             && !self.retired.iter().any(|id| {
-                Some(id.as_str())
-                    == frame["params"]["turnId"]
-                        .as_str()
-                        .or_else(|| frame["params"]["turn"]["id"].as_str())
+                Some(id.as_str()) == native_turn_id(&frame["params"]).and_then(Value::as_str)
             })
         {
             let turn = self.turn.as_mut().unwrap();

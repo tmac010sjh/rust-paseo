@@ -40,7 +40,7 @@ def main():
                     shutil.copyfile(CRATE / 'tests/support/mock_peer.py', peer)
                     peer.chmod(0o700)
                     env = {'HOME': home, 'CODEX_HOME': home, 'TMPDIR': home, 'PATH': '/usr/bin:/bin',
-                           'MOCK_PROVIDER': provider, 'MOCK_SCENARIO': 'numeric_id' if provider == 'codex' else 'normal',
+                           'MOCK_PROVIDER': provider, 'MOCK_SCENARIO': 'mixed_context' if provider == 'codex' else 'normal',
                            'PYTHONDONTWRITEBYTECODE': '1', 'PASEO_NODE_MODULES': str(args.node_modules.resolve())}
                     command = [str(binary)] if implementation == 'rust' else [node, str(HERE / 'node_oracle.mjs')]
                     command += [provider, str(peer), home, str(args.turns)]
