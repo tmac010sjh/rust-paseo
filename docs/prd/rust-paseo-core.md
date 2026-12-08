@@ -84,6 +84,17 @@
 
 ## 4. 验收标准
 
+### W1.2 Noise E2EE 字节兼容细则
+
+- 以本机只读 `@getpaseo/cli/node_modules/@getpaseo/relay/dist/` 为对照，实现 `Noise_NK_25519_ChaChaPoly_SHA256` 的 CipherState、SymmetricState、NK 握手与双向 transport key；使用 RustCrypto / dalek 原语，不自行实现密码学算法。
+- 密钥 JSON 兼容 `{ "v": 2, "publicKeyB64": "…", "secretKeyB64": "…" }`，公钥使用规范 Base64，拒绝低阶 DH 公钥；密钥内存释放时清零，调试输出隐藏私钥。
+- protected 握手固定 prologue `paseo-relay-e2ee/1`，以 `e2ee_hello` / `e2ee_ready` 的 `protected: {v:1,message:Base64}` 传递；参数为 `[1, binaryCiphertext ? 1 : 0]`。存在但无效的 protected 字段必须拒绝，禁止降级。
+- protected-record 头为 kind(1) / flags(1) / totalLength(u32 BE)，每块使用空 AD 加密并添加密文长度(u16 BE)，Noise 消息上限 65535 字节、单块数据上限 65513 字节、应用帧上限 u32::MAX；解码须先核对精确线缆长度再分配，任何鉴权/分片/UTF-8 错误关闭通道。
+- 保留 legacy `nonce(24) || tag(16) || XSalsa20 ciphertext` 及二进制能力协商，最低模式可要求 protected；重试不得更换握手 transcript 或重置计数器。
+- Rust 提供独立于 WebSocket 的逐连接状态机与 Tokio 异步 transport 接口。Rust async open 等待握手完成后交回通道；握手中的排队、物理 WebSocket 路由、重连与心跳由调用方适配层管理，客户端 hello 每秒重试原文。
+- `cargo test -p paseo-relay` 覆盖状态转换、计数器耗尽、篡改/重放、分片与长度边界、降级策略；Node 跨语言脚本直接调用真实模块，验证 Rust/Node 双方作为发起端和响应端的握手与文本/二进制消息互通，并固定向量逐字节对拍。全部测试只用临时数据、管道或临时端口，不接触生产配置。
+- 实现与接入说明：`crates/paseo-relay/README.md`；跨语言验收入口：`crates/paseo-relay/tests/node_interop.mjs`（由 Cargo 集成测试自动运行）；脱敏验证结果：`crates/paseo-relay/tests/evidence/interop.json`。50 条独立 Tokio 连接用于功能并发验证，不计作完整 Daemon 的延迟或 RSS 达标证据。
+
 1. **协议与加密互通验收**：`paseo-relay` 与 `@getpaseo/relay`（Node 真实模块）双向 Noise 握手与加解密互测 100% 通过；`@getpaseo/client` 连接 `rust-paseo` Daemon 能完成 `hello`、列项目、建 Agent、发消息、读 Timeline、停/归档完整闭环。
 2. **CLI 兼容验收**：`rust-atool` 监督器调用的全部 `paseo` 子命令（`run`、`ls`、`logs --json --tail`、`inspect --json`、`send`、`stop`、`archive`、`workspace ls/archive`、`project ls/delete`、`status --json`）经自动化契约测试全绿。
 3. **官方客户端真机/网页验收**：在独立隔离端口/临时配置下，通过 `app.paseo.sh` + 自建 Relay 完成连接、对话、流式输出与终端操作，无转圈卡死。
