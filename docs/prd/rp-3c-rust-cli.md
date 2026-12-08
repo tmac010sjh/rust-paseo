@@ -3,7 +3,7 @@
 - 子项目：`rp-3c-rust-cli`；阶段：Pre-Research（最多 35%，不代表可割接）。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
-- 前置：`rp-1a-protocol-schema`、`rp-3a-daemon-ws-core` 尚未交付；目前协议、Daemon crate 只有占位。
+- 前置：当前 worktree 的协议与 Daemon crate 仍为占位；本轮结束时 `rp-1a-protocol-schema` handoff 已 done（待集成合入），`rp-3a-daemon-ws-core` 仍为 35% 预研、未 done。因此 CLI 保持预研 35%，等待正式 Daemon 接口。
 
 ## 范围与文件台账
 
@@ -17,6 +17,7 @@
 | `scripts/cli_offline_oracle.mjs` | 在 VM 中执行只读原版源码的纯转换函数及带内存客户端的 handler，与 Rust 使用同一组离线语料对拍；校验原版源码 SHA-256 |
 | `scripts/cli_timeline_oracle.mjs` | 原版时间线分页与 JSON follow writer 对拍：5 组历史、30 组 filter/tail/follow 组合 |
 | `scripts/bench_cli_startup.py` | 隔离进程启动基准；请求延迟须待真实 Daemon 接入后再测 |
+| `docs/validation/rp-3c-cli-pre-research.json` | 本轮测试、原版对拍及 release 启动基准的脱敏结果 |
 
 依用户边界，不修改 `AGENTS.md` 或 `docs/ROADMAP.md`；本表作为新增独立范围的路径台账。
 
@@ -26,13 +27,13 @@
 
 全局 `--home`、`--host`、`--json`、`--format table|json|yaml`、`--quiet` 可出现在子命令前后；`--json` 优先于 `--format`，普通命令 quiet 输出 schema 的 ID。`run/send --no-wait` 不等待任务完成；`run` 兼容原版隐藏别名 `--detach`、`-d/--background`、`--name`。支持监督器的 `run --provider pi --model xc/gpt-6.1-sol --thinking max --title ... --cwd ... --no-wait --json <prompt>`、`send <id> <prompt> --no-wait --json`、`ls --all --global --json`、`inspect <id> --json`、`logs <id> --json --tail N`、`stop <id>`、`archive <id>`。
 
-`run` 还保留 mode、workspace、worktree、image、env、label、wait-timeout、output-schema 等常用参数；`send` 接受位置 prompt、`--prompt`、`--prompt-file` 中恰好一个来源。文件内容读取在后续执行层完成。`logs --tail` 为非负整数；`--filter`、`--since`、`--follow` 先冻结输入，跟随输出另行接入。`stop` 要求 id、`--all`、`--cwd` 至少一项。`daemon start --timeout` 默认 600 秒，`stop --timeout` 默认 15 秒、`--kill-timeout` 默认 3 秒；`start --listen/--foreground` 是预留 Rust 扩展，非原版选项。
+`run` 还保留 mode、workspace、worktree、image、env、label、wait-timeout、output-schema 等常用参数；`send` 接受位置 prompt、`--prompt`、`--prompt-file` 中恰好一个来源。文件内容以 UTF-8 在执行层读取，保留原始换行与空白。`logs --tail` 为非负整数；`--filter`、`--since`、`--follow` 先冻结输入，跟随输出另行接入。`stop` 要求 id、`--all`、`--cwd` 至少一项。`daemon start --timeout` 默认 600 秒，`stop --timeout` 默认 15 秒、`--kill-timeout` 默认 3 秒；`start --listen/--foreground` 是预留 Rust 扩展，非原版选项。
 
-目标选择与原版保持一致：显式 home/host 互斥，显式选择覆盖环境；否则 `PASEO_HOME`、`PASEO_HOST` 同时设置为歧义；默认 `$HOME/.paseo`。本地操作 `daemon start` 拒绝显式 host，并忽略环境 host。不同值的重复选择器须拒绝，不能悄悄选最后一个。目标合同先表达本地实例或显式 endpoint；不臆造 Unix socket 文件名或 WS 帧。
+目标选择与原版保持一致：显式 home/host 互斥，显式选择覆盖环境；否则 `PASEO_HOME`、`PASEO_HOST` 同时设置为歧义；默认 `$HOME/.paseo`。本地操作 `daemon start` 拒绝显式 host，并忽略环境 host。不同值的重复选择器须拒绝，不能悄悄选最后一个。Clap 的跨层全局参数传播会丢弃前值，因此在正常解析后从原始 argv 恢复所有选择器；显式 `--` 后的 prompt 不参加选择器提取。目标合同先表达本地实例或显式 endpoint；不臆造 Unix socket 文件名或 WS 帧。
 
 ## 输出数据合同
 
-JSON 输出为单个合法 JSON 值加换行，错误为 `{ "error": { "code": "...", "message": "..." } }`；错误进程非零退出，输出留在 stderr，stdout 不混入提示。保留原版 null、大小写、字段缺省规则，尤其：
+JSON 输出为单个合法 JSON 值加换行，错误为 `{ "error": { "code": "...", "message": "..." } }`；错误进程非零退出，输出留在 stderr，stdout 不混入提示。原版对非法 tail 文本用 JS parseInt 处理较宽松；Rust 要求完整非负整数，合法监督器参数不受影响。表格按字段语义兼容，不冻结终端宽度与颜色的字节布局。保留原版 null、大小写、字段缺省规则，尤其：
 
 - inspect：`Id, Name, Provider, Model, Thinking, Status, Archived, ArchivedAt, Mode, Cwd, CreatedAt, UpdatedAt, LastUsage, Capabilities, AvailableModes, PendingPermissions, Worktree, ParentAgentId`。Model 优先 runtimeInfo.model，空串和 default 回落；Thinking 默认 auto，Mode 默认 default。Usage 子字段 `InputTokens/OutputTokens/CachedTokens/CostUsd`，capabilities 子字段 `Streaming/Persistence/DynamicModes/McpServers`。
 - run/import：`agentId, status, provider, cwd`，原始 title 缺省时不补 null。run 无等待时 running 保留，其余映射 created；完成等待的状态由后续执行层决定。
@@ -52,7 +53,7 @@ Timeline 页使用 `epoch/entries/startCursor/hasOlder/reset/staleCursor/gap` �
 
 本轮交付参数解析、目标选择、输出投影/渲染、分页算法、离线集成/差分测试与启动基准脚本。二进制对于需要 Daemon 的有效命令明确报 `TRANSPORT_UNAVAILABLE`；不得伪造执行成功、启动子 agent、创建 daemon、读写生产 home。只在测试驱动器注入 fixture。解析器自身报错目前遵循 clap 的 stderr/退出码；正式执行层需继续完善与原版错误码、quiet 和 logs 独立输出语义的一致性。
 
-正式阶段待办：接入共享协议 hello/auth/request correlation，优先正式发布的本地 Unix socket，其次 WS；实现生命周期、文件输入、wait/follow、provider/workspace 请求组织与所有命令真实闭环；与隔离 Node/Rust Daemon 进行完整差分，验证监督器行为，release 冷启动+请求 <20ms（上位冷启动目标 <15ms）。当前启动测量仅代表解析/投影，不宣称请求延迟或内存收益。
+正式阶段待办：接入共享协议 hello/auth/request correlation，优先正式发布的本地 Unix socket，其次 WS；实现生命周期、文件输入、wait/follow、provider/workspace 请求组织与所有命令真实闭环；与隔离 Node/Rust Daemon 进行完整差分，验证监督器行为，release 冷启动+请求 <20ms（上位冷启动目标 <15ms）。当前启动测量仅代表参数启动路径，不宣称请求延迟或内存收益。
 
 ## 验证
 
@@ -66,3 +67,5 @@ python3 scripts/bench_cli_startup.py --binary /path/to/rust-paseo --iterations 5
 ```
 
 所有二进制测试使用临时 home，所有后续网络测试使用随机空闲端口；不连接 6767，不运行 `paseo run` / `paseo agent`。
+
+本轮实测：30 个 Rust 测试通过；27 条原版 JSON golden、5 组分页、30 组日志 filter/tail/follow 差分共 62 项一致。release 全新进程启动（3 次预热后每场景串行 30 次、已暖文件缓存）`--help` P50 为 2.859ms，原版 117.709ms，快 41.2 倍；`--version` P50 为 2.570ms，原版 95.792ms，快 37.3 倍。共享主机负载下原版尾延迟波动较大，完整分位数见验证 JSON；未测 Daemon 请求延迟和 RSS。
