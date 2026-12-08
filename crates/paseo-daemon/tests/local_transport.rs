@@ -279,8 +279,9 @@ async fn fixture_subscription(mut session: LocalSession, manager: Arc<AgentManag
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_websocket_subscribers_and_reconnect_replay_are_gap_free() {
-    timeout(Duration::from_secs(15), async {
+async fn fifty_websocket_subscribers_disconnect_and_reconnect_without_gaps() {
+    const CLIENTS: usize = 50;
+    timeout(Duration::from_secs(30), async {
         let manager = Arc::new(AgentManager::default());
         manager
             .create(NewAgent {
@@ -293,7 +294,10 @@ async fn concurrent_websocket_subscribers_and_reconnect_replay_are_gap_free() {
             .await
             .unwrap();
         let mut server = LocalServer::bind(
-            LocalTransportConfig::default(),
+            LocalTransportConfig {
+                pending_sessions: NonZeroUsize::new(CLIENTS).unwrap(),
+                ..Default::default()
+            },
             LocalCredential::from_token(TOKEN).unwrap(),
         )
         .await
@@ -323,9 +327,9 @@ async fn concurrent_websocket_subscribers_and_reconnect_replay_are_gap_free() {
                 }
             })
         };
-        let barrier = Arc::new(Barrier::new(9));
+        let barrier = Arc::new(Barrier::new(CLIENTS + 1));
         let mut clients = JoinSet::new();
-        for _ in 0..8 {
+        for _ in 0..CLIENTS {
             let barrier = barrier.clone();
             clients.spawn(async move {
                 let mut socket = tcp(address).await;
@@ -337,11 +341,34 @@ async fn concurrent_websocket_subscribers_and_reconnect_replay_are_gap_free() {
                 .await;
                 let snapshot = receive(&mut socket).await;
                 assert_eq!(snapshot["message"]["sequences"], json!([]));
+                let mut cursor: TimelineCursor =
+                    serde_json::from_value(snapshot["message"]["cursor"].clone()).unwrap();
                 barrier.wait().await;
                 for seq in 1..=64 {
                     assert_eq!(receive(&mut socket).await["message"]["seq"], seq);
+                    cursor.seq = seq;
                 }
                 socket.close(None).await.unwrap();
+                drop(socket);
+                barrier.wait().await; // All clients have disconnected.
+                barrier.wait().await; // Offline output is now available.
+                let mut reconnected = tcp(address).await;
+                authenticate(&mut reconnected).await;
+                send(
+                    &mut reconnected,
+                    json!({"type":"session","message":{"type":"fixture.subscribe","cursor":cursor}}),
+                )
+                .await;
+                let replay = receive(&mut reconnected).await;
+                assert_eq!(
+                    replay["message"]["sequences"],
+                    json!((65..=80).collect::<Vec<_>>())
+                );
+                assert_eq!(replay["message"]["gap"], false);
+                assert_eq!(replay["message"]["reset"], false);
+                barrier.wait().await; // All clients have consumed their replay.
+                assert_eq!(receive(&mut reconnected).await["message"]["seq"], 81);
+                reconnected.close(None).await.unwrap();
             });
         }
         barrier.wait().await;
@@ -349,29 +376,16 @@ async fn concurrent_websocket_subscribers_and_reconnect_replay_are_gap_free() {
             manager.append("a", None, json!(seq)).await.unwrap();
             tokio::task::yield_now().await;
         }
-        while let Some(result) = clients.join_next().await {
-            result.unwrap();
-        }
-        let cursor = manager.timeline("a", None).await.unwrap().cursor;
+        barrier.wait().await;
         for seq in 65..=80 {
             manager.append("a", None, json!(seq)).await.unwrap();
         }
-        let mut reconnected = tcp(address).await;
-        authenticate(&mut reconnected).await;
-        send(
-            &mut reconnected,
-            json!({"type":"session","message":{"type":"fixture.subscribe","cursor":cursor}}),
-        )
-        .await;
-        let replay = receive(&mut reconnected).await;
-        assert_eq!(
-            replay["message"]["sequences"],
-            json!((65..=80).collect::<Vec<_>>())
-        );
-        assert_eq!(replay["message"]["gap"], false);
-        assert_eq!(replay["message"]["reset"], false);
+        barrier.wait().await;
+        barrier.wait().await;
         manager.append("a", None, json!(81)).await.unwrap();
-        assert_eq!(receive(&mut reconnected).await["message"]["seq"], 81);
+        while let Some(result) = clients.join_next().await {
+            result.unwrap();
+        }
         stop_tx.send(()).unwrap();
         dispatcher.await.unwrap();
     })

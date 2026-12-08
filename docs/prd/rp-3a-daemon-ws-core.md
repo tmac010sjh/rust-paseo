@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：预研；前置协议、存储、Git、PTY、Provider 未完成，交付上限 35%，不宣称官方客户端完整兼容。
+- 阶段：预研；前置公共接口尚未合入本 worktree，预研完成时交付进度为 60%，不宣称官方客户端完整兼容。第 2 轮调度器列出的未完成前置为 Git 与两个 Provider；本分支的 protocol/storage/PTY 也仍是占位实现，正式接入时须先同步前置提交。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -31,6 +31,8 @@
 - 最终 daemon 启动参数冻结为 `--home <explicit-path> --listen <ip:port> [--unix-socket <path>] [--worker-threads <positive>]`。TCP 测试用 `127.0.0.1:0`，socket 放临时 home。`--home` 解析与生命周期集成由 W3.4 协作提供；本轮保持 main 入口，不额外占用正式 CLI。
 - 本地传输原型配置默认 `127.0.0.1:0`，避免无意占用生产默认端口；正式固定端口由生命周期/CLI 集成时显式传入。`shutdown()` 会排空连接任务并仅删除自己绑定的 socket inode，拒绝覆盖现有 socket/文件。
 - 本地传输原型只负责已验证 hello、顶层心跳及 session 通道，将 session payload 交给上层有界通道；不提前复制前置项目的完整消息 schema。handshake 差分仅比较已实现的 hello 字段，session 语料仅验证 Node schema，不将其报告为完整 Rust wire 兼容。
+- 第 2 轮补齐传输验证合同：不读取输出的 Unix 客户端触发写超时后释放连接名额与 session 通道，其他连接持续响应；关闭服务须能立即回收正在阻塞写入的任务。TCP 为多帧交互启用 `TCP_NODELAY`，避免小型状态帧后的 timeline 帧被 Nagle 延迟；用只含夹具请求的 50 客户端本地网络基准记录优化前后原始数据。
+- 50 客户端订阅测试须逐条验证实时序号、全部断线后的回放和重连后的实时序号。网络基准独立使用临时 home/凭据、回环端口 0、合成请求与短期负载；它不替代真实 Provider/持久化/官方客户端的 5 分钟验收，也不把同进程客户端+服务端 RSS 当成 daemon RSS。
 
 ## 正式集成请求矩阵
 
@@ -60,7 +62,7 @@
 - 传输测试仅使用临时 home、TCP 端口 0 与临时 Unix socket，覆盖无凭据/错误凭据、hello 超时、多个客户端、断线重连与有界关闭，不启动真实 Provider。
 - Oracle 脚本导入本机真实 v0.18.2 schema；对预研 fixture 逐条比较成功/失败。若依赖缺失要清楚报错，禁止把跳过算作通过。
 - 基准只报告本原型实测吞吐/耗时，不把它等同于总 PRD 的 50 客户端 5 分钟生产负载，不臆造 P99/RSS 改善。
-- 预研全部提交后 `pre_research_done=true, progress_pct=35, done=false`，等待已知前置；正式阶段完成全部请求与端到端兼容才可 done。
+- 预研全部提交后 `pre_research_done=true, progress_pct=60, done=false`，等待已知前置；正式阶段完成全部请求与端到端兼容才可 done。
 
 ## 第 1 轮预研验证结果
 
@@ -82,6 +84,35 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core
 ```
 
 Oracle 缺失时会非零退出，不将跳过算通过；可通过 `PASEO_ORACLE_ROOT` 指定另一份只读 `@getpaseo` 包根目录，版本必须为 0.18.2。fixture 内的凭据全部为固定合成测试值，不读取生产凭据。
+
+## 第 2 轮预研验证结果
+
+本轮完成预研收尾，`progress_pct=60, pre_research_done=true, done=false`。未完成前置仍为 `rp-1d-git-worktree-service`、`rp-2a-provider-pi`、`rp-2b-provider-claude-codex`；本 worktree 的 protocol/storage/PTY 尚未同步公共实现，不能启动正式集成或宣布完整 daemon 可用。
+
+- `cargo test -p paseo-daemon`：**28 项测试通过**。原 8 客户端测试扩展为 50 个真实 TCP WebSocket 客户端：每个客户端验证序号 1–64 的实时输出，全部断线后补读 65–80，再验证重连后的实时序号 81，合计验证 **4,050 条 timeline 交付**，无缺口、重复或乱序。请求处理仍是夹具 dispatcher，不是正式 wire 路由。
+- 新增真实 Unix WebSocket 慢读测试：客户端停止读后，150 ms 写超时使连接关闭、session 通道释放、连接名额可复用；同时健康 TCP 客户端持续完成心跳。另将写超时设为 30 秒，确认阻塞写入期间 shutdown 可在测试的 5 秒限时内回收任务、关闭通道并移除自有 socket。两个测试均限制发送次数与总等待时间。
+- TCP accept 后启用 `TCP_NODELAY`，修正状态小帧与后续输出帧遭遇 Nagle/delayed ACK 的延迟。新增 `examples/local_transport_bench.rs` 与两份 workload，分别测单连接和 50 客户端；每请求返回独立 ack/echo 两帧，逐帧校验内容、顺序和数量。
+- `cargo clippy -p paseo-daemon --all-targets -- -D warnings`、`cargo fmt -p paseo-daemon -- --check`、`git diff --check` 通过。Cargo 仍有第 1 轮记录的四项未接入依赖 manifest 警告；没有 Rust 代码 Clippy 警告。
+- Oracle 复核继续通过：20 条 hello 核心字段差分、29 条 Node-only session 合同，未扩大兼容声明。
+
+TCP 小帧对照实测（debug、4 个 Tokio worker、128 字节 payload，同进程运行客户端与服务端）：
+
+| 负载 | TCP_NODELAY 前 | TCP_NODELAY 后 | 说明 |
+| --- | --- | --- | --- |
+| 1 客户端，64 请求，P50 | 45.451 ms | 0.318 ms | 本次短测降低 99.3%，仅是夹具小帧延迟 |
+| 1 客户端，64 请求，P99 | 178.102 ms | 14.622 ms | 64 个样本的 P99 为最大值，不作为稳态 SLO |
+| 50 客户端，3,200 请求，吞吐 | 1,141.21 请求/秒 | 1,494.22 请求/秒 | 6,400 响应帧，前后均无丢帧、乱序 |
+| 50 客户端，3,200 请求，P50 | 41.255 ms | 28.062 ms | 共享宿主机短测 |
+| 50 客户端，3,200 请求，P99 | 74.020 ms | 137.143 ms | 尾延迟没有改善，不宣称网络 P99 达标 |
+
+完整原始结果为 `fixtures/{small-frames,transport-benchmark}-{before,after}.json`。before 使用 `7e6d127` 中 `transport.rs` 的 TCP 配置，after 只增加 accept 后设置 TCP_NODELAY 的五行代码；同一示例与 workload 逐次运行。50 客户端复测后主机 load average 为 14.44 / 7.33 / 8.04，调度抖动与并发争用尚未排除，因此不将单次对照外推为生产提速。以上没有 Node 性能基线、真实 Provider、磁盘持久化、5 分钟持续负载或独立 daemon RSS 测量。
+
+新增复现入口（默认 50 客户端；第二条选择单连接语料；不访问生产 home/端口）：
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo run --quiet -p paseo-daemon --example local_transport_bench
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo run --quiet -p paseo-daemon --example local_transport_bench -- crates/paseo-daemon/fixtures/small-frames-workload.json
+```
 
 ## 前置完成后的第一步
 

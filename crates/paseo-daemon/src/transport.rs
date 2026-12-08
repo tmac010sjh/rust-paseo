@@ -172,6 +172,11 @@ async fn supervise(
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
             accepted = tcp.accept() => match accepted {
                 Ok((stream, _)) => {
+                    // Status and timeline updates often arrive as separate small
+                    // frames; Nagle plus delayed ACKs otherwise adds ~40 ms.
+                    if stream.set_nodelay(true).is_err() {
+                        continue;
+                    }
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
                         let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
                         connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
