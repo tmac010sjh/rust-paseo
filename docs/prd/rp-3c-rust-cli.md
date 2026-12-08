@@ -1,9 +1,9 @@
 # W3.3 纯 Rust 单二进制 CLI 预研合同
 
-- 子项目：`rp-3c-rust-cli`；阶段：Pre-Research（最多 35%，不代表可割接）。
+- 子项目：`rp-3c-rust-cli`；阶段：Pre-Research（本轮监督器上限 55%，不代表可割接）。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
-- 前置：当前 worktree 的协议与 Daemon crate 仍为占位；本轮结束时 `rp-1a-protocol-schema` handoff 已 done（待集成合入），`rp-3a-daemon-ws-core` 仍为 35% 预研、未 done。因此 CLI 保持预研 35%，等待正式 Daemon 接口。
+- 前置：当前 worktree 的协议与 Daemon crate 仍为占位；第 5 轮复核时，`rp-1a-protocol-schema` 已报告 done（待集成合入），`rp-3a-daemon-ws-core` handoff 仍为 `done: false`、`pre_research_done: true`。CLI 的预研交付已全部提交，本轮按最新调度要求报告 `progress_pct: 55`、`pre_research_done: true`、`done: false`，进入 `waiting_deps`，等待正式 Daemon 接口。
 
 ## 范围与文件台账
 
@@ -54,6 +54,12 @@ Timeline 页使用 `epoch/entries/startCursor/hasOlder/reset/staleCursor/gap` �
 本轮交付参数解析、目标选择、输出投影/渲染、分页算法、离线集成/差分测试与启动基准脚本。二进制对于需要 Daemon 的有效命令明确报 `TRANSPORT_UNAVAILABLE`；不得伪造执行成功、启动子 agent、创建 daemon、读写生产 home。只在测试驱动器注入 fixture。解析器自身报错目前遵循 clap 的 stderr/退出码；正式执行层需继续完善与原版错误码、quiet 和 logs 独立输出语义的一致性。
 
 正式阶段待办：接入共享协议 hello/auth/request correlation，优先正式发布的本地 Unix socket，其次 WS；实现生命周期、文件输入、wait/follow、provider/workspace 请求组织与所有命令真实闭环；与隔离 Node/Rust Daemon 进行完整差分，验证监督器行为，release 冷启动+请求 <20ms（上位冷启动目标 <15ms）。当前启动测量仅代表参数启动路径，不宣称请求延迟或内存收益。
+
+## 预研交接与唤醒条件
+
+第 5 轮在本 worktree 复跑监督器指定的 `cargo test -p paseo-cli` 命令（`CARGO_INCREMENTAL=0`、隔离 `CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli`），30 项测试全部通过。现有参数合同、离线原型、Oracle 脚本和 release 启动基准已分别在 `d319867`、`f8ac55e` 提交；未新增真实 Daemon 执行能力，也未重新测量请求延迟或内存。55% 仅表示本轮约定的预研上限，不能作为完成真实命令闭环的证据。
+
+前置未完成期间不再重复启动预研轮次。监督器在 `rp-3a-daemon-ws-core` 完成并合入公共接口后唤醒本任务；恢复时先核对共享协议、鉴权与请求路由，再用临时 home 和随机端口完成 `status/ls/inspect` 最小闭环，随后扩展其他监督器命令与 wait/follow。交接文件保留 `blocked: true` 及前置原因，供未识别 `pre_research_done` 的调度路径暂停空转。
 
 ## 验证
 
