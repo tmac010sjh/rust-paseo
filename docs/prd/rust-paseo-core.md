@@ -69,6 +69,19 @@
 - TTL 默认：终态/明确失败收据 24 小时、未执行/损坏的遗留收据与孤立声明 7 天。年龄以文件 mtime 计算；每轮限制扫描数量，保留目录游标，避免每轮从头扫描和一次加载全部文件；跳过活动请求、符号链接、未知文件与繁忙锁。定时 Tokio 引擎显式启动并支持停止，磁盘工作在线程池执行。
 - 验收：只在 tempfile 目录中测试 Node 格式往返、原子失败/并发提交、索引不重复扫盘、追加/崩溃恢复/大文件尾读、并发幂等冲突、TTL 与 claim 关联及活动请求保护、定时清理与批量回收。Node 对拍脚本只生成隔离测试数据。未实测的 P99/RSS 不作达标声明。
 
+## 3.2 W1.5 原生 PTY 会话引擎（本轮实现约定）
+
+- `crates/paseo-pty` 提供 Linux（含 arm64）原生 PTY，会话可配置 executable/args、cwd、继承或清空环境、env 覆盖、rows/cols；支持有界异步输入和 resize，不依赖 Node 或外部 PTY worker。
+- PTY master 采用非阻塞 fd + Tokio readiness。输出按原始字节广播；每会话有独立锁保护的定长字节环形缓冲，使用单调 byte offset；attach 原子取得回放快照与直播订阅，避免接缝丢失或重复。慢订阅者收到明确的 lag 通知，可按 offset 重新回放，不阻塞其他订阅者或 PTY 读循环。
+- 管理器按 ID 分片；同 ID 并发创建只允许一个成功。支持获取、枚举、移除、整体关闭；关闭拒绝新建，已创建/创建中的会话均须回收。退出状态在输出排空与进程树回收后发布，重复关闭与多方等待应幂等。
+- Linux 每会话使用独立的 Rust fork supervisor/subreaper（仅在子进程设置，不改变 daemon 的进程级信号/收养行为）。关闭先发 TERM，超时后 KILL，按进程组处理并回收被收养的后代；shell 自然退出、句柄丢弃、管理器关闭与创建失败均须清理。fork 后 exec 前仅使用异步信号安全的系统调用；不在 Tokio 工作线程上等待进程退出。
+- 回放容量、直播队列、输入单次大小和输入队列均有界。接口保留二进制字节和退出 code/signal；终端协议与 ANSI 屏幕重建由上层适配，本模块不冒充已完成官方客户端端到端接入。
+- 验收：独立临时 cwd/HOME 下运行 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1e-pty-terminal cargo test -p paseo-pty`，覆盖 echo/cwd/env、初始尺寸与 SIGWINCH resize、多订阅 attach/detach、回放接缝与截断、自然退出、TERM/KILL 升级、后台/脱离进程组后代回收、输入/输出背压、并发会话和失败路径。测试无需 daemon 或网络端口，不访问生产数据。
+- 交付验证（W1.5）：已实现 `SessionOptions` / `Session` / `Subscription` / `TerminalManager`，接口与清理边界见 `crates/paseo-pty/README.md`。Linux arm64 上 3 个单元测试与 19 个集成测试入口全部通过，严格 Clippy 无警告；包括 1 MiB 二进制输入往返、4 MiB 输出快/慢订阅者背压、32 会话并发创建/关闭、取消创建与 Tokio 运行时销毁。
+- 资源实测：两个独立测试进程分别使用普通信号状态，以及继承 SIGCHLD/SIGTERM 忽略、SIGINT 屏蔽状态；各执行 32 次成功与 32 次失败启动后 fd 均为 `8 → 8`，全部线程子进程清单残留为 `0`。未做 Node 性能对拍或 daemon 全局 P99/RSS 验收；官方客户端与 wire 协议接线属于上层集成范围。
+
+---
+
 ## 4. 验收标准
 
 1. **协议与加密互通验收**：`paseo-relay` 与 `@getpaseo/relay`（Node 真实模块）双向 Noise 握手与加解密互测 100% 通过；`@getpaseo/client` 连接 `rust-paseo` Daemon 能完成 `hello`、列项目、建 Agent、发消息、读 Timeline、停/归档完整闭环。
