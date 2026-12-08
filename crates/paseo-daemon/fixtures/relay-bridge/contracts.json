@@ -1,0 +1,36 @@
+{
+  "url_cases": [
+    {"name":"hosted-control","endpoint":"relay.paseo.sh:443","useTls":true,"serverId":"fixture-server"},
+    {"name":"yalerx-data","endpoint":"yalerx.culab.top:443","useTls":true,"serverId":"fixture-server","connectionId":"client-1"},
+    {"name":"pd-control","endpoint":"pd-fixture.culab.top:443","useTls":true,"serverId":"fixture-server"},
+    {"name":"local","endpoint":"127.0.0.1:19432","useTls":false,"serverId":"fixture-server","connectionId":"client-2"},
+    {"name":"ipv6","endpoint":"[::1]:19433","useTls":false,"serverId":"fixture-server"},
+    {"name":"form-encoding","endpoint":"localhost:80","useTls":false,"serverId":"s +/#?%&=","connectionId":"c +/#?%&="},
+    {"name":"unicode","endpoint":"localhost:443","useTls":true,"serverId":"测试","connectionId":"远端会话"},
+    {"name":"custom-port","endpoint":"relay.example.invalid:8443","useTls":true,"serverId":"fixture-server"}
+  ],
+  "control_cases": [
+    {"name":"ping","raw":"{\"type\":\"ping\",\"ts\":123}","expected":{"type":"ping"}},
+    {"name":"pong","raw":"{\"type\":\"pong\"}","expected":{"type":"pong"}},
+    {"name":"sync-mixed","raw":"{\"type\":\"sync\",\"connectionIds\":[\"a\",\"a\",\" b \",\" \",\"\",1,null]}","expected":{"type":"sync","connectionIds":["a","a"," b "]}},
+    {"name":"sync-empty","raw":"{\"type\":\"sync\",\"connectionIds\":[]}","expected":{"type":"sync","connectionIds":[]}},
+    {"name":"connected-trim","raw":"{\"type\":\"connected\",\"connectionId\":\" a \"}","expected":{"type":"connected","connectionId":"a"}},
+    {"name":"disconnected-trim","raw":"{\"type\":\"disconnected\",\"connectionId\":\" b \"}","expected":{"type":"disconnected","connectionId":"b"}},
+    {"name":"blank-id","raw":"{\"type\":\"connected\",\"connectionId\":\"  \"}","expected":null},
+    {"name":"wrong-id","raw":"{\"type\":\"connected\",\"connectionId\":4}","expected":null},
+    {"name":"unknown","raw":"{\"type\":\"ready\"}","expected":null},
+    {"name":"bad-sync","raw":"{\"type\":\"sync\",\"connectionIds\":\"a\"}","expected":null},
+    {"name":"null","raw":"null","expected":null},
+    {"name":"invalid-json","raw":"not-json","expected":null},
+    {"name":"array","raw":"[]","expected":null},
+    {"name":"bad-type","raw":"{\"type\":4}","expected":null}
+  ],
+  "trace": [
+    {"type":"sync","connectionIds":["a","a","b"]},
+    {"type":"connected","connectionId":"a"},
+    {"type":"sync","connectionIds":["c"]},
+    {"type":"disconnected","connectionId":"b"},
+    {"type":"connected","connectionId":"b"}
+  ],
+  "workload": {"sessions":64,"duplicate_notifications_per_session":16,"remote_requests":4096,"local_requests":4096,"remote_burst":8,"queue_capacity":32}
+}

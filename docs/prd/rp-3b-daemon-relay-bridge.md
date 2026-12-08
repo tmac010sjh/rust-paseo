@@ -1,0 +1,71 @@
+# W3.2 Relay E2EE 出站桥接与远端高优通道 PRD
+
+- 子项目：`rp-3b-daemon-relay-bridge`，第 1 轮预研。
+- 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
+- 状态：独立原型；等待 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 正式接口合入。未接入 daemon 启动入口，不能宣称远端 E2EE 已交付。
+- 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
+
+## 1. 目标与本轮边界
+
+正式目标：按隔离 home 中 `config.json` 的 `daemon.relay` 配置建立 TLS 出站 WebSocket；为每个远端建立独立 Noise/受保护记录状态与有界会话队列；接入公共 daemon 鉴权和请求路由；控制心跳与远端交互不受本地 CLI 轮询积压影响。重连采用指数退避；停机回收所有连接、计时器与任务。
+
+本轮只交付可独立编译的配置、控制协议、生命周期、出站传输和优先队列原型，以及离线 Oracle、语料和 loopback mock。没有加密前置时绝不伪造 Noise 实现，也不把原始数据连接接入业务路由。生产中继、生产 server-id、生产 home 和 6767 端口不参与测试。
+
+## 2. 已核实的线缆合同
+
+来自 `protocol/dist/daemon-endpoints.js`、`server/dist/server/server/relay-transport.js` 和 `websocket/secure-relay-ingress.js`：
+
+- `endpoint` 为 `host:port` 或 `[IPv6]:port`，不接受完整 URL、路径或凭据。出站 URL 为 `wss://<endpoint>/ws?serverId=<form encoded>&role=server&v=2`；数据连接追加 `connectionId`，默认端口的省略与 WHATWG URL 一致。
+- 控制消息：`ping`、`pong`、`sync {connectionIds: string[]}`、`connected {connectionId}`、`disconnected {connectionId}`。额外字段忽略；无效 JSON/未知 type 忽略。`connected`/`disconnected` 的 ID trim，`sync` 只过滤空白 ID、保留原字符串；sync 仅添加，不是权威删除快照。
+- 每个 ID 独立数据连接，并给业务层元数据 `transport=relay`、`externalSessionKey=session:<id>`、`relayConnectionId=<id>`。控制连接不运送应用明文。
+- WebSocket 建连超时 10s，数据建连超时 15s，E2EE 握手超时 15s；控制 ready 超时 8s，协议 Ping 10s，失活阈值 30s。WebSocket Pong 仅证明存活，不足以标记控制 ready；有效 JSON 控制消息才能 ready。JSON ping 回复 `{"type":"pong","ts":<unix ms>}`。
+- 数据连接先执行 `paseo_relay::open_daemon_secure_channel`；`requireProtectedSecurity=true` 时最低模式为 Protected，否则允许 Legacy。之后仍须经公共 daemon 会话鉴权，E2EE 握手不代替鉴权。
+
+## 3. 冻结的数据结构与接入合同
+
+所有桥接代码位于 `paseo_daemon::relay_bridge`，独立于前置的 `transport` 模块。
+
+| 结构/接口 | 合同 |
+| --- | --- |
+| `RelayConfig` | 从 config JSON 中提取 `daemon.relay`；支持 enabled、endpoint、publicEndpoint、useTls、publicUseTls、requireProtectedSecurity。其他 daemon 字段由前置处理。 |
+| `ResolvedRelayConfig` | 校验后的 endpoint、public endpoint、TLS 开关和最低安全模式需求。publicEndpoint 只供连接信息展示，绝不作为实际出站目标。 |
+| `RelayLimits` | 非零 max_sessions、max_wire_bytes，建连/ready/写入/心跳/失活与退避限制；在启动前校验。队列和 WebSocket 单帧均有限额。 |
+| `ControlMessage` | 受长度和 ID 数量限制的控制帧解析结果。 |
+| `SessionToken` | `{ connection_id, generation }`；每次创建递增 generation，旧连接完成/关闭不能删除新连接。 |
+| `ControlState` | 单任务拥有路由表，无全局锁；重复 connected/sync 去重；断控制时清空该代全部数据连接。 |
+| `ReconnectBackoff` | 上限 30s、初始窗口 1s，窗口按 2 倍增长，equal jitter 在窗口的 50%–100%，ready 后重置；随机性不用于安全。 |
+| `ControlHealth` | 单调时钟的 ready deadline 与 last_seen；接收 Pong/控制流量刷新存活。 |
+| `RelayDataHandler` | 可信加密适配器接缝；每个数据任务获得独立 WebSocket 与 SessionToken，必须先执行有时限的 E2EE 握手，再将解密后的帧交给公共鉴权/dispatcher。本轮不提供明文业务 handler。 |
+| `RelayBridge` | 必须显式传入 handler 才能启动；disabled 时返回 None 且不创建任务。控制独立任务，数据连接独立任务，有界并发；stop 等待回收；Drop 终止 supervisor。 |
+| `PrioritySender` / `PriorityReceiver` | remote/local 两个独立有界 mpsc；远端连续最多 8 项后若本地已有项则处理 1 项，保持远端优先与本地不饿死；队列取消接收不丢消息，发送背压仅影响自身队列。控制心跳不走此队列。 |
+
+正式接入时，安全适配器实现 `paseo_relay::Transport`，把 WebSocket 文本/二进制 opcode 映射为 `WireFrame`，并处理协议 Ping/Pong；不能把密文误作 JSON 业务帧，不能丢掉二进制类型。每会话单任务拥有 SecureChannel 和计数器，禁止跨客户端共享 Noise 状态。明文与密文队列分别计入内存预算。前置 SessionDispatcher 用队列入口接收已鉴权远端请求，不复制其状态管理或存储模块。
+
+## 4. CLI 与配置合同
+
+不增加另一个 CLI 或后台生产入口；保留现有 `paseo-daemon` main，正式运行复用前置的 `--home`、`--listen` 和停机机制。桥接只接受调用方显式读取的配置及 server-id，不自行访问 `~/.paseo/`，不创建或持久化身份。
+
+- 测试与示例全程离线；网络测试绑定 `127.0.0.1:0`，由 listener 分配端口。
+- `relay_bridge_probe` 示例从本子项目语料读取，输出仅包含生成 URL 与控制解析结果；无 home/真实 ID/真实密钥输入。
+- Oracle 脚本读取本机 Node 安装目录（可用 `PASEO_NODE_ROOT` 指定只读包根），调用真实 URL 构造器及真实 transport 的 fake WebSocket；禁止真实网络。通过 Cargo 运行同语料 Rust probe，比较语义 JSON，输出不含凭据的结果。
+
+## 5. 有意差异与待接入事项
+
+1. Node 原版重连为 `min(30s, 1s * attempt)` 线性退避；本任务明确要求指数退避，因此改为带 equal jitter 的指数退避，URL/控制消息差分不以线性退避为通过条件。
+2. Node 对缺少 enabled 的旧配置可开启 relay；本原型默认 false，且不负责 CLI/env 优先级。正式配置解析器必须显式传入旧 home 的 enabled fallback；该兼容行为尚未接入。
+3. Node 对非默认 endpoint 且缺失 useTls 默认 false；原型保持此规则，`yalerx.culab.top:443` / `pd-*.culab.top:443` 的生产配置须显式 `useTls: true`。不自动降级 TLS。
+4. 原型添加资源上限、清理控制代的数据连接和失效 token 保护；超限控制帧忽略，超限连接不创建。已准入的新代连接若等待旧任务回收，进入最多 max_sessions 项的待连接队列；旧代完成后再拨号，不能静默漏掉快速重连。任务数（含取消待回收）与待连接数分别有界。不会关闭一个慢客户端以外的正常会话。
+5. 待前置完成：真实 SecureChannel adapter、公共鉴权/dispatcher 与启动生命周期、完整 protected/legacy E2EE mock、断线重连后恢复鉴权与订阅。未进行官方客户端或生产中继验收。
+
+## 6. 验收与路径台账
+
+| 路径 | 作用 |
+| --- | --- |
+| `docs/prd/rp-3b-daemon-relay-bridge.md` | 本需求、差异、合同与验证记录 |
+| `crates/paseo-daemon/src/relay_bridge/` | 独立桥接原型（配置、控制、重连、调度、出站监督任务） |
+| `crates/paseo-daemon/tests/relay_bridge.rs` | 离线算法与 loopback mock 测试 |
+| `crates/paseo-daemon/examples/relay_bridge_probe.rs` | 离线协议语料探针 |
+| `crates/paseo-daemon/fixtures/relay-bridge/` | URL/控制基准语料与脱敏 Oracle 结果 |
+| `scripts/relay_bridge_oracle.mjs` | Node/Rust 独立差分脚本（不连接中继） |
+
+本轮验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`；有界队列、去重/失效代、指数退避极限、ready/心跳超时、TLS URL、mock 多连接/重连/回收均需覆盖。`cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check`。具体实测结果随实现落盘，不预填 P99/RSS 或性能提升。
