@@ -1,0 +1,215 @@
+use std::{
+    collections::{HashMap, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
+    io,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use crate::{Session, SessionOptions};
+use tokio::sync::watch;
+
+const SHARDS: usize = 16;
+
+enum Entry {
+    Starting(watch::Receiver<()>),
+    Ready(Session),
+}
+
+struct State {
+    shards: [Mutex<HashMap<String, Entry>>; SHARDS],
+    closed: AtomicBool,
+}
+
+impl State {
+    fn shard(&self, id: &str) -> usize {
+        let mut hash = DefaultHasher::new();
+        id.hash(&mut hash);
+        hash.finish() as usize % SHARDS
+    }
+
+    fn stop(&self) -> (Vec<Session>, Vec<watch::Receiver<()>>) {
+        self.closed.store(true, Ordering::Release);
+        let mut sessions = vec![];
+        let mut pending = vec![];
+        for shard in &self.shards {
+            for entry in shard.lock().unwrap().values() {
+                match entry {
+                    Entry::Ready(session) => {
+                        session.request_close();
+                        sessions.push(session.clone());
+                    }
+                    Entry::Starting(done) => pending.push(done.clone()),
+                }
+            }
+        }
+        (sessions, pending)
+    }
+}
+
+struct Owner(Arc<State>);
+impl Drop for Owner {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
+}
+
+/// Sharded registry. IDs remain reserved after process exit so replay/status can
+/// be inspected until `remove` is called. Shutdown permanently rejects new creates.
+/// Dropping the last manager handle requests cleanup of every managed session,
+/// even if external Session handles still exist.
+#[derive(Clone)]
+pub struct TerminalManager(Arc<Owner>);
+
+impl Default for TerminalManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TerminalManager {
+    pub fn new() -> Self {
+        Self(Arc::new(Owner(Arc::new(State {
+            shards: std::array::from_fn(|_| Mutex::new(HashMap::new())),
+            closed: AtomicBool::new(false),
+        }))))
+    }
+
+    /// An ID is reserved before starting any process. Concurrent duplicate
+    /// creates return AlreadyExists instead of spawning duplicate PTYs. Once
+    /// reserved, creation survives cancellation of its caller and remains owned
+    /// by the registry; shutdown also waits for these in-flight creations.
+    pub async fn create(
+        &self,
+        id: impl Into<String>,
+        options: SessionOptions,
+    ) -> io::Result<Session> {
+        let id = id.into();
+        if id.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "empty terminal ID",
+            ));
+        }
+        let state = self.0.0.clone();
+        let shard_index = state.shard(&id);
+        let (done, receiver) = watch::channel(());
+        {
+            let mut shard = state.shards[shard_index].lock().unwrap();
+            if state.closed.load(Ordering::Acquire) {
+                return Err(manager_closed());
+            }
+            if shard.contains_key(&id) {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "terminal ID already exists",
+                ));
+            }
+            shard.insert(id.clone(), Entry::Starting(receiver));
+        }
+        let registration = Registration {
+            state,
+            id,
+            shard: shard_index,
+            done: Some(done),
+        };
+        tokio::spawn(async move {
+            let session = Session::spawn(options).await?;
+            let accepted = {
+                let mut shard = registration.state.shards[registration.shard]
+                    .lock()
+                    .unwrap();
+                if registration.state.closed.load(Ordering::Acquire) {
+                    false
+                } else {
+                    shard.insert(registration.id.clone(), Entry::Ready(session.clone()));
+                    true
+                }
+            };
+            if !accepted {
+                session.close().await;
+                return Err(manager_closed());
+            }
+            drop(registration);
+            Ok(session)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    pub fn get(&self, id: &str) -> Option<Session> {
+        let state = &self.0.0;
+        let shard = state.shards[state.shard(id)].lock().unwrap();
+        match shard.get(id) {
+            Some(Entry::Ready(session)) => Some(session.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn list(&self) -> Vec<(String, Session)> {
+        let mut result = vec![];
+        for shard in &self.0.0.shards {
+            for (id, entry) in shard.lock().unwrap().iter() {
+                if let Entry::Ready(session) = entry {
+                    result.push((id.clone(), session.clone()));
+                }
+            }
+        }
+        result.sort_by(|a, b| a.0.cmp(&b.0));
+        result
+    }
+
+    /// Transfers ownership of a fully created session to the caller. It does not
+    /// kill the process. Pending IDs cannot be removed; shutdown handles those.
+    pub fn remove(&self, id: &str) -> Option<Session> {
+        let state = &self.0.0;
+        let mut shard = state.shards[state.shard(id)].lock().unwrap();
+        if !matches!(shard.get(id), Some(Entry::Ready(_))) {
+            return None;
+        }
+        match shard.remove(id) {
+            Some(Entry::Ready(session)) => Some(session),
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn is_shutdown(&self) -> bool {
+        self.0.0.closed.load(Ordering::Acquire)
+    }
+
+    /// Closes all processes concurrently, then waits for all registered and
+    /// in-flight sessions to be cleaned up. Multiple callers may await shutdown.
+    pub async fn shutdown(&self) {
+        let (sessions, pending) = self.0.0.stop();
+        for session in sessions {
+            session.wait().await;
+        }
+        for mut done in pending {
+            // Registration owns the only Sender; its drop marks completion.
+            while done.changed().await.is_ok() {}
+        }
+    }
+}
+
+fn manager_closed() -> io::Error {
+    io::Error::new(io::ErrorKind::BrokenPipe, "terminal manager is shut down")
+}
+
+struct Registration {
+    state: Arc<State>,
+    id: String,
+    shard: usize,
+    done: Option<watch::Sender<()>>,
+}
+
+impl Drop for Registration {
+    fn drop(&mut self) {
+        let mut shard = self.state.shards[self.shard].lock().unwrap();
+        if matches!(shard.get(&self.id), Some(Entry::Starting(_))) {
+            shard.remove(&self.id);
+        }
+        self.done.take();
+    }
+}
