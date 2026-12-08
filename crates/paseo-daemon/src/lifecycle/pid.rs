@@ -160,7 +160,7 @@ pub struct PidLock {
     info: PidLockInfo,
     published: File,
     // The sidecar inode is NEVER removed, including on release/crash.
-    _guard: File,
+    guard: File,
     released: bool,
 }
 
@@ -231,7 +231,7 @@ impl PidLock {
             home: home.to_owned(),
             info,
             published,
-            _guard: guard,
+            guard,
             released: false,
         };
         if let Err(error) = File::open(home)?.sync_all() {
@@ -256,6 +256,7 @@ impl PidLock {
             fs::remove_file(path)?;
             File::open(&self.home)?.sync_all()?;
         }
+        self.guard.unlock()?;
         self.released = true;
         Ok(())
     }

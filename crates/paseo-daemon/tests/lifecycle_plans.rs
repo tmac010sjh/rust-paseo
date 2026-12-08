@@ -101,6 +101,13 @@ fn orphan_plan_rejects_pid_reuse_boot_change_uid_group_and_self() {
         assert!(!may_reap(&unsafe_identity, &unsafe_identity, 1000));
     }
     let mut unsafe_identity = recorded.clone();
+    let own_group = paseo_daemon::lifecycle::pid::process_identity(std::process::id())
+        .unwrap()
+        .process_group;
+    unsafe_identity.pid = own_group;
+    unsafe_identity.process_group = own_group;
+    assert!(!may_reap(&unsafe_identity, &unsafe_identity, 1000));
+    let mut unsafe_identity = recorded.clone();
     unsafe_identity.process_group += 1;
     assert!(!may_reap(&unsafe_identity, &unsafe_identity, 1000));
     unsafe_identity = recorded;

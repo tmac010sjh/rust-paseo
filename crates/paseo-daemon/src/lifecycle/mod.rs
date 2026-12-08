@@ -17,7 +17,9 @@ use std::path::Path;
 
 fn private_options() -> OpenOptions {
     let mut options = OpenOptions::new();
-    options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    options
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     options
 }
 
@@ -30,4 +32,26 @@ fn open_regular(path: &Path, options: &OpenOptions) -> io::Result<File> {
         ));
     }
     Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    #[test]
+    fn non_regular_paths_are_rejected_without_blocking_on_fifo() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("fifo");
+        let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: c_path is a valid NUL-terminated path in an isolated temp directory.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        let mut options = private_options();
+        options.read(true);
+        assert_eq!(
+            open_regular(&path, &options).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
 }

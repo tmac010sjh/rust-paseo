@@ -52,11 +52,14 @@ pub fn plan_session_recovery(
 /// This only authorizes a future cleanup; it sends no signal and must be rechecked
 /// immediately before any TERM/KILL. A PGID must never target the daemon's group.
 pub fn may_reap(recorded: &ProcessIdentity, observed: &ProcessIdentity, daemon_uid: u32) -> bool {
+    // SAFETY: getpgrp has no arguments or pointers and does not modify process state.
+    let daemon_process_group = unsafe { libc::getpgrp() } as u32;
     recorded.pid > 1
         && recorded.pid <= i32::MAX as u32
         && recorded.pid != std::process::id()
         && recorded.uid == daemon_uid
         && recorded.process_group == recorded.pid
+        && recorded.process_group != daemon_process_group
         && !recorded.boot_id.is_empty()
         && recorded
             .start_ticks

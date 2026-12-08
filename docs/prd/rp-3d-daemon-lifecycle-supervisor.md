@@ -28,7 +28,7 @@
 - 本轮仓库 daemon、CLI、storage 均为占位入口。预研模块不会宣称实际服务已有恢复、健康路由、定时 GC 或信号处理能力。
 - Rust 额外保存 `processStartTicks`（Linux `/proc/<pid>/stat` 第 22 字段，JSON 字符串）防止 PID 重用；保留 Node 可读字段。缺少该字段的 Node 活锁采取保守拒绝策略。
 - Rust 使用永久的 `paseo.pid.lock` 内核建议锁串行化同一 home 的 Rust 操作，`paseo.pid` 用已同步临时文件的 hard-link 独占发布，避免半截 JSON。Node 不遵守 sidecar 锁；保证拒绝已存活 Node，禁止混合实现同时抢占残留锁作为部署方式。
-- 空/损坏锁采取 fail-closed，不猜测 owner 后删除。Node 会短暂重读空锁并可能回收；这是有意收紧的恢复策略，须在显式修复流程中解决，不能据此杀进程。
+- 空/损坏锁采取 fail-closed，不猜测 owner 后删除。Node 会短暂重读空锁并可能回收；这是有意收紧的恢复策略，须在显式修复流程中解决，不能据此杀进程。缺少 bootId/start ticks 的旧 Node 锁若 PID 存活也保守拒绝，避免只凭 wall clock 猜测身份。
 
 ## 3. 冻结的数据与模块合同（v1）
 
@@ -44,7 +44,7 @@
 
 `SessionSnapshot { id, last_status, owner_execution }` + `plan_session_recovery(old_execution, sessions)` 只产生旧 owner 的 running → error 修复计划；重复执行不再产出计划。
 
-`ProcessIdentity { pid, uid, boot_id, start_ticks, process_group }` + `may_reap(recorded, observed, daemon_uid)` 只有身份完全相符、同用户、独立进程组 leader、非 PID 0/1/自身时才许可后续清理。旧 boot / PID 复用 / 无身份记录一律拒绝。原型不发信号；正式阶段交由 Provider/PTY 的受限进程登记表执行 TERM → 宽限 → KILL，发信号前再次核验；不能按进程名、cwd 或全机扫描清理。
+`ProcessIdentity { pid, uid, boot_id, start_ticks, process_group }` + `may_reap(recorded, observed, daemon_uid)` 只有身份完全相符、同用户、独立进程组 leader、非 PID 0/1/自身且不属于当前 daemon 进程组时才许可后续清理。旧 boot / PID 复用 / 无身份记录一律拒绝。原型不发信号；正式阶段交由 Provider/PTY 的受限进程登记表执行 TERM → 宽限 → KILL，发信号前再次核验；不能按进程名、cwd 或全机扫描清理。
 
 ### 3.4 健康与停机
 
@@ -81,4 +81,12 @@
 4. 原子计数与幂等停机离线测试；独立 Node 差分脚本读取双方锁，核对默认轮转策略、基本 JSON 字段。脚本只 import 纯 helper，不启动 Node daemon、不发信号。
 5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit；pre_research_done=true、progress_pct=30、done=false。
 
-正式阶段仍需：接入真实 daemon/CLI，持久化修复、受限孤儿清理、SIGTERM/SIGINT 与 SIGKILL 重启恢复测试、带认证健康端点与 GC 定时任务、完整启停重启隔离测试。P99/RSS 需要真实服务压测，预研不能宣称达标。
+正式阶段仍需：接入真实 daemon/CLI，持久化修复、受限孤儿清理、SIGTERM/SIGINT 与 SIGKILL 重启恢复测试、带认证健康端点与 GC 定时任务、完整启停重启隔离测试。日志原型尚未处理断电导致的半条 JSONL 尾行，接入 worker 时需明确隔离/修复策略。P99/RSS 需要真实服务压测，预研不能宣称达标。
+
+## 6. 第 1 轮实测结果
+
+- 指定验收命令已通过：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli`，23 项非空测试全部通过（2 个模块内测试 + 21 个集成测试）；CLI 当前仍为占位入口，因此没有 CLI 行为测试。已有占位依赖的 unused dependency 警告保留，未为了消警告删除前置将使用的依赖。
+- `node scripts/lifecycle_oracle.mjs --report docs/validation/rp-3d-lifecycle.json` 通过 8 项检查。对拍直接 import 只读 Node v0.18.2 的 PID/log helper，覆盖 Node 识别 Rust 活锁、双方拒绝存活 owner、默认日志参数、JSON 日志字段、正常释放重启、仅本脚本子进程的 SIGKILL 锁恢复，以及前次 boot 的回收判定。
+- 脱敏结果见 [rp-3d-lifecycle.json](../validation/rp-3d-lifecycle.json)。不保存动态 home、PID、hostname、bootId 或凭据；临时 home 自动清理，不涉及生产 daemon。
+- 所有 Rust 新文件经 rustfmt；`git diff --check` 通过。额外覆盖了 FIFO 路径不阻塞、显式 release 后可立即重新抢锁、同进程组禁止孤儿清理等边界。
+- 未测完整服务的性能和内存，不给出性能提升或 RSS 降低数值。预研交付完成，整体仍为 30%，等待前置交付后接入。

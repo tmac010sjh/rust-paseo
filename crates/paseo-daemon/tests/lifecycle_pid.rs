@@ -11,7 +11,7 @@ use std::{
 fn pid_exclusive_private_and_restartable() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path().join("isolated-home");
-    let guard = PidLock::acquire(&home, None).unwrap();
+    let mut guard = PidLock::acquire(&home, None).unwrap();
     assert_eq!(read_pid_lock(&home).unwrap().unwrap(), *guard.info());
     assert!(guard.info().owner_running().unwrap());
     assert_eq!(fs::metadata(&home).unwrap().mode() & 0o777, 0o700);
@@ -22,7 +22,13 @@ fn pid_exclusive_private_and_restartable() {
         matches!(PidLock::acquire(&home, None), Err(e) if e.kind() == io::ErrorKind::AlreadyExists)
     );
     let inode = fs::metadata(home.join("paseo.pid.lock")).unwrap().ino();
+    guard.release().unwrap();
+    assert!(read_pid_lock(&home).unwrap().is_none());
+    let replacement = PidLock::acquire(&home, None).unwrap();
+    guard.release().unwrap();
     drop(guard);
+    assert_eq!(read_pid_lock(&home).unwrap().unwrap(), *replacement.info());
+    drop(replacement);
     assert!(read_pid_lock(&home).unwrap().is_none());
     assert_eq!(
         fs::metadata(home.join("paseo.pid.lock")).unwrap().ino(),
