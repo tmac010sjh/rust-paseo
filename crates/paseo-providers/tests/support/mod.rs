@@ -12,7 +12,15 @@ impl Peer {
     pub fn new(provider: ProviderKind, scenario: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
         let binary = home.path().join("provider-mock");
-        fs::write(&binary, include_str!("mock_peer.py")).unwrap();
+        fs::write(
+            &binary,
+            if provider == ProviderKind::Antigravity {
+                include_str!("../fixtures/fake_agy.py")
+            } else {
+                include_str!("mock_peer.py")
+            },
+        )
+        .unwrap();
         fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
         let mut spec = SessionSpec::new(provider, binary, home.path());
         for name in ["HOME", "CODEX_HOME", "TMPDIR"] {
@@ -24,6 +32,7 @@ impl Peer {
             match provider {
                 ProviderKind::Claude => "claude",
                 ProviderKind::Codex => "codex",
+                ProviderKind::Antigravity => "antigravity",
             }
             .into(),
         );
@@ -48,10 +57,22 @@ impl Peer {
         );
     }
     pub async fn spawn(&self) -> SessionHandle {
-        ProviderRegistry::new()
-            .spawn(self.spec.clone())
-            .await
-            .unwrap()
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            match ProviderRegistry::new().spawn(self.spec.clone()).await {
+                Ok(session) => return session,
+                // Parallel tests can fork while another thread publishes a mock
+                // script, briefly inheriting its writable descriptor (ETXTBSY).
+                // Retry only this transient launch error; never retry a live peer.
+                Err(ProviderError::Io(ref error))
+                    if error.raw_os_error() == Some(libc::ETXTBSY)
+                        && tokio::time::Instant::now() < deadline =>
+                {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                Err(error) => panic!("mock launch failed: {error}"),
+            }
+        }
     }
     pub fn file(&self, name: &str) -> PathBuf {
         self.home.path().join(name)

@@ -14,7 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATOR = "merge-integration-main"
-TARGET = Path("/dev/shm/rust-paseo-wt-merge-integration-main")
+TARGET = Path("/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main")
 
 
 class IntegrationError(Exception):

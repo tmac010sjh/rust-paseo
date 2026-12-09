@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "round": 6,
+  "prd": "docs/prd/rust-paseo-core.md#52-w23-antigravity-agy-provider第-5-轮协议纠正",
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2c-provider-antigravity",
+    "provider_execution": "Local temporary fake_agy only; zero real model/API calls and no production storage or ports."
+  },
+  "checks": [
+    {
+      "command": "cargo test -p paseo-providers",
+      "exit_code": 0,
+      "passed": 84,
+      "failed": 0,
+      "antigravity_tests_passed": 22,
+      "includes": "Existing Pi/Claude/Codex suites, native Antigravity protocol, four-provider coexistence, shared lifecycle and bounded runtime."
+    },
+    {
+      "command": "cargo clippy -p paseo-providers --all-targets -- -D warnings",
+      "exit_code": 0,
+      "note": "Cargo emitted the pre-existing manifest unused-dependency warning for paseo-storage; no Rust Clippy warnings/errors."
+    },
+    {
+      "command": "cargo fmt -p paseo-providers -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo build -p paseo-providers --release --example w23_probe",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 crates/paseo-providers/validation/w23_run.py --turns 200",
+      "exit_code": 0,
+      "evidence": "w23_results.json",
+      "rounds": 3,
+      "serial_processes": 12,
+      "matched_synthetic_turns": 2400,
+      "rust_p99_and_parent_rss_thresholds_passed": true
+    },
+    {
+      "command": "python3 crates/paseo-providers/validation/w23_verify.py",
+      "exit_code": 0,
+      "checks": "12 records, source hashes, every latency, nearest-rank P99, medians, ratios, zero pending requests and threshold consistency."
+    },
+    {
+      "command": "python3 crates/paseo-providers/validation/w23_verify.py --input crates/paseo-providers/validation/w23_results_initial.json --allow-threshold-failure",
+      "exit_code": 0,
+      "note": "Retained exploratory evidence verified as one P99 threshold miss. It is not counted as a passing performance run."
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "accepted_transport_scope": "Native print-stream per core PRD §5.2 and recorded scope decision; ACP interactive approval/cooperative cancellation is a separate follow-up."
+}
