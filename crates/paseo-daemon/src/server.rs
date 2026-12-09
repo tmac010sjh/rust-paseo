@@ -132,7 +132,9 @@ async fn serve_session(
     // Subscription controls share each domain's socket order. Separate bounded
     // lanes keep a slow Git bootstrap from delaying terminal input or normal RPC.
     let (terminal_input, terminal_receiver) = mpsc::channel(request_limit);
-    let (diff_input, diff_receiver) = mpsc::channel(request_limit);
+    // Legacy one-shot reads send all subscribe frames before their asynchronous
+    // releases. Keep bounded headroom for both halves of a 24-read SDK burst.
+    let (diff_input, diff_receiver) = mpsc::channel(request_limit.saturating_mul(4));
     let mut ordered_requests = JoinSet::new();
     ordered_requests.spawn(serve_ordered_requests(
         terminal_receiver,

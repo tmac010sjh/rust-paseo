@@ -205,9 +205,8 @@ impl SessionDispatcher {
                         Some(
                             "subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request"
                         )
-                    ) && context.is_some()
+                    ) && let Some(context) = context
                     {
-                        let context = context.expect("live session");
                         let result = if request["type"] == "subscribe_checkout_diff_request" {
                             context
                                 .diffs

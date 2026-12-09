@@ -401,7 +401,8 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 
 - 接续异常退出留下的未提交 diff 草稿；与总 PRD §4.2 同步，以 Node v0.18.2 `CheckoutSession.handleSubscribeDiffRequest` / `SessionDelivery` 为连接所有权基线。legacy 首帧保留 requestId，更新仅携带 subscriptionId/cwd/files/error；相同连接同 ID 替换，其他连接同 ID 独立。
 - diff 订阅/取消经每连接独立有界顺序队列，不能依赖通用并发 RPC 的调度顺序；该队列与 terminal 控制及普通 RPC 分离。槽位替换先围栏旧 owner，再读初始快照；每次更新在短状态锁内检查 owner 并非阻塞入队，取消或替换完成后无旧结果越过新确认。初始读取/后台 Git 均不持同步锁跨 await。
-- 500ms 有界轮询复用已有 250ms Git Singleflight 缓存，每连接至多 16 槽，只发变化；初始错误也是可恢复的完整快照，超结构化预算保留 diffTooLarge 错误。断线/取消/停机回收轮询任务，共享 executor 独立负责在途子进程的超时和回收，不因为订阅者取消提前释放执行配额。轮询发现时间不计入 RPC P99。
+- 500ms 有界轮询复用已有 250ms Git Singleflight 缓存，每连接至多 32 槽，只发变化；初始错误也是可恢复的完整快照，超结构化预算保留 diffTooLarge 错误。断线/取消/停机回收轮询任务，共享 executor 独立负责在途子进程的超时和回收，不因为订阅者取消提前释放执行配额。轮询发现时间不计入 RPC P99。
+- 兼容性回归发现首版 16 槽/16 控制帧预算会关闭既有官方 SDK 24 路一次性 diff：legacy SDK 将每次 read 转为 subscribe，收到首帧后再异步 unsubscribe，这些释放排在已发送的订阅后面。因此 diff 槽位改为 32，控制队列为 `requests_per_session * 4`（默认 64），容纳这一有界突发与后续释放；仍有独立配额/队列满拒绝，不扩大普通 RPC 或 terminal 队列。新增真实网络突发回归，并重跑既有 24 路 SDK Oracle。
 - 验证包括真实隔离 TCP/Unix 的跨客户端 fanout、同 ID 替换/取消、连续控制帧顺序、重连与错误恢复/预算；单元测试确定性验证输出饱和仅关闭所属连接、owner 围栏和断连后不再发起新 Git 读取。只读 Node checkout 控制器/ownership 探针核对语义，strict DaemonClient 通过真实 TCP/Unix 检查 observe/release/reconnect。
 - 本阶段不声明 Git watcher/写操作、modern ownedSubscriptions、官方 UI/Relay/CLI 或长负载验收完成。两条 terminal serializer replay 差异继续保留，当前未测三轮性能与独立 release RSS。
 

@@ -157,7 +157,8 @@ async fn tcp_unix_diff_fanout_cancel_and_reconnect_are_connection_local() {
     assert_eq!(left["payload"]["files"].as_array().unwrap().len(), 1);
     a.send(json!({"type":"unsubscribe_checkout_diff_request","subscriptionId":"same"}))
         .await;
-    a.barrier("cancelled").await;
+    a.send(json!({"type":"subscribe_checkout_diff_request","requestId":"cancel-fence","subscriptionId":"sentinel","cwd":repo.path(),"compare":{"mode":"base","baseRef":"HEAD"}})).await;
+    assert_eq!(a.next().await["payload"]["requestId"], "cancel-fence");
     tokio::fs::write(repo.path().join("file.txt"), "second\n")
         .await
         .unwrap();
@@ -238,7 +239,7 @@ async fn diff_slot_limit_allows_replacement_and_releases_capacity() {
     repository(repo.path()).await;
     let (server, dispatcher) = start(home.path()).await;
     let mut client = tcp(&server).await;
-    for n in 0..16 {
+    for n in 0..32 {
         client
             .subscribe(repo.path(), &format!("slot-{n}"), &format!("req-{n}"))
             .await;
@@ -255,6 +256,38 @@ async fn diff_slot_limit_allows_replacement_and_releases_capacity() {
     client.subscribe(repo.path(), "extra", "admitted").await;
     client.barrier("responsive").await;
     drop(client);
+    server.shutdown().await.unwrap();
+    dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn legacy_one_shot_burst_leaves_room_for_asynchronous_releases_and_other_rpc() {
+    let home = tempfile::tempdir().unwrap();
+    let repo = tempfile::tempdir().unwrap();
+    repository(repo.path()).await;
+    let (server, dispatcher) = start(home.path()).await;
+    let mut client = tcp(&server).await;
+    let mut peer = unix(home.path()).await;
+    // Official SDK getCheckoutDiff falls back to subscribe and enqueues each
+    // release only after its snapshot arrives, behind the outstanding requests.
+    for n in 0..24 {
+        client.send(json!({"type":"subscribe_checkout_diff_request","requestId":format!("once-{n}"),"subscriptionId":format!("legacy:{n}"),"cwd":repo.path(),"compare":{"mode":"uncommitted"}})).await;
+    }
+    peer.barrier("healthy-during-burst").await;
+    for n in 0..24 {
+        let response = client.next().await;
+        assert_eq!(response["type"], "subscribe_checkout_diff_response", "{response}");
+        assert_eq!(response["payload"]["requestId"], format!("once-{n}"));
+        client.send(json!({"type":"unsubscribe_checkout_diff_request","subscriptionId":format!("legacy:{n}")})).await;
+    }
+    // This final diff-lane acknowledgement fences all queued releases. Its base
+    // comparison is stable under worktree changes, so any update is a leaked read.
+    client.send(json!({"type":"subscribe_checkout_diff_request","requestId":"released","subscriptionId":"sentinel","cwd":repo.path(),"compare":{"mode":"base","baseRef":"HEAD"}})).await;
+    assert_eq!(client.next().await["payload"]["requestId"], "released");
+    tokio::fs::write(repo.path().join("file.txt"), "after releases\n").await.unwrap();
+    client.quiet().await;
+    client.barrier("same-connection-healthy").await;
+    drop((client, peer));
     server.shutdown().await.unwrap();
     dispatcher.shutdown().await;
 }

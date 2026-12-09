@@ -15,7 +15,10 @@ use crate::{
     transport::SessionOutput,
 };
 
-const MAX_SLOTS: usize = 16;
+// Legacy SDK one-shot reads subscribe first and enqueue releases only after
+// receiving snapshots. Admit the existing 24-read burst without rejecting its
+// final requests before the earlier releases get a turn in the control lane.
+const MAX_SLOTS: usize = 32;
 const POLL: Duration = Duration::from_millis(500);
 
 struct Registration {
