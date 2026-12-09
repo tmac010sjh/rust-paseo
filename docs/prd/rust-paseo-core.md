@@ -121,6 +121,16 @@
 - 验证：创建三个上述真实集成测试入口，全部用临时 HOME / cwd 内的独立 mock 可执行文件，不调用外部 API、不访问生产数据和端口。补充只读加载本机 Claude SDK 与原版 Codex RPC transport 的离线 Oracle（逐 turn 语义投影，不等同完整 Node AgentSession/Daemon 对拍）与 release 生命周期/背压验证；保留可复现脚本及三轮串行耗时/RSS 数据，P99 使用 nearest-rank 并保留原始耗时，明确比较对象、主机调度影响及不覆盖真实模型推理的限制。
 - 相关路径：`crates/paseo-providers/src/{contract,claude,codex,registry,runtime}.rs`、`crates/paseo-providers/tests/`、`crates/paseo-providers/examples/`、`crates/paseo-providers/validation/`。本节是核心 PRD 台账中 Providers 范围的细化，不改变其他子项目责任。
 
+## 5.2 W2.3 Antigravity (`agy`) Provider（第 4 轮新增）
+
+- 范围限定为 `crates/paseo-providers/` 及本节 PRD；不改 daemon 接线、生产 Paseo 数据或其他 Provider 的行为。新增 `ProviderKind::Antigravity`（JSON 为 `antigravity`，解析接受 `agy` 别名）、默认 registry codec、独立目录缓存与 mock 验证。
+- 命令行基线为本机 `agy --help` / `agy acp --help` 的只读输出：使用 `--print --input-format stream-json --output-format stream-json`；模型通过 `--model`，effort 支持 `low|medium|high|xhigh|max`（CLI 另支持 `none`，本适配器暂不开放），附加工作目录通过重复 `--add-dir`。默认权限映射 `auto`，AcceptEdits 映射 `accept-edits`，Plan 映射 `plan`，Bypass 映射 `auto` 加 `--dangerously-skip-permissions`。恢复统一输出 `--conversation <native_id>`（CLI 的 `--resume` 为等价别名）。禁止额外参数覆盖受管理的 framing、权限、恢复和模型选项。
+- 帧协议验证边界：帮助只明确 NDJSON 多轮输入/输出，没有给出帧 schema；不为验证发起真实模型请求。实现独立 codec，支持 Claude 形状的 user / assistant / stream_event / result / control_request / control_response 及显式 text_delta / thinking_delta / tool_call / tool_result / permission_request / turn_end 帧。两类输入契约分别由临时 fake_agy 和独立离线 Oracle 验证；这不是与真实 agy 推理的 wire 对拍，真实版本 schema 兼容性仍需将来的用户授权离线录制样本确认，不以 mock 通过冒充此证据。print 流不发送未在帮助中公布的初始化 RPC；本地 Ready 表示 transport 已启动，原生 conversation ID 从输出帧提取。
+- 流式文本/思考与最终快照去重，工具调用与结果独立映射；权限允许/拒绝关联请求 ID；每轮恰有一次结束事件，恢复 ID 不允许漂移。状态按队列及帧预算限制，取消发送 interrupt 控制帧；不响应取消的进程由共享运行时截止时间和进程组清理兜底。异常退出、坏帧、背压、Close/Drop 均须结束活动轮次并清空状态。
+- `agy models` 目录和 `agy --help` 可用性探测分别使用已有 `Singleflight`，成功/错误 TTL 均缓存，首请求取消不取消共享工作；每个实例绑定固定二进制、cwd 和显式环境，无全局异步锁。子进程输出、运行时间及进程组生命周期有界；目录解析支持 JSON 数组/对象及文本 ID 表，遇到坏数据须报错，不能伪装成空目录。
+- 测试全用临时 HOME / cwd 与 fake_agy，不调用真实 agy models、网络 API 或生产端口。验证并发目录去重、错误 TTL、超时、并发会话及与 Pi / Claude / Codex 的共存。提供可复现的独立 Oracle 和三轮串行耗时/RSS 对比，明确比较对象为离线协议驱动器，不能推断真实模型性能或完整 daemon P99。
+- 路径台账细化：`crates/paseo-providers/src/{antigravity,antigravity_catalog,contract,registry,lib}.rs`、`crates/paseo-providers/tests/w23_antigravity.rs`、`crates/paseo-providers/tests/fixtures/fake_agy.py`、`crates/paseo-providers/validation/w23_*`、`crates/paseo-providers/examples/w23_probe.rs`。沿用本文件核心 Providers 台账，无新增独立 PRD。
+
 ---
 
 ## 6. 常驻集成主干与 Cargo 门禁（W5）

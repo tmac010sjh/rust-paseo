@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, fmt, path::PathBuf, time::Duration};
 pub enum ProviderKind {
     Claude,
     Codex,
+    Antigravity,
 }
 impl TryFrom<&str> for ProviderKind {
     type Error = ProviderError;
@@ -15,6 +16,7 @@ impl TryFrom<&str> for ProviderKind {
         match value {
             "claude" => Ok(Self::Claude),
             "codex" => Ok(Self::Codex),
+            "antigravity" | "agy" => Ok(Self::Antigravity),
             _ => Err(ProviderError::Unsupported(value.into())),
         }
     }
@@ -44,6 +46,10 @@ pub struct SessionSpec {
     pub env: BTreeMap<String, String>,
     pub clear_env: bool,
     pub model: Option<String>,
+    /// Provider-specific reasoning effort; currently consumed by Antigravity.
+    pub effort: Option<String>,
+    /// Additional workspace roots; currently consumed by Antigravity.
+    pub add_dirs: Vec<PathBuf>,
     pub permission_mode: PermissionMode,
     pub resume: Option<ResumeHandle>,
     pub queue_capacity: usize,
@@ -65,11 +71,13 @@ impl SessionSpec {
             env: BTreeMap::new(),
             clear_env: true,
             model: None,
+            effort: None,
+            add_dirs: vec![],
             permission_mode: PermissionMode::Default,
             resume: None,
             queue_capacity: 64,
             max_frame_bytes: match provider {
-                ProviderKind::Claude => 4 * 1024 * 1024,
+                ProviderKind::Claude | ProviderKind::Antigravity => 4 * 1024 * 1024,
                 ProviderKind::Codex => 128 * 1024 * 1024,
             },
             handshake_timeout: Duration::from_secs(2),
@@ -137,6 +145,12 @@ pub enum ProviderEvent {
         tool_id: String,
         name: String,
         input: Value,
+    },
+    ToolResult {
+        turn_id: String,
+        tool_id: String,
+        result: Value,
+        is_error: bool,
     },
     PermissionRequest {
         request_id: String,

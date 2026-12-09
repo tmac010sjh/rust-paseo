@@ -1,4 +1,4 @@
-//! Pi, Claude and Codex adapters with bounded per-session runtimes.
+//! Pi, Claude, Codex and Antigravity adapters with bounded per-session runtimes.
 //!
 //! Pi's event/error types live at the crate root. Claude/Codex codecs use
 //! [`contract`], also exported as [`CodecEvent`] and [`CodecError`]. Their
@@ -25,11 +25,15 @@ pub use session::{PiSession, PiSessionControl, PiTurn};
 pub use translate::PiEventTranslator;
 pub use types::*;
 
+pub mod antigravity;
+pub mod antigravity_catalog;
 pub mod claude;
 pub mod codex;
 pub mod contract;
 pub mod registry;
 pub mod runtime;
+pub use antigravity::AntigravityCodec;
+pub use antigravity_catalog::AntigravityCatalog;
 pub use claude::ClaudeCodec;
 pub use codex::{CodexCodec, CodexState};
 pub use contract::{

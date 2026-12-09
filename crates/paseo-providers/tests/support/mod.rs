@@ -24,6 +24,7 @@ impl Peer {
             match provider {
                 ProviderKind::Claude => "claude",
                 ProviderKind::Codex => "codex",
+                ProviderKind::Antigravity => "antigravity",
             }
             .into(),
         );
