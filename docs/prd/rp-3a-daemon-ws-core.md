@@ -54,7 +54,7 @@
 | `crates/paseo-daemon/src/{durable_timeline,durable_runs,provider_runs,session_context}.rs` | 每 Agent 有界单写者、运行代号围栏、Provider 进程所有权、提交后广播、受限磁盘分页与连接拥有的订阅任务 |
 | `crates/paseo-daemon/tests/{provider_dispatch.rs,fixtures/provider_peer.py}` | 三类 Provider 的真实离线子进程、WS 输出、去重、取消和进程组回收 |
 | `crates/paseo-daemon/src/{terminal_service,terminal_streams,terminal_screen,terminal_model,terminal_wrap}.rs` | 共享 PTY 的有界生命周期、单写者 ANSI 屏幕、incoming-wrap 与安全 cut、capture/replay、会话拥有的二进制 slot、输入/resize、背压和订阅清理 |
-| `vendor/vt100/src/{grid,screen}.rs`、`scripts/rp-3a-terminal-region-boundary.mjs` | 屏幕内核滚动区/origin 只读查询与恢复；独立 Node 源状态、SDK replay 差异和 BCE 边界对拍 |
+| `vendor/vt100/src/{grid,screen,perform,row,lib}.rs`、`scripts/rp-3a-terminal-region-boundary.mjs` | 屏幕内核滚动区/origin、独立保存槽与 tab stop 解析/只读查询/恢复；独立 Node 源状态、SDK replay 差异和 BCE 边界对拍 |
 | `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
@@ -361,3 +361,19 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - 原 16 向量 screen chain 未降低判断标准：**15 个完成、90 次恢复/live 对拍通过、2 次 legacy 预算拒绝符合预期、1 次失败**，仍为 `colored-scroll-save:visible-one-chunked` 的 `rows.2.cells.4.4` 背景差异。DEC saved-cursor boundary 另复核 **12 个恢复用例、24 个 Rust-vs-source 探针通过**。
 - 新 BCE 诊断用 19 字节输入不含 saved cursor，证实 Node 在首次滚屏后漏掉默认背景 ECH；仅在隔离诊断回放中插入一个 ECH，即可恢复全部源 cell 状态。未改 Node 安装或 Rust 网格来复制该偏差。脱敏摘要与复现命令保存于 `fixtures/terminal-region-boundary-result.json`。
 - **done=false，blocked=false**。origin 光标在边界外或已擦空的 pending-wrap 上仍明确拒绝；备用屏幕 origin 转换、自定义 tab、reflow/复杂字素簇与其他模式继续验收。Git 持续订阅/写操作、Provider 完整控制、官方 app/Relay/CLI、5 分钟负载与三轮耗时/RSS 对照仍未完成。本轮未测性能或 RSS，不报告提速或内存降低。
+
+## 第 29 轮备用屏幕保存槽与 tab stop 合同（异常退出草稿，第 30 轮接续验收）
+
+- normal/alternate 的 DEC 保存位置、rendition 与 saved origin 由屏幕内核分别拥有；`ESC 7/8`、`CSI s/u` 与 `?1048/1049` 复用同一内核保存槽，快照读取该状态，不继续用只拦截 ESC 7 的 daemon 侧车。备用屏幕的进入/退出按 xterm 复制当前光标、共享活动 origin；退出清除备用网格内容/边界/tab，但保留独立保存槽。重复进入活动备用屏幕不清空已有内容。
+- 重放不借 `?1049h/l` 提取或切换状态，避免自动保存/恢复覆盖 normal 的独立保存槽；使用只读 buffer 视图与 `?47` 重建。活动 normal 时也须保留曾使用过的 alternate 保存槽，后续 `?47h` + DECRC 不可丢失其位置/样式。
+- 每个 buffer 有随屏宽受限的 tab stop 状态，支持 HT、HTS（ESC H）、TBC（CSI 0/3 g）和 CHT/CBT（CSI I/Z）。RIS 恢复每 8 列默认 tab；重放在定位最终光标前恢复自定义 tab，不能通过绘制空格冒充 HT。横向 resize 按 Node 保留较窄 viewport 之外的旧 stop，并从最后 stop 补齐扩展区域，状态大小受历史最大宽度（daemon 至多 256 列）限制；暂无法在当前屏宽内编码的隐藏 stop 明确拒绝快照，扩大屏宽或清除 stop 后可恢复。reflow 仍未实现。
+- 新增独立 Node 源状态探针对比备用屏幕 origin、双保存槽、退出后重入与 tab 控制；原 SDK replay 兼容失败继续保留，不能将源语义边界通过解释为完整兼容。真实 PTY/WS 集成验证分裂控制序列、断线重连及恢复后的 HT/DECRC。
+
+## 第 30 轮草稿核验与补充边界
+
+- 接续异常退出留下的第 29 轮草稿，不把未提交实现或旧统计当作验收。本轮初测 37 项单元通过，真实 PTY 测试发现 2 项快照恢复被隐藏 tab stop 拒绝：24×80 初始终端缩为较窄屏幕后，xterm 仍保留旧 stop；当前宽度的 ANSI 无法定位任意屏外列。不得静默丢弃隐藏 stop 或删掉此拒绝来让测试通过。保留明确 CONFLICT，并新增真实 WS 验证拒绝后旧 live 订阅、其他 RPC、清除 stop 后的重试均可用；现有屏幕重连测试应以与独立参考模型相同的初始尺寸创建 PTY，resize 的隐藏状态另行验收。此边界也影响普通默认宽度缩小后的恢复，不能宣称任意 resize 已兼容。
+- 补充 saved pending-wrap 边界：xterm 的 DECSC 可保存 `col == cols`，即使后来该行已经擦空；DECRC 将活动光标夹到最后一列，但保存槽仍必须保留原值。序列化不能用 CUP 静默夹紧保存槽。重建时允许在最终网格上暂画最后一列后保存，再还原该 cell，且不能改变其内容、BCE、宽字符或 incoming-wrap 元数据。备用屏幕已经退出时也须保留这个保存槽。
+- 新探针发现宽字符被窄字符覆盖时产生的空 cell 可以保留完整前景/字形属性（不同于 BCE 擦除）。内核清理须采用当前绘制属性，宽字符尾半被替换后留下 null cell，不写成空格。快照先绘制普通内容，再借同一行的临时宽字符恢复这些 null cell 的完整属性，最后还原邻格；逐字比较空 cell 和空格。整行均是无法通过邻格重建的完整属性 null cell 须明确拒绝，不能把 ECH 丢属性报告为成功。若最后一列为宽字符提前换行的完整属性 null gap，则在该列再触发一次宽字符换行重建 gap 与下一行 incoming-wrap，再重画下一行的临时字符。
+- 只读核对本机 headless xterm 后确认：DECRC 在恢复 saved origin 后按当前 margin 夹紧活动光标；第 28 轮把活动光标留在边界外是内核差异。此次改为当前 margin 内夹紧，保存槽的原始行保持不变；补充 margin 改变后的 DECRC/CUP/LF 源状态探针。已擦空的活动 pending-wrap cut 仍明确拒绝。
+- 扩展 Node 独立源状态探针与真实 PTY 续写，验证保存的 pending wrap、重复切换、隐含保存路径和 tab 控制；与 Node serializer 的差异继续独立列为失败。性能、RSS 与完整官方客户端仍另外验收。
+- 独立保存槽修正后，原始 16 向量 screen chain 新显出 `alternate:default-chunked:compare-live` 的 Node replay 差异：normal 保存的 rendition 原为默认，Node serializer 的 `?1049h` 把活动备用屏幕的绿色写进 normal 保存槽；返回 normal 后 Node replay 续写为绿色，Rust/source 则为默认色。独立 state Oracle 对原始 alternate 向量的 snapshot、DECRC、滚屏及 return+live 共 4 个 Rust-vs-source 探针全通过，Node-vs-source 4 个全失败。原链仍判失败，不为复制 Node 的保存槽丢失而破坏源语义；新增 source-boundary 的六种恢复窗口继续取样此原始向量。

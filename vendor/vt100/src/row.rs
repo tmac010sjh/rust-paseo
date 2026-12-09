@@ -33,12 +33,6 @@ impl Row {
         self.incoming_wrapped = false;
     }
 
-    pub fn reset(&mut self) {
-        self.cells.fill(crate::Cell::new());
-        self.wrapped = false;
-        self.incoming_wrapped = false;
-    }
-
     fn cells(&self) -> impl Iterator<Item = &crate::Cell> {
         self.cells.iter()
     }

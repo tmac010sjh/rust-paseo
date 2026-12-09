@@ -114,7 +114,7 @@ fn snapshot_preserves_decsc_cursor_and_rendition_for_later_decrc() {
         original.screen(),
         SCROLLBACK,
         &original.wraps(),
-        original.saved_cursors(),
+        &original.saved_cursors(),
     )
     .unwrap();
     let mut restored = parser(size(3, 8));
@@ -241,6 +241,15 @@ fn assert_region_state(actual: &TerminalModel, expected: &TerminalModel) {
     );
     assert_eq!(actual.alternate_screen(), expected.alternate_screen());
     assert_eq!(actual.scrollback_len(), expected.scrollback_len());
+    assert_eq!(actual.tab_stops(), expected.tab_stops());
+    for alternate in [false, true] {
+        let a = actual.saved_cursor(alternate);
+        let b = expected.saved_cursor(alternate);
+        assert_eq!(
+            a.as_ref().map(|s| (s.row, s.col, s.origin, &s.attributes)),
+            b.as_ref().map(|s| (s.row, s.col, s.origin, &s.attributes))
+        );
+    }
     let (rows, cols) = expected.size();
     for row in 0..rows.get() {
         for col in 0..cols.get() {
@@ -268,7 +277,7 @@ fn snapshot_restores_scroll_region_and_origin_before_live_scrolling() {
                 original.screen(),
                 SCROLLBACK,
                 &original.wraps(),
-                original.saved_cursors(),
+                &original.saved_cursors(),
             )
             .unwrap();
             let mut restored = parser(size(4, 8));
@@ -314,7 +323,7 @@ fn snapshot_preserves_saved_origin_independent_of_current_margins() {
             original.screen(),
             SCROLLBACK,
             &original.wraps(),
-            original.saved_cursors(),
+            &original.saved_cursors(),
         )
         .unwrap();
         let mut restored = parser(size(4, 8));
@@ -329,24 +338,40 @@ fn snapshot_preserves_saved_origin_independent_of_current_margins() {
 }
 
 #[test]
-fn unsupported_origin_cursor_cuts_fail_instead_of_silently_clamping() {
-    for (input, message) in [
-        (
-            &b"\x1b[?6h\x1b[4;3H\x1b7\x1b[2;3r\x1b8"[..],
-            "outside the active scroll region",
-        ),
-        (
-            &b"\x1b[2;3r\x1b[?6h12345678\x1b[2K"[..],
-            "empty pending-wrap cell",
-        ),
-    ] {
+fn restored_origin_cursor_clamps_to_current_margins_but_keeps_saved_row() {
+    for (saved_row, expected_row) in [(1, 1), (4, 2)] {
+        let mut model = parser(size(4, 8));
+        model.process(format!("\x1b[?6h\x1b[{saved_row};3H\x1b7\x1b[2;3r\x1b8").as_bytes());
+        assert_eq!(model.screen().cursor_position(), (expected_row, 2));
+        assert_eq!(
+            model.saved_cursors().normal.as_ref().unwrap().row,
+            saved_row - 1
+        );
+        let replay = serialize(model.screen(), 0, &model.wraps()).unwrap();
+        let mut restored = parser(size(4, 8));
+        restored.process(&replay.data);
+        assert_region_state(&restored, &model);
+        for suffix in [b"!\r\n+".as_slice(), b"\x1b[1;4r\x1b8@"] {
+            model.process(suffix);
+            restored.process(suffix);
+            assert_region_state(&restored, &model);
+        }
+    }
+}
+
+#[test]
+fn empty_origin_pending_wrap_cut_fails_instead_of_silently_changing_cells() {
+    for (input, message) in [(
+        &b"\x1b[2;3r\x1b[?6h12345678\x1b[2K"[..],
+        "empty pending-wrap cell",
+    )] {
         let mut model = parser(size(4, 8));
         model.process(input);
         let error = serialize_with_saved(
             model.screen(),
             SCROLLBACK,
             &model.wraps(),
-            model.saved_cursors(),
+            &model.saved_cursors(),
         )
         .err()
         .expect("unsupported origin cursor must not produce an incorrect replay");
@@ -358,12 +383,209 @@ fn unsupported_origin_cursor_cuts_fail_instead_of_silently_clamping() {
                 model.screen(),
                 SCROLLBACK,
                 &model.wraps(),
-                model.saved_cursors(),
+                &model.saved_cursors(),
             )
             .is_ok(),
             "the next valid cut must still be restorable"
         );
     }
+}
+
+#[test]
+fn normal_and_alternate_saved_slots_are_independent_across_exit_and_reentry() {
+    let mut original = parser(size(4, 16));
+    original.process(b"\x1b[3g\x1b[5G\x1bH\x1b[2;3H\x1b[31;44m\x1b7\x1b[?1049h\x1b[3g\x1b[11G\x1bH\x1b[3;5H\x1b[32;45m\x1b7\x1b[0m\x1b[1;2H");
+    for suffix in [
+        b"\t!\x1b8+".as_slice(),
+        b"\x1b[?1049l\x1b8@",
+        b"\x1b[?47h\x1b8#",
+        b"\x1b[?47l\x1b[?47h\r\t!",
+    ] {
+        let replay = serialize(original.screen(), SCROLLBACK, &original.wraps()).unwrap();
+        let mut restored = parser(size(4, 16));
+        // Deliberately split every control and UTF-8 boundary in replay too.
+        for byte in replay.data {
+            restored.process(&[byte]);
+        }
+        assert_region_state(&restored, &original);
+        original.process(suffix);
+        restored.process(suffix);
+        assert_region_state(&restored, &original);
+    }
+    original.process(b"\x1bc");
+    assert!(original.saved_cursors().normal.is_none());
+    assert!(original.saved_cursors().alternate.is_none());
+    assert_eq!(original.screen().tab_stops(), vec![0, 8]);
+}
+
+#[test]
+fn saved_pending_wrap_survives_redrawn_erased_and_inactive_alternate_rows() {
+    for tail in ["12345678", "123456六"] {
+        for alternate in [false, true] {
+            for erase in [false, true] {
+                let mut original = parser(size(4, 8));
+                original.process(b"\x1b[2;3r\x1b[?6h\x1b[31;44m");
+                if alternate {
+                    original.process(b"\x1b[?1049h");
+                }
+                original.process(b"\x1b[2;1H");
+                original.process(tail.as_bytes());
+                original.process(b"\x1b7\x1b[?6l\x1b[0m\x1b[H");
+                if erase {
+                    original.process(b"\x1b[2J");
+                }
+                // Exit clears the alternate viewport, but not its saved X.
+                for exit in [false, true] {
+                    if alternate && exit {
+                        original.process(b"\x1b[?1049l");
+                    }
+                    let replay = serialize(original.screen(), 0, &original.wraps()).unwrap();
+                    let mut restored = parser(size(4, 8));
+                    for byte in replay.data {
+                        restored.process(&[byte]);
+                    }
+                    assert_region_state(&restored, &original);
+                    if alternate && exit {
+                        original.process(b"\x1b[?47h");
+                        restored.process(b"\x1b[?47h");
+                    }
+                    original.process(b"\x1b8!\r\n+");
+                    restored.process(b"\x1b8!\r\n+");
+                    assert_region_state(&restored, &original);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn styled_null_runs_preserve_exact_cells_and_wrap_through_history_windows() {
+    let left = "\x1b[31;1m六\x1b[2G \x1b[2G六\x1b[3G ";
+    let right = "\x1b[5G\x1b[32;3m六\x1b[5G \x1b[4G六\x1b[4G ";
+    for (rows, prefix) in [(3, ""), (2, "history\r\n")] {
+        for input in [
+            left.to_owned(),
+            right.to_owned(),
+            format!("{left}\r\n{right}"),
+        ] {
+            let mut original = parser(size(rows, 6));
+            original.process(prefix.as_bytes());
+            original.process(input.as_bytes());
+            original.process(b"\x1b[0m\r\nTAIL");
+            for scrollback in [0, 1, SCROLLBACK] {
+                let replay = serialize(original.screen(), scrollback, &original.wraps()).unwrap();
+                let mut restored = parser(size(rows, 6));
+                restored.process(&replay.data);
+                // The requested history window may omit older lines, but
+                // every retained cell must keep null vs space and rendition.
+                let mut expected = original.screen().clone();
+                let mut actual = restored.screen().clone();
+                for offset in 0..=original.screen().scrollback_len().min(scrollback) {
+                    expected.set_scrollback(offset);
+                    actual.set_scrollback(offset);
+                    for row in 0..rows {
+                        for col in 0..6 {
+                            assert_eq!(
+                                actual.cell(row, col),
+                                expected.cell(row, col),
+                                "offset={offset}, row={row}, col={col}, input={input:?}"
+                            );
+                        }
+                    }
+                }
+                original.process(b"\x1b[H+\t!");
+                restored.process(b"\x1b[H+\t!");
+                for row in 0..rows {
+                    for col in 0..6 {
+                        assert_eq!(
+                            restored.screen().cell(row, col),
+                            original.screen().cell(row, col)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn implicit_cursor_saves_share_the_kernel_slot_and_follow_resize() {
+    for (save, restore) in [
+        (b"\x1b7".as_slice(), b"\x1b8".as_slice()),
+        (b"\x1b[s", b"\x1b[u"),
+        (b"\x1b[?1048h", b"\x1b[?1048l"),
+    ] {
+        let mut model = parser(size(4, 16));
+        model.process(b"\x1b[31;44m\x1b[4;12H");
+        model.process(save);
+        model.process(b"\x1b[0m\x1b[H");
+        model.set_size(3.try_into().unwrap(), 8.try_into().unwrap());
+        let saved = model.saved_cursors().normal.unwrap();
+        assert_eq!((saved.row, saved.col), (2, 7));
+        // Shrinking preserves the out-of-viewport stop until it is cleared.
+        model.process(b"\x1b[3g");
+        let replay = serialize(model.screen(), 0, &model.wraps()).unwrap();
+        let mut restored = parser(size(3, 8));
+        restored.process(&replay.data);
+        model.process(restore);
+        restored.process(restore);
+        model.process(b"!");
+        restored.process(b"!");
+        assert_region_state(&restored, &model);
+        assert_eq!(
+            model.screen().cell(2, 7).unwrap().fgcolor(),
+            vt100::Color::Idx(1)
+        );
+    }
+}
+
+#[test]
+fn custom_tab_controls_use_stops_without_drawing_or_breaking_pending_wrap() {
+    let mut model = parser(size(3, 16));
+    for byte in b"\x1b[3g\x1b[4G\x1bH\x1b[8G\x1bH\x1b[13G\x1bH\x1b[8G\x1b[g\r" {
+        model.process(&[*byte]);
+    }
+    assert_eq!(model.screen().tab_stops(), vec![3, 12]);
+    for (control, expected) in [
+        (b"\t".as_slice(), 3),
+        (b"\x1b[I", 12),
+        (b"\x1b[Z", 3),
+        (b"\x1b[65535Z", 0),
+        (b"\x1b[65535I", 15),
+    ] {
+        model.process(control);
+        assert_eq!(model.screen().cursor_position(), (0, expected));
+        assert!(model.screen().contents().is_empty());
+    }
+    model.process(b"\r123456789abcdefg\t\x1b[I\x1b[Z");
+    assert_eq!(model.screen().cursor_position(), (0, 16));
+    let replay = serialize(model.screen(), 0, &model.wraps()).unwrap();
+    let mut restored = parser(size(3, 16));
+    restored.process(&replay.data);
+    model.process(b"!\r\n\t+");
+    restored.process(b"!\r\n\t+");
+    assert_region_state(&restored, &model);
+}
+
+#[test]
+fn tab_resize_uses_last_stop_and_rejects_hidden_stops_until_representable() {
+    let mut model = parser(size(3, 16));
+    model.process(b"\x1b[3g\x1b[5G\x1bH\r");
+    model.set_size(3.try_into().unwrap(), 24.try_into().unwrap());
+    assert_eq!(model.screen().tab_stops(), vec![4, 12, 20]);
+    model.set_size(3.try_into().unwrap(), 8.try_into().unwrap());
+    assert_eq!(model.screen().tab_stops(), vec![4, 12, 20]);
+    model.set_size(3.try_into().unwrap(), 8.try_into().unwrap());
+    assert_eq!(model.screen().tab_stops(), vec![4, 12, 20]);
+    let error = serialize(model.screen(), 0, &model.wraps()).err().unwrap();
+    assert_eq!(error.code, "CONFLICT");
+    model.process(b"\x1b[3g");
+    model.set_size(3.try_into().unwrap(), 8.try_into().unwrap());
+    assert!(
+        model.screen().tab_stops().is_empty(),
+        "unchanged dimensions do not reinitialize tabs"
+    );
+    assert!(serialize(model.screen(), 0, &model.wraps()).is_ok());
 }
 
 #[test]

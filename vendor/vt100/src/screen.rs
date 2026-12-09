@@ -77,6 +77,19 @@ pub enum CursorStyle {
     SteadyVerticalBar,
 }
 
+/// A buffer's independent DEC cursor save slot, read without changing it.
+#[derive(Clone, Debug)]
+pub struct SavedCursor {
+    /// Zero-based physical row.
+    pub row: u16,
+    /// Zero-based column (may equal the width for a saved pending wrap).
+    pub col: u16,
+    /// SGR sequence for the saved rendition.
+    pub attributes: String,
+    /// Origin mode saved with the cursor.
+    pub origin: bool,
+}
+
 /// Represents the overall terminal state.
 #[derive(Clone, Debug)]
 pub struct Screen {
@@ -84,7 +97,7 @@ pub struct Screen {
     alternate_grid: crate::grid::Grid,
 
     attrs: crate::attrs::Attrs,
-    saved_attrs: crate::attrs::Attrs,
+    saved_attrs: [crate::attrs::Attrs; 2],
 
     modes: u8,
     mouse_protocol_mode: MouseProtocolMode,
@@ -114,7 +127,7 @@ impl Screen {
             ),
 
             attrs: crate::attrs::Attrs::default(),
-            saved_attrs: crate::attrs::Attrs::default(),
+            saved_attrs: [crate::attrs::Attrs::default(); 2],
 
             modes: 0,
             mouse_protocol_mode: MouseProtocolMode::default(),
@@ -670,6 +683,41 @@ impl Screen {
         self.grid().visible_cell(crate::grid::Pos { row, col })
     }
 
+    /// Returns a read-only clone selecting one buffer without running a
+    /// transition or mutating either cursor/save slot.
+    #[must_use]
+    pub fn buffer_view(&self, alternate: bool) -> Self {
+        let mut view = self.clone();
+        if alternate {
+            view.set_mode(MODE_ALTERNATE_SCREEN);
+        } else {
+            view.clear_mode(MODE_ALTERNATE_SCREEN);
+        }
+        view
+    }
+
+    /// Returns a buffer's save slot, including saves made by CSI s or DECSET
+    /// 1048/1049, without switching buffers or executing DECRC.
+    #[must_use]
+    pub fn saved_cursor(&self, alternate: bool) -> Option<SavedCursor> {
+        let grid = if alternate { &self.alternate_grid } else { &self.grid };
+        let (pos, origin) = grid.saved_cursor()?;
+        let mut attributes = String::new();
+        crate::term::ClearAttrs.write_buf(&mut attributes);
+        self.saved_attrs[usize::from(alternate)].write_escape_code_diff(
+            &mut attributes,
+            &crate::attrs::Attrs::default(),
+        );
+        Some(SavedCursor { row: pos.row, col: pos.col, attributes, origin })
+    }
+
+    /// Returns the active buffer's set tab columns, including retained stops
+    /// outside a temporarily narrowed viewport.
+    #[must_use]
+    pub fn tab_stops(&self) -> alloc::vec::Vec<u16> {
+        self.grid().tab_stops()
+    }
+
     /// Returns the active grid's inclusive, zero-based top and bottom margins.
     #[must_use]
     pub fn scroll_region(&self) -> (u16, u16) {
@@ -809,23 +857,32 @@ impl Screen {
     }
 
     fn enter_alternate_grid(&mut self) {
-        self.grid_mut().set_scrollback(0);
+        if self.alternate_screen() {
+            return;
+        }
+        self.grid.set_scrollback(0);
+        self.alternate_grid.activate_cursor(self.grid.pos(), self.grid.origin_mode());
+        self.alternate_grid.allocate_rows_with_attrs(self.attrs.erase());
         self.set_mode(MODE_ALTERNATE_SCREEN);
-        self.alternate_grid.allocate_rows();
     }
 
     fn exit_alternate_grid(&mut self) {
+        if !self.alternate_screen() {
+            return;
+        }
+        self.grid.activate_cursor(self.alternate_grid.pos(), self.alternate_grid.origin_mode());
+        self.alternate_grid.clear();
         self.clear_mode(MODE_ALTERNATE_SCREEN);
     }
 
     fn save_cursor(&mut self) {
+        self.saved_attrs[usize::from(self.alternate_screen())] = self.attrs;
         self.grid_mut().save_cursor();
-        self.saved_attrs = self.attrs;
     }
 
     fn restore_cursor(&mut self) {
+        self.attrs = self.saved_attrs[usize::from(self.alternate_screen())];
         self.grid_mut().restore_cursor();
-        self.attrs = self.saved_attrs;
     }
 
     fn set_mode(&mut self, mode: u8) {
@@ -962,7 +1019,7 @@ impl Screen {
                 // checked to be greater than 0.
                 .unwrap();
             if prev_cell.is_wide() {
-                prev_cell.clear(*prev_cell.attrs());
+                prev_cell.clear(attrs);
             }
         }
 
@@ -977,7 +1034,7 @@ impl Screen {
                 // was wide, so there must have been a continuation cell
                 // after it.
                 .unwrap();
-            next_cell.set(' ', attrs);
+            next_cell.clear(attrs);
         }
 
         if !cell_was_wide && cell_is_wide {
@@ -1200,6 +1257,29 @@ impl<CB: crate::Callbacks> WrappedScreen<CB> {
         self.screen.clear_mode(MODE_APPLICATION_KEYPAD);
     }
 
+    // ESC H
+    pub fn hts(&mut self) {
+        self.screen.grid_mut().set_tab();
+    }
+
+    // CSI g
+    pub fn tbc(&mut self, mode: u16, mut unhandled: impl FnMut(&mut Self)) {
+        match mode {
+            0 => self.screen.grid_mut().clear_tab(false),
+            3 => self.screen.grid_mut().clear_tab(true),
+            _ => unhandled(self),
+        }
+    }
+
+    // CSI I / Z
+    pub fn cht(&mut self, count: u16) {
+        self.screen.grid_mut().col_tabs(count, false);
+    }
+
+    pub fn cbt(&mut self, count: u16) {
+        self.screen.grid_mut().col_tabs(count, true);
+    }
+
     // ESC M
     pub fn ri(&mut self) {
         let attrs = self.screen.attrs.erase();
@@ -1390,7 +1470,8 @@ impl<CB: crate::Callbacks> WrappedScreen<CB> {
                 [6] => screen.grid_mut().set_origin_mode(true),
                 [9] => screen.set_mouse_mode(MouseProtocolMode::Press),
                 [25] => screen.clear_mode(MODE_HIDE_CURSOR),
-                [47] => screen.enter_alternate_grid(),
+                [47] | [1047] => screen.enter_alternate_grid(),
+                [1048] => self.decsc(),
                 [1000] => {
                     screen.set_mouse_mode(MouseProtocolMode::PressRelease);
                 }
@@ -1406,7 +1487,6 @@ impl<CB: crate::Callbacks> WrappedScreen<CB> {
                 }
                 [1049] => {
                     self.decsc();
-                    self.screen.alternate_grid.clear();
                     self.screen.enter_alternate_grid();
                 }
                 [2004] => screen.set_mode(MODE_BRACKETED_PASTE),
@@ -1428,9 +1508,10 @@ impl<CB: crate::Callbacks> WrappedScreen<CB> {
                 [6] => screen.grid_mut().set_origin_mode(false),
                 [9] => screen.clear_mouse_mode(MouseProtocolMode::Press),
                 [25] => screen.set_mode(MODE_HIDE_CURSOR),
-                [47] => {
+                [47] | [1047] => {
                     screen.exit_alternate_grid();
                 }
+                [1048] => self.decrc(),
                 [1000] => {
                     screen.clear_mouse_mode(MouseProtocolMode::PressRelease);
                 }

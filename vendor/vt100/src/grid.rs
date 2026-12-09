@@ -6,11 +6,13 @@ pub struct Grid {
     size: Size,
     pos: Pos,
     saved_pos: Pos,
+    saved: bool,
     rows: Vec<crate::row::Row>,
     scroll_top: u16,
     scroll_bottom: u16,
     origin_mode: bool,
     saved_origin_mode: bool,
+    tabs: Vec<bool>,
     scrollback: Option<ScrollbackState>,
 }
 
@@ -45,33 +47,47 @@ impl Grid {
             size,
             pos: Pos::default(),
             saved_pos: Pos::default(),
+            saved: false,
             rows: Vec::new(),
             scroll_top: 0,
             scroll_bottom: size.rows() - 1,
             origin_mode: false,
             saved_origin_mode: false,
+            tabs: (0..size.cols()).map(|col| col % 8 == 0).collect(),
             scrollback,
         }
     }
 
     pub fn allocate_rows(&mut self) {
+        self.allocate_rows_with_attrs(crate::attrs::Attrs::default());
+    }
+
+    pub fn allocate_rows_with_attrs(&mut self, attrs: crate::attrs::Attrs) {
         if self.rows.is_empty() {
             self.rows.resize_with(usize::from(self.size.rows()), || {
-                crate::row::Row::new(self.size.cols())
+                crate::row::Row::new_erased(self.size.cols(), attrs)
             });
         }
     }
 
+    // Leaving xterm's alternate buffer discards its viewport but preserves
+    // its independent DEC save slot for a later activation.
     pub fn clear(&mut self) {
         self.pos = Pos::default();
-        self.saved_pos = Pos::default();
-        for row in self.drawing_rows_mut() {
-            row.reset();
-        }
+        self.rows.clear();
         self.scroll_top = 0;
         self.scroll_bottom = self.size.rows() - 1;
         self.origin_mode = false;
-        self.saved_origin_mode = false;
+        self.tabs = (0..self.size.cols()).map(|col| col % 8 == 0).collect();
+    }
+
+    pub fn activate_cursor(&mut self, pos: Pos, origin: bool) {
+        self.pos = pos;
+        self.origin_mode = origin;
+    }
+
+    pub fn saved_cursor(&self) -> Option<(Pos, bool)> {
+        self.saved.then_some((self.saved_pos, self.saved_origin_mode))
     }
 
     pub fn size(&self) -> Size {
@@ -85,6 +101,7 @@ impl Grid {
         if size == self.size {
             return;
         }
+        self.setup_tab_stops(size.cols());
 
         // xterm always resets the scroll region and scrollback offset when the
         // screen is resized.
@@ -191,6 +208,7 @@ impl Grid {
     }
 
     pub fn save_cursor(&mut self) {
+        self.saved = true;
         self.saved_pos = self.pos;
         self.saved_origin_mode = self.origin_mode;
     }
@@ -198,6 +216,9 @@ impl Grid {
     pub fn restore_cursor(&mut self) {
         self.pos = self.saved_pos;
         self.origin_mode = self.saved_origin_mode;
+        self.row_clamp_top(self.origin_mode);
+        self.row_clamp_bottom(self.origin_mode);
+        self.col_clamp();
     }
 
     pub fn visible_rows(&self) -> impl Iterator<Item = &crate::row::Row> {
@@ -870,10 +891,62 @@ impl Grid {
         self.pos.col = self.pos.col.saturating_sub(count);
     }
 
+    pub fn tab_stops(&self) -> Vec<u16> {
+        self.tabs.iter().enumerate().filter_map(|(col, &set)| {
+            set.then(|| u16::try_from(col).unwrap())
+        }).collect()
+    }
+
+    fn setup_tab_stops(&mut self, cols: u16) {
+        let mut start = cols;
+        if !self.tabs.get(usize::from(start)).copied().unwrap_or(false) {
+            while start > 0 {
+                start -= 1;
+                if self.tabs.get(usize::from(start)).copied().unwrap_or(false) {
+                    break;
+                }
+            }
+        }
+        self.tabs.resize(self.tabs.len().max(usize::from(cols)), false);
+        for col in (usize::from(start)..usize::from(cols)).step_by(8) {
+            self.tabs[col] = true;
+        }
+    }
+
+    pub fn set_tab(&mut self) {
+        let col = usize::from(self.pos.col);
+        self.tabs.resize(self.tabs.len().max(col + 1), false);
+        self.tabs[col] = true;
+    }
+
+    pub fn clear_tab(&mut self, all: bool) {
+        if all {
+            self.tabs.fill(false);
+        } else if let Some(tab) = self.tabs.get_mut(usize::from(self.pos.col)) {
+            *tab = false;
+        }
+    }
+
     pub fn col_tab(&mut self) {
-        self.pos.col -= self.pos.col % 8;
-        self.pos.col = self.pos.col.saturating_add(8);
-        self.col_clamp();
+        self.col_tabs(1, false);
+    }
+
+    pub fn col_tabs(&mut self, count: u16, backwards: bool) {
+        // HT, CHT and CBT are no-ops while the cursor is pending a wrap.
+        if self.pos.col >= self.size.cols() {
+            return;
+        }
+        // There cannot be more stops than columns. Bound work even for a
+        // maximal CSI count; all remaining moves would stay at the edge.
+        for _ in 0..count.min(self.size.cols()) {
+            if backwards {
+                self.pos.col = (0..self.pos.col).rev().find(|&col| self.tabs[usize::from(col)])
+                    .unwrap_or(0);
+            } else {
+                self.pos.col = (self.pos.col + 1..self.size.cols()).find(|&col| self.tabs[usize::from(col)])
+                    .unwrap_or(self.size.cols() - 1);
+            }
+        }
     }
 
     pub fn col_set(&mut self, i: u16) {

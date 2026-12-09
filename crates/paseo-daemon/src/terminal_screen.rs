@@ -163,7 +163,7 @@ async fn run(
                                         model.screen(),
                                         scrollback,
                                         &model.wraps(),
-                                        model.saved_cursors(),
+                                        &model.saved_cursors(),
                                     );
                                     (model, replay)
                                 }).await;
@@ -303,6 +303,98 @@ fn style(cell: &vt100::Cell) -> String {
     format!("\x1b[{}m", codes.join(";"))
 }
 
+// ECH retains only background attributes. Printing over one half of a wide
+// glyph can instead produce null cells with the full current rendition.
+fn full_null(cell: &vt100::Cell) -> bool {
+    !cell.has_contents()
+        && !cell.is_wide_continuation()
+        && (cell.fgcolor() != vt100::Color::Default
+            || cell.bold()
+            || cell.dim()
+            || cell.italic()
+            || cell.underline()
+            || cell.inverse())
+}
+
+fn repaint_cell(
+    output: &mut String,
+    screen: &vt100::Screen,
+    row: u16,
+    mut col: u16,
+    painted_row: u16,
+) -> Result<()> {
+    if screen.cell(row, col).unwrap().is_wide_continuation() {
+        col -= 1;
+    }
+    let cell = screen.cell(row, col).unwrap();
+    push(output, &format!("\x1b[{};{}H", painted_row + 1, col + 1))?;
+    push(output, &style(cell))?;
+    push(
+        output,
+        if cell.has_contents() {
+            cell.contents()
+        } else {
+            "\x1b[X"
+        },
+    )
+}
+
+fn restore_null_attributes(
+    output: &mut String,
+    screen: &vt100::Screen,
+    row: u16,
+    painted_row: u16,
+) -> Result<bool> {
+    let cols = screen.size().1.get();
+    let mut col = 0;
+    let mut repaired = false;
+    while col < cols {
+        if !full_null(screen.cell(row, col).unwrap()) {
+            col += 1;
+            continue;
+        }
+        let start = col;
+        while col < cols && full_null(screen.cell(row, col).unwrap()) {
+            col += 1;
+        }
+        if start == 0 && col == cols {
+            return Err(DispatchError::conflict(
+                "Terminal null-cell rendition cannot be restored at this cut",
+            ));
+        }
+        // Repair a run toward an unchanged neighbour. Each placeholder consumes
+        // two columns; overwriting one half leaves a null cell with the desired
+        // rendition. The next iteration restores the other half, finishing with
+        // the original neighbour (which may itself belong to a wide glyph).
+        let right = col < cols;
+        for offset in 0..col - start {
+            let target = if right {
+                start + offset
+            } else {
+                col - 1 - offset
+            };
+            let first = if right { target } else { target - 1 };
+            push(output, &format!("\x1b[{};{}H", painted_row + 1, first + 1))?;
+            push(output, &style(screen.cell(row, target).unwrap()))?;
+            push(output, "六")?;
+            let overwrite = if right { target + 1 } else { first };
+            push(
+                output,
+                &format!("\x1b[{};{}H ", painted_row + 1, overwrite + 1),
+            )?;
+        }
+        repaint_cell(
+            output,
+            screen,
+            row,
+            if right { col } else { start - 1 },
+            painted_row,
+        )?;
+        repaired = true;
+    }
+    Ok(repaired)
+}
+
 fn cursor(output: &mut String, screen: &vt100::Screen) -> Result<()> {
     if !screen.origin_mode() {
         return push(output, &screen.cursor_state_formatted());
@@ -351,6 +443,61 @@ fn cursor(output: &mut String, screen: &vt100::Screen) -> Result<()> {
     push(output, cell.contents())
 }
 
+fn saved_cursor(
+    output: &mut String,
+    saved: &crate::terminal_model::SavedCursor,
+    screen: &vt100::Screen,
+) -> Result<()> {
+    // The replay still uses full-screen margins here. Recreate the saved
+    // absolute row even if a later DECSTBM moved it outside today's region.
+    if saved.origin {
+        push(output, "\x1b[?6h")?;
+    }
+    let cols = screen.size().1.get();
+    if saved.col < cols {
+        push(
+            output,
+            &format!("\x1b[{};{}H", saved.row + 1, saved.col + 1),
+        )?;
+        push(output, &saved.attributes)?;
+        push(output, "\x1b7")?;
+    } else {
+        // CUP clamps to cols-1, but DECSC can save the pending-wrap column.
+        // Draw the existing last glyph (or a temporary space in an empty
+        // cell), save x==cols, then undo only the temporary cell. The saved
+        // rendition need not match the glyph's current rendition.
+        let mut col = cols - 1;
+        if screen
+            .cell(saved.row, col)
+            .is_some_and(|c| c.is_wide_continuation())
+        {
+            col = col.saturating_sub(1);
+        }
+        let cell = screen.cell(saved.row, col);
+        let attributes = cell.map_or_else(|| "\x1b[0m".to_owned(), style);
+        push(output, &format!("\x1b[{};{}H", saved.row + 1, col + 1))?;
+        push(output, &attributes)?;
+        let contents = cell
+            .filter(|cell| cell.has_contents())
+            .map(vt100::Cell::contents);
+        push(output, contents.unwrap_or(" "))?;
+        push(output, &saved.attributes)?;
+        push(output, "\x1b7")?;
+        if contents.is_none() {
+            push(output, &format!("\x1b[{};{}H", saved.row + 1, col + 1))?;
+            push(output, &attributes)?;
+            push(output, "\x1b[X")?;
+            if cell.is_some_and(full_null) {
+                restore_null_attributes(output, screen, saved.row, saved.row)?;
+            }
+        }
+    }
+    if saved.origin {
+        push(output, "\x1b[?6l")?;
+    }
+    Ok(())
+}
+
 fn buffer(
     output: &mut String,
     screen: &vt100::Screen,
@@ -373,6 +520,7 @@ fn buffer(
     let end = history + usize::from(screen.size().0.get());
     let mut last_style = String::new();
     let mut wrapping = false;
+    let mut wrapped_early = false;
     for index in start..end {
         view.set_scrollback(history.saturating_sub(index));
         let row = if index < history {
@@ -385,10 +533,17 @@ fn buffer(
             .copied()
             .unwrap_or(false);
         if wrapping {
-            // Trigger the previous row's pending wrap even when this row starts
-            // with empty cells, then erase the temporary character in place.
-            push(output, " \x08\x1b[X")?;
+            if wrapped_early {
+                // A wide glyph already crossed the boundary to preserve the
+                // previous row's styled null gap. Paint over that placeholder.
+                push(output, "\r")?;
+            } else {
+                // Trigger the previous row's pending wrap even when this row
+                // starts empty, then erase the temporary character in place.
+                push(output, " \x08\x1b[X")?;
+            }
         }
+        wrapped_early = false;
         let cols = screen.size().1.get();
         let mut col = 0;
         while col < cols {
@@ -435,6 +590,46 @@ fn buffer(
                 col += count;
             }
         }
+        if restore_null_attributes(output, &view, row, (index - start).min(rows - 1) as u16)? {
+            // Positioning during the repairs cancels pending wrap. Recreate it
+            // only when the next source line is joined to this row.
+            if next_wrap {
+                let mut last_col = cols - 1;
+                if view.cell(row, last_col).unwrap().is_wide_continuation() {
+                    last_col = last_col.saturating_sub(1);
+                }
+                let cell = view.cell(row, last_col).unwrap();
+                let painted_row = (index - start).min(rows - 1) as u16;
+                push(
+                    output,
+                    &format!("\x1b[{};{}H", painted_row + 1, last_col + 1),
+                )?;
+                push(output, &style(cell))?;
+                push(
+                    output,
+                    if cell.has_contents() {
+                        cell.contents()
+                    } else {
+                        " "
+                    },
+                )?;
+            }
+            push(output, &last_style)?;
+        }
+        let last = view.cell(row, cols - 1).unwrap();
+        if next_wrap && full_null(last) {
+            // The gap before a wide glyph wrapped at the right edge is a null
+            // cell with full rendition. Drawing another wide glyph from that
+            // column recreates both the null gap and the next incoming wrap.
+            push(
+                output,
+                &format!("\x1b[{};{}H", (index - start).min(rows - 1) + 1, cols),
+            )?;
+            last_style = style(last);
+            push(output, &last_style)?;
+            push(output, "六")?;
+            wrapped_early = true;
+        }
         wrapping = next_wrap;
         if index + 1 < end && !wrapping {
             // Keep the current rendition through the line feed so xterm's BCE
@@ -447,21 +642,21 @@ fn buffer(
             }
         }
     }
+    let cols = screen.size().1.get();
+    let tabs = screen.tab_stops();
+    if tabs.iter().any(|&col| col >= cols) {
+        return Err(DispatchError::conflict(
+            "Terminal has tab stops outside the current viewport; resize or clear tabs before restoring",
+        ));
+    }
+    if tabs != (0..cols).step_by(8).collect::<Vec<_>>() {
+        push(output, "\x1b[3g")?;
+        for col in tabs {
+            push(output, &format!("\x1b[{}G\x1bH", col + 1))?;
+        }
+    }
     if let Some(saved) = saved {
-        // The replay still uses full-screen margins here. Recreate the saved
-        // absolute row even if a later DECSTBM moved it outside today's region.
-        if saved.origin {
-            push(output, "\x1b[?6h")?;
-        }
-        push(
-            output,
-            &format!("\x1b[{};{}H", saved.row + 1, saved.col + 1),
-        )?;
-        push(output, &saved.attributes)?;
-        push(output, "\x1b7")?;
-        if saved.origin {
-            push(output, "\x1b[?6l")?;
-        }
+        saved_cursor(output, saved, screen)?;
     }
     let (top, bottom) = screen.scroll_region();
     if top != 0 || bottom + 1 != screen.size().0.get() {
@@ -486,7 +681,10 @@ fn serialize(
         screen,
         scrollback,
         wraps,
-        &crate::terminal_model::SavedCursors::default(),
+        &crate::terminal_model::SavedCursors {
+            normal: screen.saved_cursor(false),
+            alternate: screen.saved_cursor(true),
+        },
     )
 }
 
@@ -497,13 +695,15 @@ fn serialize_with_saved(
     saved: &crate::terminal_model::SavedCursors,
 ) -> Result<ScreenReplay> {
     let mut output = String::from("\x1bc");
-    let mut normal = screen.clone();
-    if screen.alternate_screen() {
-        let size = screen.size();
-        let mut temporary = vt100::Parser::new(size.0, size.1, SCROLLBACK);
-        *temporary.screen_mut() = screen.clone();
-        temporary.process(b"\x1b[?1049l");
-        normal = temporary.screen().clone();
+    let normal = screen.buffer_view(false);
+    if !screen.alternate_screen()
+        && let Some(saved) = &saved.alternate
+    {
+        // An inactive xterm alternate buffer has no rows but can retain a
+        // saved cursor. Seed that slot before painting the normal viewport.
+        push(&mut output, "\x1b[?47h")?;
+        saved_cursor(&mut output, saved, &screen.buffer_view(true))?;
+        push(&mut output, "\x1b[?47l\x1b[?6l\x1b[H")?;
     }
     buffer(
         &mut output,
@@ -513,10 +713,9 @@ fn serialize_with_saved(
         saved.normal.as_ref(),
     )?;
     if screen.alternate_screen() {
-        // xterm keeps rendition state across the 1049 transition. Seed the
-        // restore slot with the active buffer's attributes before switching.
-        push(&mut output, &screen.attributes_formatted())?;
-        push(&mut output, "\x1b[?1049h\x1b[?6l\x1b[r\x1b[H")?;
+        // Mode 47 switches buffers without overwriting the normal save slot.
+        // Painting and positioning happen in a full-screen coordinate system.
+        push(&mut output, "\x1b[?47h\x1b[?6l\x1b[r\x1b[H")?;
         buffer(
             &mut output,
             screen,

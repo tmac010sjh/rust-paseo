@@ -252,9 +252,19 @@ impl Fixture {
         client: &mut Client<S>,
         label: &str,
     ) -> (String, Value) {
+        self.peer_sized(client, label, json!({"rows":24,"cols":80}))
+            .await
+    }
+
+    async fn peer_sized<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        client: &mut Client<S>,
+        label: &str,
+        size: Value,
+    ) -> (String, Value) {
         let ready = self.cwd.path().join(format!("{label}.json"));
         let response = client.rpc(json!({"type":"create_terminal_request","cwd":self.cwd.path(),"workspaceId":self.workspace["id"],"name":"Peer",
-            "command":"/usr/bin/python3","args":[concat!(env!("CARGO_MANIFEST_DIR"),"/tests/fixtures/terminal_peer.py"),ready],"size":{"rows":24,"cols":80}})).await;
+            "command":"/usr/bin/python3","args":[concat!(env!("CARGO_MANIFEST_DIR"),"/tests/fixtures/terminal_peer.py"),ready],"size":size})).await;
         assert_eq!(response["type"], "create_terminal_response");
         assert!(response["payload"]["error"].is_null(), "{response}");
         let terminal = response["payload"]["terminal"]["id"]
@@ -511,9 +521,10 @@ async fn chunked_default_and_legacy_reconnect_restore_offline_screen_and_continu
  {
     let fixture = Fixture::new().await;
     let mut control = fixture.unix().await;
-    let (terminal, pids) = fixture.peer(&mut control, "screen").await;
+    let (terminal, pids) = fixture
+        .peer_sized(&mut control, "screen", json!({"rows":3,"cols":16}))
+        .await;
     let slot = control.subscribe(&terminal).await;
-    control.resize(slot, json!({"rows":3,"cols":16})).await;
     let initial = b"one\r\ntwo\r\nthree\r\nfour\r\n\x1b[31mLAST\x1b[0m";
     let hex: String = initial.iter().map(|byte| format!("{byte:02x}")).collect();
     control
@@ -579,11 +590,10 @@ async fn chunked_default_and_legacy_reconnect_restore_offline_screen_and_continu
 async fn reconnect_restores_origin_margins_and_keeps_live_scroll_out_of_headers() {
     let fixture = Fixture::new().await;
     let mut control = fixture.unix().await;
-    let (terminal, pids) = fixture.peer(&mut control, "origin-region").await;
-    let control_slot = control.subscribe(&terminal).await;
-    control
-        .resize(control_slot, json!({"rows":4,"cols":8}))
+    let (terminal, pids) = fixture
+        .peer_sized(&mut control, "origin-region", json!({"rows":4,"cols":8}))
         .await;
+    let control_slot = control.subscribe(&terminal).await;
     let initial = b"HEAD\r\nregion\r\nbody\r\nFOOT\x1b[2;3r\x1b[?6h\x1b[44m";
     let hex: String = initial.iter().map(|byte| format!("{byte:02x}")).collect();
     control
@@ -639,6 +649,145 @@ async fn reconnect_restores_origin_margins_and_keeps_live_scroll_out_of_headers(
         restored.process(&live);
         assert_state(&restored, &source);
         client.socket.close(None).await.unwrap();
+    }
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn split_tab_and_saved_slot_controls_survive_alternate_reconnects() {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.unix().await;
+    let (terminal, pids) = fixture
+        .peer_sized(
+            &mut control,
+            "tabs-saved-slots",
+            json!({"rows":4,"cols":16}),
+        )
+        .await;
+    let control_slot = control.subscribe(&terminal).await;
+    let parser = || vt100::Parser::new(4.try_into().unwrap(), 16.try_into().unwrap(), 256);
+    let mut source = parser();
+    // Each part is observed live before the next is emitted, so the kernel
+    // must retain CSI/ESC tails across distinct PTY output chunks.
+    for part in [
+        b"\x1b[3".as_slice(),
+        b"g\x1b[5G\x1b",
+        b"H\x1b[2;3H\x1b[31;44m\x1b[?1048",
+        b"h\x1b[?1049h\x1b[3g\x1b[11G\x1bH\x1b[3;5H\x1b[32;45m\x1b",
+        b"7\x1b[0m\x1b[1;2H",
+    ] {
+        let hex: String = part.iter().map(|byte| format!("{byte:02x}")).collect();
+        control
+            .input(control_slot, format!("emit:{hex}\n").as_bytes())
+            .await;
+        assert_eq!(control.output_until(control_slot, part).await, part);
+        source.process(part);
+    }
+    for (round, suffix) in [
+        b"\t!\x1b8+\x1b[0m".as_slice(),
+        b"\x1b[?1049l\x1b[?1048l@\t!\x1b[0m",
+        b"\x1b[?47h\x1b8#\x1b[0m",
+        b"\x1b[?47l\x1b[?47h\r\t!\x1b[0m",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let chunked = round % 2 == 0;
+        let mut client = fixture.tcp_with_replay(chunked).await;
+        let response = client
+            .rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal}))
+            .await;
+        assert!(response["payload"]["error"].is_null(), "{response}");
+        let slot = response["payload"]["slot"].as_u64().unwrap() as u8;
+        let (_, replay) = client.replay(slot, chunked).await;
+        let mut restored = parser();
+        restored.process(&replay);
+        let hex: String = suffix.iter().map(|byte| format!("{byte:02x}")).collect();
+        client.input(slot, format!("emit:{hex}\n").as_bytes()).await;
+        assert_eq!(client.output_until(slot, b"\x1b[0m").await, suffix);
+        assert_eq!(control.output_until(control_slot, b"\x1b[0m").await, suffix);
+        source.process(suffix);
+        restored.process(suffix);
+        assert_eq!(
+            restored.screen().alternate_screen(),
+            source.screen().alternate_screen()
+        );
+        assert_eq!(
+            restored.screen().attributes_formatted(),
+            source.screen().attributes_formatted()
+        );
+        for alternate in [false, true] {
+            let actual = restored.screen().buffer_view(alternate);
+            let expected = source.screen().buffer_view(alternate);
+            assert_eq!(actual.tab_stops(), expected.tab_stops());
+            assert_eq!(actual.cursor_position(), expected.cursor_position());
+            for row in 0..4 {
+                for col in 0..16 {
+                    assert_eq!(actual.cell(row, col), expected.cell(row, col));
+                }
+            }
+        }
+        client.socket.close(None).await.unwrap();
+    }
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hidden_tabs_refuse_snapshot_without_replacing_live_owner_and_can_recover() {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.unix().await;
+    let (terminal, pids) = fixture.peer(&mut control, "hidden-tabs").await;
+    let slot = control.subscribe(&terminal).await;
+    control.resize(slot, json!({"rows":4,"cols":8})).await;
+    control.input(slot, b"emit:5245414459\n").await;
+    assert_eq!(control.output_until(slot, b"READY").await, b"READY");
+    for chunked in [false, true] {
+        let mut other = fixture.tcp_with_replay(chunked).await;
+        let response = control
+            .rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal}))
+            .await;
+        assert_eq!(
+            response["payload"]["error"],
+            "Terminal has tab stops outside the current viewport; resize or clear tabs before restoring"
+        );
+        assert!(response["payload"]["slot"].is_null());
+        let rejected = other
+            .rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal}))
+            .await;
+        assert!(rejected["payload"]["error"].is_string());
+        let list = other.rpc(json!({"type":"list_terminals_request"})).await;
+        assert_eq!(list["payload"]["terminals"][0]["id"], terminal);
+        // The failed replacement must leave the old live input/output slot usable.
+        control.input(slot, b"echo:LIVE\n").await;
+        assert_eq!(control.output_until(slot, b"LIVE\n").await, b"LIVE\n");
+        other.socket.close(None).await.unwrap();
+    }
+    // Clear the inaccessible stops, then create one inside the viewport.
+    let initial = b"\x1b[3g\x1b[5G\x1bH\r";
+    let hex: String = initial.iter().map(|byte| format!("{byte:02x}")).collect();
+    control
+        .input(slot, format!("emit:{hex}\n").as_bytes())
+        .await;
+    assert_eq!(control.output_until(slot, initial).await, initial);
+    for chunked in [false, true] {
+        let mut other = fixture.tcp_with_replay(chunked).await;
+        let ack = other
+            .rpc(json!({"type":"subscribe_terminal_request","terminalId":terminal}))
+            .await;
+        assert!(ack["payload"]["error"].is_null(), "{ack}");
+        let restored_slot = ack["payload"]["slot"].as_u64().unwrap() as u8;
+        let (_, replay) = other.replay(restored_slot, chunked).await;
+        let mut model = vt100::Parser::new(4.try_into().unwrap(), 8.try_into().unwrap(), 256);
+        model.process(&replay);
+        assert_eq!(model.screen().tab_stops(), vec![4]);
+        other.input(restored_slot, b"emit:0d0921\n").await;
+        let live = other.output_until(restored_slot, b"\r\t!").await;
+        assert_eq!(control.output_until(slot, b"\r\t!").await, live);
+        model.process(&live);
+        assert_eq!(model.screen().cursor_position().1, 5);
+        other.socket.close(None).await.unwrap();
     }
     fixture.server.shutdown().await.unwrap();
     reaped(&pids).await;
