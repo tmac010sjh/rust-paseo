@@ -127,6 +127,7 @@ async fn serve_session(
         session.outbound.clone(),
         session.hello.terminal_chunked_replay,
     );
+    dispatcher.attach_checkout(&context, !session.hello.owned_subscriptions);
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
     // Subscription controls share each domain's socket order. Separate bounded

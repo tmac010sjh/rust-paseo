@@ -1,11 +1,14 @@
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, broadcast};
 
 use crate::{
     Result, StorageError, blocking, index::ShardedIndex, read_optional, write_json_atomic,
@@ -17,6 +20,8 @@ struct Inner {
     index: ShardedIndex<Value>,
     /// One queue per legacy array file, never shared with Agents or other registries.
     writes: Arc<Mutex<()>>,
+    sequence: AtomicU64,
+    commits: broadcast::Sender<RegistryCommit>,
 }
 
 /// Node-compatible JSON-array registry with sharded reads and serialized commits.
@@ -46,6 +51,8 @@ impl JsonRegistry {
                     id_field,
                     index,
                     writes: Arc::new(Mutex::new(())),
+                    sequence: AtomicU64::new(0),
+                    commits: broadcast::channel(256).0,
                 }),
             })
         })
@@ -81,7 +88,11 @@ impl JsonRegistry {
             records.retain(|record| record[inner.id_field] != id);
             records.push(record.clone());
             persist(&inner, &records)?;
-            inner.index.insert(id, record);
+            inner.index.insert(id.clone(), record);
+            committed(
+                &inner,
+                vec![RegistryChange::Upsert(inner.index.get(&id).unwrap())],
+            );
             Ok(())
         })
         .await
@@ -109,7 +120,85 @@ impl JsonRegistry {
             records.push(record.clone());
             persist(&inner, &records)?;
             inner.index.insert(id.clone(), record);
+            committed(
+                &inner,
+                vec![RegistryChange::Upsert(inner.index.get(&id).unwrap())],
+            );
             Ok(inner.index.get(&id))
+        })
+        .await
+    }
+
+    pub fn subscribe_commits(&self) -> broadcast::Receiver<RegistryCommit> {
+        self.inner.commits.subscribe()
+    }
+
+    /// Number of successful file commits, shared by CRUD and conditional batches.
+    pub fn commit_sequence(&self) -> u64 {
+        self.inner.sequence.load(Ordering::Acquire)
+    }
+
+    /// Compare record identity *inside* the original CRUD write queue. A caller
+    /// cannot resurrect an archived/replaced record after waiting for disk I/O.
+    /// One bad candidate does not prevent the remaining candidates committing;
+    /// an I/O failure rolls back the entire file, index and commit stream.
+    pub async fn patch_branches(
+        &self,
+        patches: Vec<BranchPatch>,
+    ) -> Result<Vec<BranchPatchResult>> {
+        if patches.len() > 256 {
+            return Err(StorageError::Invalid("too many branch patches"));
+        }
+        let inner = self.inner.clone();
+        let guard = inner.writes.clone().lock_owned().await;
+        blocking(move || {
+            let _guard = guard;
+            let mut results = Vec::with_capacity(patches.len());
+            let mut changes = Vec::new();
+            let mut seen = HashSet::new();
+            for patch in patches {
+                let id = record_id(&patch.expected_record, inner.id_field)?.to_owned();
+                let current = inner.index.get(&id);
+                let valid = current.as_ref().is_some_and(|current| {
+                    Arc::ptr_eq(current, &patch.expected_record)
+                        && current["cwd"] == patch.cwd
+                        && current["archivedAt"].is_null()
+                        && matches!(
+                            current["kind"].as_str(),
+                            Some("local_checkout" | "worktree")
+                        )
+                }) && seen.insert(id.clone());
+                if !valid {
+                    results.push(BranchPatchResult::Conflict);
+                    continue;
+                }
+                let current = current.unwrap();
+                if current["branch"] == patch.branch {
+                    results.push(BranchPatchResult::Unchanged);
+                    continue;
+                }
+                let mut value = (*current).clone();
+                value["branch"] = patch.branch;
+                changes.push((id, value));
+                results.push(BranchPatchResult::Updated);
+            }
+            if changes.is_empty() {
+                return Ok(results);
+            }
+            let mut records = snapshot(&inner);
+            for (id, value) in &changes {
+                if let Some(record) = records.iter_mut().find(|r| r[inner.id_field] == *id) {
+                    *record = value.clone();
+                }
+            }
+            persist(&inner, &records)?;
+            let mut events = Vec::with_capacity(changes.len());
+            for (id, value) in changes {
+                inner.index.insert(id.clone(), value);
+                events.push(RegistryChange::Upsert(inner.index.get(&id).unwrap()));
+            }
+            committed(&inner, events);
+            Ok(results)
         })
         .await
     }
@@ -127,10 +216,38 @@ impl JsonRegistry {
             records.retain(|record| record[inner.id_field] != id);
             persist(&inner, &records)?;
             inner.index.remove(&id);
+            committed(&inner, vec![RegistryChange::Remove(id)]);
             Ok(true)
         })
         .await
     }
+}
+
+/// A narrow branch-only compare-and-patch; never a stale full-record upsert.
+pub struct BranchPatch {
+    pub expected_record: Arc<Value>,
+    pub cwd: String,
+    pub branch: Value,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum BranchPatchResult {
+    Updated,
+    Unchanged,
+    Conflict,
+}
+#[derive(Clone, Debug)]
+pub enum RegistryChange {
+    Upsert(Arc<Value>),
+    Remove(String),
+}
+#[derive(Clone, Debug)]
+pub struct RegistryCommit {
+    pub sequence: u64,
+    pub changes: Vec<RegistryChange>,
+}
+fn committed(inner: &Inner, changes: Vec<RegistryChange>) {
+    let sequence = inner.sequence.fetch_add(1, Ordering::AcqRel) + 1;
+    let _ = inner.commits.send(RegistryCommit { sequence, changes });
 }
 
 fn record_id<'a>(record: &'a Value, field: &str) -> Result<&'a str> {

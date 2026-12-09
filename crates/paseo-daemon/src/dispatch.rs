@@ -77,6 +77,7 @@ impl From<StorageError> for DispatchError {
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
     git_execution: crate::git_execution::GitExecution,
+    checkout_pipeline: crate::checkout_pipeline::CheckoutPipeline,
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
@@ -129,8 +130,14 @@ impl SessionDispatcher {
         ));
         let providers = ProviderRuns::new(storage.clone(), timeline.clone(), config)?;
         let terminals = TerminalService::new(storage.home.path());
+        let git_execution = crate::git_execution::GitExecution::new(git.clone());
+        let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
+            git_execution.clone(),
+            storage.workspaces.clone(),
+        );
         Ok(Arc::new(Self {
-            git_execution: crate::git_execution::GitExecution::new(git.clone()),
+            git_execution,
+            checkout_pipeline,
             directory: PersistentDirectory::new(storage, git),
             terminals,
             manager,
@@ -142,6 +149,7 @@ impl SessionDispatcher {
     }
 
     pub async fn shutdown(&self) {
+        self.checkout_pipeline.shutdown();
         tokio::join!(
             self.providers.shutdown(),
             self.terminals.shutdown(),
@@ -175,6 +183,19 @@ impl SessionDispatcher {
             .expect("standalone response")
     }
 
+    pub(crate) fn attach_checkout(
+        &self,
+        context: &crate::session_context::SessionContext,
+        legacy: bool,
+    ) {
+        context.checkout_events.start(
+            self.checkout_pipeline.clone(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+            legacy,
+        );
+    }
+
     pub(crate) async fn dispatch_session(
         &self,
         request: Value,
@@ -205,6 +226,15 @@ impl SessionDispatcher {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(request) => {
                     if matches!(
+                        request["type"].as_str(),
+                        Some(
+                            "session.events.set_subscription.request"
+                                | "subscription.release.request"
+                        )
+                    ) && let Some(context) = context
+                    {
+                        Ok(context.checkout_events.control(&request))
+                    } else if matches!(
                         request["type"].as_str(),
                         Some(
                             "subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request"
@@ -517,8 +547,17 @@ impl SessionDispatcher {
             "checkout.rename_branch.request" | "checkout.refresh.request" => {
                 crate::git_mutations::route(&self.git_execution, request).await
             }
-            "checkout_status_request"
-            | "checkout.worktrees.list.request"
+            "checkout_status_request" => {
+                let cwd = text(request, "cwd")?;
+                if let Some(mut payload) = self.checkout_pipeline.latest(cwd) {
+                    payload["cwd"] = json!(cwd);
+                    payload["requestId"] = request["requestId"].clone();
+                    Ok(reply("checkout_status_response", payload))
+                } else {
+                    crate::git_routes::route(&self.git_execution, request).await
+                }
+            }
+            "checkout.worktrees.list.request"
             | "branch_suggestions_request"
             | "checkout.diff.get.request"
             | "subscribe_checkout_diff_request"

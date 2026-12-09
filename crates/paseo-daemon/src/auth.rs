@@ -71,6 +71,7 @@ pub struct Hello {
     pub client_type: ClientType,
     pub protocol_version: i64,
     pub terminal_chunked_replay: bool,
+    pub owned_subscriptions: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -149,6 +150,7 @@ impl HelloRequest {
                 client_type: raw.client_type,
                 protocol_version: version as i64,
                 terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
+                owned_subscriptions: raw.capabilities["ownedSubscriptions"] == true,
             },
             auth: raw.auth,
         })

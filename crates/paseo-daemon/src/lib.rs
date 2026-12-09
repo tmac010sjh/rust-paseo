@@ -3,10 +3,12 @@
 //! Local transport, sharded state and validated persistent session dispatch.
 
 pub mod auth;
+mod checkout_events;
+pub mod checkout_pipeline;
+mod diff_subscriptions;
 pub mod directory;
 pub mod dispatch;
 mod durable_timeline;
-mod diff_subscriptions;
 pub mod git_execution;
 mod git_mutations;
 mod git_routes;

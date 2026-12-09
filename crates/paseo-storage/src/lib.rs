@@ -19,7 +19,7 @@ pub use creations::{
     creation_identity, request_fingerprint, resource_identity,
 };
 pub use home::{DaemonKeyPair, HomeStorage};
-pub use registry::JsonRegistry;
+pub use registry::{BranchPatch, BranchPatchResult, JsonRegistry, RegistryChange, RegistryCommit};
 pub use timeline::{TailPage, TimelineEntry, TimelineRow, TimelineStore};
 
 use std::{io, path::Path};

@@ -79,6 +79,7 @@ struct Inner {
     loads: AtomicUsize,
     program: PathBuf,
     mutations: crate::git_mutations::GitMutations,
+    invalidations: tokio::sync::broadcast::Sender<()>,
 }
 
 #[derive(Clone)]
@@ -101,6 +102,7 @@ impl GitExecution {
             loads: AtomicUsize::new(0),
             program,
             mutations: crate::git_mutations::GitMutations::default(),
+            invalidations: tokio::sync::broadcast::channel(16).0,
         }))
     }
 
@@ -112,7 +114,12 @@ impl GitExecution {
         self.0.mutations.shutdown().await;
     }
 
+    pub(crate) fn subscribe_invalidations(&self) -> tokio::sync::broadcast::Receiver<()> {
+        self.0.invalidations.subscribe()
+    }
+
     pub(crate) fn invalidate_diffs(&self, roots: &[PathBuf]) {
+        let _ = self.0.invalidations.send(());
         // Removing a receiver does not cancel its detached owner. Existing
         // waiters can finish, but its sender cannot republish into this map.
         self.0

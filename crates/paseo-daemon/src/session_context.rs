@@ -24,6 +24,7 @@ pub(crate) struct SessionContext {
     pub terminals: Arc<TerminalStreams>,
     pub terminal_collections: Arc<TerminalCollections>,
     pub diffs: Arc<crate::diff_subscriptions::DiffSubscriptions>,
+    pub(crate) checkout_events: crate::checkout_events::CheckoutEvents,
     serial: tokio::sync::Mutex<()>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     closed: AtomicBool,
@@ -45,6 +46,7 @@ impl SessionContext {
             ),
             outbound,
             stopping,
+            checkout_events: crate::checkout_events::CheckoutEvents::new(),
             serial: tokio::sync::Mutex::new(()),
             tasks: Mutex::new(vec![]),
             closed: AtomicBool::new(false),
@@ -148,6 +150,7 @@ impl SessionContext {
         self.terminals.shutdown();
         self.terminal_collections.shutdown();
         self.diffs.shutdown();
+        self.checkout_events.shutdown();
         for task in self.tasks.lock().unwrap().drain(..) {
             task.abort();
         }

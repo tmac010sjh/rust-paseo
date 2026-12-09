@@ -471,3 +471,12 @@ node scripts/rp-3a-git-mutation-oracle.mjs /home/ubuntu/ws/project/rust-paseo/ta
 - 原 16 向量 screen chain 保留原判断标准：**14 完成、84 次恢复/live 通过、2 次 legacy 预算预期拒绝、2 失败**；失败为上述备用屏幕 normal saved rendition 和已有 BCE 染蓝，失败后的 8 个恢复窗口未运行，不将其算通过。该链回收 32 个 PTY 进程成员。独立 alternate 源状态诊断 4/4 Rust 通过、0/4 Node 通过；19 字节 BCE 诊断继续复现。
 - 本轮使用 `CARGO_INCREMENTAL=0` 和任务专属磁盘 target；共享 `/dev/shm` 初始仅余 32 MiB，不删除共享产物。Clippy all-targets 通过，保留既有元数据/unused/pattern 告警；本轮新引入的 tab iterator/fallback 与单元素 loop 告警已修正。改动的 daemon 文件 rustfmt、Node 语法和 diff 检查通过；全 workspace 格式仍受既有 vt100 格式差异影响，没有整包无关重排。
 - 脱敏结果与复现命令见 `crates/paseo-daemon/fixtures/terminal-buffer-state-boundary-result.json`。本轮未测性能/RSS。**done=false，blocked=false**；隐藏 tab、活跃空 pending-wrap、reflow/复杂字素簇和其他模式仍有限制，Git 持续订阅/写操作、Provider 正式控制、目录增量、官方 app/Relay/CLI 与长负载/三轮耗时/RSS 终验尚未完成。
+
+## Battle 7 C：One-Pump Checkout v3
+
+- event owner、legacy 会话和 workspace 观察需求共同驱动 canonical worktree 唯一事实生产者；500ms 兜底、mutation 主动失效唤醒。status 从事实出口发布，不等待 workspace 文件提交。
+- 同一 JsonRegistry 的原 writes 队列内批量 CAS：核对 expected_record Arc 身份、cwd、active 和 Git workspace 资格，仅 patch branch，同值不写；一批只作一次 snapshot/persist，冲突不阻健康项，整文件失败无成功增量并统一退避。
+- CRUD 和 branch 批提交在 durable commit 后、释放 writes 队列前分配同一递增序号，发布有界有序 remove/upsert 日志；lag 关闭会话要求重连，禁止 latest-watch 吞目录事件。
+- owner generation、fact epoch、record identity 分别围栏释放/重入、Git 失效/旧结果、archive/换根/同 ID 重建；Git 使用共享配额，发布及 enqueue 都验证 epoch。目标和会话限额有界，退出移除观察需求。
+- 本轮验证入口：`crates/paseo-daemon/tests/checkout_pipeline.rs`、`crates/paseo-storage/tests/branch_batch.rs`。本候选未完成：owner 尚未参与 canonical producer 生命周期，epoch 失效与 sink 等待 CRUD 队列之间仍存在竞争，目录有序提交流尚未接入真实连接，Node/SDK Oracle 与 1/50 客户端三轮基准未执行。不得将此候选标为可合并或验收通过。
+- Release 预热构建耗时 13m41s，仅证明编辑前快照可构建。指定 checkout_pipeline 测试等待该构建锁后开始编译，因原 900s 时间盒将尽而终止，没有测试运行成功记录。后续 storage 定向运行结果以 `worker_C_result.json` 和实际日志为准；不宣称性能收益。
