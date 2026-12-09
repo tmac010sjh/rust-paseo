@@ -892,9 +892,12 @@ impl Grid {
     }
 
     pub fn tab_stops(&self) -> Vec<u16> {
-        self.tabs.iter().enumerate().filter_map(|(col, &set)| {
-            set.then(|| u16::try_from(col).unwrap())
-        }).collect()
+        self.tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, set)| **set)
+            .map(|(col, _)| u16::try_from(col).unwrap())
+            .collect()
     }
 
     fn setup_tab_stops(&mut self, cols: u16) {
@@ -944,7 +947,7 @@ impl Grid {
                     .unwrap_or(0);
             } else {
                 self.pos.col = (self.pos.col + 1..self.size.cols()).find(|&col| self.tabs[usize::from(col)])
-                    .unwrap_or(self.size.cols() - 1);
+                    .unwrap_or_else(|| self.size.cols() - 1);
             }
         }
     }

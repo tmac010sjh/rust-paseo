@@ -402,8 +402,8 @@ fn cursor(output: &mut String, screen: &vt100::Screen) -> Result<()> {
     let (row, col) = screen.cursor_position();
     let (top, bottom) = screen.scroll_region();
     if !(top..=bottom).contains(&row) {
-        // DECRC can recover a physical row saved under older margins. CUP in
-        // origin mode would silently clamp it into the new scroll region.
+        // A buffer transition can copy a physical cursor into different
+        // margins. CUP in origin mode would silently clamp that position.
         return Err(DispatchError::conflict(
             "Terminal origin cursor is outside the active scroll region",
         ));

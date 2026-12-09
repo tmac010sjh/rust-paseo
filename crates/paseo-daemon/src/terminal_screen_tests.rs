@@ -361,34 +361,33 @@ fn restored_origin_cursor_clamps_to_current_margins_but_keeps_saved_row() {
 
 #[test]
 fn empty_origin_pending_wrap_cut_fails_instead_of_silently_changing_cells() {
-    for (input, message) in [(
-        &b"\x1b[2;3r\x1b[?6h12345678\x1b[2K"[..],
-        "empty pending-wrap cell",
-    )] {
-        let mut model = parser(size(4, 8));
-        model.process(input);
-        let error = serialize_with_saved(
+    let mut model = parser(size(4, 8));
+    model.process(b"\x1b[2;3r\x1b[?6h12345678\x1b[2K");
+    let error = serialize_with_saved(
+        model.screen(),
+        SCROLLBACK,
+        &model.wraps(),
+        &model.saved_cursors(),
+    )
+    .err()
+    .expect("unsupported origin cursor must not produce an incorrect replay");
+    assert_eq!(error.code, "CONFLICT");
+    assert!(
+        error.message.contains("empty pending-wrap cell"),
+        "{}",
+        error.message
+    );
+    model.process(b"\x1b[?6l\x1b[H");
+    assert!(
+        serialize_with_saved(
             model.screen(),
             SCROLLBACK,
             &model.wraps(),
             &model.saved_cursors(),
         )
-        .err()
-        .expect("unsupported origin cursor must not produce an incorrect replay");
-        assert_eq!(error.code, "CONFLICT");
-        assert!(error.message.contains(message), "{}", error.message);
-        model.process(b"\x1b[?6l\x1b[H");
-        assert!(
-            serialize_with_saved(
-                model.screen(),
-                SCROLLBACK,
-                &model.wraps(),
-                &model.saved_cursors(),
-            )
-            .is_ok(),
-            "the next valid cut must still be restorable"
-        );
-    }
+        .is_ok(),
+        "the next valid cut must still be restorable"
+    );
 }
 
 #[test]

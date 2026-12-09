@@ -377,3 +377,12 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - 只读核对本机 headless xterm 后确认：DECRC 在恢复 saved origin 后按当前 margin 夹紧活动光标；第 28 轮把活动光标留在边界外是内核差异。此次改为当前 margin 内夹紧，保存槽的原始行保持不变；补充 margin 改变后的 DECRC/CUP/LF 源状态探针。已擦空的活动 pending-wrap cut 仍明确拒绝。
 - 扩展 Node 独立源状态探针与真实 PTY 续写，验证保存的 pending wrap、重复切换、隐含保存路径和 tab 控制；与 Node serializer 的差异继续独立列为失败。性能、RSS 与完整官方客户端仍另外验收。
 - 独立保存槽修正后，原始 16 向量 screen chain 新显出 `alternate:default-chunked:compare-live` 的 Node replay 差异：normal 保存的 rendition 原为默认，Node serializer 的 `?1049h` 把活动备用屏幕的绿色写进 normal 保存槽；返回 normal 后 Node replay 续写为绿色，Rust/source 则为默认色。独立 state Oracle 对原始 alternate 向量的 snapshot、DECRC、滚屏及 return+live 共 4 个 Rust-vs-source 探针全通过，Node-vs-source 4 个全失败。原链仍判失败，不为复制 Node 的保存槽丢失而破坏源语义；新增 source-boundary 的六种恢复窗口继续取样此原始向量。
+
+## 第 30 轮阶段验证
+
+- 实现阶段提交 `f3f7a3e` 接续异常留下的草稿：保存槽转入内核、normal/alternate 独立保存属性与 origin、备用屏幕切换和重复进入、自定义 HTS/TBC/CHT/CBT、saved pending-wrap、宽字符覆盖留下的完整属性 null cell 与 soft-wrap gap 均接入快照。按 Node 修正 DECRC 在当前 margin 内夹紧，但不改写 saved row；同尺寸 resize 不重新生成已清除的 tab。
+- 完整 `cargo test -p paseo-daemon`：**116 项通过，0 失败、0 跳过**，其中单元 **40 项**、真实 PTY/TCP/Unix 集成 **12 项**。新增网络回归完成 4 次 legacy/chunked、备用屏幕保存槽和 tab 的断线重连续写；另独立验证隐藏 tab stop 的恢复拒绝、旧 live owner 不被替换、其他连接可查询、清除 stop 后 legacy/chunked 均可恢复。未弱化原恢复成功断言；原屏幕测试以与参考模型一致的初始尺寸创建，缩小屏宽的已知限制由专门测试覆盖。
+- `rp-3a-terminal-region-boundary.mjs`：**35 向量 × 6 恢复窗口 = 210 个恢复用例，486/486 Rust-vs-source 探针通过**。Node-vs-source 36 通过、450 失败；SDK snapshot/live 114 通过、96 失败，SDK replay compatibility 仍为 false。累计 1056 capture 页、1920 个 schema JSON 帧、976 个二进制帧、420 个 PTY 进程成员回收，全部临时 daemon 正常 shutdown，无 wire failure。
+- 原 16 向量 screen chain 保留原判断标准：**14 完成、84 次恢复/live 通过、2 次 legacy 预算预期拒绝、2 失败**；失败为上述备用屏幕 normal saved rendition 和已有 BCE 染蓝，失败后的 8 个恢复窗口未运行，不将其算通过。该链回收 32 个 PTY 进程成员。独立 alternate 源状态诊断 4/4 Rust 通过、0/4 Node 通过；19 字节 BCE 诊断继续复现。
+- 本轮使用 `CARGO_INCREMENTAL=0` 和任务专属磁盘 target；共享 `/dev/shm` 初始仅余 32 MiB，不删除共享产物。Clippy all-targets 通过，保留既有元数据/unused/pattern 告警；本轮新引入的 tab iterator/fallback 与单元素 loop 告警已修正。改动的 daemon 文件 rustfmt、Node 语法和 diff 检查通过；全 workspace 格式仍受既有 vt100 格式差异影响，没有整包无关重排。
+- 脱敏结果与复现命令见 `crates/paseo-daemon/fixtures/terminal-buffer-state-boundary-result.json`。本轮未测性能/RSS。**done=false，blocked=false**；隐藏 tab、活跃空 pending-wrap、reflow/复杂字素簇和其他模式仍有限制，Git 持续订阅/写操作、Provider 正式控制、目录增量、官方 app/Relay/CLI 与长负载/三轮耗时/RSS 终验尚未完成。
