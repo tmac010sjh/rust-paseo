@@ -35,11 +35,12 @@ RUST_PASEO_SUITES = [
     {
         "key": "providers",
         "title": "🤖 Wave 2：核心 Agent Provider 适配层",
-        "replaces": "@getpaseo/server/agent/providers/{pi,claude,codex}",
-        "desc": "原生流式 Pi（第一优先）、Claude 与 Codex Provider 适配器及 Singleflight 目录缓存",
+        "replaces": "@getpaseo/server/agent/providers/{pi,claude,codex} + agy (Antigravity)",
+        "desc": "原生流式 Pi（第一优先）、Claude、Codex 与 Antigravity（agy）Provider 适配器及 Singleflight 目录缓存",
         "tools": [
             {"key": "pi-prov", "name": "Pi Provider", "ids": ["rp-2a-provider-pi"]},
             {"key": "claude-codex", "name": "Claude/Codex Provider", "ids": ["rp-2b-provider-claude-codex"]},
+            {"key": "antigravity-prov", "name": "Antigravity Provider", "ids": ["rp-2c-provider-antigravity"]},
         ],
     },
     {
@@ -64,6 +65,7 @@ RUST_PASEO_SUITES = [
             {"key": "bench", "name": "高并发压测调优", "ids": ["rp-4b-high-concurrency-bench"]},
             {"key": "cutover", "name": "灰度割接预案", "ids": ["rp-4c-cutover-readiness-pack"]},
             {"key": "merge-main", "name": "常驻主干合入", "ids": ["merge-integration-main"]},
+            {"key": "ops-guardian", "name": "自主巡检与并发调度", "ids": ["ops-dispatch-guardian"]},
         ],
     },
 ]

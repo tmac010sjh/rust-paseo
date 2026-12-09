@@ -1,0 +1,38 @@
+# rust-paseo 详细台账（按需阅读）
+
+> 本文档为 `rust-paseo` 独立详细路径与演进台账，与精简版 `AGENTS.md` 配套使用。
+> **按需阅读规则**：日常会话仅加载精简版 `AGENTS.md`；仅在定位具体 Crate、Wave 1–4 并行子任务、或追溯控制面各节 PRD 变更时，按需定向检索本文件。
+
+---
+
+## 一、核心 Crate 与 Wave 1–4 任务台账
+
+| Wave / 模块 | 任务 ID | 核心路径 | 职责与验收摘要 |
+| --- | --- | --- | --- |
+| W1.1 协议 Schema | `rp-1a-protocol-schema` | `crates/paseo-protocol/` | Hello/Auth 握手、ClientMessage/DaemonMessage 完整信封与 `@getpaseo/protocol` golden fixture 对拍（已 `done` 合入） |
+| W1.2 Noise E2EE 中继 | `rp-1b-relay-noise-e2ee` | `crates/paseo-relay/` | Noise 握手/加解密与本机 `@getpaseo/relay` 跨语言字节级互通（已 `done` 合入） |
+| W1.3 兼容存储与索引 | `rp-1c-storage-index` | `crates/paseo-storage/` | `~/.paseo/` 兼容原子读写、分片内存索引、timeline 尾部读取与 `creations/` TTL 清理（已 `done` 合入） |
+| W1.4 Git/Worktree 引擎 | `rp-1d-git-worktree-service` | `crates/paseo-git/` | 有界并发信号量 + TTL 缓存 + Singleflight 防风暴 Git/Diff/Worktree 服务（已 `done` 合入） |
+| W1.5 原生 PTY 终端 | `rp-1e-pty-terminal` | `crates/paseo-pty/` | 纯 Rust PTY 会话、多订阅者环形回放与进程组零僵尸回收（已 `done` 合入） |
+| W2.1 Pi Provider | `rp-2a-provider-pi` | `crates/paseo-providers/src/{pi,launch,protocol,session,translate,catalog}.rs` | `pi` JSON/RPC 流式适配、Singleflight 目录刷新与 `fake_pi` 集成对拍（已 `done` 合入） |
+| W2.2 Claude/Codex Provider | `rp-2b-provider-claude-codex` | `crates/paseo-providers/src/{claude,codex,contract,registry,runtime}.rs` | Claude `stream-json` 与 Codex 同步 Codec 状态机 + `ProviderRegistry`（已 `done` 合入） |
+| W2.3 Antigravity Provider | `rp-2c-provider-antigravity` | `crates/paseo-providers/src/antigravity.rs`、`crates/paseo-providers/tests/w23_antigravity.rs` | 本机 `agy` CLI 双向 `stream-json`、`--effort`/`--mode`/`--conversation`、`agy models` 探测与 `fake_agy` 集成测试（PRD §6，进行中） |
+| W3.1 Daemon WS 核心 | `rp-3a-daemon-ws-core` | `crates/paseo-daemon/` | 多线程 Tokio TCP WS + Unix Socket、分片 AgentManager、订阅扇出广播与 Diff 订阅（进行中） |
+| W3.2 Relay 中继桥接 | `rp-3b-daemon-relay-bridge` | `crates/paseo-daemon/` | TLS 出站中继 + Noise E2EE 远端高优通道与 loopback mock relay 测试（等 `rp-3a`） |
+| W3.3 纯 Rust CLI | `rp-3c-rust-cli` | `crates/paseo-cli/` | 单二进制高速 `rust-paseo` CLI，严格兼容原版 `--json`/`--format` 输出（等 `rp-3a`） |
+| W3.4 Daemon 托管恢复 | `rp-3d-daemon-lifecycle-supervisor` | `crates/paseo-daemon/`、`crates/paseo-cli/` | PID 锁、10MiB JSON 日志轮转、优雅停机、断电孤儿清理与 `creations/` 定时 GC（等 `rp-3a`/`3c`） |
+| W4.1 Node 客户端互通 | `rp-4a-node-client-compat-e2e` | `tests/e2e_node_compat.mjs` | 真实 `@getpaseo/client` + Node CLI 双向互通自动化验收（等 `3a/3b/3c`） |
+| W4.2 50 并发压测调优 | `rp-4b-high-concurrency-bench` | `scripts/bench_high_concurrency.py` | 50 并发压测 + `swarm_perf_mode`/`swarm_always` 极限调优（P99 < 50ms、RSS < 35MiB、CLI < 15ms；等 `3a/3c/3d`） |
+| W4.3 灰度割接预案 | `rp-4c-cutover-readiness-pack` | `scripts/cutover_verify.py`、`docs/CUTOVER.md` | 脱敏只读快照演练、隔离验证与 10 秒回滚预案，严禁触碰生产（等 `4a/4b`） |
+
+---
+
+## 二、并行开发控制面 PRD 演进台账
+
+| 节次 | 日期 | PRD | 变更摘要 |
+| --- | --- | --- | --- |
+| §1–§3 | 2026-12-08 | `docs/prd/rust-paseo-parallel-web.md` | 复用 `rust-atool` 并行开发引擎上线独立控制台（`127.0.0.1:8812`）、接入 ONE 门户 `https://one.culab.top/app/rust-paseo/`、`--no-auto-start`、`lock_model: true`。 |
+| §4 | 2026-12-08 | `docs/prd/rust-paseo-parallel-web.md` §4 | 补齐常驻自主巡检调度 AI `ops-dispatch-guardian`、配置 `dep_merge_refs` 与 `merge-integration-main` 防假阻塞自动唤醒。 |
+| §5 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §5 | 全部 14+ 任务 `CARGO_TARGET_DIR` 与 `global_instructions` 从 `/dev/shm/rust-paseo-wt-*` 迁至磁盘 `target/wt-<id>`，禁止写入 `/dev/shm`。 |
+| §6 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §6 | 新增 Wave 2 任务 `rp-2c-provider-antigravity`（适配 `agy` CLI），看板扩展至 17/17 归组。 |
+| §7 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §7 | 共用 `rust-atool` 多主理人 4 回合来回 Battle 蜂群引擎 v2，取消蜂群次数硬上限（`swarm_max_cycles=0`），为 `rp-4b` 开启 `swarm_perf_mode`/`swarm_always`。 |

@@ -21,7 +21,7 @@
 1. **官方客户端零改造兼容**：完整兼容 `https://app.paseo.sh` Web/App 客户端握手、协议消息与 `yalerx.culab.top` / `pd-*.culab.top` 中继 Noise E2EE 加密通道。
 2. **高并发不卡死**：多线程 Tokio + 分片并发状态表 + 有界异步 Git 池 + 流式广播，50 并发短/长连接压测下 P99 延迟 **< 50ms**（原版 >10s–877s），常驻空闲 RSS **< 35 MiB**，CLI 冷启动 **< 15ms**。
 3. **存储平滑兼容与自我清理**：兼容 `~/.paseo/` 核心 JSON 结构（`config.json`、`daemon-keypair.json`、`server-id`、`local-credential`、`agents/`、`projects/{projects,workspaces}.json`），并内置 `creations/` TTL 自动回收与索引缓存。
-4. **核心开发工具链覆盖**：完整支持 `pi`（第一优先级）、`claude`、`codex` 三大 Agent Provider、Workspace/Project/Worktree/Git Diff、原生 Rust PTY 终端，以及全套常用 `paseo` CLI 子命令。
+4. **核心开发工具链覆盖**：完整支持 `pi`（第一优先级）、`claude`、`codex`、`antigravity`（`agy`）四大 Agent Provider、Workspace/Project/Worktree/Git Diff、原生 Rust PTY 终端，以及全套常用 `paseo` CLI 子命令。
 
 ---
 
@@ -35,7 +35,7 @@
 | `paseo-storage` | 兼容 `~/.paseo/` 的配置加载、原子持久化、内存索引缓存、agent timeline 分片存储、`creations/` 幂等锁与自动 TTL 清理 | `@getpaseo/server/dist/server/server/agent/agent-storage.js` 等 |
 | `paseo-git` | 有界异步 Git 仓库/Worktree/Branch/Status/Diff 服务与防风暴去抖缓存（彻底替代易超时的 chokidar/watcher 降级风暴） | `@getpaseo/server/.../diff`, `worktree`, `workspace-git-service` |
 | `paseo-pty` | 纯 Rust 原生 PTY 终端会话管理（创建、输入、resize、流式输出、优雅清理，替代 Node `terminal-worker.mjs`） | `@getpaseo/server/dist/server/terminal` |
-| `paseo-providers` | `pi`（JSON/RPC 流式、thinking/model/provider、rollover 兼容）、`claude`（stream-json、权限模式）、`codex` 三大 Provider 适配器与进程组级安全清理 | `@getpaseo/server/.../agent/providers/{pi,claude,codex}` |
+| `paseo-providers` | `pi`（JSON/RPC 流式、thinking/model/provider、rollover 兼容）、`claude`（stream-json、权限模式）、`codex`、`antigravity`（`agy --print stream-json` 原生流式协议、启动前权限策略、会话恢复/effort/mode/models 目录探测；`agy acp` 交互式权限留作后续演进）四大 Provider 适配器与进程组级安全清理 | `@getpaseo/server/.../agent/providers/{pi,claude,codex}` + 本机 `agy` CLI（只读 `--help`/`models` 契约） |
 | `paseo-daemon` | 多线程 Tokio WS 服务（直连 + Unix Socket + Relay E2EE）、AgentManager 状态机、事件广播扇出、Provider 目录刷新防并发风暴、优雅停机与孤儿清理 | `@getpaseo/server/.../agent/agent-manager.js`, `websocket` |
 | `paseo-cli` | 纯 Rust `paseo` 单二进制 CLI：`run`、`ls`、`logs`、`inspect`、`send`、`stop`、`archive`、`workspace`、`project`、`daemon`、`status`、`host`、`import`（`--json`/`--format`/`--host`/`--home`），并支持低开销直连/Unix Socket 复用 | `@getpaseo/cli` + `@getpaseo/client` |
 
@@ -68,5 +68,15 @@
 
 ---
 
-## 5. 未决事项（割接前确认）
+## 5. 需求变更决议与未决事项
+
+### 5.1 W2.3 Antigravity (`agy`) Provider 范围决议（2026-12-09 用户已确认）
+- **上游协议事实**：官方 [Headless mode](https://antigravity.google/docs/cli/headless/#unsupported-messages) 明确 `agy --print --input-format stream-json --output-format stream-json` 不支持 `control_request` / `control_response`（发送即报错并退出 2），且 schema 不保证思考正文输出。
+- **已确认范围**：本阶段 W2.3 按 `agy --print stream-json` 原生协议能力收口：
+  1. 权限通过启动前策略（`--mode` / `--dangerously-skip-permissions`）决定，公开能力边界、明确拒绝不支持的轮中权限回复，并对 `result.denied_actions` 映射策略拒绝事件；
+  2. 取消通过关闭会话 + 进程组优雅终止实现，并支持通过保存的 `ResumeHandle` 在新进程恢复会话；
+  3. 仅当上游返回可选扩展字段 `thinking_delta` 时透传思考文本，不从 token 计数伪造思考正文；
+  4. `agy acp`（stdio JSON-RPC）transport 及其轮中交互式权限审批与同进程协作取消，列为后续独立演进项，不阻塞本阶段 W2.3 验收与合入。
+
+### 5.2 割接前未决事项
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。
