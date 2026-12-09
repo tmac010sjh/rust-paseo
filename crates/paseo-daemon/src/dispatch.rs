@@ -200,10 +200,27 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(request) => {
-                    if request["type"] == "unsubscribe_checkout_diff_request" {
-                        if context.is_some() {
-                            return None;
+                    if matches!(
+                        request["type"].as_str(),
+                        Some(
+                            "subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request"
+                        )
+                    ) && context.is_some()
+                    {
+                        let context = context.expect("live session");
+                        let result = if request["type"] == "subscribe_checkout_diff_request" {
+                            context
+                                .diffs
+                                .subscribe(self.git_execution.clone(), &request)
+                                .await
+                        } else {
+                            context.diffs.unsubscribe(&request).await
+                        };
+                        match result {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
                         }
+                    } else if request["type"] == "unsubscribe_checkout_diff_request" {
                         Err(DispatchError::unsupported(
                             "Diff subscription release requires a live session",
                         ))

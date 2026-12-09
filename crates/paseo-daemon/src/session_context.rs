@@ -23,6 +23,7 @@ pub(crate) struct SessionContext {
     pub stopping: watch::Sender<bool>,
     pub terminals: Arc<TerminalStreams>,
     pub terminal_collections: Arc<TerminalCollections>,
+    pub diffs: Arc<crate::diff_subscriptions::DiffSubscriptions>,
     serial: tokio::sync::Mutex<()>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     closed: AtomicBool,
@@ -38,6 +39,10 @@ impl SessionContext {
                 terminal_chunked_replay,
             ),
             terminal_collections: TerminalCollections::new(outbound.clone(), stopping.clone()),
+            diffs: crate::diff_subscriptions::DiffSubscriptions::new(
+                outbound.clone(),
+                stopping.clone(),
+            ),
             outbound,
             stopping,
             serial: tokio::sync::Mutex::new(()),
@@ -142,6 +147,7 @@ impl SessionContext {
         self.stopping.send_replace(true);
         self.terminals.shutdown();
         self.terminal_collections.shutdown();
+        self.diffs.shutdown();
         for task in self.tasks.lock().unwrap().drain(..) {
             task.abort();
         }

@@ -129,16 +129,22 @@ async fn serve_session(
     );
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
-    // Subscribe, unsubscribe and JSON terminal input share the socket's order.
-    // Spawning them into the generic JoinSet lets a late unsubscribe remove an
-    // already acknowledged replacement. This independent bounded lane never
-    // waits in the socket/RPC loop; a saturated owner fails closed.
+    // Subscription controls share each domain's socket order. Separate bounded
+    // lanes keep a slow Git bootstrap from delaying terminal input or normal RPC.
     let (terminal_input, terminal_receiver) = mpsc::channel(request_limit);
-    let mut terminal_requests = JoinSet::new();
-    terminal_requests.spawn(serve_terminal_requests(
+    let (diff_input, diff_receiver) = mpsc::channel(request_limit);
+    let mut ordered_requests = JoinSet::new();
+    ordered_requests.spawn(serve_ordered_requests(
         terminal_receiver,
         dispatcher.clone(),
         context.clone(),
+        Duration::from_secs(2),
+    ));
+    ordered_requests.spawn(serve_ordered_requests(
+        diff_receiver,
+        dispatcher.clone(),
+        context.clone(),
+        Duration::from_secs(30),
     ));
     // One in-flight binary operation preserves Input/Resize order for this
     // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
@@ -149,7 +155,7 @@ async fn serve_session(
             _ = stopping.changed() => break,
             _ = stream_stopping.changed() => break,
             _ = session.outbound.closed() => break,
-            Some(_) = terminal_requests.join_next() => break,
+            Some(_) = ordered_requests.join_next() => break,
             Some(result) = binary_requests.join_next(), if !binary_requests.is_empty() => {
                 if !matches!(result, Ok(Ok(Ok(())))) { break; }
             }
@@ -176,6 +182,8 @@ async fn serve_session(
                 Some(request) => {
                     if matches!(request["type"].as_str(), Some("subscribe_terminal_request" | "unsubscribe_terminal_request" | "subscribe_terminals_request" | "unsubscribe_terminals_request" | "terminal_input")) {
                         if terminal_input.try_send(request).is_err() { break; }
+                    } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
+                        if diff_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
                         let context = context.clone();
@@ -190,26 +198,23 @@ async fn serve_session(
     // server gives all session tasks a bounded grace period during shutdown.
     context.shutdown();
     drop(terminal_input);
-    terminal_requests.abort_all();
+    drop(diff_input);
+    ordered_requests.abort_all();
     binary_requests.abort_all();
-    while terminal_requests.join_next().await.is_some() {}
+    while ordered_requests.join_next().await.is_some() {}
     while binary_requests.join_next().await.is_some() {}
     drop(session);
     while requests.join_next().await.is_some() {}
 }
 
-async fn serve_terminal_requests(
+async fn serve_ordered_requests(
     mut inbound: mpsc::Receiver<serde_json::Value>,
     dispatcher: Arc<SessionDispatcher>,
     context: Arc<crate::session_context::SessionContext>,
+    deadline: Duration,
 ) {
     while let Some(request) = inbound.recv().await {
-        match timeout(
-            Duration::from_secs(2),
-            dispatcher.dispatch_session(request, &context),
-        )
-        .await
-        {
+        match timeout(deadline, dispatcher.dispatch_session(request, &context)).await {
             Ok(Some(response)) => {
                 if context.outbound.try_send(response).is_err() {
                     context.stopping.send_replace(true);
