@@ -57,7 +57,8 @@
 | `vendor/vt100/src/{grid,screen,perform,row,lib}.rs`、`scripts/rp-3a-terminal-region-boundary.mjs` | 屏幕内核滚动区/origin、独立保存槽与 tab stop 解析/只读查询/恢复；独立 Node 源状态、SDK replay 差异和 BCE 边界对拍 |
 | `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
-| `crates/paseo-daemon/tests/timeline_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
+| `crates/paseo-daemon/src/{terminal_collections,terminal_collection_tests}.rs`、`scripts/rp-3a-terminal-collection-oracle.mjs`、`crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json` | per-connection legacy directory slots、完整过滤快照/失效扇出/活跃 PTY 退出与归档移除、strict SDK 与 Node controller lifecycle Oracle |
+| `crates/paseo-daemon/tests/terminal_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
 | `crates/paseo-daemon/tests/` | 多线程状态/背压/取消/并发补读与隔离传输测试 |
@@ -386,6 +387,14 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - collection/list 只列活跃 PTY。自然退出、kill、批量 close、workspace/project archive 都使后续完整列表移除该终端，并在进程树回收后触发 invalidation。Rust 已有的最终屏幕 capture/恢复为明确扩展：已退出记录仍有界保留、占 32 条全局记录配额，按 ID 可恢复，显式 kill/close/archive 释放。与 Node 自然退出立即丢弃记录的差异保持明示，不因此继续在活跃列表展示已退出 PTY。
 - collection 的 workspaceId 与 cwd 同时给出时取交集；cwd 按最深活动 workspace root 隔离子目录与嵌套 workspace。cwd 查询的终端项按 Node 省略逐项 cwd，顶层回显原始查询；无 cwd 则逐项返回实际 cwd。快照沿用 40 KiB 和正式 schema 预算，失效广播可合并相同列表，不在 Tokio worker 同步 I/O，不持全局锁跨 await。
 - 验证包含隔离 TCP/Unix 多客户端的首帧/创建/rename/自然退出/kill/批量 close/归档/断线重连、同查询替换与独立查询取消、无 requestId、过滤/嵌套 root、Timeline/output 订阅互不取消、慢 owner 与 invalidation lag。另用只读 strict Node SDK 验证 observeTerminals 的生命周期；未完成前不把 capability 或该合同视为验收结果。
+
+- 本轮只读 Node controller + SessionDelivery 真实代码 Oracle 通过：Node legacy source 有 5 个彼此独立的 terminal-directory 查询槽；相同 `(cwd, workspaceId)` 会替换、精确取消不影响另外 3 个槽，cwd/嵌套 root 返回内容与 Rust 对照一致，metadata 变化后完整快照刷新不重复首帧 requestId。
+- `cargo test -p paseo-daemon`（`CARGO_INCREMENTAL=0`，任务专属磁盘 target）**123 项通过、0 失败、0 跳过**。新 collection 单测 4 项验证慢会话隔离、lag 全量补读、自然退出的活跃列表消失但最终屏幕记录可恢复、同槽围栏/失败保留、32 查询硬上限和精确取消释放；真实 TCP/Unix PTY 集成 3 项通过，覆盖多客户端首帧/创建/重命名/自然退出/kill/close/archive/项目级归档、断线重连、cwd/workspace 交集、嵌套 root 和 Timeline/二进制终端流互不取消。
+- strict v0.18.2 `DaemonClient.observeTerminals` Oracle 通过：4 客户端（2 TCP、2 Unix）、54 schema 检查 JSON 帧、33 个 collection 全量快照/刷新、1 个 binary output 帧；5 个 PTY、10 个进程树成员全部回收。覆盖 global/cwd/workspace、自然退出后的空 active list 和 final capture、kill、batch close、嵌套 workspace 创建/归档后 metadata refresh、observe 取消、Unix 重连、project removal。Node controller Oracle 另取 5 次快照和 3 次变更刷新。结果保存在 `crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json`；复现脚本 `scripts/rp-3a-terminal-collection-oracle.mjs` 只读官方 server/controller 和 strict client，使用临时 home 与回环端口 0。
+- `cargo clippy -p paseo-daemon --all-targets` 退出 0，无本轮 Rust 代码告警；仍有已有 `vt100` pattern、workspace crate metadata、daemon 未接入 Relay manifest 告警。`node --check scripts/rp-3a-terminal-collection-oracle.mjs` 与 `git diff --check` 通过。PRD 路径台账已补入本轮测试文件，且能力仅在真实 collection 路由接入后设为启用。
+- 实现提交 `879a112` (`daemon: wire scoped terminal collections and exit invalidation`)；Oracle 与最终验证记录另行提交。无在线 Provider、官方 UI、持续长负载、串行性能/RSS 对照，也未测得新的性能、RSS 或 P99 指标；不填提速/内存改善结论。
+- 已知语义边界：Node 会在 PTY 自然退出时立即丢弃终端对象；Rust 保留有界最终屏幕/恢复记录但从活跃 list/collection 排除，记录仍占固定 32 条终端记录容量，显式 kill/close/archive 释放。Node SDK 与此边界分开报告，不把相同 active list 误称完整对象生命周期等价。
+- done=false：完整 Git 写/持续订阅、Provider 正式 resume/queue/steer/权限/附件/目录增量、两条 Node serializer 屏幕 replay 差异、隐藏终端模式限制、官方 app/Relay/常用 CLI 闭环、50 客户端长负载及独立 release daemon RSS 与三轮串行 Node 性能比较仍未验收。本轮建议下一步针对剩余 Git 订阅/写操作形成窄范围真实请求闭环，避免重跑已确认的两条 screen serializer 失败假装进展。
 
 ## 第 30 轮阶段验证
 
