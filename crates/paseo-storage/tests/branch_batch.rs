@@ -9,6 +9,7 @@ fn patch(record: Arc<Value>, branch: &str) -> BranchPatch {
         cwd: record["cwd"].as_str().unwrap().into(),
         expected_record: record,
         branch: json!(branch),
+        fence: None,
     }
 }
 #[tokio::test]

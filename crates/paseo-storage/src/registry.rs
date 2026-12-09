@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -161,6 +161,7 @@ impl JsonRegistry {
                 let current = inner.index.get(&id);
                 let valid = current.as_ref().is_some_and(|current| {
                     Arc::ptr_eq(current, &patch.expected_record)
+                        && patch.fence.as_ref().is_none_or(BranchPatchFence::is_current)
                         && current["cwd"] == patch.cwd
                         && current["archivedAt"].is_null()
                         && matches!(
@@ -228,6 +229,35 @@ pub struct BranchPatch {
     pub expected_record: Arc<Value>,
     pub cwd: String,
     pub branch: Value,
+    /// Checked after waiting for the file queue, at transaction admission.
+    pub fence: Option<BranchPatchFence>,
+}
+
+/// Revocable fact identity. Revocation requires no registry or filesystem lock.
+/// An admitted transaction may finish after revocation; the next fact converges
+/// it. This fence prevents a queued transaction from admitting a stale fact.
+#[derive(Clone)]
+pub struct BranchPatchFence {
+    active: Arc<AtomicBool>,
+    source: Option<(Arc<AtomicU64>, u64)>,
+}
+impl Default for BranchPatchFence {
+    fn default() -> Self {
+        Self { active: Arc::new(AtomicBool::new(true)), source: None }
+    }
+}
+impl BranchPatchFence {
+    pub fn from_epoch(epoch: Arc<AtomicU64>) -> Self {
+        let expected = epoch.load(Ordering::Acquire);
+        Self { source: Some((epoch, expected)), ..Self::default() }
+    }
+    pub fn invalidate(&self) {
+        self.active.store(false, Ordering::Release);
+    }
+    pub fn is_current(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+            && self.source.as_ref().is_none_or(|(epoch, expected)| epoch.load(Ordering::Acquire) == *expected)
+    }
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum BranchPatchResult {

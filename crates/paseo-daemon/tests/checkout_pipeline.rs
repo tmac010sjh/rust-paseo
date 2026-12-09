@@ -17,6 +17,7 @@ fn patch(record: Arc<Value>, branch: &str) -> BranchPatch {
         cwd: record["cwd"].as_str().unwrap().into(),
         expected_record: record,
         branch: json!(branch),
+        fence: None,
     }
 }
 #[tokio::test]
@@ -105,6 +106,7 @@ async fn independent_facts_continue_during_file_failure_and_converge() {
     std::fs::create_dir(&file).unwrap();
     let pipeline =
         CheckoutPipeline::new(GitExecution::new(GitService::default()), registry.clone());
+    let _demand = pipeline.observe();
     let started = Instant::now();
     timeout(Duration::from_secs(8), async {
         loop {

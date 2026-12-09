@@ -80,6 +80,7 @@ struct Inner {
     program: PathBuf,
     mutations: crate::git_mutations::GitMutations,
     invalidations: tokio::sync::broadcast::Sender<()>,
+    fact_epoch: Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[derive(Clone)]
@@ -103,6 +104,7 @@ impl GitExecution {
             program,
             mutations: crate::git_mutations::GitMutations::default(),
             invalidations: tokio::sync::broadcast::channel(16).0,
+            fact_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         }))
     }
 
@@ -118,7 +120,13 @@ impl GitExecution {
         self.0.invalidations.subscribe()
     }
 
+    pub(crate) fn fact_epoch(&self) -> Arc<std::sync::atomic::AtomicU64> {
+        self.0.fact_epoch.clone()
+    }
+
     pub(crate) fn invalidate_diffs(&self, roots: &[PathBuf]) {
+        // Synchronous with mutation completion, before the asynchronous wakeup.
+        self.0.fact_epoch.fetch_add(1, Ordering::AcqRel);
         let _ = self.0.invalidations.send(());
         // Removing a receiver does not cancel its detached owner. Existing
         // waiters can finish, but its sender cannot republish into this map.
