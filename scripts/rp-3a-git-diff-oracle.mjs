@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const oracle = process.env.PASEO_ORACLE_ROOT ?? "/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo";
 const binary = process.argv[2];
+const resultPath = process.env.PASEO_ORACLE_RESULT ?? join(root, "crates/paseo-daemon/fixtures/council-02-C/node-oracle.json");
 assert.ok(binary, "daemon binary argument required");
 const home = await mkdtemp(join(tmpdir(), "rp-3a-git-oracle-"));
 const repo = join(home, "repository");
@@ -157,8 +158,8 @@ try {
     concurrent_diff_calls: 24, healthy_peer_ms: Math.round(healthMs * 100) / 100,
     elapsed_ms: Math.round(performance.now() - started), head_index_worktree_preserved: true,
     checks: ["empty", "staged", "worktree", "revision", "commit-file", "binary", "non-utf8", "untracked", "quoted-path", "invalid-path", "missing-ref", "structured-budget", "healthy-peer"] };
-  await mkdir(join(root, "crates/paseo-daemon/fixtures/council-02-C"), { recursive: true });
-  await writeFile(join(root, "crates/paseo-daemon/fixtures/council-02-C/node-oracle.json"), JSON.stringify(result, null, 2) + "\n");
+  await mkdir(dirname(resultPath), { recursive: true });
+  await writeFile(resultPath, JSON.stringify(result, null, 2) + "\n");
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {
   const location = String(error?.stack ?? "").match(/rp-3a-git-diff-oracle\.mjs:(\d+):/);

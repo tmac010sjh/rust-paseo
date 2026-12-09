@@ -77,6 +77,7 @@
 - 按 Node v0.18.2 checkout-session 行为实现连接所有的 `subscribe_checkout_diff_request` / `unsubscribe_checkout_diff_request`：先发送关联 requestId 的全量初始响应，再发送不带 requestId 的 `checkout_diff_update`；subscriptionId 只作用于当前连接，同 ID 重订阅替换旧任务。
 - 当前采用 500ms 有界轮询与已有 250ms Singleflight 缓存合并读取，每连接最多 32 个槽位；只推送内容变化，释放、断连与输出背压停止该连接的任务，Git 子进程继续由共享有界执行器回收。diff 控制请求使用独立有界顺序队列，避免订阅读取阻塞 terminal/RPC；每次推送在短锁内核对槽位 owner，替换/取消完成后不得再推送旧任务结果。此阶段不声称文件 watcher 或全量 Git 写操作已完成。
 - TCP/Unix 隔离测试覆盖跨连接同 ID、内容更新、取消、替换、重连和错误恢复；轮询发现时间不属于 P99 RPC 延迟验收口径。
+- 第 37 轮阶段验收：daemon 全量 **132 项测试通过**；持续 diff 的 strict v0.18.2 SDK/Node controller Oracle 完成 **29 个 schema JSON 帧、17 个更新、6 次 patch 对拍**，既有 **24 路一次性 SDK 读取**回归通过。Node 控制器使用内存 diff manager，Rust 端使用真实 Git/TCP/Unix；尚无 watcher runtime、modern ownedSubscriptions、Git 写操作、官方 UI/Relay 或性能/RSS 验收。详细证据及复现入口见 [W3.1 子项目 PRD](rp-3a-daemon-ws-core.md) 第 37 轮阶段验收。
 
 ## 5. 未决事项（割接前确认）
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

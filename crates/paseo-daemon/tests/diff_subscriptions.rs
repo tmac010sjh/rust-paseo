@@ -276,7 +276,10 @@ async fn legacy_one_shot_burst_leaves_room_for_asynchronous_releases_and_other_r
     peer.barrier("healthy-during-burst").await;
     for n in 0..24 {
         let response = client.next().await;
-        assert_eq!(response["type"], "subscribe_checkout_diff_response", "{response}");
+        assert_eq!(
+            response["type"], "subscribe_checkout_diff_response",
+            "{response}"
+        );
         assert_eq!(response["payload"]["requestId"], format!("once-{n}"));
         client.send(json!({"type":"unsubscribe_checkout_diff_request","subscriptionId":format!("legacy:{n}")})).await;
     }
@@ -284,7 +287,9 @@ async fn legacy_one_shot_burst_leaves_room_for_asynchronous_releases_and_other_r
     // comparison is stable under worktree changes, so any update is a leaked read.
     client.send(json!({"type":"subscribe_checkout_diff_request","requestId":"released","subscriptionId":"sentinel","cwd":repo.path(),"compare":{"mode":"base","baseRef":"HEAD"}})).await;
     assert_eq!(client.next().await["payload"]["requestId"], "released");
-    tokio::fs::write(repo.path().join("file.txt"), "after releases\n").await.unwrap();
+    tokio::fs::write(repo.path().join("file.txt"), "after releases\n")
+        .await
+        .unwrap();
     client.quiet().await;
     client.barrier("same-connection-healthy").await;
     drop((client, peer));

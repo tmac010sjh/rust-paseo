@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 20 轮正式集成。六项前置已完成；本轮接续第 17 轮 incoming-wrap 元数据与安全 cut 实现，修复 alternate buffer 恢复属性，并继续完成独立 Node 屏幕/capture/replay 对拍。完整终端能力与官方客户端仍单独验收；预研进度不代表最终兼容验收。
+- 阶段：第 37 轮正式集成，接续异常退出留下的 Git diff 持续订阅草稿，补齐连接隔离、顺序控制、取消/替换围栏与官方 Node SDK 验证。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -58,7 +58,7 @@
 | `crates/paseo-daemon/src/{terminal_screen_tests,terminal_stream_tests}.rs`、`tests/terminal_dispatch.rs`、`scripts/rp-3a-terminal{,-screen}-oracle.mjs` | 屏幕/背压单测、隔离 PTY + TCP/Unix 集成、只读 Node SDK/codec/xterm 的 live 和 replay/capture 验证 |
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/src/{terminal_collections,terminal_collection_tests}.rs`、`scripts/rp-3a-terminal-collection-oracle.mjs`、`crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json` | per-connection legacy directory slots、完整过滤快照/失效扇出/活跃 PTY 退出与归档移除、strict SDK 与 Node controller lifecycle Oracle |
-| `crates/paseo-daemon/src/{diff_subscriptions,git_execution,git_routes}.rs`、`tests/diff_subscriptions.rs`、`scripts/rp-3a-diff-subscription-oracle.mjs` | 连接所属 legacy diff 槽位、独立有界顺序控制队列、共享 Git Singleflight、变化轮询/替换围栏/背压退出、TCP/Unix 与只读 Node checkout/SDK Oracle |
+| `crates/paseo-daemon/src/{diff_subscriptions,git_execution,git_routes}.rs`、`tests/diff_subscriptions.rs`、`scripts/rp-3a-diff-subscription-oracle.mjs`、`fixtures/{diff-subscription,git-diff-round37}-oracle-result.json` | 连接所属 legacy diff 槽位、独立有界顺序控制队列、共享 Git Singleflight、变化轮询/替换围栏/背压退出、TCP/Unix 与只读 Node checkout/SDK Oracle，以及本轮持续/一次性读取回归证据 |
 | `crates/paseo-daemon/tests/terminal_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
@@ -71,7 +71,7 @@
 
 ## 验证与退出条件
 
-- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon`。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon`。历史章节中的 shm 命令仅为当时记录，当前一律使用此专属磁盘 target。
 - 并发单测使用 Tokio 多线程 runtime、屏障和明确超时，覆盖唯一插入、不同 Agent 并发、同 Agent 序号连续、快慢订阅隔离、快照/实时衔接、取消后陈旧输出、归档不可复活、Project 删除竞争、Singleflight 取消恢复。
 - 传输测试仅使用临时 home、TCP 端口 0 与临时 Unix socket，覆盖无凭据/错误凭据、hello 超时、多个客户端、断线重连与有界关闭，不启动真实 Provider。
 - Oracle 脚本导入本机真实 v0.18.2 schema；对预研 fixture 逐条比较成功/失败。若依赖缺失要清楚报错，禁止把跳过算作通过。
@@ -405,6 +405,25 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - 兼容性回归发现首版 16 槽/16 控制帧预算会关闭既有官方 SDK 24 路一次性 diff：legacy SDK 将每次 read 转为 subscribe，收到首帧后再异步 unsubscribe，这些释放排在已发送的订阅后面。因此 diff 槽位改为 32，控制队列为 `requests_per_session * 4`（默认 64），容纳这一有界突发与后续释放；仍有独立配额/队列满拒绝，不扩大普通 RPC 或 terminal 队列。新增真实网络突发回归，并重跑既有 24 路 SDK Oracle。
 - 验证包括真实隔离 TCP/Unix 的跨客户端 fanout、同 ID 替换/取消、连续控制帧顺序、重连与错误恢复/预算；单元测试确定性验证输出饱和仅关闭所属连接、owner 围栏和断连后不再发起新 Git 读取。只读 Node checkout 控制器/ownership 探针核对语义，strict DaemonClient 通过真实 TCP/Unix 检查 observe/release/reconnect。
 - 本阶段不声明 Git watcher/写操作、modern ownedSubscriptions、官方 UI/Relay/CLI 或长负载验收完成。两条 terminal serializer replay 差异继续保留，当前未测三轮性能与独立 release RSS。
+
+## 第 37 轮阶段验收与后续范围
+
+- 实现提交为 `17d976c`；预算修正、Clippy 冗余 unwrap 修复、SDK 突发回归和新 Oracle 脚本由监督器 checkpoint `ab0164a` 收录。本轮核对实际历史后补交最终验证结果及剩余修改，不把 checkpoint 本身当作测试证据。
+- legacy ID 行为已对照 Node：原始可选 subscriptionId 决定替换槽，返回 ID 会 trim，空白或省略时生成 UUID；省略 ID 共享一个替换槽，unsubscribe 按返回 ID 查找。owner 围栏与顺序控制确保初始响应先于更新，替换/取消后旧任务不能继续入队；同 ID 在不同连接互不干扰。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon`：**132 项通过、0 失败、0 跳过**，其中单元 47 项。本轮新增 diff 单元 3 项、真实网络集成 6 项，覆盖输出饱和隔离、关闭后停止读取、替换/取消围栏及在途 Git 配额、TCP/Unix fanout/重连、ID 规则、错误恢复、32 槽容量和 24 路 legacy SDK 突发。全量日志为 `/tmp/rp-3a-round37-full-tests-final.log`。
+- 新 `scripts/rp-3a-diff-subscription-oracle.mjs` 使用只读 v0.18.2 `CheckoutSession` / `SessionDelivery` 与 strict `DaemonClient`：**3 个客户端（1 TCP、2 Unix）、29 个 schema JSON 帧、17 个 diff 更新、6 次 Node patch 对拍、7 次 Node 控制器订阅、10 个控制器帧**通过。验证 observe/release、重连、无变化不重复、HEAD/index/worktree 更新、uncommitted/base/all、ignoreWhitespace、仓库错误与结构化预算恢复；结果为 `crates/paseo-daemon/fixtures/diff-subscription-oracle-result.json`。Node 控制器使用内存 diff manager，Rust 端为真实 Git 和 TCP/Unix；未验收 Node watcher runtime 或 modern ownedSubscriptions。
+- 显式重建最新 `paseo-daemon` 后，既有 `scripts/rp-3a-git-diff-oracle.mjs` 再次通过：**35 个 schema 帧、4 次 Node patch 对拍、24 路一次性读取**及健康 peer，`head_index_worktree_preserved=true`。脚本新增 `PASEO_ORACLE_RESULT` 指定结果路径，避免复验改写历史 fixture；本轮证据另存 `crates/paseo-daemon/fixtures/git-diff-round37-oracle-result.json`。其中健康 peer 单样本和总耗时仅描述该次功能测试，不作为性能比较或 P99 证据。
+- 最终补跑 `cargo clippy -p paseo-daemon --all-targets` **退出 0**（`/tmp/rp-3a-round37-clippy-resume.log`）；保留既有 vt100 pattern、workspace metadata 和未接入 `paseo-relay` manifest 告警，不声称 `-D warnings` 通过。修改的 daemon 文件逐个 rustfmt、两项 Git Oracle 的 `node --check` 和 `git diff --check` 均通过；未整包重排 vendor 文件。
+- **done=false，blocked=false**。本轮未测性能或 RSS，不报告提速、内存降低或 P99/RSS 达标。两条 terminal serializer replay 失败（BCE 背景染色、alternate 返回覆盖 normal 保存颜色）、隐藏 tab/活动空 pending-wrap/reflow/复杂字素簇等限制继续保留；Git 剩余写路由与其他持续状态订阅、Provider 正式 resume/queue/steer/权限/附件、Agent/目录增量、官方 app + Relay Noise E2EE/常用 CLI、50 客户端长负载、三轮串行耗时及独立 release daemon RSS 仍未完成。
+- 下一轮先只读核对 Node checkout 写操作协议/行为，选择一段缺失 Git 写路由，先更新合同，再实现隔离 TCP/Unix 与官方 SDK 闭环；不重复已确认的 terminal serializer 失败充当进展。
+
+本轮复现入口（临时 home、端口 0；先构建最新二进制）：
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo build -p paseo-daemon --bin paseo-daemon
+node scripts/rp-3a-diff-subscription-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+PASEO_ORACLE_RESULT=/tmp/rp-3a-round37-once-oracle-result.json node scripts/rp-3a-git-diff-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+```
 
 ## 第 30 轮阶段验证
 
