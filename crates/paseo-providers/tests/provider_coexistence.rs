@@ -56,13 +56,14 @@ async fn codec_turn(session: &mut SessionHandle, kind: ProviderKind, id: &str) {
                     .send(Command::ReplyPermission {
                         request_id,
                         decision: PermissionDecision::Allow {
-                            updated_input: (kind == ProviderKind::Claude)
+                            updated_input: (kind != ProviderKind::Codex)
                                 .then(|| serde_json::json!({"command":"echo allowed"})),
                         },
                     })
                     .await
                     .unwrap();
             }
+            CodecEvent::ToolResult { turn_id, .. } => assert_eq!(turn_id, id),
             CodecEvent::TurnFinished { turn_id, outcome } => {
                 assert_eq!(turn_id, id);
                 assert_eq!(outcome, TurnOutcome::Completed);
@@ -75,7 +76,7 @@ async fn codec_turn(session: &mut SessionHandle, kind: ProviderKind, id: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn all_three_providers_coexist_and_close_without_cross_session_cleanup() {
+async fn all_four_providers_coexist_and_close_without_cross_session_cleanup() {
     timeout(Duration::from_secs(45), async {
         let home = tempfile::tempdir().unwrap();
         let binary = home.path().join("fake-pi");
@@ -86,13 +87,15 @@ async fn all_three_providers_coexist_and_close_without_cross_session_cleanup() {
         let provider = PiProvider::new(binary, config.clone(), ProviderLimits::default()).unwrap();
         let claude_peer = Peer::new(ProviderKind::Claude, "normal");
         let codex_peer = Peer::new(ProviderKind::Codex, "normal");
-        let (pi, mut claude, mut codex) = tokio::join!(
+        let agy_peer = Peer::new(ProviderKind::Antigravity, "normal");
+        let (pi, mut claude, mut codex, mut agy) = tokio::join!(
             provider.open_session(config),
             claude_peer.spawn(),
             codex_peer.spawn(),
+            agy_peer.spawn(),
         );
         let mut pi = pi.unwrap();
-        tokio::join!(ready(&mut claude), ready(&mut codex));
+        tokio::join!(ready(&mut claude), ready(&mut codex), ready(&mut agy));
         let pi_pid = pi.pid() as i32;
         let claude_pid: i32 = fs::read_to_string(claude_peer.file("pid"))
             .unwrap()
@@ -105,10 +108,11 @@ async fn all_three_providers_coexist_and_close_without_cross_session_cleanup() {
         assert_ne!(pi_pid, claude_pid);
         assert_ne!(pi_pid, codex_pid);
         assert_ne!(claude_pid, codex_pid);
-        let (pi_text, (), ()) = tokio::join!(
+        let (pi_text, (), (), ()) = tokio::join!(
             pi_text(pi.send("pi-first").await.unwrap()),
             codec_turn(&mut claude, ProviderKind::Claude, "claude-first"),
             codec_turn(&mut codex, ProviderKind::Codex, "codex-first"),
+            codec_turn(&mut agy, ProviderKind::Antigravity, "agy-first"),
         );
         assert_eq!(pi_text, "pi-first");
         pi.close().await.unwrap();
@@ -123,6 +127,14 @@ async fn all_three_providers_coexist_and_close_without_cross_session_cleanup() {
         tokio::join!(
             codec_turn(&mut claude, ProviderKind::Claude, "claude-after-pi-close"),
             codec_turn(&mut codex, ProviderKind::Codex, "codex-after-pi-close"),
+            codec_turn(&mut agy, ProviderKind::Antigravity, "agy-after-pi-close"),
+        );
+        let report = agy.close().await.unwrap();
+        assert_eq!(report.pending_count, 0);
+        assert!(report.error.is_none(), "{report:?}");
+        tokio::join!(
+            codec_turn(&mut claude, ProviderKind::Claude, "claude-after-agy-close"),
+            codec_turn(&mut codex, ProviderKind::Codex, "codex-after-agy-close"),
         );
         let report = claude.close().await.unwrap();
         assert_eq!(report.pending_count, 0);

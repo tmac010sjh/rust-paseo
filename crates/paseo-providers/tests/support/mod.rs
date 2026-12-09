@@ -12,7 +12,15 @@ impl Peer {
     pub fn new(provider: ProviderKind, scenario: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
         let binary = home.path().join("provider-mock");
-        fs::write(&binary, include_str!("mock_peer.py")).unwrap();
+        fs::write(
+            &binary,
+            if provider == ProviderKind::Antigravity {
+                include_str!("../fixtures/fake_agy.py")
+            } else {
+                include_str!("mock_peer.py")
+            },
+        )
+        .unwrap();
         fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
         let mut spec = SessionSpec::new(provider, binary, home.path());
         for name in ["HOME", "CODEX_HOME", "TMPDIR"] {
