@@ -59,7 +59,7 @@
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/src/{terminal_collections,terminal_collection_tests}.rs`、`scripts/rp-3a-terminal-collection-oracle.mjs`、`crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json` | per-connection legacy directory slots、完整过滤快照/失效扇出/活跃 PTY 退出与归档移除、strict SDK 与 Node controller lifecycle Oracle |
 | `crates/paseo-daemon/src/{diff_subscriptions,git_execution,git_routes}.rs`、`tests/diff_subscriptions.rs`、`scripts/rp-3a-diff-subscription-oracle.mjs`、`fixtures/{diff-subscription,git-diff-round37}-oracle-result.json` | 连接所属 legacy diff 槽位、独立有界顺序控制队列、共享 Git Singleflight、变化轮询/替换围栏/背压退出、TCP/Unix 与只读 Node checkout/SDK Oracle，以及本轮持续/一次性读取回归证据 |
-| `crates/paseo-daemon/src/git_mutations.rs`、`tests/git_mutations.rs`、`scripts/rp-3a-git-mutation-oracle.mjs`、`fixtures/git-mutation-oracle-result.json` | 第 48 轮当前分支重命名/本地刷新、仓库级写入队列、断线后完成与读缓存失效、隔离 TCP/Unix 和只读 Node/SDK 验证 |
+| `crates/paseo-daemon/src/{git_mutations,git_mutation_tests}.rs`、`tests/git_mutations.rs`、`scripts/rp-3a-git-mutation-oracle.mjs`、`fixtures/git-mutation-oracle-result.json` | 第 48–50 轮当前分支重命名/本地刷新、仓库级写入队列、断线后完成与读缓存失效、隔离 TCP/Unix 和只读 Node/SDK 验证 |
 | `crates/paseo-daemon/tests/terminal_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
@@ -444,7 +444,24 @@ PASEO_ORACLE_RESULT=/tmp/rp-3a-round37-once-oracle-result.json node scripts/rp-3
 
 - 写请求接纳后先显式失效调用路径的 Git 探测/路径解析缓存，再探测 canonical repository 和加入 common_dir 队列。若客户端在目录尚未 `git init` 时读过状态，随后初始化该目录，rename/refresh 必须能立即恢复，不能等负缓存 TTL。排队取得仓库锁后仍刷新 worktree membership，完成后再失效所有相关读缓存；保留既有 owner/配额/取消边界。
 - Node v0.18.2 的 `validateBranchSlug` 长度以 JS UTF-16 code unit 计数；Rust 必须保持相同错误判定顺序，51 个 emoji 先报超过 100 字符。Git 允许当前分支从 `main` 改成 `main/child`，不把这一合法迁移当冲突；已有其他分支的前缀/子 ref 冲突仍拒绝且不修改仓库。
+- 同仓库队列测试须同时包含主 worktree 与 linked worktree，排队者不能占满执行槽。另用受控 Git 包装器在实际完成 rename 后故意返回非零，验证失败响应仍触发所有相关 worktree 的缓存失效；不以“失败路径没有实际变化”的自洽测试替代此部分成功边界。
 - 独立 Oracle 在隔离临时目录内执行只读安装包的真实 `renameCurrentBranch` 和 `CheckoutSession`，并用 strict DaemonClient 的 renameBranch/checkoutRefresh/TCP/Unix 复现相同输入；对比成功分支、slug 错误和错误 code，Git stderr 仍脱敏，不强求路径和原始错误字符串相等。Node refresh 的 forge/status/diff 调用用可记录适配器探针验证顺序，明确不冒充真实 forge/watcher runtime。检查 dirty HEAD/index/文件、linked worktree 缓存、持续 diff 更新及断线后写入；未支持的 UI/元数据/远程范围继续记录。
+
+## 第 50 轮 Git mutation 验收结果
+
+- 实现阶段提交 `5f7bf6b` 接续 `d4eac82`：收好 3 项真实 TCP/Unix mutation 测试，修正 JS UTF-16 slug 长度与合法 `main → main/child` 迁移的测试预期；rename/refresh 在探测前失效调用路径，修复“缓存非 Git 后 git init，手动刷新仍读旧错误”的问题。负缓存恢复单测显式使用 **600 秒 error TTL**，不靠等待过期。
+- 最终 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon`：**141 项通过、0 失败、0 跳过**，其中单元 53 项、Git mutation 单元 6 项及网络集成 3 项。验证 dirty/subdir/linked worktree、slug/ref 冲突/detached/unborn/non-Git、缓存即时失效与旧 diff 不回插、接纳容量、断线后完成/停机等待、同仓库含 linked 排队且不占执行槽、不同仓库可继续，以及实际 rename 已成功但包装器返回失败的完整缓存围栏。全量日志 `/tmp/rp-3a-round50-full-final.log`。
+- 新 `scripts/rp-3a-git-mutation-oracle.mjs` 真实执行只读 v0.18.2 `CheckoutSession` / `renameCurrentBranch`，并用 strict `DaemonClient.renameBranch/checkoutRefresh` 对拍隔离 Rust TCP/Unix：**4 客户端（3 TCP、1 Unix）、65 个 schema JSON 帧、31 个 Node controller 响应、27 次 rename 对照、4 次 refresh 对照、8 路并发刷新、1 个持续 diff 更新**通过。双侧临时仓库逐次断言 HEAD/index/dirty 文件保留，检查 linked cache、subdir、same-name/ref-prefix、UTF-16 错误优先级、冲突/游离/unborn/non-Git、负探测恢复、refresh/live diff、断连后写入、健康 peer 和正常停机。脱敏证据 `crates/paseo-daemon/fixtures/git-mutation-oracle-result.json`。
+- Node rename 使用真实 Git helper，refresh 使用记录调用顺序的 forge/status/diff 适配器（status 执行真实本地 Git）；这不覆盖 Node forge 网络、watcher runtime、workspace branch 持久化/增量广播或 Paseo worktree hint。Rust refresh 同样仅承诺本地事实与后续 diff 读取；Git 执行错误消息脱敏，与 Node 原始 stderr 文案存在明确差异。
+- 最终 `cargo clippy -p paseo-daemon --all-targets` **退出 0**，日志 `/tmp/rp-3a-round50-clippy-final.log`；保留既有 vt100 pattern、workspace metadata 和 daemon 未接入 Relay 的 manifest 告警，无本轮代码告警，不宣称 `-D warnings` 通过。修改的 Rust 文件 rustfmt、Oracle `node --check`、`git diff --check` 均通过，未改动上游 Node 安装、生产 home/端口或其他项目。
+- **done=false，blocked=false**，阶段进度 **93%**。本轮没有性能/RSS 对比数据。两条终端 serializer replay 失败、隐藏终端状态限制、其余 Git 写/状态订阅、Provider resume/queue/steer/权限/附件、Agent/目录增量、官方 app+Relay/常用 CLI、50 客户端长负载、三轮串行耗时与独立 release daemon RSS 仍未验收。下一轮先核对 Node checkout status subscribe/unsubscribe 与 workspace branch snapshot 路径，形成窄范围 PRD 后补齐连接所有的状态更新；不要重跑已确认的终端 replay 差异充当进展。
+
+复现入口（先构建最新二进制；全部自动创建临时 home/仓库并使用回环端口 0）：
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo build -p paseo-daemon --bin paseo-daemon
+node scripts/rp-3a-git-mutation-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+```
 
 ## 第 30 轮阶段验证
 

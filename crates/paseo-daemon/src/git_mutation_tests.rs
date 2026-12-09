@@ -196,6 +196,91 @@ async fn rename_invalidates_long_lived_caches_in_every_linked_worktree() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn partially_successful_rename_still_invalidates_caches_before_error_response() {
+    let root = tempfile::tempdir().unwrap();
+    let linked = tempfile::tempdir().unwrap();
+    repository(root.path()).await;
+    git(
+        root.path(),
+        &[
+            "worktree",
+            "add",
+            "-qb",
+            "side",
+            linked.path().to_str().unwrap(),
+        ],
+    )
+    .await;
+    let control = tempfile::tempdir().unwrap();
+    let program = wrapper(
+        control.path(),
+        r#"#!/usr/bin/python3
+import subprocess, sys
+out = subprocess.run(['/usr/bin/git', *sys.argv[1:]], capture_output=True)
+sys.stdout.buffer.write(out.stdout)
+sys.stderr.buffer.write(out.stderr)
+# Simulate a late error after Git has already changed the branch.
+sys.exit(1 if 'branch' in sys.argv and '-m' in sys.argv else out.returncode)
+"#
+        .to_owned(),
+    )
+    .await;
+    let execution = execution(Some(program)).await;
+    let base = DiffSpec::Checkout {
+        mode: "base".into(),
+        base_ref: Some("main".into()),
+        ignore_whitespace: false,
+    };
+    for cwd in [root.path(), linked.path()] {
+        execution.service().status(cwd).await.unwrap();
+        execution.service().branches(cwd).await.unwrap();
+        execution.service().list_worktrees(cwd).await.unwrap();
+        execution
+            .read(cwd.to_str().unwrap(), base.clone())
+            .await
+            .unwrap();
+    }
+    let response = call(&execution, root.path(), Some("late-error")).await;
+    assert_eq!(response["success"], false);
+    assert_eq!(response["currentBranch"], Value::Null);
+    assert_eq!(response["error"]["message"], "Git operation failed");
+    for cwd in [root.path(), linked.path()] {
+        assert_eq!(
+            execution
+                .service()
+                .status(cwd)
+                .await
+                .unwrap()
+                .branch
+                .as_deref(),
+            Some(if cwd == root.path() {
+                "late-error"
+            } else {
+                "side"
+            })
+        );
+        let branches = execution.service().branches(cwd).await.unwrap();
+        assert!(branches.iter().any(|b| b.name == "late-error"));
+        assert!(!branches.iter().any(|b| b.name == "main"));
+        let trees = execution.service().list_worktrees(cwd).await.unwrap();
+        assert_eq!(
+            trees
+                .iter()
+                .find(|t| t.path == root.path())
+                .unwrap()
+                .branch
+                .as_deref(),
+            Some("refs/heads/late-error")
+        );
+        assert_eq!(
+            execution.read(cwd.to_str().unwrap(), base.clone()).await,
+            Err(DiffError::RefNotFound)
+        );
+    }
+    execution.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn refresh_detaches_old_diff_flight_and_never_recaches_its_result() {
     let root = tempfile::tempdir().unwrap();
     repository(root.path()).await;
@@ -281,8 +366,20 @@ sys.exit(out.returncode)
 async fn cancelled_owner_keeps_queue_and_waiters_leave_other_repositories_free() {
     let root = tempfile::tempdir().unwrap();
     let peer = tempfile::tempdir().unwrap();
+    let linked = tempfile::tempdir().unwrap();
     repository(root.path()).await;
     repository(peer.path()).await;
+    git(
+        root.path(),
+        &[
+            "worktree",
+            "add",
+            "-qb",
+            "side",
+            linked.path().to_str().unwrap(),
+        ],
+    )
+    .await;
     let control = tempfile::tempdir().unwrap();
     let started = control.path().join("started");
     let gate = control.path().join("release");
@@ -312,9 +409,16 @@ os.execv('/usr/bin/git', ['git', *sys.argv[1:]])
     owner.abort();
     let _ = owner.await;
     let mut waiters = Vec::new();
-    for _ in 0..4 {
+    for index in 0..4 {
         let e = execution.clone();
-        let cwd = root.path().to_owned();
+        // Both paths share common_dir. A queue keyed by worktree root would
+        // let linked refreshes overtake the still-blocked rename.
+        let cwd = if index % 2 == 0 {
+            root.path()
+        } else {
+            linked.path()
+        }
+        .to_owned();
         waiters.push(tokio::spawn(async move { call(&e, &cwd, None).await }));
     }
     until(async || execution.mutations().admission.available_permits() == 59).await;
