@@ -13,6 +13,7 @@ use tokio::{sync::watch, task::JoinHandle};
 use crate::{
     dispatch::{DispatchError, Result, reply},
     durable_timeline::DurableTimeline,
+    terminal_collections::TerminalCollections,
     terminal_streams::TerminalStreams,
     transport::SessionOutput,
 };
@@ -21,6 +22,7 @@ pub(crate) struct SessionContext {
     pub outbound: SessionOutput,
     pub stopping: watch::Sender<bool>,
     pub terminals: Arc<TerminalStreams>,
+    pub terminal_collections: Arc<TerminalCollections>,
     serial: tokio::sync::Mutex<()>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     closed: AtomicBool,
@@ -35,6 +37,7 @@ impl SessionContext {
                 stopping.clone(),
                 terminal_chunked_replay,
             ),
+            terminal_collections: TerminalCollections::new(outbound.clone(), stopping.clone()),
             outbound,
             stopping,
             serial: tokio::sync::Mutex::new(()),
@@ -138,6 +141,7 @@ impl SessionContext {
         self.closed.store(true, Ordering::Release);
         self.stopping.send_replace(true);
         self.terminals.shutdown();
+        self.terminal_collections.shutdown();
         for task in self.tasks.lock().unwrap().drain(..) {
             task.abort();
         }

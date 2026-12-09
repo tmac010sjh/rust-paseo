@@ -177,6 +177,41 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         .unwrap()
     }
 
+    async fn event(&mut self, predicate: impl Fn(&Value) -> bool) -> Value {
+        timeout(DEADLINE, async {
+            loop {
+                if let Some(index) = self.events.iter().position(&predicate) {
+                    return self.events.remove(index).unwrap();
+                }
+                match self.next().await {
+                    Frame::Json(value) => self.events.push_back(value),
+                    Frame::Binary(bytes) => self.binary.push_back(bytes),
+                }
+            }
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn collection(&mut self, query: Value, expected: Value) -> Value {
+        self.event(|event| {
+            event["type"] == "terminals_changed"
+                && event["payload"]["cwd"] == query["cwd"]
+                && event["payload"]["workspaceId"] == query["workspaceId"]
+                && event["payload"]["terminals"]
+                    .as_array()
+                    .is_some_and(|terminals| {
+                        Value::Array(
+                            terminals
+                                .iter()
+                                .map(|terminal| terminal["id"].clone())
+                                .collect(),
+                        ) == expected
+                    })
+        })
+        .await
+    }
+
     async fn exit(&mut self, terminal: &str) -> Value {
         timeout(DEADLINE, async {
             loop {
@@ -975,4 +1010,261 @@ async fn ended_terminal_can_restore_final_screen_before_exit_and_missing_capture
     assert_eq!(missing["payload"]["lines"], json!([]));
     assert_eq!(missing["payload"]["totalLines"], 0);
     fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn collection_tcp_unix_lifecycle_observes_create_rename_exit_kill_close_archive_and_reconnect()
+ {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.tcp().await;
+    let mut observer = fixture.unix().await;
+    let query = json!({"workspaceId":fixture.workspace["id"]});
+    let initial = control
+        .rpc(json!({"type":"subscribe_terminals_request","workspaceId":fixture.workspace["id"]}))
+        .await;
+    assert_eq!(initial["type"], "terminals_changed");
+    assert_eq!(initial["payload"]["terminals"], json!([]));
+    observer
+        .send(json!({"type":"subscribe_terminals_request","cwd":fixture.cwd.path()}))
+        .await;
+    let no_id = observer
+        .collection(json!({"cwd":fixture.cwd.path()}), json!([]))
+        .await;
+    assert!(no_id["payload"].get("requestId").is_none());
+
+    let (terminal, pids) = fixture.peer(&mut control, "collection-exit").await;
+    let created = control.collection(query.clone(), json!([terminal])).await;
+    assert!(created["payload"].get("requestId").is_none());
+    assert_eq!(
+        created["payload"]["terminals"][0]["cwd"],
+        json!(fixture.cwd.path())
+    );
+    let scoped = observer
+        .collection(json!({"cwd":fixture.cwd.path()}), json!([terminal]))
+        .await;
+    assert!(scoped["payload"]["terminals"][0].get("cwd").is_none());
+    let slot = control.subscribe(&terminal).await;
+    let renamed = control.rpc(json!({"type":"terminal.rename.request","terminalId":terminal,"title":"Collection title"})).await;
+    assert_eq!(renamed["payload"]["success"], true);
+    let update = control.collection(query.clone(), json!([terminal])).await;
+    assert_eq!(
+        update["payload"]["terminals"][0]["title"],
+        "Collection title"
+    );
+    assert_eq!(
+        observer
+            .collection(json!({"cwd":fixture.cwd.path()}), json!([terminal]))
+            .await["payload"]["terminals"][0]["title"],
+        "Collection title"
+    );
+    observer.socket.close(None).await.unwrap();
+    control.input(slot, b"exit\n").await;
+    assert_eq!(control.output_until(slot, b"FINAL\n").await, b"FINAL\n");
+    control.exit(&terminal).await;
+    control.collection(query.clone(), json!([])).await;
+    reaped(&pids).await;
+    assert_eq!(
+        control.rpc(json!({"type":"list_terminals_request"})).await["payload"]["terminals"],
+        json!([])
+    );
+    let mut reconnect = fixture.unix().await;
+    let snapshot = reconnect
+        .rpc(json!({"type":"subscribe_terminals_request"}))
+        .await;
+    assert_eq!(snapshot["payload"]["terminals"], json!([]));
+    // Collection cancellation must not release terminal output ownership.
+    control
+        .send(json!({"type":"unsubscribe_terminals_request","workspaceId":fixture.workspace["id"]}))
+        .await;
+    let (killed, killed_pids) = fixture.peer(&mut control, "collection-kill").await;
+    reconnect.collection(json!({}), json!([killed])).await;
+    let killed_slot = control.subscribe(&killed).await;
+    control.input(killed_slot, b"echo:still-live\n").await;
+    control.output_until(killed_slot, b"still-live\n").await;
+    assert_eq!(
+        control
+            .rpc(json!({"type":"kill_terminal_request","terminalId":killed}))
+            .await["payload"]["success"],
+        true
+    );
+    control.exit(&killed).await;
+    reconnect.collection(json!({}), json!([])).await;
+    reaped(&killed_pids).await;
+
+    let (closed, closed_pids) = fixture.peer(&mut control, "collection-close").await;
+    reconnect.collection(json!({}), json!([closed])).await;
+    control
+        .rpc(json!({"type":"close_items_request","terminalIds":[closed],"agentIds":[]}))
+        .await;
+    reconnect.collection(json!({}), json!([])).await;
+    reaped(&closed_pids).await;
+    let (archived, archived_pids) = fixture.peer(&mut control, "collection-archive").await;
+    reconnect.collection(json!({}), json!([archived])).await;
+    let archived = control
+        .rpc(json!({"type":"archive_workspace_request","workspaceId":fixture.workspace["id"]}))
+        .await;
+    assert!(archived["payload"]["error"].is_null());
+    reconnect.collection(json!({}), json!([])).await;
+    reaped(&archived_pids).await;
+    fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn collection_queries_coexist_and_pipelined_replacement_cancellation_preserves_other_streams()
+{
+    let fixture = Fixture::new().await;
+    let mut control = fixture.unix().await;
+    let mut observer = fixture.tcp().await;
+    let cwd = fixture.cwd.path();
+    let workspace_id = &fixture.workspace["id"];
+    let (terminal, pids) = fixture.peer(&mut control, "collection-slots").await;
+    let slot = observer.subscribe(&terminal).await;
+    let agent_id = "00000000-0000-4000-8000-000000009232";
+    let agent = control.rpc(json!({"type":"agent.create.request","agentId":agent_id,"config":{"provider":"pi","cwd":cwd}})).await;
+    assert!(agent["payload"]["error"].is_null(), "{agent}");
+    observer
+        .rpc(json!({"type":"agent.timeline.set_subscription.request","agentIds":[agent_id]}))
+        .await;
+    observer
+        .rpc(json!({"type":"subscribe_terminals_request","cwd":cwd}))
+        .await;
+    observer
+        .rpc(json!({"type":"subscribe_terminals_request","workspaceId":workspace_id}))
+        .await;
+    observer
+        .rpc(json!({"type":"subscribe_terminals_request","workspaceId":"unrelated"}))
+        .await;
+    // Same socket: a late task must never cancel the replacement, and releasing
+    // cwd must preserve both workspace slots, timeline and binary output.
+    observer
+        .send(json!({"type":"unsubscribe_terminals_request","cwd":cwd}))
+        .await;
+    observer
+        .send(json!({"type":"subscribe_terminals_request","cwd":cwd,"requestId":"replacement"}))
+        .await;
+    observer
+        .event(|event| event["payload"]["requestId"] == "replacement")
+        .await;
+    observer
+        .send(json!({"type":"unsubscribe_terminals_request","cwd":cwd}))
+        .await;
+    observer.send(json!({"type":"subscribe_terminals_request","workspaceId":workspace_id,"requestId":"workspace-replacement"})).await;
+    observer
+        .event(|event| event["payload"]["requestId"] == "workspace-replacement")
+        .await;
+    observer.events.clear();
+    control
+        .rpc(json!({"type":"terminal.rename.request","terminalId":terminal,"title":"after-cancel"}))
+        .await;
+    let update = observer
+        .collection(json!({"workspaceId":workspace_id}), json!([terminal]))
+        .await;
+    assert_eq!(update["payload"]["terminals"][0]["title"], "after-cancel");
+    assert!(update["payload"].get("requestId").is_none());
+    // A second rename is a delivery barrier for the first invalidation.
+    control
+        .rpc(json!({"type":"terminal.rename.request","terminalId":terminal,"title":"barrier"}))
+        .await;
+    observer
+        .event(|event| {
+            event["type"] == "terminals_changed"
+                && event["payload"]["terminals"][0]["title"] == "barrier"
+        })
+        .await;
+    assert!(
+        !observer
+            .events
+            .iter()
+            .any(|event| event["type"] == "terminals_changed"
+                && event["payload"]["cwd"] == json!(cwd))
+    );
+    observer.input(slot, b"echo:output-owner\n").await;
+    observer.output_until(slot, b"output-owner\n").await;
+    let append = control.rpc(json!({"type":"agent.timeline.append.request","agentId":agent_id,"item":{"type":"plugin","id":"collection-row","kind":"test","version":1,"data":{"ok":true}}})).await;
+    assert_eq!(append["type"], "agent.timeline.append.response", "{append}");
+    observer
+        .event(|event| event["type"] == "agent_stream" && event["payload"]["agentId"] == agent_id)
+        .await;
+    observer
+        .rpc(json!({"type":"agent.timeline.set_subscription.request","agentIds":[]}))
+        .await;
+    control.rpc(json!({"type":"terminal.rename.request","terminalId":terminal,"title":"after-timeline-cancel"})).await;
+    observer
+        .event(|event| {
+            event["type"] == "terminals_changed"
+                && event["payload"]["terminals"][0]["title"] == "after-timeline-cancel"
+        })
+        .await;
+    // Project removal is also a collection lifecycle event.
+    let removed = control
+        .rpc(json!({"type":"project.remove.request","projectId":fixture.workspace["projectId"]}))
+        .await;
+    assert!(removed["payload"]["error"].is_null(), "{removed}");
+    observer
+        .collection(json!({"workspaceId":workspace_id}), json!([]))
+        .await;
+    observer.exit(&terminal).await;
+    reaped(&pids).await;
+    fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn collection_cwd_workspace_intersection_and_nested_root_metadata_refresh_match_list() {
+    let fixture = Fixture::new().await;
+    let mut control = fixture.tcp().await;
+    let mut observer = fixture.unix().await;
+    let nested = fixture.cwd.path().join("nested");
+    tokio::fs::create_dir(&nested).await.unwrap();
+    let ready = nested.join("nested-ready.json");
+    let created = control.rpc(json!({"type":"create_terminal_request","cwd":nested,"workspaceId":fixture.workspace["id"],"command":"/usr/bin/python3",
+        "args":[Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/terminal_peer.py"),ready]})).await;
+    let terminal = created["payload"]["terminal"]["id"].as_str().unwrap();
+    let pids = ready_file(&ready).await;
+    let root_query = json!({"cwd":fixture.cwd.path()});
+    assert_eq!(
+        observer
+            .rpc(json!({"type":"subscribe_terminals_request","cwd":fixture.cwd.path()}))
+            .await["payload"]["terminals"][0]["id"],
+        terminal
+    );
+    let intersection = observer.rpc(json!({"type":"subscribe_terminals_request","cwd":fixture.cwd.path(),"workspaceId":"other"})).await;
+    assert_eq!(intersection["payload"]["terminals"], json!([]));
+    // A nested workspace takes ownership of this path without changing PTY metadata.
+    let workspace = control
+        .rpc(json!({"type":"workspace.create.request","source":{"kind":"directory","path":nested}}))
+        .await;
+    let nested_id = &workspace["payload"]["workspace"]["id"];
+    assert!(nested_id.is_string(), "{workspace}");
+    observer.collection(root_query.clone(), json!([])).await;
+    let nested_query = observer
+        .rpc(json!({"type":"subscribe_terminals_request","cwd":nested}))
+        .await;
+    assert_eq!(nested_query["payload"]["terminals"][0]["id"], terminal);
+    assert!(nested_query["payload"]["terminals"][0].get("cwd").is_none());
+    assert_eq!(
+        control
+            .rpc(json!({"type":"list_terminals_request","cwd":fixture.cwd.path()}))
+            .await["payload"]["terminals"],
+        json!([])
+    );
+    // List workspace precedence differs from collection's cwd/workspace intersection.
+    assert_eq!(control.rpc(json!({"type":"list_terminals_request","cwd":nested,"workspaceId":fixture.workspace["id"]})).await["payload"]["terminals"][0]["id"], terminal);
+    control
+        .rpc(json!({"type":"archive_workspace_request","workspaceId":nested_id}))
+        .await;
+    observer.collection(root_query, json!([terminal])).await;
+    observer.collection(json!({"cwd":nested}), json!([])).await;
+    let invalid = observer
+        .rpc(json!({"type":"subscribe_terminals_request","cwd":fixture.cwd.path().join("missing")}))
+        .await;
+    assert_eq!(invalid["type"], "rpc_error");
+    control.rpc(json!({"type":"terminal.rename.request","terminalId":terminal,"title":"old-query-survives"})).await;
+    observer
+        .event(|event| {
+            event["type"] == "terminals_changed"
+                && event["payload"]["terminals"][0]["title"] == "old-query-survives"
+        })
+        .await;
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
 }

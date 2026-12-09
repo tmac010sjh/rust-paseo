@@ -110,7 +110,7 @@ impl TerminalService {
         self.changes.subscribe()
     }
 
-    fn notify_changed(&self) {
+    pub(crate) fn notify_changed(&self) {
         let _ = self.changes.send(());
     }
 
@@ -215,6 +215,7 @@ impl TerminalService {
                 _permit: permit,
             });
             let info = record.info();
+            let ended = record.session.clone();
             service
                 .records
                 .write(&id, |records| {
@@ -222,6 +223,17 @@ impl TerminalService {
                 })
                 .await;
             service.notify_changed();
+            // wait() observes even an exit that preceded registration, and only
+            // completes once final PTY output and the process tree are reaped.
+            // Retain the bounded record for final screen restore, but active
+            // snapshots omit exited sessions. The watcher never owns the service.
+            let weak = Arc::downgrade(&service);
+            tokio::spawn(async move {
+                ended.wait().await;
+                if let Some(service) = weak.upgrade() {
+                    service.notify_changed();
+                }
+            });
             Ok(info)
         })
         .await

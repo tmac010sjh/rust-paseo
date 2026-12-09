@@ -158,7 +158,7 @@ impl SessionDispatcher {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"directorySync":false, "terminalCollection":false, "creationLifecycle":false,
+            "features": {"directorySync":false, "terminalCollection":true, "creationLifecycle":false,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }
@@ -223,6 +223,8 @@ impl SessionDispatcher {
                         Some(
                             "subscribe_terminal_request"
                                 | "unsubscribe_terminal_request"
+                                | "subscribe_terminals_request"
+                                | "unsubscribe_terminals_request"
                                 | "terminal_input"
                         )
                     ) {
@@ -283,6 +285,17 @@ impl SessionDispatcher {
                     .await;
                 Ok(None)
             }
+            "subscribe_terminals_request" => {
+                context
+                    .terminal_collections
+                    .subscribe(self.terminals.clone(), self.storage().clone(), request)
+                    .await?;
+                Ok(None)
+            }
+            "unsubscribe_terminals_request" => {
+                context.terminal_collections.unsubscribe(request).await;
+                Ok(None)
+            }
             "terminal_input" => {
                 TerminalStreams::json_input(&self.terminals, request).await?;
                 Ok(None)
@@ -316,53 +329,7 @@ impl SessionDispatcher {
     }
 
     async fn list_terminals(&self, request: &Value) -> Result<Value> {
-        let root = if request["workspaceId"].is_string() {
-            None
-        } else if let Some(cwd) = request["cwd"].as_str() {
-            Some(PersistentDirectory::canonical_directory(cwd).await?)
-        } else {
-            None
-        };
-        let roots: Vec<_> = self
-            .storage()
-            .workspaces
-            .list_active()
-            .iter()
-            .filter_map(|workspace| workspace["cwd"].as_str().map(std::path::PathBuf::from))
-            .collect();
-        let terminals: Vec<_> = self
-            .terminals
-            .list()
-            .await
-            .into_iter()
-            .filter(|terminal| {
-                if let Some(workspace_id) = request["workspaceId"].as_str() {
-                    return terminal.workspace_id == workspace_id;
-                }
-                if let Some(root) = &root {
-                    if !terminal.cwd.starts_with(root) {
-                        return false;
-                    }
-                    if let Some(owner) = roots
-                        .iter()
-                        .filter(|candidate| terminal.cwd.starts_with(candidate))
-                        .max_by_key(|candidate| candidate.as_os_str().len())
-                    {
-                        return owner == root;
-                    }
-                }
-                true
-            })
-            .map(|terminal| terminal.info())
-            .collect();
-        let mut payload = json!({"requestId":request["requestId"],"terminals":terminals});
-        if let Some(cwd) = request.get("cwd") {
-            payload["cwd"] = cwd.clone();
-        }
-        let response = reply("list_terminals_response", payload);
-        crate::timeline::encoded_size(&response, 40 * 1024)
-            .map_err(|_| DispatchError::internal("Terminal list exceeds response budget"))?;
-        Ok(response)
+        crate::terminal_collections::list(&self.terminals, self.storage(), request).await
     }
 
     async fn route(&self, request: &Value) -> Result<Value> {
@@ -635,6 +602,7 @@ impl SessionDispatcher {
             lease.save(record).await?;
         }
         let workspace = self.directory.create_workspace(&request).await?;
+        self.terminals.notify_changed();
         let creation = if let Some(lease) = lease {
             let mut record = lease.read().await?;
             record.snapshot["phase"] = json!("completed");
@@ -808,7 +776,9 @@ impl SessionDispatcher {
         self.terminals.kill_workspace(ws_id).await;
         self.directory
             .archive_workspace_record(ws_id, timestamp)
-            .await
+            .await?;
+        self.terminals.notify_changed();
+        Ok(())
     }
 
     async fn remove_project(&self, request: &Value) -> Result<Value> {

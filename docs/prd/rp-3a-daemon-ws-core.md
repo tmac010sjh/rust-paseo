@@ -378,6 +378,15 @@ node scripts/rp-3a-terminal-screen-oracle.mjs /home/ubuntu/ws/project/rust-paseo
 - 扩展 Node 独立源状态探针与真实 PTY 续写，验证保存的 pending wrap、重复切换、隐含保存路径和 tab 控制；与 Node serializer 的差异继续独立列为失败。性能、RSS 与完整官方客户端仍另外验收。
 - 独立保存槽修正后，原始 16 向量 screen chain 新显出 `alternate:default-chunked:compare-live` 的 Node replay 差异：normal 保存的 rendition 原为默认，Node serializer 的 `?1049h` 把活动备用屏幕的绿色写进 normal 保存槽；返回 normal 后 Node replay 续写为绿色，Rust/source 则为默认色。独立 state Oracle 对原始 alternate 向量的 snapshot、DECRC、滚屏及 return+live 共 4 个 Rust-vs-source 探针全通过，Node-vs-source 4 个全失败。原链仍判失败，不为复制 Node 的保存槽丢失而破坏源语义；新增 source-boundary 的六种恢复窗口继续取样此原始向量。
 
+## 第 32 轮 terminal collection 生命周期合同与实现差异
+
+- 实查当前代码：第 24 轮所述 collection 接入未留在实现中；`subscribe_changes` 无调用者，dispatcher 不处理 subscribe/unsubscribe，hello 仍为 `terminalCollection=false`，且无 collection 测试。该段旧记录仅表示先前意图，不作为已完成证据。本轮重新接入并独立验证。
+- 只读 Node v0.18.2 的实际控制器位于 `server/dist/server/terminal/terminal-session-controller.js`。legacy collection 以原始 `(cwd?, workspaceId?)` 为独立槽；相同查询替换、不同查询共存，unsubscribe 只释放相同槽。旧 PRD 的“整个连接 last-query-wins”有误，本轮按实际控制器更正；不声明 ownedSubscriptions。
+- 每连接最多 32 个 collection 槽，使用独立有序请求通道，保持 pipelined subscribe/unsubscribe 的 socket 顺序，且与 Timeline、terminal output 各自独立。先建立 invalidation receiver 再读取首帧，首帧携带可选 requestId，后续全量快照不重复 requestId；相同查询的新首帧入队后，旧任务不得发布。验证失败保留旧订阅。慢连接输出队列满只关闭自身；invalidation lag 可以重新读取完整列表，不能被解释为逐事件无损交付。
+- collection/list 只列活跃 PTY。自然退出、kill、批量 close、workspace/project archive 都使后续完整列表移除该终端，并在进程树回收后触发 invalidation。Rust 已有的最终屏幕 capture/恢复为明确扩展：已退出记录仍有界保留、占 32 条全局记录配额，按 ID 可恢复，显式 kill/close/archive 释放。与 Node 自然退出立即丢弃记录的差异保持明示，不因此继续在活跃列表展示已退出 PTY。
+- collection 的 workspaceId 与 cwd 同时给出时取交集；cwd 按最深活动 workspace root 隔离子目录与嵌套 workspace。cwd 查询的终端项按 Node 省略逐项 cwd，顶层回显原始查询；无 cwd 则逐项返回实际 cwd。快照沿用 40 KiB 和正式 schema 预算，失效广播可合并相同列表，不在 Tokio worker 同步 I/O，不持全局锁跨 await。
+- 验证包含隔离 TCP/Unix 多客户端的首帧/创建/rename/自然退出/kill/批量 close/归档/断线重连、同查询替换与独立查询取消、无 requestId、过滤/嵌套 root、Timeline/output 订阅互不取消、慢 owner 与 invalidation lag。另用只读 strict Node SDK 验证 observeTerminals 的生命周期；未完成前不把 capability 或该合同视为验收结果。
+
 ## 第 30 轮阶段验证
 
 - 实现阶段提交 `f3f7a3e` 接续异常留下的草稿：保存槽转入内核、normal/alternate 独立保存属性与 origin、备用屏幕切换和重复进入、自定义 HTS/TBC/CHT/CBT、saved pending-wrap、宽字符覆盖留下的完整属性 null cell 与 soft-wrap gap 均接入快照。按 Node 修正 DECRC 在当前 margin 内夹紧，但不改写 saved row；同尺寸 resize 不重新生成已清除的 tab。

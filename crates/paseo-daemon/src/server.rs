@@ -174,7 +174,7 @@ async fn serve_session(
             }
             request = session.inbound.recv(), if requests.len() < request_limit => match request {
                 Some(request) => {
-                    if matches!(request["type"].as_str(), Some("subscribe_terminal_request" | "unsubscribe_terminal_request" | "terminal_input")) {
+                    if matches!(request["type"].as_str(), Some("subscribe_terminal_request" | "unsubscribe_terminal_request" | "subscribe_terminals_request" | "unsubscribe_terminals_request" | "terminal_input")) {
                         if terminal_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
