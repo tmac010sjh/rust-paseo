@@ -1,12 +1,17 @@
-//! Core PRD §5.2: no real agy process or network calls are used here.
+//! Core PRD §5.2: official headless event protocol, temporary fake_agy only.
 use paseo_providers::{
     AntigravityCatalog, AntigravityCodec, ProviderLimits, ProviderRegistry, SessionHandle,
     antigravity::{permission_from_mode, permission_to_mode},
     antigravity_catalog::parse_models,
     contract::*,
 };
-use serde_json::json;
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tempfile::TempDir;
 use tokio::time::{Instant, timeout};
 
@@ -41,19 +46,24 @@ impl Peer {
         self.home.path().join(name)
     }
     async fn spawn(&self) -> SessionHandle {
-        ProviderRegistry::new()
-            .spawn(self.spec.clone())
-            .await
-            .unwrap()
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match ProviderRegistry::new().spawn(self.spec.clone()).await {
+                Ok(session) => return session,
+                Err(ProviderError::Io(ref error))
+                    if error.raw_os_error() == Some(libc::ETXTBSY) && Instant::now() < deadline =>
+                {
+                    tokio::time::sleep(Duration::from_millis(10)).await
+                }
+                Err(error) => panic!("fake_agy launch failed: {error}"),
+            }
+        }
     }
     fn catalog(&self) -> AntigravityCatalog {
         self.catalog_with(ProviderLimits::default())
     }
     fn catalog_with(&self, limits: ProviderLimits) -> AntigravityCatalog {
         AntigravityCatalog::new(self.spec.clone(), limits).unwrap()
-    }
-    fn argv(&self) -> Vec<String> {
-        serde_json::from_slice(&fs::read(self.file("argv.json")).unwrap()).unwrap()
     }
     fn calls(&self, arg: &str) -> usize {
         fs::read_to_string(self.file("discovery-calls"))
@@ -69,20 +79,12 @@ async fn next(session: &mut SessionHandle) -> ProviderEvent {
         .expect("event deadline")
         .expect("event stream closed")
 }
-async fn ready(session: &mut SessionHandle, resume: bool) -> ResumeHandle {
+async fn ready(session: &mut SessionHandle) -> ResumeHandle {
     assert_eq!(next(session).await, ProviderEvent::Ready);
-    if resume {
-        ResumeHandle {
-            provider: ProviderKind::Antigravity,
-            native_id: "agy-native".into(),
-            cwd: PathBuf::new(),
-        }
-    } else {
-        let ProviderEvent::PersistenceUpdated(handle) = next(session).await else {
-            panic!("missing conversation handle")
-        };
-        handle
-    }
+    let ProviderEvent::PersistenceUpdated(handle) = next(session).await else {
+        panic!("missing conversation handle")
+    };
+    handle
 }
 async fn close(session: &mut SessionHandle) {
     let report = timeout(Duration::from_secs(5), session.close())
@@ -92,7 +94,7 @@ async fn close(session: &mut SessionHandle) {
     assert_eq!(report.pending_count, 0, "{report:?}");
     assert!(report.error.is_none(), "{report:?}");
 }
-async fn turn(session: &mut SessionHandle, id: &str, bypass: bool, deny: bool) {
+async fn turn(session: &mut SessionHandle, id: &str) {
     session
         .send(Command::Send {
             turn_id: id.into(),
@@ -100,10 +102,10 @@ async fn turn(session: &mut SessionHandle, id: &str, bypass: bool, deny: bool) {
         })
         .await
         .unwrap();
-    let (mut text, mut thinking, mut tools, mut results, mut permissions) =
-        (String::new(), String::new(), 0, 0, 0);
+    let (mut text, mut tools, mut results) = (String::new(), 0, 0);
     loop {
         match next(session).await {
+            ProviderEvent::PersistenceUpdated(_) => {}
             ProviderEvent::TextDelta {
                 turn_id,
                 text: delta,
@@ -112,10 +114,6 @@ async fn turn(session: &mut SessionHandle, id: &str, bypass: bool, deny: bool) {
                 assert_eq!(turn_id, id);
                 text.push_str(&delta);
             }
-            ProviderEvent::ThinkingDelta { turn_id, text, .. } => {
-                assert_eq!(turn_id, id);
-                thinking.push_str(&text);
-            }
             ProviderEvent::ToolCall {
                 turn_id,
                 name,
@@ -123,8 +121,8 @@ async fn turn(session: &mut SessionHandle, id: &str, bypass: bool, deny: bool) {
                 ..
             } => {
                 assert_eq!(turn_id, id);
-                assert_eq!(name, "Bash");
-                assert_eq!(input, json!({"command":"echo offline"}));
+                assert_eq!(name, "run_command");
+                assert_eq!(input, json!({"CommandLine":"echo offline"}));
                 tools += 1;
             }
             ProviderEvent::ToolResult {
@@ -134,59 +132,68 @@ async fn turn(session: &mut SessionHandle, id: &str, bypass: bool, deny: bool) {
                 ..
             } => {
                 assert_eq!(turn_id, id);
-                assert_eq!(is_error, deny);
-                assert_eq!(result, if deny { "denied" } else { "ok" });
+                assert!(!is_error);
+                assert_eq!(result, "ok");
                 results += 1;
-            }
-            ProviderEvent::PermissionRequest {
-                request_id,
-                turn_id,
-                tool_name,
-                input,
-            } => {
-                assert_eq!(turn_id.as_deref(), Some(id));
-                assert_eq!(tool_name, "Bash");
-                assert_eq!(input, json!({"command":"echo offline"}));
-                permissions += 1;
-                session
-                    .send(Command::ReplyPermission {
-                        request_id,
-                        decision: if deny {
-                            PermissionDecision::Deny {
-                                message: Some("test deny".into()),
-                            }
-                        } else {
-                            PermissionDecision::Allow {
-                                updated_input: Some(json!({"command":"echo allowed"})),
-                            }
-                        },
-                    })
-                    .await
-                    .unwrap();
             }
             ProviderEvent::TurnFinished { turn_id, outcome } => {
                 assert_eq!(turn_id, id);
                 assert_eq!(outcome, TurnOutcome::Completed);
                 break;
             }
-            event => panic!("unexpected turn event: {event:?}"),
+            event => panic!("unexpected native turn event: {event:?}"),
         }
     }
     assert_eq!(text, "Hello 🌏\u{2028}\n done");
-    assert_eq!(thinking, "reason");
-    assert_eq!((tools, results, permissions), (1, 1, usize::from(!bypass)));
+    assert_eq!((tools, results), (1, 1));
+}
+async fn wait_file(path: &Path) {
+    timeout(Duration::from_secs(5), async {
+        while !path.exists() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("mock marker missing");
+}
+async fn assert_dead(pid: i32) {
+    timeout(Duration::from_secs(5), async {
+        while unsafe { libc::kill(pid, 0) } == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("session process survived cleanup");
+}
+fn active_codec(limit: usize) -> AntigravityCodec {
+    let peer = Peer::new("normal");
+    let mut spec = peer.spec.clone();
+    spec.max_frame_bytes = limit;
+    let mut codec = AntigravityCodec::new();
+    codec.start(&spec).unwrap();
+    codec
+        .on_command(Command::Send {
+            turn_id: "turn".into(),
+            text: "offline".into(),
+        })
+        .unwrap();
+    codec
+}
+fn result(status: &str, response: &str, count: u64) -> Value {
+    json!({"event":"result","result":{"conversation_id":"agy-native","status":status,"response":response,"num_turns":count}})
+}
+fn step(index: u64, state: &str, text: &str) -> Value {
+    json!({"event":"step_update","step_update":{"step_index":index,"state":state,"step_type":"agent_response","text_delta":text}})
 }
 
 #[test]
 fn kind_aliases_registry_and_permission_roundtrips() {
-    assert_eq!(
-        ProviderKind::try_from("agy").unwrap(),
-        ProviderKind::Antigravity
-    );
-    assert_eq!(
-        ProviderKind::try_from("antigravity").unwrap(),
-        ProviderKind::Antigravity
-    );
+    for name in ["agy", "antigravity"] {
+        assert_eq!(
+            ProviderKind::try_from(name).unwrap(),
+            ProviderKind::Antigravity
+        );
+    }
     assert_eq!(
         serde_json::to_string(&ProviderKind::Antigravity).unwrap(),
         "\"antigravity\""
@@ -195,8 +202,13 @@ fn kind_aliases_registry_and_permission_roundtrips() {
         serde_json::from_str::<ProviderKind>("\"antigravity\"").unwrap(),
         ProviderKind::Antigravity
     );
-    assert!(ProviderRegistry::new().contains(ProviderKind::Antigravity));
-    assert!(ProviderRegistry::new().contains(ProviderKind::Claude));
+    for kind in [
+        ProviderKind::Antigravity,
+        ProviderKind::Claude,
+        ProviderKind::Codex,
+    ] {
+        assert!(ProviderRegistry::new().contains(kind));
+    }
     assert!(ProviderKind::try_from("unknown").is_err());
     for mode in [
         PermissionMode::Default,
@@ -209,15 +221,14 @@ fn kind_aliases_registry_and_permission_roundtrips() {
     }
     assert!(permission_from_mode("unknown", true).is_err());
 }
-
 #[test]
-fn launch_flags_efforts_paths_and_policy_override_rejection() {
+fn managed_flags_efforts_add_dirs_resume_and_override_rejection() {
     let peer = Peer::new("normal");
     for effort in ["low", "medium", "high", "xhigh", "max"] {
         let mut spec = peer.spec.clone();
-        spec.model = Some("model with spaces".into());
         spec.effort = Some(effort.into());
-        spec.add_dirs = vec![peer.file("dir with spaces"), peer.file("中文")];
+        spec.model = Some("mock-model".into());
+        spec.add_dirs = vec![peer.file("with spaces"), peer.file("中文")];
         spec.resume = Some(ResumeHandle {
             provider: ProviderKind::Antigravity,
             native_id: "old-id".into(),
@@ -225,9 +236,11 @@ fn launch_flags_efforts_paths_and_policy_override_rejection() {
         });
         AntigravityCodec::new().configure(&mut spec).unwrap();
         for pair in [
-            ["--model", "model with spaces"],
+            ["--model", "mock-model"],
             ["--effort", effort],
             ["--conversation", "old-id"],
+            ["--input-format", "stream-json"],
+            ["--output-format", "stream-json"],
         ] {
             assert!(spec.args.windows(2).any(|a| a == pair));
         }
@@ -239,6 +252,7 @@ fn launch_flags_efforts_paths_and_policy_override_rejection() {
         "--resume",
         "--conversation",
         "-r",
+        "-rsecret",
         "-c",
         "-p=prompt",
         "--settings={}",
@@ -256,7 +270,7 @@ fn launch_flags_efforts_paths_and_policy_override_rejection() {
             "{flag}"
         );
     }
-    for effort in ["", "none", "HIGH", "invalid"] {
+    for effort in ["", "none", "HIGH", "bad"] {
         let mut spec = peer.spec.clone();
         spec.effort = Some(effort.into());
         assert!(AntigravityCodec::new().configure(&mut spec).is_err());
@@ -269,13 +283,87 @@ fn launch_flags_efforts_paths_and_policy_override_rejection() {
     });
     assert!(AntigravityCodec::new().start(&spec).is_err());
     spec.resume.as_mut().unwrap().provider = ProviderKind::Antigravity;
-    spec.resume.as_mut().unwrap().cwd = peer.file("different-cwd");
+    spec.resume.as_mut().unwrap().cwd = peer.file("other");
     assert!(AntigravityCodec::new().configure(&mut spec).is_err());
 }
-
+#[test]
+fn native_capabilities_reject_claude_control_frames_and_permission_replies() {
+    let caps = AntigravityCodec::CAPABILITIES;
+    assert!(!caps.permission_requests && !caps.cooperative_cancel && !caps.thinking_text);
+    let mut codec = active_codec(4096);
+    assert!(
+        codec
+            .on_frame(json!({"type":"assistant","message":{"content":"wrong protocol"}}))
+            .is_err()
+    );
+    let error = codec
+        .on_command(Command::ReplyPermission {
+            request_id: "none".into(),
+            decision: PermissionDecision::Deny { message: None },
+        })
+        .unwrap_err();
+    assert!(error.to_string().contains("use ACP"));
+    // Unsupported replies must never write a fake control_response to agy.
+    assert_eq!(codec.pending_count(), 1);
+    let actions = codec.on_command(Command::Interrupt).unwrap();
+    assert!(actions.contains(&Action::Close));
+    assert!(actions.iter().all(|a| !matches!(a, Action::WriteJson(_))));
+    assert_eq!(codec.pending_count(), 0);
+}
+#[test]
+fn official_two_turn_golden_matches_native_text_boundaries_and_resume_handle() {
+    let peer = Peer::new("normal");
+    let mut codec = AntigravityCodec::new();
+    codec.start(&peer.spec).unwrap();
+    let lines: Vec<_> = include_str!("fixtures/agy_headless_golden.jsonl")
+        .lines()
+        .collect();
+    let actions = codec.on_line(lines[0].as_bytes()).unwrap();
+    assert!(
+        matches!(&actions[0], Action::Emit(ProviderEvent::PersistenceUpdated(h)) if h.native_id == "9ec58bfd-4d67-4f5e-83a5-9d907e9c6b1f")
+    );
+    for (id, range) in [("first", 1..5), ("second", 5..8)] {
+        let input = codec
+            .on_command(Command::Send {
+                turn_id: id.into(),
+                text: "prompt".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            input,
+            [Action::WriteJson(
+                json!({"event":"user","message":{"content":"prompt"}})
+            )]
+        );
+        let mut text = String::new();
+        let mut ends = 0;
+        for line in &lines[range] {
+            for action in codec.on_line(line.as_bytes()).unwrap() {
+                match action {
+                    Action::Emit(ProviderEvent::TextDelta {
+                        turn_id,
+                        text: delta,
+                        ..
+                    }) => {
+                        assert_eq!(turn_id, id);
+                        text.push_str(&delta);
+                    }
+                    Action::Emit(ProviderEvent::TurnFinished { turn_id, outcome }) => {
+                        assert_eq!(turn_id, id);
+                        assert_eq!(outcome, TurnOutcome::Completed);
+                        ends += 1;
+                    }
+                    _ => panic!("unexpected golden action"),
+                }
+            }
+        }
+        assert_eq!(text, "apple\n");
+        assert_eq!(ends, 1);
+    }
+}
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn multi_turn_streaming_tools_permission_modes_and_resume() {
-    for shape in ["stream", "direct"] {
+async fn native_multi_turn_modes_efforts_tools_and_resume() {
+    for shape in ["stream", "done_only"] {
         for mode in [
             PermissionMode::Default,
             PermissionMode::AcceptEdits,
@@ -287,32 +375,27 @@ async fn multi_turn_streaming_tools_permission_modes_and_resume() {
             peer.spec.env.insert("FAKE_AGY_SHAPE".into(), shape.into());
             peer.spec.effort = Some("max".into());
             peer.spec.model = Some("mock-model".into());
+            peer.spec.env.insert("FAKE_AGY_EFFORT".into(), "max".into());
             peer.spec
                 .env
                 .insert("FAKE_AGY_MODEL".into(), "mock-model".into());
-            peer.spec.env.insert("FAKE_AGY_EFFORT".into(), "max".into());
             peer.spec.add_dirs = vec![peer.file("dir with spaces")];
             let mut session = peer.spawn().await;
-            let handle = ready(&mut session, false).await;
+            let handle = ready(&mut session).await;
             assert_eq!(handle.provider, ProviderKind::Antigravity);
             assert_eq!(handle.native_id, "agy-native");
             assert_eq!(handle.cwd, peer.spec.cwd);
             for id in ["first", "second"] {
-                turn(&mut session, id, mode == PermissionMode::Bypass, false).await;
+                turn(&mut session, id).await;
             }
             close(&mut session).await;
             peer.spec.resume = Some(handle);
             let mut session = peer.spawn().await;
-            ready(&mut session, true).await;
-            turn(
-                &mut session,
-                "resumed",
-                mode == PermissionMode::Bypass,
-                false,
-            )
-            .await;
+            assert_eq!(next(&mut session).await, ProviderEvent::Ready);
+            turn(&mut session, "resumed").await;
             close(&mut session).await;
-            let argv = peer.argv();
+            let argv: Vec<String> =
+                serde_json::from_slice(&fs::read(peer.file("argv.json")).unwrap()).unwrap();
             assert!(
                 argv.windows(2)
                     .any(|p| p == ["--conversation", "agy-native"])
@@ -328,64 +411,199 @@ async fn multi_turn_streaming_tools_permission_modes_and_resume() {
         }
     }
 }
-
 #[tokio::test]
-async fn denied_permissions_turn_end_and_stderr_drain() {
-    for case in ["normal", "turn_end", "stderr"] {
-        for shape in ["stream", "direct"] {
-            let mut peer = Peer::new(case);
-            peer.spec.env.insert("FAKE_AGY_SHAPE".into(), shape.into());
-            let mut session = peer.spawn().await;
-            ready(&mut session, false).await;
-            turn(&mut session, "denied", false, true).await;
-            let report = session.close().await.unwrap();
-            assert_eq!(report.pending_count, 0);
-            assert!(report.error.is_none(), "{report:?}");
-            if case == "stderr" {
-                assert_eq!(report.stderr_bytes, 200000);
-            }
-        }
-    }
-}
-
-#[tokio::test]
-async fn cooperative_interrupt_is_idempotent_and_session_reusable() {
-    let peer = Peer::new("interrupt");
+async fn first_prompt_can_precede_init_and_stderr_is_drained() {
+    let peer = Peer::new("lazy_init");
     let mut session = peer.spawn().await;
-    ready(&mut session, false).await;
-    for id in ["cancel-one", "cancel-two"] {
+    assert_eq!(next(&mut session).await, ProviderEvent::Ready);
+    turn(&mut session, "before-init").await;
+    close(&mut session).await;
+    let peer = Peer::new("stderr");
+    let mut session = peer.spawn().await;
+    ready(&mut session).await;
+    turn(&mut session, "stderr").await;
+    let report = session.close().await.unwrap();
+    assert_eq!(report.stderr_bytes, 200000);
+    assert!(report.error.is_none());
+}
+#[tokio::test]
+async fn policy_denials_and_tool_errors_are_not_permission_requests() {
+    for case in ["denied", "tool_error"] {
+        let peer = Peer::new(case);
+        let mut session = peer.spawn().await;
+        ready(&mut session).await;
         session
             .send(Command::Send {
-                turn_id: id.into(),
-                text: "wait".into(),
+                turn_id: "policy".into(),
+                text: "offline".into(),
             })
             .await
             .unwrap();
-        assert!(matches!(
-            next(&mut session).await,
-            ProviderEvent::TextDelta { .. }
-        ));
-        session.interrupt().unwrap();
-        session.interrupt().unwrap();
-        assert_eq!(
-            next(&mut session).await,
-            ProviderEvent::TurnFinished {
-                turn_id: id.into(),
-                outcome: TurnOutcome::Interrupted
+        let (mut calls, mut results, mut denials) = (0, 0, 0);
+        loop {
+            match next(&mut session).await {
+                ProviderEvent::ToolCall { .. } => calls += 1,
+                ProviderEvent::ToolResult {
+                    result, is_error, ..
+                } => {
+                    assert_eq!(is_error, case == "tool_error");
+                    if case == "denied" {
+                        assert_eq!(result, Value::Null);
+                    } else {
+                        assert_eq!(result["type"], "TOOL_ERROR");
+                    }
+                    results += 1;
+                }
+                ProviderEvent::PermissionDenied { action, .. } => {
+                    assert_eq!(action, "command");
+                    denials += 1;
+                }
+                ProviderEvent::TextDelta { .. } => {}
+                ProviderEvent::TurnFinished { outcome, .. } => {
+                    assert_eq!(outcome, TurnOutcome::Completed);
+                    break;
+                }
+                event => panic!("unexpected policy event: {event:?}"),
             }
+        }
+        assert_eq!(
+            (calls, results, denials),
+            (1, 1, usize::from(case == "denied"))
         );
+        close(&mut session).await;
     }
-    close(&mut session).await;
-    let inputs = fs::read_to_string(peer.file("inputs.jsonl")).unwrap();
+}
+#[test]
+fn tool_step_can_finish_as_subagent_and_done_only_errors_have_both_events() {
+    let mut c = active_codec(4096);
+    let started = json!({"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"tool","tool_info":{"name":"invoke_subagent","parameters":{}}}});
+    assert!(matches!(
+        &c.on_frame(started).unwrap()[0],
+        Action::Emit(ProviderEvent::ToolCall { .. })
+    ));
+    let done = json!({"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"subagent","subagent_info":{"subagents":[]}}});
+    assert!(matches!(
+        &c.on_frame(done.clone()).unwrap()[0],
+        Action::Emit(ProviderEvent::ToolResult { .. })
+    ));
+    assert!(c.on_frame(done).unwrap().is_empty());
+    let error = json!({"event":"step_update","step_update":{"step_index":2,"state":"ERROR","step_type":"tool","tool_info":{"name":"run_command","parameters":{},"error":{"message":"denied"}}}});
+    let actions = c.on_frame(error).unwrap();
+    assert_eq!(actions.len(), 2);
+    assert!(matches!(
+        &actions[1],
+        Action::Emit(ProviderEvent::ToolResult { is_error: true, .. })
+    ));
+}
+#[test]
+fn cumulative_results_dedup_without_replaying_resumed_history() {
+    let mut c = active_codec(4096);
+    c.on_frame(result("SUCCESS", "one", 41)).unwrap();
+    c.on_command(Command::Send {
+        turn_id: "second".into(),
+        text: "offline".into(),
+    })
+    .unwrap();
+    assert!(c.on_frame(result("SUCCESS", "one", 41)).unwrap().is_empty());
+    assert_eq!(c.pending_count(), 1);
+    let actions = c.on_frame(result("SUCCESS", "two", 42)).unwrap();
+    assert!(actions.iter().any(
+        |a| matches!(a, Action::Emit(ProviderEvent::TextDelta { text, .. }) if text == "two")
+    ));
+    assert_eq!(c.pending_count(), 0);
+}
+#[test]
+fn final_response_compares_last_message_after_tools_and_only_adds_missing_suffix() {
+    let mut c = active_codec(4096);
+    c.on_frame(step(1, "DONE", "Checking.\n")).unwrap();
+    c.on_frame(step(3, "ACTIVE", "answer")).unwrap();
+    let actions = c.on_frame(result("SUCCESS", "answer!", 1)).unwrap();
     assert_eq!(
-        inputs
-            .lines()
-            .filter(|s| s.contains("control_request"))
-            .count(),
-        2
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::Emit(ProviderEvent::TextDelta { text, .. }) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        ["!"]
+    );
+    let mut c = active_codec(4096);
+    c.on_frame(step(1, "ACTIVE", "streamed")).unwrap();
+    assert!(c.on_frame(result("SUCCESS", "conflict", 1)).is_err());
+}
+#[test]
+fn all_native_result_statuses_preserve_failure_and_interruption() {
+    for status in [
+        "SUCCESS",
+        "ERROR",
+        "CANCELED",
+        "INTERRUPTED",
+        "INVALID",
+        "WAITING",
+        "RUNNING",
+    ] {
+        let mut c = active_codec(4096);
+        let mut frame = result(status, "", 1);
+        frame["result"]["error"] = json!({"message":"structured failure"});
+        let actions = c.on_frame(frame).unwrap();
+        let expected = match status {
+            "SUCCESS" => TurnOutcome::Completed,
+            "CANCELED" | "INTERRUPTED" => TurnOutcome::Interrupted,
+            _ => TurnOutcome::Failed {
+                message: "{\"message\":\"structured failure\"}".into(),
+            },
+        };
+        assert!(actions.contains(&Action::Emit(ProviderEvent::TurnFinished {
+            turn_id: "turn".into(),
+            outcome: expected
+        })));
+        assert_eq!(c.pending_count(), 0);
+    }
+    assert!(
+        active_codec(4096)
+            .on_frame(result("unknown", "", 1))
+            .is_err()
     );
 }
-
+#[test]
+fn known_bad_frames_fail_unknown_extensions_are_ignored_and_state_is_bounded() {
+    for frame in [
+        json!({"event":"step_update","step_update":[]}),
+        step(1, "bad", "text"),
+        json!({"event":"step_update","step_update":{"step_index":-1,"state":"DONE","step_type":"agent_response"}}),
+        json!({"event":"result","result":{"status":"SUCCESS","response":5,"num_turns":1}}),
+    ] {
+        assert!(active_codec(4096).on_frame(frame).is_err());
+    }
+    let mut c = active_codec(256);
+    assert!(
+        c.on_frame(json!({"event":"future","unrecognized":true}))
+            .unwrap()
+            .is_empty()
+    );
+    for _ in 0..4 {
+        c.on_frame(step(1, "ACTIVE", &"x".repeat(64))).unwrap();
+    }
+    assert!(c.on_frame(step(1, "ACTIVE", "overflow")).is_err());
+    c.on_exit(Some(1)).unwrap();
+    assert_eq!(c.pending_count(), 0);
+    let mut c = active_codec(4096);
+    for index in 0..1024 {
+        c.on_frame(step(index, "DONE", "")).unwrap();
+    }
+    assert!(c.on_frame(step(1024, "DONE", "")).is_err());
+}
+#[test]
+fn thinking_tokens_do_not_become_text_optional_extension_is_explicit() {
+    let mut c = active_codec(4096);
+    let actions = c.on_frame(json!({"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","thinking_delta":"optional text","usage":{"thinking_tokens":100}}})).unwrap();
+    assert!(
+        matches!(&actions[0], Action::Emit(ProviderEvent::ThinkingDelta { text, .. }) if text == "optional text")
+    );
+    let actions = c.on_frame(json!({"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","usage":{"thinking_tokens":100}}})).unwrap();
+    assert!(actions.is_empty());
+}
 async fn failed(peer: &Peer, active: bool) {
     let mut session = peer.spawn().await;
     assert_eq!(next(&mut session).await, ProviderEvent::Ready);
@@ -410,7 +628,7 @@ async fn failed(peer: &Peer, active: bool) {
                 ends += 1;
             }
             ProviderEvent::PersistenceUpdated(_) => {}
-            event => panic!("unexpected failure event: {event:?}"),
+            event => panic!("unexpected failure event {event:?}"),
         }
     }
     assert_eq!((failure, ends), (1, usize::from(active)));
@@ -419,13 +637,14 @@ async fn failed(peer: &Peer, active: bool) {
     assert!(report.error.is_some());
 }
 #[tokio::test]
-async fn abnormal_exit_bad_frames_and_resume_mismatch_finish_once() {
+async fn malformed_frames_abnormal_exit_resume_mismatch_and_pre_init_errors() {
     for case in ["crash", "zero_exit", "malformed", "partial", "oversize"] {
         let mut peer = Peer::new(case);
         peer.spec.max_frame_bytes = 1024;
         failed(&peer, true).await;
     }
     failed(&Peer::new("idle_exit"), false).await;
+    failed(&Peer::new("early_error"), false).await;
     let mut peer = Peer::new("mismatch");
     peer.spec.resume = Some(ResumeHandle {
         provider: ProviderKind::Antigravity,
@@ -434,14 +653,13 @@ async fn abnormal_exit_bad_frames_and_resume_mismatch_finish_once() {
     });
     failed(&peer, false).await;
 }
-
 #[tokio::test]
-async fn uncooperative_interrupt_and_full_event_queue_are_bounded() {
-    for case in ["ignore_interrupt", "flood"] {
+async fn interrupt_closes_group_and_resume_starts_a_new_process_without_control_rpc() {
+    for case in ["interrupt", "ignore_interrupt", "flood"] {
         let mut peer = Peer::new(case);
         peer.spec.queue_capacity = 2;
         let mut session = peer.spawn().await;
-        ready(&mut session, false).await;
+        let handle = ready(&mut session).await;
         session
             .send(Command::Send {
                 turn_id: "cancel".into(),
@@ -457,7 +675,8 @@ async fn uncooperative_interrupt_and_full_event_queue_are_bounded() {
             wait_file(&peer.file("flooding")).await;
         }
         session.interrupt().unwrap();
-        let (mut ends, mut failures) = (0, 0);
+        session.interrupt().unwrap();
+        let mut ends = 0;
         while let Some(event) = timeout(Duration::from_secs(5), session.events.recv())
             .await
             .unwrap()
@@ -467,44 +686,33 @@ async fn uncooperative_interrupt_and_full_event_queue_are_bounded() {
                     outcome: TurnOutcome::Interrupted,
                     ..
                 } => ends += 1,
-                ProviderEvent::SessionFailed { .. } => failures += 1,
-                _ => {}
+                ProviderEvent::TextDelta { .. } => {}
+                event => panic!("unexpected interrupt {event:?}"),
             }
         }
-        let report = session.close().await.unwrap();
-        assert_eq!(report.pending_count, 0);
-        assert_eq!((ends, failures), (1, 1));
-        assert!(report.error.is_some());
+        assert_eq!(ends, 1);
+        close(&mut session).await;
+        let inputs = fs::read_to_string(peer.file("inputs.jsonl")).unwrap();
+        assert!(!inputs.contains("control_"));
+        peer.spec
+            .env
+            .insert("FAKE_AGY_CASE".into(), "normal".into());
+        peer.spec.resume = Some(handle);
+        let mut resumed = peer.spawn().await;
+        assert_eq!(next(&mut resumed).await, ProviderEvent::Ready);
+        turn(&mut resumed, "resumed").await;
+        close(&mut resumed).await;
     }
 }
-
-async fn wait_file(path: &std::path::Path) {
-    timeout(Duration::from_secs(5), async {
-        while !path.exists() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("mock did not publish marker");
-}
-async fn assert_dead(pid: i32) {
-    timeout(Duration::from_secs(5), async {
-        while unsafe { libc::kill(pid, 0) } == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("session process survived cleanup");
-}
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_sessions_close_drop_and_descendant_cleanup_are_isolated() {
+async fn concurrent_sessions_and_drop_reap_only_their_own_descendants() {
     let mut tasks = vec![];
     for ordinal in 0..12 {
         tasks.push(tokio::spawn(async move {
             let peer = Peer::new(if ordinal == 0 { "descendant" } else { "normal" });
             let mut session = peer.spawn().await;
-            ready(&mut session, false).await;
-            turn(&mut session, "first", false, false).await;
+            ready(&mut session).await;
+            turn(&mut session, "first").await;
             if ordinal == 0 {
                 wait_file(&peer.file("descendant")).await;
                 let pid = fs::read_to_string(peer.file("pid"))
@@ -519,7 +727,7 @@ async fn concurrent_sessions_close_drop_and_descendant_cleanup_are_isolated() {
                 assert_dead(pid).await;
                 assert_dead(descendant).await;
             } else {
-                turn(&mut session, "second", false, false).await;
+                turn(&mut session, "second").await;
                 close(&mut session).await;
             }
         }));
@@ -528,34 +736,43 @@ async fn concurrent_sessions_close_drop_and_descendant_cleanup_are_isolated() {
         task.await.unwrap();
     }
 }
-
 #[tokio::test]
-async fn blocked_stdin_close_never_waits_for_the_write_queue() {
-    let peer = Peer::new("slow_stdin");
-    let mut session = peer.spawn().await;
-    ready(&mut session, false).await;
-    session
-        .send(Command::Send {
-            turn_id: "one".into(),
-            text: "x".repeat(1024 * 1024),
-        })
-        .await
-        .unwrap();
-    wait_file(&peer.file("not-reading")).await;
-    // The peer consumed only 128 bytes of our 1 MiB frame, then stopped reading.
-    let started = Instant::now();
-    let report = timeout(Duration::from_secs(5), session.close())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(report.pending_count, 0);
-    assert!(started.elapsed() < Duration::from_secs(5));
+async fn blocked_stdin_and_full_output_queue_cannot_block_close() {
+    for case in ["slow_stdin", "flood"] {
+        let mut peer = Peer::new(case);
+        peer.spec.queue_capacity = 2;
+        let mut session = peer.spawn().await;
+        ready(&mut session).await;
+        session
+            .send(Command::Send {
+                turn_id: "one".into(),
+                text: "x".repeat(1024 * 1024),
+            })
+            .await
+            .unwrap();
+        wait_file(&peer.file(if case == "slow_stdin" {
+            "not-reading"
+        } else {
+            "flooding"
+        }))
+        .await;
+        let started = Instant::now();
+        close(&mut session).await;
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 }
-
 #[test]
-fn model_parser_handles_structured_and_table_output_and_rejects_corruption() {
+fn model_parser_accepts_json_and_tables_but_not_corrupt_prose() {
+    let native = parse_models(include_bytes!("fixtures/agy_models_golden.txt")).unwrap();
+    assert_eq!(native.len(), 4);
+    assert_eq!(native[0].id, "gemini-4-neon-xhigh");
+    assert_eq!(native[0].metadata["name"], "Gemini 4 Neon (XHigh)");
+    assert!(parse_models(b"-injected\tBad Model").is_err());
+    let too_many =
+        serde_json::to_vec(&(0..4097).map(|n| format!("model-{n}")).collect::<Vec<_>>()).unwrap();
+    assert!(parse_models(&too_many).is_err());
     for input in [
-        r#"["gemini-test", "claude-test"]"#,
+        r#"["gemini-test","claude-test"]"#,
         r#"{"models":[{"id":"gemini-test","name":"Gemini","privateToken":"discard"},{"id":"claude-test"}]}"#,
         "Available models:\nID NAME\n---\ngemini-test Gemini Test\nclaude-test Claude Test",
         "gemini-test\nclaude-test",
@@ -584,10 +801,9 @@ fn model_parser_handles_structured_and_table_output_and_rejects_corruption() {
         assert!(parse_models(input.as_bytes()).is_err(), "{input}");
     }
 }
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn discovery_models_and_availability_are_singleflight_and_cache_hits_do_not_spawn() {
-    for case in ["normal", "probe_table"] {
+async fn discovery_singleflight_shares_success_and_negative_caches() {
+    for case in ["normal", "probe_table", "probe_failure"] {
         let peer = Peer::new(case);
         let catalog = peer.catalog();
         let mut tasks = vec![];
@@ -595,8 +811,13 @@ async fn discovery_models_and_availability_are_singleflight_and_cache_hits_do_no
             let catalog = catalog.clone();
             tasks.push(tokio::spawn(async move {
                 let (models, available) = tokio::join!(catalog.models(), catalog.available());
-                assert_eq!(models.unwrap().len(), 2);
-                assert!(available.unwrap());
+                if case == "probe_failure" {
+                    assert!(models.is_err());
+                    assert!(available.is_err());
+                } else {
+                    assert_eq!(models.unwrap().len(), 2);
+                    assert!(available.unwrap());
+                }
             }));
         }
         for task in tasks {
@@ -605,49 +826,61 @@ async fn discovery_models_and_availability_are_singleflight_and_cache_hits_do_no
         assert_eq!(peer.calls("models"), 1);
         assert_eq!(peer.calls("--help"), 1);
         for _ in 0..10 {
-            catalog.models().await.unwrap();
-            catalog.available().await.unwrap();
+            let _ = catalog.models().await;
+            let _ = catalog.available().await;
         }
         assert_eq!(peer.calls("models"), 1);
         assert_eq!(peer.calls("--help"), 1);
     }
 }
-
 #[tokio::test]
-async fn discovery_error_ttl_cancelled_first_reader_and_recovery() {
-    let peer = Peer::new("probe_failure");
-    let limits = ProviderLimits {
-        catalog_error_ttl: Duration::from_millis(100),
-        ..ProviderLimits::default()
-    };
-    let mut catalog = peer.catalog_with(limits);
+async fn cancelled_first_discovery_reader_does_not_cancel_the_shared_probe() {
+    let peer = Peer::new("probe_gate");
+    let catalog = peer.catalog();
     let first = {
-        let c = catalog.clone();
-        tokio::spawn(async move { c.models().await })
+        let catalog = catalog.clone();
+        tokio::spawn(async move { catalog.models().await })
     };
     wait_file(&peer.file("discovery-calls")).await;
     first.abort();
-    for _ in 0..10 {
-        assert!(catalog.models().await.is_err());
-    }
+    fs::write(peer.file("release-probe"), "release").unwrap();
+    assert_eq!(catalog.models().await.unwrap().len(), 2);
+    assert_eq!(peer.calls("models"), 1);
+}
+#[tokio::test]
+async fn discovery_error_and_success_ttl_expire_and_instances_do_not_share_home() {
+    let peer = Peer::new("probe_failure");
+    let catalog = peer.catalog_with(ProviderLimits {
+        catalog_ttl: Duration::from_millis(100),
+        catalog_error_ttl: Duration::from_millis(100),
+        ..ProviderLimits::default()
+    });
+    assert!(catalog.models().await.is_err());
+    assert!(catalog.models().await.is_err());
     assert_eq!(peer.calls("models"), 1);
     tokio::time::sleep(Duration::from_millis(120)).await;
-    // Replace only the fake executable: the fixed cache config remains unchanged.
     fs::write(
         &peer.spec.binary,
         "#!/usr/bin/python3\nprint('[\"recovered\"]')\n",
     )
     .unwrap();
-    assert_eq!(catalog.models().await.unwrap()[0].id, "recovered");
-    // A different instance/home must not reuse the previous discovery.
+    let first = catalog.models().await.unwrap();
+    assert_eq!(first[0].id, "recovered");
+    assert!(std::sync::Arc::ptr_eq(
+        &first,
+        &catalog.models().await.unwrap()
+    ));
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    assert!(!std::sync::Arc::ptr_eq(
+        &first,
+        &catalog.models().await.unwrap()
+    ));
     let other = Peer::new("normal");
-    catalog = other.catalog();
-    assert_eq!(catalog.models().await.unwrap()[0].id, "gemini-test");
+    assert_eq!(other.catalog().models().await.unwrap()[0].id, "gemini-test");
     assert_eq!(other.calls("models"), 1);
 }
-
 #[tokio::test]
-async fn discovery_timeouts_bad_output_and_descendants_are_bounded() {
+async fn discovery_timeouts_output_limits_bad_json_and_missing_binary_fail_closed() {
     for case in [
         "probe_timeout",
         "probe_descendant",
@@ -655,185 +888,28 @@ async fn discovery_timeouts_bad_output_and_descendants_are_bounded() {
         "probe_bad_json",
     ] {
         let peer = Peer::new(case);
-        let limits = ProviderLimits {
-            request_timeout: Duration::from_millis(250),
+        let catalog = peer.catalog_with(ProviderLimits {
+            request_timeout: Duration::from_secs(2),
             max_frame_bytes: 1024,
             ..ProviderLimits::default()
-        };
-        let catalog = peer.catalog_with(limits);
+        });
         let started = Instant::now();
         assert!(catalog.models().await.is_err());
         assert!(started.elapsed() < Duration::from_secs(5));
         assert!(catalog.models().await.is_err());
         assert_eq!(peer.calls("models"), 1);
         if case == "probe_descendant" {
-            let pid = fs::read_to_string(peer.file("descendant"))
-                .unwrap()
-                .parse()
-                .unwrap();
-            assert_dead(pid).await;
+            assert_dead(
+                fs::read_to_string(peer.file("descendant"))
+                    .unwrap()
+                    .parse()
+                    .unwrap(),
+            )
+            .await;
         }
     }
     let mut peer = Peer::new("normal");
-    peer.spec.binary = peer.file("missing-binary");
-    let catalog = peer.catalog();
-    assert!(catalog.available().await.is_err());
-    assert!(catalog.models().await.is_err());
-}
-
-fn codec() -> AntigravityCodec {
-    let peer = Peer::new("normal");
-    let mut codec = AntigravityCodec::new();
-    codec.start(&peer.spec).unwrap();
-    codec
-        .on_command(Command::Send {
-            turn_id: "turn".into(),
-            text: "offline".into(),
-        })
-        .unwrap();
-    codec
-}
-#[test]
-fn stale_frames_duplicate_terminals_and_foreign_children_do_not_affect_next_turn() {
-    let mut codec = codec();
-    assert!(
-        codec
-            .on_frame(json!({"type":"text_delta","turn_id":"foreign","text":"wrong"}))
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        codec
-            .on_frame(
-                json!({"type":"assistant","parent_tool_use_id":"child","session_id":"foreign"})
-            )
-            .unwrap()
-            .is_empty()
-    );
-    let result = json!({"type":"result","uuid":"result-one","subtype":"success","result":"answer"});
-    let actions = codec.on_frame(result.clone()).unwrap();
-    assert_eq!(
-        actions
-            .iter()
-            .filter(|a| matches!(a, Action::Emit(ProviderEvent::TurnFinished { .. })))
-            .count(),
-        1
-    );
-    codec
-        .on_command(Command::Send {
-            turn_id: "second".into(),
-            text: "offline".into(),
-        })
-        .unwrap();
-    assert!(codec.on_frame(result).unwrap().is_empty());
-    assert_eq!(codec.pending_count(), 1);
-    codec.on_command(Command::Close).unwrap();
-    assert_eq!(codec.pending_count(), 0);
-}
-#[test]
-fn permission_correlation_cancellation_and_invalid_updates() {
-    for control in [false, true] {
-        let mut codec = codec();
-        let request =
-            json!({"subtype":"can_use_tool","tool_name":"Bash","input":{},"tool_use_id":"tool"});
-        let mut frame = if control {
-            json!({"type":"control_request","request_id":"request","request":request})
-        } else {
-            json!({"type":"permission_request","request_id":"request","tool_name":"Bash","input":{},"tool_use_id":"tool"})
-        };
-        assert_eq!(codec.on_frame(frame.clone()).unwrap().len(), 1);
-        assert!(codec.on_frame(frame.clone()).unwrap().is_empty());
-        assert!(
-            codec
-                .on_command(Command::ReplyPermission {
-                    request_id: "request".into(),
-                    decision: PermissionDecision::Allow {
-                        updated_input: Some(json!([]))
-                    }
-                })
-                .is_err()
-        );
-        assert_eq!(codec.pending_count(), 2);
-        if control {
-            frame["request"]["tool_name"] = json!("changed");
-        } else {
-            frame["tool_name"] = json!("changed");
-        }
-        assert!(codec.on_frame(frame).is_err());
-        codec
-            .on_frame(json!({"type":"control_cancel_request","request_id":"request"}))
-            .unwrap();
-        assert!(
-            codec
-                .on_command(Command::ReplyPermission {
-                    request_id: "request".into(),
-                    decision: PermissionDecision::Deny { message: None }
-                })
-                .is_err()
-        );
-        codec.on_exit(Some(1)).unwrap();
-        assert_eq!(codec.pending_count(), 0);
-    }
-}
-#[test]
-fn state_is_bounded_for_repeated_deltas_permissions_and_tool_json() {
-    let peer = Peer::new("normal");
-    let mut spec = peer.spec.clone();
-    spec.max_frame_bytes = 256;
-    spec.queue_capacity = 1;
-    let mut codec = AntigravityCodec::new();
-    codec.start(&spec).unwrap();
-    codec
-        .on_command(Command::Send {
-            turn_id: "turn".into(),
-            text: "offline".into(),
-        })
-        .unwrap();
-    for _ in 0..3 {
-        codec
-            .on_frame(json!({"type":"text_delta","text":"x".repeat(64)}))
-            .unwrap();
-    }
-    assert!(
-        codec
-            .on_frame(json!({"type":"text_delta","text":"x".repeat(128)}))
-            .is_err()
-    );
-    codec.on_exit(None).unwrap();
-    assert_eq!(codec.pending_count(), 0);
-    let mut codec = AntigravityCodec::new();
-    codec.start(&spec).unwrap();
-    codec
-        .on_command(Command::Send {
-            turn_id: "turn".into(),
-            text: "offline".into(),
-        })
-        .unwrap();
-    codec
-        .on_frame(
-            json!({"type":"permission_request","request_id":"one","tool_name":"Bash","input":{}}),
-        )
-        .unwrap();
-    assert!(codec.on_frame(json!({"type":"permission_request","request_id":"two","tool_name":"Bash","input":{}})).is_err());
-    codec.on_exit(None).unwrap();
-    assert_eq!(codec.pending_count(), 0);
-}
-#[test]
-fn conflicting_snapshots_malformed_tools_and_failed_results_are_explicit() {
-    let mut c = codec();
-    c.on_frame(json!({"type":"text_delta","text":"prefix"}))
-        .unwrap();
-    assert!(
-        c.on_frame(json!({"type":"assistant","content":"different"}))
-            .is_err()
-    );
-    let mut c = codec();
-    assert!(
-        c.on_frame(json!({"type":"tool_result","id":"unknown","result":"wrong"}))
-            .is_err()
-    );
-    assert!(c.on_line(b"{broken").is_err());
-    let actions = c.on_frame(json!({"type":"result","subtype":"error_during_execution","is_error":true,"result":"failed"})).unwrap();
-    assert!(actions.iter().any(|a| matches!(a, Action::Emit(ProviderEvent::TurnFinished { outcome: TurnOutcome::Failed { message }, .. }) if message == "failed")));
-    assert_eq!(c.pending_count(), 0);
+    peer.spec.binary = peer.file("missing");
+    assert!(peer.catalog().available().await.is_err());
+    assert!(peer.catalog().models().await.is_err());
 }

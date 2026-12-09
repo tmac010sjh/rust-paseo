@@ -57,10 +57,22 @@ impl Peer {
         );
     }
     pub async fn spawn(&self) -> SessionHandle {
-        ProviderRegistry::new()
-            .spawn(self.spec.clone())
-            .await
-            .unwrap()
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            match ProviderRegistry::new().spawn(self.spec.clone()).await {
+                Ok(session) => return session,
+                // Parallel tests can fork while another thread publishes a mock
+                // script, briefly inheriting its writable descriptor (ETXTBSY).
+                // Retry only this transient launch error; never retry a live peer.
+                Err(ProviderError::Io(ref error))
+                    if error.raw_os_error() == Some(libc::ETXTBSY)
+                        && tokio::time::Instant::now() < deadline =>
+                {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                Err(error) => panic!("mock launch failed: {error}"),
+            }
+        }
     }
     pub fn file(&self, name: &str) -> PathBuf {
         self.home.path().join(name)

@@ -63,6 +63,9 @@ async fn codec_turn(session: &mut SessionHandle, kind: ProviderKind, id: &str) {
                     .await
                     .unwrap();
             }
+            CodecEvent::PermissionDenied { .. } => {
+                panic!("unexpected denial in coexistence fixture")
+            }
             CodecEvent::ToolResult { turn_id, .. } => assert_eq!(turn_id, id),
             CodecEvent::TurnFinished { turn_id, outcome } => {
                 assert_eq!(turn_id, id);

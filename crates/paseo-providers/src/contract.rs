@@ -152,6 +152,12 @@ pub enum ProviderEvent {
         result: Value,
         is_error: bool,
     },
+    /// Headless policies denied an action; this is informational, not a replyable request.
+    PermissionDenied {
+        turn_id: String,
+        action: String,
+        display_name: Option<String>,
+    },
     PermissionRequest {
         request_id: String,
         turn_id: Option<String>,

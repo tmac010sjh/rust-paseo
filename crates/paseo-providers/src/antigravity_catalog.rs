@@ -121,15 +121,33 @@ async fn probe(
             Ok(data)
         };
         let drain = async {
-            let mut buf = [0u8; 8192];
-            while stderr.read(&mut buf).await? != 0 {}
-            Ok::<_, ProviderError>(())
+            let mut diagnostics = Vec::new();
+            if arg == "--help" {
+                // agy (Go flag parser) writes successful --help to stderr.
+                (&mut stderr)
+                    .take(limits.max_frame_bytes as u64 + 1)
+                    .read_to_end(&mut diagnostics)
+                    .await?;
+                if diagnostics.len() > limits.max_frame_bytes {
+                    return Err(invalid("help exceeds limit"));
+                }
+            } else {
+                let mut buf = [0u8; 8192];
+                while stderr.read(&mut buf).await? != 0 {}
+            }
+            Ok::<_, ProviderError>(diagnostics)
         };
-        let (data, (), status) = tokio::try_join!(output, drain, async {
+        let (mut data, diagnostics, status) = tokio::try_join!(output, drain, async {
             child.wait().await.map_err(ProviderError::from)
         })?;
         if !status.success() {
             return Err(invalid("discovery process exited unsuccessfully"));
+        }
+        if !diagnostics.is_empty() {
+            if data.len().saturating_add(diagnostics.len()) > limits.max_frame_bytes {
+                return Err(invalid("combined help exceeds limit"));
+            }
+            data.extend_from_slice(&diagnostics);
         }
         Ok(data)
     })
@@ -149,6 +167,7 @@ async fn probe(
 
 fn model_id(id: &str) -> bool {
     !id.is_empty()
+        && id.as_bytes()[0].is_ascii_alphanumeric()
         && id.len() <= 1024
         && id
             .chars()
@@ -170,6 +189,9 @@ pub fn parse_models(stdout: &[u8]) -> Result<Vec<PiModel>, ProviderError> {
             .as_array()
             .or_else(|| value["models"].as_array())
             .ok_or_else(|| invalid("models must be an array"))?;
+        if array.len() > 4096 {
+            return Err(invalid("too many models"));
+        }
         for item in array {
             let id = item
                 .as_str()
@@ -218,8 +240,14 @@ pub fn parse_models(stdout: &[u8]) -> Result<Vec<PiModel>, ProviderError> {
             {
                 continue;
             }
+            if models.len() >= 4096 {
+                return Err(invalid("too many models"));
+            }
             let id = fields[0];
-            if !model_id(id) || (!table && fields.len() > 1) {
+            // agy prints slug + display label without a header (documented
+            // headless model listing). Require a slug marker in that case so
+            // authentication prose such as "Please login first" is rejected.
+            if !model_id(id) || (!table && fields.len() > 1 && !id.contains('-')) {
                 return Err(invalid("unrecognized model table"));
             }
             let mut metadata = BTreeMap::new();

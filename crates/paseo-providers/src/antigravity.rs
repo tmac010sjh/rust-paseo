@@ -1,13 +1,13 @@
-//! Antigravity print-mode NDJSON state machine (core PRD §5.2).
+//! Native agy print NDJSON, as documented at
+//! <https://antigravity.google/docs/cli/headless/> (core PRD §5.2).
 //!
-//! CLI flags are checked against `agy --help`. Frame shapes are an offline
-//! compatibility profile, not a claim of a captured live agy protocol trace.
+//! The discriminator is `event`, not Claude's `type`. Print mode cannot service
+//! permission callbacks or mid-turn control RPCs. Do not send those frames: agy
+//! rejects them and exits. Interrupt closes this session's process group; resume
+//! the saved conversation in a new session. ACP is a different transport.
 use crate::contract::*;
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
-    path::PathBuf,
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 fn protocol(message: impl Into<String>) -> ProviderError {
     ProviderError::Protocol(format!("Antigravity: {}", message.into()))
@@ -17,11 +17,6 @@ fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
         .as_str()
         .ok_or_else(|| protocol(format!("{key} must be a string")))
 }
-fn identifier<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
-    let id = string(value, key)?;
-    check_id(id)?;
-    Ok(id)
-}
 fn check_id(id: &str) -> Result<()> {
     if id.is_empty() || id.len() > 1024 {
         return Err(protocol("IDs must be nonempty and at most 1024 bytes"));
@@ -29,7 +24,6 @@ fn check_id(id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Convert the public permission policy to agy's CLI mode and bypass switch.
 pub fn permission_to_mode(mode: PermissionMode) -> (&'static str, bool) {
     match mode {
         PermissionMode::Default => ("auto", false),
@@ -38,7 +32,6 @@ pub fn permission_to_mode(mode: PermissionMode) -> (&'static str, bool) {
         PermissionMode::Bypass => ("auto", true),
     }
 }
-/// Decode agy's mode and its separate skip-permissions switch.
 pub fn permission_from_mode(mode: &str, bypass: bool) -> Result<PermissionMode> {
     let policy = match mode {
         "auto" => PermissionMode::Default,
@@ -53,20 +46,27 @@ pub fn permission_from_mode(mode: &str, bypass: bool) -> Result<PermissionMode> 
     })
 }
 
+/// Native print capabilities, not properties inferred from the generic contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AntigravityCapabilities {
+    pub permission_requests: bool,
+    pub cooperative_cancel: bool,
+    /// Optional thinking_delta extensions are accepted, but native print does not
+    /// document thinking text; usage.thinking_tokens is never rendered as text.
+    pub thinking_text: bool,
+}
+
 #[derive(Debug, Default)]
-struct Block {
+struct Step {
+    done: bool,
     text: String,
-    thinking: String,
-    tool: Option<(String, String, String, Value)>,
+    tool: Option<(String, Value)>,
 }
 #[derive(Debug)]
 struct Turn {
     id: String,
-    message: String,
-    blocks: BTreeMap<(String, u64), Block>,
-    tools: BTreeMap<String, (String, Value)>,
-    results: BTreeSet<String>,
-    interrupted: bool,
+    steps: BTreeMap<u64, Step>,
+    last_response: Option<u64>,
     bytes: usize,
     limit: usize,
 }
@@ -78,137 +78,134 @@ impl Turn {
         }
         Ok(())
     }
-    fn block(&mut self, message: &str, index: u64) -> Result<&mut Block> {
-        let key = (message.into(), index);
-        if !self.blocks.contains_key(&key) {
-            if self.blocks.len() >= 1024 {
-                return Err(protocol("too many content blocks"));
-            }
-            self.charge(message.len())?;
+    fn ensure_step(&mut self, index: u64) -> Result<()> {
+        if self.steps.len() >= 1024 && !self.steps.contains_key(&index) {
+            return Err(protocol("too many steps"));
         }
-        Ok(self.blocks.entry(key).or_default())
-    }
-    fn text(
-        &mut self,
-        message: &str,
-        index: u64,
-        thinking: bool,
-        text: &str,
-        snapshot: bool,
-        actions: &mut Vec<Action>,
-    ) -> Result<()> {
-        let block = self.block(message, index)?;
-        let previous = if thinking {
-            &mut block.thinking
-        } else {
-            &mut block.text
-        };
-        let delta = if snapshot {
-            if let Some(suffix) = text.strip_prefix(previous.as_str()) {
-                suffix
-            } else if previous.starts_with(text) {
-                return Ok(());
-            } else {
-                return Err(protocol("snapshot conflicts with streamed content"));
-            }
-        } else {
-            text
-        };
-        let delta = delta.to_owned();
-        // Charge before retaining or emitting the new bytes.
-        self.charge(delta.len())?;
-        let block = self.block(message, index)?;
-        let previous = if thinking {
-            &mut block.thinking
-        } else {
-            &mut block.text
-        };
-        previous.push_str(&delta);
-        if !delta.is_empty() {
-            actions.push(Action::Emit(if thinking {
-                ProviderEvent::ThinkingDelta {
-                    turn_id: self.id.clone(),
-                    message_id: Some(message.into()),
-                    text: delta,
-                }
-            } else {
-                ProviderEvent::TextDelta {
-                    turn_id: self.id.clone(),
-                    message_id: Some(message.into()),
-                    text: delta,
-                }
-            }));
-        }
+        self.steps.entry(index).or_default();
         Ok(())
     }
-    fn tool(
-        &mut self,
-        id: &str,
-        name: &str,
-        input: Value,
-        actions: &mut Vec<Action>,
-    ) -> Result<()> {
-        check_id(id)?;
-        check_id(name)?;
-        if !input.is_object() {
-            return Err(protocol("tool input must be an object"));
+    fn emit_text(&self, index: Option<u64>, text: &str, thinking: bool, actions: &mut Vec<Action>) {
+        if text.is_empty() {
+            return;
         }
-        if let Some(previous) = self.tools.get(id) {
-            if previous != &(name.into(), input) {
-                return Err(protocol("conflicting tool call ID"));
+        let message_id = index.map(|n| format!("agy-step-{n}"));
+        actions.push(Action::Emit(if thinking {
+            ProviderEvent::ThinkingDelta {
+                turn_id: self.id.clone(),
+                message_id,
+                text: text.into(),
             }
+        } else {
+            ProviderEvent::TextDelta {
+                turn_id: self.id.clone(),
+                message_id,
+                text: text.into(),
+            }
+        }));
+    }
+    fn step(&mut self, payload: &Value) -> Result<Vec<Action>> {
+        let index = payload["step_index"]
+            .as_u64()
+            .ok_or_else(|| protocol("invalid step_index"))?;
+        let state = string(payload, "state")?;
+        if !matches!(state, "ACTIVE" | "DONE" | "ERROR") {
+            return Err(protocol("unknown step state"));
+        }
+        let kind = string(payload, "step_type")?;
+        self.ensure_step(index)?;
+        if self.steps[&index].done {
+            return Ok(vec![]);
+        }
+        let mut actions = vec![];
+        if kind == "agent_response" {
+            if let Some(text) = payload.get("text_delta") {
+                let text = text
+                    .as_str()
+                    .ok_or_else(|| protocol("invalid text_delta"))?;
+                self.charge(text.len())?;
+                self.steps.get_mut(&index).unwrap().text.push_str(text);
+                self.emit_text(Some(index), text, false, &mut actions);
+                self.last_response = Some(index);
+            }
+            if let Some(text) = payload.get("thinking_delta") {
+                let text = text
+                    .as_str()
+                    .ok_or_else(|| protocol("invalid thinking_delta extension"))?;
+                self.charge(text.len())?;
+                self.emit_text(Some(index), text, true, &mut actions);
+            }
+        }
+        // Some agy versions change a tool step into finish/subagent on DONE.
+        // Keep the original tool identity and deliver its final result, if present.
+        if kind == "tool" || self.steps[&index].tool.is_some() {
+            let info = payload.get("tool_info");
+            if self.steps[&index].tool.is_none() {
+                let info = info.ok_or_else(|| protocol("tool step requires tool_info"))?;
+                let name = info
+                    .get("name")
+                    .or_else(|| payload.get("tool_name"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| protocol("missing tool name"))?;
+                check_id(name)?;
+                let input = info.get("parameters").cloned().unwrap_or(json!({}));
+                if !input.is_object() {
+                    return Err(protocol("tool parameters must be an object"));
+                }
+                self.charge(name.len() + input.to_string().len())?;
+                self.steps.get_mut(&index).unwrap().tool = Some((name.into(), input.clone()));
+                actions.push(Action::Emit(ProviderEvent::ToolCall {
+                    turn_id: self.id.clone(),
+                    tool_id: format!("agy-step-{index}"),
+                    name: name.into(),
+                    input,
+                }));
+            } else if let Some(info) = info {
+                let (name, input) = self.steps[&index].tool.as_ref().unwrap();
+                if info
+                    .get("name")
+                    .is_some_and(|v| v.as_str() != Some(name.as_str()))
+                    || info.get("parameters").is_some_and(|v| v != input)
+                {
+                    return Err(protocol("tool identity changed during a step"));
+                }
+            }
+            if state != "ACTIVE" {
+                let error = info.and_then(|v| v.get("error")).filter(|e| !e.is_null());
+                let result = error
+                    .or_else(|| info.and_then(|v| v.get("output")))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                actions.push(Action::Emit(ProviderEvent::ToolResult {
+                    turn_id: self.id.clone(),
+                    tool_id: format!("agy-step-{index}"),
+                    result,
+                    is_error: state == "ERROR" || error.is_some(),
+                }));
+            }
+        }
+        if state != "ACTIVE" {
+            self.steps.get_mut(&index).unwrap().done = true;
+        }
+        Ok(actions)
+    }
+    fn final_text(&mut self, text: &str, actions: &mut Vec<Action>) -> Result<()> {
+        if text.is_empty() {
             return Ok(());
         }
-        if self.tools.len() >= 1024 {
-            return Err(protocol("too many tool calls"));
-        }
-        self.charge(id.len() + name.len() + input.to_string().len())?;
-        self.tools.insert(id.into(), (name.into(), input.clone()));
-        actions.push(Action::Emit(ProviderEvent::ToolCall {
-            turn_id: self.id.clone(),
-            tool_id: id.into(),
-            name: name.into(),
-            input,
-        }));
+        let all: String = self.steps.values().map(|step| step.text.as_str()).collect();
+        let last = self
+            .last_response
+            .and_then(|i| self.steps.get(&i))
+            .map_or("", |step| step.text.as_str());
+        let suffix = text
+            .strip_prefix(&all)
+            .or_else(|| text.strip_prefix(last))
+            .ok_or_else(|| protocol("result response conflicts with streamed text"))?;
+        self.charge(suffix.len())?;
+        self.emit_text(self.last_response, suffix, false, actions);
         Ok(())
     }
-    fn tool_result(&mut self, frame: &Value, actions: &mut Vec<Action>) -> Result<()> {
-        let id = frame["tool_use_id"]
-            .as_str()
-            .or_else(|| frame["tool_call_id"].as_str())
-            .or_else(|| frame["id"].as_str())
-            .ok_or_else(|| protocol("tool result requires a tool ID"))?;
-        check_id(id)?;
-        if self.results.contains(id) {
-            return Ok(());
-        }
-        if !self.tools.contains_key(id) {
-            return Err(protocol("tool result references an unknown call"));
-        }
-        self.charge(id.len())?;
-        self.results.insert(id.into());
-        let result = frame
-            .get("result")
-            .or_else(|| frame.get("content"))
-            .or_else(|| frame.get("output"))
-            .cloned()
-            .unwrap_or(Value::Null);
-        actions.push(Action::Emit(ProviderEvent::ToolResult {
-            turn_id: self.id.clone(),
-            tool_id: id.into(),
-            result,
-            is_error: frame["is_error"].as_bool().unwrap_or(false),
-        }));
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct Permission {
-    input: Value,
-    tool_id: Option<String>,
-    name: String,
-    control: bool,
 }
 
 #[derive(Debug, Default)]
@@ -218,29 +215,33 @@ pub struct AntigravityCodec {
     cwd: PathBuf,
     native_id: Option<String>,
     turn: Option<Turn>,
-    permissions: BTreeMap<String, Permission>,
-    completed: VecDeque<String>,
-    sequence: u64,
-    interrupt_id: Option<String>,
+    native_count: Option<u64>,
     state_limit: usize,
-    queue_limit: usize,
 }
 impl AntigravityCodec {
+    pub const CAPABILITIES: AntigravityCapabilities = AntigravityCapabilities {
+        permission_requests: false,
+        cooperative_cancel: false,
+        thinking_text: false,
+    };
     pub fn new() -> Self {
         Self::default()
     }
-
-    fn session(&mut self, frame: &Value, actions: &mut Vec<Action>) -> Result<()> {
-        let id = frame
-            .get("conversation_id")
-            .or_else(|| frame.get("session_id"))
-            .or_else(|| frame.get("conversation").and_then(|c| c.get("id")));
-        let Some(id) = id else {
+    fn session(
+        &mut self,
+        payload: &Value,
+        allow_empty: bool,
+        actions: &mut Vec<Action>,
+    ) -> Result<()> {
+        let Some(id) = payload.get("conversation_id") else {
             return Ok(());
         };
         let id = id
             .as_str()
-            .ok_or_else(|| protocol("conversation ID must be a string"))?;
+            .ok_or_else(|| protocol("conversation_id must be a string"))?;
+        if id.is_empty() && allow_empty {
+            return Ok(());
+        }
         check_id(id)?;
         if let Some(previous) = &self.native_id {
             if previous != id {
@@ -265,312 +266,77 @@ impl AntigravityCodec {
                 outcome,
             }));
         }
-        self.permissions.clear();
-        self.interrupt_id = None;
     }
-    fn permission(&mut self, frame: &Value, control: bool) -> Result<Vec<Action>> {
-        if self.turn.is_none() {
-            return Err(protocol("permission request outside a turn"));
-        }
-        let id = identifier(frame, "request_id")?;
-        let request = if control { &frame["request"] } else { frame };
-        if control && request["subtype"] != "can_use_tool" {
-            return Ok(vec![Action::WriteJson(
-                json!({"type":"control_response", "response":{
-                    "subtype":"error", "request_id":id, "error":"Unsupported control request"
-                }}),
-            )]);
-        }
-        let name = identifier(request, "tool_name")?;
-        let input = request
-            .get("input")
-            .filter(|v| v.is_object())
-            .ok_or_else(|| protocol("permission input must be an object"))?
-            .clone();
-        let tool_id = request
-            .get("tool_use_id")
-            .or_else(|| request.get("tool_call_id"))
-            .map(|v| {
-                v.as_str()
-                    .ok_or_else(|| protocol("invalid permission tool ID"))
-            })
-            .transpose()?
-            .map(str::to_owned);
-        if let Some(id) = &tool_id {
-            check_id(id)?;
-        }
-        let pending = Permission {
-            input: input.clone(),
-            tool_id,
-            name: name.into(),
-            control,
-        };
-        if let Some(previous) = self.permissions.get(id) {
-            if previous != &pending {
-                return Err(protocol("conflicting permission request ID"));
-            }
-            return Ok(vec![]);
-        }
-        let size = |id: &str, p: &Permission| {
-            id.len()
-                + p.name.len()
-                + p.input.to_string().len()
-                + p.tool_id.as_ref().map_or(0, String::len)
-        };
-        if self.permissions.len() >= self.queue_limit
-            || self
-                .permissions
-                .iter()
-                .map(|(id, p)| size(id, p))
-                .sum::<usize>()
-                .saturating_add(size(id, &pending))
-                > self.state_limit
-        {
-            return Err(protocol("pending permissions exceed state limit"));
-        }
-        self.permissions.insert(id.into(), pending);
-        Ok(vec![Action::Emit(ProviderEvent::PermissionRequest {
-            request_id: id.into(),
-            turn_id: self.turn.as_ref().map(|t| t.id.clone()),
-            tool_name: name.into(),
-            input,
-        })])
-    }
-    fn stream(&mut self, event: &Value) -> Result<Vec<Action>> {
-        let Some(turn) = self.turn.as_mut() else {
-            return Ok(vec![]);
-        };
+    fn result(&mut self, result: &Value) -> Result<Vec<Action>> {
+        let status = string(result, "status")?;
+        let response = string(result, "response")?;
+        let count = result["num_turns"]
+            .as_u64()
+            .ok_or_else(|| protocol("invalid cumulative num_turns"))?;
         let mut actions = vec![];
-        match string(event, "type")? {
-            "message_start" => {
-                turn.message = identifier(&event["message"], "id")?.into();
-            }
-            "content_block_start" | "content_block_delta" | "content_block_stop" => {
-                let index = event["index"]
-                    .as_u64()
-                    .ok_or_else(|| protocol("missing block index"))?;
-                let message = turn.message.clone();
-                match event["type"].as_str().unwrap() {
-                    "content_block_start" => {
-                        let block = &event["content_block"];
-                        match string(block, "type")? {
-                            "text" => turn.text(
-                                &message,
-                                index,
-                                false,
-                                string(block, "text")?,
-                                true,
-                                &mut actions,
-                            )?,
-                            "thinking" => turn.text(
-                                &message,
-                                index,
-                                true,
-                                string(block, "thinking")?,
-                                true,
-                                &mut actions,
-                            )?,
-                            "tool_use" => {
-                                let id = identifier(block, "id")?.to_owned();
-                                let name = identifier(block, "name")?.to_owned();
-                                let input = block.get("input").cloned().unwrap_or(json!({}));
-                                turn.charge(id.len() + name.len() + input.to_string().len())?;
-                                let target = turn.block(&message, index)?;
-                                if target.tool.is_some() {
-                                    return Err(protocol("duplicate tool block start"));
-                                }
-                                target.tool = Some((id, name, String::new(), input));
-                            }
-                            _ => {}
-                        }
-                    }
-                    "content_block_delta" => {
-                        let delta = &event["delta"];
-                        match string(delta, "type")? {
-                            "text_delta" => turn.text(
-                                &message,
-                                index,
-                                false,
-                                string(delta, "text")?,
-                                false,
-                                &mut actions,
-                            )?,
-                            "thinking_delta" => turn.text(
-                                &message,
-                                index,
-                                true,
-                                string(delta, "thinking")?,
-                                false,
-                                &mut actions,
-                            )?,
-                            "input_json_delta" => {
-                                let partial = string(delta, "partial_json")?;
-                                turn.charge(partial.len())?;
-                                let tool = turn.block(&message, index)?.tool.as_mut().ok_or_else(
-                                    || protocol("tool input delta before tool block"),
-                                )?;
-                                tool.2.push_str(partial);
-                            }
-                            _ => {}
-                        }
-                    }
-                    _ => {
-                        if let Some((id, name, partial, initial)) =
-                            turn.block(&message, index)?.tool.take()
-                        {
-                            let input = if partial.is_empty() {
-                                initial
-                            } else {
-                                serde_json::from_str(&partial)
-                                    .map_err(|_| protocol("invalid streamed tool JSON"))?
-                            };
-                            turn.tool(&id, &name, input, &mut actions)?;
-                        }
-                    }
-                }
-            }
-            // message_stop is not a turn boundary; a tool may cause another message.
-            _ => {}
+        self.session(result, status != "SUCCESS", &mut actions)?;
+        if status == "SUCCESS" && self.native_count.is_some_and(|previous| count <= previous) {
+            return Ok(actions);
         }
-        Ok(actions)
-    }
-    fn assistant(&mut self, frame: &Value) -> Result<Vec<Action>> {
-        let Some(turn) = self.turn.as_mut() else {
-            return Ok(vec![]);
+        if self.native_count.is_some_and(|previous| count < previous) {
+            return Err(protocol("cumulative num_turns regressed"));
+        }
+        let message = || {
+            result
+                .get("error")
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| v.to_string())
+                })
+                .unwrap_or_else(|| format!("Antigravity result status {status}"))
         };
-        let msg = frame.get("message").unwrap_or(frame);
-        let message = msg
-            .get("id")
-            .or_else(|| frame.get("message_id"))
-            .map(|v| v.as_str().ok_or_else(|| protocol("invalid message ID")))
-            .transpose()?
-            .unwrap_or(&turn.message)
-            .to_owned();
-        check_id(&message)?;
-        let mut actions = vec![];
-        let content = msg
-            .get("content")
-            .or_else(|| msg.get("text"))
-            .ok_or_else(|| protocol("assistant requires content"))?;
-        if let Some(text) = content.as_str() {
-            turn.text(&message, 0, false, text, true, &mut actions)?;
-        } else {
-            for (index, block) in content
+        let outcome = match status {
+            "SUCCESS" => TurnOutcome::Completed,
+            "CANCELED" | "INTERRUPTED" => TurnOutcome::Interrupted,
+            "ERROR" | "INVALID" | "WAITING" | "RUNNING" => {
+                TurnOutcome::Failed { message: message() }
+            }
+            _ => return Err(protocol("unknown result status")),
+        };
+        let Some(turn) = self.turn.as_mut() else {
+            // Authentication / invalid model can fail before init and before Send.
+            if !matches!(outcome, TurnOutcome::Completed) {
+                self.closed = true;
+                actions.push(Action::Emit(ProviderEvent::SessionFailed {
+                    message: message(),
+                }));
+                actions.push(Action::Close);
+            }
+            return Ok(actions);
+        };
+        if matches!(outcome, TurnOutcome::Completed) {
+            turn.final_text(response, &mut actions)?;
+        }
+        if let Some(denials) = result.get("denied_actions") {
+            for denial in denials
                 .as_array()
-                .ok_or_else(|| protocol("invalid assistant content"))?
-                .iter()
-                .enumerate()
+                .ok_or_else(|| protocol("invalid denied_actions"))?
             {
-                match string(block, "type")? {
-                    "text" => turn.text(
-                        &message,
-                        index as u64,
-                        false,
-                        string(block, "text")?,
-                        true,
-                        &mut actions,
-                    )?,
-                    "thinking" => turn.text(
-                        &message,
-                        index as u64,
-                        true,
-                        string(block, "thinking")?,
-                        true,
-                        &mut actions,
-                    )?,
-                    "tool_use" | "tool_call" => turn.tool(
-                        identifier(block, "id")?,
-                        identifier(block, "name")?,
-                        block["input"].clone(),
-                        &mut actions,
-                    )?,
-                    _ => {}
-                }
+                let action = string(denial, "action")?;
+                check_id(action)?;
+                let display_name = denial
+                    .get("display_name")
+                    .map(|v| v.as_str().ok_or_else(|| protocol("invalid denial name")))
+                    .transpose()?
+                    .map(str::to_owned);
+                actions.push(Action::Emit(ProviderEvent::PermissionDenied {
+                    turn_id: turn.id.clone(),
+                    action: action.into(),
+                    display_name,
+                }));
             }
         }
-        turn.message = message;
-        Ok(actions)
-    }
-    fn terminal(&mut self, frame: &Value, result: bool) -> Result<Vec<Action>> {
-        let identity = frame.get("uuid").or_else(|| frame.get("result_id"));
-        if let Some(id) = identity {
-            let id = id.as_str().ok_or_else(|| protocol("invalid result ID"))?;
-            check_id(id)?;
-            if self.completed.iter().any(|s| s == id) {
-                return Ok(vec![]);
-            }
-        }
-        let Some(turn) = self.turn.as_mut() else {
-            return Ok(vec![]);
-        };
-        let status = frame
-            .get("status")
-            .or_else(|| frame.get("subtype"))
-            .and_then(Value::as_str);
-        let failed = frame["is_error"].as_bool().unwrap_or(false)
-            || matches!(status, Some("error" | "failed"))
-            || status.is_some_and(|s| s.starts_with("error_"));
-        if !failed
-            && !matches!(
-                status,
-                Some("success" | "completed" | "interrupted" | "cancelled" | "canceled") | None
-            )
-        {
-            return Err(protocol("unknown turn outcome"));
-        }
-        let mut actions = vec![];
-        if result
-            && !failed
-            && !turn.interrupted
-            && let Some(text) = frame["result"].as_str()
-        {
-            let previous: String = turn
-                .blocks
-                .iter()
-                .filter(|((id, _), _)| id == &turn.message)
-                .map(|(_, b)| b.text.as_str())
-                .collect();
-            if let Some(suffix) = text.strip_prefix(&previous) {
-                turn.charge(suffix.len())?;
-                if !suffix.is_empty() {
-                    actions.push(Action::Emit(ProviderEvent::TextDelta {
-                        turn_id: turn.id.clone(),
-                        message_id: Some(turn.message.clone()),
-                        text: suffix.into(),
-                    }));
-                }
-            } else {
-                return Err(protocol("result conflicts with streamed text"));
-            }
-        }
-        let outcome = if turn.interrupted
-            || matches!(status, Some("interrupted" | "cancelled" | "canceled"))
-        {
-            TurnOutcome::Interrupted
-        } else if failed {
-            TurnOutcome::Failed {
-                message: frame
-                    .get("message")
-                    .or_else(|| frame.get("error"))
-                    .or_else(|| frame.get("result"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("Antigravity turn failed")
-                    .into(),
-            }
-        } else {
-            TurnOutcome::Completed
-        };
-        if let Some(id) = identity.and_then(Value::as_str) {
-            self.completed.push_back(id.into());
-            if self.completed.len() > 256 {
-                self.completed.pop_front();
-            }
-        }
+        self.native_count = Some(count);
         self.finish(outcome, &mut actions);
         Ok(actions)
     }
 }
-
 impl Codec for AntigravityCodec {
     fn configure(&self, spec: &mut SessionSpec) -> Result<()> {
         spec.validate()?;
@@ -579,8 +345,6 @@ impl Codec for AntigravityCodec {
         }
         for arg in &spec.args {
             let flag = arg.split('=').next().unwrap_or(arg);
-            // Explicit wrapper arguments are allowed, but agy must receive exactly
-            // one policy, identity and framing configuration, with no short aliases.
             if matches!(
                 flag,
                 "--" | "-p"
@@ -605,7 +369,12 @@ impl Codec for AntigravityCodec {
                     | "--remote-control"
                     | "--agent"
                     | "--project"
-            ) {
+                    | "--new-project"
+            ) || (!flag.starts_with("--")
+                && ["-p", "-i", "-c", "-r"]
+                    .iter()
+                    .any(|alias| flag.starts_with(alias)))
+            {
                 return Err(protocol("extra arguments override a managed option"));
             }
         }
@@ -673,9 +442,7 @@ impl Codec for AntigravityCodec {
         self.cwd = spec.cwd.clone();
         self.native_id = spec.resume.as_ref().map(|h| h.native_id.clone());
         self.state_limit = spec.max_frame_bytes;
-        self.queue_limit = spec.queue_capacity;
-        // Print mode has no documented initialization RPC. Ready means the local
-        // transport is ready to accept its first user frame, not remote auth success.
+        // No undocumented initialization RPC. This is local transport readiness.
         Ok(vec![Action::Emit(ProviderEvent::Ready)])
     }
     fn on_command(&mut self, command: Command) -> Result<Vec<Action>> {
@@ -692,66 +459,28 @@ impl Codec for AntigravityCodec {
                 }
                 check_id(&turn_id)?;
                 self.turn = Some(Turn {
-                    message: "assistant".into(),
-                    id: turn_id.clone(),
-                    blocks: BTreeMap::new(),
-                    tools: BTreeMap::new(),
-                    results: BTreeSet::new(),
-                    interrupted: false,
+                    id: turn_id,
+                    steps: BTreeMap::new(),
+                    last_response: None,
                     bytes: 0,
                     limit: self.state_limit,
                 });
                 Ok(vec![Action::WriteJson(
-                    json!({"type":"user", "uuid":turn_id,
-                    "session_id":self.native_id.as_deref().unwrap_or(""), "parent_tool_use_id":null,
-                    "message":{"role":"user", "content":text}}),
+                    json!({"event":"user", "message":{"content":text}}),
                 )])
             }
-            Command::ReplyPermission {
-                request_id,
-                decision,
-            } => {
-                let pending = self
-                    .permissions
-                    .get(&request_id)
-                    .ok_or_else(|| protocol("unknown permission request ID"))?;
-                let mut answer = match decision {
-                    PermissionDecision::Allow { updated_input } => {
-                        let input = updated_input.unwrap_or_else(|| pending.input.clone());
-                        if !input.is_object() {
-                            return Err(protocol("updatedInput must be an object"));
-                        }
-                        json!({"behavior":"allow", "updatedInput":input})
-                    }
-                    PermissionDecision::Deny { message } => {
-                        json!({"behavior":"deny", "message":message.unwrap_or_else(|| "Permission denied".into())})
-                    }
-                };
-                if let Some(id) = &pending.tool_id {
-                    answer["toolUseID"] = json!(id);
-                }
-                let frame = if pending.control {
-                    json!({"type":"control_response", "response":{"subtype":"success", "request_id":request_id, "response":answer}})
-                } else {
-                    json!({"type":"permission_response", "request_id":request_id, "response":answer})
-                };
-                self.permissions.remove(&request_id);
-                Ok(vec![Action::WriteJson(frame)])
-            }
+            Command::ReplyPermission { .. } => Err(protocol(
+                "print stream does not support permission replies; use ACP for interactive permissions",
+            )),
             Command::Interrupt => {
-                let Some(turn) = self.turn.as_mut() else {
-                    return Ok(vec![]);
-                };
-                if turn.interrupted {
+                if self.turn.is_none() {
                     return Ok(vec![]);
                 }
-                turn.interrupted = true;
-                self.sequence = self.sequence.wrapping_add(1);
-                let id = format!("agy-interrupt-{}", self.sequence);
-                self.interrupt_id = Some(id.clone());
-                Ok(vec![Action::WriteJson(
-                    json!({"type":"control_request", "request_id":id, "request":{"subtype":"interrupt"}}),
-                )])
+                let mut actions = vec![];
+                self.finish(TurnOutcome::Interrupted, &mut actions);
+                self.closed = true;
+                actions.push(Action::Close);
+                Ok(actions)
             }
             Command::Close => {
                 let mut actions = vec![];
@@ -769,131 +498,28 @@ impl Codec for AntigravityCodec {
         if !self.started {
             return Err(protocol("frame before start"));
         }
-        let kind = string(&frame, "type")?;
-        // Child-agent and explicitly foreign turn frames never enter the root transcript.
-        if frame
-            .get("parent_tool_use_id")
-            .is_some_and(|id| !id.is_null())
-        {
-            return Ok(vec![]);
+        match string(&frame, "event")? {
+            "init" => {
+                let mut actions = vec![];
+                self.session(&frame, false, &mut actions)?;
+                Ok(actions)
+            }
+            "step_update" => {
+                let payload = &frame["step_update"];
+                if !payload.is_object() {
+                    return Err(protocol("step_update must be an object"));
+                }
+                let mut actions = vec![];
+                self.session(payload, false, &mut actions)?;
+                if let Some(turn) = self.turn.as_mut() {
+                    actions.extend(turn.step(payload)?);
+                }
+                Ok(actions)
+            }
+            "result" => self.result(&frame["result"]),
+            // Unknown extensions and command_result are not new assistant text.
+            _ => Ok(vec![]),
         }
-        if let Some(id) = frame.get("turn_id") {
-            let id = id.as_str().ok_or_else(|| protocol("invalid turn ID"))?;
-            if self.turn.as_ref().is_none_or(|turn| turn.id != id) {
-                return Ok(vec![]);
-            }
-        }
-        let mut actions = vec![];
-        self.session(&frame, &mut actions)?;
-        actions.extend(match kind {
-            "stream_event" => self.stream(&frame["event"])?,
-            "assistant" => self.assistant(&frame)?,
-            "text_delta" | "thinking_delta" => {
-                let mut emitted = vec![];
-                if let Some(turn) = self.turn.as_mut() {
-                    let message = frame
-                        .get("message_id")
-                        .map(|v| v.as_str().ok_or_else(|| protocol("invalid message ID")))
-                        .transpose()?
-                        .unwrap_or(&turn.message)
-                        .to_owned();
-                    check_id(&message)?;
-                    let index = frame
-                        .get("index")
-                        .map(|i| i.as_u64().ok_or_else(|| protocol("invalid content index")))
-                        .transpose()?
-                        .unwrap_or(0);
-                    let text = frame
-                        .get("text")
-                        .or_else(|| frame.get("delta"))
-                        .and_then(Value::as_str)
-                        .ok_or_else(|| protocol("delta requires text"))?;
-                    turn.text(
-                        &message,
-                        index,
-                        kind == "thinking_delta",
-                        text,
-                        false,
-                        &mut emitted,
-                    )?;
-                    turn.message = message;
-                }
-                emitted
-            }
-            "tool_call" => {
-                let mut emitted = vec![];
-                if let Some(turn) = self.turn.as_mut() {
-                    turn.tool(
-                        identifier(&frame, "id")?,
-                        identifier(&frame, "name")?,
-                        frame
-                            .get("input")
-                            .or_else(|| frame.get("arguments"))
-                            .cloned()
-                            .unwrap_or(json!({})),
-                        &mut emitted,
-                    )?;
-                }
-                emitted
-            }
-            "tool_result" => {
-                let mut emitted = vec![];
-                if let Some(turn) = self.turn.as_mut() {
-                    turn.tool_result(&frame, &mut emitted)?;
-                }
-                emitted
-            }
-            "user" => {
-                let mut emitted = vec![];
-                if let Some(turn) = self.turn.as_mut()
-                    && let Some(content) = frame["message"]["content"].as_array()
-                {
-                    for block in content.iter().filter(|b| b["type"] == "tool_result") {
-                        turn.tool_result(block, &mut emitted)?;
-                    }
-                }
-                emitted
-            }
-            "control_request" => self.permission(&frame, true)?,
-            "permission_request" => self.permission(&frame, false)?,
-            "control_cancel_request" | "permission_cancel" => {
-                self.permissions.remove(identifier(&frame, "request_id")?);
-                vec![]
-            }
-            "control_response" => {
-                let response = &frame["response"];
-                if self.interrupt_id.as_deref() == response["request_id"].as_str()
-                    && self.interrupt_id.is_some()
-                {
-                    if response["subtype"] == "error" {
-                        return Err(protocol("interrupt rejected"));
-                    }
-                    self.interrupt_id = None;
-                }
-                vec![]
-            }
-            "result" => self.terminal(&frame, true)?,
-            "turn_end" => self.terminal(&frame, false)?,
-            "error" => {
-                let message = string(&frame, "message")?.to_owned();
-                let mut emitted = vec![];
-                self.finish(
-                    TurnOutcome::Failed {
-                        message: message.clone(),
-                    },
-                    &mut emitted,
-                );
-                if frame["fatal"].as_bool().unwrap_or(false) {
-                    self.closed = true;
-                    emitted.push(Action::Emit(ProviderEvent::SessionFailed { message }));
-                    emitted.push(Action::Close);
-                }
-                emitted
-            }
-            // system/init, progress and optional extension notifications are not turns.
-            _ => vec![],
-        });
-        Ok(actions)
     }
     fn on_exit(&mut self, code: Option<i32>) -> Result<Vec<Action>> {
         if self.closed {
@@ -901,14 +527,9 @@ impl Codec for AntigravityCodec {
         }
         let mut actions = vec![];
         let message = format!("Antigravity process exited ({code:?})");
-        let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupted);
         self.finish(
-            if interrupted {
-                TurnOutcome::Interrupted
-            } else {
-                TurnOutcome::Failed {
-                    message: message.clone(),
-                }
+            TurnOutcome::Failed {
+                message: message.clone(),
             },
             &mut actions,
         );
@@ -918,7 +539,5 @@ impl Codec for AntigravityCodec {
     }
     fn pending_count(&self) -> usize {
         usize::from(self.turn.is_some())
-            + self.permissions.len()
-            + usize::from(self.interrupt_id.is_some())
     }
 }
