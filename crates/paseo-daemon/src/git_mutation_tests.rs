@@ -1,0 +1,350 @@
+use super::*;
+use crate::git_execution::DiffSpec;
+use paseo_git::{GitService, GitServiceOptions};
+use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
+use tokio::{process::Command, time::timeout};
+
+const WAIT: Duration = Duration::from_secs(12);
+async fn git(cwd: &Path, args: &[&str]) -> Vec<u8> {
+    let output = Command::new("/usr/bin/git")
+        .current_dir(cwd)
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "fixture Git command failed: {args:?}"
+    );
+    output.stdout
+}
+async fn repository(path: &Path) {
+    git(path, &["init", "-q", "--initial-branch=main"]).await;
+    tokio::fs::write(path.join("file"), "base\n").await.unwrap();
+    git(path, &["add", "."]).await;
+    git(path, &["commit", "-qm", "base"]).await;
+}
+async fn execution(program: Option<PathBuf>) -> GitExecution {
+    let git = tokio::task::spawn_blocking(|| {
+        GitService::new(GitServiceOptions {
+            cache_ttl: Duration::from_secs(600),
+            error_ttl: Duration::from_secs(600),
+            ..Default::default()
+        })
+        .unwrap()
+    })
+    .await
+    .unwrap();
+    program.map_or_else(
+        || GitExecution::new(git.clone()),
+        |p| GitExecution::with_program(git.clone(), p),
+    )
+}
+async fn call(execution: &GitExecution, cwd: &Path, branch: Option<&str>) -> Value {
+    let mut request = json!({"type":"checkout.refresh.request","cwd":cwd,"requestId":"mutation"});
+    if let Some(branch) = branch {
+        request["type"] = "checkout.rename_branch.request".into();
+        request["branch"] = branch.into();
+    }
+    let response = timeout(WAIT, route(execution, &request))
+        .await
+        .unwrap()
+        .unwrap();
+    serde_json::from_value::<paseo_protocol::DaemonSessionMessage>(response.clone()).unwrap();
+    response["payload"].clone()
+}
+async fn until(mut condition: impl AsyncFnMut() -> bool) {
+    timeout(WAIT, async {
+        while !condition().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+async fn wrapper(control: &Path, source: String) -> PathBuf {
+    let program = control.join("git-wrapper");
+    tokio::fs::write(&program, source).await.unwrap();
+    tokio::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700))
+        .await
+        .unwrap();
+    program
+}
+fn diff() -> DiffSpec {
+    DiffSpec::Checkout {
+        mode: "uncommitted".into(),
+        base_ref: None,
+        ignore_whitespace: false,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rename_invalidates_long_lived_caches_in_every_linked_worktree() {
+    let root = tempfile::tempdir().unwrap();
+    repository(root.path()).await;
+    let linked = root.path().join("linked");
+    git(
+        root.path(),
+        &["worktree", "add", "-qb", "side", linked.to_str().unwrap()],
+    )
+    .await;
+    let execution = execution(None).await;
+    let service = execution.service();
+    for cwd in [root.path(), linked.as_path()] {
+        service.status(cwd).await.unwrap();
+        service.branches(cwd).await.unwrap();
+        service.list_worktrees(cwd).await.unwrap();
+        execution
+            .read(
+                cwd.to_str().unwrap(),
+                DiffSpec::Checkout {
+                    mode: "base".into(),
+                    base_ref: Some("main".into()),
+                    ignore_whitespace: false,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let head = git(root.path(), &["rev-parse", "HEAD"]).await;
+    let index = tokio::fs::read(root.path().join(".git/index"))
+        .await
+        .unwrap();
+    let response = call(&execution, root.path(), Some("topic/renamed")).await;
+    assert_eq!(response["success"], true, "{response}");
+    assert_eq!(response["currentBranch"], "topic/renamed");
+    for cwd in [root.path(), linked.as_path()] {
+        assert_eq!(
+            service.status(cwd).await.unwrap().branch.as_deref(),
+            Some(if cwd == root.path() {
+                "topic/renamed"
+            } else {
+                "side"
+            })
+        );
+        let branches = service.branches(cwd).await.unwrap();
+        assert!(branches.iter().any(|b| b.name == "topic/renamed"));
+        assert!(!branches.iter().any(|b| b.name == "main"));
+        let trees = service.list_worktrees(cwd).await.unwrap();
+        assert_eq!(
+            trees
+                .iter()
+                .find(|t| t.path == root.path())
+                .unwrap()
+                .branch
+                .as_deref(),
+            Some("refs/heads/topic/renamed")
+        );
+        assert_eq!(
+            execution
+                .read(
+                    cwd.to_str().unwrap(),
+                    DiffSpec::Checkout {
+                        mode: "base".into(),
+                        base_ref: Some("main".into()),
+                        ignore_whitespace: false,
+                    }
+                )
+                .await,
+            Err(DiffError::RefNotFound)
+        );
+    }
+    assert_eq!(git(root.path(), &["rev-parse", "HEAD"]).await, head);
+    assert_eq!(
+        tokio::fs::read(root.path().join(".git/index"))
+            .await
+            .unwrap(),
+        index
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn refresh_detaches_old_diff_flight_and_never_recaches_its_result() {
+    let root = tempfile::tempdir().unwrap();
+    repository(root.path()).await;
+    let control = tempfile::tempdir().unwrap();
+    let started = control.path().join("started");
+    let gate = control.path().join("release");
+    let program = wrapper(
+        control.path(),
+        format!(
+            r#"#!/usr/bin/python3
+import os, subprocess, sys, time
+out = subprocess.run(['/usr/bin/git', *sys.argv[1:]], capture_output=True)
+if 'diff' in sys.argv:
+    try:
+        with open({started:?}, 'x') as f: f.write(str(os.getpid()))
+        while not os.path.exists({gate:?}): time.sleep(0.01)
+    except FileExistsError: pass
+sys.stdout.buffer.write(out.stdout)
+sys.stderr.buffer.write(out.stderr)
+sys.exit(out.returncode)
+"#
+        ),
+    )
+    .await;
+    let execution = execution(Some(program)).await;
+    assert!(
+        !execution
+            .service()
+            .status(root.path())
+            .await
+            .unwrap()
+            .is_dirty()
+    );
+    tokio::fs::write(root.path().join("file"), "old\n")
+        .await
+        .unwrap();
+    let old = {
+        let execution = execution.clone();
+        let cwd = root.path().to_str().unwrap().to_owned();
+        tokio::spawn(async move { execution.read(&cwd, diff()).await.unwrap() })
+    };
+    until(async || tokio::fs::try_exists(&started).await.unwrap()).await;
+    tokio::fs::write(root.path().join("file"), "new\n")
+        .await
+        .unwrap();
+    assert_eq!(call(&execution, root.path(), None).await["success"], true);
+    assert!(
+        execution
+            .service()
+            .status(root.path())
+            .await
+            .unwrap()
+            .is_dirty()
+    );
+    let new = timeout(WAIT, execution.read(root.path().to_str().unwrap(), diff()))
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::fs::write(&gate, "release").await.unwrap();
+    let old = timeout(WAIT, old).await.unwrap().unwrap();
+    assert_ne!(old, new);
+    assert_eq!(
+        execution
+            .read(root.path().to_str().unwrap(), diff())
+            .await
+            .unwrap(),
+        new
+    );
+    assert_eq!(
+        execution.metrics().2,
+        2,
+        "refresh must remove the old flight without recaching it"
+    );
+    let pid = tokio::fs::read_to_string(&started).await.unwrap();
+    assert!(
+        !tokio::fs::try_exists(format!("/proc/{}", pid.trim()))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancelled_owner_keeps_queue_and_waiters_leave_other_repositories_free() {
+    let root = tempfile::tempdir().unwrap();
+    let peer = tempfile::tempdir().unwrap();
+    repository(root.path()).await;
+    repository(peer.path()).await;
+    let control = tempfile::tempdir().unwrap();
+    let started = control.path().join("started");
+    let gate = control.path().join("release");
+    let program = wrapper(
+        control.path(),
+        format!(
+            r#"#!/usr/bin/python3
+import os, sys, time
+if 'branch' in sys.argv and os.getcwd() == {cwd:?}:
+    try:
+        with open({started:?}, 'x') as f: f.write(str(os.getpid()))
+        while not os.path.exists({gate:?}): time.sleep(0.01)
+    except FileExistsError: pass
+os.execv('/usr/bin/git', ['git', *sys.argv[1:]])
+"#,
+            cwd = root.path()
+        ),
+    )
+    .await;
+    let execution = execution(Some(program)).await;
+    let owner = {
+        let e = execution.clone();
+        let cwd = root.path().to_owned();
+        tokio::spawn(async move { call(&e, &cwd, Some("after-disconnect")).await })
+    };
+    until(async || tokio::fs::try_exists(&started).await.unwrap()).await;
+    owner.abort();
+    let _ = owner.await;
+    let mut waiters = Vec::new();
+    for _ in 0..4 {
+        let e = execution.clone();
+        let cwd = root.path().to_owned();
+        waiters.push(tokio::spawn(async move { call(&e, &cwd, None).await }));
+    }
+    until(async || execution.mutations().admission.available_permits() == 59).await;
+    let peer_result = timeout(
+        Duration::from_secs(4),
+        call(&execution, peer.path(), Some("peer-free")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        peer_result["success"], true,
+        "same-repo waiters must not hold global execution slots"
+    );
+    let draining = {
+        let e = execution.clone();
+        tokio::spawn(async move { e.shutdown().await })
+    };
+    until(async || *execution.mutations().closed.lock().unwrap()).await;
+    assert!(!draining.is_finished());
+    let rejected = call(&execution, peer.path(), Some("must-not-run")).await;
+    assert_eq!(rejected["success"], false);
+    tokio::fs::write(&gate, "go").await.unwrap();
+    for waiter in waiters {
+        assert_eq!(
+            timeout(WAIT, waiter).await.unwrap().unwrap()["success"],
+            true
+        );
+    }
+    timeout(WAIT, draining).await.unwrap().unwrap();
+    assert_eq!(
+        git(root.path(), &["branch", "--show-current"]).await,
+        b"after-disconnect\n"
+    );
+    assert_eq!(execution.mutations().admission.available_permits(), 64);
+    let pid = tokio::fs::read_to_string(&started).await.unwrap();
+    assert!(
+        !tokio::fs::try_exists(format!("/proc/{}", pid.trim()))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn admission_limit_rejects_without_starting_more_owners() {
+    let execution = execution(None).await;
+    let permits: Vec<_> = (0..64)
+        .map(|_| execution.mutations().admit().unwrap())
+        .collect();
+    let response = call(
+        &execution,
+        Path::new("/unused-isolated-fixture"),
+        Some("unused"),
+    )
+    .await;
+    assert_eq!(response["success"], false);
+    assert_eq!(
+        response["error"]["message"],
+        "Git service is busy or closing"
+    );
+    drop(permits);
+    execution.shutdown().await;
+}

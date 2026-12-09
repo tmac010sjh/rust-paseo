@@ -142,7 +142,11 @@ impl SessionDispatcher {
     }
 
     pub async fn shutdown(&self) {
-        tokio::join!(self.providers.shutdown(), self.terminals.shutdown());
+        tokio::join!(
+            self.providers.shutdown(),
+            self.terminals.shutdown(),
+            self.git_execution.shutdown()
+        );
     }
 
     pub fn storage(&self) -> &Storage {
@@ -509,6 +513,9 @@ impl SessionDispatcher {
                     "kill_terminal_response",
                     json!({"requestId":id,"terminalId":terminal_id,"success":success}),
                 ))
+            }
+            "checkout.rename_branch.request" | "checkout.refresh.request" => {
+                crate::git_mutations::route(&self.git_execution, request).await
             }
             "checkout_status_request"
             | "checkout.worktrees.list.request"

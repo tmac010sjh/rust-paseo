@@ -78,6 +78,7 @@ struct Inner {
     peak: AtomicUsize,
     loads: AtomicUsize,
     program: PathBuf,
+    mutations: crate::git_mutations::GitMutations,
 }
 
 #[derive(Clone)]
@@ -99,7 +100,26 @@ impl GitExecution {
             peak: AtomicUsize::new(0),
             loads: AtomicUsize::new(0),
             program,
+            mutations: crate::git_mutations::GitMutations::default(),
         }))
+    }
+
+    pub(crate) fn mutations(&self) -> &crate::git_mutations::GitMutations {
+        &self.0.mutations
+    }
+
+    pub(crate) async fn shutdown(&self) {
+        self.0.mutations.shutdown().await;
+    }
+
+    pub(crate) fn invalidate_diffs(&self, roots: &[PathBuf]) {
+        // Removing a receiver does not cancel its detached owner. Existing
+        // waiters can finish, but its sender cannot republish into this map.
+        self.0
+            .flights
+            .lock()
+            .expect("flight lock")
+            .retain(|(cwd, _), _| !roots.iter().any(|root| Path::new(cwd) == root));
     }
 
     pub(crate) fn service(&self) -> &GitService {
@@ -324,7 +344,7 @@ impl GitExecution {
             .to_owned())
     }
 
-    async fn command(
+    pub(crate) async fn command(
         &self,
         cwd: &Path,
         args: &[String],

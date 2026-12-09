@@ -8,6 +8,7 @@ pub mod dispatch;
 mod durable_timeline;
 mod diff_subscriptions;
 pub mod git_execution;
+mod git_mutations;
 mod git_routes;
 pub mod manager;
 mod persistent_directory;

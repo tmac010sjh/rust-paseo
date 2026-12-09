@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 37 轮正式集成，接续异常退出留下的 Git diff 持续订阅草稿，补齐连接隔离、顺序控制、取消/替换围栏与官方 Node SDK 验证。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
+- 阶段：第 49 轮正式集成，接续第 48 轮未落地的 Git 当前分支重命名/本地刷新合同，补齐有界写入所有权、仓库级排队和缓存失效。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -59,6 +59,7 @@
 | `crates/paseo-daemon/src/timeline_projection.rs` | 对照 Node 增量投影、identity/assistant/reasoning 合并、source coverage 分页与整轮边界；有界 blocking reader |
 | `crates/paseo-daemon/src/{terminal_collections,terminal_collection_tests}.rs`、`scripts/rp-3a-terminal-collection-oracle.mjs`、`crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json` | per-connection legacy directory slots、完整过滤快照/失效扇出/活跃 PTY 退出与归档移除、strict SDK 与 Node controller lifecycle Oracle |
 | `crates/paseo-daemon/src/{diff_subscriptions,git_execution,git_routes}.rs`、`tests/diff_subscriptions.rs`、`scripts/rp-3a-diff-subscription-oracle.mjs`、`fixtures/{diff-subscription,git-diff-round37}-oracle-result.json` | 连接所属 legacy diff 槽位、独立有界顺序控制队列、共享 Git Singleflight、变化轮询/替换围栏/背压退出、TCP/Unix 与只读 Node checkout/SDK Oracle，以及本轮持续/一次性读取回归证据 |
+| `crates/paseo-daemon/src/git_mutations.rs`、`tests/git_mutations.rs`、`scripts/rp-3a-git-mutation-oracle.mjs`、`fixtures/git-mutation-oracle-result.json` | 第 48 轮当前分支重命名/本地刷新、仓库级写入队列、断线后完成与读缓存失效、隔离 TCP/Unix 和只读 Node/SDK 验证 |
 | `crates/paseo-daemon/tests/terminal_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
@@ -424,6 +425,20 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/w
 node scripts/rp-3a-diff-subscription-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
 PASEO_ORACLE_RESULT=/tmp/rp-3a-round37-once-oracle-result.json node scripts/rp-3a-git-diff-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
 ```
+
+## 第 48 轮 Git 当前分支重命名与本地刷新合同
+
+- 本轮窄范围接入 `checkout.rename_branch.request` / `checkout.refresh.request`，按 v0.18.2 CheckoutSession/strict SDK 返回带 `cwd/requestId/success/error` 的正式响应；rename 额外返回 `currentBranch`，失败为 null。分支 slug 的预检规则及错误文案跟随 `@getpaseo/protocol/branch-slug`；Git 进一步检查 ref 格式、已存在分支、detached/unborn HEAD，禁止 force 覆盖已有分支。拒绝时不修改 HEAD、index 或文件。原始 Git stderr 不回传，执行错误保留结构化失败与脱敏通用文案。
+- Git 写操作由 detached owner 在接纳后完成，最多 64 个待处理 owner，复用 4 并发执行配额与有界子进程超时/输出/回收。按 canonical `common_dir` 建立资源级异步队列，相关 worktree 的 rename/refresh 串行，不让无关仓库共用大锁；分片索引锁只负责取得队列，跨 await 仅持当前仓库队列。
+- rename 无论成功或 Git 执行失败，均在回复前清除相关 worktree 的共享 GitService 状态/branches/worktrees 缓存和 daemon diff flight；refresh 对当前 repository 显式失效并重新读取本地 status。旧 flight 的完成不能回插已删除的缓存，断线也不能省略失效。验证须以长 TTL 及阻塞中的旧读取暴露陈旧结果，不能用等待 TTL 到期冒充失效正确。
+- refresh 当前只保证本地 Git 事实与轮询 diff 后续读取，不调用远程 forge/network；与 Node 包含 forge 刷新的范围差异明示。Node 的 workspace branch 持久化、workspace_update/status 增量广播和 Paseo worktree change-request hint 重绑定尚未接入；本阶段不把 Git 写响应闭环称为完整 UI/元数据生命周期兼容。
+- 验证包含真实临时 Git 仓库与隔离 TCP/Unix、dirty/subdir/linked worktree、无效 slug/存在分支/detached/unborn/non-Git、HEAD/index/文件保留、立即重新读取 status/branches/worktrees/diff、断线后完成及不同仓库不阻塞；只读 Node rename 工具/CheckoutSession 与 strict SDK 独立对照。两条终端 serializer replay 失败、其余 Git 写路由与最终性能/官方客户端范围继续保持未完成。
+
+## 第 49 轮实现与验收补充合同
+
+- 第 48 轮仅留下上述 PRD 草稿，没有 Git mutation 实现。本轮复用 daemon 的有界 Git 子进程执行器，在 `common_dir` 资源队列外等待执行配额，避免同仓库排队者占满四个执行槽并阻塞其他仓库。接纳上限 64；连接取消不撤销已接纳写入，daemon shutdown 停止新接纳并等待自己的写入 owner。
+- 在仓库队列内先取得相关 worktree 集合，rename 在操作结束（包括执行失败）后、refresh 在重读 status 前，失效共享 GitService 与 daemon diff flight。源路径均使用 canonical worktree root；旧 flight 已有等待者可取得旧快照，但其完成不得重新进入缓存。长 TTL 和受控旧 flight 测试验证此边界。
+- 请求响应对齐 Node v0.18.2 schema，slug 预检文案与 detached/unborn 拒绝对齐 Node；原始 Git stderr 保持不外泄。refresh 仅实现本地状态强制重读，不声明 forge 网络刷新、workspace 增量广播或 Paseo 元数据重绑已完成。
 
 ## 第 30 轮阶段验证
 
