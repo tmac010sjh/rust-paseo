@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 49 轮正式集成，接续第 48 轮未落地的 Git 当前分支重命名/本地刷新合同，补齐有界写入所有权、仓库级排队和缓存失效。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
+- 阶段：第 50 轮正式集成，收好第 49 轮 Git 当前分支重命名/本地刷新实现与网络测试草稿，补齐负探测缓存恢复和真实 Node/SDK Oracle。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -439,6 +439,12 @@ PASEO_ORACLE_RESULT=/tmp/rp-3a-round37-once-oracle-result.json node scripts/rp-3
 - 第 48 轮仅留下上述 PRD 草稿，没有 Git mutation 实现。本轮复用 daemon 的有界 Git 子进程执行器，在 `common_dir` 资源队列外等待执行配额，避免同仓库排队者占满四个执行槽并阻塞其他仓库。接纳上限 64；连接取消不撤销已接纳写入，daemon shutdown 停止新接纳并等待自己的写入 owner。
 - 在仓库队列内先取得相关 worktree 集合，rename 在操作结束（包括执行失败）后、refresh 在重读 status 前，失效共享 GitService 与 daemon diff flight。源路径均使用 canonical worktree root；旧 flight 已有等待者可取得旧快照，但其完成不得重新进入缓存。长 TTL 和受控旧 flight 测试验证此边界。
 - 请求响应对齐 Node v0.18.2 schema，slug 预检文案与 detached/unborn 拒绝对齐 Node；原始 Git stderr 保持不外泄。refresh 仅实现本地状态强制重读，不声明 forge 网络刷新、workspace 增量广播或 Paseo 元数据重绑已完成。
+
+## 第 50 轮 Git mutation 收尾合同
+
+- 写请求接纳后先显式失效调用路径的 Git 探测/路径解析缓存，再探测 canonical repository 和加入 common_dir 队列。若客户端在目录尚未 `git init` 时读过状态，随后初始化该目录，rename/refresh 必须能立即恢复，不能等负缓存 TTL。排队取得仓库锁后仍刷新 worktree membership，完成后再失效所有相关读缓存；保留既有 owner/配额/取消边界。
+- Node v0.18.2 的 `validateBranchSlug` 长度以 JS UTF-16 code unit 计数；Rust 必须保持相同错误判定顺序，51 个 emoji 先报超过 100 字符。Git 允许当前分支从 `main` 改成 `main/child`，不把这一合法迁移当冲突；已有其他分支的前缀/子 ref 冲突仍拒绝且不修改仓库。
+- 独立 Oracle 在隔离临时目录内执行只读安装包的真实 `renameCurrentBranch` 和 `CheckoutSession`，并用 strict DaemonClient 的 renameBranch/checkoutRefresh/TCP/Unix 复现相同输入；对比成功分支、slug 错误和错误 code，Git stderr 仍脱敏，不强求路径和原始错误字符串相等。Node refresh 的 forge/status/diff 调用用可记录适配器探针验证顺序，明确不冒充真实 forge/watcher runtime。检查 dirty HEAD/index/文件、linked worktree 缓存、持续 diff 更新及断线后写入；未支持的 UI/元数据/远程范围继续记录。
 
 ## 第 30 轮阶段验证
 

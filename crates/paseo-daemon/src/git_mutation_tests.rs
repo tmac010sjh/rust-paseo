@@ -87,6 +87,35 @@ fn diff() -> DiffSpec {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mutations_recover_from_cached_non_repository_after_git_init() {
+    let execution = execution(None).await;
+    for branch in [None, Some("initialized")] {
+        let root = tempfile::tempdir().unwrap();
+        // Keep a failed path resolution alive for 600 seconds. A mutation must
+        // discover the new repository without waiting for error_ttl to expire.
+        assert!(matches!(
+            execution.service().probe(root.path()).await,
+            Err(GitError::NotWorkingTree(_))
+        ));
+        repository(root.path()).await;
+        assert!(execution.service().probe(root.path()).await.is_err());
+        let response = call(&execution, root.path(), branch).await;
+        assert_eq!(response["success"], true, "{response}");
+        assert_eq!(
+            execution
+                .service()
+                .status(root.path())
+                .await
+                .unwrap()
+                .branch
+                .as_deref(),
+            Some(branch.unwrap_or("main"))
+        );
+    }
+    execution.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rename_invalidates_long_lived_caches_in_every_linked_worktree() {
     let root = tempfile::tempdir().unwrap();
     repository(root.path()).await;

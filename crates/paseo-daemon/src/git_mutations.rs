@@ -137,6 +137,10 @@ async fn mutate(
     branch: Option<&str>,
 ) -> std::result::Result<Option<String>, MutationError> {
     let git = execution.service();
+    // A manual refresh or write must recover immediately after `git init` or
+    // repository replacement, even if an earlier read cached a failed probe.
+    // invalidate also clears path resolution before discovering the live root.
+    git.invalidate(cwd).await?;
     let repo = git.probe(cwd).await?;
     let _queue = execution
         .mutations()
@@ -226,7 +230,7 @@ async fn rename(
 fn validate_slug(branch: &str) -> std::result::Result<(), MutationError> {
     let message = if branch.is_empty() {
         Some("Branch name cannot be empty")
-    } else if branch.chars().count() > 100 {
+    } else if branch.encode_utf16().count() > 100 {
         Some("Branch name too long (max 100 characters)")
     } else if !branch
         .bytes()
