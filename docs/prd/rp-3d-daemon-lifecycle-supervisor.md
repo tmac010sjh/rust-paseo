@@ -20,7 +20,7 @@
 | daemon 前台运行时与进程级回归 | `crates/paseo-daemon/src/lifecycle/service.rs`、`crates/paseo-daemon/src/main.rs`、`crates/paseo-daemon/tests/lifecycle_binary.rs` |
 | 第 8 轮预研收尾与复验脱敏证据 | `docs/validation/rp-3d-lifecycle-round8.json` |
 | 第 9 轮正式恢复与 CLI 隔离验收 | `crates/paseo-daemon/src/lifecycle/execution.rs`、`crates/paseo-daemon/src/lifecycle/execution_tests.rs`、`crates/paseo-cli/tests/lifecycle.rs`、`scripts/lifecycle_runtime_oracle.mjs`、`docs/validation/rp-3d-lifecycle-round9*.json` |
-| 第 11 轮最终验收与性能原始样本 | `docs/validation/rp-3d-lifecycle-round11*.json`、`scripts/lifecycle_bench.mjs`；本地运行日志仅保留在 worktree 的 `target/lifecycle-round11/` |
+| 第 11 轮最终验收与性能原始样本 | `docs/validation/rp-3d-lifecycle-round11*.json`、`scripts/lifecycle_bench.mjs`、`scripts/cli_live_oracle.mjs`；本地运行日志仅保留在 worktree 的 `target/lifecycle-round11/` |
 | CLI 生命周期与就绪输出 | `crates/paseo-cli/src/` |
 
 ## 2. 已核对的基线与差异
@@ -191,3 +191,4 @@
 - 严格 Clippy 发现 §13 在 Provider actor 中添加 process-group guard 后，`run_actor` 从 7 个参数增加为 8 个，触发 `too_many_arguments`。在本范围内将子进程与其 RAII 进程组 guard 合并成一个私有所有权参数，保留 spawn 前建立 guard、取消时清理和原有信号时序，不用 lint 豁免。后续 lint 继续发现 daemon 参数解析在 Default 初始化后单独设置 `supervisor_binary`，触发 `field_reassign_with_default`；将该字段直接置于结构体初始化式，仍由原有循环解析 Provider binary 选项。两处均没有公共协议、默认值或配置行为变更。
 - 性能口径保持 §13：release、4 worker、每轮各一个 Rust/Node 实例串行运行、50 个 WS 客户端各发 100 次 ping、保留全部原始 RTT 并用 nearest-rank 计算 P99；采样空闲/负载后 RSS 与 VmHWM，记录启动和带连接的 SIGTERM 退出耗时。基准入口须校验只读 Node server 确为 0.18.2、每个连接已完成 server_info 握手，并记录 CPU/架构、Node 版本及起止主机负载，便于解释共享主机抖动。完整五分钟 Agent/轮询混合压测是上位系统验收，不以该本地 ping 基准代替。Node 使用只读 v0.18.2 `createTestPaseoDaemon`（确定性 Provider），其启动包含测试 fixture 初始化；比较必须保留该限制。
 - 独立 Node helper、严格 v0.18.2 SDK 和 CLI 对拍分别出具本轮脱敏报告；第 10 轮已存在但尚未提交的两份 Oracle 证据随本轮保存，不重写其内容。最终数据与门禁结果追加于本节。
+- release CLI Oracle 首次在 host `serverId` 比较遇到异步发现竞态：只读 Node `connected-hosts/index.js` 的 `accept` 先异步持久化发现的 serverId，再判定 self_host；顺序执行的两次 CLI 读取可能跨过该提交。Rust CLI 直接透传 `hosts.list`，没有独立缓存。将原本位于比较之后的 `host disable` 检查提前，在 Node 共享 mutation writer 完成停用后再比较两份静态投影；仍比较 serverId 和所有原有字段，不加入重试、不删除断言、不变更 daemon/CLI 实现。原始失败单独保存为 `docs/validation/rp-3d-lifecycle-round11-cli-oracle-initial-failure.json`，随后重新完整运行 30 项对拍。
