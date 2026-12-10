@@ -1,8 +1,10 @@
 {
   "scope": "rp-3b loopback transport overhead; SAME release Rust daemon, local WS baseline vs protected relay",
   "prd": "docs/prd/rp-3b-daemon-relay-bridge.md",
-  "passed": true,
+  "execution_completed": true,
+  "execution_note": "Initial run overlapped this task's Clippy check; raw samples retained. See release-measurements-serial-recheck.json for a later three-round run without concurrent builds/checks from this task.",
   "method": {
+    "measured_rpc_total": 12000,
     "serial_rounds": 3,
     "daemon_workers": 4,
     "warmup_rpc": 100,

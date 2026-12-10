@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fixture, JsonPeer, root } from './relay_bridge_harness.mjs';
 
+const outputIndex = process.argv.indexOf('--output');
+const output = outputIndex >= 0 ? process.argv[outputIndex + 1] : 'release-measurements.json';
+assert(output && /^[a-z0-9-]+\.json$/.test(output), 'output must be a fixture basename');
 const binary = process.env.PASEO_RELAY_DAEMON ?? resolve(process.env.CARGO_TARGET_DIR ?? '/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge', 'release/paseo-daemon');
 const samples = 1000;
 const concurrentClients = 50;
@@ -87,9 +90,11 @@ try {
     console.log(JSON.stringify({ round: n, local: { sequential: local.sequential, concurrent: local.concurrent, memory: local.daemon_memory }, relay: { sequential: relay.sequential, concurrent: relay.concurrent, memory: relay.daemon_memory } }));
   }
   const result = {
+    execution_completed: true,
     scope: 'rp-3b loopback transport overhead; SAME release Rust daemon, local WS baseline vs protected relay',
-    prd: 'docs/prd/rp-3b-daemon-relay-bridge.md', passed: true,
+    prd: 'docs/prd/rp-3b-daemon-relay-bridge.md',
     method: {
+      measured_rpc_total: 3 * 2 * (samples + concurrentClients * requestsPerClient),
       serial_rounds: 3, daemon_workers: 4, warmup_rpc: 100, sequential_rpc_per_mode_per_round: samples,
       concurrent_clients: concurrentClients, concurrent_requests_per_client: requestsPerClient,
       rpc: 'project.list.request on empty isolated home; one in-flight request per client',
@@ -106,7 +111,7 @@ try {
       note: 'Observed flags report this narrow workload only, not full-product acceptance or a speedup claim.',
     },
   };
-  await writeFile(join(root, 'crates/paseo-daemon/fixtures/relay-bridge/release-measurements.json'), `${JSON.stringify(result, null, 2)}\n`);
+  await writeFile(join(root, 'crates/paseo-daemon/fixtures/relay-bridge', output), `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify(result.observed_targets));
 } catch (error) {
   console.error('relay release measurement failed:', error.stack);

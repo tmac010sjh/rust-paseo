@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3b-daemon-relay-bridge`，第 1–3 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 状态：前置已同步，正式接入进行中；第 6 轮验收覆盖真实加密会话与 daemon 生命周期，最终状态以下文验证记录为准。
+- 状态：桥接功能及独立 Node/SDK 验收完成；第 13 轮复测窄口径延迟/内存达标。官方无凭据配对兼容性仍被上游公共鉴权合同阻断，尚未宣称完整官方 UI 兼容；具体证据和边界见 §16。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
 
 ## 1. 目标与本轮边界
@@ -157,8 +157,12 @@
 - Node legacy 用例省略 enabled 字段，验证正式入口的旧配置默认开启；`publicEndpoint=advertised.invalid:443` 仅用于展示，实际只拨号 loopback endpoint。提供的 Node daemon 密钥经跨语言真实握手及停机后不变性断言验证被复用。
 - 新增正式二进制 2 项 Cargo 测试通过：relay 禁用不读取/替换故意损坏的 E2EE key；启用时非法 endpoint、损坏 key、不匹配公私钥（含 enabled 缺失的旧配置）都在报告 ready 前拒绝，固定错误文案不泄露身份/配置内容，不静默重建坏身份。
 - Oracle 实测确认 Node 没有 passwordHash 时允许无凭据 hello，Rust 公共 gate 返回 password_required；严格 SDK 携 localCredential 的 protected hello 和 project.list 通过，不把此结果说成无凭据官方 UI 配对兼容。
-- 已完成三轮 release 实测：每轮本地与 relay 各 1,000 次串行 `project.list`、50 个客户端各 20 次并发，共 6,000 条计时 RPC；P50/P99 均为 nearest-rank，RSS 来自 daemon `/proc`，不含 Node/mock。结果文件为 `crates/paseo-daemon/fixtures/relay-bridge/release-measurements.json`。并发 relay P99 为 93.11 / 40.17 / 30.53ms，50 客户端 RSS 为 23,477 / 23,527 / 23,625 KiB（采样峰值 23,781 / 23,848 / 23,805 KiB）；内存低于 35 MiB，但三轮中首轮 P99 超过 50ms，不能宣称此目标通过。直连 P99 为 29.31 / 17.27 / 18.54ms。逐轮结果受宿主调度影响；只说明 loopback 加密中继开销，非性能提升承诺。墙钟含 daemon 启停每场景约 0.5–3.2 秒。
+- 已完成三轮 release 初测：每轮本地与 relay 各 1,000 次串行 `project.list`、50 个客户端各 20 次并发，共 12,000 条计时 RPC；P50/P99 均为 nearest-rank，RSS 来自 daemon `/proc`，不含 Node/mock。结果文件为 `crates/paseo-daemon/fixtures/relay-bridge/release-measurements.json`。并发 relay P99 为 93.11 / 40.17 / 30.53ms，50 客户端 RSS 为 24,040 / 24,092 / 24,192 KiB（采样峰值 24,352 / 24,420 / 24,376 KiB）；内存低于 35 MiB，但三轮中首轮 P99 超过 50ms，不能宣称此目标通过。直连 P99 为 29.31 / 17.27 / 18.54ms。首轮与 Clippy 检查存在时间重叠，逐轮结果受宿主调度影响；保留全部初测原始数据，增加无本任务编译/静态检查并行的串行复测以确认尾延迟。只说明 loopback 加密中继开销，非性能提升承诺。墙钟含 daemon 启停每场景约 0.5–3.2 秒。
 - `cargo test --offline --locked -p paseo-daemon` 全部 **192 项测试 / 24 个 suite 通过**。`cargo fmt --all -- --check` 通过。标准 `cargo clippy -p paseo-daemon --all-targets -- -D warnings` 受 workspace 其他 package 与已存在 vendor `vt100` lint 阻断（缺少 package metadata / unnested or-patterns）；缩窄到 `--no-deps` 后最初发现并修正了 `secure.rs` 一处 needless borrow，修正后 `cargo clippy --offline --locked -p paseo-daemon --all-targets --no-deps -- -D warnings` 通过。未改动 vendor 或 workspace metadata 来掩盖该阻断。
+
+- 编译与检查结束后，使用相同 release 二进制、相同脚本、相同 3 轮串行负载复测（不并行本任务其他检查）；原始结果另存 `release-measurements-serial-recheck.json`，初测不覆盖。3 轮 relay 的 50 并发 P99 为 **23.371 / 16.818 / 13.886ms**（直连 **9.376 / 4.181 / 8.000ms**），RSS 采样峰值 **24,288 / 24,284 / 24,316 KiB**，全部低于本窄口径 50ms / 35MiB 门槛；串行 relay P99 **0.928 / 0.616 / 0.496ms**，含启停墙钟 **1,458 / 1,287 / 1,135ms**。不证明系统整体在宿主抢占下的延迟保证，也不证明 5 分钟 Provider/PTY 混合负载通过。
+- 独立 Node/SDK 在 release 二进制上再次通过，结果文件已更新；离线 URL/控制差分再次通过（8 URL / 14 控制 / 5 路由 / 4 元数据），未改动历史结果。最终指定命令 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon` **192/192 通过**。
+- 当前子项目可自行完成的桥接实现、TLS/Noise mock、Node/SDK、正式入口和三轮证据已完成。剩余官方无凭据配对客户端被公共 `authenticate_hello` 仅支持 localCredential 的合同阻断。§11/13 明确不可单独放宽 relay 鉴权，本子项目不改变整个 daemon 的公共授权策略；须由公共鉴权范围对齐 Node 的 passwordHash/无密码 admission 后，才能完成官方无凭据配对验收。标准全依赖 Clippy 的 vendor/workspace lint 也超出本子项目修改范围。本轮因此不报完整任务 done，避免将窄口径 SDK 携凭据成功误作官方 UI 兼容。
 
 ## 12. 第 8 轮正式实现记录
 
