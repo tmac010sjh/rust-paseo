@@ -9,6 +9,7 @@ use tokio::{
 use crate::{
     auth::LocalCredential,
     dispatch::SessionDispatcher,
+    lifecycle::metrics::RuntimeMetrics,
     transport::{LocalServer, LocalSession, LocalTransportConfig},
 };
 
@@ -48,13 +49,24 @@ impl SessionServer {
         dispatcher: Arc<SessionDispatcher>,
         credential: LocalCredential,
     ) -> io::Result<Self> {
+        Self::bind_with_metrics(config, dispatcher, credential, None).await
+    }
+
+    pub async fn bind_with_metrics(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        credential: LocalCredential,
+        metrics: Option<Arc<RuntimeMetrics>>,
+    ) -> io::Result<Self> {
         if config.shutdown_timeout.is_zero() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "shutdown timeout must be positive",
             ));
         }
-        let mut transport = LocalServer::bind(config.transport.clone(), credential).await?;
+        let mut transport =
+            LocalServer::bind_with_metrics(config.transport.clone(), credential, metrics.clone())
+                .await?;
         let address = transport.local_addr();
         let (stop, mut stopping) = watch::channel(false);
         let supervisor = tokio::spawn(async move {
@@ -66,7 +78,8 @@ impl SessionServer {
                     Some(_) = sessions.join_next(), if !sessions.is_empty() => {},
                     session = transport.accept() => match session {
                         Some(session) if sessions.len() < config.transport.max_connections.get() => {
-                            sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone()));
+                            let session_metrics = metrics.clone();
+                            sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),session_metrics));
                         }
                         Some(_) => {},
                         None => break,
@@ -93,14 +106,25 @@ impl SessionServer {
         self.address
     }
 
-    pub async fn shutdown(mut self) -> io::Result<()> {
-        let _ = self.stop.send(true);
-        if let Some(supervisor) = self.supervisor.take() {
-            supervisor
-                .await
-                .map_err(|_| io::Error::other("session supervisor failed"))??;
+    /// Wait for an unexpected supervisor exit as well as explicit shutdown.
+    /// Cancellation leaves the join handle owned by this server for cleanup.
+    pub async fn wait(&mut self) -> io::Result<()> {
+        if let Some(supervisor) = self.supervisor.as_mut() {
+            let result = supervisor.await;
+            self.supervisor.take();
+            result.map_err(|_| io::Error::other("session supervisor failed"))??;
         }
         Ok(())
+    }
+
+    /// Stop listener admission immediately; `shutdown` also joins all cleanup.
+    pub fn request_shutdown(&self) {
+        self.stop.send_replace(true);
+    }
+
+    pub async fn shutdown(mut self) -> io::Result<()> {
+        self.request_shutdown();
+        self.wait().await
     }
 }
 
@@ -115,7 +139,9 @@ async fn serve_session(
     dispatcher: Arc<SessionDispatcher>,
     request_limit: usize,
     mut stopping: watch::Receiver<bool>,
+    metrics: Option<Arc<RuntimeMetrics>>,
 ) {
+    let _session = metrics.as_ref().map(|metrics| metrics.session());
     if session
         .outbound
         .try_send(dispatcher.initial_state())

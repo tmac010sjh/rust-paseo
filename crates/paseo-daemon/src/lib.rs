@@ -29,9 +29,10 @@ mod terminal_wrap;
 pub mod timeline;
 mod timeline_projection;
 pub mod transport;
+mod transport_http;
 
 pub const DAEMON_NAME: &str = "rust-paseo-daemon";
 
-/// Standalone lifecycle primitives; service/CLI integration follows W3.1 and W3.3.
+/// Linux lifecycle ownership and primitives, reusable by daemon and CLI entries.
 #[cfg(target_os = "linux")]
 pub mod lifecycle;

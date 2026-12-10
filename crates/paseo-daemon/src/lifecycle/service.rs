@@ -1,0 +1,244 @@
+//! Explicit-home foreground ownership. CLI commands can reuse this entry point.
+
+use std::{
+    io,
+    io::Write,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use crate::{
+    auth::LocalCredential,
+    dispatch::SessionDispatcher,
+    provider_runs::ProviderLaunchConfig,
+    server::{SessionServer, SessionServerConfig},
+};
+
+use super::{
+    creation_cleanup::{CreationCleanup, CreationCleanupConfig},
+    log::{LifecycleEvent, LogLevel},
+    log_worker::{LogHandle, LogWorker, LogWorkerConfig},
+    metrics::{Phase, RuntimeMetrics},
+    pid::PidLock,
+    shutdown::ShutdownCoordinator,
+};
+
+pub struct ForegroundConfig {
+    pub home: PathBuf,
+    pub listen: SocketAddr,
+    pub unix_socket: Option<PathBuf>,
+    pub providers: ProviderLaunchConfig,
+    pub creations: CreationCleanupConfig,
+}
+
+/// Acquire exclusive ownership before touching storage, credentials or listeners.
+/// Signals must already be registered by the caller. All admitted cleanup is
+/// awaited before the PID guard is released; cancelling cleanup on a deadline
+/// would otherwise allow a replacement daemon to race outstanding disk work.
+pub async fn run_foreground(
+    config: ForegroundConfig,
+    shutdown: ShutdownCoordinator,
+) -> io::Result<()> {
+    if !config.home.is_absolute()
+        || !config.listen.ip().is_loopback()
+        || config
+            .unix_socket
+            .as_ref()
+            .is_some_and(|path| !path.is_absolute())
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid daemon home or listener",
+        ));
+    }
+    let home = config.home.clone();
+    let pid = Arc::new(Mutex::new(
+        blocking(move || PidLock::acquire(&home, None)).await?,
+    ));
+    let metrics = Arc::new(RuntimeMetrics::default());
+    let hostname = pid
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .info()
+        .hostname
+        .clone();
+    let logs = match LogWorker::start(
+        &config.home,
+        hostname,
+        LogWorkerConfig::default(),
+        metrics.clone(),
+    )
+    .await
+    {
+        Ok(logs) => logs,
+        Err(error) => {
+            release_pid(pid).await?;
+            return Err(error);
+        }
+    };
+    let log = logs.handle();
+    event(&log, LogLevel::Info, LifecycleEvent::Started);
+    metrics.advance(Phase::Recovering);
+    let result = serve(config, &shutdown, &metrics, &log, &pid).await;
+    metrics.advance(Phase::Draining);
+    event(
+        &log,
+        if result.is_ok() {
+            LogLevel::Info
+        } else {
+            LogLevel::Error
+        },
+        if result.is_ok() {
+            LifecycleEvent::Stopped
+        } else {
+            LifecycleEvent::ShutdownFailed
+        },
+    );
+    // Do not let either a sync error or a server error skip the remaining cleanup.
+    let log_result = logs.shutdown().await;
+    let pid_result = release_pid(pid).await;
+    metrics.advance(Phase::Stopped);
+    result.and(log_result.map(|_| ())).and(pid_result)
+}
+
+async fn serve(
+    config: ForegroundConfig,
+    shutdown: &ShutdownCoordinator,
+    metrics: &Arc<RuntimeMetrics>,
+    log: &LogHandle,
+    pid: &Arc<Mutex<PidLock>>,
+) -> io::Result<()> {
+    let mut stopping = shutdown.subscribe();
+    if stopping.borrow().is_some() {
+        event(log, LogLevel::Info, LifecycleEvent::ShutdownRequested);
+        return Ok(());
+    }
+    let dispatcher =
+        match SessionDispatcher::open_with_providers(&config.home, config.providers).await {
+            Ok(dispatcher) => dispatcher,
+            Err(_) => {
+                event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
+                return Err(io::Error::other("dispatcher initialization failed"));
+            }
+        };
+    let mut server_config = SessionServerConfig::default();
+    server_config.transport.listen = config.listen;
+    server_config.transport.unix_socket = config.unix_socket;
+    let mut server = match bind_server(server_config, dispatcher.clone(), metrics.clone()).await {
+        Ok(server) => server,
+        Err(error) => {
+            event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
+            dispatcher.shutdown().await;
+            return Err(error);
+        }
+    };
+    let cleanup = match CreationCleanup::start(
+        dispatcher.storage().creations.clone(),
+        config.creations,
+        metrics.clone(),
+        log.clone(),
+    ) {
+        Ok(cleanup) => cleanup,
+        Err(error) => {
+            event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
+            // Dropping SessionServer would only notify a detached supervisor.
+            // Keep PID ownership until its listener/dispatcher cleanup is joined.
+            let _ = server.shutdown().await;
+            return Err(error);
+        }
+    };
+    let address = server.local_addr();
+    let result = if stopping.borrow().is_some() {
+        Ok(())
+    } else {
+        // Disk work and stdout publication stay off the Tokio request workers.
+        let server_id = dispatcher.storage().home.get_or_create_server_id().await;
+        match server_id {
+            Ok(server_id) => {
+                let pid = pid.clone();
+                blocking(move || {
+                    pid.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .publish_ready(address, server_id)
+                })
+                .await
+            }
+            Err(_) => Err(io::Error::other("server identity read failed")),
+        }
+    };
+    let result = if result.is_ok() && stopping.borrow().is_none() {
+        metrics.advance(Phase::Ready);
+        let ready = blocking(move || {
+            writeln!(
+                io::stdout().lock(),
+                "{}",
+                serde_json::json!({"event":"listening","address":address})
+            )
+        })
+        .await;
+        // First-request-wins also handles a signal received during startup.
+        if ready.is_ok() && stopping.borrow_and_update().is_none() {
+            tokio::select! {
+                _ = stopping.changed() => Ok(()),
+                stopped = server.wait() => {
+                    stopped.and(Err(io::Error::other("session server stopped unexpectedly")))
+                },
+            }
+        } else {
+            ready
+        }
+    } else {
+        result
+    };
+    metrics.advance(Phase::Draining);
+    event(log, LogLevel::Info, LifecycleEvent::ShutdownRequested);
+    server.request_shutdown();
+    let gc_result = cleanup.shutdown().await;
+    let stopped = server.shutdown().await;
+    result.and(gc_result).and(stopped)
+}
+
+async fn bind_server(
+    config: SessionServerConfig,
+    dispatcher: Arc<SessionDispatcher>,
+    metrics: Arc<RuntimeMetrics>,
+) -> io::Result<SessionServer> {
+    let home = &dispatcher.storage().home;
+    let token = match home
+        .read_local_credential()
+        .await
+        .map_err(|_| io::Error::other("credential read failed"))?
+    {
+        Some(token) => token,
+        None => home
+            .rotate_local_credential()
+            .await
+            .map_err(|_| io::Error::other("credential initialization failed"))?,
+    };
+    let credential = LocalCredential::from_token(&token)
+        .map_err(|_| io::Error::other("invalid local credential"))?;
+    SessionServer::bind_with_metrics(config, dispatcher, credential, Some(metrics))
+        .await
+        .map_err(|_| io::Error::other("local server bind failed"))
+}
+
+async fn release_pid(pid: Arc<Mutex<PidLock>>) -> io::Result<()> {
+    blocking(move || pid.lock().unwrap_or_else(|e| e.into_inner()).release()).await
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| io::Error::other("lifecycle worker failed"))?
+}
+
+fn event(log: &LogHandle, level: LogLevel, event: LifecycleEvent) {
+    let _ = log.try_log(
+        chrono::Utc::now().timestamp_millis().max(0) as u64,
+        level,
+        event,
+    );
+}

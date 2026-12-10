@@ -38,6 +38,69 @@ fn pid_exclusive_private_and_restartable() {
 }
 
 #[test]
+fn pid_ready_publication_is_private_atomic_and_releases_the_new_inode() {
+    let home = tempfile::tempdir().unwrap();
+    let mut guard = PidLock::acquire(home.path(), None).unwrap();
+    let original = guard.info().clone();
+    let inode = fs::metadata(home.path().join("paseo.pid")).unwrap().ino();
+    guard
+        .publish_ready("127.0.0.1:12345".parse().unwrap(), "fixture-server".into())
+        .unwrap();
+    let info = read_pid_lock(home.path()).unwrap().unwrap();
+    assert_eq!(info.listen.as_deref(), Some("127.0.0.1:12345"));
+    assert_eq!(info.server_id.as_deref(), Some("fixture-server"));
+    assert_eq!(info.pid, original.pid);
+    assert_eq!(info.started_at, original.started_at);
+    assert_eq!(info.process_start_ticks, original.process_start_ticks);
+    let metadata = fs::metadata(home.path().join("paseo.pid")).unwrap();
+    assert_ne!(metadata.ino(), inode);
+    assert_eq!(metadata.mode() & 0o777, 0o600);
+    assert_eq!(info, *guard.info());
+    guard.release().unwrap();
+    assert!(read_pid_lock(home.path()).unwrap().is_none());
+    assert!(
+        guard
+            .publish_ready("127.0.0.1:12345".parse().unwrap(), "fixture-server".into())
+            .is_err()
+    );
+}
+
+#[test]
+fn pid_ready_publication_rejects_replaced_modified_and_invalid_metadata() {
+    for replace_inode in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let mut guard = PidLock::acquire(home.path(), None).unwrap();
+        let path = home.path().join("paseo.pid");
+        if replace_inode {
+            fs::remove_file(&path).unwrap();
+        }
+        fs::write(&path, b"replacement").unwrap();
+        assert!(
+            guard
+                .publish_ready("127.0.0.1:12345".parse().unwrap(), "fixture-server".into())
+                .is_err()
+        );
+        drop(guard);
+        assert_eq!(fs::read(&path).unwrap(), b"replacement");
+    }
+    let home = tempfile::tempdir().unwrap();
+    let mut guard = PidLock::acquire(home.path(), None).unwrap();
+    let bytes = fs::read(home.path().join("paseo.pid")).unwrap();
+    for (address, id) in [
+        ("0.0.0.0:12345", "id"),
+        ("127.0.0.1:0", "id"),
+        ("127.0.0.1:12345", ""),
+    ] {
+        assert!(
+            guard
+                .publish_ready(address.parse().unwrap(), id.into())
+                .is_err()
+        );
+        assert_eq!(fs::read(home.path().join("paseo.pid")).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn pid_parallel_acquirers_have_one_winner() {
     let home = tempfile::tempdir().unwrap();
     let barrier = Arc::new(Barrier::new(8));

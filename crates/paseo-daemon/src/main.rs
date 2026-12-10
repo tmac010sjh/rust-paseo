@@ -1,10 +1,11 @@
 use std::{net::SocketAddr, path::PathBuf};
 
 use paseo_daemon::{
-    auth::LocalCredential,
-    dispatch::SessionDispatcher,
+    lifecycle::{
+        service::{ForegroundConfig, run_foreground},
+        shutdown::{ShutdownCoordinator, ShutdownReason},
+    },
     provider_runs::ProviderLaunchConfig,
-    server::{SessionServer, SessionServerConfig},
 };
 
 struct Args {
@@ -77,40 +78,33 @@ fn main() {
 }
 
 async fn run(args: Args) -> Result<(), String> {
-    let dispatcher = SessionDispatcher::open_with_providers(&args.home, args.providers)
-        .await
-        .map_err(|error| error.to_string())?;
-    let home = &dispatcher.storage().home;
-    let token = if let Some(token) = home
-        .read_local_credential()
-        .await
-        .map_err(|_| "credential read failed")?
-    {
-        token
-    } else {
-        home.rotate_local_credential()
-            .await
-            .map_err(|_| "credential initialization failed")?
-    };
-    let credential = LocalCredential::from_token(&token).map_err(|_| "invalid local credential")?;
-    let mut config = SessionServerConfig::default();
-    config.transport.listen = args.listen;
-    config.transport.unix_socket = args.unix_socket;
+    // Register before PID/storage initialization; a startup signal is retained by
+    // the coordinator and cannot turn into an unhandled process termination.
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|_| "signal initialization failed")?;
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|_| "signal initialization failed")?;
-    let server = SessionServer::bind(config, dispatcher, credential)
-        .await
-        .map_err(|_| "local server bind failed")?;
-    // Readiness contains only the bound endpoint. Never print credentials or home contents.
-    println!(
-        "{}",
-        serde_json::json!({"event":"listening", "address":server.local_addr()})
-    );
-    tokio::select! { _ = terminate.recv() => {}, _ = interrupt.recv() => {} }
-    server
-        .shutdown()
-        .await
-        .map_err(|_| "server shutdown failed".into())
+    let shutdown = ShutdownCoordinator::default();
+    let signals = shutdown.clone();
+    let signal_task = tokio::spawn(async move {
+        let reason = tokio::select! {
+            _ = terminate.recv() => ShutdownReason::Sigterm,
+            _ = interrupt.recv() => ShutdownReason::Sigint,
+        };
+        signals.request(reason);
+    });
+    let result = run_foreground(
+        ForegroundConfig {
+            home: args.home,
+            listen: args.listen,
+            unix_socket: args.unix_socket,
+            providers: args.providers,
+            creations: Default::default(),
+        },
+        shutdown,
+    )
+    .await;
+    signal_task.abort();
+    let _ = signal_task.await;
+    result.map_err(|error| error.to_string())
 }

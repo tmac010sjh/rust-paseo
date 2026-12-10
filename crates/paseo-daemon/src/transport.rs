@@ -2,7 +2,10 @@
 //!
 //! The session dispatcher supplies initial status and validates business messages.
 
-use crate::auth::{Hello, HelloRequest, LocalCredential};
+use crate::{
+    auth::{Hello, HelloRequest, LocalCredential},
+    lifecycle::metrics::RuntimeMetrics,
+};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::{
@@ -21,7 +24,7 @@ use tokio::{
     time::timeout,
 };
 use tokio_tungstenite::{
-    WebSocketStream, accept_async_with_config,
+    WebSocketStream,
     tungstenite::{Message, protocol::WebSocketConfig},
 };
 
@@ -122,6 +125,14 @@ impl LocalServer {
         config: LocalTransportConfig,
         credential: LocalCredential,
     ) -> io::Result<Self> {
+        Self::bind_with_metrics(config, credential, None).await
+    }
+
+    pub async fn bind_with_metrics(
+        config: LocalTransportConfig,
+        credential: LocalCredential,
+        metrics: Option<Arc<RuntimeMetrics>>,
+    ) -> io::Result<Self> {
         if !config.listen.ip().is_loopback() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -166,6 +177,7 @@ impl LocalServer {
             session_tx,
             stop,
             socket_identity,
+            metrics,
         ));
         Ok(Self {
             address,
@@ -208,6 +220,7 @@ async fn supervise(
     sessions: mpsc::Sender<LocalSession>,
     mut shutdown: watch::Receiver<bool>,
     socket_identity: Option<(u64, u64)>,
+    metrics: Option<Arc<RuntimeMetrics>>,
 ) -> io::Result<()> {
     let permits = Arc::new(Semaphore::new(config.max_connections.get()));
     let mut connections = JoinSet::new();
@@ -224,8 +237,8 @@ async fn supervise(
                         continue;
                     }
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
-                        let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
+                        let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics).await; });
                     }
                 }
                 Err(error) => break Err(error),
@@ -238,8 +251,8 @@ async fn supervise(
             } => match accepted {
                 Ok((stream, _)) => {
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
-                        let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
+                        let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics).await; });
                     }
                 }
                 Err(error) => break Err(error),
@@ -270,18 +283,19 @@ async fn connection<S>(
     credential: Arc<LocalCredential>,
     sessions: mpsc::Sender<LocalSession>,
     mut shutdown: watch::Receiver<bool>,
+    metrics: Option<Arc<RuntimeMetrics>>,
 ) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let _connection = metrics.as_ref().map(|metrics| metrics.connection());
     let ws_config = WebSocketConfig::default()
         .read_buffer_size(4096)
         .write_buffer_size(4096)
         .max_message_size(Some(config.message_bytes.get()))
         .max_frame_size(Some(config.message_bytes.get()));
     let handshake = async {
-        let mut socket = accept_async_with_config(stream, Some(ws_config))
-            .await
-            .ok()?;
+        let mut socket =
+            crate::transport_http::accept(stream, ws_config, &credential, metrics.as_ref()).await?;
         let Some(Ok(Message::Text(text))) = socket.next().await else {
             return None;
         };

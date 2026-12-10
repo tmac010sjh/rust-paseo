@@ -1,9 +1,9 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 3 轮预研收尾；已复核 W3.1 (`rp-3a-daemon-ws-core`) handoff 为 `done=true`，W3.3 (`rp-3c-rust-cli`) 仍为 `done=false`；本 worktree 尚未同步正式入口，禁止声明完成。
+- 状态：第 6 轮；接续第 5 轮超时遗留的 daemon 接入改动。已同步 W3.1 daemon、storage 和 Provider/PTY 公共实现，W3.3 CLI handoff 仍为 `done=false`，本 worktree 的 CLI 入口仍为占位程序；禁止声明完成。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 本轮范围：纠正差分脚本遗留的 `/dev/shm` 构建路径，复跑指定磁盘 target 下的验收与 Node oracle，更新等待条件。不重复扩展预研功能；已有日志 worker、PID/恢复/GC/健康原型保留，等待 CLI 前置完成后正式集成。
+- 本轮范围：接入已同步的 daemon 前台入口，先交付真实 PID 独占、就绪端点原子发布、后台 JSON 日志及 SIGTERM/SIGINT 停机；随后在相同 listener 与 credential 下接健康指标，以及复用 storage 的 creations TTL 清理。CLI 命令接入继续等待 W3.3，不覆盖其分支。历史验证报告保持不变。
 
 ## 1. 文件路径台账
 
@@ -17,7 +17,8 @@
 | Rust 差分探针 | `crates/paseo-daemon/examples/lifecycle_oracle.rs` |
 | 有界日志队列与后台线程 | `crates/paseo-daemon/src/lifecycle/log_worker.rs` |
 | 只读 Node 差分入口、脱敏验证结果 | `scripts/lifecycle_oracle.mjs`、`docs/validation/rp-3d-lifecycle.json`、`docs/validation/rp-3d-lifecycle-round2.json`、`docs/validation/rp-3d-lifecycle-round3.json` |
-| 待前置交付后接入 | `crates/paseo-daemon/src/main.rs`、daemon 路由/AgentManager、`crates/paseo-cli/src/` |
+| daemon 前台运行时与进程级回归 | `crates/paseo-daemon/src/lifecycle/service.rs`、`crates/paseo-daemon/src/main.rs`、`crates/paseo-daemon/tests/lifecycle_binary.rs` |
+| 待前置交付后接入 | `crates/paseo-cli/src/` |
 
 ## 2. 已核对的基线与差异
 
@@ -26,7 +27,7 @@
 - `paseo.pid` 是 JSON，不能简化成裸 PID。必需字段为 `pid`、`startedAt`、`hostname`、`uid`、可空 `listen`；可选 `serverId`、`desktopManaged`、`heartbeat: true`、`bootId`。
 - 日志默认 `daemon.log`、10 MiB、3 个归档；JSON 兼容 Pino 的 `time`（Unix ms）、`level`（10/20/30/40/50/60）、`pid`、`hostname`、`msg`。扩展生命周期 `event`，不存认证信息、环境变量或用户输入。
 - Node 存储使用 `lastStatus`，协议没有 `interrupted` 状态。Rust 的断电恢复目标是将残留 `running` 转成 `error`，`lastError = "Daemon interrupted before the session completed"`；不能发明新的线缆状态。恢复只处理旧 daemon execution 的记录，不影响其他 daemon 的 Agent。
-- 本轮仓库 daemon、CLI、storage 均为占位入口。预研模块不会宣称实际服务已有恢复、健康路由、定时 GC 或信号处理能力。
+- 第 1–3 轮仓库 daemon、CLI、storage 均为占位入口。第 5 轮已同步真实 daemon/storage/Provider/PTY，但 CLI 仍为占位入口；原型与实际入口的验证分别记账。
 - Rust 额外保存 `processStartTicks`（Linux `/proc/<pid>/stat` 第 22 字段，JSON 字符串）防止 PID 重用；保留 Node 可读字段。缺少该字段的 Node 活锁采取保守拒绝策略。
 - Rust 使用永久的 `paseo.pid.lock` 内核建议锁串行化同一 home 的 Rust 操作，`paseo.pid` 用已同步临时文件的 hard-link 独占发布，避免半截 JSON。Node 不遵守 sidecar 锁；保证拒绝已存活 Node，禁止混合实现同时抢占残留锁作为部署方式。
 - 空/损坏锁采取 fail-closed，不猜测 owner 后删除。Node 会短暂重读空锁并可能回收；这是有意收紧的恢复策略，须在显式修复流程中解决，不能据此杀进程。缺少 bootId/start ticks 的旧 Node 锁若 PID 存活也保守拒绝，避免只凭 wall clock 猜测身份。
@@ -87,7 +88,7 @@
 2. JSONL 10 MiB 边界、重启追加、三份保留、超大行拒绝；尾行修复（含跨缓冲、无换行和截断 UTF-8）、后台队列背压/并发/错误计数、排空/重启与 owner 丢弃测试。
 3. 恢复幂等、PID 重用/旧 boot/跨用户保护、GC 时间/类型/路径与公平 cursor 语料。
 4. 原子计数与幂等停机离线测试；独立 Node 差分脚本读取双方锁，核对默认轮转策略、基本 JSON 字段。脚本只 import 纯 helper，不启动 Node daemon、不发信号。
-5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit。差分脚本自行构建探针时也固定这两个环境变量，覆盖调用方遗留的 target 配置；禁止写入 `/dev/shm`。预研收尾使用 `pre_research_done=true`、`progress_pct=50`、`done=false`，CLI 前置未完成则进入 waiting_deps。
+5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit。差分脚本自行构建探针时也固定这两个环境变量，覆盖调用方遗留的 target 配置；禁止写入 `/dev/shm`。预研收尾使用 `pre_research_done=true`、`progress_pct=80`、`done=false`，CLI 前置未完成则进入 waiting_deps。
 
 第 3 轮发现脚本与本轮构建隔离要求冲突：旧脚本硬编码 `/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor`，即使调用方设置 `CARGO_TARGET_DIR` 也被覆盖。先在此记录差异，再把脚本默认构建位置修正为上面的专属磁盘 target。第 1、2 轮历史报告保留当时实际执行路径，不作为当前复现命令。
 
@@ -116,4 +117,28 @@
 - 修正 `scripts/lifecycle_oracle.mjs` 的默认 Cargo target 为 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor`，继续固定 `CARGO_INCREMENTAL=0`；脚本会覆盖调用方继承的旧 target 环境变量。未修改第 1、2 轮历史验证报告，也未读取或清理旧 `/dev/shm` 构建目录。
 - 在指定磁盘 target 下执行 §5 的验收命令，**33 项 Rust 测试全部通过，0 失败**。运行 `node scripts/lifecycle_oracle.mjs`（不传入预构建探针，实际验证修正后的默认构建分支），**8 项 Node v0.18.2 差分检查全部通过**；只操作脚本自己的临时 home 与子进程，没有网络 listener。
 - 本轮仅修正构建脚本及对应 PRD/证据，不新增原型功能，不改正式入口。已有 manifest unused dependency 警告仍属占位依赖；没有新增 Rust 改动，不重复运行 Clippy 或扩展测试。脱敏复现记录见 [rp-3d-lifecycle-round3.json](../validation/rp-3d-lifecycle-round3.json)。
-- 预研交付已经完成并提交，保持 **50%**，`done=false`、`pre_research_done=true`、`blocked=true`。剩余阻塞为 **rp-3c-rust-cli 未完成，正式公共 API 尚未同步**。请监督器置为 `waiting_deps`，依赖完成并同步后再唤醒；下一步按 §3–4 核对接口并接入真实服务，不继续重复预研。正式服务信号恢复、持久化修复、受限孤儿清理、认证健康 HTTP、定时 TTL 与 P99/RSS 均待集成验证。
+- 预研交付已经完成并提交，保持 **50%**，`done=false`、`pre_research_done=true`、`blocked=true`。剩余阻塞为 **rp-3c-rust-cli 未完成，正式公共 API 尚未同步**。请监督器置为 `waiting_deps`，依赖完成并同步后再唤醒；下一步按 §3–4 核对接口并接入真实服务，不继续重复预研。
+
+## 9. 第 5–6 轮：已同步 daemon 的独立接入
+
+### 9.1 前台入口接入合同（本轮先实现）
+
+- `lifecycle::service::run_foreground` 接受显式 home、loopback listen、可选 Unix socket、ProviderLaunchConfig 与 ShutdownCoordinator。main 在任何存储初始化前注册 SIGTERM/SIGINT，两种信号都只提交首次停机请求；startup 中收到请求不发布 ready。
+- 首先在 blocking pool 抢占 `PidLock`，PID JSON 的 `listen` 初值为 null；重复实例在读取存储、轮转日志或创建监听器前失败。后台日志打开成功后才启动 dispatcher。绑定并初始化成功后，`PidLock::publish_ready(listen, server_id)` 以 0600 临时文件、sync、原子 rename 与目录 sync 发布真实端点；发布前必须检查原 inode 与原内容仍归本实例所有，失败不覆盖观察到的替换锁。
+- PID `listen` 是不带 `ws://` 的实际 `SocketAddr`（端口 0 必须替换为已绑定端口）；保留 stdout `{event:"listening", address:...}` 作为已有探针就绪合同。不添加 heartbeat=true；尚未实现 heartbeat 时不得声称支持。
+- 关闭先等待 SessionServer 完成已接收请求和 Provider/PTY teardown，再排空并同步日志，最后释放自己的 PID。重复信号不能重新延长截止时间；不得因 timeout 丢弃 cleanup future 后提前释放 PID。受限故障路径也要等待日志 worker 退出。本阶段沿用服务现有有界关闭；总 15 秒 deadline 与完整失败持久化仍需后续验证，不将其视为已实现。
+- 生命周期日志只用固定事件；新增 `startup_failed` 与 `shutdown_failed`，只记固定消息，不记录错误原文、路径或认证内容。进程测试在临时 home 和 loopback:0 下验证竞争启动、正常重启、SIGKILL 锁接管、失败绑定清理、断电尾行修复和真实 10 MiB 轮转。
+
+### 9.2 已发现的公共实现差异（先记录，随后分阶段实现）
+
+- `durable_runs.rs` 当前持久化 running/idle，但没有 `ownerExecutionId`；不能直接把本 home 的所有 running 记录视作旧 owner。后续须先在 run writer 记录 serverId + executionId，再按旧执行身份 CAS 修复；没有身份的 legacy/Node 记录保持保守跳过。
+- storage 已有 `CreationStore::cleanup` 和共享 lease/stripe 锁，默认完成收据 24 小时、遗弃收据/claim 7 天、扫描预算 256；`inFlight`/outcomeUnknown 不删。该安全策略比早期纯 mtime 原型精确，本服务接入时使用 storage 默认策略，不另实现文件删除或重复互斥；本 PRD §3.5 的 7 天只保留为 abandoned/orphan TTL。
+- Provider/PTY 当前有活进程 teardown，但还没有跨崩溃的完整 ProcessIdentity 所有权 journal；不能凭 PID 或进程名扫描回收。跨崩溃孤儿 TERM/KILL 留待后续接入。
+
+### 9.3 第 6 轮发现的接入缺口与修复合同
+
+- 上轮未提交的 `/health` 实现使用 WebSocket handshake callback；tungstenite 会先检查 Upgrade 等头，普通 HTTP GET 到不了 callback。改为在既有连接/握手预算内，用同一 tungstenite HTTP parser 读取最多 16 KiB 请求头；`GET /health` 直接返回 JSON HTTP 响应，其他请求仍通过 tungstenite 的标准 WebSocket 握手验证，保留已读入的后续 frame 字节。不增加 listener 或绕过 hello 鉴权。健康响应要求恰好一个合法 Bearer header，复用 `LocalCredential::matches`，加 `Cache-Control: no-store`，未经授权不暴露指标。
+- `activeConnections` 统计已接收且未释放的 socket（含当前 health 请求），`activeSessions` 统计通过 hello 的 WebSocket session，均使用 RAII 退出计数；不把它们误报为运行中的 Agent 数量。
+- 上轮 GC 接线只在 shutdown 读取 storage 的最后一轮 report，导致运行中的 `gcRemoved` 永远为 0，且丢失较早轮次计数。daemon 新增一个受自身停机协调器管理的定时适配器，每轮直接调用共享 `CreationStore::cleanup`，成功后立即累计 receipt/claim/lease 删除数。仍完全复用 storage lease/stripe/cursor 和 TTL 策略，不实现第二套删除算法。默认启动即扫、间隔一小时、预算 256，错过 tick 跳过；时间和 policy 允许测试注入。失败只记录固定 `gc_failed` 事件，下轮重试；停机发取消通知并等待在途 sweep 完成，不 abort blocking 事务。
+- 所有已绑定 server 的失败分支必须显式等待 `server.shutdown()`，GC join 失败也不能跳过 server teardown。Ready 后同时等待首次停机请求和 server supervisor 退出；监听器意外退出必须以错误退出前台，不永久保留 ready PID。总 15 秒端到端 deadline 仍是后续交付，不能以取消清理 future 假装达标。
+- 本轮验证覆盖普通/错误/重复认证 health、分片请求头、16 KiB 上限、WebSocket 正常接入与计数释放，以及多个短间隔 GC tick 的实时累计、活动 lease 保护和 await 停机。仍使用临时 home、随机端口；不验证未同步的 CLI，不把 SIGKILL 锁恢复称为 running 会话恢复。

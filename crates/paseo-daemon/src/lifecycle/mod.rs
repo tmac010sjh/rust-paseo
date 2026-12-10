@@ -1,15 +1,16 @@
-//! Lifecycle contracts for W3.4. All filesystem access requires an explicit home.
+//! Explicit-home lifecycle ownership and reusable daemon primitives.
 //!
-//! The daemon/CLI entry points do not use these primitives yet. `log_worker`
-//! confines blocking log I/O to its own thread; other blocking disk operations
-//! must also stay off request tasks when the WebSocket core is integrated.
+//! `service::run_foreground` connects the PID guard and background JSON log worker
+//! to the real session server. Blocking filesystem work stays off request tasks.
 
+pub mod creation_cleanup;
 pub mod gc;
 pub mod log;
 pub mod log_worker;
 pub mod metrics;
 pub mod pid;
 pub mod recovery;
+pub mod service;
 pub mod shutdown;
 
 use std::fs::{File, OpenOptions};

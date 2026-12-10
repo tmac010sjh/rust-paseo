@@ -241,6 +241,40 @@ impl PidLock {
         Ok(lock)
     }
 
+    /// Publish the actual endpoint only after the listener is accepting sessions.
+    /// Atomic replacement never exposes a half-written PID JSON to Node readers.
+    pub fn publish_ready(
+        &mut self,
+        listen: std::net::SocketAddr,
+        server_id: String,
+    ) -> io::Result<()> {
+        if self.released || !listen.ip().is_loopback() || listen.port() == 0 || server_id.is_empty()
+        {
+            return Err(invalid("invalid ready PID metadata"));
+        }
+        let path = self.home.join("paseo.pid");
+        if !same_inode(&self.published, &path)?
+            || read_pid_lock(&self.home)?.as_ref() != Some(&self.info)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "daemon lock changed before readiness",
+            ));
+        }
+        let mut info = self.info.clone();
+        info.listen = Some(listen.to_string());
+        info.server_id = Some(server_id);
+        let mut staged = tempfile::NamedTempFile::new_in(&self.home)?;
+        serde_json::to_writer(&mut staged, &info)?;
+        staged.flush()?;
+        staged.as_file().sync_all()?;
+        // Keep the handle in sync with the published inode even if directory sync
+        // fails, so release still removes only our own new metadata.
+        self.published = staged.persist(&path).map_err(|error| error.error)?;
+        self.info = info;
+        File::open(&self.home)?.sync_all()
+    }
+
     pub fn info(&self) -> &PidLockInfo {
         &self.info
     }

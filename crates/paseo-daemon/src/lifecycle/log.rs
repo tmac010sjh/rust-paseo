@@ -50,8 +50,11 @@ pub enum LifecycleEvent {
     Recovering,
     RecoveryComplete,
     ShutdownRequested,
+    StartupFailed,
+    ShutdownFailed,
     Stopped,
     GcComplete,
+    GcFailed,
 }
 
 impl LifecycleEvent {
@@ -61,8 +64,11 @@ impl LifecycleEvent {
             Self::Recovering => "Daemon recovery started",
             Self::RecoveryComplete => "Daemon recovery completed",
             Self::ShutdownRequested => "Daemon shutdown requested",
+            Self::StartupFailed => "Daemon initialization failed",
+            Self::ShutdownFailed => "Daemon shutdown failed",
             Self::Stopped => "Daemon stopped",
             Self::GcComplete => "Creations garbage collection completed",
+            Self::GcFailed => "Creations garbage collection failed",
         }
     }
 }
