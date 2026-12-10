@@ -65,6 +65,7 @@ pub struct ProviderLaunchConfig {
     pub pi: PathBuf,
     pub claude: PathBuf,
     pub codex: PathBuf,
+    pub antigravity: PathBuf,
     pub env: BTreeMap<String, String>,
     pub max_processes: usize,
     pub startup_timeout: Duration,
@@ -77,6 +78,7 @@ impl Default for ProviderLaunchConfig {
             pi: "pi".into(),
             claude: "claude".into(),
             codex: "codex".into(),
+            antigravity: "agy".into(),
             env: BTreeMap::new(),
             max_processes: 32,
             startup_timeout: Duration::from_secs(15),
@@ -627,6 +629,7 @@ impl ProviderRuns {
         let binary = match kind {
             ProviderKind::Claude => &self.inner.config.claude,
             ProviderKind::Codex => &self.inner.config.codex,
+            ProviderKind::Antigravity => &self.inner.config.antigravity,
         };
         let mut spec = SessionSpec::new(kind, binary, &record.cwd);
         // Preserve the host's PATH/locale/proxy settings, while all provider
@@ -645,6 +648,11 @@ impl ProviderRuns {
         spec.model = record
             .extra
             .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        spec.effort = record
+            .extra
+            .get("thinkingOptionId")
             .and_then(Value::as_str)
             .map(str::to_owned);
         spec.max_frame_bytes = 1024 * 1024;
@@ -918,6 +926,36 @@ async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<
                     }
                     json!({"type":"timeline","provider":run.provider_name,"turnId":run.turn_id,
                         "item":{"type":"tool_call","callId":tool_id,"name":name,"status":"running","detail":{"type":"unknown","input":input,"output":null},"error":null}})
+                }
+                CodecEvent::ToolResult {
+                    turn_id,
+                    tool_id,
+                    result,
+                    is_error,
+                } => {
+                    if turn_id != run.turn_id {
+                        continue;
+                    }
+                    let status = if is_error { "failed" } else { "completed" };
+                    let error = if is_error {
+                        json!({"message": result.as_str().unwrap_or("Tool call failed")})
+                    } else {
+                        Value::Null
+                    };
+                    json!({"type":"timeline","provider":run.provider_name,"turnId":run.turn_id,
+                        "item":{"type":"tool_call","callId":tool_id,"name":"tool","status":status,"detail":{"type":"unknown","input":null,"output":result},"error":error}})
+                }
+                CodecEvent::PermissionDenied {
+                    turn_id,
+                    action,
+                    display_name,
+                } => {
+                    if turn_id != run.turn_id {
+                        continue;
+                    }
+                    let label = display_name.as_deref().unwrap_or(action.as_str());
+                    json!({"type":"timeline","provider":run.provider_name,"turnId":run.turn_id,
+                        "item":{"type":"error","message":format!("Permission denied for {label}")}})
                 }
                 CodecEvent::PermissionRequest {
                     request_id,

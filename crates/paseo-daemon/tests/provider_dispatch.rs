@@ -39,6 +39,7 @@ impl Fixture {
             pi: home.path().join("pi-peer"),
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
+            antigravity: home.path().join("agy-peer"),
             max_processes: limit,
             startup_timeout: Duration::from_secs(5),
             shutdown_timeout: Duration::from_millis(150),

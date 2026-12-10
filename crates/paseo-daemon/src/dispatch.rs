@@ -753,7 +753,7 @@ impl SessionDispatcher {
         }
         let config = &request["config"];
         let provider = text(config, "provider")?;
-        if !["pi", "claude", "codex"].contains(&provider) {
+        if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
             return Err(DispatchError::invalid("Unsupported provider"));
         }
         let cwd = PersistentDirectory::canonical_directory(text(config, "cwd")?)
@@ -928,7 +928,10 @@ impl SessionDispatcher {
             .get(&record.id)
             .await
             .map_err(|_| DispatchError::not_found("Agent not found"))?;
-        let supports_persistence = matches!(record.provider.as_str(), "pi" | "claude" | "codex");
+        let supports_persistence = matches!(
+            record.provider.as_str(),
+            "pi" | "claude" | "codex" | "antigravity" | "agy"
+        );
         let persistence = self.persistence_handle(record);
         let mut snapshot = json!({
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
@@ -990,7 +993,7 @@ impl SessionDispatcher {
             ));
         };
         let provider = text(handle, "provider")?;
-        if !["pi", "claude", "codex"].contains(&provider) {
+        if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
             return Err(DispatchError::invalid("Unsupported provider"));
         }
         let session_id = text(handle, "sessionId")?;
