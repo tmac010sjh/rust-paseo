@@ -42,3 +42,22 @@
 - 上轮首次整包运行在既有 `checkout_subscriptions::pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery` 读空 WebSocket 帧时失败；未改该测试或订阅实现，单独复测 3/3 通过。最终两包门禁将以 `crates/paseo-daemon/tests/evidence/rp-3f-validation.json` 所记录的固定源码提交、退出码与日志摘要为准，不能将这次单独复测视为整包通过。
 - `scripts/rp-3f-verify.py` 在每个门禁前后核对已提交源码，防止运行中改动导致证据与 SHA 不符；失败运行的统计也包含 failed 测试数。原始日志仅存放本 worktree 忽略的 `target/rp-3f-verification/`，版本化证据不含凭据或原始网络错误。
 
+## 7. 固定源码验证与合入交接
+
+固定源码提交 **`075b413b6d911d2542f703f3820518c1a124fbad`**，源码树 `1a67156a725b0ee6dd2d3b2a36539df1b2666844`。其后交付提交只补本专属 PRD 与脱敏门禁证据，不再修改源码、测试或配置。
+
+`crates/paseo-daemon/tests/evidence/rp-3f-validation.json` 记录可复现入口 `python3 -B scripts/rp-3f-verify.py` 的完整通过结果：
+
+| 门禁 | 实际结果 |
+| --- | --- |
+| `cargo fmt --all -- --check` | 退出 0 |
+| `cargo test --locked -p paseo-git -p paseo-daemon -j 1` | 245 passed / 0 failed / 0 ignored，含 18 项本任务专属测试；360.517s 含构建 |
+| `cargo clippy --locked -p paseo-git -p paseo-daemon --all-targets -j 1 -- -D warnings` | 退出 0，52.633s |
+| Node v0.18.2 离线 Oracle | 15 组 forge/action 场景及兼容/错误输入断言通过；0 外部 API、未读取凭据 |
+| `git diff --check` / 其他任务配置保持校验 | 通过；仅新增本 ID 条目 |
+
+所有 Cargo 命令均为 `CARGO_INCREMENTAL=0` 与本任务磁盘 target，测试为 `RUST_TEST_THREADS=1`。耗时是门禁执行时间，未测 PR checkout 性能提升或 RSS。此前既有订阅测试的偶发失败在本次完整运行中通过；保留 §6 的失败说明，未修改订阅实现或其测试以放宽门槛。
+
+合入者需先审阅包含 **`rp-3f-pr-worktree-checkout`** 的显式配置，再执行 `python3 -B scripts/integration_gate.py plan --config <已审阅配置快照> --state <监督器状态快照>`；本分支 `scripts/pi_parallel_rust_paseo.json` 已包含本条目。若监督器还含其他动态任务，先在授权范围内整理完整显式配置，不能自动忽略未知任务或绕过 `done`、依赖与外层独立验收。按最终交付 SHA 审阅干净源 worktree 后合入，再跑集成主干自己的门禁。
+
+**只有本后端通过外层独立验收并合入后，rp-3c 才恢复 `checkout-pr` CLI 命令 E2E。** 本交付通过的是临时 home、本地 bare remote 合成 PR refs、真实隔离 Daemon RPC 的后端验收；不宣称全 CLI、真实 forge API metadata、生产中继或官方 UI 验收完成。PR 请求只访问配置好的 origin，缺少合成 ref 即明确失败；未支持的跨项目路由与未知 forge 继续拒绝。

@@ -1,0 +1,94 @@
+{
+  "task": "rp-3f-pr-worktree-checkout",
+  "sourceCommit": "075b413b6d911d2542f703f3820518c1a124fbad",
+  "otherTaskConfigPreserved": true,
+  "sourceTree": "1a67156a725b0ee6dd2d3b2a36539df1b2666844",
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3f-pr-worktree-checkout",
+    "RUST_TEST_THREADS": "1"
+  },
+  "scope": "Offline isolated Git/Daemon backend acceptance; no full CLI or official UI acceptance, no performance/RSS claim.",
+  "steps": [
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsedSeconds": 0.843,
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "tests",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "paseo-git",
+        "-p",
+        "paseo-daemon",
+        "-j",
+        "1"
+      ],
+      "returncode": 0,
+      "elapsedSeconds": 360.517,
+      "logSha256": "a628ad136326b844a931d1ca1ae43ca01a6c810dd8c28a74301be1f63078571d",
+      "totals": {
+        "passed": 245,
+        "failed": 0,
+        "ignored": 0,
+        "testBinaries": 33
+      }
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "-p",
+        "paseo-git",
+        "-p",
+        "paseo-daemon",
+        "--all-targets",
+        "-j",
+        "1",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "returncode": 0,
+      "elapsedSeconds": 52.633,
+      "logSha256": "ac4cb6d9d50689a08bcdb574d94f1651254feee7d594d6de9a045c4a0bc29f37"
+    },
+    {
+      "name": "oracle",
+      "command": [
+        "node",
+        "scripts/rp-3f-pr-checkout-oracle.mjs",
+        "crates/paseo-daemon/tests/evidence/rp-3f-node-oracle.json"
+      ],
+      "returncode": 0,
+      "elapsedSeconds": 0.325,
+      "logSha256": "164424d33c4a73f29bd2ee74f88d287baed583d404a6dc3b35713ad945f65c65"
+    },
+    {
+      "name": "whitespace",
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsedSeconds": 0.024,
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "passed": true
+}
