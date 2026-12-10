@@ -269,6 +269,91 @@ class RoutingTests(unittest.TestCase):
             self.drill.rollback()
         self.assertEqual(self.sandbox.read_json(self.drill.route), self.drill.candidate)
 
+    def test_numeric_aliases_cannot_bypass_switch_precondition(self):
+        for field, value in (("generation", False), ("generation", 0.0),
+                             ("schema_version", True), ("schema_version", 1.0)):
+            with self.subTest(field=field, value=value):
+                altered = dict(self.drill.original, **{field: value})
+                self.sandbox.atomic_json(self.drill.route, altered)
+                before = self.sandbox.inventory(self.drill.directory)
+                with self.assertRaisesRegex(cutover.VerificationError, "^stale_route$"):
+                    self.drill.switch()
+                self.assertEqual(before, self.sandbox.inventory(self.drill.directory))
+        self.sandbox.atomic_json(self.drill.route, self.drill.original)
+        self.drill.switch()
+        self.drill.rollback()
+
+    def test_numeric_aliases_cannot_bypass_rollback_precondition(self):
+        self.drill.switch()
+        for route in (self.drill.original, self.drill.candidate):
+            for field in ("generation", "schema_version"):
+                for value in (bool(route[field]), float(route[field])):
+                    with self.subTest(active=route["active"], field=field, value=value):
+                        self.sandbox.atomic_json(self.drill.route, dict(route, **{field: value}))
+                        before = self.sandbox.inventory(self.drill.directory)
+                        with self.assertRaisesRegex(cutover.VerificationError, "^stale_route$"):
+                            self.drill.rollback()
+                        self.assertEqual(before, self.sandbox.inventory(self.drill.directory))
+        self.sandbox.atomic_json(self.drill.route, self.drill.candidate)
+        self.drill.rollback()
+
+    def test_rollback_plan_requires_exact_structure_types_and_digests(self):
+        self.drill.switch()
+        plan = self.sandbox.read_json(self.drill.journal)
+        invalid = [[], None, True, {**plan, "unexpected": "synthetic-only"}]
+        for field in plan:
+            missing = copy.deepcopy(plan)
+            del missing[field]
+            invalid.append(missing)
+        for value in (True, 1.0):
+            invalid.append({**plan, "schema_version": value})
+        for target in ("original", "candidate"):
+            for field in ("generation", "schema_version"):
+                for conversion in (bool, float):
+                    altered = copy.deepcopy(plan)
+                    altered[target][field] = conversion(altered[target][field])
+                    # A matching altered digest still cannot authorize a different state.
+                    invalid.append(altered)
+                    rehashed = copy.deepcopy(altered)
+                    rehashed[target + "_sha256"] = cutover.digest(rehashed[target])
+                    invalid.append(rehashed)
+            invalid.append({**plan, target + "_sha256": "0" * 64})
+        for index, altered in enumerate(invalid):
+            with self.subTest(case=index):
+                self.sandbox.atomic_json(self.drill.journal, altered)
+                before = self.sandbox.inventory(self.drill.directory)
+                with self.assertRaisesRegex(cutover.VerificationError, "^invalid_rollback_plan$"):
+                    self.drill.rollback()
+                self.assertEqual(before, self.sandbox.inventory(self.drill.directory))
+        # Formatting and key order are not state changes, so this remains recoverable.
+        self.drill.journal.write_text(json.dumps(dict(reversed(list(plan.items()))), indent=2))
+        self.drill.rollback()
+        self.drill.rollback()
+
+    def test_write_readback_uses_same_exact_state_rules(self):
+        read = self.sandbox.read_json
+        for operation, target, code in (("switch", self.drill.candidate, "switch_not_applied"),
+                                        ("rollback", self.drill.original, "rollback_not_restored")):
+            with self.subTest(operation=operation):
+                if operation == "rollback":
+                    self.drill.switch()
+                route_reads = 0
+
+                def alias_after_write(path):
+                    nonlocal route_reads
+                    actual = read(path)
+                    if path == self.drill.route:
+                        route_reads += 1
+                        if route_reads == 2:
+                            return dict(actual, generation=float(actual["generation"]))
+                    return actual
+
+                with patch.object(self.sandbox, "read_json", side_effect=alias_after_write), self.assertRaisesRegex(
+                        cutover.VerificationError, "^" + code + "$"):
+                    getattr(self.drill, operation)()
+                self.assertEqual(read(self.drill.route), target)
+                self.drill.rollback()
+
     def test_competing_switches_are_serialized_and_stale_one_fails(self):
         barrier = threading.Barrier(2)
         outcomes = []

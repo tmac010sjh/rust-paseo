@@ -1,9 +1,9 @@
 # W4.3 隔离迁移演练、灰度切流与回滚验证包 PRD
 
 - 子项目：`rp-4c-cutover-readiness-pack`
-- 版本：v0.3（预研路径约束修订，第三轮）
+- 版本：v0.4（预研路由状态类型保全修订，第四轮）
 - 上位需求：[核心 PRD](rust-paseo-core.md) §1.2.3、§3.4、§4、§5。
-- 状态：前置 `rp-4a-node-client-compat-e2e`、`rp-4b-high-concurrency-bench` 尚未完成；预研交付完成后进度设为 50% 并等待前置，不得宣称生产可割接。
+- 状态：前置 `rp-4a-node-client-compat-e2e`、`rp-4b-high-concurrency-bench` 尚未完成；按第四轮监督合同，预研交付完成后进度设为 70%、`pre_research_done=true` 并等待前置，不得宣称生产可割接。此前 50% 为旧轮次进度口径。
 
 ## 1. 目标与边界
 
@@ -58,6 +58,7 @@ python3 -B scripts/cutover_storage.py --probe /home/ubuntu/ws/project/rust-paseo
 - `route.json` 是隔离模型的唯一活动路由；候选 active 为 `rust`，generation 加 1。
 - `rollback.json` 先持久化原始路由及候选路由，再通过同目录临时文件 + fsync + `os.replace` + 父目录 fsync 更新 route。
 - 锁覆盖读取、日志与替换，检查完整原始/候选状态，拒绝过期或意外路由；第二次 rollback 幂等。
+- 第四轮差异记录：原型曾用 Python 对象相等比较路由及日志，`false == 0 == 0.0`、`true == 1 == 1.0` 会使类型被篡改的 generation/schema 通过检查，日志的额外字段也未拒绝。这违反完整精确状态合同；先在此记录并修订实现，以规范 JSON 字节比较完整路由与完整预期日志，保留键序/排版无关性，拒绝 bool/float 替代整数、额外/缺失字段或非对象日志。摘要必须与日志内的实际原始/候选对象一致；切换/回滚后的读回复核也应用同一规则。前置状态或日志不符时，在写入前拒绝，route、rollback 日志及 stat 清单均保持不变。
 - 演练计时包含回滚日志读取、原子替换、fsync 与状态复核，要求 < 10,000 ms。此数据仅表示本机文件路由模型，不承诺真实 WS/Relay 重连在十秒内恢复。
 - 当前原型不实现进程启停、生产路由适配器、跨主机事务或新旧存储双写；实际灰度写入隔离与回灌策略是正式阶段门禁。
 
@@ -90,6 +91,7 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 5. Node Oracle 用同份合成语料调用 AgentStorage 与 FileBacked Project/Workspace Registry，确认无记录被静默跳过且文件不变。
 6. 真实 Rust 存储读取/写回/重开及 Node 复读通过；四种无效输入先拒绝后保证零写入；写回白名单、同数量 ID/关联/未知字段变更反例及 Rust 入口边界测试通过。
 7. 探针路径边界：只允许专用 target 的 debug/release example；包括旧 `/dev/shm` 路径在内的其他路径在执行前拒绝，不能因文件存在且可执行而绕过。
+8. 路由状态精确保全：切换前、回滚前及写后读回均拒绝布尔/浮点替代整数；日志拒绝非对象、额外字段、缺失字段及摘要不符，写前拒绝后整个 routing 清单及 stat 不变。只调整 JSON 排版或键序仍可通过。
 
 ## 5. 正式阶段门禁与未决差异
 

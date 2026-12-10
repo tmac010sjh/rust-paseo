@@ -392,30 +392,31 @@ class RoutingDrill:
             finally:
                 fcntl.flock(stream, fcntl.LOCK_UN)
 
+    def rollback_plan(self) -> dict:
+        return {"schema_version": 1, "original": self.original, "candidate": self.candidate,
+                "original_sha256": digest(self.original), "candidate_sha256": digest(self.candidate)}
+
     def switch(self):
         with self.locked():
-            require(self.sandbox.read_json(self.route) == self.original, "stale_route")
+            # JSON state must preserve types: Python equality treats false/0/0.0 as equal.
+            require(canonical(self.sandbox.read_json(self.route)) == canonical(self.original), "stale_route")
             # Rollback plan is durable before any active-state mutation.
-            self.sandbox.atomic_json(self.journal, {
-                "schema_version": 1, "original": self.original, "candidate": self.candidate,
-                "original_sha256": digest(self.original), "candidate_sha256": digest(self.candidate),
-            })
+            self.sandbox.atomic_json(self.journal, self.rollback_plan())
             self.sandbox.atomic_json(self.route, self.candidate)
-            require(self.sandbox.read_json(self.route) == self.candidate, "switch_not_applied")
+            require(canonical(self.sandbox.read_json(self.route)) == canonical(self.candidate),
+                    "switch_not_applied")
 
     def rollback(self) -> float:
         started = time.monotonic()
         with self.locked():
             plan = self.sandbox.read_json(self.journal)
-            require(plan.get("schema_version") == 1 and plan.get("original") == self.original
-                    and plan.get("candidate") == self.candidate
-                    and plan.get("original_sha256") == digest(self.original)
-                    and plan.get("candidate_sha256") == digest(self.candidate), "invalid_rollback_plan")
-            current = self.sandbox.read_json(self.route)
-            require(current in (plan["original"], plan["candidate"]), "stale_route")
-            if current != plan["original"]:
+            require(canonical(plan) == canonical(self.rollback_plan()), "invalid_rollback_plan")
+            original, candidate = canonical(self.original), canonical(self.candidate)
+            current = canonical(self.sandbox.read_json(self.route))
+            require(current in (original, candidate), "stale_route")
+            if current != original:
                 self.sandbox.atomic_json(self.route, plan["original"])
-            require(self.sandbox.read_json(self.route) == plan["original"], "rollback_not_restored")
+            require(canonical(self.sandbox.read_json(self.route)) == original, "rollback_not_restored")
         elapsed_ms = (time.monotonic() - started) * 1000
         require(elapsed_ms < ROLLBACK_BUDGET_MS, "rollback_budget_exceeded")
         return elapsed_ms

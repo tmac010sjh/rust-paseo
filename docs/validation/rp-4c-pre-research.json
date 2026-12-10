@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "phase": "pre_research",
-  "round": 3,
-  "progress_pct": 50,
+  "round": 4,
+  "progress_pct": 70,
   "pre_research_done": true,
   "prd": "docs/prd/rp-4c-cutover-readiness-pack.md",
   "production_touched": false,
@@ -14,9 +14,9 @@
   "unit_tests": {
     "command": "python3 -B -m unittest discover -s tests -p test_cutover_*.py -v",
     "status": "passed",
-    "tests_run": 42,
-    "elapsed_seconds": 7.088,
-    "coverage_note": "Original 40 snapshot/route/full-record/writeback/probe tests plus 2 dedicated-target boundary tests. Legacy /dev/shm, default target and foreign target executables are rejected before file/executable checks. The safe CLI negative test also covers the legacy path without starting a subprocess."
+    "tests_run": 46,
+    "elapsed_seconds": 6.114,
+    "coverage_note": "Prior 42 snapshot/route/full-record/writeback/probe tests plus 4 exact JSON route/journal tests. Covers 4 switch state aliases, 8 rollback state aliases, 29 invalid journal variants and 2 corrupted readbacks. Before-write rejection preserves the entire routing content/stat inventory; formatting-only journal changes and rollback retry remain accepted."
   },
   "dry_run": {
     "command": "python3 -B scripts/cutover_verify.py --dry-run",
@@ -42,7 +42,7 @@
       "ready_for_production": false,
       "rollback": {
         "budget_ms": 10000,
-        "elapsed_ms": 14.758,
+        "elapsed_ms": 37.619,
         "measurement": "local_file_route_model_only",
         "restored": true
       },
@@ -207,7 +207,7 @@
       "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings",
       "status": "passed",
       "last_verified_round": 2,
-      "note": "Retained prior-round result; no Rust code changed in round 3. Build, probe tests and rustfmt were rerun on the current merged branch."
+      "note": "Retained prior-round result; no Rust code changed in rounds 3 or 4. Build, probe tests and rustfmt were rerun on the current merged branch in round 4."
     },
     "format": {
       "command": "rustfmt --edition 2024 --check crates/paseo-storage/examples/cutover_probe.rs",
@@ -217,12 +217,24 @@
   "dependencies": {
     "rp-4a-node-client-compat-e2e": {
       "done": false,
-      "progress_pct": 30
+      "progress_pct": 75
     },
     "rp-4b-high-concurrency-bench": {
       "done": false,
-      "progress_pct": 30
+      "progress_pct": 80
     }
+  },
+  "round_4_changes": {
+    "prd_version": "0.4",
+    "regression_reproduced": {
+      "command": "python3 -B -m unittest discover -s tests -p test_cutover_verify.py -v -f",
+      "result_before_fix": "Failed: rollback accepted generation=false in place of integer 0; expected stale_route was not raised.",
+      "production_touched": false
+    },
+    "implementation": "Compare canonical JSON for complete route preconditions, full expected rollback journal and post-write readbacks; Python bool/int/float equality can no longer authorize a different JSON state. Malformed journal structures and extra/missing fields fail before mutation.",
+    "validation_note": "46 Python tests, dry-run, 6 real Rust storage cases, 3 Node Oracle cases, dedicated-target probe build, 3 Rust guard tests, rustfmt and git diff --check passed. The storage corpus and its hashes are unchanged.",
+    "progress_policy": "Current supervisor explicitly requires progress_pct=70 and pre_research_done=true for completed pre-research while dependencies remain done=false. Previous 50 percent was the prior-round reporting policy, not a completed live cutover gate.",
+    "waiting_reason": "W4.1 handoff is 75 percent and W4.2 handoff is 80 percent, both done=false. No final Daemon/CLI, interoperability or load acceptance contract is assumed."
   },
   "round_3_changes": {
     "prd_version": "0.3",

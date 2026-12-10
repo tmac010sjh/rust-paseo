@@ -1,6 +1,6 @@
 # rust-paseo 隔离迁移与灰度回滚演练
 
-本包当前为 W4.3 的 **50% 预研交付**，需求及合同见 [W4.3 PRD](prd/rp-4c-cutover-readiness-pack.md)，上位验收见 [核心 PRD](prd/rust-paseo-core.md)。它能复现离线快照检查、真实 Rust 存储读取/写回及原子文件路由回滚；Daemon、官方客户端/Relay 与高负载门禁仍待前置项目交付。本包没有生产执行模式。
+本包当前为 W4.3 的 **70% 预研交付**（按第四轮监督合同调整，旧轮次为 50%），需求及合同见 [W4.3 PRD](prd/rp-4c-cutover-readiness-pack.md)，上位验收见 [核心 PRD](prd/rust-paseo-core.md)。它能复现离线快照检查、真实 Rust 存储读取/写回及原子文件路由回滚；Daemon、官方客户端/Relay 与高负载门禁仍待前置项目交付。本包没有生产执行模式。
 
 ## 本轮可复现的命令
 
@@ -93,6 +93,8 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/w
 
 回滚计时包含获取锁、读取日志、替换、fsync 及读回复核，预算为 `< 10,000 ms`。超时会明确失败，即使原始状态已经恢复也不能返回通过。锁被占用时有界失败，不无限等待。回滚日志保留到整个临时目录清理，用于故障注入后的重试。
 
+第四轮修复了精确状态检查中的类型缺口：Python 对象比较会把 `false`、`0` 和 `0.0` 当作相等，旧实现在 generation 被改成布尔或浮点数时仍可能允许切换/回滚。现在对路由、完整日志及写后读回使用规范 JSON 字节比较，忽略键序和排版，保留类型差异。日志的字段集合、原始/候选状态和两个摘要都必须精确匹配；非对象、额外/缺失字段、类型替换以及重算摘要后的不同状态一律拒绝。四项新增测试覆盖切换前 4 种状态替换、回滚前 8 种替换、29 种损坏日志及两种写后读回异常；写前拒绝时整个 routing 内容和 stat 清单不变，恢复正确日志后仍可幂等回滚。
+
 这测量的是**同主机文件路由模型**。没有代理或 Daemon 消费此路由，没有连接排空、Relay 重新注册、进程重启或写入回灌操作，也没有暴露跨进程的恢复 CLI。不能将几毫秒/几十毫秒的 rename 结果宣传为真实服务恢复耗时。正式适配器与进程中断恢复入口需在依赖就绪后补齐。
 
 故障测试包含切换日志写入失败、活动路由替换失败、日志损坏、过期路由、争锁、并发切换/读取、超出回滚预算，以及复制期源变化。失败后原始数据仍留在独立源目录，禁止用回滚脚本覆盖生产数据。
@@ -124,4 +126,4 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/w
 - `pending_gates`：默认 dry-run 仍包含未执行的 Rust 存储验证；独立存储报告将其替换为 Daemon 加载/写回。两者均保留 W4.1、W4.2、官方页面/Relay、真实入口回滚与写入保全。
 - `rollback.measurement: local_file_route_model_only`：限定耗时口径。
 
-本轮固定脱敏结果见 [预研验证证据](validation/rp-4c-pre-research.json)。性能提升和内存降低均未测量；不引用文件路由时间作为 Daemon 性能数据。预研 PRD、原型、Oracle、独立语料和离线测试已齐备，依赖未完成前进度保持 50%，`pre_research_done=true`、`done=false`，等待监督器在前置完成后唤醒。
+本轮固定脱敏结果见 [预研验证证据](validation/rp-4c-pre-research.json)：46/46 Python 测试、3/3 Rust 边界测试、6/6 真实 Rust 存储场景和 3/3 Node Oracle 场景通过。性能提升和内存降低均未测量；不引用文件路由时间作为 Daemon 性能数据。预研 PRD、原型、Oracle、独立语料和离线测试已齐备，按本轮监督合同将进度设为 70%，`pre_research_done=true`、`done=false`、`blocked=true`。复核时 W4.1 为 75%、W4.2 为 80%，两者均 `done=false`；等待监督器在前置完成并合入后唤醒。
