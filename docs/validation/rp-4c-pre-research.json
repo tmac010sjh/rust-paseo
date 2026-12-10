@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "phase": "pre_research",
-  "round": 2,
+  "round": 3,
   "progress_pct": 50,
   "pre_research_done": true,
   "prd": "docs/prd/rp-4c-cutover-readiness-pack.md",
@@ -14,9 +14,9 @@
   "unit_tests": {
     "command": "python3 -B -m unittest discover -s tests -p test_cutover_*.py -v",
     "status": "passed",
-    "tests_run": 40,
-    "elapsed_seconds": 11.919,
-    "coverage_note": "Original 27 offline snapshot/route tests plus 13 full-record, exact writeback allowlist, same-count ID/association/unknown-field loss, boolean/number mismatch, subprocess isolation, timeout and safe CLI negative tests."
+    "tests_run": 42,
+    "elapsed_seconds": 7.088,
+    "coverage_note": "Original 40 snapshot/route/full-record/writeback/probe tests plus 2 dedicated-target boundary tests. Legacy /dev/shm, default target and foreign target executables are rejected before file/executable checks. The safe CLI negative test also covers the legacy path without starting a subprocess."
   },
   "dry_run": {
     "command": "python3 -B scripts/cutover_verify.py --dry-run",
@@ -42,7 +42,7 @@
       "ready_for_production": false,
       "rollback": {
         "budget_ms": 10000,
-        "elapsed_ms": 13.545,
+        "elapsed_ms": 14.758,
         "measurement": "local_file_route_model_only",
         "restored": true
       },
@@ -205,7 +205,9 @@
     },
     "clippy": {
       "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings",
-      "status": "passed"
+      "status": "passed",
+      "last_verified_round": 2,
+      "note": "Retained prior-round result; no Rust code changed in round 3. Build, probe tests and rustfmt were rerun on the current merged branch."
     },
     "format": {
       "command": "rustfmt --edition 2024 --check crates/paseo-storage/examples/cutover_probe.rs",
@@ -222,7 +224,21 @@
       "progress_pct": 30
     }
   },
-  "fixture_change": "Replaced an invalid public synthetic credential with a 43-character Base64URL test value accepted by Rust HomeStorage. Byte count is now 1954; no production data was consulted.",
+  "round_3_changes": {
+    "prd_version": "0.3",
+    "probe_path_policy": "Only /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/{debug,release}/examples/cutover_probe is accepted; removed legacy /dev/shm executable allowlist.",
+    "build_environment": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack"
+    },
+    "validation_note": "42 Python tests, dry-run, 6 real Rust storage cases, 3 Node Oracle cases, probe build, 3 Rust guard tests, rustfmt and git diff --check passed. No /dev/shm files were created or executed.",
+    "integration_observation": {
+      "method": "static_source_inspection_only",
+      "daemon": "Explicit absolute --home, default --listen 127.0.0.1:0 and event=listening readiness now exist in the merged branch; no daemon was started.",
+      "cli": "Still a version-printing placeholder; final W4.1/W4.2 contracts and acceptance reports remain pending."
+    }
+  },
+  "fixture_change": "Round 2 replaced an invalid public synthetic credential with a 43-character Base64URL test value accepted by Rust HomeStorage. Byte count remains 1954 in round 3; no production data was consulted.",
   "limitations": [
     "Only hand-authored synthetic metadata was used; no production snapshot was read or written.",
     "Rust Storage::open, full records including unknown fields, identity reads, writeback, reopen and Node reload were verified; real Daemon/CLI integration remains pending.",

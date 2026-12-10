@@ -18,18 +18,14 @@ from cutover_verify import (PENDING_GATES, SafeArgumentParser, Sandbox, Verifica
                             load_corpus, no_link_path, parse_json, preview_home, read_regular,
                             relative_path, require)
 
-PROBE_TARGETS = (
-    Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack"),
-    Path("/dev/shm/rust-paseo-wt-rp-4c-cutover-readiness-pack"),
-)
+PROBE_TARGET = Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack")
 PENDING = ["rust_daemon_load_and_writeback", *PENDING_GATES[1:]]
 MARKER = b"synthetic-cutover-storage-v1\n"
 
 
 def checked_probe(probe: Path) -> Path:
     probe = no_link_path(probe)
-    allowed = {root / profile / "examples/cutover_probe"
-               for root in PROBE_TARGETS for profile in ("debug", "release")}
+    allowed = {PROBE_TARGET / profile / "examples/cutover_probe" for profile in ("debug", "release")}
     require(probe in allowed, "rust_probe_path_forbidden")
     require(probe.is_file() and os.access(probe, os.X_OK), "rust_probe_unavailable")
     return probe

@@ -1,7 +1,7 @@
 # W4.3 隔离迁移演练、灰度切流与回滚验证包 PRD
 
 - 子项目：`rp-4c-cutover-readiness-pack`
-- 版本：v0.2（预研合同，2026-12-08）
+- 版本：v0.3（预研路径约束修订，第三轮）
 - 上位需求：[核心 PRD](rust-paseo-core.md) §1.2.3、§3.4、§4、§5。
 - 状态：前置 `rp-4a-node-client-compat-e2e`、`rp-4b-high-concurrency-bench` 尚未完成；预研交付完成后进度设为 50% 并等待前置，不得宣称生产可割接。
 
@@ -30,6 +30,7 @@ python3 -B scripts/cutover_storage.py --probe /home/ubuntu/ws/project/rust-paseo
 - `--report` 只创建新文件（0600），拒绝覆盖、符号链接和 `.paseo` 路径。stdout 与报告内容相同。
 - Oracle 脚本只导入只读 Node v0.18.2 模块，加载本脚本生成的临时副本；不运行 Node Daemon，也不调用可能生成身份的 `loadOrCreate*` API。无基线时明确失败，不假装通过。
 - `cutover_storage.py` 是显式选择的独立 Rust 存储预研入口，不加入纯 Python `--dry-run` 的必要依赖。它只运行本 worktree 构建的 `cutover_probe` example，清空继承认证环境；每次调用有 20 秒期限。缺少探针或 Node 基线明确失败，不跳过。
+- 第三轮路径约束修订：探针只接受 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/{debug,release}/examples/cutover_probe`，构建必须设置 `CARGO_INCREMENTAL=0`。移除第二轮遗留的 `/dev/shm` 可执行文件白名单，以遵守当前流水线禁止使用 `/dev/shm` 的要求。非白名单路径在检查可执行性或启动子进程前以 `rust_probe_path_forbidden` 拒绝；不改变报告 schema、语料或写回白名单。
 - 探针只接受系统临时目录下 `paseo-cutover-*` 私有目录中的 `load-home`，要求同级 `.cutover-storage-probe` 固定合成标记、合成 server-id、关闭 Relay/恢复/插件的配置，拒绝链接、硬链接、特殊文件及生产路径。没有任意 home、服务启动或生产操作入口。
 
 ## 3. 冻结数据结构 v1
@@ -70,7 +71,7 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 
 ### 3.5 Rust 存储探针与写回白名单（第二轮预研）
 
-- 新事实：本分支已合入真实 `paseo-storage`，Daemon/CLI 仍为占位。先验证存储 facade，不假设 W4.1/W4.2 的服务合同。
+- 第二轮事实：当时本分支已合入真实 `paseo-storage`，Daemon/CLI 仍为占位；该轮仅验证存储 facade。第三轮已合入 Daemon 前台启动实现，CLI 仍是版本占位；W4.1/W4.2 未完成，不能视为最终服务合同或兼容验收已就绪。
 - 发现的夹具差异：v0.1 的公开合成 credential 不符合 Rust 读取要求的 43 位 Base64URL 形状；替换为同样公开、不可用于真实连接的 43 位测试值。快照聚合摘要随之更新，不读取生产 credential。
 - 读取模式：使用相同合成语料，要求全部 Agent（含归档）、Project、Workspace、配置与身份可读取，`load_issues=0`；加载前后内容及 stat 清单完全不变。全记录摘要包含全部已知字段、未知顶层/嵌套字段、ID 与关联，不仅比较计数或 Node 会丢弃的投影。
 - 写回模式：只在可写 `load-home` 中调用现有 HomeStorage 写回、Agent/Registry upsert，随后重新 `Storage::open`。原始源及快照仍只读且清单不变。禁止变更 storage 库的行为来凑验收。
@@ -88,10 +89,11 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 4. 原子切换、十秒内文件路由回滚、重复回滚、替换失败后的日志恢复、并发锁与过期状态检查可离线重现。
 5. Node Oracle 用同份合成语料调用 AgentStorage 与 FileBacked Project/Workspace Registry，确认无记录被静默跳过且文件不变。
 6. 真实 Rust 存储读取/写回/重开及 Node 复读通过；四种无效输入先拒绝后保证零写入；写回白名单、同数量 ID/关联/未知字段变更反例及 Rust 入口边界测试通过。
+7. 探针路径边界：只允许专用 target 的 debug/release example；包括旧 `/dev/shm` 路径在内的其他路径在执行前拒绝，不能因文件存在且可执行而绕过。
 
 ## 5. 正式阶段门禁与未决差异
 
-- `paseo-storage` 已有真实 facade，本轮用合成快照执行独立读取/写回/重开探针；`paseo-daemon` 与 CLI 仍为占位实现：**尚不能证明真实 Daemon 加载及灰度写入零损坏**。前置完成后适配其真实 CLI，不预造不存在的启动参数。
+- `paseo-storage` 已有真实 facade，已用合成快照执行独立读取/写回/重开探针。第三轮静态核对发现 `paseo-daemon` 已实现必须指定绝对 `--home`、默认 `--listen 127.0.0.1:0` 及 `event=listening` 就绪输出，CLI 仍只打印版本。W4.1/W4.2 交接仍为 `done=false`：**尚不能证明真实 Daemon 加载及灰度写入零损坏**。本轮不启动 Daemon；等待前置最终合同与报告后再适配。
 - 接入 W4.1 的真实 Node/CLI 兼容报告，W4.2 的同口径负载报告，P99 < 50ms、RSS < 35 MiB 等阈值由其真实测量决定。
 - 官方 `app.paseo.sh` + Relay：独立 home/端口、新生成的隔离身份、隔离 relay/mock relay；人工或自动页面全流程、Noise 互通、断线重连、终端、灰度失败回滚，均待真实集成验证。
 - 原子文件路由是算法原型，正式入口需要说明哪个进程消费路由、旧长连接如何排空、新旧 home 如何隔离及回滚后写入如何保全。禁止拿文件 rename 时间当完整服务恢复时间。

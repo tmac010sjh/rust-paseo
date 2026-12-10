@@ -55,7 +55,7 @@ Oracle 子进程清除继承的认证、代理及 Node 注入变量，并指定�
 
 ## 真实 Rust 存储预研入口
 
-当前分支已有可独立使用的 `paseo-storage`，Daemon/CLI 尚为占位。先构建专用 example，再运行隔离驱动：
+当前分支已有可独立使用的 `paseo-storage`。第三轮静态核对确认 Daemon 已具备前台启动与随机回环端口就绪输出，CLI 仍是版本占位，W4.1/W4.2 尚未完成；本轮继续验证独立存储入口，不启动 Daemon。先构建专用 example，再运行隔离驱动：
 
 ```bash
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo build --locked -p paseo-storage --example cutover_probe
@@ -64,7 +64,7 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/w
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings
 ```
 
-探针路径只允许本子项目专用 Cargo target 的 debug/release example（也支持用户约定的 `/dev/shm/rust-paseo-wt-rp-4c-cutover-readiness-pack`）。脚本不接收任意数据目录。Rust 端还独立校验临时父目录、合成标记、固定合成 server-id、安全配置及无链接输入；不会调用身份生成、Provider、TTL 或服务启动 API。超时为 20 秒，错误只输出固定码。
+探针路径只允许本子项目专用 Cargo target 的 debug/release example：`/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/{debug,release}/examples/cutover_probe`。第三轮移除了旧 `/dev/shm` 路径白名单；编译和测试必须使用上述 target 与 `CARGO_INCREMENTAL=0`，其他探针路径在启动前拒绝。脚本不接收任意数据目录。Rust 端还独立校验临时父目录、合成标记、固定合成 server-id、安全配置及无链接输入；不会调用身份生成、Provider、TTL 或服务启动 API。超时为 20 秒，错误只输出固定码。
 
 两个正常场景都使用相同的 **10 文件、7 目录、2 Agent、1 Project、1 Workspace** 合成源，并各自创建只读源、只读快照和加载副本：
 

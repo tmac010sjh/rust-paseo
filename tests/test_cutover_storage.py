@@ -181,8 +181,35 @@ class ProbeContractTests(unittest.TestCase):
                 with patch.object(storage.subprocess, "run", return_value=result), self.assertRaises(VerificationError):
                     storage.invoke_probe(self.sandbox, self.home, Path("/synthetic/cutover_probe"), "read-only")
 
+    def test_only_dedicated_disk_target_debug_and_release_probes_are_allowed(self):
+        root = Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack")
+        for profile in ("debug", "release"):
+            probe = root / profile / "examples/cutover_probe"
+            with self.subTest(profile=profile), patch.object(Path, "is_file", return_value=True), \
+                    patch.object(storage.os, "access", return_value=True):
+                self.assertEqual(storage.checked_probe(probe), probe)
+
+    def test_legacy_shm_and_other_target_paths_are_rejected_before_executable_checks(self):
+        paths = [
+            Path("/dev/shm/rust-paseo-wt-rp-4c-cutover-readiness-pack") / profile / "examples/cutover_probe"
+            for profile in ("debug", "release")
+        ]
+        paths += [
+            Path("/home/ubuntu/ws/project/rust-paseo/target/debug/examples/cutover_probe"),
+            Path("/home/ubuntu/ws/project/rust-paseo/target/wt-other/debug/examples/cutover_probe"),
+            Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/debug/cutover_probe"),
+        ]
+        for probe in paths:
+            with self.subTest(probe=probe), patch.object(Path, "is_file", return_value=True) as is_file, \
+                    patch.object(storage.os, "access", return_value=True) as access, \
+                    self.assertRaisesRegex(VerificationError, "^rust_probe_path_forbidden$"):
+                storage.checked_probe(probe)
+            is_file.assert_not_called()
+            access.assert_not_called()
+
     def test_outside_target_probe_and_bad_arguments_fail_without_execution_or_echo(self):
         for args in ([], ["--probe", "/untrusted/synthetic-secret"],
+                     ["--probe", "/dev/shm/rust-paseo-wt-rp-4c-cutover-readiness-pack/debug/examples/cutover_probe"],
                      ["--probe", "/untrusted/synthetic-secret", "--home", "/never/.paseo"]):
             output = io.StringIO()
             with self.subTest(args=args), patch.object(storage.subprocess, "run") as run, redirect_stdout(output):
