@@ -567,7 +567,7 @@ fn binary_help_version_and_parser_errors_do_not_touch_home() {
 }
 
 #[test]
-fn binary_unwired_commands_fail_explicitly_with_clean_machine_stdout() {
+fn binary_missing_daemon_fails_explicitly_with_clean_machine_stdout() {
     let home = tempfile::tempdir().unwrap();
     let result = binary(
         home.path(),
@@ -582,6 +582,6 @@ fn binary_unwired_commands_fail_explicitly_with_clean_machine_stdout() {
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.is_empty());
     let error: Value = serde_json::from_slice(&result.stderr).unwrap();
-    assert_eq!(error["error"]["code"], "TRANSPORT_UNAVAILABLE");
+    assert_eq!(error["error"]["code"], "DAEMON_NOT_RUNNING");
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }

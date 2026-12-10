@@ -1,9 +1,23 @@
-# W3.3 纯 Rust 单二进制 CLI 预研合同
+# W3.3 纯 Rust 单二进制 CLI 实施合同
 
-- 子项目：`rp-3c-rust-cli`；阶段：Pre-Research（本轮监督器上限 55%，不代表可割接）。
+- 子项目：`rp-3c-rust-cli`；阶段：第 7 轮真实 CLI 子进程验证与正式传输修复。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
-- 前置：当前 worktree 的协议与 Daemon crate 仍为占位；第 5 轮复核时，`rp-1a-protocol-schema` 已报告 done（待集成合入），`rp-3a-daemon-ws-core` handoff 仍为 `done: false`、`pre_research_done: true`。CLI 的预研交付已全部提交，本轮按最新调度要求报告 `progress_pct: 55`、`pre_research_done: true`、`done: false`，进入 `waiting_deps`，等待正式 Daemon 接口。
+- 前置：本轮已合入 `6830aa2`（协议、存储、Provider 与 Daemon），取代旧占位 crate。CLI 使用正式 session envelope 和 requestId 关联，不另建 wire schema。
+
+## 第 7 轮验收增量
+
+在前轮未提交的正式接入代码上继续开发。先将旧占位错误验收切换为真实的 `DAEMON_NOT_RUNNING`，纠正实际 Daemon 的不支持错误码 `UNSUPPORTED_REQUEST`，再增加使用正式 Daemon 库、离线 Provider 子进程和真实 CLI 子进程的集成测试。验证 Unix/WS 两条通路、请求关联、鉴权、监督器 run/send/inspect/ls/logs/stop/archive、目录/项目，以及单二进制启动、停止、重启与外来 PID 拒停。Node 专有功能通过协议对照和隔离 Oracle 单独核验，不能把模拟响应记作 Rust 后端实现。
+
+输入必须在写请求或创建 workspace 前校验：provider/model 内联冲突、空值、超时及图片文件错误不能留下可避免的资源。等待输出需匹配原版完成状态；日志 follow 先订阅再读取历史，并使用最后游标消除重叠。保留真实后端尚不支持的 import/host/原子创建/env/mode/图片等限制；只有全部目标实际可用才报告完成。
+
+## 第 6 轮接口差异与实现范围
+
+先记录已完成前置的实际能力差异，再接实现：`SessionDispatcher::create_agent` 拒绝 `initialPrompt/git/worktree`，workspace 只支持 directory；Provider send 拒绝图片附件且未读取每 agent 的 env；`daemon.get_status.request` 与 `host.*` 尚无路由。上述功能即使解析正确仍不能承诺 Rust Daemon 端到端成功，不得伪造结果或静默丢参数。待确认：由 Daemon owner 补齐这些正式接口后完成全量验收。
+
+本轮实现 Unix/WS 正式客户端、hello/auth 与有界请求等待；读取本地 daemon 发布的 endpoint（`daemon.json`），支持显式 Unix/WS endpoint。单二进制通过本 crate 内的生命周期适配器调用 `paseo-daemon` 库，使用专属 `rust-cli-daemon.json` 所有权凭证防止误停其他 Daemon。默认回环端口 0，Unix socket 放显式 home；本地路径无目标时不隐式连接生产 6767。`run` 优先发送原版原子创建请求；当 Rust 后端明确在副作用前拒绝该能力时，允许基本文本任务降级为 create 后 send，并在创建/发送失败时返回错误及已创建 ID。env/image/output-schema 等不能等价降级的选项明确失败。降级边界与未达成的原子性必须在交付中说明。
+
+验证增加临时 home、随机端口上的真实 CLI 子进程测试，保留旧 30 项离线合同测试；只有完整命令闭环及三轮串行请求/RSS 对照通过后才标 done。
 
 ## 范围与文件台账
 
@@ -12,7 +26,8 @@
 | `docs/prd/rp-3c-rust-cli.md` | 本子项目命令、输出、隔离测试及前置接入合同 |
 | `crates/paseo-cli/src/{main,lib,args,target}.rs` | 单二进制入口、参数校验、目标选择、结构化错误 |
 | `crates/paseo-cli/src/{model,output,timeline}.rs` | 原版 JSON 投影、输出格式、分页尾读算法 |
-| `crates/paseo-cli/tests/` | 监督器参数组合、二进制边界测试、离线分页与 golden fixtures |
+| `crates/paseo-cli/src/{client,execute,lifecycle}.rs` | 正式 Unix/WS 客户端、命令执行与单二进制生命周期适配 |
+| `crates/paseo-cli/tests/` | 监督器参数组合、真实子进程隔离 E2E、离线分页与 golden fixtures |
 | `crates/paseo-cli/examples/{cli_contract,oracle_projection}.rs` | 仅供测试的原型驱动器，不给正式 CLI 增加 fixture 后门 |
 | `scripts/cli_offline_oracle.mjs` | 在 VM 中执行只读原版源码的纯转换函数及带内存客户端的 handler，与 Rust 使用同一组离线语料对拍；校验原版源码 SHA-256 |
 | `scripts/cli_timeline_oracle.mjs` | 原版时间线分页与 JSON follow writer 对拍：5 组历史、30 组 filter/tail/follow 组合 |
@@ -64,11 +79,11 @@ Timeline 页使用 `epoch/entries/startCursor/hasOlder/reset/staleCursor/gap` �
 ## 验证
 
 ```
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo test -p paseo-cli
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo run -p paseo-cli --example oracle_projection > target/rp-3c/rust-cli-oracle.json
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli cargo test -p paseo-cli
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli cargo run -p paseo-cli --example oracle_projection > target/rp-3c/rust-cli-oracle.json
 node scripts/cli_offline_oracle.mjs --rust-json target/rp-3c/rust-cli-oracle.json
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo build -p paseo-cli --example cli_contract
-node scripts/cli_timeline_oracle.mjs --rust-driver /dev/shm/rust-paseo-wt-rp-3c-rust-cli/debug/examples/cli_contract
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli cargo build -p paseo-cli --example cli_contract
+node scripts/cli_timeline_oracle.mjs --rust-driver /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/debug/examples/cli_contract
 python3 scripts/bench_cli_startup.py --binary /path/to/rust-paseo --iterations 50
 ```
 

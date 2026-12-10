@@ -2,7 +2,7 @@ use paseo_cli::{
     CliError,
     args::{Cli, Command, DaemonCommand},
     output::render_error,
-    target::{self, TargetEnvironment},
+    target::{self, DaemonTarget, TargetEnvironment},
 };
 use std::{path::PathBuf, process::ExitCode};
 
@@ -17,17 +17,14 @@ fn main() -> ExitCode {
         }
     }
 }
-
 fn execute(cli: Cli) -> Result<(), CliError> {
     let command = cli.command.normalized();
+    paseo_cli::execute::validate(&command)?;
     let cwd = std::env::current_dir()
         .map_err(|_| CliError::new("INVALID_CWD", "Cannot resolve current directory"))?;
-    let user_home = std::env::var_os("HOME").map(PathBuf::from).ok_or_else(|| {
-        CliError::new(
-            "TARGET_INVALID",
-            "HOME is not set; select a local daemon home",
-        )
-    })?;
+    let user_home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| CliError::new("TARGET_INVALID", "HOME is not set"))?;
     let paseo_home = std::env::var("PASEO_HOME").ok();
     let paseo_host = std::env::var("PASEO_HOST").ok();
     let env = TargetEnvironment {
@@ -40,32 +37,41 @@ fn execute(cli: Cli) -> Result<(), CliError> {
         command,
         Command::Daemon {
             command: DaemonCommand::Start { .. }
-        }
+        } | Command::DaemonServe { .. }
     );
-    let _target = target::resolve(&cli.global, &env, local_only)?;
-    match &command {
-        Command::Send(args) => {
-            paseo_cli::read_prompt(&args.prompt)?;
-        }
-        Command::Ls(args) => {
-            paseo_cli::model::list_fetch_options(args)?;
-        }
-        Command::Logs(args) => {
-            if args
-                .since
-                .as_deref()
-                .is_some_and(|s| paseo_cli::model::timestamp_ms(s).is_none())
-            {
-                return Err(CliError::new(
-                    "INVALID_TIMESTAMP",
-                    "Invalid --since value; use an RFC3339 timestamp",
-                ));
+    let target = target::resolve(&cli.global, &env, local_only)?;
+    let auth_home = paseo_home
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| user_home.join(".paseo"));
+    // One event loop is enough for a short CLI request; daemon workers use native Tokio threads.
+    let mut builder = if matches!(
+        command,
+        Command::DaemonServe { .. }
+            | Command::Daemon {
+                command: DaemonCommand::Start {
+                    foreground: true,
+                    ..
+                }
             }
-        }
-        _ => {}
+    ) {
+        let mut builder = tokio::runtime::Builder::new_multi_thread();
+        builder.worker_threads(4);
+        builder
+    } else {
+        tokio::runtime::Builder::new_current_thread()
+    };
+    let runtime = builder
+        .enable_all()
+        .build()
+        .map_err(|_| CliError::new("RUNTIME_FAILED", "Cannot initialize runtime"))?;
+    if let Command::DaemonServe { listen } = command {
+        let DaemonTarget::Local { home } = target else {
+            unreachable!()
+        };
+        return runtime.block_on(paseo_cli::lifecycle::serve(&home, listen, None));
     }
-    Err(CliError::new(
-        "TRANSPORT_UNAVAILABLE",
-        "Daemon transport is awaiting protocol and daemon integration (rp-1a / rp-3a)",
+    runtime.block_on(paseo_cli::execute::execute(
+        command, cli.global, target, &auth_home, &user_home,
     ))
 }

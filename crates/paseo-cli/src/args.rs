@@ -140,6 +140,12 @@ pub enum Command {
         #[command(subcommand)]
         command: DaemonCommand,
     },
+    /// Internal single-binary daemon worker
+    #[command(hide = true)]
+    DaemonServe {
+        #[arg(long, default_value = "127.0.0.1:0")]
+        listen: std::net::SocketAddr,
+    },
     /// Observe the selected daemon
     Status,
     Host {
