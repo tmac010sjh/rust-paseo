@@ -1,7 +1,7 @@
 # W4.2：50 并发高负载基准与性能调优
 
 - 子项目：`rp-4b-high-concurrency-bench`
-- 状态：预研交付完成；`rp-3a-daemon-ws-core` 与真实 CLI 实现已合入本分支，前置 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 第 9 轮核对仍未 `done`。按本轮流水线规则，预研交付提交并验证后设置 `pre_research_done=true`、进度 85%，进入 `waiting_deps`；禁止正式性能达标声明。
+- 状态：第 10 轮进入正式迭代；用户确认 `rp-3a-daemon-ws-core`、`rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 已全部完成，已同步集成分支 `92dbf6d`。此前 waiting_deps 是历史阶段记录，正式性能验收仍须真实 Provider 流、独立 Oracle 与三轮完整对照通过。
 - 上位需求：[核心 PRD](rust-paseo-core.md) §3、§4。
 - 约束：仅本 worktree；不修改生产 `~/.paseo`、6767 端口、Node 安装目录、`AGENTS.md`、`docs/ROADMAP.md`；不派生 Agent。
 
@@ -51,7 +51,7 @@
 
 - `python3 -B scripts/bench_high_concurrency.py --quick`：默认离线 fixture 冒烟，0 表示负载引擎及夹具检查通过，输出显式非性能验收报告。
 - `--backend fixture --duration N --output PATH`：可复现引擎自测；默认 JSON 输出到 stdout，可选另存文件。
-- `--backend rust|node|compare`：预留真实对照入口；前置和适配未完成时退出 2，输出结构化 `dependencies_not_ready`，**禁止自动回退 fixture**。第 3 轮已合入 WS 核心，`required` 仅列出仍未完成的 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor`，错误说明仍须保留真实适配器待接入的边界。
+- `--backend rust|node|compare`：正式入口运行真实 daemon、真实 CLI 与离线 mock Provider 子进程；compare 按 Node / Rust 顺序运行，默认至少三轮 300 秒，支持短窗口冒烟但不具备正式验收资格。失败必须明确输出固定错误码，**禁止自动回退 fixture**。第 10 轮实现前的旧入口返回 `dependencies_not_ready`，当前前置已完成，移除该旧阻塞。
 - `python3 -B -m unittest discover -s scripts/tests -p 'test_bench*.py'`：纯标准库离线单测/故障注入。
 - `python3 -B scripts/bench_high_concurrency_oracle.py`：通过只读 Node v0.18.2 `SessionInboundMessageSchema` 检查 corpus；无 candidate 时仅 `reference_only`。
 - Oracle `--candidate COMMAND ...`：候选校验器从 stdin 接收 JSONL `{id,message}`，每行返回 `{id,accepted,normalized?}`；对 Node 结果按 id 对比接受性和标准化数据。仅传 benchmark 固定语料，绝不连接生产 daemon。候选命令采用 argv，无 shell。
@@ -128,3 +128,14 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 指定 release 构建最终通过；首次单次工具调用到达 60 秒时限后中断编译，改为后台重试并取得退出码 0（214 秒），没有将中断当作通过。构建后 quick fixture 100/100 长连接请求、40/40 CLI 请求成功，2,000 次流投递无序号/内容错误。Node/Rust 真实小探针分别通过 3 个认证会话、2 个订阅、3 条 plugin 时间线行、8 次 RPC、4 个 CLI JSON 命令和版本检查，自有 daemon 均回收、临时目录均删除。脱敏命令和摘要见 `docs/validation/rp-4b-high-concurrency-round9.json`。
 
 第 9 轮核对的前置交接仍为 `done=false`：CLI 95%、生命周期监督器 85%。本轮用户规则明确已提交 PRD、原型和离线测试后应设置 `pre_research_done=true`、`progress_pct=85`，由监督器释放槽位置为 `waiting_deps`；该规则替代前轮 70%/80% 的阶段进度写法。等待属于外部依赖阻塞，`blocked=true` 并写明原因，不能设置 `done=true`。本轮没有正式 Provider 高负载或性能调优数据，`perf_gain`、`mem_reduction` 仍为待测；前置完成并同步后，先核对公共生命周期/CLI 合同，再接入两端一致的活跃 mock Provider 流与三轮 300 秒正式对比。
+
+
+## 12. 第 10 轮：正式 Provider 流与真实入口
+
+用户已解除前置阻塞，本分支合入 `92dbf6d`（本地 merge `8e99e19`）。CLI 冲突采用已验收的集成版本；保留本分支 StreamCapsule 候选实现，未经本范围独立验证不声称该候选有净收益。此前各轮预研记录保持历史原意。
+
+正式负载通过同一份 `scripts/fixtures/bench_pi_peer.py` 离线 Pi RPC 子进程产生。Rust 使用 `--pi-binary`，Node 使用 upstream 的真实 `PiRpcAgentClient` + `PiCliRuntime`，不使用内存 FakeAgentClient，不直接追加时间线。每个 Agent 真实接收一条 `bench-stream:<index>` prompt，子进程等待所有 50 个订阅安装后的共用 monotonic epoch，再按绝对 deadline 每秒发 20 个 `message_update/text_delta`。text 是含 agent/seq/128 字节 x 负载的 JSON；128 字节指业务负载，JSON 元数据和 wire envelope 另计。节点/序号/负载由驱动器逐事件校验，Provider 启动与 prompt 日志还须证明 10 个不同进程各有一个活跃 Agent。生命周期、usage、user_message 事件不计作业务 delta，提前完成/失败/取消使流检查失败。资源作用域为 daemon PID，Provider 和 CLI 子进程不混入 daemon RSS/CPU；两端均披露该口径。
+
+`--backend rust|node|compare` 接入真实 `ReleaseTarget`。compare 默认按 Node、Rust 串行重复三轮，配置保持 §2，支持 `--rounds` 和 `--duration` 的短窗口排错但必须标记非正式验收。`--output` 每完成一个目标后原子保存检查点，异常只保存固定错误码及自定义 stage，不保存第三方诊断。`--wire-output PATH` 仅用于独立 Oracle：每目标最多捕获 200 个认证后真实 WS 文本帧，按目标和轮次存储，由只读 Node `WSOutboundMessageSchema` 解析；不捕获 hello/token。正式运行默认关闭捕获以免干扰结果。
+
+新增路径：`scripts/benchlib/release.py` 为真实 Provider 负载适配器；`scripts/fixtures/bench_pi_peer.py` 为两端共用的无模型子进程；本轮脱敏证据写入 `docs/validation/rp-4b-high-concurrency-round10.json`。`scripts/benchlib/real.py` 的旧探针继续用于历史合同复核，正式入口不调用其时间线 append 方法。

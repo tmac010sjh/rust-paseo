@@ -275,15 +275,16 @@ class CliContractTests(unittest.TestCase):
         self.assertIsNone(report["perf_gain"])
         self.assertIsNone(report["mem_reduction"])
 
-    def test_real_backends_fail_explicitly_without_fixture_fallback(self):
-        for backend in ("rust", "node", "compare"):
+    def test_missing_release_binary_fails_without_fixture_fallback(self):
+        with tempfile.TemporaryDirectory() as target:
             result = subprocess.run(
                 [sys.executable, "-B", str(SCRIPTS / "bench_high_concurrency.py"),
-                 "--quick", "--backend", backend], capture_output=True, timeout=10)
-            self.assertEqual(result.returncode, 2)
+                 "--quick", "--backend", "rust"],
+                env=dict(os.environ, CARGO_TARGET_DIR=target), capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
             report = json.loads(result.stdout)
-            self.assertEqual(report["error"], "dependencies_not_ready")
-            self.assertEqual(report["backend"], backend)
+            self.assertEqual(report["error"], "benchmark_failed")
+            self.assertNotIn("self_test_passed", report)
             self.assertNotIn("perf_gain", report)
 
 

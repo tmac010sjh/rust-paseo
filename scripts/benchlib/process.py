@@ -1,7 +1,7 @@
 """Owned process lifecycle and Linux resource sampling. No global process kills."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import signal
@@ -82,6 +82,7 @@ class ProcSample:
     cpu_seconds: float
     rss_mib: float
     start_ticks: int
+    hwm_mib: float | None = None
 
 
 def parse_proc(stat, statm, wall, ticks, page_size):
@@ -97,11 +98,15 @@ def parse_proc(stat, statm, wall, ticks, page_size):
 def sample_proc(pid):
     try:
         directory = Path("/proc") / str(pid)
-        return parse_proc(
+        sample = parse_proc(
             (directory / "stat").read_text(), (directory / "statm").read_text(),
             time.monotonic(), os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"),
         )
-    except (OSError, ValueError, IndexError):
+        hwm = next(float(line.split()[1]) / 1024
+                   for line in (directory / "status").read_text().splitlines()
+                   if line.startswith("VmHWM:"))
+        return replace(sample, hwm_mib=hwm)
+    except (OSError, ValueError, IndexError, StopIteration):
         return None
 
 
@@ -118,6 +123,7 @@ def resource_summary(samples, missing):
         "samples": len(samples), "missing_samples": missing,
         "rss_mean_mib": sum(rss) / len(rss) if rss else None,
         "rss_max_mib": max(rss) if rss else None,
+        "vmhwm_mib": max((s.hwm_mib for s in samples if s.hwm_mib is not None), default=None),
         "cpu_mean_pct": (100 * (samples[-1].cpu_seconds - samples[0].cpu_seconds)
                          / (samples[-1].wall - samples[0].wall)
                          if len(samples) > 1 and not missing else None),

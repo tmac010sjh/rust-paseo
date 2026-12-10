@@ -149,6 +149,8 @@ async def run_benchmark(target, config):
                 stream_failures[0] += 1
 
         consumers = [asyncio.create_task(consume(i, session)) for i, session in enumerate(sessions)]
+        if hasattr(target, "begin_streams"):
+            await target.begin_streams()
         if config.warmup:
             await offer_load(target, sessions, config, config.warmup)
         stream_stats = StreamStats(config.payload_bytes)
@@ -169,6 +171,9 @@ async def run_benchmark(target, config):
         }
         alive = target.process.returncode is None if hasattr(target, "process") else True
         checks, thresholds = evaluate(config, requests, streams, resources, alive)
+        target_info = target.metadata() if hasattr(target, "metadata") else {}
+        if "release_artifacts_unchanged" in target_info:
+            checks["release_artifacts_unchanged"] = target_info["release_artifacts_unchanged"]
         is_real = target.measurement_kind == "paseo_release_benchmark"
         full_workload = (config.duration >= 300 and config.connections == 50
                          and config.short_rate == 20 and config.agents == 10
@@ -196,9 +201,14 @@ async def run_benchmark(target, config):
                            "reasons": ([] if eligible else ["fixture_or_incomplete_workload"])},
             "perf_gain": None,
             "mem_reduction": None,
-            "metrics_note": ("Offline TCP/JSONL fixture, not Paseo WS or Rust/Node performance. "
-                             "Latency includes scheduled-arrival delay; failed requests counted separately. "
-                             "No measured cross-target comparison."),
+            "target": target_info,
+            "metrics_note": (("Real daemon, CLI and same offline Pi RPC subprocess; daemon-only CPU/RSS; "
+                              "no model/network calls or direct timeline injection. "
+                              "Latency includes scheduled-arrival delay; page cache kept warm. "
+                              "Per-target results require a paired comparison for gains.") if is_real else
+                             ("Offline TCP/JSONL fixture, not Paseo WS or Rust/Node performance. "
+                              "Latency includes scheduled-arrival delay; failed requests counted separately. "
+                              "No measured cross-target comparison.")),
         }
     finally:
         for task in consumers:

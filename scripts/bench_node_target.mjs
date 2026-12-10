@@ -26,7 +26,28 @@ const { createTestPaseoDaemon } = await import(
 const paseoHomeRoot = join(root, 'node-home');
 const staticDir = join(root, 'node-static');
 await mkdir(staticDir, { recursive: true });
+let agentClients;
+if (process.env.W42_PROVIDER_PEER) {
+  // The benchmark supplies a real Pi JSONL process, never the in-memory fake
+  // client used by the old contract probe. Both daemons execute this same file.
+  const peer = process.env.W42_PROVIDER_PEER;
+  assert.equal(peer, join(root, 'pi-bench-peer'));
+  assert.ok((await lstat(peer)).isFile());
+  const { createRequire } = await import('node:module');
+  const require = createRequire(join(serverRoot, 'package.json'));
+  const logger = require('pino')({ level: 'silent' });
+  const { PiRpcAgentClient } = await import(pathToFileURL(
+    join(serverRoot, 'dist/server/server/agent/providers/pi/agent.js')));
+  const { PiCliRuntime } = await import(pathToFileURL(
+    join(serverRoot, 'dist/server/server/agent/providers/pi/cli-runtime.js')));
+  agentClients = { pi: new PiRpcAgentClient({
+    logger,
+    runtime: new PiCliRuntime({ command: [peer], logger, requestTimeoutMs: 5000 }),
+    lookupLatestRelease: async () => '0.0.0',
+  }) };
+}
 const instance = await createTestPaseoDaemon({
+  ...(agentClients ? { agentClients } : {}),
   paseoHomeRoot,
   staticDir,
   cleanup: false,

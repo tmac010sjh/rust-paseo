@@ -23,6 +23,8 @@ UPSTREAM_CLI = UPSTREAM_ROOT / "bin/paseo"
 NODE_WORKER = Path(__file__).resolve().parents[1] / "bench_node_target.mjs"
 DEFAULT_TARGET = Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench")
 REPLIES = {
+    "send_agent_message_request": "send_agent_message_response",
+    "cancel_agent_request": "cancel_agent_response",
     "agent.create.request": "agent.create.response",
     "workspace.create.request": "workspace.create.response",
     "agent.timeline.append.request": "agent.timeline.append.response",
@@ -42,6 +44,7 @@ class PaseoSession:
         self.events = asyncio.Queue(maxsize=max_events)
         self.counter = 0
         self.failed = None
+        self.wire_capture = None
         self.reader_task = asyncio.create_task(self._read_loop())
         self.max_pending = max_pending
 
@@ -54,7 +57,8 @@ class PaseoSession:
                     "type": "hello", "clientId": f"bench-{uuid.uuid4().hex}",
                     "clientType": "cli", "protocolVersion": 1,
                     "auth": {"kind": "localCredential", "token": token},
-                    "capabilities": {"selective_agent_timeline": True,
+                    "capabilities": {"all_providers": True,
+                                     "selective_agent_timeline": True,
                                      "plugin_timeline_items": True},
                 }, separators=(",", ":")))
                 for _ in range(16):
@@ -97,7 +101,10 @@ class PaseoSession:
     async def _read_loop(self):
         try:
             while True:
-                message = json.loads(await self.socket.receive_text())
+                text = await self.socket.receive_text()
+                if self.wire_capture is not None and len(self.wire_capture) < 200:
+                    self.wire_capture.append(text)
+                message = json.loads(text)
                 if not isinstance(message, dict):
                     raise WebSocketError("invalid_session_frame")
                 if message.get("type") != "session":
@@ -253,14 +260,21 @@ class ProbeTarget:
             raise WebSocketError("node_cli_missing")
         return UPSTREAM_CLI
 
+    def provider_arguments(self):
+        return []
+
+    async def prepare(self):
+        pass
+
     async def start(self):
         self.root = Path(tempfile.mkdtemp(prefix=f"paseo-{self.backend}-probe-"))
         (self.root / ".bench-owned").write_text("adapter probe only\n")
         self.env = isolated_env(self.root)
         self.home = self.root / "paseo"
+        await self.prepare()
         if self.backend == "rust":
             argv = [str(self.rust_binary("paseo-daemon")), "--home", str(self.home),
-                    "--listen", "127.0.0.1:0", "--worker-threads", "4"]
+                    "--listen", "127.0.0.1:0", "--worker-threads", "4", *self.provider_arguments()]
         else:
             node = shutil.which("node")
             if node is None:
@@ -312,6 +326,9 @@ class ProbeTarget:
         workspace_id = workspace.get("workspace", {}).get("id")
         if not isinstance(workspace_id, str) or not workspace_id:
             raise WebSocketError("workspace_create_failed")
+        await self.create_agents(workspace_id)
+
+    async def create_agents(self, workspace_id):
         self.agent_id = str(uuid.uuid4())
         provider = "claude" if self.backend == "node" else "pi"
         response = await self.control.request({
