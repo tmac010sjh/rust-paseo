@@ -19,6 +19,10 @@ use crate::{
 
 pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
 
+// One profile flag drives both the server_info offer and connection negotiation.
+// Enable only once every owned subscription family is integrated.
+pub(crate) const OWNED_SUBSCRIPTIONS: bool = false;
+
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct DispatchError {
@@ -170,7 +174,7 @@ impl SessionDispatcher {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"directorySync":false, "terminalCollection":true, "creationLifecycle":false,
+            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "directorySync":false, "terminalCollection":true, "creationLifecycle":false,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }

@@ -1,4 +1,4 @@
-//! Isolated TCP/Unix checkout status subscriptions and durable branch snapshots.
+//! Isolated TCP/Unix event negotiation, legacy delivery and durable branches.
 use futures_util::{SinkExt, StreamExt};
 use paseo_daemon::{
     auth::LocalCredential,
@@ -20,11 +20,18 @@ const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const WAIT: Duration = Duration::from_secs(10);
 struct Client<S>(WebSocketStream<S>);
 impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
-    async fn hello(mut socket: WebSocketStream<S>, modern: bool) -> Self {
-        socket.send(Message::text(json!({"type":"hello","clientId":"checkout-test","clientType":"cli","protocolVersion":1,
-            "capabilities":{"owned_subscriptions":modern},"auth":{"kind":"localCredential","token":TOKEN}}).to_string())).await.unwrap();
+    async fn hello(mut socket: WebSocketStream<S>, offered: Option<bool>) -> Self {
+        let mut hello = json!({"type":"hello","clientId":"checkout-test","clientType":"cli","protocolVersion":1,
+            "auth":{"kind":"localCredential","token":TOKEN}});
+        if let Some(offered) = offered {
+            hello["capabilities"] = json!({"owned_subscriptions":offered});
+        }
+        socket.send(Message::text(hello.to_string())).await.unwrap();
         let mut client = Self(socket);
-        assert_eq!(client.next().await["type"], "status");
+        let status = client.next().await;
+        assert_eq!(status["type"], "status");
+        assert_eq!(status["payload"]["features"]["ownedSubscriptions"], false);
+        assert_ne!(status["payload"]["features"]["explicitEventSubscriptions"], true);
         client
     }
     async fn send(&mut self, request: Value) {
@@ -53,10 +60,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         self.send(request).await;
         let response = self.next().await;
         assert_ne!(response["type"], "rpc_error", "{response}");
-        assert_eq!(
-            response["payload"]["requestId"], id,
-            "ACK must precede status replay"
-        );
+        assert_eq!(response["payload"]["requestId"], id, "{response}");
         response["payload"].clone()
     }
     async fn observe(&mut self, id: &str) -> String {
@@ -70,17 +74,17 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             timeout(Duration::from_millis(650), self.0.next())
                 .await
                 .is_err(),
-            "unexpected update after release/without demand"
+            "unexpected update"
         );
     }
-    async fn status_update(&mut self, branch: &str, id: Option<&str>, count: usize) -> Vec<Value> {
+    async fn status_update(&mut self, branch: &str, count: usize) -> Vec<Value> {
         let mut updates = Vec::new();
         while updates.len() < count {
             let message = self.next().await;
             assert_eq!(message["type"], "checkout_status_update", "{message}");
             let payload = &message["payload"];
             assert_eq!(payload["currentBranch"], branch);
-            assert_eq!(payload["subscriptionId"].as_str(), id);
+            assert!(payload.get("subscriptionId").is_none(), "legacy delivery: {payload}");
             assert_eq!(
                 payload["requestId"],
                 format!("subscription:{}", payload["cwd"].as_str().unwrap())
@@ -89,6 +93,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         }
         updates
     }
+    async fn close(mut self) {
+        self.0.close(None).await.unwrap();
+        timeout(WAIT, async { while self.0.next().await.is_some() {} })
+            .await
+            .unwrap();
+    }
 }
 async fn git(cwd: &Path, args: &[&str]) {
     let output = Command::new("/usr/bin/git")
@@ -96,10 +106,7 @@ async fn git(cwd: &Path, args: &[&str]) {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .args([
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
+            "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
         ])
         .args(args)
         .output()
@@ -116,9 +123,7 @@ async fn fixture() -> (
     let home = tempfile::tempdir().unwrap();
     let repo = tempfile::tempdir().unwrap();
     git(repo.path(), &["init", "-q", "--initial-branch=main"]).await;
-    tokio::fs::write(repo.path().join("file"), "base\n")
-        .await
-        .unwrap();
+    tokio::fs::write(repo.path().join("file"), "base\n").await.unwrap();
     git(repo.path(), &["add", "."]).await;
     git(repo.path(), &["commit", "-qm", "base"]).await;
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
@@ -133,47 +138,35 @@ async fn fixture() -> (
     .unwrap();
     (home, repo, dispatcher, server)
 }
-async fn tcp(server: &SessionServer, modern: bool) -> Client<TcpStream> {
+async fn tcp(server: &SessionServer, offered: Option<bool>) -> Client<TcpStream> {
     let stream = TcpStream::connect(server.local_addr()).await.unwrap();
     stream.set_nodelay(true).unwrap();
     Client::hello(
         client_async(format!("ws://{}", server.local_addr()), stream)
-            .await
-            .unwrap()
-            .0,
-        modern,
-    )
-    .await
+            .await.unwrap().0,
+        offered,
+    ).await
 }
-async fn unix(home: &Path, modern: bool) -> Client<UnixStream> {
+async fn unix(home: &Path, offered: Option<bool>) -> Client<UnixStream> {
     Client::hello(
         client_async(
             "ws://localhost/",
             UnixStream::connect(home.join("local.sock")).await.unwrap(),
-        )
-        .await
-        .unwrap()
-        .0,
-        modern,
-    )
-    .await
+        ).await.unwrap().0,
+        offered,
+    ).await
 }
 async fn workspace(dispatcher: &SessionDispatcher, cwd: &Path) -> String {
     let response = dispatcher.dispatch(json!({"type":"workspace.create.request","requestId":"workspace","source":{"kind":"directory","path":cwd}})).await;
     assert_eq!(response["type"], "workspace.create.response", "{response}");
-    response["payload"]["workspace"]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+    response["payload"]["workspace"]["id"].as_str().unwrap().to_owned()
 }
 async fn until(mut predicate: impl FnMut() -> bool) {
     timeout(WAIT, async {
         while !predicate() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-    })
-    .await
-    .unwrap();
+    }).await.unwrap();
 }
 async fn rename(dispatcher: &SessionDispatcher, cwd: &Path, branch: &str) {
     let response = dispatcher.dispatch(json!({"type":"checkout.rename_branch.request","requestId":"rename","cwd":cwd,"branch":branch})).await;
@@ -181,115 +174,98 @@ async fn rename(dispatcher: &SessionDispatcher, cwd: &Path, branch: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn tcp_unix_ack_replay_fanout_release_and_reconnect_persist_alias_branches() {
+async fn tcp_unix_modern_client_offer_falls_back_to_implicit_events_and_reconnects() {
     let (home, repo, dispatcher, server) = fixture().await;
     let sub = repo.path().join("sub");
     tokio::fs::create_dir(&sub).await.unwrap();
-    let ids = [
-        workspace(&dispatcher, repo.path()).await,
-        workspace(&dispatcher, &sub).await,
-    ];
-    let mut a = tcp(&server, true).await;
-    let mut b = unix(home.path(), true).await;
-    a.quiet().await;
-    let a_id = a.observe("a").await;
-    let initial = a.status_update("main", Some(&a_id), 2).await;
+    let ids = [workspace(&dispatcher, repo.path()).await, workspace(&dispatcher, &sub).await];
+    // Mirrors default SDK hello; the server's offer still selects legacy.
+    let mut a = tcp(&server, Some(true)).await;
+    let mut b = unix(home.path(), Some(true)).await;
+    let initial = a.status_update("main", 2).await;
     assert_ne!(initial[0]["cwd"], initial[1]["cwd"]);
-    let b_id = b.observe("b").await;
-    b.status_update("main", Some(&b_id), 2).await;
-    let a_second = a.observe("a-second").await;
-    a.status_update("main", Some(&a_second), 2).await;
-    a.release(&a_id).await;
+    b.status_update("main", 2).await;
+    let prior = a.observe("a").await;
+    let current = a.observe("a-replaced").await;
+    assert_ne!(prior, current);
+    a.release(&prior).await;
+    // Releasing another source's ID is harmless.
+    b.release(&current).await;
     rename(&dispatcher, &sub, "renamed").await;
-    a.status_update("renamed", Some(&a_second), 2).await;
-    b.status_update("renamed", Some(&b_id), 2).await;
-    until(|| {
-        ids.iter()
-            .all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "renamed")
-    })
-    .await;
-    a.release(&a_second).await;
-    b.release(&b_id).await;
+    a.status_update("renamed", 2).await;
+    b.status_update("renamed", 2).await;
+    until(|| ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "renamed")).await;
+    a.release(&current).await;
+    rename(&dispatcher, repo.path(), "released-listeners").await;
+    a.status_update("released-listeners", 2).await;
+    b.status_update("released-listeners", 2).await;
+    until(|| ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners")).await;
+    a.close().await;
+    b.close().await;
+    // Close acknowledgement has no domain-cleanup ACK; allow session teardown.
+    tokio::time::sleep(Duration::from_millis(150)).await;
     rename(&dispatcher, repo.path(), "offline").await;
-    a.quiet().await;
-    b.quiet().await;
-    // All observation is retired: no hidden background persistence demand.
-    assert!(
-        ids.iter()
-            .all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "renamed")
-    );
-    drop(b);
-    let mut b = unix(home.path(), true).await;
-    let reconnected = b.observe("reconnected").await;
-    b.status_update("offline", Some(&reconnected), 2).await;
-    until(|| {
-        ids.iter()
-            .all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "offline")
-    })
-    .await;
-    drop((a, b));
+    tokio::time::sleep(Duration::from_millis(650)).await;
+    assert!(ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners"));
+    let mut b = unix(home.path(), Some(true)).await;
+    b.status_update("offline", 2).await;
+    until(|| ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "offline")).await;
+    b.close().await;
     server.shutdown().await.unwrap();
     let restarted = SessionDispatcher::open(home.path()).await.unwrap();
-    assert!(
-        ids.iter()
-            .all(|id| restarted.storage().workspaces.get(id).unwrap()["branch"] == "offline")
-    );
+    assert!(ids.iter().all(|id| restarted.storage().workspaces.get(id).unwrap()["branch"] == "offline"));
     restarted.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn legacy_implicit_demand_survives_empty_owner_replacement_and_release() {
-    let (_home, repo, dispatcher, server) = fixture().await;
+async fn legacy_and_missing_client_capability_keep_implicit_demand_after_release() {
+    let (home, repo, dispatcher, server) = fixture().await;
     workspace(&dispatcher, repo.path()).await;
-    let mut client = tcp(&server, false).await;
-    client.status_update("main", None, 1).await;
-    let prior = client.observe("explicit").await;
-    // Legacy set replaces the events owner, but implicit demand still exists.
-    client.call(json!({"type":"session.events.set_subscription.request","requestId":"empty","events":[]})).await;
-    client.release(&prior).await;
+    let mut legacy = tcp(&server, Some(false)).await;
+    let mut missing = unix(home.path(), None).await;
+    legacy.status_update("main", 1).await;
+    missing.status_update("main", 1).await;
+    let prior = legacy.observe("explicit").await;
+    legacy.call(json!({"type":"session.events.set_subscription.request","requestId":"empty","events":[]})).await;
+    legacy.release(&prior).await;
     rename(&dispatcher, repo.path(), "legacy").await;
-    client.status_update("legacy", None, 1).await;
-    client.quiet().await;
-    drop(client);
+    legacy.status_update("legacy", 1).await;
+    missing.status_update("legacy", 1).await;
+    legacy.quiet().await;
+    legacy.close().await;
+    missing.close().await;
     server.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn pipelined_event_controls_are_ordered_and_bounded_without_stalling_peer() {
+async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery() {
     let (home, repo, dispatcher, server) = fixture().await;
-    workspace(&dispatcher, repo.path()).await;
-    let mut client = tcp(&server, true).await;
-    // Empty owners avoid status traffic while checking exact socket ACK order.
-    for n in 0..32 {
+    let mut client = tcp(&server, Some(true)).await;
+    // No workspaces yet: check exact socket ACK order without status traffic.
+    // More than 32 registrations must still fit the legacy replacement slot.
+    for n in 0..40 {
         client.send(json!({"type":"session.events.set_subscription.request","requestId":format!("owner-{n}"),"events":[]})).await;
     }
-    let mut ids = Vec::new();
-    for n in 0..32 {
+    let mut ids = std::collections::HashSet::new();
+    for n in 0..40 {
         let response = client.next().await;
         assert_eq!(response["type"], "session.events.set_subscription.response");
         assert_eq!(response["payload"]["requestId"], format!("owner-{n}"));
-        ids.push(
-            response["payload"]["subscriptionId"]
-                .as_str()
-                .unwrap()
-                .to_owned(),
-        );
+        assert!(ids.insert(response["payload"]["subscriptionId"].as_str().unwrap().to_owned()));
     }
-    client.send(json!({"type":"session.events.set_subscription.request","requestId":"over-limit","events":[]})).await;
-    assert_eq!(client.next().await["type"], "rpc_error");
-    client.release(&ids[0]).await;
-    let active = client.observe("recovered-slot").await;
-    client.status_update("main", Some(&active), 1).await;
+    client.release(ids.iter().next().unwrap()).await;
+    workspace(&dispatcher, repo.path()).await;
+    client.status_update("main", 1).await;
     client.send(json!({"type":"session.events.set_subscription.request","requestId":"unsupported","events":["project.update"]})).await;
-    assert_eq!(client.next().await["type"], "rpc_error");
+    let error = client.next().await;
+    assert_eq!(error["type"], "rpc_error");
+    assert_eq!(error["payload"]["code"], "UNSUPPORTED_REQUEST");
     rename(&dispatcher, repo.path(), "still-active").await;
-    client.status_update("still-active", Some(&active), 1).await;
-    let mut peer = unix(home.path(), true).await;
-    assert!(
-        peer.call(json!({"type":"project.list.request","requestId":"healthy"}))
-            .await["projects"]
-            .is_array()
-    );
-    drop((client, peer));
+    client.status_update("still-active", 1).await;
+    let mut peer = unix(home.path(), Some(true)).await;
+    peer.status_update("still-active", 1).await;
+    assert!(peer.call(json!({"type":"project.list.request","requestId":"healthy"})).await["projects"].is_array());
+    client.close().await;
+    peer.close().await;
     server.shutdown().await.unwrap();
 }

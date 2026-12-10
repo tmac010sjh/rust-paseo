@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3a-daemon-ws-core`
 - 对应总 PRD：[rust-paseo-core.md](rust-paseo-core.md)，范围为 daemon 的本地传输、状态及请求分发。
-- 阶段：第 53 轮修复已合入 One-Pump C 候选的事实所有权、失效围栏和 checkout status 订阅生命周期。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
+- 阶段：第 55 轮修复默认官方 SDK 的事件能力协商降级；第 54 轮已补齐 One-Pump C 的事实所有权、失效围栏和 checkout status 订阅生命周期。六项前置已完成；完整终端能力、剩余请求、官方客户端及性能/RSS 仍单独验收，阶段结果不代表最终兼容验收。
 - 只读 Oracle：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,server,client}`，实查版本 `0.18.2`。总 PRD 的顶层模块路径在本机不存在，实际模块嵌套于 CLI；此处记录差异，不改上游安装。
 
 ## 目标与边界
@@ -60,7 +60,7 @@
 | `crates/paseo-daemon/src/{terminal_collections,terminal_collection_tests}.rs`、`scripts/rp-3a-terminal-collection-oracle.mjs`、`crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json` | per-connection legacy directory slots、完整过滤快照/失效扇出/活跃 PTY 退出与归档移除、strict SDK 与 Node controller lifecycle Oracle |
 | `crates/paseo-daemon/src/{diff_subscriptions,git_execution,git_routes}.rs`、`tests/diff_subscriptions.rs`、`scripts/rp-3a-diff-subscription-oracle.mjs`、`fixtures/{diff-subscription,git-diff-round37}-oracle-result.json` | 连接所属 legacy diff 槽位、独立有界顺序控制队列、共享 Git Singleflight、变化轮询/替换围栏/背压退出、TCP/Unix 与只读 Node checkout/SDK Oracle，以及本轮持续/一次性读取回归证据 |
 | `crates/paseo-daemon/src/{git_mutations,git_mutation_tests}.rs`、`tests/git_mutations.rs`、`scripts/rp-3a-git-mutation-oracle.mjs`、`fixtures/git-mutation-oracle-result.json` | 第 48–50 轮当前分支重命名/本地刷新、仓库级写入队列、断线后完成与读缓存失效、隔离 TCP/Unix 和只读 Node/SDK 验证 |
-| `crates/paseo-daemon/src/{checkout_pipeline,checkout_pipeline_tests,checkout_events,checkout_event_tests}.rs`、`crates/paseo-daemon/tests/{checkout_pipeline,checkout_subscriptions,auth}.rs`、`crates/paseo-storage/src/registry.rs`、`crates/paseo-storage/tests/branch_batch.rs`、`scripts/rp-3a-checkout-status-oracle.mjs` | 第 53–54 轮共享事实需求/退休、checkout status 首帧与连接所有权、文件队列内事实围栏、条件批量分支补写及隔离网络/Node 验证 |
+| `crates/paseo-daemon/src/{checkout_pipeline,checkout_pipeline_tests,checkout_events,checkout_event_tests}.rs`、`crates/paseo-daemon/tests/{checkout_pipeline,checkout_subscriptions,auth}.rs`、`crates/paseo-storage/src/registry.rs`、`crates/paseo-storage/tests/branch_batch.rs`、`scripts/rp-3a-checkout-status-oracle.mjs` | 第 53–55 轮共享事实需求/退休、checkout status 首帧与连接所有权、文件队列内事实围栏、条件批量分支补写及隔离网络/Node 验证；第 55 轮 `dispatch.rs` / `server.rs` 按服务端声明协商 legacy 事件模式 |
 | `crates/paseo-daemon/tests/terminal_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
@@ -509,6 +509,14 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/w
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo build -p paseo-daemon --bin paseo-daemon
 node scripts/rp-3a-checkout-status-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
 ```
+
+## 第 55 轮默认 SDK 事件协商合同
+
+- 只读 v0.18.2 `client/dist/connection/index.js`：`ConnectionSubscriptions.restore()` 同时检查 `server_info.features.ownedSubscriptions` 和客户端 `owned_subscriptions`；任一未启用即使用 `LegacySubscriptions`。当前未声明 `explicitEventSubscriptions`，其公开 `observeEvents(["checkout_status_update"])` 只建立本地 listener，不发送 events 请求。第 54 轮仅按客户端 hello 判断 modern，故默认 SDK 无法获得 checkout 事件；这是需要修复的兼容差异。
+- 选择明确降级：服务端完整 owned 家族仍未实现，`features.ownedSubscriptions=false`，使用同一服务端能力值协商事件投递；无论客户端默认 modern hello、显式 false 或未提供能力，真实连接均使用 legacy 隐式 checkout 推送和单一显式 events 替换槽。不通过提前声明 owned/explicit 能力改变 SDK 协议。
+- legacy 的公开 API handle 只代表本地 listener：可同时观察、独立释放与重连恢复，但不承诺服务器 owner ACK 或按 handle 回放；监听应在 connect 前安装，或通过后续真实状态变化验证。最后一个本地 listener 释放后，连接的隐式需求仍保留到断线；所有连接断开后才退休事实与分支补写。现代多 owner、32 项限额和 ACK 后首帧的内部实现继续由定向单测验证，不把其称作当前网络协商能力。
+- 验证须覆盖默认无 capabilities 覆盖的官方 SDK TCP/Unix、hello wire key、实际无 events 控制帧、双 listener 独立释放、后续变化、同 handle 重连及冷重连、别名/linked worktree 分支收敛、最终断线退休，以及真实连接显式槽替换/ACK 顺序和错误请求不破坏隐式推送。已有第 54 轮 fixture 保持历史证据，新结果写入 `fixtures/checkout-status-round55-oracle-result.json`。
+- 本轮不扩大目录增量、其他 owned 家族、Provider 控制、终端 replay、官方 UI/Relay/CLI 和性能/RSS 验收范围；最终测试和 Oracle 结果完成后另行记录。
 
 ## 第 53 轮 One-Pump 候选修复合同
 

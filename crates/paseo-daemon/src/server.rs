@@ -127,7 +127,10 @@ async fn serve_session(
         session.outbound.clone(),
         session.hello.terminal_chunked_replay,
     );
-    dispatcher.attach_checkout(&context, !session.hello.owned_subscriptions);
+    // Match the SDK's ConnectionSubscriptions.restore(): the client's default
+    // hello is modern even when it falls back to a broadcast-era server profile.
+    let owned = crate::dispatch::OWNED_SUBSCRIPTIONS && session.hello.owned_subscriptions;
+    dispatcher.attach_checkout(&context, !owned);
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
     // Subscription controls share each domain's socket order. Separate bounded
