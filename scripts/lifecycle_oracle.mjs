@@ -174,15 +174,14 @@ try {
   const report = {
     schemaVersion: 1,
     prd: "docs/prd/rp-3d-daemon-lifecycle-supervisor.md",
-    stage: "pre_research",
+    stage: "formal_integration",
     baseline: { package: packageInfo.name, version: packageInfo.version },
     checksPassed: results.length,
     results,
     limitations: [
-      "Probe uses stdio and an explicit temporary home; daemon/CLI service entry points are not integrated.",
+      "This differential probe exercises PID lock and log helper contracts in an isolated temporary home; it does not exercise CLI commands or health HTTP requests.",
       "SIGKILL recovery covers the isolated PID lock only, not persisted Agent records or orphan cleanup.",
-      "Pino field checks are schema assertions; no claim of complete log byte equality or rotation filename equivalence.",
-      "No health HTTP route, scheduled storage GC, performance or memory benchmark was exercised."
+      "Pino field checks are schema assertions; no claim of complete log byte equality or rotation filename equivalence."
     ]
   };
   if (options.has("--report")) {

@@ -141,4 +141,14 @@
 - `activeConnections` 统计已接收且未释放的 socket（含当前 health 请求），`activeSessions` 统计通过 hello 的 WebSocket session，均使用 RAII 退出计数；不把它们误报为运行中的 Agent 数量。
 - 上轮 GC 接线只在 shutdown 读取 storage 的最后一轮 report，导致运行中的 `gcRemoved` 永远为 0，且丢失较早轮次计数。daemon 新增一个受自身停机协调器管理的定时适配器，每轮直接调用共享 `CreationStore::cleanup`，成功后立即累计 receipt/claim/lease 删除数。仍完全复用 storage lease/stripe/cursor 和 TTL 策略，不实现第二套删除算法。默认启动即扫、间隔一小时、预算 256，错过 tick 跳过；时间和 policy 允许测试注入。失败只记录固定 `gc_failed` 事件，下轮重试；停机发取消通知并等待在途 sweep 完成，不 abort blocking 事务。
 - 所有已绑定 server 的失败分支必须显式等待 `server.shutdown()`，GC join 失败也不能跳过 server teardown。Ready 后同时等待首次停机请求和 server supervisor 退出；监听器意外退出必须以错误退出前台，不永久保留 ready PID。总 15 秒端到端 deadline 仍是后续交付，不能以取消清理 future 假装达标。
+- 最终全量复跑暴露旧日志 writer 仅靠 close 释放 advisory lock 的竞态：同进程其他任务 fork/exec 时可能短暂继承同一 open file description，使已完成 drain 的 writer 仍无法立即重开。`JsonLogWriter` 析构时显式 `unlock`，再关闭自身句柄；不 unlink sidecar。用 `try_clone` 保持同一 open file description 的确定性语料验证 owner drop 后可立即重开，不以 sleep/retry 掩盖问题。正常同步仍由 `shutdown` 负责，析构只处理锁释放。
 - 本轮验证覆盖普通/错误/重复认证 health、分片请求头、16 KiB 上限、WebSocket 正常接入与计数释放，以及多个短间隔 GC tick 的实时累计、活动 lease 保护和 await 停机。仍使用临时 home、随机端口；不验证未同步的 CLI，不把 SIGKILL 锁恢复称为 running 会话恢复。
+
+## 10. 第 7 轮验收结果
+
+- 指定验收命令 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 复跑通过：206 项测试全部成功；额外 `--all-targets` 验收也通过。覆盖真实进程启停、SIGKILL 锁回收、JSONL 轮转、认证 health、定时 storage 清理、停机时序及 workspace 既有回归。
+- Node v0.18.2 lifecycle oracle 8/8 通过，新报告见 [rp-3d-lifecycle-round7.json](../validation/rp-3d-lifecycle-round7.json)。脚本报告明确范围仅为 PID/log helper 差分探针；综合 daemon 行为由 Rust 全量测试验证，不能把 oracle 自身说成覆盖 health 或 CLI。
+- 严格 Clippy `cargo clippy -p paseo-daemon -p paseo-cli --all-targets -- -D warnings` 通过，期间发现并修复新测试模块位于实现项之前（`items_after_test_module`）；剩余提示仅为 manifest 中未使用的占位依赖警告。
+- 未完成项包括旧 running 会话 owner execution 身份持久化恢复、跨崩溃 Provider/PTY 孤儿身份 journal、完整 15 秒停机预算，以及 CLI E2E。尚无该 daemon 的 P99/RSS 测量，不声称达标。
+- rp-3c-rust-cli handoff 已更新为 **95%、done=false**，并不再是未完成预研；因此当前不满足“前置仍未交付”的预研槽位释放条件，也不在本轮误设 `pre_research_done=true`。本分支 CLI 尚未同步接入，须等待依赖代码合并并向本 worktree 同步，再补 CLI 生命周期命令和端到端验证。
+- Provider 进程测试曾有一次瞬时行数 3/4 的时序失败；单测重跑和随后的完整指定命令复跑均通过。保留为后续可修的间歇性稳定性风险，不计作生命周期回归。

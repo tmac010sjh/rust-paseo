@@ -230,6 +230,15 @@ impl JsonLogWriter {
     }
 }
 
+impl Drop for JsonLogWriter {
+    fn drop(&mut self) {
+        // A concurrent fork may have inherited the same open file description
+        // until exec. Closing only our FD would then retain its flock briefly;
+        // explicitly unlock so a joined owner can be restarted immediately.
+        let _ = self._guard.unlock();
+    }
+}
+
 /// A trailing newline is the commit boundary. Never deserialize/rewrite historic
 /// records or keep raw torn bytes in another file. Work in constant memory even
 /// when an externally supplied log contains an unusually large incomplete tail.
@@ -259,5 +268,25 @@ fn rename_if_present(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writer_drop_unlocks_even_with_an_inherited_open_file_description() {
+        let home = tempfile::tempdir().unwrap();
+        let writer = JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
+        // dup, like fork, retains the same lock-bearing open file description.
+        let inherited = writer._guard.try_clone().unwrap();
+        assert!(JsonLogWriter::open(home.path(), RotationPolicy::default()).is_err());
+        drop(writer);
+        let replacement = JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
+        drop(inherited);
+        assert!(JsonLogWriter::open(home.path(), RotationPolicy::default()).is_err());
+        drop(replacement);
+        JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
     }
 }
