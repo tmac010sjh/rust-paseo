@@ -124,7 +124,7 @@
 ### 9.1 前台入口接入合同（本轮先实现）
 
 - `lifecycle::service::run_foreground` 接受显式 home、loopback listen、可选 Unix socket、ProviderLaunchConfig 与 ShutdownCoordinator。main 在任何存储初始化前注册 SIGTERM/SIGINT，两种信号都只提交首次停机请求；startup 中收到请求不发布 ready。
-- 首先在 blocking pool 抢占 `PidLock`，PID JSON 的 `listen` 初值为 null；重复实例在读取存储、轮转日志或创建监听器前失败。后台日志打开成功后才启动 dispatcher。绑定并初始化成功后，`PidLock::publish_ready(listen, server_id)` 以 0600 临时文件、sync、原子 rename 与目录 sync 发布真实端点；发布前必须检查原 inode 与原内容仍归本实例所有，失败不覆盖观察到的替换锁。
+- 首先在 blocking pool 抢占 `PidLock`，PID JSON 的 `listen` 初值为 null；重复实例在读取存储、轮转日志或创建监听器前失败。后台日志打开成功后才启动 dispatcher。绑定并初始化成功后，`PidLock::publish_ready(listen, server_id)` 以 0600 临时文件、sync、原子 rename 与目录 sync 发布真实端点；发布前必须检查原 inode 与原内容仍归本实例所有，失败不覆盖观察到的替换锁；序列化结果必须在读锁的 16 KiB 预算内，超限时保留原锁，避免发布自己无法释放的 metadata。
 - PID `listen` 是不带 `ws://` 的实际 `SocketAddr`（端口 0 必须替换为已绑定端口）；保留 stdout `{event:"listening", address:...}` 作为已有探针就绪合同。不添加 heartbeat=true；尚未实现 heartbeat 时不得声称支持。
 - 关闭先等待 SessionServer 完成已接收请求和 Provider/PTY teardown，再排空并同步日志，最后释放自己的 PID。重复信号不能重新延长截止时间；不得因 timeout 丢弃 cleanup future 后提前释放 PID。受限故障路径也要等待日志 worker 退出。本阶段沿用服务现有有界关闭；总 15 秒 deadline 与完整失败持久化仍需后续验证，不将其视为已实现。
 - 生命周期日志只用固定事件；新增 `startup_failed` 与 `shutdown_failed`，只记固定消息，不记录错误原文、路径或认证内容。进程测试在临时 home 和 loopback:0 下验证竞争启动、正常重启、SIGKILL 锁接管、失败绑定清理、断电尾行修复和真实 10 MiB 轮转。

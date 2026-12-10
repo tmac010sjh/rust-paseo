@@ -264,8 +264,12 @@ impl PidLock {
         let mut info = self.info.clone();
         info.listen = Some(listen.to_string());
         info.server_id = Some(server_id);
+        let bytes = serde_json::to_vec(&info)?;
+        if bytes.len() as u64 > MAX_LOCK_BYTES {
+            return Err(invalid("ready PID metadata exceeds size limit"));
+        }
         let mut staged = tempfile::NamedTempFile::new_in(&self.home)?;
-        serde_json::to_writer(&mut staged, &info)?;
+        staged.write_all(&bytes)?;
         staged.flush()?;
         staged.as_file().sync_all()?;
         // Keep the handle in sync with the published inode even if directory sync

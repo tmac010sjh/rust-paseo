@@ -86,6 +86,12 @@ fn pid_ready_publication_rejects_replaced_modified_and_invalid_metadata() {
     let home = tempfile::tempdir().unwrap();
     let mut guard = PidLock::acquire(home.path(), None).unwrap();
     let bytes = fs::read(home.path().join("paseo.pid")).unwrap();
+    assert!(
+        guard
+            .publish_ready("127.0.0.1:12345".parse().unwrap(), "x".repeat(16 * 1024))
+            .is_err()
+    );
+    assert_eq!(fs::read(home.path().join("paseo.pid")).unwrap(), bytes);
     for (address, id) in [
         ("0.0.0.0:12345", "id"),
         ("127.0.0.1:0", "id"),

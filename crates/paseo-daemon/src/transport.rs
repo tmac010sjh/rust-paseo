@@ -169,16 +169,15 @@ impl LocalServer {
         };
         let (session_tx, sessions) = mpsc::channel(config.pending_sessions.get());
         let (shutdown, stop) = watch::channel(false);
-        let supervisor = tokio::spawn(supervise(
-            tcp,
-            unix,
+        let admission = AdmissionState {
             config,
-            Arc::new(credential),
-            session_tx,
-            stop,
+            credential: Arc::new(credential),
+            sessions: session_tx,
+            shutdown: stop,
             socket_identity,
             metrics,
-        ));
+        };
+        let supervisor = tokio::spawn(supervise(tcp, unix, admission));
         Ok(Self {
             address,
             sessions,
@@ -212,16 +211,28 @@ impl Drop for LocalServer {
     }
 }
 
-async fn supervise(
-    tcp: TcpListener,
-    unix: Option<UnixListener>,
+struct AdmissionState {
     config: LocalTransportConfig,
     credential: Arc<LocalCredential>,
     sessions: mpsc::Sender<LocalSession>,
-    mut shutdown: watch::Receiver<bool>,
+    shutdown: watch::Receiver<bool>,
     socket_identity: Option<(u64, u64)>,
     metrics: Option<Arc<RuntimeMetrics>>,
+}
+
+async fn supervise(
+    tcp: TcpListener,
+    unix: Option<UnixListener>,
+    admission: AdmissionState,
 ) -> io::Result<()> {
+    let AdmissionState {
+        config,
+        credential,
+        sessions,
+        mut shutdown,
+        socket_identity,
+        metrics,
+    } = admission;
     let permits = Arc::new(Semaphore::new(config.max_connections.get()));
     let mut connections = JoinSet::new();
     let config = Arc::new(config);
