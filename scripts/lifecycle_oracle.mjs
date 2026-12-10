@@ -14,6 +14,9 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Keep the oracle on this task's disk target, including when the caller has
+// inherited a different CARGO_TARGET_DIR from an older parallel-development run.
+const cargoTargetDir = "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor";
 const options = new Map();
 for (let i = 2; i < process.argv.length; i += 2) {
   const key = process.argv[i];
@@ -32,7 +35,7 @@ const log = await import(pathToFileURL(path.join(baseline, "dist/scripts/supervi
 function buildProbe() {
   const result = spawnSync("cargo", ["build", "--offline", "-p", "paseo-daemon", "--example", "lifecycle_oracle", "--message-format=json"], {
     cwd: repo,
-    env: { ...process.env, CARGO_INCREMENTAL: "0", CARGO_TARGET_DIR: "/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor" },
+    env: { ...process.env, CARGO_INCREMENTAL: "0", CARGO_TARGET_DIR: cargoTargetDir },
     encoding: "utf8", timeout: 120000, maxBuffer: 4 * 1024 * 1024,
   });
   if (result.status !== 0) throw new Error(`Probe build failed: ${result.stderr}`);
