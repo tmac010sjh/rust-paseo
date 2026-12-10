@@ -931,13 +931,31 @@
       "result": "admitted"
     },
     {
+      "case": "node-no-password-wrong-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-empty-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-empty-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
       "case": "node-no-password-local-no-auth",
       "transport": "local",
       "local_credential_supplied": false,
       "result": "admitted"
     },
     {
-      "case": "credential-free-after-control-reconnect",
+      "case": "node-no-password-no-auth-after-control-reconnect",
       "transport": "protected",
       "local_credential_supplied": false,
       "result": "admitted"
@@ -967,10 +985,40 @@
       "result": "admitted"
     },
     {
+      "case": "node-with-password-wrong-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-with-password-empty-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-empty-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "password_required"
+    },
+    {
       "case": "node-with-password-local-no-auth",
       "transport": "local",
       "local_credential_supplied": false,
       "result": "password_required"
+    },
+    {
+      "case": "node-with-password-no-auth-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-authenticated-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
     },
     {
       "case": "node-invalid-cost-no-auth",
@@ -997,10 +1045,40 @@
       "result": "admitted"
     },
     {
+      "case": "node-invalid-cost-wrong-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-invalid-cost-empty-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-empty-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "password_required"
+    },
+    {
       "case": "node-invalid-cost-local-no-auth",
       "transport": "local",
       "local_credential_supplied": false,
       "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-no-auth-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-authenticated-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
     }
   ],
   "configuration_cases": [
@@ -1025,7 +1103,7 @@
       "rust": "startup_rejected_redacted"
     }
   ],
-  "elapsed_ms": 3770.214,
+  "elapsed_ms": 3626.299,
   "isolation": "After each bad hello, a healthy encrypted project.list and control ping/pong still pass; middleware sees no credential/RPC plaintext; SIGTERM reclaims sockets",
   "compatibility": "Actual strict browser SDK without password or localCredential connects over protected Noise in explicit no-password mode, lists projects, and reconnects after control loss. Raw real Node legacy channel also passes credential-free hello.",
   "excluded": [

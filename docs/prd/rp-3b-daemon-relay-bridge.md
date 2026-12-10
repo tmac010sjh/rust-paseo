@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3b-daemon-relay-bridge`，第 1–3 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 状态：桥接功能及独立 Node/SDK 验收完成；第 13 轮复测窄口径延迟/内存达标。第 14 轮集成已验收的公共鉴权模块，显式启用 Node 准入并复测本地/relay；官方 UI、生产中继及完整混合负载仍未验收，历史证据见 §16，当前合同见 §17。
+- 状态：**W3.2 授权 loopback 交付范围已完成**。第 14 轮公共鉴权已接入，正式 release 的真实 Node/SDK、TLS/Noise mock、三轮性能及 daemon 全量门禁通过。官方 UI 浏览器流程、生产中继与五分钟混合负载未验收，不能据此宣称完整产品验收；历史证据见 §16，本轮合同和交付见 §17–19。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
 
 ## 1. 目标与本轮边界
@@ -184,6 +184,23 @@
 - Node `bcryptjs` 对格式正确但 cost=99 的 hash 会抛异常，真实 `websocket-server.admitPendingHello` 将其统一为 `incorrect_password`；Oracle 按实际入口捕获合同比较，Rust 公共策略同样 fail-closed。无密码时 malformed/null auth 仍在 schema 层关闭；空/坏格式 hash 在 Node 配置 schema 和 Rust 启动入口均拒绝，不能当无密码放行。
 - `cargo check --offline --locked -p paseo-daemon --all-targets`、定向测试与标准 `cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings` 均通过；无需 `--no-deps` 或修改 vendor。指定 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon` 全量 **205/205 通过**（26 个结果行，含 2 个零测试目标）；`cargo fmt --all -- --check`、`git diff --check` 通过。离线 URL / 控制 Oracle 再次通过 8 URL / 14 控制 / 5 路由 / 4 元数据，Node stop 后计时器为 0。
 - 为新准入路径扩展 `relay_bridge_bench.mjs --node-compatible`：本地与 protected relay 使用相同显式无密码模式、hello 均不携凭据，三轮仍保留 12,000 条原始 RPC、nearest-rank、墙钟与独立 daemon RSS。新结果另存，不覆盖旧测量；release 构建结束后串行执行，禁止本任务的编译/静态检查与测量并行。
+
+## 19. 第 14 轮最终验收与交付
+
+- 正式 release 构建通过，验证源码提交为 `a42e443`（实现 `ca1be7e`，测试 `012b8da`）；二进制 SHA-256 为 `5200f909366700e791dd7c557d1bdd763f6446341392e086fce847d71dd8921a`。最终证据总表为 `crates/paseo-daemon/fixtures/relay-bridge/round14-validation.json`。
+- release 准入 Oracle **121 个 wire / 29 个真实严格 SDK / 4 个配置场景全部通过**，结果为 `round14-admission-oracle.json`。SDK 的空密码和空 localCredential 会被客户端规范化为无 auth；有密码 hash 时因此应得到 `password_required`，与 wire 显式空密码的 `incorrect_password` 区别已实测覆盖。三类 Node 配置均覆盖控制断线后的新 hello；有密码时先验证无凭据拒绝，再通过正确密码或 localCredential 恢复健康连接。
+- 原有真实 Node E2EE / SDK Oracle 在 release 上再次通过，另存 `round14-e2ee-oracle.json`，包含 protected / legacy 各五远端、密文中不泄漏凭据和 RPC、拒绝隔离、心跳、重连后 Timeline 补读与直播恢复、禁用 relay 和 SIGTERM。第 13 轮文件未覆盖。
+- 构建与其他本任务检查结束后，执行 `PASEO_RELAY_DAEMON=<task-target>/release/paseo-daemon node scripts/relay_bridge_bench.mjs --node-compatible --output round14-release-measurements.json`。三轮本地 / relay 各 1,000 条串行及 50 客户端各 20 条 RPC，共 **12,000 条原始计时样本**。本地与 relay 均显式 Node 无密码模式、无 hello 凭据；P50/P99 为 nearest-rank；RSS 仅 daemon，不含 Node/mock。表内 RSS 为本轮采样峰值。
+
+| 轮次 | 本地 50 并发 P99 (ms) | relay 50 并发 P99 (ms) | relay 串行 P99 (ms) | relay RSS 峰值 (KiB) |
+| --- | --- | --- | --- | --- |
+| 1 | 6.534 | 17.706 | 0.805 | 25,176 |
+| 2 | 7.401 | 18.760 | 0.630 | 25,084 |
+| 3 | 6.380 | 16.577 | 0.546 | 25,152 |
+
+- 三轮窄口径 P99 均低于 50ms，最高 RSS **24.59MiB**，低于 35MiB；完整墙钟、原始 RPC 和 VmHWM 保存在结果文件。不同轮次/准入模式/宿主负载不能拿来冒充优化收益，未测 Node daemon 基线，因此不报告提速或内存降低百分比。
+- W3.2 的出站 TLS、独立 Noise 多会话、远端高优队列、指数退避重连、心跳停机、loopback mock、独立 Node/SDK 和三轮延迟/RSS 交付已完成，公共鉴权接线阻塞已解除。保持严格默认；要显式选择 Node 无密码准入，将 `{"daemon":{"auth":{"mode":"nodeCompatible"}}}` 片段合并到已有配置；设置密码时同一 auth 对象添加有效 bcrypt hash 的 `password` 字段，不接受明文或空值。
+- 当前没有 W3.2 主机实现阻塞。**尚未验收**官方 UI 浏览器流程、生产中继和五分钟 Provider/PTY 混合负载；它们属于后续产品整体验收，不包含在本次 loopback 子项目的 done 范围。没有读取生产凭据、连接 6767 / 线上中继或修改主 worktree / Node 安装目录。
 
 ## 12. 第 8 轮正式实现记录
 
