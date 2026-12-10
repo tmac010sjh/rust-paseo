@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 provider = Path(sys.argv[0]).name.split("-")[0]
@@ -34,9 +35,18 @@ def pi_reply(message, data):
     emit({"type": "response", "id": message["id"], "command": message["type"], "success": True, "data": data})
 
 
+def wait_gate(text):
+    if text.startswith("wait-gate:"):
+        gate = Path(text.split(":", 1)[1])
+        deadline = time.monotonic() + 10.0
+        while not gate.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+
 log("spawn", pid=os.getpid(), home=os.environ["HOME"], cwd=os.getcwd())
 turn = None
 ordinal = 0
+pending_perm = None
 for line in sys.stdin:
     message = json.loads(line)
     kind = message.get("type") if provider != "codex" else message.get("method")
@@ -52,6 +62,7 @@ for line in sys.stdin:
             if text == "hang":
                 descendant()
             else:
+                wait_gate(text)
                 emit({"type": "agent_end", "willRetry": False, "messages": []})
                 emit({"type": "agent_settled"})
         elif kind == "abort":
@@ -68,6 +79,18 @@ for line in sys.stdin:
                 emit({"type": "system", "subtype": "init", "session_id": native})
             elif subtype == "interrupt":
                 emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": native, "uuid": "interrupted"})
+        elif kind == "control_response":
+            resp = message.get("response", {})
+            inner = resp.get("response", {})
+            behavior = inner.get("behavior", "unknown")
+            if behavior == "allow":
+                updated = inner.get("updatedInput") or {}
+                out_text = f"perm-allow:{updated.get('command', 'orig')}"
+            else:
+                out_text = f"perm-deny:{inner.get('message', '')}"
+            log("permission_reply", behavior=behavior, text=out_text)
+            emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": out_text}}})
+            emit({"type": "result", "subtype": "success", "is_error": False, "session_id": native, "uuid": f"r-perm-{ordinal}", "result": out_text})
         elif kind == "user":
             ordinal += 1
             content = message["message"]["content"]
@@ -75,13 +98,33 @@ for line in sys.stdin:
             log("prompt", text=text)
             emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
             emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}})
-            emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "ready" if text == "hang" else text}}})
-            if text == "hang":
-                descendant()
+            if text == "perm-request":
+                emit({
+                    "type": "control_request",
+                    "request_id": f"claude-perm-{ordinal}",
+                    "request": {
+                        "subtype": "can_use_tool",
+                        "tool_name": "Bash",
+                        "tool_use_id": f"tu-{ordinal}",
+                        "input": {"command": "echo ok"},
+                    },
+                })
             else:
-                emit({"type": "result", "subtype": "success", "is_error": False, "session_id": native, "uuid": f"r-{ordinal}", "result": text})
+                emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "ready" if text == "hang" else text}}})
+                if text == "hang":
+                    descendant()
+                else:
+                    wait_gate(text)
+                    emit({"type": "result", "subtype": "success", "is_error": False, "session_id": native, "uuid": f"r-{ordinal}", "result": text})
     elif provider == "codex":
-        if kind == "initialize":
+        if kind is None and "result" in message and pending_perm is not None:
+            decision = message["result"].get("decision", "unknown")
+            out_text = f"codex-perm:{decision}"
+            log("permission_reply", decision=decision, text=out_text)
+            pending_perm = None
+            emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "m-perm", "delta": out_text}})
+            emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+        elif kind == "initialize":
             emit({"id": message["id"], "result": {"userAgent": "offline-peer"}})
         elif kind in ("thread/start", "thread/resume"):
             emit({"id": message["id"], "result": {"thread": {"id": native, "turns": []}, "cwd": os.getcwd()}})
@@ -91,11 +134,20 @@ for line in sys.stdin:
             text = message["params"]["input"][0]["text"]
             log("prompt", text=text)
             emit({"id": message["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
-            emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "m", "delta": "ready" if text == "hang" else text}})
-            if text == "hang":
-                descendant()
+            if text == "perm-request":
+                pending_perm = 77 + ordinal
+                emit({
+                    "id": pending_perm,
+                    "method": "item/commandExecution/requestApproval",
+                    "params": {"threadId": native, "turnId": turn, "itemId": f"cmd-{ordinal}", "command": "echo hi"},
+                })
             else:
-                emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+                emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "m", "delta": "ready" if text == "hang" else text}})
+                if text == "hang":
+                    descendant()
+                else:
+                    wait_gate(text)
+                    emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
         elif kind == "turn/interrupt":
             emit({"id": message["id"], "result": {}})
             emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "interrupted"}}})

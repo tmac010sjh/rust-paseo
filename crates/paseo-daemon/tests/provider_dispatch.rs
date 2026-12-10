@@ -527,7 +527,7 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
         .dispatch(send(&b, "limited", "never run"))
         .await;
     assert_eq!(full["payload"]["accepted"], false);
-    for option in ["queue", "steer"] {
+    for option in ["steer"] {
         let mut request = send(&a, option, "never run");
         request["activeTurnBehavior"] = json!(option);
         let response = fixture.dispatcher.dispatch(request).await;
@@ -552,4 +552,276 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
     fixture.dispatcher.shutdown().await;
     reaped(fixture.logs("spawn").await).await;
     reaped(fixture.logs("descendant").await).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
+    let fixture = Fixture::new(1).await;
+    let agent = fixture.create("pi").await;
+    let gate = fixture.home.path().join("turn1.gate");
+    let first_text = format!("wait-gate:{}", gate.display());
+
+    accepted(
+        &fixture
+            .dispatcher
+            .dispatch(send(&agent, "q-1", &first_text))
+            .await,
+    );
+    fixture.wait_logs("prompt", 1).await;
+
+    let mut q2 = send(&agent, "q-2", "second queued");
+    q2["activeTurnBehavior"] = json!("queue");
+    let r2 = fixture.dispatcher.dispatch(q2.clone()).await;
+    accepted(&r2);
+    assert_eq!(r2["payload"]["deliveryStatus"], "queued", "{r2}");
+    assert_eq!(r2["payload"]["activeTurnBehavior"], "queue", "{r2}");
+
+    // Same messageId + same payload replays idempotently without enqueuing twice.
+    let replay = fixture.dispatcher.dispatch(q2).await;
+    accepted(&replay);
+    assert!(
+        replay["payload"]["guidance"]
+            .as_str()
+            .is_some_and(|g| g.contains("already admitted")),
+        "{replay}"
+    );
+
+    // Same messageId + different text conflicts before mutating queue.
+    let mut conflict_req = send(&agent, "q-2", "mutated text");
+    conflict_req["activeTurnBehavior"] = json!("queue");
+    let conflict = fixture.dispatcher.dispatch(conflict_req).await;
+    assert_eq!(conflict["payload"]["accepted"], false, "{conflict}");
+
+    let mut q3 = send(&agent, "q-3", "third queued");
+    q3["activeTurnBehavior"] = json!("queue");
+    let r3 = fixture.dispatcher.dispatch(q3).await;
+    accepted(&r3);
+    assert_eq!(r3["payload"]["deliveryStatus"], "queued", "{r3}");
+
+    // Release turn 1 -> turn 2 and turn 3 drain automatically in FIFO order, reusing max_processes=1.
+    tokio::fs::write(&gate, b"go").await.unwrap();
+    let prompts = fixture.wait_logs("prompt", 3).await;
+    assert_eq!(prompts[0]["text"], first_text);
+    assert_eq!(prompts[1]["text"], "second queued");
+    assert_eq!(prompts[2]["text"], "third queued");
+    fixture.wait_idle(&agent).await;
+
+    // Cancel clears pending queued turns so they never execute later.
+    accepted(
+        &fixture
+            .dispatcher
+            .dispatch(send(&agent, "hang-1", "hang"))
+            .await,
+    );
+    let descendants = fixture.wait_logs("descendant", 1).await;
+    let mut dropped = send(&agent, "q-drop", "must not run after cancel");
+    dropped["activeTurnBehavior"] = json!("queue");
+    let r_drop = fixture.dispatcher.dispatch(dropped).await;
+    accepted(&r_drop);
+    assert_eq!(r_drop["payload"]["deliveryStatus"], "queued", "{r_drop}");
+
+    let cancel = fixture
+        .dispatcher
+        .dispatch(json!({"type":"cancel_agent_request","requestId":"c1","agentId":agent}))
+        .await;
+    assert_eq!(cancel["type"], "cancel_agent_response", "{cancel}");
+    fixture.wait_idle(&agent).await;
+    sleep(Duration::from_millis(80)).await;
+    assert_eq!(fixture.logs("prompt").await.len(), 4);
+    reaped(descendants).await;
+    fixture.dispatcher.shutdown().await;
+    reaped(fixture.logs("spawn").await).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn claude_and_codex_permission_prompts_resolve_end_to_end_over_websocket() {
+    let fixture = Fixture::new(2).await;
+    let server = fixture.server().await;
+    let mut control = connect(server.local_addr()).await;
+    let mut observer = connect(server.local_addr()).await;
+
+    // 1) Claude allow with updatedInput + deny with message
+    let claude = fixture.create("claude").await;
+    let ack = call(
+        &mut observer,
+        json!({"type":"agent.timeline.set_subscription.request","requestId":"sub-c","agentIds":[claude]}),
+    )
+    .await;
+    assert_eq!(ack["type"], "agent.timeline.set_subscription.response");
+    accepted(&call(&mut control, send(&claude, "c-perm", "perm-request")).await);
+
+    let perm_id = loop {
+        let msg = receive(&mut observer).await;
+        assert_eq!(msg["type"], "agent_stream", "{msg}");
+        let ev = &msg["payload"]["event"];
+        if ev["type"] == "permission_requested" {
+            assert_eq!(ev["request"]["name"], "Bash");
+            assert_eq!(ev["request"]["provider"], "claude");
+            break ev["request"]["id"].as_str().unwrap().to_owned();
+        }
+    };
+
+    // Snapshot reflects the live pending permission.
+    let fetched = call(
+        &mut control,
+        json!({"type":"fetch_agent_request","requestId":"f-c","agentId":claude}),
+    )
+    .await;
+    assert_eq!(
+        fetched["payload"]["agent"]["pendingPermissions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        fetched["payload"]["agent"]["pendingPermissions"][0]["id"],
+        perm_id
+    );
+
+    // Reply allow with updatedInput.
+    let resolved = call(
+        &mut control,
+        json!({
+            "type": "agent_permission_response",
+            "agentId": claude,
+            "requestId": perm_id,
+            "response": { "behavior": "allow", "updatedInput": { "command": "echo rewritten" } }
+        }),
+    )
+    .await;
+    assert_eq!(resolved["type"], "agent_permission_resolved", "{resolved}");
+    assert_eq!(resolved["payload"]["requestId"], perm_id);
+
+    let mut saw_resolved = false;
+    let mut saw_output = false;
+    loop {
+        let msg = receive(&mut observer).await;
+        assert_eq!(msg["type"], "agent_stream", "{msg}");
+        let ev = &msg["payload"]["event"];
+        if ev["type"] == "permission_resolved" {
+            assert_eq!(ev["requestId"], perm_id);
+            saw_resolved = true;
+        } else if ev["type"] == "timeline" && ev["item"]["type"] == "assistant_message" {
+            assert_eq!(ev["item"]["text"], "perm-allow:echo rewritten");
+            saw_output = true;
+        } else if ev["type"] == "turn_completed" {
+            break;
+        } else {
+            assert_ne!(ev["type"], "turn_failed", "unexpected failure: {ev}");
+        }
+    }
+    assert!(saw_resolved && saw_output);
+    let fetched_after = call(
+        &mut control,
+        json!({"type":"fetch_agent_request","requestId":"f-c2","agentId":claude}),
+    )
+    .await;
+    assert!(
+        fetched_after["payload"]["agent"]["pendingPermissions"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // 2) Codex rejects updatedInput while keeping pending permission alive, then accepts clean allow.
+    let codex = fixture.create("codex").await;
+    let ack2 = call(
+        &mut observer,
+        json!({"type":"agent.timeline.set_subscription.request","requestId":"sub-x","agentIds":[claude, codex]}),
+    )
+    .await;
+    assert_eq!(ack2["type"], "agent.timeline.set_subscription.response");
+    accepted(&call(&mut control, send(&codex, "x-perm", "perm-request")).await);
+
+    let codex_perm_id = loop {
+        let msg = receive(&mut observer).await;
+        assert_eq!(msg["type"], "agent_stream", "{msg}");
+        let ev = &msg["payload"]["event"];
+        if ev["type"] == "permission_requested" {
+            assert_eq!(ev["request"]["name"], "CodexBash");
+            break ev["request"]["id"].as_str().unwrap().to_owned();
+        }
+    };
+
+    let bad = call(
+        &mut control,
+        json!({
+            "type": "agent_permission_response",
+            "agentId": codex,
+            "requestId": codex_perm_id,
+            "response": { "behavior": "allow", "updatedInput": { "command": "blocked" } }
+        }),
+    )
+    .await;
+    assert_eq!(bad["type"], "rpc_error", "{bad}");
+    assert_eq!(bad["payload"]["code"], "INVALID_REQUEST", "{bad}");
+
+    let ok = call(
+        &mut control,
+        json!({
+            "type": "agent_permission_response",
+            "agentId": codex,
+            "requestId": codex_perm_id,
+            "response": { "behavior": "allow" }
+        }),
+    )
+    .await;
+    assert_eq!(ok["type"], "agent_permission_resolved", "{ok}");
+
+    let mut saw_codex_text = false;
+    loop {
+        let msg = receive(&mut observer).await;
+        let ev = &msg["payload"]["event"];
+        if ev["type"] == "timeline" && ev["item"]["type"] == "assistant_message" {
+            assert_eq!(ev["item"]["text"], "codex-perm:accept");
+            saw_codex_text = true;
+        } else if ev["type"] == "turn_completed" {
+            break;
+        } else {
+            assert_ne!(ev["type"], "turn_failed", "unexpected failure: {ev}");
+        }
+    }
+    assert!(saw_codex_text);
+
+    // 3) Claude deny with message completes cleanly and clears pendingPermissions.
+    accepted(&call(&mut control, send(&claude, "c-deny", "perm-request")).await);
+    let deny_perm_id = loop {
+        let msg = receive(&mut observer).await;
+        let ev = &msg["payload"]["event"];
+        if ev["type"] == "permission_requested" {
+            break ev["request"]["id"].as_str().unwrap().to_owned();
+        }
+    };
+    let denied = call(
+        &mut control,
+        json!({
+            "type": "agent_permission_response",
+            "agentId": claude,
+            "requestId": deny_perm_id,
+            "response": { "behavior": "deny", "message": "not allowed" }
+        }),
+    )
+    .await;
+    assert_eq!(denied["type"], "agent_permission_resolved", "{denied}");
+    let mut saw_deny_text = false;
+    loop {
+        let msg = receive(&mut observer).await;
+        let ev = &msg["payload"]["event"];
+        if ev["type"] == "timeline" && ev["item"]["type"] == "assistant_message" {
+            assert_eq!(ev["item"]["text"], "perm-deny:not allowed");
+            saw_deny_text = true;
+        } else if ev["type"] == "turn_completed" {
+            break;
+        } else {
+            assert_ne!(ev["type"], "turn_failed", "unexpected failure: {ev}");
+        }
+    }
+    assert!(saw_deny_text);
+
+    control.close(None).await.unwrap();
+    observer.close(None).await.unwrap();
+    server.shutdown().await.unwrap();
+    fixture.dispatcher.shutdown().await;
+    reaped(fixture.logs("spawn").await).await;
 }

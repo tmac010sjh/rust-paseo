@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     manager::{AgentManager, AgentPhase, NewAgent},
     persistent_directory::PersistentDirectory,
-    provider_runs::{ProviderLaunchConfig, ProviderRuns},
+    provider_runs::{ProviderLaunchConfig, ProviderRuns, SendOutcome},
     resource_locks::ResourceLocks,
     terminal_service::TerminalService,
     terminal_streams::TerminalStreams,
@@ -86,7 +86,7 @@ pub struct SessionDispatcher {
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
     terminals: Arc<TerminalService>,
-    agent_locks: ResourceLocks,
+    agent_locks: Arc<ResourceLocks>,
     server_id: String,
 }
 
@@ -132,7 +132,13 @@ impl SessionDispatcher {
             storage.clone(),
             manager.clone(),
         ));
-        let providers = ProviderRuns::new(storage.clone(), timeline.clone(), config)?;
+        let agent_locks = Arc::new(ResourceLocks::default());
+        let providers = ProviderRuns::new(
+            storage.clone(),
+            timeline.clone(),
+            agent_locks.clone(),
+            config,
+        )?;
         let terminals = TerminalService::new(storage.home.path());
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
         let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
@@ -147,7 +153,7 @@ impl SessionDispatcher {
             manager,
             timeline,
             providers,
-            agent_locks: ResourceLocks::default(),
+            agent_locks,
             server_id,
         }))
     }
@@ -603,18 +609,56 @@ impl SessionDispatcher {
                 let agent_id = text(request, "agentId")?;
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
                 let result = self.providers.send(request).await;
-                let (accepted, error, replayed) = match result {
-                    Ok(replayed) => (true, Value::Null, replayed),
-                    Err(error) => (false, json!(error.message), false),
+                let mut payload = match result {
+                    Ok(SendOutcome::Started { behavior }) => {
+                        let mut p =
+                            json!({"requestId":id,"agentId":agent_id,"accepted":true,"error":null});
+                        if let Some(b) = behavior {
+                            p["activeTurnBehavior"] = json!(b);
+                        }
+                        p
+                    }
+                    Ok(SendOutcome::Queued { behavior }) => json!({
+                        "requestId": id,
+                        "agentId": agent_id,
+                        "accepted": true,
+                        "deliveryStatus": "queued",
+                        "activeTurnBehavior": behavior,
+                        "error": null,
+                    }),
+                    Ok(SendOutcome::Replayed) => json!({
+                        "requestId": id,
+                        "agentId": agent_id,
+                        "accepted": true,
+                        "guidance": "Message was already admitted; inspect the timeline for its execution outcome",
+                        "error": null,
+                    }),
+                    Err(error) => json!({
+                        "requestId": id,
+                        "agentId": agent_id,
+                        "accepted": false,
+                        "error": error.message,
+                    }),
                 };
-                let mut payload =
-                    json!({"requestId":id,"agentId":agent_id,"accepted":accepted,"error":error});
-                if replayed {
-                    payload["guidance"] = json!(
-                        "Message was already admitted; inspect the timeline for its execution outcome"
-                    );
-                }
+                let _ = &mut payload;
                 Ok(reply("send_agent_message_response", payload))
+            }
+            "agent_permission_response" => {
+                let agent_id = text(request, "agentId")?;
+                let perm_request_id = text(request, "requestId")?;
+                let response = request["response"].clone();
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                self.providers
+                    .reply_permission(agent_id, perm_request_id, response.clone())
+                    .await?;
+                Ok(reply(
+                    "agent_permission_resolved",
+                    json!({
+                        "agentId": agent_id,
+                        "requestId": perm_request_id,
+                        "resolution": response,
+                    }),
+                ))
             }
             "cancel_agent_request" => {
                 let agent_id = text(request, "agentId")?;
@@ -887,7 +931,7 @@ impl SessionDispatcher {
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":false,
                 "supportsDynamicModes":false,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
-            "currentModeId":null,"availableModes":[],"pendingPermissions":[],"persistence":null,
+            "currentModeId":null,"availableModes":[],"pendingPermissions":self.providers.pending_permissions(&record.id).await,"persistence":null,
             "title":record.extra.get("title").unwrap_or(&Value::Null),"labels":record.labels,"metadata":record.metadata,
             "archivedAt":record.archived_at,
         });
