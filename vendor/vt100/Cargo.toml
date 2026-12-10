@@ -6,6 +6,9 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 description = "Local vt100 screen kernel with xterm BCE and incoming-wrap ownership"
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [features]
 default = ["std"]

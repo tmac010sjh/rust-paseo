@@ -62,6 +62,45 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([p["id"] for p in result["ready"]], ["b"])
         self.assertEqual([p["id"] for p in result["already_integrated"]], ["a"])
 
+    def test_unverified_ancestor_is_reported_without_unlocking_dependants(self):
+        projects = [project("leaf", ["source"]), project("source")]
+        for changes, reason in [
+            ({"last_verify_status": "未运行"}, "independent supervisor verification has not passed"),
+            ({"last_verify_status": "❌ 未通过"}, "independent supervisor verification has not passed"),
+            ({"status": "running"}, "not done"),
+            ({"blocked": True}, "supervisor reports blocked"),
+        ]:
+            with self.subTest(changes=changes):
+                source = done("source", **changes)
+                result = self.plan(projects, [source, done("leaf")], integrated=["source"])
+                self.assertEqual(result["ready"], [])
+                self.assertEqual(result["already_integrated"], [])
+                self.assertEqual(result["waiting"], [
+                    {"id": "source", "reason": reason},
+                    {"id": "leaf", "reason": "dependencies not ready", "unmet": ["source"]},
+                ])
+                self.assertEqual(result["unverified_in_head"], [{
+                    "id": "source", "branch": "pi-dev/source", "sha": "pi-dev/source-sha",
+                    "reason": reason, "status": source["status"],
+                    "verification": source["last_verify_status"],
+                }])
+
+    def test_unverified_branches_outside_head_are_only_waiting(self):
+        statuses = [done("source", last_verify_status="未运行")]
+        for missing in [[], ["source"]]:
+            with self.subTest(missing=missing):
+                result = self.plan([project("source")], statuses, missing=missing)
+                self.assertEqual(result["ready"], [])
+                self.assertEqual(result["unverified_in_head"], [])
+                self.assertEqual(len(result["waiting"]), 1)
+
+    def test_verified_ancestor_clears_warning_and_unlocks_dependants(self):
+        result = self.plan([project("leaf", ["source"]), project("source")],
+                           [done("source"), done("leaf")], integrated=["source"])
+        self.assertEqual(result["unverified_in_head"], [])
+        self.assertEqual([p["id"] for p in result["already_integrated"]], ["source"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["leaf"])
+
     def test_invalid_graphs_and_stale_state_fail_closed(self):
         examples = [
             ([project("a", ["absent"])], []),
