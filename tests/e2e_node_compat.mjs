@@ -256,7 +256,7 @@ export async function main(argv = process.argv.slice(2)) {
         'real installed 0.18.2 SDK, CLI and test Node daemon; packages remain read-only',
         'offline Pi/Claude RPC executables explicitly injected into isolated Rust daemon',
         'upstream in-memory deterministic providers in isolated Node daemon',
-        'test-only paseo.pid discovery in each private home',
+        'native Rust lifecycle PID discovery; test fallback only when the upstream fixture omits it',
         'ephemeral loopback ciphertext router with real Node protected Noise transport',
       ];
       report.excluded = ['real models', 'official app UI', 'production relay', 'production home', 'full-product performance SLO'];

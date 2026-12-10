@@ -553,7 +553,15 @@ fn single_binary_lifecycle_restart_and_foreign_process_protection() {
     let status = success(lifecycle(home.path(), &["status", "--json"]));
     assert_eq!(status["pid"], first["pid"]);
     assert_eq!(status["connectedDaemon"], "reachable");
-    assert!(status["listen"].as_str().unwrap().starts_with("unix://"));
+    assert!(
+        status["listen"]
+            .as_str()
+            .unwrap()
+            .parse::<std::net::SocketAddr>()
+            .unwrap()
+            .ip()
+            .is_loopback()
+    );
     assert_eq!(
         success(lifecycle(home.path(), &["ls", "--json"])),
         json!([])

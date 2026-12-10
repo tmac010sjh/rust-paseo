@@ -87,7 +87,7 @@ fn strip_option_prefix(value: &OsStr, prefix: &str) -> Option<OsString> {
     }
 }
 
-#[derive(Debug, Default, Args)]
+#[derive(Clone, Debug, Default, Args)]
 pub struct GlobalArgs {
     #[arg(short = 'v', short_alias = 'V', long, global = true, action = clap::ArgAction::Version)]
     pub version: Option<bool>,
@@ -349,6 +349,16 @@ pub enum DaemonCommand {
         force: bool,
         #[arg(long)]
         keep_terminals: bool,
+        #[arg(long, default_value = "3", value_parser = parse_seconds)]
+        kill_timeout: f64,
+    },
+    Restart {
+        #[arg(long, default_value = "15", value_parser = parse_seconds)]
+        timeout: f64,
+        #[arg(long)]
+        listen: Option<String>,
+        #[arg(long)]
+        force: bool,
         #[arg(long, default_value = "3", value_parser = parse_seconds)]
         kill_timeout: f64,
     },

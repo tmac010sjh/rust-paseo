@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, symlink } from 'node:fs/promises';
+import { readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import {
@@ -8,7 +8,7 @@ import {
 } from './harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './oracle.mjs';
 import { cliVectors, exerciseClient, exerciseModernCreation, finishIntegration, parseOptions } from '../e2e_node_compat.mjs';
-import { RESOURCE_REQUEST_TIMEOUT_MS } from './integration.mjs';
+import { publishDiscovery, RESOURCE_REQUEST_TIMEOUT_MS } from './integration.mjs';
 
 const reference = await loadReference();
 const boundedTest = (name, operation) => test(name, { timeout: 10000 }, operation);
@@ -74,6 +74,38 @@ boundedTest('sandbox environment does not inherit auth, proxy, provider or Node 
   assert.equal(env.PATH, '/usr/bin');
   for (const key of ['PASEO_HOST', 'PASEO_PASSWORD', 'PASEO_AGENT_ID', 'OPENAI_API_KEY', 'HTTPS_PROXY', 'NODE_OPTIONS']) {
     assert.equal(Object.hasOwn(env, key), false);
+  }
+});
+
+boundedTest('CLI discovery preserves native lifecycle identity and refuses to replace other metadata', async () => {
+  const sandbox = await makeSandbox();
+  const file = path.join(sandbox.env.PASEO_HOME, 'paseo.pid');
+  const daemon = { pid: process.pid, endpoint: '127.0.0.1:40001' };
+  const instance = {
+    pid: daemon.pid, listen: daemon.endpoint, startedAt: '2026-01-01T00:00:00Z',
+    hostname: 'isolated', uid: process.getuid(), bootId: 'isolated-boot',
+    processStartTicks: '123456', serverId: 'isolated-server',
+  };
+  try {
+    await publishDiscovery(daemon, sandbox);
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).listen, daemon.endpoint);
+    const native = `${JSON.stringify(instance, null, 2)}\n`;
+    await writeFile(file, native, { mode: 0o600 });
+    await publishDiscovery(daemon, sandbox);
+    assert.equal(await readFile(file, 'utf8'), native);
+    for (const original of [JSON.stringify({ ...instance, pid: daemon.pid + 1 }),
+      JSON.stringify({ ...instance, listen: '127.0.0.1:40002' }), 'invalid-do-not-publish']) {
+      await writeFile(file, original);
+      await assert.rejects(publishDiscovery(daemon, sandbox), error => {
+        assert.equal(error.code, 'DAEMON_DISCOVERY_INVALID');
+        assert.equal(error.message.includes(original), false);
+        return true;
+      });
+      assert.equal(await readFile(file, 'utf8'), original);
+    }
+  } finally {
+    await sandbox.cleanup();
   }
 });
 

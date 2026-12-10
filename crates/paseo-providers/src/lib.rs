@@ -11,6 +11,7 @@ mod pi;
 mod process;
 mod protocol;
 mod session;
+mod supervisor;
 mod translate;
 mod types;
 
@@ -22,6 +23,7 @@ pub use launch::PiLaunch;
 pub use pi::{PiProvider, ProviderSession};
 pub use protocol::PiProtocolAdapter;
 pub use session::{PiSession, PiSessionControl, PiTurn};
+pub use supervisor::ProcessSupervisor;
 pub use translate::PiEventTranslator;
 pub use types::*;
 

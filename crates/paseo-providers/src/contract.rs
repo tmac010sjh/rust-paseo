@@ -56,6 +56,8 @@ pub struct SessionSpec {
     pub max_frame_bytes: usize,
     pub handshake_timeout: Duration,
     pub shutdown_timeout: Duration,
+    /// Trusted host launcher, applied after the codec prepares its argv.
+    pub supervisor: Option<crate::ProcessSupervisor>,
 }
 impl SessionSpec {
     pub fn new(
@@ -82,6 +84,7 @@ impl SessionSpec {
             },
             handshake_timeout: Duration::from_secs(2),
             shutdown_timeout: Duration::from_secs(2),
+            supervisor: None,
         }
     }
     pub fn validate(&self) -> Result<()> {

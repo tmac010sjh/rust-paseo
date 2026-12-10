@@ -160,9 +160,11 @@ try {
   const added = (await invoke('rust', ['host', 'add', ready.endpoint, '--label', 'isolated self', '--meta', 'suite=oracle'], target)).data;
   const registration = added.registrationId;
   assert.ok(registration);
+  // Discovery persists serverId asynchronously. Disable this fixture's self-host
+  // before sequential reads so both CLIs observe the same committed registration.
+  assert.equal((await invoke('rust', ['host', 'disable', registration], target)).data.enabled, false);
   for (const argv of [['host', 'inspect', registration], ['host', 'ls']]) {
-    // Connectivity fields can update asynchronously. Compare the persisted host
-    // registration; status/retry timing is not part of the CLI projection.
+    // Keep serverId in the comparison; only transient connectivity fields are omitted.
     const rust = (await invoke('rust', argv, target)).data;
     const original = (await invoke('original', argv, target)).data;
     const stable = value => Array.isArray(value) ? value.map(stable) : Object.fromEntries(['registrationId','label','serverId','enabled','metadata','source','connection'].filter(k => k in value).map(k => [k, value[k]]));
@@ -180,7 +182,6 @@ try {
     delete results.host_difference;
     checks++;
   }
-  assert.equal((await invoke('rust', ['host', 'disable', registration], target)).data.enabled, false);
   assert.equal((await invoke('rust', ['host', 'enable', registration], target)).data.enabled, true);
   const updated = (await invoke('rust', ['host', 'update', registration, '--label', '', '--meta', 'next=value', '--remove-meta', 'suite'], target)).data;
   assert.equal(updated.label, null);

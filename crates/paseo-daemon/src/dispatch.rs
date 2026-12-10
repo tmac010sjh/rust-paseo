@@ -107,7 +107,31 @@ impl SessionDispatcher {
         home: impl AsRef<Path>,
         config: ProviderLaunchConfig,
     ) -> Result<Arc<Self>> {
+        Self::open_impl(home.as_ref(), config, false)
+            .await
+            .map(|(dispatcher, _)| dispatcher)
+    }
+
+    /// Only the foreground owner may recover and publish a new execution.
+    pub(crate) async fn open_managed(
+        home: &Path,
+        config: ProviderLaunchConfig,
+    ) -> Result<(Arc<Self>, u64)> {
+        Self::open_impl(home, config, true).await
+    }
+
+    async fn open_impl(
+        home: &Path,
+        config: ProviderLaunchConfig,
+        managed: bool,
+    ) -> Result<(Arc<Self>, u64)> {
         let storage = Storage::open(home).await?;
+        let (owner, recovered) = if managed {
+            let (owner, count) = crate::lifecycle::execution::begin(&storage).await?;
+            (Some(owner), count)
+        } else {
+            (None, 0)
+        };
         // GitService::default probes the executable synchronously.
         let git = tokio::task::spawn_blocking(GitService::default)
             .await
@@ -136,9 +160,15 @@ impl SessionDispatcher {
                     .map_err(|_| DispatchError::internal("Agent recovery failed"))?;
             }
         }
-        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::new(
+        let supervisor = config
+            .supervisor_binary
+            .clone()
+            .zip(owner.as_ref())
+            .map(|(binary, owner)| crate::lifecycle::supervisor::launcher(binary, home, owner));
+        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
             storage.clone(),
             manager.clone(),
+            owner,
         ));
         let agent_locks = Arc::new(ResourceLocks::default());
         let providers = ProviderRuns::new(
@@ -146,6 +176,7 @@ impl SessionDispatcher {
             timeline.clone(),
             agent_locks.clone(),
             config,
+            supervisor,
         )?;
         let terminals = TerminalService::new(storage.home.path());
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
@@ -155,19 +186,22 @@ impl SessionDispatcher {
         );
         let hosts = HostStore::open(storage.home.path().to_path_buf(), server_id.clone()).await?;
         let started_at = now();
-        Ok(Arc::new(Self {
-            git_execution,
-            checkout_pipeline,
-            hosts,
-            directory: PersistentDirectory::new(storage, git),
-            terminals,
-            manager,
-            timeline,
-            providers,
-            agent_locks,
-            server_id,
-            started_at,
-        }))
+        Ok((
+            Arc::new(Self {
+                git_execution,
+                checkout_pipeline,
+                hosts,
+                directory: PersistentDirectory::new(storage, git),
+                terminals,
+                manager,
+                timeline,
+                providers,
+                agent_locks,
+                server_id,
+                started_at,
+            }),
+            recovered,
+        ))
     }
 
     pub async fn shutdown(&self) {
@@ -1194,7 +1228,7 @@ impl SessionDispatcher {
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
             "model":record.extra.get("model").unwrap_or(&Value::Null),
             "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
-            "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else {"idle"},
+            "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else if record.last_status == "error" {"error"} else {"idle"},
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":supports_persistence,
                 "supportsDynamicModes":true,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
@@ -1212,7 +1246,7 @@ impl SessionDispatcher {
         if let Some(ws_id) = &record.workspace_id {
             snapshot["workspaceId"] = json!(ws_id);
         }
-        for key in ["thinkingOptionId", "internal", "background"] {
+        for key in ["thinkingOptionId", "internal", "background", "lastError"] {
             if let Some(value) = record.extra.get(key) {
                 snapshot[key] = value.clone();
             }

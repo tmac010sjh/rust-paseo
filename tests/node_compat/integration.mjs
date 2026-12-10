@@ -37,12 +37,26 @@ export async function prepareProject(sandbox) {
 }
 
 export async function publishDiscovery(daemon, sandbox) {
-  // Original daemon status reads the full PID-lock shape. A {pid,listen}-only
-  // fixture makes it retry ten times before falling back to degraded metadata.
-  await writeFile(path.join(sandbox.env.PASEO_HOME, 'paseo.pid'), JSON.stringify({
+  const file = path.join(sandbox.env.PASEO_HOME, 'paseo.pid');
+  try {
+    const current = JSON.parse(await readFile(file, 'utf8'));
+    if (current.pid !== daemon.pid || current.listen !== daemon.endpoint) {
+      throw new Error('mismatched test instance');
+    }
+    // The managed Rust runtime owns this record. Preserve its exact bytes so
+    // PID release and execution recovery still verify the published identity.
+    return;
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw new CompatFailure('DAEMON_DISCOVERY_INVALID', 'Test daemon discovery record is invalid');
+    }
+  }
+  // The upstream test fixture may omit discovery. Publish only into a missing
+  // file; never replace a lifecycle owner's metadata or race another publisher.
+  await writeFile(file, JSON.stringify({
     pid: daemon.pid, listen: daemon.endpoint, startedAt: new Date().toISOString(),
     hostname: hostname(), uid: process.getuid(),
-  }), { mode: 0o600 });
+  }), { mode: 0o600, flag: 'wx' });
 }
 
 export async function startControlledRust(binary, sandbox) {

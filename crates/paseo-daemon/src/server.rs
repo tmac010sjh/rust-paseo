@@ -9,6 +9,7 @@ use tokio::{
 use crate::{
     auth::{LocalCredential, SessionAdmission},
     dispatch::SessionDispatcher,
+    lifecycle::metrics::RuntimeMetrics,
     relay_bridge::{
         RelayBridge, RelayConfig, RelayLimits, ResolvedRelayConfig, SecureRelayHandler,
         ingress::{RequestIngress, schedule},
@@ -104,7 +105,24 @@ impl SessionServer {
         dispatcher: Arc<SessionDispatcher>,
         credential: LocalCredential,
     ) -> io::Result<Self> {
-        Self::bind_with_relay(config, dispatcher, credential, None).await
+        Self::bind_with_metrics(config, dispatcher, credential, None).await
+    }
+
+    pub async fn bind_with_metrics(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        credential: LocalCredential,
+        metrics: Option<Arc<RuntimeMetrics>>,
+    ) -> io::Result<Self> {
+        Self::bind_with_runtime(
+            config,
+            dispatcher,
+            Arc::new(SessionAdmission::LocalCredential(credential.clone())),
+            None,
+            Some(credential),
+            metrics,
+        )
+        .await
     }
 
     pub async fn bind_with_relay(
@@ -113,23 +131,36 @@ impl SessionServer {
         credential: LocalCredential,
         relay: Option<RelaySessionConfig>,
     ) -> io::Result<Self> {
-        Self::bind_with_admission(
+        Self::bind_with_runtime(
             config,
             dispatcher,
-            Arc::new(SessionAdmission::LocalCredential(credential)),
+            Arc::new(SessionAdmission::LocalCredential(credential.clone())),
             relay,
+            Some(credential),
+            None,
         )
         .await
     }
 
     /// Both ingress paths share this exact policy and its bounded bcrypt budget.
-    /// Only callers that explicitly select Node compatibility may admit a hello
-    /// without a local credential; the existing bind APIs stay strict.
     pub async fn bind_with_admission(
         config: SessionServerConfig,
         dispatcher: Arc<SessionDispatcher>,
         admission: Arc<SessionAdmission>,
         relay: Option<RelaySessionConfig>,
+    ) -> io::Result<Self> {
+        Self::bind_with_runtime(config, dispatcher, admission, relay, None, None).await
+    }
+
+    /// Health always requires the explicit local credential, even when the
+    /// shared WebSocket admission policy deliberately allows Node open access.
+    pub async fn bind_with_runtime(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        admission: Arc<SessionAdmission>,
+        relay: Option<RelaySessionConfig>,
+        health_credential: Option<LocalCredential>,
+        metrics: Option<Arc<RuntimeMetrics>>,
     ) -> io::Result<Self> {
         if config.shutdown_timeout.is_zero() {
             return Err(io::Error::new(
@@ -142,6 +173,8 @@ impl SessionServer {
             config.transport.clone(),
             admission.clone(),
             Some(ingress.clone()),
+            health_credential,
+            metrics.clone(),
         )
         .await?;
         let address = transport.local_addr();
@@ -192,14 +225,14 @@ impl SessionServer {
                     Some(_) = local_sessions.join_next(), if !local_sessions.is_empty() => {},
                     session = remote_sessions.recv(), if remote_open => match session {
                         Some(session) if remote_tasks.len() < remote_limit => {
-                            remote_tasks.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),remote_protected));
+                            remote_tasks.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),remote_protected,metrics.clone()));
                         }
                         Some(_) => {},
                         None => remote_open = false,
                     },
                     session = transport.accept() => match session {
                         Some(session) if local_sessions.len() < config.transport.max_connections.get() => {
-                            local_sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),false));
+                            local_sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),false,metrics.clone()));
                         }
                         Some(_) => {},
                         None => break,
@@ -241,14 +274,25 @@ impl SessionServer {
         self.address
     }
 
-    pub async fn shutdown(mut self) -> io::Result<()> {
-        let _ = self.stop.send(true);
-        if let Some(supervisor) = self.supervisor.take() {
-            supervisor
-                .await
-                .map_err(|_| io::Error::other("session supervisor failed"))??;
+    /// Wait for an unexpected supervisor exit as well as explicit shutdown.
+    /// Cancellation leaves the join handle owned by this server for cleanup.
+    pub async fn wait(&mut self) -> io::Result<()> {
+        if let Some(supervisor) = self.supervisor.as_mut() {
+            let result = supervisor.await;
+            self.supervisor.take();
+            result.map_err(|_| io::Error::other("session supervisor failed"))??;
         }
         Ok(())
+    }
+
+    /// Stop listener admission immediately; `shutdown` also joins all cleanup.
+    pub fn request_shutdown(&self) {
+        self.stop.send_replace(true);
+    }
+
+    pub async fn shutdown(mut self) -> io::Result<()> {
+        self.request_shutdown();
+        self.wait().await
     }
 }
 
@@ -264,7 +308,9 @@ async fn serve_session(
     request_limit: usize,
     mut stopping: watch::Receiver<bool>,
     relay_protected_security: bool,
+    metrics: Option<Arc<RuntimeMetrics>>,
 ) {
+    let _session = metrics.as_ref().map(|metrics| metrics.session());
     if session
         .outbound
         .try_send(dispatcher.initial_state_with_relay(relay_protected_security))

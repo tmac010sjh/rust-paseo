@@ -369,6 +369,19 @@ pub async fn execute(
                     .await?;
             return data_output(value, vec!["daemon".into()], &[], &global);
         }
+        Command::Daemon {
+            command:
+                DaemonCommand::Restart {
+                    timeout,
+                    listen,
+                    force,
+                    kill_timeout,
+                },
+        } => {
+            crate::lifecycle::stop(&target, *timeout, *force, false, *kill_timeout).await?;
+            return crate::lifecycle::start(&target, *timeout, listen.as_deref(), false, &global)
+                .await;
+        }
         Command::Status
         | Command::Daemon {
             command: DaemonCommand::Status,
@@ -951,14 +964,17 @@ async fn status(
             let instance = read_instance(home)?;
             let live = instance.as_ref().is_some_and(crate::lifecycle::is_alive);
             json!({"home":home,"pid":instance.as_ref().and_then(|v|v.get("pid")),"startedAt":instance.as_ref().and_then(|v|v.get("startedAt")),"listen":instance.as_ref().and_then(|v|v.get("listen")),
-                "hostname":instance.as_ref().and_then(|v|v.get("hostname")),"configuredListen":"127.0.0.1:0","localDaemon":if live {"running"}else{"stopped"},"desktopManaged":false,"logPath":home.join("daemon.log"),"connectedDaemon":"not_probed"})
+                "hostname":instance.as_ref().and_then(|v|v.get("hostname")),"configuredListen":"127.0.0.1:0","localDaemon":if live {"not_ready"}else{"stopped"},"desktopManaged":false,"logPath":home.join("daemon.log"),"connectedDaemon":"not_probed"})
         }
         DaemonTarget::Endpoint { address } => json!({"host":address}),
     };
-    if matches!(target, DaemonTarget::Endpoint { .. }) || data["localDaemon"] == "running" {
+    if matches!(target, DaemonTarget::Endpoint { .. }) || data["localDaemon"] == "not_ready" {
         match Client::connect(target, auth_home).await {
             Ok(mut client) => {
                 data["connectedDaemon"] = json!("reachable");
+                if matches!(target, DaemonTarget::Local { .. }) {
+                    data["localDaemon"] = json!("running");
+                }
                 data["serverId"] = client.info["serverId"].clone();
                 data["daemonVersion"] = client.info["version"].clone();
                 if client.info["features"]["daemonStatusRpc"] == true {

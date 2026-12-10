@@ -31,24 +31,45 @@ pub struct Client {
 }
 
 pub fn read_instance(home: &Path) -> Result<Option<Value>, CliError> {
-    // paseo.pid is the official v0.18.2 published instance record.
-    for name in ["paseo.pid", "rust-cli-daemon.json"] {
-        match std::fs::read(home.join(name)) {
-            Ok(bytes) => {
-                return serde_json::from_slice(&bytes).map(Some).map_err(|_| {
-                    CliError::new("DAEMON_INVALID_INSTANCE", "Invalid daemon instance record")
-                });
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => {
+    // Bound untrusted metadata and never follow a replacement symlink/FIFO.
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(home.join("paseo.pid"))
+    {
+        Ok(file) => {
+            if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
                 return Err(CliError::new(
-                    "DAEMON_INSTANCE_READ_FAILED",
-                    "Cannot read daemon instance record",
+                    "DAEMON_INVALID_INSTANCE",
+                    "Daemon instance must be a regular file",
                 ));
             }
+            let mut bytes = Vec::new();
+            file.take(16 * 1024 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| {
+                    CliError::new(
+                        "DAEMON_INSTANCE_READ_FAILED",
+                        "Cannot read daemon instance record",
+                    )
+                })?;
+            if bytes.len() > 16 * 1024 {
+                return Err(CliError::new(
+                    "DAEMON_INVALID_INSTANCE",
+                    "Daemon instance record exceeds size limit",
+                ));
+            }
+            serde_json::from_slice(&bytes).map(Some).map_err(|_| {
+                CliError::new("DAEMON_INVALID_INSTANCE", "Invalid daemon instance record")
+            })
         }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(CliError::new(
+            "DAEMON_INSTANCE_READ_FAILED",
+            "Cannot read daemon instance record",
+        )),
     }
-    Ok(None)
 }
 
 fn endpoint(target: &DaemonTarget) -> Result<String, CliError> {
