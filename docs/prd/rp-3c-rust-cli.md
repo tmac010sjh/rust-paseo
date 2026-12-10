@@ -13,6 +13,8 @@
 
 本次采用后端已声明的有界 origin 合成 ref profile，不要求真实 forge API、fork metadata、tracking 或跨项目路由；不扩大 `checkout-pr` 的产品合同。构建与测试全部设 `CARGO_INCREMENTAL=0`，target 固定 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli`；完整 CLI 测试、fmt、严格 Clippy 与 release 构建通过后阶段提交。独立 Node Oracle 与三轮串行请求/RSS 矩阵沿用可复现脚本对最终集成版本复验，结果写入 `docs/validation/rp-3c-cli-round17-*.json`。所有路径/凭据均隔离，证据只保留脱敏摘要。
 
+新增 `tests/support/pr_checkout.rs` 接入既有 live fixture，真实 CLI 正向覆盖缺省及五种显式 forge、Unix/WS、wait/no-wait、`--worktree` 别名、同号 PR head 更新及重复 checkout 独立分支。GitLab MR ref 指向与 pull ref 不同的提交，避免只比较命令成功；共 7 个实际 worktree 的 HEAD、内容、分支、Agent/workspace 关联、持久化重开及主仓库未变均通过。缺 ref、未知 forge、非法 slug 的失败保留空 Agent/workspace/project、Git refs/worktree 列表不变、无 Provider 启动及 owned 目录无残留的断言。规定的完整 CLI 测试现为 **49 passed / 0 failed**（live 12），fmt 与严格 CLI Clippy 已通过；release/Oracle/性能证据继续在本轮收尾阶段补录。
+
 ## 第 16 轮收尾范围与差异
 
 接续超时前未提交的 CLI Clippy 修复：对大 RunArgs variant 使用 Box，收紧借用与嵌套条件，不改变命令行、wire 或 JSON 合同；使用严格 Clippy、fmt 与规定的整包测试验证后阶段提交。

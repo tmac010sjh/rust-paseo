@@ -16,6 +16,9 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[path = "support/pr_checkout.rs"]
+mod pr_checkout;
+
 struct Fixture {
     home: TempDir,
     cwd: TempDir,
@@ -890,27 +893,9 @@ async fn invalid_run_input_never_allocates_workspace_or_agent() {
         );
         failure(f.command(&args).output().unwrap(), "INVALID_OPTIONS");
     }
-    // A valid PR checkout reaches the backend and is rejected before resource creation.
-    failure(
-        f.command(&[
-            "run",
-            "input",
-            "--provider",
-            "pi",
-            "--new-workspace",
-            "worktree",
-            "--worktree-mode",
-            "checkout-pr",
-            "--pr-number",
-            "1",
-            "--json",
-        ])
-        .output()
-        .unwrap(),
-        "UNSUPPORTED_REQUEST",
-    );
     assert_eq!(f.invoke(&["ls", "--all", "--json"]), json!([]));
     assert_eq!(f.invoke(&["workspace", "ls", "--json"]), json!([]));
+    assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([]));
     f.server.shutdown().await.unwrap();
 }
 
