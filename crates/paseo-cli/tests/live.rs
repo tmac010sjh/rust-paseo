@@ -1,0 +1,385 @@
+//! Real CLI subprocesses against the public daemon library and offline provider peers.
+//! Every home, credential and listener belongs to this test; never use the host daemon.
+use paseo_daemon::{
+    auth::LocalCredential,
+    dispatch::SessionDispatcher,
+    provider_runs::ProviderLaunchConfig,
+    server::{SessionServer, SessionServerConfig},
+};
+use serde_json::{Value, json};
+use std::{
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    process::{Command, Output},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tempfile::TempDir;
+
+struct Fixture {
+    home: TempDir,
+    cwd: TempDir,
+    dispatcher: Arc<SessionDispatcher>,
+    server: SessionServer,
+    endpoint: String,
+}
+impl Fixture {
+    async fn new() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        for name in ["pi", "claude", "codex"] {
+            let path = home.path().join(format!("{name}-peer"));
+            std::fs::write(
+                &path,
+                include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py"),
+            )
+            .unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let config = ProviderLaunchConfig {
+            pi: home.path().join("pi-peer"),
+            claude: home.path().join("claude-peer"),
+            codex: home.path().join("codex-peer"),
+            env: [(
+                "DAEMON_PEER_LOG".into(),
+                home.path()
+                    .join("peer.jsonl")
+                    .to_string_lossy()
+                    .into_owned(),
+            )]
+            .into(),
+            startup_timeout: Duration::from_secs(5),
+            shutdown_timeout: Duration::from_millis(150),
+            ..ProviderLaunchConfig::default()
+        };
+        let dispatcher = SessionDispatcher::open_with_providers(home.path(), config)
+            .await
+            .unwrap();
+        let token = dispatcher
+            .storage()
+            .home
+            .rotate_local_credential()
+            .await
+            .unwrap();
+        let mut config = SessionServerConfig::default();
+        config.transport.listen = "127.0.0.1:0".parse().unwrap();
+        config.transport.unix_socket = Some(home.path().join("session.sock"));
+        let server = SessionServer::bind(
+            config,
+            dispatcher.clone(),
+            LocalCredential::from_token(&token).unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_ne!(server.local_addr().port(), 6767);
+        let endpoint = format!("ws://{}/ws", server.local_addr());
+        std::fs::write(home.path().join("paseo.pid"), json!({"pid":std::process::id(),"listen":format!("unix://{}", home.path().join("session.sock").display())}).to_string()).unwrap();
+        Self {
+            home,
+            cwd,
+            dispatcher,
+            server,
+            endpoint,
+        }
+    }
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+        command
+            .env_clear()
+            .env("HOME", self.home.path())
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(self.cwd.path())
+            .arg("--home")
+            .arg(self.home.path())
+            .args(args);
+        command
+    }
+    fn invoke(&self, args: &[&str]) -> Value {
+        success(self.command(args).output().unwrap())
+    }
+    async fn idle(&self, id: &str) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let response = self.dispatcher.dispatch(json!({"type":"wait_for_finish_request","requestId":"test-wait","agentId":id,"timeoutMs":1000})).await;
+                if response["payload"]["status"] == "idle" { break; }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.unwrap();
+    }
+}
+fn success(output: Output) -> Value {
+    assert!(
+        output.status.success(),
+        "exit {:?}: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        output.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|_| panic!("invalid JSON: {}", String::from_utf8_lossy(&output.stdout)))
+}
+fn failure(output: Output, code: &str) -> Value {
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["error"]["code"], code, "{error}");
+    error
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
+    let f = Fixture::new().await;
+    for provider in ["pi", "claude", "codex"] {
+        let created = f.invoke(&[
+            "run",
+            "offline echo",
+            "--provider",
+            provider,
+            "--model",
+            "fixture",
+            "--title",
+            "supervisor",
+            "--label",
+            "suite=cli",
+            "--no-wait",
+            "--json",
+        ]);
+        let id = created["agentId"].as_str().unwrap();
+        assert_eq!(created["provider"], provider);
+        assert_eq!(created["title"], "supervisor");
+        f.idle(id).await;
+        let prefix = &id[..7];
+        let inspected = f.invoke(&["agent", "inspect", prefix, "--json"]);
+        assert_eq!(inspected["Id"], id);
+        assert_eq!(inspected["Status"], "idle");
+        assert_eq!(inspected["Archived"], false);
+        let prompt = f.cwd.path().join("prompt.txt");
+        std::fs::write(&prompt, "第二轮\n$(no shell)\n").unwrap();
+        let sent = f.invoke(&[
+            "send",
+            prefix,
+            "--prompt-file",
+            prompt.to_str().unwrap(),
+            "--json",
+        ]);
+        assert_eq!(sent["agentId"], id);
+        assert_eq!(sent["status"], "completed");
+        let logs = f.invoke(&["logs", prefix, "--tail", "2", "--json"]);
+        assert_eq!(logs["agentId"], id);
+        assert_eq!(logs["items"].as_array().unwrap().len(), 2);
+        assert_eq!(logs["items"][1]["text"], "第二轮\n$(no shell)\n");
+        let filtered = f.invoke(&["logs", id, "--tail", "1", "--filter", "user", "--json"]);
+        assert_eq!(filtered["items"].as_array().unwrap().len(), 1);
+        assert_eq!(filtered["items"][0]["type"], "user_message");
+        assert_eq!(
+            f.invoke(&["logs", id, "--tail", "0", "--json"])["items"],
+            json!([])
+        );
+        let receipt = f.invoke(&["send", id, "hang", "--no-wait", "--json"]);
+        assert_eq!(receipt["status"], "sent");
+        assert_eq!(
+            f.invoke(&["stop", prefix, "--json"])["agentIds"],
+            json!([id])
+        );
+        assert_eq!(
+            f.invoke(&["archive", prefix, "--json"])["status"],
+            "archived"
+        );
+        assert_eq!(f.invoke(&["inspect", id, "--json"])["Archived"], true);
+    }
+    let rows = f.invoke(&["ls", "--all", "--global", "--label", "suite=cli", "--json"]);
+    assert_eq!(rows.as_array().unwrap().len(), 3);
+    let quiet = f
+        .command(&["ls", "--all", "--global", "--quiet"])
+        .output()
+        .unwrap();
+    assert!(quiet.status.success());
+    assert_eq!(String::from_utf8(quiet.stdout).unwrap().lines().count(), 3);
+    assert_eq!(f.invoke(&["ls", "--json"]), json!([]));
+    // Explicit WS uses a password only when supplied. A local credential is sent
+    // only after the selected home publishes this very endpoint.
+    std::fs::write(
+        f.home.path().join("paseo.pid"),
+        json!({"pid":std::process::id(),"listen":f.endpoint}).to_string(),
+    )
+    .unwrap();
+    let ws = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+        .env_clear()
+        .env("HOME", f.home.path())
+        .env("PASEO_HOME", f.home.path())
+        .args(["--host", &f.endpoint, "ls", "--all", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(success(ws).as_array().unwrap().len(), 3);
+    assert_eq!(
+        f.invoke(&["status", "--json"])["connectedDaemon"],
+        "reachable"
+    );
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn waits_directories_and_explicit_backend_errors() {
+    let f = Fixture::new().await;
+    let created = f.invoke(&[
+        "run",
+        "offline wait",
+        "--provider",
+        "pi",
+        "--wait-timeout",
+        "5s",
+        "--json",
+    ]);
+    assert_eq!(created["status"], "completed");
+    let workspaces = f.invoke(&["workspace", "ls", "--json"]);
+    assert_eq!(workspaces.as_array().unwrap().len(), 1);
+    let ws = workspaces[0]["workspaceId"].as_str().unwrap();
+    let projects = f.invoke(&["project", "ls", "--json"]);
+    assert_eq!(projects.as_array().unwrap().len(), 1);
+    let project = projects[0]["projectId"].as_str().unwrap();
+    let reused = f.invoke(&[
+        "run",
+        "same workspace",
+        "--workspace",
+        ws,
+        "--provider",
+        "claude",
+        "--wait-timeout",
+        "5s",
+        "--json",
+    ]);
+    assert_eq!(reused["status"], "completed");
+    assert_eq!(
+        f.invoke(&["workspace", "ls", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        f.invoke(&["workspace", "archive", ws, "--json"])["workspaceId"],
+        ws
+    );
+    assert_eq!(
+        f.invoke(&["project", "delete", project, "--json"])["projectId"],
+        project
+    );
+    assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([]));
+    failure(
+        f.command(&["import", "offline-native", "--provider", "pi", "--json"])
+            .output()
+            .unwrap(),
+        "UNSUPPORTED_REQUEST",
+    );
+    failure(
+        f.command(&["host", "ls", "--json"]).output().unwrap(),
+        "UNSUPPORTED_REQUEST",
+    );
+    failure(
+        f.command(&["inspect", "missing", "--json"])
+            .output()
+            .unwrap(),
+        "AGENT_NOT_FOUND",
+    );
+    failure(
+        f.command(&["run", "env", "--env", "CLI_TEST=value", "--json"])
+            .output()
+            .unwrap(),
+        "UNSUPPORTED",
+    );
+    f.server.shutdown().await.unwrap();
+}
+
+fn lifecycle(home: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        .arg("--home")
+        .arg(home)
+        .args(args)
+        .output()
+        .unwrap()
+}
+struct Cleanup<'a>(&'a Path);
+impl Drop for Cleanup<'_> {
+    fn drop(&mut self) {
+        let _ = lifecycle(
+            self.0,
+            &["daemon", "stop", "--force", "--timeout", "1", "--json"],
+        );
+    }
+}
+#[test]
+fn single_binary_lifecycle_restart_and_foreign_process_protection() {
+    let home = tempfile::tempdir().unwrap();
+    let _cleanup = Cleanup(home.path());
+    assert_eq!(
+        success(lifecycle(home.path(), &["daemon", "status", "--json"]))["localDaemon"],
+        "stopped"
+    );
+    let first = success(lifecycle(
+        home.path(),
+        &["daemon", "start", "--timeout", "10", "--json"],
+    ));
+    assert_eq!(first["action"], "started");
+    assert_eq!(
+        success(lifecycle(home.path(), &["daemon", "start", "--json"]))["action"],
+        "already_running"
+    );
+    let status = success(lifecycle(home.path(), &["status", "--json"]));
+    assert_eq!(status["pid"], first["pid"]);
+    assert_eq!(status["connectedDaemon"], "reachable");
+    assert!(status["listen"].as_str().unwrap().starts_with("unix://"));
+    assert_eq!(
+        success(lifecycle(home.path(), &["ls", "--json"])),
+        json!([])
+    );
+    assert_eq!(
+        success(lifecycle(home.path(), &["daemon", "stop", "--json"]))["action"],
+        "stopped"
+    );
+    assert_eq!(
+        success(lifecycle(home.path(), &["daemon", "stop", "--json"]))["action"],
+        "not_running"
+    );
+    let second = success(lifecycle(
+        home.path(),
+        &["daemon", "start", "--timeout", "10", "--json"],
+    ));
+    assert_ne!(first["pid"], second["pid"]);
+    assert_eq!(
+        success(lifecycle(home.path(), &["daemon", "stop", "--json"]))["action"],
+        "stopped"
+    );
+    std::fs::write(
+        home.path().join("paseo.pid"),
+        json!({"pid":std::process::id(),"listen":"127.0.0.1:0"}).to_string(),
+    )
+    .unwrap();
+    failure(
+        lifecycle(home.path(), &["daemon", "stop", "--force", "--json"]),
+        "DAEMON_FOREIGN_INSTANCE",
+    );
+    assert!(Path::new(&format!("/proc/{}", std::process::id())).exists());
+    // Stale, foreign instance files are preserved on start too.
+    std::fs::write(
+        home.path().join("paseo.pid"),
+        json!({"pid":u32::MAX,"listen":"127.0.0.1:0"}).to_string(),
+    )
+    .unwrap();
+    let started = Instant::now();
+    failure(
+        lifecycle(
+            home.path(),
+            &["daemon", "start", "--timeout", "2", "--json"],
+        ),
+        "DAEMON_START_FAILED",
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(home.path().join("paseo.pid").exists());
+}
