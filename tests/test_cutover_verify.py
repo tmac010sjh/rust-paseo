@@ -119,6 +119,23 @@ class SnapshotTests(unittest.TestCase):
         with self.error("production_home_forbidden"):
             self.sandbox.path(self.sandbox.root / ".paseo")
 
+    def test_directory_sync_accepts_owned_root_and_rejects_outside_or_linked_paths(self):
+        state = self.sandbox.root / "synthetic-state.json"
+        self.sandbox.atomic_json(state, {"synthetic": True})
+        self.assertEqual(self.sandbox.read_json(state), {"synthetic": True})
+        self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o600)
+        before = cutover.metadata(state.stat())
+        self.sandbox.sync_directory(self.sandbox.root)
+        self.assertEqual(cutover.metadata(state.stat()), before)
+        alias = self.sandbox.root / "linked-directory"
+        alias.symlink_to(self.source, target_is_directory=True)
+        for directory, code in ((self.sandbox.root.parent, "outside_owned_sandbox"),
+                                (alias, "symlink_forbidden"),
+                                (self.sandbox.root / ".paseo", "production_home_forbidden")):
+            with self.subTest(code=code), patch.object(cutover.os, "fsync") as fsync, self.error(code):
+                self.sandbox.sync_directory(directory)
+            fsync.assert_not_called()
+
     def test_symlink_in_ancestor_and_root_is_rejected(self):
         alias = self.sandbox.root / "alias"
         alias.symlink_to(self.source, target_is_directory=True)
@@ -253,6 +270,60 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(self.drill.journal.is_file())
         self.drill.rollback()
         self.assertEqual(self.sandbox.read_json(self.drill.route), self.drill.original)
+
+    def test_failed_rollback_directory_sync_is_not_hidden_by_idempotent_retry(self):
+        self.drill.switch()
+        real_fsync = cutover.os.fsync
+        directory_syncs = 0
+
+        def fail_directory_sync(fd):
+            nonlocal directory_syncs
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                directory_syncs += 1
+                raise OSError("simulated-persistent-directory-fsync-failure")
+            return real_fsync(fd)
+
+        with patch.object(cutover.os, "fsync", side_effect=fail_directory_sync):
+            with self.assertRaises(OSError):
+                self.drill.rollback()
+            self.assertEqual(self.sandbox.read_json(self.drill.route), self.drill.original)
+            before_retry = self.sandbox.inventory(self.drill.directory)
+            # The rename already happened, but its failed fsync must still be retried.
+            with self.assertRaises(OSError):
+                self.drill.rollback()
+        self.assertEqual(directory_syncs, 2)
+        self.assertEqual(before_retry, self.sandbox.inventory(self.drill.directory))
+        with patch.object(cutover.os, "fsync", wraps=real_fsync) as fsync:
+            self.drill.rollback()
+        fsync.assert_called_once()
+        self.assertEqual(before_retry, self.sandbox.inventory(self.drill.directory))
+
+    def test_each_switch_fsync_failure_preserves_recoverable_old_or_new_state(self):
+        for failed_call in range(1, 5):
+            with self.subTest(failed_call=failed_call), cutover.Sandbox() as sandbox, cutover.RoutingDrill(sandbox) as drill:
+                real_fsync = cutover.os.fsync
+                synced = []
+
+                def fail_at_phase(fd):
+                    synced.append("directory" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
+                    if len(synced) == failed_call:
+                        raise OSError("simulated-fsync-failure")
+                    return real_fsync(fd)
+
+                with patch.object(cutover.os, "fsync", side_effect=fail_at_phase), self.assertRaises(OSError):
+                    drill.switch()
+                self.assertEqual(synced, ["file", "directory", "file", "directory"][:failed_call])
+                expected = drill.candidate if failed_call == 4 else drill.original
+                self.assertEqual(sandbox.read_json(drill.route), expected)
+                self.assertEqual(list(drill.directory.glob(".cutover-*")), [])
+                if failed_call == 1:
+                    self.assertFalse(drill.journal.exists())
+                    drill.switch()
+                else:
+                    self.assertEqual(sandbox.read_json(drill.journal), drill.rollback_plan())
+                drill.rollback()
+                self.assertEqual(sandbox.read_json(drill.route), drill.original)
+                drill.rollback()
 
     def test_journal_write_failure_prevents_switch(self):
         with patch.object(cutover.os, "replace", side_effect=OSError("fixture-failure")), self.assertRaises(OSError):
@@ -391,13 +462,21 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.sandbox.read_json(self.drill.route), self.drill.original)
 
     def test_atomic_writer_leaves_complete_old_or_new_json_for_concurrent_reader(self):
+        # Hold an old inode through rename: snapshot stat checks intentionally reject
+        # this change, but an atomic route reader can still parse the complete file.
+        with self.drill.route.open("rb") as original:
+            self.drill.switch()
+            self.assertEqual(os.fstat(original.fileno()).st_nlink, 0)
+            self.assertEqual(cutover.parse_json(original.read()), self.drill.original)
+            self.assertEqual(cutover.parse_json(self.drill.route.read_bytes()), self.drill.candidate)
+        self.drill.rollback()
         errors, observed = [], set()
         done, first_read = threading.Event(), threading.Event()
 
         def reader():
             while not done.is_set():
                 try:
-                    route = self.sandbox.read_json(self.drill.route)
+                    route = cutover.parse_json(self.drill.route.read_bytes())
                     self.assertIn(route, (self.drill.original, self.drill.candidate))
                     observed.add(route["active"])
                     first_read.set()

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "phase": "pre_research",
-  "round": 4,
-  "progress_pct": 70,
+  "round": 5,
+  "progress_pct": 85,
   "pre_research_done": true,
   "prd": "docs/prd/rp-4c-cutover-readiness-pack.md",
   "production_touched": false,
@@ -14,9 +14,9 @@
   "unit_tests": {
     "command": "python3 -B -m unittest discover -s tests -p test_cutover_*.py -v",
     "status": "passed",
-    "tests_run": 46,
-    "elapsed_seconds": 6.114,
-    "coverage_note": "Prior 42 snapshot/route/full-record/writeback/probe tests plus 4 exact JSON route/journal tests. Covers 4 switch state aliases, 8 rollback state aliases, 29 invalid journal variants and 2 corrupted readbacks. Before-write rejection preserves the entire routing content/stat inventory; formatting-only journal changes and rollback retry remain accepted."
+    "tests_run": 49,
+    "elapsed_seconds": 11.729,
+    "coverage_note": "Prior 46 tests plus rollback directory-fsync retry, four-phase switch fsync fault injection, and owned-root/alias directory-sync guard tests. A held old fd deterministically validates complete old/new JSON across rename; concurrent route parsing uses file descriptors rather than snapshot stat-invariance checks. All snapshot/link/type/writeback guards remain strict."
   },
   "dry_run": {
     "command": "python3 -B scripts/cutover_verify.py --dry-run",
@@ -42,7 +42,7 @@
       "ready_for_production": false,
       "rollback": {
         "budget_ms": 10000,
-        "elapsed_ms": 37.619,
+        "elapsed_ms": 9.066,
         "measurement": "local_file_route_model_only",
         "restored": true
       },
@@ -207,7 +207,7 @@
       "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings",
       "status": "passed",
       "last_verified_round": 2,
-      "note": "Retained prior-round result; no Rust code changed in rounds 3 or 4. Build, probe tests and rustfmt were rerun on the current merged branch in round 4."
+      "note": "Retained prior-round result; no Rust code changed in rounds 3 through 5. Build, probe tests and rustfmt were rerun on the current branch in round 5."
     },
     "format": {
       "command": "rustfmt --edition 2024 --check crates/paseo-storage/examples/cutover_probe.rs",
@@ -217,12 +217,44 @@
   "dependencies": {
     "rp-4a-node-client-compat-e2e": {
       "done": false,
-      "progress_pct": 75
+      "progress_pct": 75,
+      "handoff_round": 6,
+      "reported_commit": "d3f631f"
     },
     "rp-4b-high-concurrency-bench": {
       "done": false,
-      "progress_pct": 80
+      "progress_pct": 80,
+      "handoff_round": 8,
+      "reported_commit": "2648889"
     }
+  },
+  "round_5_changes": {
+    "prd_version": "0.5",
+    "regression_reproduced": {
+      "command": "python3 -B -m unittest discover -s tests -p test_cutover_verify.py -k failed_rollback_directory_sync -v",
+      "result_before_fix": "Failed: after rollback rename succeeded and its directory fsync failed, the second rollback returned success despite an injected persistent directory fsync failure; expected OSError was not raised.",
+      "production_touched": false
+    },
+    "implementation": "Share the owned-sandbox directory sync barrier with atomic_json. When rollback already observes the exact original route, retry directory fsync before reporting success; the file was fsynced before rename by this model's writer. Persistent sync failure still fails, and successful idempotent retry leaves route, journal and their stat inventories unchanged.",
+    "fault_injection": {
+      "switch_fsync_phases": [
+        "journal_file",
+        "journal_directory",
+        "route_file",
+        "route_directory"
+      ],
+      "results": "Each injected OSError left complete original/candidate state, a full journal whenever its rename had happened, and no temporary files. Journal durability failure prevented active-route mutation. Retry restored the original route.",
+      "rollback_retry": "Directory fsync failed on both the initial rollback and the already-original retry; after removing the fault, a single directory fsync confirmed recovery without replacing files or changing stat inventories."
+    },
+    "concurrent_reader_correction": {
+      "initial_suite": "47/48 passed; the pre-existing concurrent atomic-route reader rejected an old inode's metadata change during rename.",
+      "cause": "Snapshot read_regular intentionally requires unchanged stat/link metadata, which is incompatible with testing an fd held across a legitimate atomic replacement.",
+      "correction": "Parse the complete old/new file descriptors directly in the route-atomicity test. A deterministic held-fd interleaving verifies nlink=0 still yields the complete original JSON and the new path yields the complete candidate JSON. Snapshot guards and locked routing checks are unchanged."
+    },
+    "validation_note": "49/49 Python tests, dry-run, 6/6 real Rust storage cases, 3/3 Node Oracle cases, dedicated-target probe build, 3/3 Rust guard tests, rustfmt and git diff --check passed. The corpus, full-record digest, Node projection digest and writeback manifest are unchanged.",
+    "progress_policy": "Current supervisor requires progress_pct=85 and pre_research_done=true once the PRD, prototype, fixtures, Oracle and offline tests are committed while dependencies remain done=false. Prior 50/70 percent values were older reporting policies, not live-cutover acceptance.",
+    "waiting_reason": "W4.1 round-6 handoff is 75 percent and W4.2 round-8 handoff is 80 percent, both done=false and blocked. Final Daemon/CLI interoperability and sustained-load gates remain pending.",
+    "scope_limit": "These are same-process filesystem fault-injection checks, not process-crash, power-loss or live-client recovery proof. No Daemon, Provider, official client, relay, production home or port was used."
   },
   "round_4_changes": {
     "prd_version": "0.4",
@@ -256,6 +288,7 @@
     "Rust Storage::open, full records including unknown fields, identity reads, writeback, reopen and Node reload were verified; real Daemon/CLI integration remains pending.",
     "The dry-run and storage reports have different scopes. The dry-run intentionally retains its Rust storage pending gate because it runs no compiled probe.",
     "Rollback timing is one local file-route sample including lock/journal/fsync/readback, not live endpoint recovery or a service latency benchmark.",
+    "Directory fsync retry relies on the model writer having fsynced the file before rename. Injected OSError checks do not prove external-writer, power-loss or cross-process recovery semantics.",
     "No Daemon, Provider, official app session, production relay identity, production port 6767 or external network connection was used.",
     "W4.1 and W4.2 handoffs still report done=false; pre-research is complete and production eligibility is explicitly false."
   ],

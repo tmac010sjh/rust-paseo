@@ -182,13 +182,18 @@ class Sandbox:
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, path)
-            directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+            self.sync_directory(path.parent)
         finally:
             temporary.unlink(missing_ok=True)
+
+    def sync_directory(self, directory: Path) -> None:
+        directory = no_link_path(directory)
+        require(directory.is_relative_to(self.root), "outside_owned_sandbox")
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
     def inventory(self, home: Path) -> Inventory:
         home = self.path(home)
@@ -416,6 +421,11 @@ class RoutingDrill:
             require(current in (original, candidate), "stale_route")
             if current != original:
                 self.sandbox.atomic_json(self.route, plan["original"])
+            else:
+                # Our writer fsyncs the file before rename. A previous rollback may
+                # have renamed successfully but failed its directory fsync; retry
+                # that durability barrier even when the visible state is original.
+                self.sandbox.sync_directory(self.directory)
             require(canonical(self.sandbox.read_json(self.route)) == original, "rollback_not_restored")
         elapsed_ms = (time.monotonic() - started) * 1000
         require(elapsed_ms < ROLLBACK_BUDGET_MS, "rollback_budget_exceeded")
