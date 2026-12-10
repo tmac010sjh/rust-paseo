@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf};
 
 use paseo_daemon::{
-    auth::LocalCredential,
+    auth::{LocalCredential, SessionAdmission},
     dispatch::SessionDispatcher,
     provider_runs::ProviderLaunchConfig,
     server::{RelaySessionConfig, SessionServer, SessionServerConfig},
@@ -96,6 +96,9 @@ async fn run(args: Args) -> Result<(), String> {
         .await
         .map_err(|_| "relay initialization failed")?;
     let credential = LocalCredential::from_token(&token).map_err(|_| "invalid local credential")?;
+    let admission = SessionAdmission::load(home, credential)
+        .await
+        .map_err(|_| "session admission initialization failed")?;
     let mut config = SessionServerConfig::default();
     config.transport.listen = args.listen;
     config.transport.unix_socket = args.unix_socket;
@@ -103,9 +106,14 @@ async fn run(args: Args) -> Result<(), String> {
         .map_err(|_| "signal initialization failed")?;
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|_| "signal initialization failed")?;
-    let server = SessionServer::bind_with_relay(config, dispatcher, credential, relay)
-        .await
-        .map_err(|_| "local server bind failed")?;
+    let server = SessionServer::bind_with_admission(
+        config,
+        dispatcher,
+        std::sync::Arc::new(admission),
+        relay,
+    )
+    .await
+    .map_err(|_| "local server bind failed")?;
     // Readiness contains only the bound endpoint. Never print credentials or home contents.
     println!(
         "{}",

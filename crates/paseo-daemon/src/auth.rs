@@ -1,8 +1,10 @@
-//! Local hello credential gate. Never format raw hello/auth payloads in diagnostics.
+//! Shared local/relay hello validation and explicit session admission.
+//! Never format raw hello/auth payloads in diagnostics.
 
+use crate::auth_admission::{AdmissionCredential, AdmissionPolicy, AdmissionRejection};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
-use std::{fmt, path::Path};
+use std::{fmt, io, num::NonZeroUsize, path::Path};
 use subtle::ConstantTimeEq;
 
 #[derive(Clone)]
@@ -52,6 +54,84 @@ impl LocalCredential {
         // Length is public and fixed. Contents use timing-safe comparison.
         candidate.len() == self.0.len() && bool::from(self.0.ct_eq(candidate.as_bytes()))
     }
+}
+
+/// One policy instance is shared by local and secured relay ingress. Existing
+/// bind APIs deliberately construct the strict variant, independent of config.
+#[derive(Debug)]
+pub enum SessionAdmission {
+    LocalCredential(LocalCredential),
+    NodeCompatible(AdmissionPolicy),
+}
+
+impl SessionAdmission {
+    /// Read only the caller's explicit home. Configuration errors are fixed text
+    /// so serde/bcrypt diagnostics can never expose a configured hash or token.
+    pub async fn load(
+        home: &paseo_storage::HomeStorage,
+        credential: LocalCredential,
+    ) -> io::Result<Self> {
+        let document = home
+            .read_config()
+            .await
+            .map_err(|_| io::Error::other("invalid session admission configuration"))?;
+        Self::from_config(document.as_ref(), credential)
+    }
+
+    pub fn from_config(document: Option<&Value>, credential: LocalCredential) -> io::Result<Self> {
+        let invalid = || io::Error::other("invalid session admission configuration");
+        let Some(auth) = document
+            .and_then(|doc| doc.get("daemon"))
+            .and_then(|d| d.get("auth"))
+        else {
+            return Ok(Self::LocalCredential(credential));
+        };
+        let auth = auth.as_object().ok_or_else(invalid)?;
+        let mode = auth
+            .get("mode")
+            .map(|mode| mode.as_str().ok_or_else(invalid))
+            .transpose()?
+            .unwrap_or("localCredential");
+        let hash = auth
+            .get("password")
+            .map(|hash| {
+                hash.as_str()
+                    .filter(|hash| node_bcrypt_format(hash))
+                    .ok_or_else(invalid)
+            })
+            .transpose()?;
+        match mode {
+            "localCredential" => Ok(Self::LocalCredential(credential)),
+            "nodeCompatible" => Ok(Self::NodeCompatible(AdmissionPolicy::new(
+                hash.map(str::to_owned),
+                Some(credential),
+                NonZeroUsize::new(2).unwrap(),
+            ))),
+            _ => Err(invalid()),
+        }
+    }
+
+    pub(crate) fn accepts(&self) -> &'static [&'static str] {
+        match self {
+            Self::LocalCredential(_) => &[],
+            Self::NodeCompatible(_) => &["password"],
+        }
+    }
+}
+
+// Match Node's persisted configuration regex, not the resolver's falsy-hash
+// shortcut. A malformed configured password must never mean "no password".
+fn node_bcrypt_format(hash: &str) -> bool {
+    let bytes = hash.as_bytes();
+    bytes.len() == 60
+        && &bytes[..2] == b"$2"
+        && matches!(bytes[2], b'a' | b'b' | b'y')
+        && bytes[3] == b'$'
+        && bytes[4..6].iter().all(u8::is_ascii_digit)
+        && bytes[6] == b'$'
+        && bytes[7..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'/'))
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -106,10 +186,7 @@ enum HelloAuth {
     #[serde(rename = "localCredential")]
     Local { token: String },
     #[serde(rename = "password")]
-    Password {
-        #[serde(rename = "password")]
-        _password: String,
-    },
+    Password { password: String },
 }
 
 #[derive(Deserialize)]
@@ -128,9 +205,9 @@ struct RawHello {
 
 /// Validate the complete wire hello before applying the shared credential gate.
 /// An absent rejection means malformed input, which must fail closed silently.
-pub(crate) fn authenticate_hello(
+pub(crate) async fn authenticate_hello(
     bytes: &[u8],
-    credential: &LocalCredential,
+    admission: &SessionAdmission,
     protocol_version: i64,
 ) -> Result<Hello, Option<HelloRejection>> {
     if !matches!(
@@ -142,7 +219,8 @@ pub(crate) fn authenticate_hello(
     let value = serde_json::from_slice(bytes).map_err(|_| None)?;
     HelloRequest::parse(value)
         .map_err(|_| None)?
-        .authenticate(credential, protocol_version)
+        .admit(admission, protocol_version)
+        .await
         .map_err(Some)
 }
 
@@ -174,6 +252,35 @@ impl HelloRequest {
             },
             auth: raw.auth,
         })
+    }
+
+    async fn admit(
+        self,
+        admission: &SessionAdmission,
+        protocol_version: i64,
+    ) -> Result<Hello, HelloRejection> {
+        if self.hello.protocol_version != protocol_version {
+            return Err(HelloRejection::Protocol);
+        }
+        match admission {
+            SessionAdmission::LocalCredential(credential) => {
+                self.authenticate(credential, protocol_version)
+            }
+            SessionAdmission::NodeCompatible(policy) => {
+                let credential = self.auth.as_ref().map(|auth| match auth {
+                    HelloAuth::Local { token } => AdmissionCredential::LocalCredential(token),
+                    HelloAuth::Password { password } => AdmissionCredential::Password(password),
+                });
+                policy
+                    .authenticate(credential)
+                    .await
+                    .map_err(|error| match error {
+                        AdmissionRejection::PasswordRequired => HelloRejection::Required,
+                        AdmissionRejection::IncorrectPassword => HelloRejection::Incorrect,
+                    })?;
+                Ok(self.hello)
+            }
+        }
     }
 
     pub fn authenticate(

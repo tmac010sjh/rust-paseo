@@ -21,7 +21,7 @@ use tokio_tungstenite::{
 
 use super::{RelayDataHandler, RelaySessionContext, RelayWebSocket, ingress::RequestIngress};
 use crate::{
-    auth::{LocalCredential, authenticate_hello},
+    auth::{SessionAdmission, authenticate_hello},
     transport::{LocalSession, LocalTransportConfig, SessionFrame, SessionOutput},
 };
 
@@ -95,7 +95,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Transport for WebSocketTransport<
 
 pub(crate) struct SecureRelayHandler {
     pub keypair: Arc<KeyPair>,
-    pub credential: Arc<LocalCredential>,
+    pub admission: Arc<SessionAdmission>,
     pub config: LocalTransportConfig,
     pub max_wire_bytes: usize,
     pub sessions: mpsc::Sender<LocalSession>,
@@ -119,23 +119,25 @@ impl RelayDataHandler for SecureRelayHandler {
             return;
         };
         let maximum = self.config.message_bytes.get();
-        let hello = timeout(self.config.handshake_timeout, channel.receive()).await;
-        let Ok(Ok(Some(frame))) = hello else {
+        // Keep receive, budget wait and bcrypt inside one hello deadline, just
+        // like local ingress. Timed-out blocking checks keep their policy permit
+        // until completion, rather than allowing reconnects to multiply CPU work.
+        let hello = timeout(self.config.handshake_timeout, async {
+            let frame = channel.receive().await.ok().flatten().ok_or(None)?;
+            if frame.kind != FrameKind::Text || frame.data.len() > maximum {
+                return Err(None);
+            }
+            authenticate_hello(&frame.data, &self.admission, self.config.protocol_version).await
+        })
+        .await;
+        let Ok(hello) = hello else {
             return;
         };
-        if frame.kind != FrameKind::Text || frame.data.len() > maximum {
-            return;
-        }
-        let hello = match authenticate_hello(
-            &frame.data,
-            &self.credential,
-            self.config.protocol_version,
-        ) {
+        let hello = match hello {
             Ok(hello) => hello,
             Err(rejection) => {
                 if let Some(rejection) = rejection {
-                    let rejected =
-                        json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":[]});
+                    let rejected = json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":self.admission.accepts()});
                     let _ = channel.send(&Frame::text(rejected.to_string())).await;
                 }
                 let _ = channel.close(1008, "hello rejected").await;

@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3b-daemon-relay-bridge`，第 1–3 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 状态：桥接功能及独立 Node/SDK 验收完成；第 13 轮复测窄口径延迟/内存达标。官方无凭据配对兼容性仍被上游公共鉴权合同阻断，尚未宣称完整官方 UI 兼容；具体证据和边界见 §16。
+- 状态：桥接功能及独立 Node/SDK 验收完成；第 13 轮复测窄口径延迟/内存达标。第 14 轮集成已验收的公共鉴权模块，显式启用 Node 准入并复测本地/relay；官方 UI、生产中继及完整混合负载仍未验收，历史证据见 §16，当前合同见 §17。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
 
 ## 1. 目标与本轮边界
@@ -163,6 +163,17 @@
 - 编译与检查结束后，使用相同 release 二进制、相同脚本、相同 3 轮串行负载复测（不并行本任务其他检查）；原始结果另存 `release-measurements-serial-recheck.json`，初测不覆盖。3 轮 relay 的 50 并发 P99 为 **23.371 / 16.818 / 13.886ms**（直连 **9.376 / 4.181 / 8.000ms**），RSS 采样峰值 **24,288 / 24,284 / 24,316 KiB**，全部低于本窄口径 50ms / 35MiB 门槛；串行 relay P99 **0.928 / 0.616 / 0.496ms**，含启停墙钟 **1,458 / 1,287 / 1,135ms**。不证明系统整体在宿主抢占下的延迟保证，也不证明 5 分钟 Provider/PTY 混合负载通过。
 - 独立 Node/SDK 在 release 二进制上再次通过，结果文件已更新；离线 URL/控制差分再次通过（8 URL / 14 控制 / 5 路由 / 4 元数据），未改动历史结果。最终指定命令 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon` **192/192 通过**。
 - 当前子项目可自行完成的桥接实现、TLS/Noise mock、Node/SDK、正式入口和三轮证据已完成。剩余官方无凭据配对客户端被公共 `authenticate_hello` 仅支持 localCredential 的合同阻断。§11/13 明确不可单独放宽 relay 鉴权，本子项目不改变整个 daemon 的公共授权策略；须由公共鉴权范围对齐 Node 的 passwordHash/无密码 admission 后，才能完成官方无凭据配对验收。标准全依赖 Clippy 的 vendor/workspace lint 也超出本子项目修改范围。本轮因此不报完整任务 done，避免将窄口径 SDK 携凭据成功误作官方 UI 兼容。
+
+## 17. 第 14 轮公共准入接线合同
+
+- 起点为干净的隔离分支，集成提交 `8818b7b49a622cfffd7fb9c856d35ac2cecc4561` 及公共鉴权 `58bdf45` 已在历史中。§11/13/16 的仅 localCredential 限制属于历史行为；本节明确将已验收的 `auth_admission::AdmissionPolicy` 接入公共入口，禁止 relay 私有放宽。
+- 增加公共 `SessionAdmission`。既有 `LocalServer::bind`、`SessionServer::bind` / `bind_with_relay` 仍显式构造严格 localCredential 策略；新接线入口接收共享 `Arc<SessionAdmission>`，本地与 relay 使用同一个对象、同一个 bcrypt 并发预算。每条路径均先通过完整协议 schema 和协议版本校验，再做应用准入。
+- 正式二进制从显式 home 的 `config.json` 读取 `daemon.auth.mode`：缺省或 `localCredential` 保持严格默认；仅 `nodeCompatible` 显式启用 Node resolver 语义。密码 hash 复用 Node 原生字段 `daemon.auth.password`，不读取环境密码、真实 home 或生产凭据。未知模式、null/非对象 auth、null/非字符串密码及不匹配 Node bcrypt 格式的配置必须在 ready 前脱敏拒绝，不得当作无密码放行。
+- Node persisted config 要求 `password` 匹配 `^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$`；空串和坏 hash 属于配置错误。公共模块直接调用时空 hash 等同缺省、坏 hash 比对失败的既有语义保持不变，由其 Oracle 单独验证，不能混淆 resolver 输入与实际配置 schema。格式正确而计算无效的 hash 仍由 resolver fail-closed。
+- Node 模式无密码 hash 时，合法无 auth hello 可准入；有 hash 时无 auth 为 `password_required`，正确密码或 localCredential 准入，错误/空密码及错误/空 token 为 `incorrect_password`。无论 hash 是否存在，null/非法 auth kind、坏 schema、错误协议版本不能绕过校验。严格默认路径继续拒绝无 auth / password，正确 localCredential 通过。
+- bcrypt 采用公共模块的有界阻塞池；本地与 relay 的完整 hello 准入（包括等待预算和密码计算）均有超时，单个失败或慢连接不能影响健康会话、其他远端、控制心跳和统一停机。密码模式拒绝帧声明 `accepts:["password"]`，严格默认仍保留原拒绝合同。
+- 新增 Node/Rust wire 差分脚本，使用真实只读 v0.18.2 resolver、协议 schema、SDK、正式二进制、私有临时 home 和 loopback mock；覆盖严格默认、显式无密码/有密码、正确/错误 password 与 localCredential、空值/坏 hash、坏 hello、隔离、重连后重新鉴权和 SIGTERM。SDK 不注入 localCredential 的 protected/legacy 配对准入须实际验证，不能宣称官方 UI 已验收。
+- 通过定向/全量测试、fmt、标准全依赖严格 Clippy 后，再用本轮 release 二进制串行运行独立 Oracle 与三轮性能脚本，保留新文件，不覆盖第 13 轮历史证据。既有性能口径仍限 loopback `project.list`，不替代五分钟 Provider/PTY 混合负载或生产中继验收。
 
 ## 12. 第 8 轮正式实现记录
 

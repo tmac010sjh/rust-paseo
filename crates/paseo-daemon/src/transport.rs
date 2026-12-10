@@ -2,11 +2,11 @@
 //!
 //! The session dispatcher supplies initial status and validates business messages.
 
-use crate::auth::{LocalCredential, authenticate_hello};
+use crate::auth::{LocalCredential, SessionAdmission, authenticate_hello};
 use crate::relay_bridge::ingress::RequestIngress;
 
 struct ConnectionAdmission {
-    credential: LocalCredential,
+    policy: Arc<SessionAdmission>,
     ingress: Option<RequestIngress>,
 }
 use futures_util::{SinkExt, StreamExt};
@@ -128,12 +128,17 @@ impl LocalServer {
         config: LocalTransportConfig,
         credential: LocalCredential,
     ) -> io::Result<Self> {
-        Self::bind_with_ingress(config, credential, None).await
+        Self::bind_with_ingress(
+            config,
+            Arc::new(SessionAdmission::LocalCredential(credential)),
+            None,
+        )
+        .await
     }
 
     pub(crate) async fn bind_with_ingress(
         config: LocalTransportConfig,
-        credential: LocalCredential,
+        policy: Arc<SessionAdmission>,
         ingress: Option<RequestIngress>,
     ) -> io::Result<Self> {
         if !config.listen.ip().is_loopback() {
@@ -176,10 +181,7 @@ impl LocalServer {
             tcp,
             unix,
             config,
-            Arc::new(ConnectionAdmission {
-                credential,
-                ingress,
-            }),
+            Arc::new(ConnectionAdmission { policy, ingress }),
             session_tx,
             stop,
             socket_identity,
@@ -302,16 +304,13 @@ async fn connection<S>(
         let Some(Ok(Message::Text(text))) = socket.next().await else {
             return None;
         };
-        match authenticate_hello(
-            text.as_bytes(),
-            &credential.credential,
-            config.protocol_version,
-        ) {
+        match authenticate_hello(text.as_bytes(), &credential.policy, config.protocol_version).await
+        {
             Ok(hello) => Some((socket, hello)),
             Err(Some(rejection)) => {
                 let _ = socket
                     .send(Message::text(
-                        json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":[]})
+                        json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":credential.policy.accepts()})
                             .to_string(),
                     ))
                     .await;

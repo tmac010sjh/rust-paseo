@@ -7,7 +7,7 @@ use tokio::{
 };
 
 use crate::{
-    auth::LocalCredential,
+    auth::{LocalCredential, SessionAdmission},
     dispatch::SessionDispatcher,
     relay_bridge::{
         RelayBridge, RelayConfig, RelayLimits, ResolvedRelayConfig, SecureRelayHandler,
@@ -113,6 +113,24 @@ impl SessionServer {
         credential: LocalCredential,
         relay: Option<RelaySessionConfig>,
     ) -> io::Result<Self> {
+        Self::bind_with_admission(
+            config,
+            dispatcher,
+            Arc::new(SessionAdmission::LocalCredential(credential)),
+            relay,
+        )
+        .await
+    }
+
+    /// Both ingress paths share this exact policy and its bounded bcrypt budget.
+    /// Only callers that explicitly select Node compatibility may admit a hello
+    /// without a local credential; the existing bind APIs stay strict.
+    pub async fn bind_with_admission(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        admission: Arc<SessionAdmission>,
+        relay: Option<RelaySessionConfig>,
+    ) -> io::Result<Self> {
         if config.shutdown_timeout.is_zero() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -122,7 +140,7 @@ impl SessionServer {
         let (ingress, admitted) = RequestIngress::channel(NonZeroUsize::new(256).unwrap());
         let mut transport = LocalServer::bind_with_ingress(
             config.transport.clone(),
-            credential.clone(),
+            admission.clone(),
             Some(ingress.clone()),
         )
         .await?;
@@ -141,7 +159,7 @@ impl SessionServer {
         let relay = if let Some(relay) = relay {
             let handler = SecureRelayHandler {
                 keypair: Arc::new(relay.keypair),
-                credential: Arc::new(credential),
+                admission,
                 config: config.transport.clone(),
                 max_wire_bytes: relay.limits.max_wire_bytes.get(),
                 sessions: remote_tx,
