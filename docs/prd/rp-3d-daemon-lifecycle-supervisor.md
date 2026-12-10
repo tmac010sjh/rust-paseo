@@ -1,9 +1,9 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 8 轮预研收尾。已提交真实 daemon 前台入口及生命周期原型，W3.3 CLI handoff 仍为 `95%、done=false`，本 worktree 的 CLI 入口仍为占位程序；禁止声明完成。
+- 状态：第 9 轮正式集成。W3.1 / W3.3 前置均已完成；本轮将 CLI 分支同步至本 worktree，统一 daemon 与 CLI 生命周期入口，并补齐恢复与正式验收。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 本轮范围：核对预研交付与尚未完成的 CLI 前置，复验已提交的模块及服务测试，修正本 PRD 的预研退出条件，并将已完成的预研交回监督器等待依赖。CLI 命令接入继续等待 W3.3，不覆盖其分支。历史验证报告保持不变。
+- 本轮范围：先同步已完成前置，保留当前 PID、日志、健康与 GC 实现；CLI start/stop/restart/status 改为复用同一生命周期所有权和运行时，随后实现持久化恢复与受限孤儿回收。所有验证均在临时 home、临时端口运行，历史验证报告保持不变。
 
 ## 1. 文件路径台账
 
