@@ -113,9 +113,9 @@ pub async fn spawn_session(
     })
 }
 
-struct ProcessGroup(i32);
+pub(crate) struct ProcessGroup(pub(crate) i32);
 impl ProcessGroup {
-    fn signal(&self, signal: i32) {
+    pub(crate) fn signal(&self, signal: i32) {
         #[cfg(unix)]
         unsafe {
             libc::kill(-self.0, signal);
@@ -473,7 +473,7 @@ async fn run_actor(
     }
 }
 
-async fn reap_group(pgid: i32, budget: Duration) {
+pub(crate) async fn reap_group(pgid: i32, budget: Duration) {
     #[cfg(unix)]
     {
         let deadline = Instant::now() + budget;

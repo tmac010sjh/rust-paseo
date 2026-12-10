@@ -1,4 +1,5 @@
 use crate::{
+    antigravity::AntigravityCodec,
     claude::ClaudeCodec,
     codex::CodexCodec,
     contract::*,
@@ -22,6 +23,9 @@ impl ProviderRegistry {
         }
         .with_codec(ProviderKind::Claude, || Box::new(ClaudeCodec::new()))
         .with_codec(ProviderKind::Codex, || Box::new(CodexCodec::new()))
+        .with_codec(ProviderKind::Antigravity, || {
+            Box::new(AntigravityCodec::new())
+        })
     }
     pub fn with_codec(
         mut self,
