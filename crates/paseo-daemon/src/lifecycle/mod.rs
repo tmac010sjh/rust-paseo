@@ -4,6 +4,7 @@
 //! to the real session server. Blocking filesystem work stays off request tasks.
 
 pub mod creation_cleanup;
+pub(crate) mod execution;
 pub mod gc;
 pub mod log;
 pub mod log_worker;
@@ -12,6 +13,7 @@ pub mod pid;
 pub mod recovery;
 pub mod service;
 pub mod shutdown;
+pub mod supervisor;
 
 use std::fs::{File, OpenOptions};
 use std::io;

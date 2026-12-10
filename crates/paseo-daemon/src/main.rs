@@ -19,6 +19,8 @@ struct Args {
 fn args() -> Result<Option<Args>, &'static str> {
     let mut args = std::env::args().skip(1);
     let mut providers = ProviderLaunchConfig::default();
+    providers.supervisor_binary =
+        Some(std::env::current_exe().map_err(|_| "cannot resolve daemon executable")?);
     let (mut home, mut listen, mut unix_socket, mut workers) =
         (None, "127.0.0.1:0".parse::<SocketAddr>().unwrap(), None, 4);
     while let Some(arg) = args.next() {
@@ -60,6 +62,9 @@ fn args() -> Result<Option<Args>, &'static str> {
 }
 
 fn main() {
+    if let Some(code) = paseo_daemon::lifecycle::supervisor::run_internal() {
+        std::process::exit(code);
+    }
     let result = (|| -> Result<(), String> {
         let Some(args) = args().map_err(str::to_owned)? else {
             return Ok(());

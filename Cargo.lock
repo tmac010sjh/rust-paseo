@@ -1136,7 +1136,6 @@ dependencies = [
  "base64",
  "chrono",
  "clap",
- "fs2",
  "futures-util",
  "jsonschema",
  "libc",

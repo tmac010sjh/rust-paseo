@@ -82,9 +82,12 @@ pub(crate) struct PiProcess {
 
 impl PiProcess {
     pub fn spawn(launch: &PiLaunch, limits: &ProviderLimits) -> Result<Self, ProviderError> {
-        let mut command = Command::new(&launch.executable);
+        let mut command = Command::from(crate::supervisor::command(
+            launch.supervisor.as_ref(),
+            &launch.executable,
+            &launch.args,
+        ));
         command
-            .args(&launch.args)
             .current_dir(&launch.cwd)
             .envs(&launch.env)
             .stdin(Stdio::piped())

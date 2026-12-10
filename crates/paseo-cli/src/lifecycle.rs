@@ -102,12 +102,30 @@ pub async fn start(
     if let Some(instance) = read_instance(home)?
         && is_alive(&instance)
     {
-        Client::connect(target, home).await?;
-        output(
-            json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-            global,
-        );
-        return Ok(());
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            if matches!(
+                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                Ok(Ok(_))
+            ) {
+                let current = read_instance(home)?.unwrap_or(instance.clone());
+                output(
+                    json!({"action":"already_running","home":home,"pid":current["pid"],"listen":current["listen"],"logPath":home.join("daemon.log")}),
+                    global,
+                );
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(error(
+                    "DAEMON_NOT_READY",
+                    "Existing daemon did not become ready before the start timeout",
+                ));
+            }
+            if !is_alive(&instance) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
     let address: std::net::SocketAddr = listen
         .unwrap_or("127.0.0.1:0")
@@ -167,6 +185,8 @@ pub async fn start(
             .try_wait()
             .map_err(|_| error("DAEMON_START_FAILED", "Cannot observe daemon process"))?
             .is_some()
+            && !read_owned(home).ok().flatten().as_ref().is_some_and(owned)
+            && !home_locked(home)?
         {
             return Err(error(
                 "DAEMON_START_FAILED",
@@ -175,8 +195,10 @@ pub async fn start(
         }
         if tokio::time::Instant::now() >= deadline {
             // Child is unreaped: this PID cannot have been reused.
-            unsafe {
-                libc::kill(child.id() as i32, libc::SIGTERM);
+            if child.try_wait().ok().flatten().is_none() {
+                unsafe {
+                    libc::kill(child.id() as i32, libc::SIGTERM);
+                }
             }
             return Err(error(
                 "DAEMON_NOT_READY",
@@ -184,6 +206,37 @@ pub async fn start(
             ));
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A competing child can acquire the stable lock before publishing paseo.pid.
+/// Observing that lock avoids mistaking this safe startup window for failure.
+fn home_locked(home: &Path) -> Result<bool, CliError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(home.join("paseo.pid.lock"))
+    {
+        Ok(file) if file.metadata().is_ok_and(|metadata| metadata.is_file()) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        _ => {
+            return Err(error(
+                "DAEMON_HOME_ERROR",
+                "Cannot inspect daemon ownership lock",
+            ));
+        }
+    };
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = file.unlock();
+            Ok(false)
+        }
+        Err(std::fs::TryLockError::WouldBlock) => Ok(true),
+        Err(_) => Err(error(
+            "DAEMON_HOME_ERROR",
+            "Cannot inspect daemon ownership lock",
+        )),
     }
 }
 
@@ -204,18 +257,28 @@ pub async fn serve(
             _ = interrupt.recv() => ShutdownReason::Sigint,
         });
     });
+    let output_home = home.to_path_buf();
+    let global = global.cloned();
     let result = run_foreground_with_ready(
         ForegroundConfig {
             home: home.to_path_buf(),
             listen,
             unix_socket: None,
-            providers: ProviderLaunchConfig::default(),
+            providers: ProviderLaunchConfig {
+                supervisor_binary: Some(std::env::current_exe().map_err(|_| {
+                    CliError::new(
+                        "DAEMON_EXECUTABLE_FAILED",
+                        "Cannot resolve daemon executable",
+                    )
+                })?),
+                ..ProviderLaunchConfig::default()
+            },
             creations: Default::default(),
         },
         shutdown,
-        |instance| {
-            if let Some(global) = global {
-                output(started(instance, home, "started"), global);
+        move |instance| {
+            if let Some(global) = &global {
+                output(started(instance, &output_home, "started"), global);
             }
             Ok(())
         },

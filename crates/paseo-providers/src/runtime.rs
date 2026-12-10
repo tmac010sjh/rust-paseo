@@ -79,9 +79,12 @@ pub async fn spawn_session(
     codec.configure(&mut spec)?;
     spec.validate()?;
     let initial = codec.start(&spec)?;
-    let mut process = ProcessCommand::new(&spec.binary);
+    let mut process = ProcessCommand::from(crate::supervisor::command(
+        spec.supervisor.as_ref(),
+        &spec.binary,
+        &spec.args,
+    ));
     process
-        .args(&spec.args)
         .current_dir(&spec.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

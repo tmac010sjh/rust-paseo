@@ -1,7 +1,7 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 9 轮正式集成。W3.1 / W3.3 前置均已完成；本轮将 CLI 分支同步至本 worktree，统一 daemon 与 CLI 生命周期入口，并补齐恢复与正式验收。
+- 状态：第 10 轮正式集成。W3.1 / W3.3 前置均已完成；已统一 daemon 与 CLI 生命周期入口，继续补齐恢复与正式验收。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
 - 本轮范围：先同步已完成前置，保留当前 PID、日志、健康与 GC 实现；CLI start/stop/restart/status 改为复用同一生命周期所有权和运行时，随后实现持久化恢复与受限孤儿回收。所有验证均在临时 home、临时端口运行，历史验证报告保持不变。
 
@@ -19,7 +19,8 @@
 | 只读 Node 差分入口、脱敏验证结果 | `scripts/lifecycle_oracle.mjs`、`docs/validation/rp-3d-lifecycle.json`、`docs/validation/rp-3d-lifecycle-round2.json`、`docs/validation/rp-3d-lifecycle-round3.json` |
 | daemon 前台运行时与进程级回归 | `crates/paseo-daemon/src/lifecycle/service.rs`、`crates/paseo-daemon/src/main.rs`、`crates/paseo-daemon/tests/lifecycle_binary.rs` |
 | 第 8 轮预研收尾与复验脱敏证据 | `docs/validation/rp-3d-lifecycle-round8.json` |
-| 待前置交付后接入 | `crates/paseo-cli/src/` |
+| 第 9 轮正式恢复与 CLI 隔离验收 | `crates/paseo-daemon/src/lifecycle/execution.rs`、`crates/paseo-daemon/src/lifecycle/execution_tests.rs`、`crates/paseo-cli/tests/lifecycle.rs`、`scripts/lifecycle_runtime_oracle.mjs`、`docs/validation/rp-3d-lifecycle-round9*.json` |
+| CLI 生命周期与就绪输出 | `crates/paseo-cli/src/` |
 
 ## 2. 已核对的基线与差异
 
@@ -162,3 +163,21 @@
 - 指定完整验收命令最终通过 **206 项测试，0 失败**；只读 Node v0.18.2 helper Oracle **8/8 通过**。Rust/Node 源码均未修改，未重复运行上一轮已通过的 Clippy、rustfmt；本轮检查 JSON 有效性及 `git diff --check`。
 - 复验首次调用在编译阶段到达 60 秒工具时限，没有测试结果；后台完整调用随后在既有 checkout 订阅用例 `pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery` 遇到空 WebSocket 帧的 JSON EOF 失败。该用例单独复跑通过，随后原始完整验收命令通过，期间没有修改测试或实现。保留为尚未定位的稳定性风险，不把复跑通过视作已修复，也不扩大本轮范围去修改 checkout 订阅实现。
 - 正式阶段仍须按 §3–4、§9 核对 CLI 与 daemon RPC 合同，完成 owner execution 持久化恢复、受限孤儿身份 journal、完整 15 秒停机预算和 CLI E2E。没有本分支真实 daemon 的 P99/RSS 数据，不作达标声明。
+
+## 12. 第 9 轮正式集成合同
+
+- 前置 CLI `86e735a` 已合入为 `b64b604`，同时保留其 relay、Node admission、PR checkout 功能。CLI 不再写 `rust-cli-daemon.json`、独立锁或直接把 stderr 追加到 `daemon.log`；全部使用 `PidLock` 和同一 foreground runtime。CLI 自动托管使用原子发布的随机 loopback TCP 端点，显式 Unix socket 仍由独立 daemon 支持。`status` 对活进程但未完成连接的状态报告 `not_ready`，连接成功才为 `running`。
+- `daemon restart` 先完成受身份保护的 stop 再 start；start 遇到竞争胜出的活实例仅复用，不替换或杀死。stop 使用有界、拒绝 symlink/FIFO 的 PID 读入，核对 bootId、UID、processStartTicks；pidfd 固定最终发信号的进程。Node legacy 无完整身份时拒绝强杀。`--keep-terminals` 保持前置的明确 unsupported，不能伪装成支持 RPC。
+- 正式会话恢复使用本 home 的 `daemon-execution.json`（0600、16 KiB 上限、原子写入与目录同步），记录 schemaVersion、serverId、executionId 和完整 daemon PID 身份。必须在持有 home PID 锁时、监听器绑定前执行恢复；不能由普通 `SessionDispatcher::open` 或只读 CLI 隐式触发。
+- 每次 running 状态提交同时写入 `ownerExecutionId`、`ownerServerId`，与状态处于同一个原子 AgentStorage 更新。启动只修复 journal 指定的旧 execution + 同一 serverId 的 running 记录；逐条更新再次核对状态和 owner，相当于 CAS。legacy 无 owner、其他 server/execution、非 running、已归档记录均保留。修复落盘为 error 与固定 lastError，计入 `recoveredSessions`，客户端 snapshot 同步反映 error。
+- 恢复完成后才原子切换 journal 至新 execution；恢复中断时 journal 仍指向旧 execution，下一次能幂等继续。仍活着的其他 daemon execution 使启动失败；同进程多次正常启动由已获取的 PID 独占锁证明串行。损坏或未知 schema 的 journal 不覆盖、不猜测修复。
+- 跨崩溃 Provider/PTY 身份登记和完整 15 秒 deadline 仍是独立未完成项，不能因会话状态恢复通过就声明完成。正式最终验收须重跑指定完整测试，并补独立 Oracle 与三轮串行耗时/RSS 数据。
+
+## 13. 第 10 轮进程监督合同（实现前登记）
+
+- Provider 由同一 daemon / CLI 可执行文件的内部监督入口启动，覆盖 Pi、Claude、Codex 和 Antigravity 的长运行 session。Provider 配置显式注入监督程序，离线库调用保持可用。监督程序使用独立进程组、Linux subreaper 与父进程 pidfd；父 daemon 消失、TERM 或 Provider leader 退出时，按自己直接子进程及其后续收养的后代执行 TERM → 250ms → KILL 并 wait，不扫描宿主机进程表，不按名称或 cwd 清理。
+- 监督程序先核对 execution journal 的 daemon 完整身份与自身父进程，再在显式 home 的 `daemon-processes/` 持久化 0600 的独立身份记录，最后才允许启动实际 Provider。记录仅含 schema、server/execution、daemon/supervisor ProcessIdentity，不含 argv、环境、提示词或密钥；子进程启动前再次检查父 pidfd，关闭“已启动但尚未登记”的崩溃窗口。
+- 启动恢复在切换 execution 前逐条核对旧 server/execution 和完整 supervisor 身份，用 pidfd 向核验后的监督进程发 TERM，由其回收后代；身份不匹配不发信号。未知/损坏登记保守报错，不覆盖；重复恢复幂等。正常监督程序完成回收后删除自己的登记。
+- PTY 已有原生独立 subreaper，独占 control socket 的 EOF 在 daemon SIGKILL 时触发同样的后代回收与 wait；复用该所有权机制，以真实 daemon 崩溃测试补证，不重复实现 PID-only PTY 清理。
+- 完整停机预算须覆盖停止接收、在途请求、Provider/PTY、GC、持久化、日志同步和 PID 释放。不能仅把某一层 timeout 设为 15 秒或取消持久化 future 就声称完成；本轮按实际测试结果报告进度。
+- 新增文件范围：`crates/paseo-daemon/src/lifecycle/supervisor*.rs`、Provider launch contract 的可选 supervisor 配置，以及 CLI/daemon 内部监督入口和对应隔离测试。

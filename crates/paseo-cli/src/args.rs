@@ -87,7 +87,7 @@ fn strip_option_prefix(value: &OsStr, prefix: &str) -> Option<OsString> {
     }
 }
 
-#[derive(Debug, Default, Args)]
+#[derive(Clone, Debug, Default, Args)]
 pub struct GlobalArgs {
     #[arg(short = 'v', short_alias = 'V', long, global = true, action = clap::ArgAction::Version)]
     pub version: Option<bool>,
