@@ -145,6 +145,18 @@ export async function runProcess(command, args, { sandbox, timeoutMs = 8000, max
   });
 }
 
+export async function withinDeadline(operation, timeoutMs = 2000) {
+  let timer;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new CompatFailure('OPERATION_TIMEOUT', 'SDK operation exceeded its deadline')), timeoutMs);
+      }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
 export async function runCli(reference, endpoint, args, sandbox, rustCli) {
   assertEndpoint(endpoint);
   assertCliArgs(args);

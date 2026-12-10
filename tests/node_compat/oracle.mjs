@@ -14,7 +14,7 @@ export async function startOracle(reference, sandbox, options = {}) {
   const materialize = (value) => normalize(clone(value), [['<sandbox>', sandbox.root]]);
   const state = {
     project: materialize(corpus.project), workspace: materialize(corpus.workspace),
-    agent: null, timeline: [], projects: [], workspaces: [],
+    agent: null, timeline: [], projects: [], workspaces: [], creation: null,
     seen: [], errors: [], sent: [],
   };
   state.projects.push(state.project);
@@ -91,7 +91,7 @@ export async function startOracle(reference, sandbox, options = {}) {
           session(socket, 'status', {
             status: 'server_info', serverId: 'compat-oracle', version: corpus.baselineVersion,
             protocolVersion: 1, hostname: 'compat-oracle',
-            features: { daemonStatusRpc: true, creationLifecycle: false, workspaceMultiplicity: true },
+            features: { daemonStatusRpc: true, creationLifecycle: options.creationLifecycle === true, workspaceMultiplicity: true },
           });
           return;
         }
@@ -148,7 +148,37 @@ export async function startOracle(reference, sandbox, options = {}) {
             state.workspaces = state.workspaces.filter((workspace) => workspace.id !== message.workspaceId);
             respond('archive_workspace_response', { workspaceId: message.workspaceId, archivedAt: corpus.timestamp, error: null });
             break;
+          case 'agent.create.request': {
+            assert.equal(options.creationLifecycle, true, 'modern creation requires advertised feature');
+            assert.equal(message.subscribe, true);
+            assert.equal(typeof message.idempotencyKey, 'string');
+            const failed = options.creationFailure === true;
+            const agent = failed ? null : seedAgent(message.config);
+            const phases = failed ? ['accepted', 'failed'] : ['accepted', 'agent_ready', 'prompt_started', 'completed'];
+            const snapshots = phases.map((phase, index) => ({
+              kind: 'agent', idempotencyKey: message.idempotencyKey, revision: index + 1, phase,
+              workspaceId: state.workspace.id, agentId: agent?.id ?? null,
+              ...(agent && index > 0 ? { agent: clone(agent) } : {}),
+              error: phase === 'failed' ? 'Oracle creation failed' : null,
+              ...(phase === 'failed' ? { errorCode: 'FIXTURE_CREATION_FAILED', failedStage: 'agent' } : {}),
+            }));
+            if (options.creationNoise) {
+              // Valid wire messages that must not advance this operation's observer.
+              session(socket, 'agent.create.update', { ...snapshots[0], idempotencyKey: 'unrelated-creation' });
+            }
+            for (const snapshot of snapshots) {
+              state.creation = snapshot;
+              session(socket, 'agent.create.update', snapshot);
+              if (options.creationNoise && snapshot.revision === 2) {
+                session(socket, 'agent.create.update', snapshots[0]);
+                session(socket, 'agent.create.update', snapshot);
+              }
+            }
+            respond('agent.create.response', { agent, error: state.creation.error, creation: clone(state.creation) });
+            break;
+          }
           case 'create_agent_request': {
+            assert.notEqual(options.creationLifecycle, true, 'modern SDK must not fall back to legacy creation');
             const agent = seedAgent(message.config);
             respond('status', { status: 'agent_created', agentId: agent.id, agent });
             break;

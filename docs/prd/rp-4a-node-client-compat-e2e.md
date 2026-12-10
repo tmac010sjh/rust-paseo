@@ -1,10 +1,10 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 1 轮预研
+- 子项目：`rp-4a-node-client-compat-e2e`，第 2 轮预研
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前差异：本分支 Daemon / CLI 仅打印版本，无法执行正式 Rust 互通。预研夹具通过不代表 Rust 互通通过；前置未完成时进度上限 30%，`done=false`。
+- 当前差异（第 2 轮核对）：W3.1 Daemon 已合入前台启动、随机回环监听、临时 home 和本地凭据鉴权实现；当前 worktree 的 Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge / W3.3 CLI 均 `done=false`，真实双向互通适配器尚未接入。预研夹具通过不代表 Rust 互通通过；前置未完成时进度上限 30%，`done=false`。
 
 ## 1. 交付与路径台账
 
@@ -18,7 +18,8 @@
 | `tests/node_compat/contract.test.mjs` | 离线协议、安全边界、乱序关联、失败路径测试 |
 | `tests/node_compat/README.md` | 重放命令、报告解释、后续接入步骤 |
 | `tests/fixtures/node_compat/cli-golden.json` | 真实 Node CLI 对固定语料的归一化 JSON 输出基线（含错误输出通道） |
-| `tests/fixtures/node_compat/oracle-report.json` | 本轮脱敏实测证据（模式明确为 Oracle） |
+| `tests/fixtures/node_compat/oracle-report.json` | 第 1 轮脱敏实测证据（模式明确为 Oracle） |
+| `tests/fixtures/node_compat/oracle-round2-report.json` | 第 2 轮含现代创建分支的 Oracle 实测证据 |
 | `target/node-compat/` | 被 git 忽略的临时 home 与运行报告 |
 
 本 PRD 自带路径台账；本任务不修改 `AGENTS.md` / `docs/ROADMAP.md`。
@@ -42,7 +43,7 @@
 - 未知 / 失败 RPC 使用带相同 `requestId` 的 `rpc_error`，不可依赖 stderr 文本代替结构化失败。
 - `server_info.features.daemonStatusRpc=true` 才允许 `daemon.get_status.request`。
 - **真实 client 实测**：必须声明 `workspaceMultiplicity=true` 才直接发送 `fetch_workspaces_request`；不声明时严格 client 会改发 `fetch_agents_request` 并本地合成 workspace，Node CLI 的 lean client 则仍发 workspace 请求。夹具明确声明此能力，测试两种 client 都走预期合同。
-- 创建协议按 feature 协商。预研夹具不声明 `creationLifecycle`，验证 client 的 `create_agent_request` → `status.agent_created` 兼容分支。正式阶段还必须覆盖 `creationLifecycle=true` 的现代分支，不能用旧分支通过替代。
+- 创建协议按 feature 协商。旧分支夹具声明 `creationLifecycle=false`，验证 client 的 `create_agent_request` → `status.agent_created` 兼容分支。第 2 轮另起隔离夹具声明 `creationLifecycle=true`，验证 `agent.create.request` → `agent.create.update` / `agent.create.response`；正式阶段必须在真实 Daemon 重跑两类合同。
 
 | 行为 | 原版请求 → 原版响应 |
 | --- | --- |
@@ -103,7 +104,7 @@
 2. 构建并启动 Rust Daemon，跑同一真实 client / CLI 全闭环；不允许只验证夹具。
 3. 独立启动原版 Node Daemon（关闭 relay、自动 provider 发现和任何生产入口），由 Rust CLI 对拍；覆盖新旧 creation feature、鉴权错误、断连、归档持久化。
 4. W3 relay 依赖就绪后按其接口接入隔离中继（本轮不访问生产中继）。
-5. 完整验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs`。只有该命令通过并且三方向已完成方可 done。
+5. 完整验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs`。只有该命令通过并且三方向已完成方可 done。当前纪律禁止将构建产物写入 `/dev/shm`。
 
 预研耗时只说明测试运行时间，不作为 Daemon P99 / RSS 或相对 Node 性能结论。
 
@@ -111,7 +112,18 @@
 
 - `node --test tests/node_compat/contract.test.mjs`：**25/25 通过**，0 skip；包含正反例 schema、完整真实 SDK 生命周期、乱序 / 错 ID / 错误 / 畸形 / 超时 / 断连 / 鉴权响应、隔离环境、进程强制终止、UTF-8 分块与报告路径保护。
 - `node tests/e2e_node_compat.mjs --oracle`：**33/33 检查通过**，其中包版本 1 项、SDK 生命周期 12 项、原版 CLI 向量 20 项；20 条输出均与已提交的真实 CLI 基线逐字段一致。
-- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-4a-node-client-compat-e2e cargo test --workspace`：通过。当前 Rust 工作区只有 bootstrap 协议版本单测；已有 unused dependency 警告不属于本任务修改范围。
+- 历史记录：上一轮 Cargo 工作区测试通过，当时工作区只有 bootstrap 协议版本单测，使用的是旧版内存盘构建目录。本轮及后续只使用 §7 指定的磁盘构建目录；本轮验证范围单独记录，不沿用旧结果。
 - 默认正式入口：单测实测返回 `status:"blocked"`、退出码 **2**、`fullInterop:false`，列出三个 W3 前置依赖，符合预研阶段不得误报完成的约定。
 - 脱敏证据：`tests/fixtures/node_compat/oracle-report.json`；重放说明：`tests/node_compat/README.md`。所有服务和子进程均已清理，临时 home 目录已删除。
 - 限制：未测试真实 Rust Daemon / Rust CLI / 原版 Node Daemon 双向互通，未执行 CLI `run` 或任何模型子会话，未测 P99 / RSS / 性能提升。预研完成后等待 W3 合入再开始正式实现。
+
+## 9. 第 2 轮补充合同（实现前冻结）
+
+- `startOracle` 通过显式选项 `creationLifecycle:true` 启用现代创建；默认保持旧分支及已提交的 20 条 CLI 基线。两种夹具均只操作内存，不启动 Provider。
+- `agent.create.request` 必须携带关联 `requestId`、幂等键、`subscribe:true` 和原始 UTF-8 prompt。成功更新依次为 `accepted` / `agent_ready` / `prompt_started` / `completed`；终态 response 含相同请求 ID、agent 和 creation snapshot。
+- SDK `onEvent` 必须收到对应幂等键和严格递增 revision；显式负例夹具可插入旧 revision、重复 revision、无关幂等键的更新，测试这些消息不会推进当前观察者。
+- 相同幂等键和同一意图的并发 SDK 调用只应发送一次现代创建请求，两个观察者均收到终态；同键不同 prompt 应失败而不产生第二条请求。此项只验证原版 **client 的去重**，不声称验证 Daemon 服务端持久化幂等。
+- 失败更新 `phase:"failed"` 含 `error` / `errorCode` / `failedStage`；最终 response 的 `agent:null` 和错误必须令 SDK 拒绝，夹具内不得出现成功 agent。
+- 创建调用使用有界 deadline，确保现代 SDK 的默认无限 RPC 等待不会挂住验收进程。报告新增独立 modern 检查；Oracle 仍保留 `fullInterop:false`。
+- 默认正式入口继续以退出码 2 阻塞，原因改为“真实适配器尚未接入”，不能继续声称已合入的 Daemon 仅打印版本。报告的 `dependencies` 列出当前尚未完成的 W3.2 / W3.3；`pending` 仍列出三条尚未实测的真实互通方向。
+- 已核对的 Daemon 启动合同：`paseo-daemon --home <absolute-temporary> --listen 127.0.0.1:0 --worker-threads 2`，stdout 一行 JSON `{event:"listening",address:"127.0.0.1:<port>"}`；凭据只能从本次临时 home 的 `local-credential` 私下读取并用于 hello，不得写进报告。当前仅静态核对 `crates/paseo-daemon/{src/main.rs,tests/daemon_binary.rs}`，不声称本套件已启动或联通它。

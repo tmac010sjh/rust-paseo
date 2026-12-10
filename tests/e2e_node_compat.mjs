@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BASELINE, ROOT, CompatFailure, check, compareJson, loadReference, makeSandbox,
-  newReport, normalize, normalizeCli, runCli, writeReport,
+  newReport, normalize, normalizeCli, runCli, withinDeadline, writeReport,
 } from './node_compat/harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './node_compat/oracle.mjs';
 
@@ -39,9 +39,9 @@ export async function exerciseClient(reference, report) {
       assert.equal((await client.fetchWorkspaces()).entries[0].id, corpus.workspace.id);
     });
     const agent = await check(report, 'node-client.create', async () => {
-      const created = await client.createAgent({
+      const created = await withinDeadline(client.createAgent({
         provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt,
-      });
+      }));
       assert.equal(created.id, corpus.agentId);
       assert(oracle.state.seen.some((message) => message.type === 'create_agent_request' && message.initialPrompt === corpus.prompt));
       return created;
@@ -76,6 +76,51 @@ export async function exerciseClient(reference, report) {
       const archived = await client.archiveWorkspace(corpus.workspace.id);
       assert.equal(archived.archivedAt, corpus.timestamp);
       assert.equal((await client.fetchWorkspaces()).entries.length, 0);
+    });
+    assertOracleHealthy(oracle);
+  } finally {
+    await client?.close();
+    await oracle?.close();
+    await sandbox.cleanup();
+  }
+}
+
+export async function exerciseModernCreation(reference, report) {
+  const sandbox = await makeSandbox();
+  let oracle;
+  let client;
+  try {
+    oracle = await startOracle(reference, sandbox, { creationLifecycle: true });
+    client = await check(report, 'node-client.modern-hello', async () => {
+      const connected = await connectClient(reference, oracle.endpoint);
+      assert.equal(connected.getLastServerInfoMessage().features.creationLifecycle, true);
+      return connected;
+    });
+    const events = [];
+    const key = 'modern-oracle-create';
+    const agent = await check(report, 'node-client.modern-create', async () => {
+      const created = await withinDeadline(client.createAgent({
+        provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt,
+        idempotencyKey: key, onEvent: (snapshot) => events.push(snapshot),
+      }));
+      assert.equal(created.id, corpus.agentId);
+      const requests = oracle.state.seen.filter((message) => message.type === 'agent.create.request');
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].idempotencyKey, key);
+      assert.equal(requests[0].initialPrompt, corpus.prompt);
+      assert.equal(requests[0].subscribe, true);
+      assert.equal(oracle.state.seen.some((message) => message.type === 'create_agent_request'), false);
+      return created;
+    });
+    await check(report, 'node-client.modern-events', async () => {
+      assert.deepEqual(events.map((event) => event.phase), ['accepted', 'agent_ready', 'prompt_started', 'completed']);
+      assert.deepEqual(events.map((event) => event.revision), [1, 2, 3, 4]);
+      assert(events.every((event) => event.kind === 'agent' && event.idempotencyKey === key));
+      assert.equal(events.at(-1).agent.id, agent.id);
+      assert.equal(events.at(-1).error, null);
+    });
+    await check(report, 'node-client.modern-inspect', async () => {
+      assert.equal((await client.fetchAgent(agent.id)).agent.id, agent.id);
     });
     assertOracleHealthy(oracle);
   } finally {
@@ -121,7 +166,7 @@ export async function exerciseCli(reference, report, { rustCli, expected } = {})
     oracle = await startOracle(reference, sandbox);
     client = await connectClient(reference, oracle.endpoint);
     // Only the in-memory fixture handles this create. No `paseo run` / `paseo agent` process.
-    await client.createAgent({ provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt });
+    await withinDeadline(client.createAgent({ provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt }));
     await client.close();
     client = null;
     const vectors = cliVectors(sandbox);
@@ -184,14 +229,15 @@ export async function main(argv = process.argv.slice(2)) {
     report = newReport(options.oracle ? (options.rustCli ? 'differential' : 'oracle') : 'integration');
     if (!options.oracle) {
       report.status = 'blocked';
-      report.reason = 'W3 Daemon/relay/CLI integration adapters are pending; the current Rust programs only print versions. Use --oracle for research verification.';
-      report.dependencies = ['rp-3a-daemon-ws-core', 'rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli'];
+      report.reason = 'Real Daemon/relay/CLI integration adapters are pending. The merged Rust Daemon has isolated startup/auth support, but the Rust CLI in this worktree is still a bootstrap. Use --oracle for research verification.';
+      report.dependencies = ['rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli'];
       process.exitCode = 2;
     } else {
       const reference = await check(report, 'reference.packages', loadReference);
       report.referenceVersions = reference.versions;
       if (options.rustCli) await access(options.rustCli, constants.X_OK);
       await exerciseClient(reference, report);
+      await exerciseModernCreation(reference, report);
       let expected;
       if (!options.recordGolden) {
         const golden = JSON.parse(await readFile(path.join(ROOT, GOLDEN_PATH), 'utf8'));

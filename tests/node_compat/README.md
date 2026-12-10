@@ -2,7 +2,7 @@
 
 Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-e2e.md), tracing [core PRD §3.4 / §4.1–2](../../docs/prd/rust-paseo-core.md).
 
-The current Rust daemon and CLI in this worktree are bootstrap programs. This delivery prepares executable contracts while W3 dependencies are pending. **An Oracle pass does not establish Rust interoperability.** No test here starts a Provider or an agent subprocess.
+The Rust daemon now has foreground startup, an explicit temporary home, ephemeral loopback listening and local credential authentication (reviewed in `crates/paseo-daemon/src/main.rs` and `tests/daemon_binary.rs`). The Rust CLI in this worktree is still a bootstrap; the supervisor reports W3 relay/CLI dependencies unfinished. This suite prepares executable contracts while those dependencies are pending. **An Oracle pass does not establish Rust interoperability.** No test here starts a Provider or an agent subprocess.
 
 ## Run
 
@@ -11,7 +11,7 @@ From this worktree, with Node 26 (tested) and the existing read-only `@getpaseo/
 ```sh
 node --test tests/node_compat/contract.test.mjs
 node tests/e2e_node_compat.mjs --oracle
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-4a-node-client-compat-e2e cargo test --workspace
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace
 ```
 
 There is no npm install step. The harness resolves `@getpaseo/client/node`, `@getpaseo/protocol/messages`, and `ws` relative to the installed CLI package, including nested installations. It checks the CLI/client/protocol versions before starting the Oracle. An alternate installation can be selected with `PASEO_NODE_CLI_ROOT` (the directory containing the CLI's `package.json`).
@@ -49,7 +49,9 @@ The real Node CLI then runs 20 vectors against a fresh fixture, including `statu
 
 `../fixtures/node_compat/cli-golden.json` stores actual observed Node CLI JSON, not hand-written expected return values. Object key order is ignored; array order, missing vs null, scalar types and extra fields remain significant. Only this run's temporary root and endpoint are replaced. The human relative-age `ls.created` field is syntax-checked then normalized to `<relative-age>`. Stable fixture timestamps, process number and runtime fields are preserved. Secret-valued keys are redacted before any baseline/report persistence.
 
-The fixture is intentionally finite. It does not implement a real Node daemon's persistence, provider execution, modern creation lifecycle, event streaming, relay transport or Git behavior. The current `project create` vector registers a synthetic in-memory project rather than performing a filesystem operation.
+The fixture is intentionally finite. It does not implement a real Node daemon's persistence, provider execution, general event streaming, relay transport or Git behavior. The current `project create` vector registers a synthetic in-memory project rather than performing a filesystem operation.
+
+A separate fixture advertises `creationLifecycle=true`. The same real SDK must switch to `agent.create.request` with `subscribe:true`, preserve the idempotency key and Unicode prompt, observe four revisioned `agent.create.update` phases, consume the correlated `agent.create.response`, and inspect the resulting entity. The original 20 CLI vectors retain the legacy fixture and unchanged baseline. Additional offline tests verify that stale/duplicate revisions and unrelated keys do not reach the observer, identical concurrent intentions share one wire request and notify both observers, conflicting intentions fail, and a terminal creation failure rejects without publishing an agent. The shared-key test measures SDK deduplication, not daemon persistence. An outer deadline bounds modern creation because the reference SDK disables the RPC timeout for it.
 
 ## Differential replay for W3 CLI
 
@@ -75,11 +77,11 @@ Temporary homes, XDG directories, CLI client IDs and temporary project paths liv
 
 Endpoint guards reject port 6767, implicit/default hosts, DNS names, non-loopback addresses and credential-bearing URLs. CLI guards reject target overrides (including `--host=...`), argument terminators, and run/agent/daemon commands. The suite never probes or connects to the production daemon and never reads its `~/.paseo/` configuration. Installed reference packages are only imported/read.
 
-Committed evidence: [Oracle report](../fixtures/node_compat/oracle-report.json), `mode:oracle`, 33 checks passed (1 package check, 12 SDK lifecycle checks, 20 CLI vectors), `fullInterop:false`. The offline suite passed **25/25** tests with no skips and adds schema counterexamples, multiplexed correlation, malformed/wrong-ID/error replies, disconnect/deadline/auth handling, process limits, split UTF-8 preservation and report confinement tests. These are correctness measurements; no daemon P99, throughput, RSS or speedup claim has been measured.
+Committed evidence: [round 1 Oracle report](../fixtures/node_compat/oracle-report.json), 33 checks passed; [round 2 Oracle report](../fixtures/node_compat/oracle-round2-report.json), **37 checks passed** (1 package check, 12 legacy SDK lifecycle checks, 4 modern creation checks, 20 unchanged CLI vectors). Both explicitly retain `mode:oracle` and `fullInterop:false`. The offline suite now has **30/30** passing tests with no skips, adding modern lifecycle, observer filtering, shared/conflicting intentions, creation failure and bounded waiting to the original 25 tests. These are correctness measurements; no daemon P99, throughput, RSS or speedup claim has been measured.
 
 ## Next integration work after dependencies complete
 
-1. Confirm the W3 foreground daemon startup/listen/home and readiness contracts; replace the explicit integration blocker with a real Rust daemon lifecycle adapter.
+1. Build an isolated lifecycle adapter for the reviewed W3 foreground contract: `paseo-daemon --home <absolute-temporary> --listen 127.0.0.1:0 --worker-threads 2`, one `{event:"listening",address}` stdout line and `local-credential` read privately from that temporary home. Replace the explicit integration blocker only after real scenarios are wired.
 2. Reuse the SDK/CLI scenarios against that isolated Rust daemon. Add the modern `creationLifecycle=true` feature path, authorized deterministic Provider execution, run output and streaming checks.
 3. Add an isolated original Node daemon adapter and drive it with the actual Rust CLI. Disable production relay/provider discovery before startup and preserve the same home/endpoint guards.
 4. Add the isolated relay adapter after W3 relay completion and validate auth and reconnect behavior.

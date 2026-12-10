@@ -4,10 +4,10 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   BASELINE, ROOT, assertCliArgs, assertEndpoint, compareJson, isolatedEnv, loadReference,
-  makeSandbox, newReport, normalize, normalizeCli, runProcess, writeReport,
+  makeSandbox, newReport, normalize, normalizeCli, runProcess, withinDeadline, writeReport,
 } from './harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './oracle.mjs';
-import { cliVectors, exerciseClient, parseOptions } from '../e2e_node_compat.mjs';
+import { cliVectors, exerciseClient, exerciseModernCreation, parseOptions } from '../e2e_node_compat.mjs';
 
 const reference = await loadReference();
 const boundedTest = (name, operation) => test(name, { timeout: 10000 }, operation);
@@ -82,6 +82,76 @@ boundedTest('real strict SDK completes the entire lifecycle without a Provider p
   assert.equal(report.summary.passed, 12);
   assert.equal(report.summary.failed, 0);
   assert.equal(report.fullInterop, false);
+});
+
+boundedTest('real strict SDK negotiates modern creation and observes every phase before inspection', async () => {
+  const report = newReport('oracle');
+  await exerciseModernCreation(reference, report);
+  assert.equal(report.summary.passed, 4);
+  assert.equal(report.summary.failed, 0);
+  assert.equal(report.fullInterop, false);
+});
+
+boundedTest('modern observers ignore stale, duplicate and unrelated creation updates', async () => {
+  await withOracle({ creationLifecycle: true, creationNoise: true }, async ({ client, oracle, sandbox }) => {
+    const events = [];
+    await withinDeadline(client.createAgent({
+      provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt,
+      idempotencyKey: 'noisy-create', onEvent: (event) => events.push(event),
+    }));
+    assert.deepEqual(events.map((event) => event.revision), [1, 2, 3, 4]);
+    assert(events.every((event) => event.idempotencyKey === 'noisy-create'));
+    // Seven updates were sent; only four distinct revisions belong to this operation.
+    assert.equal(oracle.state.sent.filter((type) => type === 'agent.create.update').length, 7);
+  });
+});
+
+boundedTest('modern SDK shares matching in-flight keys, fans out events and rejects conflicting intent', async () => {
+  await withOracle({ creationLifecycle: true, delayFor: (type) => type === 'agent.create.response' ? 80 : 0 }, async ({ client, oracle, sandbox }) => {
+    const firstEvents = [];
+    const secondEvents = [];
+    const input = {
+      provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt,
+      idempotencyKey: 'shared-create',
+    };
+    const first = client.createAgent({ ...input, requestId: 'first-request', onEvent: (event) => firstEvents.push(event) });
+    const second = client.createAgent({ ...input, requestId: 'second-request', onEvent: (event) => secondEvents.push(event) });
+    await assert.rejects(client.createAgent({ ...input, initialPrompt: 'different intent' }), /agent_request_key_conflict/);
+    const [one, two] = await withinDeadline(Promise.all([first, second]));
+    assert.equal(one.id, corpus.agentId);
+    assert.equal(two.id, one.id);
+    assert.deepEqual(firstEvents.map((event) => event.revision), [1, 2, 3, 4]);
+    assert.deepEqual(secondEvents, firstEvents);
+    const requests = oracle.state.seen.filter((message) => message.type === 'agent.create.request');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].requestId, 'first-request');
+  });
+});
+
+boundedTest('failed modern creation rejects the SDK and preserves the terminal error event without an agent', async () => {
+  await withOracle({ creationLifecycle: true, creationFailure: true }, async ({ client, oracle, sandbox }) => {
+    const events = [];
+    await assert.rejects(withinDeadline(client.createAgent({
+      provider: 'pi', cwd: path.join(sandbox.root, 'project'), initialPrompt: corpus.prompt,
+      idempotencyKey: 'failed-create', onEvent: (event) => events.push(event),
+    })), /Oracle creation failed/);
+    assert.deepEqual(events.map((event) => event.phase), ['accepted', 'failed']);
+    assert.equal(events.at(-1).errorCode, 'FIXTURE_CREATION_FAILED');
+    assert.equal(events.at(-1).failedStage, 'agent');
+    assert.equal(oracle.state.agent, null);
+    assert.equal((await client.fetchAgents()).entries.length, 0);
+    assert.equal(oracle.state.seen.some((message) => message.type === 'create_agent_request'), false);
+  });
+});
+
+boundedTest('suite deadline bounds modern creation even though the SDK disables its RPC timeout', async () => {
+  await withOracle({ creationLifecycle: true, dropType: 'agent.create.request' }, async ({ client, oracle, sandbox }) => {
+    await assert.rejects(withinDeadline(client.createAgent({
+      provider: 'pi', cwd: path.join(sandbox.root, 'project'), idempotencyKey: 'dropped-create',
+    }), 80), { code: 'OPERATION_TIMEOUT' });
+    assert.equal(oracle.state.agent, null);
+    assert.equal(oracle.state.seen.filter((message) => message.type === 'agent.create.request').length, 1);
+  });
 });
 
 boundedTest('multiplexed requests remain correlated when replies arrive out of order', async () => {
@@ -259,7 +329,9 @@ boundedTest('default integration entry exits blocked, never claiming Oracle as f
     assert.equal(report.mode, 'integration');
     assert.equal(report.status, 'blocked');
     assert.equal(report.fullInterop, false);
-    assert.equal(report.dependencies.length, 3);
+    assert.deepEqual(report.dependencies, ['rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli']);
     assert.equal(report.pending.length, 3);
+    assert.match(report.reason, /adapters are pending/);
+    assert.doesNotMatch(report.reason, /programs only print versions/);
   } finally { await sandbox.cleanup(); }
 });
