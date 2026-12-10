@@ -1,0 +1,129 @@
+{
+  "cargo_incremental": "0",
+  "cargo_target_dir": "/dev/shm/rust-paseo-wt-rp-2a-provider-pi",
+  "steps": [
+    {
+      "step": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "-p",
+        "paseo-providers",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsed_s": 1.158
+    },
+    {
+      "step": "tests",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers"
+      ],
+      "returncode": 0,
+      "elapsed_s": 52.58
+    },
+    {
+      "step": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "returncode": 0,
+      "elapsed_s": 15.664
+    },
+    {
+      "step": "build_release",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "paseo-providers",
+        "--release",
+        "--example",
+        "pi_tool_bench"
+      ],
+      "returncode": 0,
+      "elapsed_s": 81.914
+    },
+    {
+      "step": "build_probe",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "paseo-providers",
+        "--example",
+        "pi_local_probe"
+      ],
+      "returncode": 0,
+      "elapsed_s": 0.222
+    },
+    {
+      "step": "oracle",
+      "command": [
+        "node",
+        "crates/paseo-providers/tools/pi_oracle.mjs",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsed_s": 4.22
+    },
+    {
+      "step": "protocol_oracle",
+      "command": [
+        "node",
+        "crates/paseo-providers/tools/pi_protocol_oracle.mjs",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsed_s": 3.605
+    },
+    {
+      "step": "live_oracle",
+      "command": [
+        "node",
+        "crates/paseo-providers/tools/pi_live_oracle.mjs",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsed_s": 3.952
+    },
+    {
+      "step": "real_pi_smoke",
+      "command": [
+        "/usr/bin/python3",
+        "crates/paseo-providers/tools/real_pi_smoke.py",
+        "--binary",
+        "/dev/shm/rust-paseo-wt-rp-2a-provider-pi/debug/examples/pi_local_probe",
+        "--pi",
+        "/home/ubuntu/.local/bin/pi",
+        "--output",
+        "crates/paseo-providers/tools/results/real_pi_smoke.json"
+      ],
+      "returncode": 0,
+      "elapsed_s": 33.574
+    },
+    {
+      "step": "pi_tools_compare",
+      "command": [
+        "/usr/bin/python3",
+        "crates/paseo-providers/tools/compare_pi_tools.py",
+        "--binary",
+        "/dev/shm/rust-paseo-wt-rp-2a-provider-pi/release/examples/pi_tool_bench",
+        "--output",
+        "crates/paseo-providers/tools/results/pi_tools_compare.json"
+      ],
+      "returncode": 0,
+      "elapsed_s": 171.441
+    }
+  ]
+}

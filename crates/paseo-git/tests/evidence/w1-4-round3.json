@@ -1,0 +1,277 @@
+{
+  "prd": "docs/prd/rust-paseo-core.md#5-w14有界异步-git--worktree--diff-服务",
+  "round": 3,
+  "recorded_at_utc": "2026-12-08T12:13:51.900246+00:00",
+  "strict_mode": true,
+  "independent_test_processes": 5,
+  "all_passed": true,
+  "reproduce_each_run": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1d-git-worktree-service PASEO_GIT_REQUIRE_COLD_P99=1 PASEO_GIT_BENCH_REPORT=/tmp/paseo-git-report.json cargo test -p paseo-git --test concurrency -- --nocapture",
+  "verification": {
+    "acceptance_command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1d-git-worktree-service cargo test -p paseo-git",
+    "tests_passed": 22,
+    "clippy_command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1d-git-worktree-service cargo clippy -p paseo-git --all-targets -- -D warnings",
+    "clippy_passed": true
+  },
+  "host": {
+    "cpu_count": 4,
+    "available_cpu_count": 4,
+    "exclusive_cpu_window": false,
+    "note": "Shared host; no other project process was stopped or reconfigured. Run 1 load and wall duration were not sampled. Load averages were sampled immediately before runs 2-5, not averaged over each run."
+  },
+  "summary": {
+    "cold_p99_us": {
+      "min": 3976,
+      "max": 14286
+    },
+    "warm_p99_us": {
+      "min": 31,
+      "max": 296
+    },
+    "combined_p99_us": {
+      "min": 648,
+      "max": 2239
+    },
+    "test_process_rss_kib": {
+      "min": 5956,
+      "max": 6784
+    }
+  },
+  "historical_evidence": [
+    "w1-4.json",
+    "w1-4-latest.json"
+  ],
+  "limitations": "These five independent debug-profile runs use small tmpfs repositories. They establish repeatable acceptance for these samples, not a hard real-time guarantee under arbitrary host scheduling, disks or repository sizes. Earlier contention failures remain in historical evidence. No Node speed or memory comparison; RSS excludes Git children and the production daemon.",
+  "runs": [
+    {
+      "run": 1,
+      "exit_code": 0,
+      "load_average_before": null,
+      "wall_seconds": null,
+      "report": {
+        "distinct_worktrees": {
+          "artificial_delay_per_command_ms": 100,
+          "configured_limit": 2,
+          "dirty_paths": 52,
+          "errors": 0,
+          "execution_timeout_ms": 2000,
+          "git_commands": 52,
+          "linked_worktrees": 52,
+          "peak_git_processes": 2,
+          "queue_inclusive_p99_us": 3041623,
+          "total_us": 3042991
+        },
+        "fixture_storage": "tmpfs /dev/shm",
+        "git_program": "/usr/bin/git",
+        "limitations": "Small local repositories; no Node baseline, production daemon RSS, large-repository scan, or slow-disk guarantee. RSS includes the Rust test runtime and fixtures, excludes Git child processes.",
+        "prd": "docs/prd/rust-paseo-core.md#5-w14有界异步-git--worktree--diff-服务",
+        "profile": "debug",
+        "runtime_workers": 4,
+        "same_repository": {
+          "aliases": "root, subdirectory, and Unix symlink; temporary small repository",
+          "cold_git_commands": 1,
+          "cold_p99_target_met": true,
+          "cold_p99_target_us": 20000,
+          "cold_p99_us": 14286,
+          "cold_requests": 50,
+          "combined_p99_us": 1147,
+          "combined_requests": 5050,
+          "max_concurrent_callers": 50,
+          "other_read_kinds": "probe, branches, worktrees and all 3 diff targets each coalesce 50 callers into one Git command",
+          "path_resolutions_cold_and_warm_combined": 3,
+          "warm_additional_git_commands": 0,
+          "warm_p99_us": 36,
+          "warm_requests": 5000
+        },
+        "test_process_rss_kib": 6144
+      }
+    },
+    {
+      "run": 2,
+      "exit_code": 0,
+      "load_average_before": [
+        12.6708984375,
+        13.5849609375,
+        14.6572265625
+      ],
+      "wall_seconds": 4.386,
+      "report": {
+        "distinct_worktrees": {
+          "artificial_delay_per_command_ms": 100,
+          "configured_limit": 2,
+          "dirty_paths": 52,
+          "errors": 0,
+          "execution_timeout_ms": 2000,
+          "git_commands": 52,
+          "linked_worktrees": 52,
+          "peak_git_processes": 2,
+          "queue_inclusive_p99_us": 2968495,
+          "total_us": 2969320
+        },
+        "fixture_storage": "tmpfs /dev/shm",
+        "git_program": "/usr/bin/git",
+        "limitations": "Small local repositories; no Node baseline, production daemon RSS, large-repository scan, or slow-disk guarantee. RSS includes the Rust test runtime and fixtures, excludes Git child processes.",
+        "prd": "docs/prd/rust-paseo-core.md#5-w14有界异步-git--worktree--diff-服务",
+        "profile": "debug",
+        "runtime_workers": 4,
+        "same_repository": {
+          "aliases": "root, subdirectory, and Unix symlink; temporary small repository",
+          "cold_git_commands": 1,
+          "cold_p99_target_met": true,
+          "cold_p99_target_us": 20000,
+          "cold_p99_us": 3976,
+          "cold_requests": 50,
+          "combined_p99_us": 1320,
+          "combined_requests": 5050,
+          "max_concurrent_callers": 50,
+          "other_read_kinds": "probe, branches, worktrees and all 3 diff targets each coalesce 50 callers into one Git command",
+          "path_resolutions_cold_and_warm_combined": 3,
+          "warm_additional_git_commands": 0,
+          "warm_p99_us": 138,
+          "warm_requests": 5000
+        },
+        "test_process_rss_kib": 5956
+      }
+    },
+    {
+      "run": 3,
+      "exit_code": 0,
+      "load_average_before": [
+        12.53662109375,
+        13.5419921875,
+        14.63720703125
+      ],
+      "wall_seconds": 4.585,
+      "report": {
+        "distinct_worktrees": {
+          "artificial_delay_per_command_ms": 100,
+          "configured_limit": 2,
+          "dirty_paths": 52,
+          "errors": 0,
+          "execution_timeout_ms": 2000,
+          "git_commands": 52,
+          "linked_worktrees": 52,
+          "peak_git_processes": 2,
+          "queue_inclusive_p99_us": 3120238,
+          "total_us": 3121739
+        },
+        "fixture_storage": "tmpfs /dev/shm",
+        "git_program": "/usr/bin/git",
+        "limitations": "Small local repositories; no Node baseline, production daemon RSS, large-repository scan, or slow-disk guarantee. RSS includes the Rust test runtime and fixtures, excludes Git child processes.",
+        "prd": "docs/prd/rust-paseo-core.md#5-w14有界异步-git--worktree--diff-服务",
+        "profile": "debug",
+        "runtime_workers": 4,
+        "same_repository": {
+          "aliases": "root, subdirectory, and Unix symlink; temporary small repository",
+          "cold_git_commands": 1,
+          "cold_p99_target_met": true,
+          "cold_p99_target_us": 20000,
+          "cold_p99_us": 4681,
+          "cold_requests": 50,
+          "combined_p99_us": 1760,
+          "combined_requests": 5050,
+          "max_concurrent_callers": 50,
+          "other_read_kinds": "probe, branches, worktrees and all 3 diff targets each coalesce 50 callers into one Git command",
+          "path_resolutions_cold_and_warm_combined": 3,
+          "warm_additional_git_commands": 0,
+          "warm_p99_us": 35,
+          "warm_requests": 5000
+        },
+        "test_process_rss_kib": 6784
+      }
+    },
+    {
+      "run": 4,
+      "exit_code": 0,
+      "load_average_before": [
+        12.57373046875,
+        13.53271484375,
+        14.6279296875
+      ],
+      "wall_seconds": 4.598,
+      "report": {
+        "distinct_worktrees": {
+          "artificial_delay_per_command_ms": 100,
+          "configured_limit": 2,
+          "dirty_paths": 52,
+          "errors": 0,
+          "execution_timeout_ms": 2000,
+          "git_commands": 52,
+          "linked_worktrees": 52,
+          "peak_git_processes": 2,
+          "queue_inclusive_p99_us": 3057234,
+          "total_us": 3058402
+        },
+        "fixture_storage": "tmpfs /dev/shm",
+        "git_program": "/usr/bin/git",
+        "limitations": "Small local repositories; no Node baseline, production daemon RSS, large-repository scan, or slow-disk guarantee. RSS includes the Rust test runtime and fixtures, excludes Git child processes.",
+        "prd": "docs/prd/rust-paseo-core.md#5-w14有界异步-git--worktree--diff-服务",
+        "profile": "debug",
+        "runtime_workers": 4,
+        "same_repository": {
+          "aliases": "root, subdirectory, and Unix symlink; temporary small repository",
+          "cold_git_commands": 1,
+          "cold_p99_target_met": true,
+          "cold_p99_target_us": 20000,
+          "cold_p99_us": 5346,
+          "cold_requests": 50,
+          "combined_p99_us": 2239,
+          "combined_requests": 5050,
+          "max_concurrent_callers": 50,
+          "other_read_kinds": "probe, branches, worktrees and all 3 diff targets each coalesce 50 callers into one Git command",
+          "path_resolutions_cold_and_warm_combined": 3,
+          "warm_additional_git_commands": 0,
+          "warm_p99_us": 296,
+          "warm_requests": 5000
+        },
+        "test_process_rss_kib": 6620
+      }
+    },
+    {
+      "run": 5,
+      "exit_code": 0,
+      "load_average_before": [
+        12.84814453125,
+        13.57373046875,
+        14.6357421875
+      ],
+      "wall_seconds": 4.776,
+      "report": {
+        "distinct_worktrees": {
+          "artificial_delay_per_command_ms": 100,
+          "configured_limit": 2,
+          "dirty_paths": 52,
+          "errors": 0,
+          "execution_timeout_ms": 2000,
+          "git_commands": 52,
+          "linked_worktrees": 52,
+          "peak_git_processes": 2,
+          "queue_inclusive_p99_us": 3079994,
+          "total_us": 3083108
+        },
+        "fixture_storage": "tmpfs /dev/shm",
+        "git_program": "/usr/bin/git",
+        "limitations": "Small local repositories; no Node baseline, production daemon RSS, large-repository scan, or slow-disk guarantee. RSS includes the Rust test runtime and fixtures, excludes Git child processes.",
+        "prd": "docs/prd/rust-paseo-core.md#5-w14有界异步-git--worktree--diff-服务",
+        "profile": "debug",
+        "runtime_workers": 4,
+        "same_repository": {
+          "aliases": "root, subdirectory, and Unix symlink; temporary small repository",
+          "cold_git_commands": 1,
+          "cold_p99_target_met": true,
+          "cold_p99_target_us": 20000,
+          "cold_p99_us": 4281,
+          "cold_requests": 50,
+          "combined_p99_us": 648,
+          "combined_requests": 5050,
+          "max_concurrent_callers": 50,
+          "other_read_kinds": "probe, branches, worktrees and all 3 diff targets each coalesce 50 callers into one Git command",
+          "path_resolutions_cold_and_warm_combined": 3,
+          "warm_additional_git_commands": 0,
+          "warm_p99_us": 31,
+          "warm_requests": 5000
+        },
+        "test_process_rss_kib": 6276
+      }
+    }
+  ]
+}

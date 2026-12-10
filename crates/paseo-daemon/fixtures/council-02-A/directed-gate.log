@@ -1,0 +1,63 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_A/debug/build/paseo-daemon/9b79dc56b1237530/out/paseo_daemon-9b79dc56b1237530)
+
+running 28 tests
+test durable_timeline::tests::accepted_append_survives_dropped_response_and_commits_before_broadcast ... ok
+test durable_timeline::tests::cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits ... ok
+test durable_timeline::tests::event_mailbox_admission_is_bounded_and_abandoned_readers_do_not_block_writer ... ok
+test durable_timeline::tests::durable_run_fence_rejects_old_output_completion_and_resume_after_cancel ... ok
+test durable_timeline::tests::failed_storage_write_does_not_advance_head_or_publish_and_can_retry ... ok
+test durable_timeline::tests::invalid_or_oversized_events_never_enter_durable_history ... ok
+test durable_timeline::tests::live_lag_is_explicit_and_freshness_only_calls_the_exact_head_current ... ok
+test session_context::tests::failed_replacement_preserves_old_owner_and_shutdown_rejects_new_tasks ... ok
+test session_context::tests::saturated_session_stops_without_blocking_healthy_session_or_writer ... ok
+test terminal_screen::tests::alternate_screen_snapshot_keeps_saved_normal_screen_when_application_exits ... ok
+test terminal_screen::tests::ansi_snapshot_reconstructs_overwrites_colors_wide_text_wrap_and_pending_cursor ... ok
+test durable_timeline::tests::receipt_survives_hot_window_eviction_and_restart_without_loading_all_history ... ok
+test terminal_screen::tests::capture_has_inclusive_negative_and_clamped_ranges_and_rendered_text_for_both_strip_modes ... ok
+test terminal_screen::tests::colored_scroll_and_erase_keep_only_background_without_changing_active_or_saved_state ... ok
+test terminal_screen::tests::incoming_wrap_tracks_erase_modes_without_erasing_neighbor_rows ... ok
+test terminal_screen::tests::missing_initial_replay_fails_restore_and_capture_without_stopping_the_pty ... ok
+test terminal_screen::tests::model_adapter_preserves_split_controls_csi_subparameters_and_ignored_strings ... ok
+test terminal_screen::tests::restore_policy_matches_node_legacy_full_and_chunked_history_selection ... ok
+test terminal_screen::tests::snapshot_cut_waits_for_split_utf8_and_control_sequences_without_retaining_tails ... ok
+test terminal_screen::tests::visible_history_replay_preserves_scrolled_background_cells ... ok
+test terminal_screen::tests::wide_character_at_last_column_is_a_soft_wrap_but_explicit_newline_is_not ... ok
+test terminal_service::tests::exited_records_keep_capacity_until_closed_and_shutdown_rejects_creation ... ok
+test terminal_streams::tests::failed_restore_keeps_old_stream_and_slot_wrap_unsubscribe_shutdown_fence_stale_output ... ok
+test terminal_streams::tests::paced_replay_unsubscribe_releases_blocked_reservation_and_fences_old_owner ... ok
+test terminal_streams::tests::unread_terminal_ack_closes_only_slow_owner_without_blocking_another_subscriber ... ok
+test timeline::tests::sequence_does_not_wrap_or_exceed_javascript_precision ... ok
+test timeline_projection::tests::selection_does_not_cap_large_limits_and_zero_selects_every_matching_row ... ok
+test terminal_screen::tests::bounded_scrollback_and_large_alternating_styles_reject_oversized_responses_explicitly ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.92s
+
+   Compiling paseo-daemon v0.1.0 (/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/worktrees/rp-3a-daemon-ws-core__swarm_c02_A/crates/paseo-daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 19s
+Screen Oracle failed at colored-scroll-save:visible-one-chunked:compare (assertion, script-line=219, wire-failure=false)
+{
+  "baseline": "0.18.2",
+  "passed": false,
+  "failed_stage": "colored-scroll-save:visible-one-chunked:compare",
+  "failure_kind": "assertion",
+  "completed_vectors": 0,
+  "capture_pages": 5,
+  "restore_live_roundtrips": 2,
+  "schema_checked_json_frames": 14,
+  "node_decoded_binary_frames": 14,
+  "replay_data_chunks": 3,
+  "opcodes": {
+    "1": 5,
+    "6": 3,
+    "7": 3,
+    "8": 3
+  },
+  "validated_process_tree_members_reaped": 0,
+  "wire_failure": false,
+  "scope": "partial isolated PTY/SDK/codec/xterm differential run; failed_stage is unresolved; counters describe only checks before failure, not full terminal compatibility or performance"
+}
+{"replay_hex":"1b631b5b303b313b333b33313b34346d411b5b306d1b5b31581b5b3143212b1b5b34581b5b33431b5b306d0d0a4c4956452b1b5b303b34346d1b5b33581b5b32431b5b306d0d0a4c4956451b5b34581b5b33431b5b3f3235681b5b323b35481b3e1b5b3f316c1b5b3f323030346c1b5b6d","expected_hex":"1b5b33313b34343b313b336d411b5b306d1b5b3143212b0d0a4c4956452b1b5b34346d1b5b33580d0a1b5b306d4c4956451b5b323b35481b5b3f323568","source_rows":[{"wrapped":false,"backgrounds":[[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1]]},{"wrapped":false,"backgrounds":[[16777216,4],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1]]},{"wrapped":false,"backgrounds":[[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[16777216,4],[16777216,4],[16777216,4]]},{"wrapped":false,"backgrounds":[[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1],[0,-1]]}]}
+{"first_difference":1082,"actual":",[\"E\",1,0,-1,0,-1,false,false,false,false,false],[\"\",1,0,-1,0,-1,false,false,false,false,false],[\"\",1,0,-1,0,-1,false,false,false,false,false],[\"\",1,0,-1,0,-1,false,false,false,fal","expected":",[\"E\",1,0,-1,0,-1,false,false,false,false,false],[\"\",1,0,-1,16777216,4,false,false,false,false,false],[\"\",1,0,-1,16777216,4,false,false,false,false,false],[\"\",1,0,-1,16777216,4,fal"}
+{"state_rows":{"actual":["A!+","LIVE+","LIVE"],"expected":["A!+","LIVE+","LIVE"]}}
+{"first_cell_difference":{"row":2,"col":4,"actual":["",1,0,-1,0,-1,false,false,false,false,false],"expected":["",1,0,-1,16777216,4,false,false,false,false,false]}}

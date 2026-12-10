@@ -1,0 +1,2 @@
+# Keep upstream Cargo evidence logs byte-for-byte, including terminal blank lines.
+crates/paseo-providers/tools/results/**/*.log whitespace=-blank-at-eof
