@@ -1,9 +1,9 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 10 轮正式集成。W3.1 / W3.3 前置均已完成；已统一 daemon 与 CLI 生命周期入口，继续补齐恢复与正式验收。
+- 状态：第 11 轮最终验收。W3.1 / W3.3 前置均已完成，真实 daemon/CLI 生命周期、会话恢复、Provider/PTY 崩溃回收与总停机 deadline 已接通，正在执行固定源码后的完整验证与三轮串行实测。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 本轮范围：先同步已完成前置，保留当前 PID、日志、健康与 GC 实现；CLI start/stop/restart/status 改为复用同一生命周期所有权和运行时，随后实现持久化恢复与受限孤儿回收。所有验证均在临时 home、临时端口运行，历史验证报告保持不变。
+- 本轮范围：完整指定测试、Provider 回归、严格 Clippy、独立 Node helper / SDK / CLI Oracle 和 release 三轮串行耗时/RSS 对比；只修复由本子项目引入的验收缺陷。所有验证均在临时 home、临时端口运行，历史验证报告保持不变。
 
 ## 1. 文件路径台账
 
@@ -20,6 +20,7 @@
 | daemon 前台运行时与进程级回归 | `crates/paseo-daemon/src/lifecycle/service.rs`、`crates/paseo-daemon/src/main.rs`、`crates/paseo-daemon/tests/lifecycle_binary.rs` |
 | 第 8 轮预研收尾与复验脱敏证据 | `docs/validation/rp-3d-lifecycle-round8.json` |
 | 第 9 轮正式恢复与 CLI 隔离验收 | `crates/paseo-daemon/src/lifecycle/execution.rs`、`crates/paseo-daemon/src/lifecycle/execution_tests.rs`、`crates/paseo-cli/tests/lifecycle.rs`、`scripts/lifecycle_runtime_oracle.mjs`、`docs/validation/rp-3d-lifecycle-round9*.json` |
+| 第 11 轮最终验收与性能原始样本 | `docs/validation/rp-3d-lifecycle-round11*.json`、`scripts/lifecycle_bench.mjs`；本地运行日志仅保留在 worktree 的 `target/lifecycle-round11/` |
 | CLI 生命周期与就绪输出 | `crates/paseo-cli/src/` |
 
 ## 2. 已核对的基线与差异
@@ -183,3 +184,10 @@
 - 新增文件范围：`crates/paseo-daemon/src/lifecycle/supervisor*.rs`、Provider launch contract 的可选 supervisor 配置，以及 CLI/daemon 内部监督入口和对应隔离测试。
 - 新增验证路径：`crates/paseo-daemon/tests/lifecycle_supervisor.rs`（真实 executable 的 Pi/Claude/Codex + PTY 崩溃、逃逸后代与 15 秒优雅停机），`crates/paseo-daemon/tests/lifecycle_runtime.rs`（独立 watchdog 超时保留残留与正常解除），`scripts/lifecycle_bench.mjs`（与只读 Node v0.18.2 test daemon 的三轮串行对比）。本轮证据单独存放 `docs/validation/rp-3d-lifecycle-round10*.json`，不改写历史报告。
 - 第一阶段结果：全部目标 `cargo check -p paseo-daemon -p paseo-cli --all-targets` 通过；11 项 lifecycle 模块测试（含 4 项 supervisor 身份/损坏/符号链接边界）、5 项 runtime 测试和 2 项真实崩溃/停机测试通过。首次验收在运行时编辑源码，使 rustdoc 源码与已编译依赖不一致，虽行为测试通过仍视为命令失败；正式验收须在固定源码后重新完整执行。
+
+## 14. 第 11 轮验收缺陷与验证合同
+
+- 首次固定源码的指定验收命令通过 327 项，额外 Provider 整包通过 84 项；CLI 的 3 项真实进程 E2E 覆盖 SIGKILL 恢复后状态/历史、恢复后新 turn、并发启动、身份受保护的超时/force、restart、前台 SIGINT。该结果是修复下述 Clippy 缺陷前的基线，最终交付仍须对修正后的源码重新完整验收。
+- 严格 Clippy 发现 §13 在 Provider actor 中添加 process-group guard 后，`run_actor` 从 7 个参数增加为 8 个，触发 `too_many_arguments`。在本范围内将子进程与其 RAII 进程组 guard 合并成一个私有所有权参数，保留 spawn 前建立 guard、取消时清理和原有信号时序，不用 lint 豁免。没有公共协议或配置变更。
+- 性能口径保持 §13：release、4 worker、每轮各一个 Rust/Node 实例串行运行、50 个 WS 客户端各发 100 次 ping、保留全部原始 RTT 并用 nearest-rank 计算 P99；采样空闲/负载后 RSS 与 VmHWM，记录启动和带连接的 SIGTERM 退出耗时。基准入口须校验只读 Node server 确为 0.18.2、每个连接已完成 server_info 握手，并记录 CPU/架构、Node 版本及起止主机负载，便于解释共享主机抖动。完整五分钟 Agent/轮询混合压测是上位系统验收，不以该本地 ping 基准代替。Node 使用只读 v0.18.2 `createTestPaseoDaemon`（确定性 Provider），其启动包含测试 fixture 初始化；比较必须保留该限制。
+- 独立 Node helper、严格 v0.18.2 SDK 和 CLI 对拍分别出具本轮脱敏报告；第 10 轮已存在但尚未提交的两份 Oracle 证据随本轮保存，不重写其内容。最终数据与门禁结果追加于本节。

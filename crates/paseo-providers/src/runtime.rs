@@ -112,11 +112,12 @@ pub async fn spawn_session(
         child.id().expect("spawned child PID") as i32,
         spec.supervisor.is_some(),
     );
+    let process = SpawnedProcess { child, group };
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
     let task = tokio::spawn(run_actor(
-        spec, codec, child, group, initial, command_rx, events_tx, control_rx,
+        spec, codec, process, initial, command_rx, events_tx, control_rx,
     ));
     Ok(SessionHandle {
         events,
@@ -267,16 +268,22 @@ impl Actions {
     }
 }
 
+// Keep the spawned child and its cancellation guard under one actor owner.
+struct SpawnedProcess {
+    child: tokio::process::Child,
+    group: ProcessGroup,
+}
+
 async fn run_actor(
     spec: SessionSpec,
     mut codec: Box<dyn Codec>,
-    mut child: tokio::process::Child,
-    group: ProcessGroup,
+    process: SpawnedProcess,
     initial: Vec<Action>,
     mut commands: mpsc::Receiver<Command>,
     events: mpsc::Sender<ProviderEvent>,
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
+    let SpawnedProcess { mut child, group } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");

@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { arch, availableParallelism, cpus, loadavg, platform, release, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -38,6 +38,10 @@ for (let i = 2; i < process.argv.length; i += 2) {
   options.set(process.argv[i], resolve(process.argv[i + 1]));
 }
 assert.ok(options.has('--daemon') && options.has('--report'));
+const packageInfo = JSON.parse(await readFile(join(baseline, 'server/package.json'), 'utf8'));
+assert.equal(packageInfo.version, '0.18.2');
+const environment = { architecture: arch(), platform: platform(), kernel: release(), nodeVersion: process.version,
+  logicalCpus: availableParallelism(), cpuModel: cpus()[0]?.model, loadAverageAtStart: loadavg() };
 const WebSocket = createRequire(join(baseline, 'client/package.json'))('ws');
 const inbound = await import(pathToFileURL(join(baseline, 'protocol/dist/messages.js')));
 const results = [];
@@ -79,7 +83,8 @@ async function measure(kind, round) {
       const next = once(ws, 'message');
       ws.send(JSON.stringify({ type: 'hello', clientId: `lifecycle-bench-${i}`, clientType: 'cli', protocolVersion: 1, auth: { kind: 'localCredential', token } }));
       const [frame] = await deadline(next);
-      inbound.WSOutboundMessageSchema.parse(JSON.parse(frame.toString()));
+      const hello = inbound.WSOutboundMessageSchema.parse(JSON.parse(frame.toString()));
+      assert.equal(hello.message?.payload?.status, 'server_info');
     }
     const samples = [];
     const rounds = 100;
@@ -134,8 +139,9 @@ try {
     // Exactly one service and one load run at a time, including shutdown.
     for (const kind of ['rust', 'node']) results.push(await measure(kind, round));
   }
-  const report = { prd: 'docs/prd/rp-3d-daemon-lifecycle-supervisor.md', baseline: '@getpaseo/server@0.18.2 createTestPaseoDaemon',
-    profile: options.get('--daemon').includes('/release/') ? 'release' : 'debug', passed: true, rounds: 3, results,
+  const report = { schemaVersion: 1, prd: 'docs/prd/rp-3d-daemon-lifecycle-supervisor.md', baseline: `@getpaseo/server@${packageInfo.version} createTestPaseoDaemon`,
+    profile: options.get('--daemon').includes('/release/') ? 'release' : 'debug', passed: true, rounds: 3,
+    environment: { ...environment, loadAverageAtEnd: loadavg() }, results,
     limitations: ['Local WS ping only, no inference or relay', '5000 requests per service/round, not a 5-minute mixed Agent workload',
       'Shared host scheduling and client-side JS can affect timings', 'RSS includes daemon process only; no active Provider or PTY children',
       'Node startup includes official test fixture setup and deterministic provider registry; not an identical feature set',
