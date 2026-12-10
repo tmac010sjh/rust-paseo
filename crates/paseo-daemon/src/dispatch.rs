@@ -729,6 +729,9 @@ impl SessionDispatcher {
     }
 
     async fn create_workspace(&self, request: &Value) -> Result<(Value, Option<Value>)> {
+        if request["source"]["kind"] == "worktree" {
+            PersistentDirectory::validate_worktree_request(request)?;
+        }
         let lease = self.creation_lease("workspace", request).await?;
         if let Some(lease) = &lease {
             let record = lease.read().await?;

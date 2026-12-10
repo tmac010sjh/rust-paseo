@@ -1,0 +1,159 @@
+{
+  "task": "rp-3f-pr-worktree-checkout",
+  "baseline": {
+    "package": "@getpaseo/server",
+    "version": "0.18.2",
+    "sourceSha256": {
+      "protocol/dist/messages.js": "f91e629a69410c20f52d502af1d13308a79ee843fb17f70c12043e5d3a75c9b3",
+      "server/dist/server/server/resolve-worktree-creation-intent.js": "223e3d611d7da14e04e07350048c46a6f3d72584fd07ee6e11256eda90237f6d",
+      "server/dist/server/server/worktree-core.js": "2b590124ae1d041133df0b42c4120621378e4459560a8091f798a04630d5af62",
+      "server/dist/server/utils/change-request-checkout.js": "6c431d8881972e170194f254c170b6c0c485a17f327da105a6377c19c145087b",
+      "server/dist/server/services/github-service.js": "49d5576acb2911a74d200a146b79f9c5d4cd2a816034e50d424b46839fbff3ab",
+      "server/dist/server/services/gitlab-service.js": "9d42c096cfc9a1f92b5f1b210821d08b46bedb68a750227adab241b2cc77a5ca",
+      "server/dist/server/services/gitea-service.js": "f39f0fad1e9d489ec9285405944e2ca0d54f0e908d46086c4d264c647742ac1e",
+      "server/dist/server/services/forge-registry.js": "894bacd9c2a818ae0534f583b71f952017c28dca754fdc69629a2cb1be9075e2"
+    }
+  },
+  "offline": true,
+  "externalApiCalls": 0,
+  "credentialsRead": false,
+  "cases": [
+    {
+      "forge": "github",
+      "action": "omitted",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "github",
+      "action": "checkout",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "github",
+      "action": "branch-off",
+      "kind": "branch-off",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": null,
+      "branchName": "stacked"
+    },
+    {
+      "forge": "gitlab",
+      "action": "omitted",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/merge-requests/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "gitlab",
+      "action": "checkout",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/merge-requests/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "gitlab",
+      "action": "branch-off",
+      "kind": "branch-off",
+      "firstRemoteRef": "refs/merge-requests/42/head",
+      "headRef": null,
+      "branchName": "stacked"
+    },
+    {
+      "forge": "gitea",
+      "action": "omitted",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "gitea",
+      "action": "checkout",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "gitea",
+      "action": "branch-off",
+      "kind": "branch-off",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": null,
+      "branchName": "stacked"
+    },
+    {
+      "forge": "forgejo",
+      "action": "omitted",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "forgejo",
+      "action": "checkout",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "forgejo",
+      "action": "branch-off",
+      "kind": "branch-off",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": null,
+      "branchName": "stacked"
+    },
+    {
+      "forge": "codeberg",
+      "action": "omitted",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "codeberg",
+      "action": "checkout",
+      "kind": "checkout-change-request",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": "topic",
+      "branchName": null
+    },
+    {
+      "forge": "codeberg",
+      "action": "branch-off",
+      "kind": "branch-off",
+      "firstRemoteRef": "refs/pull/42/head",
+      "headRef": null,
+      "branchName": "stacked"
+    }
+  ],
+  "assertions": {
+    "legacyUsesResolvedForge": true,
+    "checkoutSourcePrecedence": true,
+    "omittedActionChecksOut": true,
+    "branchOffFetchesHead": true,
+    "defaultForge": "github",
+    "invalidNumbersRejected": true,
+    "legacyCheckoutPrActionRejected": true,
+    "forgeMismatchRejected": true
+  },
+  "profileDifferences": [
+    "Rust fetches only configured origin, with verified synthetic refs; no metadata API or origin/upstream ambiguity.",
+    "Rust local branch is explicit refName or pr-<n>; API head/base/owner/push tracking metadata are unavailable.",
+    "Rust accepts explicitly selected verified forge adapters for local/self-hosted remotes; no host network probing.",
+    "Nonempty projectPath cross-project routing is explicitly unsupported."
+  ],
+  "scope": "Reference intent/schema/ref oracle only. Real Rust Git/Daemon behavior is verified separately; full CLI and official UI are not accepted by this report."
+}

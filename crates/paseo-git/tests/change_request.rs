@@ -232,6 +232,11 @@ async fn forge_mismatch_fails_before_network_and_fetch_errors_are_redacted() {
     let f = Fixture::new();
     let service = GitService::default();
     // Local insteadOf keeps even an accidental fetch offline.
+    let base = git(&f.repo, &["rev-parse", "local"]);
+    git(
+        &f.repo,
+        &["push", "origin", "+local:refs/merge-requests/42/head"],
+    );
     git(
         &f.repo,
         &[
@@ -265,7 +270,11 @@ async fn forge_mismatch_fails_before_network_and_fetch_errors_are_redacted() {
         .create_change_request_worktree(&f.repo, f.dest("gitlab"), f.request(None, true))
         .await
         .unwrap();
-    assert_eq!(tree.head.as_deref(), Some(f.head.as_str()));
+    assert_eq!(tree.head.as_deref(), Some(base.as_str()));
+    assert_eq!(
+        std::fs::read_to_string(tree.path.join("content")).unwrap(),
+        "base\n"
+    );
     git(
         &f.repo,
         &[
@@ -323,6 +332,62 @@ async fn unpublished_worktree_rollback_removes_only_new_branch() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn cancelled_caller_does_not_abandon_a_successful_fetch_transaction() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let program = f.dest("gated-git");
+    std::fs::write(
+        &program,
+        r#"#!/usr/bin/python3
+import os, sys, time
+if 'fetch' in sys.argv:
+    open('fetch.started', 'w').close()
+    while not os.path.exists('fetch.release'):
+        time.sleep(0.01)
+os.execv('/usr/bin/git', ['/usr/bin/git'] + sys.argv[1:])
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let service = GitService::new(GitServiceOptions {
+        git_program: program,
+        ..Default::default()
+    })
+    .unwrap();
+    let other = service.clone();
+    let repo = f.repo.clone();
+    let dest = f.dest("success-after-disconnect");
+    let request = f.request(None, true);
+    let task = tokio::spawn(async move {
+        other
+            .create_change_request_worktree(repo, dest, request)
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !f.repo.join("fetch.started").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    task.abort();
+    std::fs::write(f.repo.join("fetch.release"), "").unwrap();
+    // A second mutation queues behind the cancelled caller's transaction, so its
+    // completion also proves the first transaction's cleanup has finished.
+    let tree = service
+        .create_change_request_worktree(&f.repo, f.dest("after-cancel"), f.request(None, true))
+        .await
+        .unwrap();
+    assert_eq!(tree.branch.as_deref(), Some("refs/heads/pr-42-1"));
+    assert_eq!(
+        git(&f.dest("success-after-disconnect"), &["rev-parse", "HEAD"]),
+        f.head
+    );
+    f.assert_no_staging();
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn fetch_is_bounded_and_noninteractive_and_cancelled_caller_cannot_skip_cleanup() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
@@ -338,6 +403,7 @@ if 'fetch' in sys.argv:
     if os.path.exists('flood'):
         sys.stderr.write('secret-token' * 1000)
         sys.exit(1)
+    open('fetch.started', 'w').close()
     time.sleep(30)
 os.execv('/usr/bin/git', ['/usr/bin/git'] + sys.argv[1:])
 "#,
@@ -377,12 +443,19 @@ os.execv('/usr/bin/git', ['/usr/bin/git'] + sys.argv[1:])
     let repo = f.repo.clone();
     let dest = f.dest("cancelled");
     let request = f.request(None, true);
+    std::fs::remove_file(f.repo.join("fetch.started")).unwrap();
     let task = tokio::spawn(async move {
         other
             .create_change_request_worktree(repo, dest, request)
             .await
     });
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !f.repo.join("fetch.started").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
     task.abort();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {

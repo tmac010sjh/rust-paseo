@@ -38,12 +38,13 @@ impl GitService {
         checkout: ChangeRequestCheckout,
     ) -> Result<Worktree> {
         Self::validate_change_request(&checkout)?;
-        let repo = self.probe(cwd).await?;
+        let repo = self.probe(cwd).await.map_err(redact_pr_error)?;
         let destination = new_destination(destination.as_ref()).await?;
         let this = self.clone();
         tokio::spawn(async move { this.change_request_inner(repo, destination, checkout).await })
             .await
             .map_err(|_| GitError::WorkerStopped)?
+            .map_err(redact_pr_error)
     }
 
     /// Roll back a freshly provisioned, unpublished worktree after a storage
@@ -273,9 +274,41 @@ impl GitService {
         if !matches!(head.len(), 40 | 64) || !head.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(GitError::FetchFailed);
         }
-        let mut command = args(&["worktree", "add", "-b", branch, "--no-track", "--"]);
+        // Reserve with an expected absent value. A branch created outside this
+        // service between lookup and add must never be deleted by our rollback.
+        self.inner
+            .runner
+            .run(
+                cwd,
+                "PR branch reservation",
+                args(&[
+                    "update-ref",
+                    &format!("refs/heads/{branch}"),
+                    head,
+                    &"0".repeat(head.len()),
+                ]),
+            )
+            .await
+            .map_err(|_| GitError::Conflict)?;
+        if let Err(error) = tokio::fs::create_dir(destination).await {
+            self.inner
+                .runner
+                .run(
+                    cwd,
+                    "PR branch rollback",
+                    args(&["update-ref", "-d", &format!("refs/heads/{branch}"), head]),
+                )
+                .await
+                .map_err(|_| GitError::RollbackFailed)?;
+            return Err(if error.kind() == std::io::ErrorKind::AlreadyExists {
+                GitError::Conflict
+            } else {
+                GitError::FetchFailed
+            });
+        }
+        let mut command = args(&["worktree", "add", "--"]);
         command.push(destination.as_os_str().into());
-        command.push(head.into());
+        command.push(branch.into());
         let added = self.inner.runner.run(cwd, "PR worktree add", command).await;
         let verified = match added {
             Ok(_) => self.inner.fresh_worktrees(cwd).await.and_then(|trees| {
@@ -323,6 +356,14 @@ impl GitService {
                 .run(cwd, "failed PR worktree cleanup", command)
                 .await
                 .map_err(|_| GitError::RollbackFailed)?;
+        } else {
+            // We created this directory with create_dir before invoking Git.
+            // Interrupted add may have removed its registry but left files.
+            match tokio::fs::remove_dir_all(destination).await {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(GitError::RollbackFailed),
+            }
         }
         if let Some(head) = head {
             self.inner
@@ -336,6 +377,15 @@ impl GitService {
                 .map_err(|_| GitError::RollbackFailed)?;
         }
         Ok(())
+    }
+}
+
+fn redact_pr_error(error: GitError) -> GitError {
+    match error {
+        GitError::CommandFailed { .. } | GitError::Io { .. } | GitError::Parse { .. } => {
+            GitError::FetchFailed
+        }
+        other => other,
     }
 }
 
