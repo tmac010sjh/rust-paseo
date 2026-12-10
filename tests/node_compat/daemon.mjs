@@ -166,6 +166,22 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
       }
       return client;
     });
+    await check(report, 'node-client-to-rust.status', async () => {
+      const requestId = 'compat-real-status-before-restart';
+      const status = await withinDeadline(client.getDaemonStatus({ requestId, includeProviders: false, timeout: 1500 }));
+      const info = client.getLastServerInfoMessage();
+      assert.equal(status.requestId, requestId);
+      assert.equal(status.serverId, info.serverId);
+      assert.equal(status.version, info.version);
+      assert.equal(status.pid, daemon.pid);
+      assert(path.isAbsolute(status.nodePath));
+      assert(Number.isFinite(Date.parse(status.startedAt)));
+      assert.deepEqual(status.providers, []);
+      assert.equal(status.relay, null);
+      assert.deepEqual(status.terminalCleanupUnconfirmed, []);
+      if (status.listen === null) report.compatibilityGaps.push({ code: 'NATIVE_STATUS_LISTEN_UNAVAILABLE' });
+      else assert.equal(status.listen, daemon.endpoint);
+    });
     await check(report, 'node-client-to-rust.ping', async () => {
       const pong = await withinDeadline(client.ping({ requestId: 'compat-real-ping' }));
       assert.equal(pong.requestId, 'compat-real-ping');
@@ -252,6 +268,42 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
         await writeFile(discoveryPath, `${JSON.stringify({ pid: daemon.pid, listen: daemon.endpoint })}\n`, { mode: 0o600, flag: 'wx' });
         report.adapters.push('test-owned local CLI discovery record (paseo.pid)');
       }
+    });
+    const restartedStatus = await check(report, 'node-client-to-rust.status-after-restart', async () => {
+      const requestId = 'compat-real-status-after-restart';
+      const status = await withinDeadline(client.getDaemonStatus({ requestId, timeout: 1500 }));
+      const info = client.getLastServerInfoMessage();
+      assert.equal(status.requestId, requestId);
+      assert.equal(status.serverId, info.serverId);
+      assert.equal(status.version, info.version);
+      assert.equal(status.pid, daemon.pid);
+      assert.equal(status.listen, daemon.endpoint);
+      assert(path.isAbsolute(status.nodePath));
+      assert(Number.isFinite(Date.parse(status.startedAt)));
+      assert.equal(status.relay, null);
+      assert.deepEqual(status.terminalCleanupUnconfirmed, []);
+      assert.deepEqual(status.providers.map((entry) => entry.provider).sort(), ['antigravity', 'claude', 'codex', 'pi']);
+      for (const entry of status.providers) {
+        assert.equal(typeof entry.available, 'boolean');
+        if (entry.available) assert.equal(entry.error, null);
+        else assert.equal(typeof entry.error, 'string');
+      }
+      return status;
+    });
+    await check(report, 'node-cli-to-rust.status', async () => {
+      const result = await runCli(reference, daemon.endpoint, ['status'], sandbox);
+      assert.equal(result.code, 0);
+      assert.equal(result.channel, 'stdout');
+      assert.deepEqual(result.data, {
+        host: daemon.endpoint,
+        serverId: restartedStatus.serverId,
+        daemonVersion: restartedStatus.version,
+        workerPid: daemon.pid,
+        daemonNode: restartedStatus.nodePath,
+        providers: restartedStatus.providers,
+        relay: restartedStatus.relay,
+        connectedDaemon: 'reachable',
+      });
     });
     await check(report, 'node-cli-to-rust.project-list', async () => {
       const result = await runCli(reference, daemon.endpoint, ['project', 'ls'], sandbox);

@@ -1,10 +1,10 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 6 轮预研收尾
+- 子项目：`rp-4a-node-client-compat-e2e`，第 7 轮预研收尾
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前差异（第 6 轮核对）：W3.1 Daemon 已合入前台启动、随机回环监听、临时 home 和本地凭据鉴权实现，已有有限真实 SDK/CLI 冒烟；当前 worktree 的 Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge / W3.3 CLI 均 `done=false`，真实双向全闭环适配器尚未接入。有限冒烟与预研夹具通过不代表完整互通通过。本轮按监督器新约定，预研交付验证并提交后设 `pre_research_done=true, progress_pct=75` 进入等待，`done=false`；历史轮次的 30% 是旧口径。
+- 当前差异（第 7 轮核对）：本分支 Daemon 已合入随机回环监听、临时 home、本地凭据鉴权和 `daemonStatusRpc=true`；Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge 已 `done=true`（`498327b`），但尚未合入本分支；W3.3 CLI 为 `95%, done=false`。真实双向全闭环适配器仍待接入。有限冒烟与预研夹具通过不代表完整互通通过。按本轮监督器约定，预研交付验证并提交后设 `pre_research_done=true, progress_pct=85` 进入等待，`done=false`；第 6 轮的 75% 是当轮口径。
 
 ## 1. 交付与路径台账
 
@@ -19,6 +19,7 @@
 | `tests/node_compat/wire.mjs`、`tests/node_compat/wire.test.mjs` | 只读原版 schema WS workspace 探针及负例，不走 SDK legacy 合成路径，不冒称原版 SDK |
 | `tests/fixtures/node_compat/daemon-smoke-round5-report.json` | 第 5 轮真实 Daemon 有限冒烟证据，保留 fullInterop=false；仅证明 SDK/CLI fallback 观察，不作为直接 workspace 列表证据 |
 | `tests/fixtures/node_compat/daemon-smoke-round6-report.json` | 第 6 轮重启前后真实 workspace 查询及归档副作用证据，保留全互通 pending |
+| `tests/fixtures/node_compat/daemon-smoke-round7-report.json` | 第 7 轮真实 SDK / CLI status RPC 与同 home 重启的有限冒烟证据，保留全互通 pending |
 | `tests/fixtures/node_compat/daemon-smoke-round3-report.json` | 第 3 轮真实 Daemon 有限冒烟证据；不代表全闭环互通 |
 | `tests/fixtures/node_compat/validation-round3.json` | 第 3 轮离线/Cargo/Oracle/真实有限冒烟验证汇总 |
 | `tests/fixtures/node_compat/daemon-smoke-round3-before-fix.json` | 修复前真实 SDK 读取不存在 Agent 的失败证据 |
@@ -199,3 +200,21 @@
 - SDK 创建后直接查询必须出现同 ID、project、目录和 descriptor；关闭 Daemon 并用同一临时 home 重启后再直接查询，要求 descriptor 完全一致。Node CLI 归档后直接查询必须删除该 workspace，且原 project 成为空项目；保留真实 SDK/CLI 的 fallback 观察及 gap。
 - 每个直接查询用独立 `wire-to-rust.*` check，报告 adapters 明确披露绕过 SDK legacy 合成。新证据写入 `daemon-smoke-round6-report.json`，第 5 轮历史报告保持原样；所有报告继续 `fullInterop=false`，三条正式方向 pending。
 - 复跑离线协议/进程/只读 WS 测试、37 项 Oracle、有限 Daemon smoke；本轮不修改 Rust 实现，复用本任务指定 target 构建当前 Daemon 并运行所需 Rust 回归。默认入口仍须以 blocked / exit 2 拒绝误报。预研交付提交后写 handoff（75%、`pre_research_done=true`、外部依赖 blocked），交还监督器等待前置完成，不再增加无关预研轮次。
+
+## 17. 第 7 轮已合入 Status RPC 的真实验收（实现前冻结）
+
+- 新合入的 `4b845bc` 已声明 `daemonStatusRpc=true` 并实现 `daemon.get_status.request`；历史 smoke 仅记录 feature 缺失，没有实际验证该新增 RPC。本轮只补本目标范围内的 status 验收，不实现外部 CLI/relay，也不扩展 Agent / Provider / run 场景。
+- 原版严格 SDK 在 CLI discovery 适配前调用 `getDaemonStatus`，显式请求 ID、`includeProviders:false` 和有界 timeout；校验返回 ID、server ID、Daemon 版本、实际本次子进程 PID、可解析启动时间、非空绝对 runtime 路径、空 providers、禁用 relay 和空 terminal cleanup 列表。若原生 PID 记录缺失导致 `listen:null`，报告追加 `NATIVE_STATUS_LISTEN_UNAVAILABLE`，不能把测试发现记录补齐后的地址误当原生就绪证据。
+- 同 home 重启之后、CLI discovery 适配之后，再通过严格 SDK 校验 status 的 server ID 不变、PID 更新且 `listen` 等于本轮随机 endpoint。允许只查询 Provider 可执行文件可用性（当前实现是文件检查），不得启动任何 Provider 进程或模型会话。
+- 原版 Node CLI 执行 `status --host <本轮 endpoint> --json`，必须退出 0、输出到 stdout，且完整 JSON 等于本次 SDK status 所导出的 CLI 合同（host、serverId、daemonVersion、workerPid、daemonNode、providers、relay、connectedDaemon）；不得移除未知字段掩盖差异，不改 20 条 Oracle golden。
+- 默认入口的阻塞原因改为“依赖实现尚未全部合入此 worktree”，不继续声称 relay 子项目未完成；报告保留两项依赖 ID 与三条正式方向 pending。第 7 轮脱敏证据写入独立报告，不改历史报告。复跑 Node 离线/Oracle、真实 smoke 和本任务磁盘 target 的 Cargo 工作区测试后提交。
+- 当前可独立完成的预研交付已经齐备。收尾 handoff 使用本轮明确的 `85%, pre_research_done:true, done:false`，同时如实说明外部依赖/合入阻塞，交还监督器等待，不反复扩展预研。
+
+## 18. 第 7 轮验证与交付
+
+- 新增 3 项有限真实互通检查：严格原版 SDK 的重启前 status、同 home 重启后的 status，以及原版 Node CLI status 完整 JSON 与 SDK metadata 的对照。当前 Daemon 原生返回 `listen:null`，测试专属 discovery 适配后才有地址；报告明确记录此 gap。未修改 Daemon、外部依赖或 20 条 Oracle golden。
+- `node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs tests/node_compat/wire.test.mjs`：**44/44 通过，0 skip**（30 项协议/SDK 合同、11 项进程适配、3 项 wire）。这是本轮实际 runner 总数；第 6 轮交接的 43/43 为旧记录，本轮不沿用该计数。
+- `node tests/e2e_node_compat.mjs --oracle --report target/node-compat/oracle-round7-report.json`：**37/37 通过**，20 条真实 Node CLI 基线保持不变。
+- 指定磁盘 target 构建 `paseo-daemon` 后，`--daemon-smoke`：**28/28 通过**；证据为 `tests/fixtures/node_compat/daemon-smoke-round7-report.json`。`fullInterop:false`，三条正式方向均 pending；所有本轮临时 home 已清理。
+- 默认 `node tests/e2e_node_compat.mjs --report target/node-compat/integration-round7-blocked.json`：按合同返回 **blocked / exit 2**。依赖字段列出尚未全部合入本 worktree 的 relay / CLI，不再把 relay 项目的 handoff 错写为 `done=false`。
+- 性能、P99、RSS 和相对 Node 提升均未测；本轮没有访问生产 home、6767 或生产 relay，没有运行 CLI run/agent 或启动 Provider/模型会话。

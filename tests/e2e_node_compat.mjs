@@ -238,7 +238,7 @@ export async function main(argv = process.argv.slice(2)) {
       await exerciseDaemonSmoke(reference, report, options.daemonSmoke);
     } else if (!options.oracle) {
       report.status = 'blocked';
-      report.reason = 'Full interoperability adapters are pending: relay and Rust CLI dependencies are unfinished. Use --oracle for protocol research or --daemon-smoke <absolute-binary> for limited real Daemon checks; neither establishes full interoperability.';
+      report.reason = 'Full interoperability adapters are pending: relay and Rust CLI implementations are not both integrated into this worktree. Use --oracle for protocol research or --daemon-smoke <absolute-binary> for limited real Daemon checks; neither establishes full interoperability.';
       report.dependencies = ['rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli'];
       process.exitCode = 2;
     } else {
