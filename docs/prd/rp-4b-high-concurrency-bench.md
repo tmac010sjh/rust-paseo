@@ -7,7 +7,7 @@
 
 ## 1. 当前事实与交付边界
 
-第 3 轮核对：本分支已合入真实协议库和 daemon WS 核心（`6830aa2`），CLI 入口仍为打印版本的骨架；两个剩余前置的接力文件均为 `done=false`，生命周期监督器尚未完成接入。不能把 daemon 局部可用当成正式压测前置齐备。预研交付固定速率负载引擎、可控故障夹具、统计与 Linux 进程资源采样、真实 Node/Rust 协议差分和离线测试。夹具是独立 Python TCP JSONL 服务，**不是 Paseo WS daemon、不是 Rust 性能结果**。报告必须标明 `measurement_kind=fixture_self_test`、`acceptance.eligible=false`，不得据此填写性能提升。
+第 4 轮核对：本分支已合入真实协议库和 daemon WS 核心（`6830aa2`），CLI 入口仍为打印版本的骨架；两个剩余前置的接力文件均为 `done=false`，生命周期监督器尚未完成接入。不能把 daemon 局部可用当成正式压测前置齐备。预研交付固定速率负载引擎、可控故障夹具、统计与 Linux 进程资源采样、真实 Node/Rust 协议差分和离线测试。夹具是独立 Python TCP JSONL 服务，**不是 Paseo WS daemon、不是 Rust 性能结果**。报告必须标明 `measurement_kind=fixture_self_test`、`acceptance.eligible=false`，不得据此填写性能提升。
 
 正式阶段补齐真实 WS/CLI 适配器与 10 个 mock Provider Agent（不调用付费模型），再做 release 优化。预研仅新增调用已合入公开协议 API 的候选校验 example，不改变 crate 运行时实现，也不凭猜测给前置模块新增 CLI 参数。
 
@@ -89,10 +89,10 @@
 | `scripts/fixtures/high_concurrency_requests.json` | 固定正反例协议语料 |
 | `scripts/tests/test_bench*.py` | 统计、过载、超时、流与清理回归测试 |
 | `docs/validation/rp-4b-high-concurrency-bench.json` | 前轮预研验证的脱敏摘要，明确不等于性能达标 |
-| `docs/validation/rp-4b-high-concurrency-round3.json` | 本轮构建、夹具、真实协议差分及依赖阻塞证据 |
+| `docs/validation/rp-4b-high-concurrency-round4.json` | 第 4 轮 release 构建、30 项测试、真实协议差分及依赖阻塞证据 |
 
 ## 8. 本轮预研验证边界
 
-第 1 轮 release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。第 3 轮收尾此前未提交的 Rust 候选端草稿，使用已合入协议库补做同一语料的差分检查；验证状态与复现命令以 §7 验证摘要为准。CLI 与生命周期前置仍未完成，继续保持预研 30%，提交后设置 `pre_research_done=true`、`blocked=true` 并请求监督器置为 `waiting_deps`，不将局部协议检查计为正式压测。所有本轮构建必须使用 `CARGO_INCREMENTAL=0` 和 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench`，禁止使用 `/dev/shm`。
+第 1 轮 release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。第 3 轮提交了基于公开协议 API 的 Rust 候选校验器（`519e521`），但运行超时前未提交验证摘要及更新交接。第 4 轮补齐其 release 构建和 3 项 Rust 单测、22 条 Node/Rust 差分（接受性与标准化均一致），27 项 Python 测试和指定 release 构建 + `--quick` 均通过；夹具 100 次长连接请求、40 次独立 CLI 请求全部成功，50 条连接合计收到 2,000 次流投递且无序号错误。可复现命令与结果见 §7 的第 4 轮验证摘要，旧验证文档保持原样。CLI 与生命周期前置的最新交接仍为 `done=false`，继续保持预研 30%；提交后设置 `pre_research_done=true`、`blocked=true`，交由监督器置为 `waiting_deps`，不再重复空转预研。所有本轮构建使用 `CARGO_INCREMENTAL=0` 和 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench`，不使用 `/dev/shm`。
 
 完整负载冒烟通过实际命令入口运行，避免 unittest 的 asyncio debug 栈采集拖慢负载发生器；故障、deadline 和取消测试仍使用 debug event loop。该区别不会关闭 deadline 或放宽达标阈值。完整负载报告持续明确 `acceptance.eligible=false`、`acceptance.passed=false`；尚未测得真实 Rust/Node 延迟、吞吐或资源对比。
