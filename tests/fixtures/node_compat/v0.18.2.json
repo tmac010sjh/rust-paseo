@@ -1,0 +1,79 @@
+{
+  "baselineVersion": "0.18.2",
+  "timestamp": "2026-12-08T00:00:00.000Z",
+  "agentId": "11111111-1111-4111-8111-111111111111",
+  "prompt": "compat oracle: 中文 / quotes \"hello\" / newline\nsecond line",
+  "reply": "compat oracle fixture response (no provider process)",
+  "project": {
+    "projectId": "project-oracle",
+    "projectKey": "project-oracle",
+    "projectDisplayName": "Compatibility Oracle",
+    "projectRootPath": "<sandbox>/project",
+    "projectKind": "directory"
+  },
+  "workspace": {
+    "id": "workspace-oracle",
+    "projectId": "project-oracle",
+    "projectDisplayName": "Compatibility Oracle",
+    "projectRootPath": "<sandbox>/project",
+    "workspaceDirectory": "<sandbox>/project",
+    "projectKind": "directory",
+    "workspaceKind": "directory",
+    "name": "compat-workspace",
+    "title": null,
+    "status": "running",
+    "statusEnteredAt": null,
+    "activityAt": "2026-12-08T00:00:00.000Z",
+    "gitRuntime": null,
+    "githubRuntime": null,
+    "scripts": []
+  },
+  "agent": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "provider": "pi",
+    "cwd": "<sandbox>/project",
+    "workspaceId": "workspace-oracle",
+    "model": null,
+    "createdAt": "2026-12-08T00:00:00.000Z",
+    "updatedAt": "2026-12-08T00:00:00.000Z",
+    "lastUserMessageAt": "2026-12-08T00:00:00.000Z",
+    "status": "running",
+    "capabilities": {
+      "supportsStreaming": true,
+      "supportsSessionPersistence": false,
+      "supportsDynamicModes": false,
+      "supportsMcpServers": false,
+      "supportsReasoningStream": false,
+      "supportsToolInvocations": false
+    },
+    "currentModeId": null,
+    "availableModes": [],
+    "pendingPermissions": [],
+    "persistence": null,
+    "title": "Compatibility Oracle",
+    "labels": {"suite": "node-compat"},
+    "archivedAt": null
+  },
+  "validInbound": [
+    {"type":"hello","clientId":"oracle","clientType":"cli","protocolVersion":1},
+    {"type":"ping"},
+    {"type":"session","message":{"type":"project.list.request","requestId":"request-1"}},
+    {"type":"session","message":{"type":"cancel_agent_request","agentId":"agent-1","requestId":"request-2"}}
+  ],
+  "invalidInbound": [
+    {"type":"session","message":{"type":"project.list.request"}},
+    {"type":"session","message":{"type":"cancel_agent_request","requestId":"request-1"}},
+    {"type":"session","message":{"type":"project.list.request","requestId":123}},
+    {"type":"project.list.request","requestId":"unwrapped"}
+  ],
+  "validOutbound": [
+    {"type":"session","message":{"type":"status","payload":{"status":"server_info","serverId":"oracle","protocolVersion":1,"version":"0.18.2","features":{"daemonStatusRpc":true}}}},
+    {"type":"session","message":{"type":"project.list.response","payload":{"requestId":"request-1","projects":[]}}},
+    {"type":"session","message":{"type":"rpc_error","payload":{"requestId":"request-1","requestType":"project.list.request","error":"fixture failure","code":"FIXTURE_ERROR"}}}
+  ],
+  "invalidOutbound": [
+    {"type":"hello_ack","serverId":"oracle"},
+    {"type":"session","message":{"type":"project.list.response","requestId":"wrong-layer","payload":{"projects":[]}}},
+    {"type":"session","message":{"type":"fetch_agent_response","payload":{"requestId":"request-1","agent":null}}}
+  ]
+}

@@ -325,6 +325,10 @@ pub enum WorkspaceCommand {
 #[derive(Debug, Subcommand)]
 pub enum ProjectCommand {
     Ls,
+    /// Register a directory as a project
+    Create {
+        path: PathBuf,
+    },
     Delete(IdArgs),
 }
 

@@ -1,0 +1,440 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "status": "passed",
+  "profile": "release",
+  "rounds": 3,
+  "sequential": true,
+  "scope": "same strict 0.18.2 SDK; 30 serial status RPCs + project/workspace + deterministic Claude create/send/running cancel/archive lifecycle per daemon",
+  "order": [
+    "rust,node",
+    "node,rust",
+    "rust,node"
+  ],
+  "isolation": "fresh private worktree-local home and random loopback endpoint for every sample; no real model or production relay",
+  "memoryScope": "Linux /proc VmRSS/VmHWM of daemon; process-tree RSS separately sums RSS including offline provider children (shared pages can be counted more than once). Three snapshots: ready, active held turn, workload end; sampled peak is not lifetime peak.",
+  "timingScope": "startup includes test adapter and SDK handshake; workload excludes startup/cleanup; polling for deterministic completion is included. Node uses upstream in-memory provider, Rust an offline Claude RPC subprocess.",
+  "percentileScope": "nearest-rank on 90 get_status RPCs per daemon; descriptive only, not a mixed-load P99 SLO or real-model speedup",
+  "source": {
+    "rustDaemonSha256": "81ef22c9a9398e1a1d3da084bc1b1ebeecfc1bb1919d0383e55cb8f547c6cbea"
+  },
+  "environment": {
+    "architecture": "arm64",
+    "kernel": "7.0.0-1013-oracle",
+    "logicalCpus": 4,
+    "node": "v26.13.1",
+    "referenceVersions": {
+      "cli": "0.18.2",
+      "client": "0.18.2",
+      "protocol": "0.18.2"
+    },
+    "loadAverageBefore": [
+      3.76,
+      3.65,
+      2.32
+    ],
+    "loadAverageAfter": [
+      1.86,
+      3.12,
+      2.22
+    ]
+  },
+  "samples": [
+    {
+      "round": 1,
+      "kind": "rust",
+      "startupMs": 92.527,
+      "workloadMs": 350.464,
+      "peakSampledDaemonRssMiB": 20.07,
+      "daemonHwmMiB": 20.07,
+      "peakSampledProcessTreeRssMiB": 30.676,
+      "memorySamples": [
+        {
+          "rssMiB": 13.711,
+          "hwmMiB": 13.711,
+          "treeRssMiB": 13.711,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 20.066,
+          "hwmMiB": 20.066,
+          "treeRssMiB": 30.676,
+          "directChildren": 1
+        },
+        {
+          "rssMiB": 20.07,
+          "hwmMiB": 20.07,
+          "treeRssMiB": 20.07,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        12.463,
+        1.346,
+        1.117,
+        0.937,
+        1.01,
+        1.098,
+        1.069,
+        1.058,
+        1.203,
+        1.723,
+        0.894,
+        0.779,
+        0.704,
+        0.655,
+        0.638,
+        0.695,
+        0.618,
+        0.584,
+        0.605,
+        0.614,
+        0.655,
+        0.639,
+        0.649,
+        0.599,
+        0.576,
+        0.608,
+        0.577,
+        0.544,
+        0.564,
+        0.841
+      ]
+    },
+    {
+      "round": 1,
+      "kind": "node",
+      "startupMs": 1938.92,
+      "workloadMs": 17576.476,
+      "peakSampledDaemonRssMiB": 264.211,
+      "daemonHwmMiB": 264.211,
+      "peakSampledProcessTreeRssMiB": 264.211,
+      "memorySamples": [
+        {
+          "rssMiB": 253.02,
+          "hwmMiB": 253.02,
+          "treeRssMiB": 253.02,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 263.996,
+          "hwmMiB": 263.996,
+          "treeRssMiB": 263.996,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 264.211,
+          "hwmMiB": 264.211,
+          "treeRssMiB": 264.211,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        524.798,
+        507.311,
+        510.74,
+        506.056,
+        504.702,
+        505.872,
+        505.981,
+        507.745,
+        503.739,
+        504.99,
+        504.614,
+        504.689,
+        504.637,
+        503.697,
+        505.766,
+        502.094,
+        506.011,
+        502.782,
+        503.706,
+        505.568,
+        502.449,
+        502.554,
+        504.776,
+        507.255,
+        504.549,
+        504.895,
+        506.951,
+        505.132,
+        504.131,
+        505.526
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "node",
+      "startupMs": 1964.803,
+      "workloadMs": 15597.405,
+      "peakSampledDaemonRssMiB": 262.828,
+      "daemonHwmMiB": 262.828,
+      "peakSampledProcessTreeRssMiB": 262.828,
+      "memorySamples": [
+        {
+          "rssMiB": 259.344,
+          "hwmMiB": 259.344,
+          "treeRssMiB": 259.344,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 262.609,
+          "hwmMiB": 262.609,
+          "treeRssMiB": 262.609,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 262.828,
+          "hwmMiB": 262.828,
+          "treeRssMiB": 262.828,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        519.462,
+        503.816,
+        504.968,
+        504.411,
+        505.591,
+        507.838,
+        505.465,
+        504.333,
+        506.175,
+        507.556,
+        505,
+        505.655,
+        503.564,
+        502.756,
+        503.474,
+        507.351,
+        505.743,
+        506.347,
+        504.392,
+        506.594,
+        502.692,
+        502.823,
+        505.775,
+        505.391,
+        506.407,
+        506.582,
+        507.028,
+        507.054,
+        507.407,
+        505.285
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "rust",
+      "startupMs": 44.474,
+      "workloadMs": 287.359,
+      "peakSampledDaemonRssMiB": 20.156,
+      "daemonHwmMiB": 20.156,
+      "peakSampledProcessTreeRssMiB": 30.758,
+      "memorySamples": [
+        {
+          "rssMiB": 13.711,
+          "hwmMiB": 13.711,
+          "treeRssMiB": 13.711,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 20.148,
+          "hwmMiB": 20.148,
+          "treeRssMiB": 30.758,
+          "directChildren": 1
+        },
+        {
+          "rssMiB": 20.156,
+          "hwmMiB": 20.156,
+          "treeRssMiB": 20.156,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        2.492,
+        0.805,
+        1.271,
+        1.977,
+        1.974,
+        1.446,
+        1.959,
+        1.329,
+        1.266,
+        1.496,
+        0.944,
+        1.072,
+        1.386,
+        0.722,
+        1.609,
+        2.093,
+        1.386,
+        1.296,
+        1.595,
+        0.664,
+        2.048,
+        1.11,
+        1.129,
+        0.979,
+        0.781,
+        0.802,
+        0.87,
+        0.916,
+        1.255,
+        1.246
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "rust",
+      "startupMs": 31.618,
+      "workloadMs": 271.222,
+      "peakSampledDaemonRssMiB": 20.145,
+      "daemonHwmMiB": 20.145,
+      "peakSampledProcessTreeRssMiB": 30.746,
+      "memorySamples": [
+        {
+          "rssMiB": 13.699,
+          "hwmMiB": 13.699,
+          "treeRssMiB": 13.699,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 20.141,
+          "hwmMiB": 20.141,
+          "treeRssMiB": 30.746,
+          "directChildren": 1
+        },
+        {
+          "rssMiB": 20.145,
+          "hwmMiB": 20.145,
+          "treeRssMiB": 20.145,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        1.18,
+        0.752,
+        0.666,
+        0.621,
+        0.575,
+        0.638,
+        0.552,
+        0.609,
+        0.681,
+        1.926,
+        0.731,
+        0.711,
+        0.754,
+        0.671,
+        0.644,
+        0.615,
+        0.653,
+        0.606,
+        0.619,
+        0.578,
+        0.582,
+        0.578,
+        0.527,
+        0.529,
+        0.544,
+        0.535,
+        0.572,
+        0.597,
+        0.531,
+        0.588
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "node",
+      "startupMs": 1955.992,
+      "workloadMs": 17569.09,
+      "peakSampledDaemonRssMiB": 265.094,
+      "daemonHwmMiB": 265.094,
+      "peakSampledProcessTreeRssMiB": 265.094,
+      "memorySamples": [
+        {
+          "rssMiB": 254.422,
+          "hwmMiB": 254.422,
+          "treeRssMiB": 254.422,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 264.84,
+          "hwmMiB": 264.84,
+          "treeRssMiB": 264.84,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 265.094,
+          "hwmMiB": 265.094,
+          "treeRssMiB": 265.094,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        523.654,
+        505.609,
+        505.8,
+        504.933,
+        506.237,
+        507.704,
+        505.428,
+        504.223,
+        507.155,
+        506.111,
+        505.647,
+        503.985,
+        505.881,
+        506.686,
+        506.351,
+        508.092,
+        506.817,
+        505.222,
+        503.976,
+        506.808,
+        508.988,
+        505.869,
+        504.616,
+        506.176,
+        505.451,
+        505.897,
+        506.659,
+        505.46,
+        507.043,
+        505.751
+      ]
+    }
+  ],
+  "summary": {
+    "rust": {
+      "medianStartupMs": 44.474,
+      "medianWorkloadMs": 287.359,
+      "medianDaemonRssMiB": 20.145,
+      "medianProcessTreeRssMiB": 30.746,
+      "statusRpcSamples": 90,
+      "statusP50Ms": 0.731,
+      "statusP95Ms": 1.977,
+      "statusP99Ms": 12.463
+    },
+    "node": {
+      "medianStartupMs": 1955.992,
+      "medianWorkloadMs": 17569.09,
+      "medianDaemonRssMiB": 264.211,
+      "medianProcessTreeRssMiB": 264.211,
+      "statusRpcSamples": 90,
+      "statusP50Ms": 505.647,
+      "statusP95Ms": 508.988,
+      "statusP99Ms": 524.798
+    }
+  },
+  "comparison": {
+    "workloadSpeedup": 61.14,
+    "workloadReductionPct": 98.364,
+    "daemonRssReductionPct": 92.375,
+    "processTreeRssReductionPct": 88.363
+  },
+  "validity": "invalid-comparison",
+  "invalidReason": "Test discovery wrote only pid/listen. Original Node get_status requires startedAt/hostname/uid and retried 10 x 50ms before degraded fallback. Timings and derived comparisons are withdrawn; rerun after complete PID record and non-null startedAt assertion."
+}

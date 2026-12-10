@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "scope": "rp-4a-node-client-compat-e2e-round9",
+  "prd": "docs/prd/rp-4a-node-client-compat-e2e.md",
+  "status": "passed",
+  "commands": [
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs tests/node_compat/wire.test.mjs",
+      "exitCode": 0,
+      "passed": 44,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node tests/e2e_node_compat.mjs --oracle --rust-cli <task-target>/debug/rust-paseo",
+      "exitCode": 0,
+      "passed": 57,
+      "failed": 0
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo build --release -j 2 -p paseo-daemon -p paseo-cli && node tests/node_compat/benchmark.mjs --report <fresh-worktree-path>",
+      "exitCode": 0,
+      "sequentialRounds": 3,
+      "samples": 6
+    }
+  ],
+  "cargo": {
+    "resultGroups": 76,
+    "passed": 480,
+    "failed": 0,
+    "ignored": 0,
+    "includesDoctests": true,
+    "rawLog": "target/node-compat/cargo-workspace-round9-retry.log",
+    "logSha256": "744efb858068898f00f35e98cc5a8e3ecdbb8edc67d6d7c680b3a91287f9e967"
+  },
+  "integration": {
+    "report": "tests/fixtures/node_compat/integration-round9-report.json",
+    "passed": 97,
+    "failed": 0,
+    "fullInterop": true,
+    "pending": [],
+    "directions": {
+      "node-client-to-rust-daemon": "passed",
+      "node-cli-to-rust-daemon": "passed",
+      "rust-cli-to-node-daemon": "passed",
+      "node-client-protected-relay": "passed"
+    },
+    "referenceVersions": {
+      "cli": "0.18.2",
+      "client": "0.18.2",
+      "protocol": "0.18.2",
+      "server": "0.18.2"
+    }
+  },
+  "performance": {
+    "report": "tests/fixtures/node_compat/benchmark-round9-report.json",
+    "invalidInitialComparison": "tests/fixtures/node_compat/benchmark-round9-before-discovery-fix.json",
+    "note": "First PID fixture triggered upstream 10 x 50ms retries; its 61x timing ratio is invalid and withdrawn. Final sample requires complete PID record and non-null startedAt on every timed status RPC."
+  },
+  "earlierAttempts": [
+    {
+      "command": "cargo test --workspace",
+      "exitCode": 101,
+      "reason": "No space left on device while compiling/linking; no Node integration run in this attempt",
+      "log": "target/node-compat/cargo-workspace-round9.log",
+      "recovery": "Removed only debug symbols from 86 task-target ELF executables older than ten minutes; reclaimed about 8.14 GiB. No cargo clean, release artifact modification or other project cleanup."
+    },
+    {
+      "scope": "single reverse CLI status differential after PID correction",
+      "passed": 1,
+      "failed": 1,
+      "code": "CLI_CONTRACT_MISMATCH",
+      "log": "target/node-compat/reverse-round9-complete-discovery.json",
+      "resolution": "Immediate isolated status output replay matched; standalone reverse lifecycle then passed 9/9 and final exact acceptance passed all 97 checks. No assertion relaxation or baseline edit."
+    }
+  ],
+  "staticChecks": {
+    "changedRustRustfmt": "passed",
+    "changedJsSyntax": "passed",
+    "gitDiffCheck": "passed"
+  },
+  "cleanup": {
+    "sandboxDirectoriesRemaining": 0,
+    "suiteProcessesRemaining": 0
+  },
+  "boundaries": [
+    "original installation read-only",
+    "no production home or 6767 connection",
+    "no production relay or real model call",
+    "test-only complete paseo.pid discovery adapter",
+    "not official UI or mixed-load P99/RSS SLO acceptance"
+  ]
+}
