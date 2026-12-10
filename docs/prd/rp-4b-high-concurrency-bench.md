@@ -93,6 +93,7 @@
 | `scripts/tests/test_bench*.py` | 统计、过载、超时、流与清理回归测试 |
 | `docs/validation/rp-4b-high-concurrency-bench.json` | 前轮预研验证的脱敏摘要，明确不等于性能达标 |
 | `docs/validation/rp-4b-high-concurrency-round4.json` | 第 4 轮 release 构建、30 项测试、真实协议差分及依赖阻塞证据 |
+| `docs/validation/rp-4b-high-concurrency-round8.json` | 第 8 轮 release 构建、48 项 Python 回归、fixture quick 与 Node/Rust 合同探针复核 |
 
 ## 8. 本轮预研验证边界
 
@@ -109,3 +110,9 @@
 探针结果固定 `measurement_kind=paseo_adapter_probe`、`acceptance.eligible=false`、`acceptance.passed=false`、`perf_gain=null`、`mem_reduction=null`。探针无持续高负载、无正式生命周期监督器验收、无 mock Provider 流；失败退出非零，不回退 fixture。它只用于提前确认已合入公开接口，前置完成后仍需实现真实 Provider 流适配及完整负载。
 
 WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非回环地址；限制帧/消息大小、鉴权/握手时间和 pending/event 队列。验证握手 Upgrade/Connection/Accept、服务器帧掩码/保留位/控制帧规则，支持文本分片和 ping/pong；超时、拒绝、EOF、事件队列满均唤醒等待者并清理连接。daemon 的 ready home 必须解析至本探针创建的临时根内，凭据不进入输出，发现记录以 0600 写入。所有异常路径终止并等待自有进程组，移除临时目录。
+
+## 10. 第 8 轮：预研回归复核（非正式性能验收）
+
+按指定独立 target 完成 release build，48 项 `test_bench*.py` 全部通过；`--quick` fixture 100/100 长连接请求、40/40 CLI 请求成功，并收到 2,000 次扇出投递，未发现流 gap/duplicate/order/payload/error。Node 与 Rust 的真实小探针均通过鉴权、双订阅、三条时间线事件、8 次 RPC、4 个 CLI JSON 命令和版本检查；两端自有 daemon 均已回收，临时目录均已删除。逐项命令和脱敏摘要见 `docs/validation/rp-4b-high-concurrency-round8.json`。
+
+以上 quick 仍是 fixture 自测，真实探针仍是 idle Agent + plugin 时间线注入；均没有 Provider 驱动的 10 路持续流，也没有正式窗口，因此 `acceptance.eligible=false`、`perf_gain=null`、`mem_reduction=null`。复核时 `rp-3c-rust-cli` 仍 `done=false` 且报告接口阻塞，`rp-3d-daemon-lifecycle-supervisor` 仍 `done=false`；预研交付保持上限 80%，不得接入正式 rust/node/compare 或宣称性能达标。
