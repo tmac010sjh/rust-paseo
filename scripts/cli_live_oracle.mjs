@@ -57,9 +57,15 @@ async function invoke(kind, argv, target, { json = true, allowError = false } = 
       try { diagnostic = JSON.parse(stderr).error; } catch {}
       results.cli_failure = { code: diagnostic?.code, message: diagnostic?.message?.replaceAll(root, '<temporary-home>').slice(0, 140) };
     }
-    assert.equal(code, 0, `CLI failed: ${kind} ${argv[0]}`); assert.equal(stderr, '');
+    assert.equal(code, 0, `CLI failed: ${kind} ${argv[0]}`);
+    // Upstream run prints workspace setup hints on stderr even with --json.
+    // Compare its stdout JSON while keeping the Rust machine-output path clean.
+    if (!(kind === 'original' && argv[0] === 'run')) assert.equal(stderr, '');
   }
-  return { code, data: json && (code === 0 ? stdout : stderr).trim() ? JSON.parse(code === 0 ? stdout : stderr) : stdout.trim() };
+  const text = code === 0 ? stdout : stderr;
+  const machineText = kind === 'original' && argv[0] === 'run' && code !== 0
+    ? text.slice(text.lastIndexOf('\n{') + 1) : text;
+  return { code, data: json && machineText.trim() ? JSON.parse(machineText) : stdout.trim() };
 }
 const results = {};
 async function verifyFollow(id, target) {
@@ -238,7 +244,7 @@ try {
   Object.assign(results, { baseline: pkg.version, passed: true, checks, scope: 'Rust and upstream CLI subprocesses against an isolated real upstream Node daemon with upstream in-memory deterministic providers; no real model, production home, or production endpoint', excluded: ['Node/Rust full daemon equivalence', 'real model execution', 'import of real provider history', 'native provider enforcement of outputSchema'] });
 } catch (error) {
   // Never print third-party diagnostics, environment, credentials or socket frames.
-  Object.assign(results, { passed: false, stage, checks, reason: error.code === 'ERR_ASSERTION' ? error.message.split('\n')[0].slice(0, 120) : 'Oracle stage failed; inspect script and reproduce in isolation' });
+  Object.assign(results, { passed: false, stage, checks, error_kind: error.name, reason: error.code === 'ERR_ASSERTION' ? error.message.split('\n')[0].slice(0, 120) : 'Oracle stage failed; inspect script and reproduce in isolation' });
   process.exitCode = 1;
 } finally {
   if (daemon && daemon.exitCode === null) { daemon.kill('SIGTERM'); await deadline(daemonExit, 5000).catch(async () => { daemon.kill('SIGKILL'); await deadline(daemonExit, 2000).catch(() => {}); }); }
