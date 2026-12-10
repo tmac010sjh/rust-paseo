@@ -7,6 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { fixture, JsonPeer, WebSocket, closed, connect, sdk, admission, quiet, deadline, root } from './relay_bridge_harness.mjs';
 
+const outputIndex = process.argv.indexOf('--output');
+const output = outputIndex >= 0 ? process.argv[outputIndex + 1] : 'e2ee-oracle-result.json';
+assert(output && /^[a-z0-9-]+\.json$/.test(output), 'output must be a fixture basename');
 const start = performance.now();
 const cases = [];
 function accepted(peer) {
@@ -133,8 +136,8 @@ try {
   await modeCase(true);
   await downgradeCase();
   await disabledCase();
-  // Explicitly preserve the public auth discrepancy in the independent oracle.
-  // Rust missing-token rejection is exercised above, not inferred from source.
+  // Strict localCredential remains the deliberate default. The explicit Node
+  // policy, no-credential SDK and password matrix have their own wire oracle.
   const nodeNoCredential = await admission.resolveSessionAdmission({});
   assert(nodeNoCredential.admission && !nodeNoCredential.rejection);
   const result = {
@@ -142,12 +145,12 @@ try {
     executable: 'formal paseo-daemon --home <private-temp> --listen 127.0.0.1:0 --worker-threads 4',
     reproduction: 'PASEO_RELAY_DAEMON=<task-target>/release/paseo-daemon node scripts/relay_bridge_e2ee_oracle.mjs',
     cases, elapsed_ms: +(performance.now() - start).toFixed(3),
-    auth_difference: { node_without_passwordHash: 'admits no-credential hello', rust_shared_gate: 'password_required', official_pairing_without_localCredential: 'not compatible; public auth integration remains separate' },
+    auth_policy: { default: 'strict localCredential; missing/wrong credentials rejected', node_compatible: 'explicit daemon.auth.mode=nodeCompatible; shared local/relay policy', admission_oracle: 'scripts/relay_bridge_admission_oracle.mjs', official_ui: 'not exercised' },
     tls_scope: 'Node oracle uses loopback WS; trusted TLS + Noise + dispatcher is independently covered by Rust unit test; no trust bypass exposed',
     excluded: ['official UI', 'production relay', 'real model calls', 'full-product mixed-load performance'],
   };
   if (!process.argv.includes('--no-write')) {
-    await writeFile(join(root, 'crates/paseo-daemon/fixtures/relay-bridge/e2ee-oracle-result.json'), `${JSON.stringify(result, null, 2)}\n`);
+    await writeFile(join(root, 'crates/paseo-daemon/fixtures/relay-bridge', output), `${JSON.stringify(result, null, 2)}\n`);
   }
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {

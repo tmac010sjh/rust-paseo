@@ -3,7 +3,7 @@ use std::{num::NonZeroUsize, sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use paseo_daemon::{
-    auth::LocalCredential,
+    auth::{LocalCredential, SessionAdmission},
     dispatch::SessionDispatcher,
     relay_bridge::{RelayConfig, RelayLimits, WebSocketTransport},
     server::{RelaySessionConfig, SessionServer, SessionServerConfig},
@@ -40,6 +40,14 @@ impl Fixture {
         config: SessionServerConfig,
         limits: RelayLimits,
     ) -> Self {
+        Self::with_policy(require_protected, config, limits, None).await
+    }
+    async fn with_policy(
+        require_protected: bool,
+        config: SessionServerConfig,
+        limits: RelayLimits,
+        admission: Option<SessionAdmission>,
+    ) -> Self {
         let home = TempDir::new().unwrap();
         let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -58,10 +66,12 @@ impl Fixture {
             keypair: daemon.clone(),
             limits,
         };
-        let server = SessionServer::bind_with_relay(
+        let server = SessionServer::bind_with_admission(
             config,
             dispatcher.clone(),
-            LocalCredential::from_token(TOKEN).unwrap(),
+            Arc::new(admission.unwrap_or_else(|| {
+                SessionAdmission::LocalCredential(LocalCredential::from_token(TOKEN).unwrap())
+            })),
             Some(relay),
         )
         .await
@@ -225,6 +235,180 @@ async fn closed(transport: &mut WebSocketTransport<TcpStream>) {
         Ok(None) | Err(_)
     ));
 }
+async fn local_hello(fixture: &Fixture, value: &Value) -> (Socket, Option<Value>) {
+    let stream = TcpStream::connect(fixture.server.local_addr())
+        .await
+        .unwrap();
+    stream.set_nodelay(true).unwrap();
+    let (mut socket, _) = client_async(format!("ws://{}", fixture.server.local_addr()), stream)
+        .await
+        .unwrap();
+    socket.send(Message::text(value.to_string())).await.unwrap();
+    let message = timeout(WAIT, socket.next()).await.unwrap();
+    let value = match message {
+        Some(Ok(Message::Text(text))) => Some(serde_json::from_str(&text).unwrap()),
+        _ => None,
+    };
+    (socket, value)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explicit_node_policy_is_identical_for_local_protected_and_legacy_hello() {
+    let hash = bcrypt::hash("synthetic-relay-password", 4).unwrap();
+    // The final hash matches Node config syntax but has an invalid bcrypt cost:
+    // it must require authentication and fail password checks, never short-cut.
+    let bad_cost = hash.replacen("$04$", "$99$", 1);
+    for password_hash in [None, Some(&hash), Some(&bad_cost)] {
+        let mut auth = json!({"mode":"nodeCompatible"});
+        if let Some(hash) = password_hash {
+            auth["password"] = json!(hash);
+        }
+        let admission = SessionAdmission::from_config(
+            Some(&json!({"daemon":{"auth":auth}})),
+            LocalCredential::from_token(TOKEN).unwrap(),
+        )
+        .unwrap();
+        let fixture = Fixture::with_policy(
+            false,
+            SessionServerConfig::default(),
+            RelayLimits::default(),
+            Some(admission),
+        )
+        .await;
+        let mut control = fixture.socket().await;
+        let mut healthy = fixture.healthy(&mut control, "healthy", false).await;
+        let mut cases = vec![
+            (hello(None), password_hash.map(|_| "password_required")),
+            (hello(Some(TOKEN)), None),
+            (
+                hello(Some("wrong")),
+                password_hash.map(|_| "incorrect_password"),
+            ),
+            (hello(Some("")), password_hash.map(|_| "incorrect_password")),
+        ];
+        for password in ["synthetic-relay-password", "wrong", ""] {
+            let mut value = hello(None);
+            value["auth"] = json!({"kind":"password","password":password});
+            let rejection = match password_hash {
+                None => None,
+                Some(h) if h == &hash && password == "synthetic-relay-password" => None,
+                Some(_) => Some("incorrect_password"),
+            };
+            cases.push((value, rejection));
+        }
+        for (i, (value, rejection)) in cases.iter().enumerate() {
+            let (mut local, initial) = local_hello(&fixture, value).await;
+            let initial = initial.expect("valid hello must produce an admission decision");
+            for legacy in [false, true] {
+                let mut channel = fixture
+                    .channel(&mut control, &format!("case-{i}-{legacy}"), legacy)
+                    .await;
+                channel.send(&Frame::text(value.to_string())).await.unwrap();
+                let remote = recv(&mut channel).await;
+                if let Some(reason) = rejection {
+                    let expected =
+                        json!({"type":"hello.rejected","reason":reason,"accepts":["password"]});
+                    assert_eq!(initial, expected);
+                    assert_eq!(remote, expected);
+                    assert!(matches!(
+                        timeout(WAIT, channel.receive()).await.unwrap(),
+                        Ok(None) | Err(_)
+                    ));
+                } else {
+                    assert_eq!(initial["message"]["payload"]["status"], "server_info");
+                    assert_eq!(remote["message"]["payload"]["status"], "server_info");
+                    healthy_rpc(&mut channel).await;
+                }
+                let _ = channel.close(1000, "test complete").await;
+            }
+            let _ = local.close(None).await;
+            healthy_rpc(&mut healthy).await;
+            pong(&mut control).await;
+        }
+        // Full wire validation precedes the no-hash short-cut too.
+        for (i, invalid) in [
+            json!(null),
+            json!({"kind":"unknown"}),
+            json!({"kind":"password","password":null}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut value = hello(None);
+            value["auth"] = invalid;
+            let (_, initial) = local_hello(&fixture, &value).await;
+            assert!(initial.is_none());
+            let mut channel = fixture
+                .channel(&mut control, &format!("malformed-{i}"), false)
+                .await;
+            channel.send(&Frame::text(value.to_string())).await.unwrap();
+            assert!(matches!(
+                timeout(WAIT, channel.receive()).await.unwrap(),
+                Ok(None) | Err(_)
+            ));
+            healthy_rpc(&mut healthy).await;
+            pong(&mut control).await;
+        }
+        let mut incompatible = hello(None);
+        incompatible["protocolVersion"] = json!(2);
+        let (_, initial) = local_hello(&fixture, &incompatible).await;
+        assert_eq!(initial.unwrap()["reason"], "incompatible_protocol");
+        let mut channel = fixture.channel(&mut control, "wrong-version", false).await;
+        channel
+            .send(&Frame::text(incompatible.to_string()))
+            .await
+            .unwrap();
+        assert_eq!(recv(&mut channel).await["reason"], "incompatible_protocol");
+        fixture.server.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn password_budget_wait_and_hashing_obey_both_ingress_hello_deadlines() {
+    let hash = bcrypt::hash("synthetic-relay-password", 4)
+        .unwrap()
+        .replacen("$04$", "$12$", 1);
+    let admission =
+        SessionAdmission::NodeCompatible(paseo_daemon::auth_admission::AdmissionPolicy::new(
+            Some(hash),
+            Some(LocalCredential::from_token(TOKEN).unwrap()),
+            NonZeroUsize::new(1).unwrap(),
+        ));
+    let mut config = SessionServerConfig::default();
+    config.transport.handshake_timeout = Duration::from_millis(40);
+    let fixture = Fixture::with_policy(true, config, RelayLimits::default(), Some(admission)).await;
+    let mut control = fixture.socket().await;
+    let mut healthy = fixture.healthy(&mut control, "healthy", false).await;
+    let mut password = hello(None);
+    password["auth"] = json!({"kind":"password","password":"slow-synthetic-check"});
+    let (_, initial) = local_hello(&fixture, &password).await;
+    assert!(
+        initial.is_none(),
+        "local password computation must hit the hello deadline"
+    );
+    let mut channel = fixture
+        .channel(&mut control, "bounded-password-wait", false)
+        .await;
+    channel
+        .send(&Frame::text(password.to_string()))
+        .await
+        .unwrap();
+    assert!(matches!(
+        timeout(Duration::from_millis(200), channel.receive())
+            .await
+            .unwrap(),
+        Ok(None) | Err(_)
+    ));
+    healthy_rpc(&mut healthy).await;
+    pong(&mut control).await;
+    let (_, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
+    assert_eq!(
+        initial.unwrap()["message"]["payload"]["status"],
+        "server_info"
+    );
+    fixture.server.shutdown().await.unwrap();
+}
+
 async fn run_case(legacy: bool) {
     let fixture = Fixture::standard(!legacy).await;
     let mut control = fixture.socket().await;

@@ -73,6 +73,7 @@
 | `crates/paseo-daemon/tests/relay_bridge_binary.rs` | 正式二进制的 relay 禁用、非法配置/身份拒绝与脱敏错误 |
 | `scripts/relay_bridge_harness.mjs` | 私有临时 home、真实二进制与密文转发 mock relay 共用设施 |
 | `scripts/relay_bridge_e2ee_oracle.mjs` | 只读 Node v0.18.2 relay 模块和严格 SDK 实际连 Rust daemon |
+| `scripts/relay_bridge_admission_oracle.mjs` | 公共准入 Node schema/resolver 与正式二进制 wire / 严格 SDK 差分（第 14 轮） |
 | `scripts/relay_bridge_bench.mjs` | 三轮串行 release 本地/relay 耗时、原始样本与独立 daemon RSS |
 
 正式阶段验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`；有界队列、去重/失效代、指数退避极限、ready/心跳超时、TLS URL、mock 多连接/重连/回收均需覆盖。`cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check`。具体实测结果见下文，不预填 P99/RSS 或性能提升。
@@ -174,6 +175,14 @@
 - bcrypt 采用公共模块的有界阻塞池；本地与 relay 的完整 hello 准入（包括等待预算和密码计算）均有超时，单个失败或慢连接不能影响健康会话、其他远端、控制心跳和统一停机。密码模式拒绝帧声明 `accepts:["password"]`，严格默认仍保留原拒绝合同。
 - 新增 Node/Rust wire 差分脚本，使用真实只读 v0.18.2 resolver、协议 schema、SDK、正式二进制、私有临时 home 和 loopback mock；覆盖严格默认、显式无密码/有密码、正确/错误 password 与 localCredential、空值/坏 hash、坏 hello、隔离、重连后重新鉴权和 SIGTERM。SDK 不注入 localCredential 的 protected/legacy 配对准入须实际验证，不能宣称官方 UI 已验收。
 - 通过定向/全量测试、fmt、标准全依赖严格 Clippy 后，再用本轮 release 二进制串行运行独立 Oracle 与三轮性能脚本，保留新文件，不覆盖第 13 轮历史证据。既有性能口径仍限 loopback `project.list`，不替代五分钟 Provider/PTY 混合负载或生产中继验收。
+
+## 18. 第 14 轮实现与阶段证据
+
+- 公共 `SessionAdmission` 已接入本地/relay 的同一 `authenticate_hello`，正式入口从显式 home 读取准入配置；既有 bind API 与缺省 mode 仍严格校验 localCredential。`nodeCompatible` 模式共享同一个 `AdmissionPolicy` 与最大 2 个 bcrypt 计算预算，完整 hello 受期限约束。
+- 新增 4 项 Rust 回归（两个 E2EE、两个正式二进制测试）定向通过：本地/protected/legacy 相同准入矩阵、schema 与版本优先、密码计算和预算等待超时、坏配置 ready 前拒绝、明确 opt-in 才允许无凭据 hello。连同原桥接测试共 11 项定向通过。测试使用合成 hash 与临时端口/home。
+- 独立 `relay_bridge_admission_oracle.mjs` 初次在 debug 二进制验证 **121 个 wire 场景、16 个严格 SDK 场景、4 个配置场景全部通过**。显式无密码模式下，真实 browser SDK 不提供 password/localCredential，实际完成 protected Noise、hello、project.list 及控制断线后的新连接；真实 Node legacy channel 的无凭据 hello 也通过。此结果验证 SDK 配对准入合同，不代表官方 UI 浏览器流程。
+- Node `bcryptjs` 对格式正确但 cost=99 的 hash 会抛异常，真实 `websocket-server.admitPendingHello` 将其统一为 `incorrect_password`；Oracle 按实际入口捕获合同比较，Rust 公共策略同样 fail-closed。无密码时 malformed/null auth 仍在 schema 层关闭；空/坏格式 hash 在 Node 配置 schema 和 Rust 启动入口均拒绝，不能当无密码放行。
+- `cargo check --offline --locked -p paseo-daemon --all-targets`、定向测试与标准 `cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings` 均通过；无需 `--no-deps` 或修改 vendor。全量测试、release 重验与三轮新测量另行记录。
 
 ## 12. 第 8 轮正式实现记录
 

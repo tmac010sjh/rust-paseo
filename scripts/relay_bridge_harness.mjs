@@ -124,7 +124,7 @@ export class MockRelay {
     ws.on('message', (data, binary) => {
       this.wireFrames++;
       // Only synthetic handshake or ciphertext may pass through the relay.
-      assert(!this.token || !data.includes(Buffer.from(this.token)), 'credential escaped E2EE');
+      assert([this.token, ...(this.secrets ?? [])].filter(Boolean).every(secret => !data.includes(Buffer.from(secret))), 'credential escaped E2EE');
       assert(!data.includes(Buffer.from('project.list.request')), 'RPC escaped E2EE');
       const target = other();
       if (target?.readyState === WebSocket.OPEN) target.send(data, { binary });
@@ -168,7 +168,7 @@ export class MockRelay {
     await deadline(new Promise(resolve => this.wss.close(resolve)), 'mock shutdown');
   }
 }
-export async function fixture({ binary, relay = true, protectedOnly = true, legacyConfig = false } = {}) {
+export async function fixture({ binary, relay = true, protectedOnly = true, legacyConfig = false, authConfig } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'rp3b-relay-'));
   const mock = relay ? new MockRelay() : null;
   let child;
@@ -182,7 +182,7 @@ export async function fixture({ binary, relay = true, protectedOnly = true, lega
       ...(legacyConfig ? {} : { enabled: true }), endpoint: mock.endpoint,
       publicEndpoint: 'advertised.invalid:443', useTls: false, publicUseTls: true,
       requireProtectedSecurity: protectedOnly,
-    } : { enabled: false } } };
+    } : { enabled: false }, ...(authConfig === undefined ? {} : { auth: authConfig }) } };
     await writeFile(join(home, 'config.json'), JSON.stringify(config), { mode: 0o600 });
     await writeFile(join(home, 'local-credential'), `${token}\n`, { mode: 0o600 });
     if (relay) {
@@ -228,7 +228,8 @@ export async function fixture({ binary, relay = true, protectedOnly = true, lega
           // server-id belongs to public dispatcher identity even without relay.
           assert((await readFile(join(home, 'server-id'), 'utf8')).trim().length > 0);
         }
-        assert(!stderr.includes(token) && !stderr.includes(document.secretKeyB64), 'diagnostics must omit secrets');
+        const secrets = [token, document.secretKeyB64, authConfig?.password].filter(Boolean);
+        assert(secrets.every(secret => !stderr.includes(secret)), 'diagnostics must omit secrets');
         stopped = true;
       },
       async cleanup() {
@@ -247,7 +248,7 @@ export class JsonPeer {
   messages = new Inbox();
   opened = new Inbox();
   nextId = 0;
-  static async open(f, { local = false, legacyMode = false, token = f.token } = {}) {
+  static async open(f, { local = false, legacyMode = false, token = f.token, auth, helloPatch = {} } = {}) {
     const peer = new JsonPeer();
     peer.ws = new WebSocket(local ? `ws://${f.address}/ws` : f.mock.url());
     const ended = () => { peer.messages.end(); peer.opened.end(); };
@@ -278,7 +279,8 @@ export class JsonPeer {
       peer.send = value => peer.channel.send(JSON.stringify(value));
     }
     await peer.send({ type: 'hello', clientId: 'node-oracle', clientType: 'cli', protocolVersion: 1,
-      ...(token === null ? {} : { auth: { kind: 'localCredential', token } }),
+      ...(auth !== undefined ? { auth } : token === null ? {} : { auth: { kind: 'localCredential', token } }),
+      ...helloPatch,
     });
     peer.initial = await peer.messages.take();
     return peer;
