@@ -1,0 +1,851 @@
+{
+  "baseline": "@getpaseo/server@0.18.2",
+  "tools": [
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c0",
+          "name": "bash",
+          "detail": {
+            "type": "shell",
+            "command": "printf ok"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c0",
+          "name": "bash",
+          "detail": {
+            "type": "shell",
+            "command": "printf ok",
+            "output": "ok",
+            "exitCode": 0
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c1",
+          "name": "bash",
+          "detail": {
+            "type": "shell",
+            "command": "false"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c1",
+          "name": "bash",
+          "detail": {
+            "type": "shell",
+            "command": "false",
+            "output": "bad",
+            "exitCode": 1
+          },
+          "status": "failed",
+          "error": {
+            "content": [
+              {
+                "type": "text",
+                "text": "bad"
+              }
+            ],
+            "exitCode": 1
+          }
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c2",
+          "name": "bash",
+          "detail": {
+            "type": "shell",
+            "command": "true"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c2",
+          "name": "bash",
+          "detail": {
+            "type": "shell",
+            "command": "true",
+            "output": ""
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c3",
+          "name": "read",
+          "detail": {
+            "type": "read",
+            "filePath": "file.rs",
+            "offset": 1,
+            "limit": 3
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c3",
+          "name": "read",
+          "detail": {
+            "type": "read",
+            "filePath": "file.rs",
+            "content": "a\nb",
+            "offset": 1,
+            "limit": 3
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c4",
+          "name": "read",
+          "detail": {
+            "type": "read",
+            "filePath": "file.rs"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c4",
+          "name": "read",
+          "detail": {
+            "type": "read",
+            "filePath": "file.rs",
+            "content": "direct"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c5",
+          "name": "read",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "path": "file.rs",
+              "offset": "invalid"
+            },
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c5",
+          "name": "read",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "path": "file.rs",
+              "offset": "invalid"
+            },
+            "output": {
+              "text": "fallback"
+            }
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c6",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs",
+            "oldString": "a",
+            "newString": "b"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c6",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs",
+            "oldString": "a",
+            "newString": "b",
+            "unifiedDiff": "@@ -1 +1 @@\n-a\n+b"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c7",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs",
+            "oldString": "a",
+            "newString": ""
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c7",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs",
+            "oldString": "a",
+            "newString": ""
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c8",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs",
+            "oldString": "a",
+            "newString": "b"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c8",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs",
+            "oldString": "a",
+            "newString": "b"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c9",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c9",
+          "name": "edit",
+          "detail": {
+            "type": "edit",
+            "filePath": "file.rs"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c10",
+          "name": "edit",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "path": "file.rs",
+              "oldString": "",
+              "newString": "b"
+            },
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c10",
+          "name": "edit",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "path": "file.rs",
+              "oldString": "",
+              "newString": "b"
+            },
+            "output": {
+              "text": "bad"
+            }
+          },
+          "status": "failed",
+          "error": {
+            "text": "bad"
+          }
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c11",
+          "name": "write",
+          "detail": {
+            "type": "write",
+            "filePath": "file.rs",
+            "content": "abc"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c11",
+          "name": "write",
+          "detail": {
+            "type": "write",
+            "filePath": "file.rs",
+            "content": "abc"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c12",
+          "name": "find",
+          "detail": {
+            "type": "search",
+            "query": "*.rs",
+            "toolName": "search"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c12",
+          "name": "find",
+          "detail": {
+            "type": "search",
+            "query": "*.rs",
+            "toolName": "search",
+            "content": "file.rs"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c13",
+          "name": "grep",
+          "detail": {
+            "type": "search",
+            "query": "fn",
+            "toolName": "grep"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c13",
+          "name": "grep",
+          "detail": {
+            "type": "search",
+            "query": "fn",
+            "toolName": "grep"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c14",
+          "name": "ls",
+          "detail": {
+            "type": "search",
+            "query": "ls"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c14",
+          "name": "ls",
+          "detail": {
+            "type": "search",
+            "query": "ls",
+            "content": "one\ntwo"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c15",
+          "name": "ls",
+          "detail": {
+            "type": "search",
+            "query": "src"
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c15",
+          "name": "ls",
+          "detail": {
+            "type": "search",
+            "query": "src"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c16",
+          "name": "extension",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "arbitrary": [
+                1,
+                "two",
+                null
+              ]
+            },
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c16",
+          "name": "extension",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "arbitrary": [
+                1,
+                "two",
+                null
+              ]
+            },
+            "output": {
+              "structuredContent": {
+                "some": "value"
+              }
+            }
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c17",
+          "name": "bash",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "command": 5
+            },
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c17",
+          "name": "bash",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "command": 5
+            },
+            "output": "invalid builtin"
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c18",
+          "name": "shell",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "command": "true"
+            },
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c18",
+          "name": "shell",
+          "detail": {
+            "type": "unknown",
+            "input": {
+              "command": "true"
+            },
+            "output": null
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 0
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c19",
+          "name": "read",
+          "detail": {
+            "type": "unknown",
+            "input": null,
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c19",
+          "name": "read",
+          "detail": {
+            "type": "unknown",
+            "input": null,
+            "output": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "[image]"
+                }
+              ],
+              "structuredContent": {
+                "same": {
+                  "type": "image",
+                  "data": "[image]"
+                }
+              }
+            }
+          },
+          "status": "completed",
+          "error": null
+        }
+      },
+      "imageCount": 1
+    },
+    {
+      "start": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c20",
+          "name": "extension",
+          "detail": {
+            "type": "unknown",
+            "input": {},
+            "output": null
+          },
+          "status": "running",
+          "error": null
+        }
+      },
+      "end": {
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+          "type": "tool_call",
+          "callId": "c20",
+          "name": "extension",
+          "detail": {
+            "type": "unknown",
+            "input": {},
+            "output": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "caption"
+                },
+                {
+                  "type": "text",
+                  "text": "[image]"
+                }
+              ]
+            }
+          },
+          "status": "failed",
+          "error": {
+            "content": [
+              {
+                "type": "text",
+                "text": "caption"
+              },
+              {
+                "type": "text",
+                "text": "[image]"
+              }
+            ]
+          }
+        }
+      },
+      "imageCount": 1
+    }
+  ],
+  "errors": [
+    {
+      "type": "turn_failed",
+      "provider": "pi",
+      "turnId": "oracle-turn",
+      "error": "quota exceeded (stopReason=error, model=xc/gpt-6.1-sol, responseModel=resolved-model, responseId=response-fixture, partial=\"Check\\n\\nPartial reply\")"
+    },
+    {
+      "type": "turn_failed",
+      "provider": "pi",
+      "turnId": "oracle-turn",
+      "error": "No content"
+    },
+    {
+      "type": "turn_failed",
+      "provider": "pi",
+      "turnId": "oracle-turn",
+      "error": "oops (stopReason=error, partial=\"你好\\n\\\"quote\\\"\")"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "clients": 50,
+  "elapsed_ms": 2141.588458,
+  "lost_or_reordered_frames": 0,
+  "payload_bytes": 128,
+  "profile": "debug",
+  "requests": 3200,
+  "requests_per_second": 1494.2179894770425,
+  "response_frames": 6400,
+  "round_trip_max_ms": 201.518268,
+  "round_trip_p50_ms": 28.062089,
+  "round_trip_p99_ms": 137.142516,
+  "rounds_per_client": 64,
+  "runtime_workers": 4,
+  "scope": "short loopback fixture only; clients and server share four workers; no Provider/storage/Node baseline or daemon RSS measurement"
+}
