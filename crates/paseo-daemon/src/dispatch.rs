@@ -674,6 +674,11 @@ impl SessionDispatcher {
                     json!({"requestId":request["requestId"],"agentId":agent_id,"agent":self.agent_snapshot(&record).await?,"error":null}),
                 ))
             }
+            "resume_agent_request" => self.resume_agent(request).await,
+            "update_agent_request" => self.update_agent(request).await,
+            "set_agent_model_request" => self.set_agent_model(request).await,
+            "set_agent_thinking_request" => self.set_agent_thinking(request).await,
+            "wait_for_finish_request" => self.wait_for_finish(request).await,
             // Remaining request families fail explicitly until their adapters are wired.
             _ => Err(DispatchError::unsupported("Request is not integrated yet")),
         }
@@ -923,15 +928,17 @@ impl SessionDispatcher {
             .get(&record.id)
             .await
             .map_err(|_| DispatchError::not_found("Agent not found"))?;
+        let supports_persistence = matches!(record.provider.as_str(), "pi" | "claude" | "codex");
+        let persistence = self.persistence_handle(record);
         let mut snapshot = json!({
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
             "model":record.extra.get("model").unwrap_or(&Value::Null),
             "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
             "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else {"idle"},
-            "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":false,
+            "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":supports_persistence,
                 "supportsDynamicModes":false,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
-            "currentModeId":null,"availableModes":[],"pendingPermissions":self.providers.pending_permissions(&record.id).await,"persistence":null,
+            "currentModeId":null,"availableModes":[],"pendingPermissions":self.providers.pending_permissions(&record.id).await,"persistence":persistence,
             "title":record.extra.get("title").unwrap_or(&Value::Null),"labels":record.labels,"metadata":record.metadata,
             "archivedAt":record.archived_at,
         });
@@ -944,6 +951,459 @@ impl SessionDispatcher {
             }
         }
         Ok(snapshot)
+    }
+
+    fn persistence_handle(&self, record: &AgentRecord) -> Value {
+        if let Some(resume) = record.extra.get("providerResume")
+            && let Some(native_id) = resume["native_id"].as_str()
+            && !native_id.is_empty()
+        {
+            return json!({
+                "provider": record.provider,
+                "sessionId": native_id,
+                "nativeHandle": native_id,
+            });
+        }
+        if record.provider == "pi" {
+            let session_file = self
+                .storage()
+                .home
+                .path()
+                .join("provider-sessions")
+                .join(format!("{}.jsonl", record.id));
+            if session_file.exists() {
+                return json!({
+                    "provider": "pi",
+                    "sessionId": record.id,
+                    "nativeHandle": session_file.to_string_lossy(),
+                });
+            }
+        }
+        Value::Null
+    }
+
+    async fn resume_agent(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let Some(handle) = request.get("handle").filter(|v| v.is_object()) else {
+            return Err(DispatchError::invalid(
+                "Unable to resume agent: missing persistence handle",
+            ));
+        };
+        let provider = text(handle, "provider")?;
+        if !["pi", "claude", "codex"].contains(&provider) {
+            return Err(DispatchError::invalid("Unsupported provider"));
+        }
+        let session_id = text(handle, "sessionId")?;
+        let native_handle = handle["nativeHandle"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(session_id);
+        let overrides = request.get("overrides").filter(|v| v.is_object());
+
+        let matched_id = self
+            .storage()
+            .agents
+            .list_all()
+            .into_iter()
+            .find_map(|rec| {
+                let matches_id = rec.id == session_id;
+                let matches_native = rec
+                    .extra
+                    .get("providerResume")
+                    .and_then(|v| v["native_id"].as_str())
+                    .is_some_and(|nid| nid == session_id || nid == native_handle);
+                if rec.provider == provider && (matches_id || matches_native) {
+                    Some(rec.id.clone())
+                } else {
+                    None
+                }
+            });
+
+        let agent_id = if let Some(existing_id) = matched_id {
+            let _guard = self.agent_locks.lock(existing_id.clone()).await;
+            let ts = now();
+            let model_override = overrides.and_then(|o| o.get("model")).cloned();
+            let thinking_override = overrides.and_then(|o| o.get("thinkingOptionId")).cloned();
+            let title_override = overrides.and_then(|o| o.get("title")).cloned();
+            let native_owned = native_handle.to_owned();
+            let provider_owned = provider.to_owned();
+            self.storage()
+                .agents
+                .update(&existing_id, move |record| {
+                    record.archived_at = None;
+                    if record.last_status == "closed" {
+                        record.last_status = "idle".into();
+                    }
+                    record.updated_at = ts.clone();
+                    if let Some(m) = &model_override {
+                        record.extra.insert("model".into(), m.clone());
+                    }
+                    if let Some(t) = &thinking_override {
+                        record.extra.insert("thinkingOptionId".into(), t.clone());
+                    }
+                    if let Some(title) = &title_override {
+                        if title.is_null() {
+                            record.extra.remove("title");
+                        } else {
+                            record.extra.insert("title".into(), title.clone());
+                        }
+                    }
+                    if provider_owned != "pi" && !record.extra.contains_key("providerResume") {
+                        record.extra.insert(
+                            "providerResume".into(),
+                            json!({
+                                "provider": provider_owned,
+                                "native_id": native_owned,
+                                "cwd": record.cwd,
+                            }),
+                        );
+                    }
+                    Ok(())
+                })
+                .await?
+                .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+            self.manager
+                .unarchive(&existing_id)
+                .await
+                .map_err(|_| DispatchError::internal("Agent unarchive failed"))?;
+            existing_id
+        } else {
+            let cwd = overrides
+                .and_then(|o| o["cwd"].as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    DispatchError::invalid("Resuming an unknown session requires overrides.cwd")
+                })?;
+            let new_id = Uuid::new_v4().to_string();
+            let ts = now();
+            let mut extra = BTreeMap::new();
+            let mut config = json!({"provider": provider, "cwd": cwd});
+            if let Some(o) = overrides {
+                for key in ["title", "model", "thinkingOptionId"] {
+                    if let Some(v) = o.get(key)
+                        && !v.is_null()
+                    {
+                        extra.insert(key.into(), v.clone());
+                        config[key] = v.clone();
+                    }
+                }
+            }
+            extra.insert("config".into(), config);
+            if provider != "pi" {
+                extra.insert(
+                    "providerResume".into(),
+                    json!({
+                        "provider": provider,
+                        "native_id": native_handle,
+                        "cwd": cwd,
+                    }),
+                );
+            }
+            let title = extra
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let record = AgentRecord {
+                id: new_id.clone(),
+                provider: provider.into(),
+                cwd: cwd.into(),
+                created_at: ts.clone(),
+                updated_at: ts,
+                workspace_id: None,
+                archived_at: None,
+                last_status: "idle".into(),
+                labels: BTreeMap::new(),
+                metadata: BTreeMap::new(),
+                extra,
+            };
+            self.storage().agents.upsert(record).await?;
+            self.manager
+                .create(NewAgent {
+                    id: new_id.clone(),
+                    provider: provider.into(),
+                    cwd: cwd.into(),
+                    workspace_id: None,
+                    title,
+                })
+                .await
+                .map_err(|_| DispatchError::internal("Resumed agent state creation failed"))?;
+            new_id
+        };
+
+        let record = self
+            .storage()
+            .agents
+            .get(&agent_id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        let timeline_size = self
+            .storage()
+            .timelines
+            .tail(&agent_id, 1)
+            .await
+            .map(|page| page.rows.last().map_or(0u64, |r| r.seq))
+            .unwrap_or(0);
+        let agent = self.agent_snapshot(&record).await?;
+        Ok(reply(
+            "status",
+            json!({
+                "status": "agent_resumed",
+                "agentId": agent_id,
+                "requestId": req_id,
+                "timelineSize": timeline_size as f64,
+                "agent": agent,
+            }),
+        ))
+    }
+
+    async fn update_agent(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let agent_id = text(request, "agentId")?;
+        let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+        let record = self
+            .storage()
+            .agents
+            .get(agent_id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if record.archived_at.is_some() {
+            return Err(DispatchError::conflict("Agent is archived"));
+        }
+        let new_name = request
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let new_labels: Option<BTreeMap<String, String>> = match request.get("labels") {
+            Some(v) => Some(
+                serde_json::from_value(v.clone())
+                    .map_err(|_| DispatchError::invalid("Invalid labels"))?,
+            ),
+            None => None,
+        };
+        let ts = now();
+        self.storage()
+            .agents
+            .update(agent_id, move |rec| {
+                if let Some(name) = &new_name {
+                    rec.extra.insert("title".into(), json!(name));
+                }
+                if let Some(labels) = &new_labels {
+                    rec.labels = labels.clone();
+                }
+                rec.updated_at = ts.clone();
+                Ok(())
+            })
+            .await?;
+        Ok(reply(
+            "update_agent_response",
+            json!({"requestId": req_id, "agentId": agent_id, "accepted": true, "error": null}),
+        ))
+    }
+
+    async fn set_agent_model(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let agent_id = text(request, "agentId")?;
+        let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+        let record = self
+            .storage()
+            .agents
+            .get(agent_id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if record.archived_at.is_some() {
+            return Err(DispatchError::conflict("Agent is archived"));
+        }
+        let model_val = request["modelId"].clone();
+        let ts = now();
+        self.storage()
+            .agents
+            .update(agent_id, move |rec| {
+                if model_val.is_null() {
+                    rec.extra.remove("model");
+                } else {
+                    rec.extra.insert("model".into(), model_val.clone());
+                }
+                rec.updated_at = ts.clone();
+                Ok(())
+            })
+            .await?;
+        Ok(reply(
+            "set_agent_model_response",
+            json!({"requestId": req_id, "agentId": agent_id, "accepted": true, "error": null}),
+        ))
+    }
+
+    async fn set_agent_thinking(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let agent_id = text(request, "agentId")?;
+        let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+        let record = self
+            .storage()
+            .agents
+            .get(agent_id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if record.archived_at.is_some() {
+            return Err(DispatchError::conflict("Agent is archived"));
+        }
+        let thinking_val = request["thinkingOptionId"].clone();
+        let ts = now();
+        self.storage()
+            .agents
+            .update(agent_id, move |rec| {
+                if thinking_val.is_null() {
+                    rec.extra.remove("thinkingOptionId");
+                } else {
+                    rec.extra
+                        .insert("thinkingOptionId".into(), thinking_val.clone());
+                }
+                rec.updated_at = ts.clone();
+                Ok(())
+            })
+            .await?;
+        Ok(reply(
+            "set_agent_thinking_response",
+            json!({"requestId": req_id, "agentId": agent_id, "accepted": true, "error": null}),
+        ))
+    }
+
+    async fn last_assistant_message(&self, agent_id: &str) -> Value {
+        let Ok(page) = self.storage().timelines.tail(agent_id, 32).await else {
+            return Value::Null;
+        };
+        page.rows
+            .iter()
+            .rev()
+            .find(|row| row.entry.item["type"] == "assistant_message")
+            .and_then(|row| row.entry.item["text"].as_str())
+            .map(|text| json!(text))
+            .unwrap_or(Value::Null)
+    }
+
+    async fn wait_for_finish(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let agent_id = text(request, "agentId")?;
+        let Some(record) = self.storage().agents.get(agent_id) else {
+            return Ok(reply(
+                "wait_for_finish_response",
+                json!({
+                    "requestId": req_id,
+                    "status": "error",
+                    "final": null,
+                    "error": "Agent not found",
+                    "lastMessage": null,
+                }),
+            ));
+        };
+        // Subscribe BEFORE reading phase/permissions so we never miss a fast
+        // completion or permission prompt emitted right after the state check.
+        let mut live = self.timeline.subscribe(agent_id, None).await?;
+        if !self
+            .providers
+            .pending_permissions(agent_id)
+            .await
+            .is_empty()
+        {
+            let final_snap = self.agent_snapshot(&record).await?;
+            let last_msg = self.last_assistant_message(agent_id).await;
+            return Ok(reply(
+                "wait_for_finish_response",
+                json!({
+                    "requestId": req_id,
+                    "status": "permission",
+                    "final": final_snap,
+                    "error": null,
+                    "lastMessage": last_msg,
+                }),
+            ));
+        }
+        let state = self
+            .manager
+            .get(agent_id)
+            .await
+            .map_err(|_| DispatchError::not_found("Agent not found"))?;
+        if state.phase != AgentPhase::Running {
+            let final_snap = self.agent_snapshot(&record).await?;
+            let last_msg = self.last_assistant_message(agent_id).await;
+            return Ok(reply(
+                "wait_for_finish_response",
+                json!({
+                    "requestId": req_id,
+                    "status": "idle",
+                    "final": final_snap,
+                    "error": null,
+                    "lastMessage": last_msg,
+                }),
+            ));
+        }
+
+        let timeout_ms = request["timeoutMs"]
+            .as_i64()
+            .filter(|&ms| ms > 0)
+            .map(|ms| std::time::Duration::from_millis(ms as u64));
+        let wait_fut = async {
+            loop {
+                match live.recv().await {
+                    Ok(frame) => {
+                        let ev = &frame["payload"]["event"];
+                        match ev["type"].as_str() {
+                            Some("permission_requested") => return ("permission", Value::Null),
+                            Some("turn_completed" | "turn_canceled") => {
+                                return ("idle", Value::Null);
+                            }
+                            Some("turn_failed") => {
+                                let err = ev["error"]
+                                    .as_str()
+                                    .map(|s| json!(s))
+                                    .unwrap_or_else(|| json!("Turn failed"));
+                                return ("error", err);
+                            }
+                            _ => {}
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        if !self
+                            .providers
+                            .pending_permissions(agent_id)
+                            .await
+                            .is_empty()
+                        {
+                            return ("permission", Value::Null);
+                        }
+                        if self
+                            .manager
+                            .get(agent_id)
+                            .await
+                            .is_ok_and(|s| s.phase != AgentPhase::Running)
+                        {
+                            return ("idle", Value::Null);
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                        return ("idle", Value::Null);
+                    }
+                }
+            }
+        };
+
+        let (status, error) = match timeout_ms {
+            Some(dur) => match tokio::time::timeout(dur, wait_fut).await {
+                Ok(res) => res,
+                Err(_) => ("timeout", Value::Null),
+            },
+            None => wait_fut.await,
+        };
+        let final_snap = match self.storage().agents.get(agent_id) {
+            Some(rec) => self.agent_snapshot(&rec).await?,
+            None => Value::Null,
+        };
+        let last_msg = self.last_assistant_message(agent_id).await;
+        Ok(reply(
+            "wait_for_finish_response",
+            json!({
+                "requestId": req_id,
+                "status": status,
+                "final": final_snap,
+                "error": error,
+                "lastMessage": last_msg,
+            }),
+        ))
     }
 
     fn list_workspaces(&self, request: &Value) -> Result<Value> {

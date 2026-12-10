@@ -825,3 +825,210 @@ async fn claude_and_codex_permission_prompts_resolve_end_to_end_over_websocket()
     fixture.dispatcher.shutdown().await;
     reaped(fixture.logs("spawn").await).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn resume_agent_unarchives_persisted_session_and_applies_runtime_updates() {
+    let fixture = Fixture::new(2).await;
+    let server = fixture.server().await;
+    let mut client = connect(server.local_addr()).await;
+
+    let claude = fixture.create("claude").await;
+    accepted(&call(&mut client, send(&claude, "r-1", "seed session")).await);
+    fixture.wait_idle(&claude).await;
+
+    let fetched = call(
+        &mut client,
+        json!({"type":"fetch_agent_request","requestId":"f1","agentId":claude}),
+    )
+    .await;
+    let agent = &fetched["payload"]["agent"];
+    assert_eq!(agent["capabilities"]["supportsSessionPersistence"], true);
+    let persistence = agent["persistence"].clone();
+    assert_eq!(persistence["provider"], "claude", "{agent}");
+    assert_eq!(
+        persistence["sessionId"], "claude-offline-session",
+        "{agent}"
+    );
+
+    // Archive agent, then formally resume it via handle + overrides.
+    let archived = call(
+        &mut client,
+        json!({"type":"archive_agent_request","requestId":"arch1","agentId":claude}),
+    )
+    .await;
+    assert_eq!(archived["type"], "agent_archived", "{archived}");
+
+    let resumed = call(
+        &mut client,
+        json!({
+            "type": "resume_agent_request",
+            "requestId": "res1",
+            "handle": persistence,
+            "overrides": {
+                "title": "Resumed Claude",
+                "model": "claude-sonnet-4-5",
+                "thinkingOptionId": "high"
+            }
+        }),
+    )
+    .await;
+    assert_eq!(resumed["type"], "status", "{resumed}");
+    assert_eq!(resumed["payload"]["status"], "agent_resumed", "{resumed}");
+    assert_eq!(resumed["payload"]["agentId"], claude, "{resumed}");
+    assert_eq!(resumed["payload"]["agent"]["title"], "Resumed Claude");
+    assert_eq!(resumed["payload"]["agent"]["model"], "claude-sonnet-4-5");
+    assert_eq!(resumed["payload"]["agent"]["thinkingOptionId"], "high");
+    assert_eq!(resumed["payload"]["agent"]["archivedAt"], Value::Null);
+    assert!(resumed["payload"]["timelineSize"].as_f64().unwrap() >= 2.0);
+
+    // Update name/labels, model, and thinking level durably.
+    let upd = call(
+        &mut client,
+        json!({
+            "type": "update_agent_request",
+            "requestId": "u1",
+            "agentId": claude,
+            "name": "Renamed Agent",
+            "labels": { "team": "core" }
+        }),
+    )
+    .await;
+    assert_eq!(upd["type"], "update_agent_response", "{upd}");
+    assert_eq!(upd["payload"]["accepted"], true);
+
+    let set_m = call(
+        &mut client,
+        json!({
+            "type": "set_agent_model_request",
+            "requestId": "m1",
+            "agentId": claude,
+            "modelId": "claude-opus-4"
+        }),
+    )
+    .await;
+    assert_eq!(set_m["type"], "set_agent_model_response", "{set_m}");
+    assert_eq!(set_m["payload"]["accepted"], true);
+
+    let set_t = call(
+        &mut client,
+        json!({
+            "type": "set_agent_thinking_request",
+            "requestId": "t1",
+            "agentId": claude,
+            "thinkingOptionId": "max"
+        }),
+    )
+    .await;
+    assert_eq!(set_t["type"], "set_agent_thinking_response", "{set_t}");
+    assert_eq!(set_t["payload"]["accepted"], true);
+
+    // Follow-up turn executes cleanly on the resumed agent.
+    accepted(&call(&mut client, send(&claude, "r-2", "after resume")).await);
+    fixture.wait_idle(&claude).await;
+
+    let fetched2 = call(
+        &mut client,
+        json!({"type":"fetch_agent_request","requestId":"f2","agentId":claude}),
+    )
+    .await;
+    assert_eq!(fetched2["payload"]["agent"]["title"], "Renamed Agent");
+    assert_eq!(fetched2["payload"]["agent"]["labels"]["team"], "core");
+    assert_eq!(fetched2["payload"]["agent"]["model"], "claude-opus-4");
+    assert_eq!(fetched2["payload"]["agent"]["thinkingOptionId"], "max");
+
+    // Null handle fails explicitly.
+    let bad = call(
+        &mut client,
+        json!({"type":"resume_agent_request","requestId":"res-null","handle":null}),
+    )
+    .await;
+    assert_eq!(bad["type"], "rpc_error", "{bad}");
+
+    client.close(None).await.unwrap();
+    server.shutdown().await.unwrap();
+    fixture.dispatcher.shutdown().await;
+    reaped(fixture.logs("spawn").await).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wait_for_finish_observes_timeout_completion_and_permission_prompts() {
+    let fixture = Fixture::new(2).await;
+    let server = fixture.server().await;
+    let mut client = connect(server.local_addr()).await;
+
+    // 1) Timeout while gated turn is running, then idle with lastMessage after release.
+    let pi = fixture.create("pi").await;
+    let gate = fixture.home.path().join("wait-finish.gate");
+    let gated_text = format!("wait-gate:{}", gate.display());
+    accepted(&call(&mut client, send(&pi, "wf-1", &gated_text)).await);
+    fixture.wait_logs("prompt", 1).await;
+
+    let timed_out = call(
+        &mut client,
+        json!({"type":"wait_for_finish_request","requestId":"w1","agentId":pi,"timeoutMs":60}),
+    )
+    .await;
+    assert_eq!(timed_out["type"], "wait_for_finish_response", "{timed_out}");
+    assert_eq!(timed_out["payload"]["status"], "timeout", "{timed_out}");
+
+    let gate_clone = gate.clone();
+    tokio::spawn(async move {
+        sleep(Duration::from_millis(40)).await;
+        tokio::fs::write(&gate_clone, b"go").await.unwrap();
+    });
+    let completed = call(
+        &mut client,
+        json!({"type":"wait_for_finish_request","requestId":"w2","agentId":pi,"timeoutMs":5000}),
+    )
+    .await;
+    assert_eq!(completed["type"], "wait_for_finish_response", "{completed}");
+    assert_eq!(completed["payload"]["status"], "idle", "{completed}");
+    assert_eq!(completed["payload"]["lastMessage"], gated_text);
+
+    // 2) Permission prompt wakes wait_for_finish with status="permission", then resolves to idle.
+    let claude = fixture.create("claude").await;
+    accepted(&call(&mut client, send(&claude, "wf-perm", "perm-request")).await);
+    let perm_wait = call(
+        &mut client,
+        json!({"type":"wait_for_finish_request","requestId":"w3","agentId":claude,"timeoutMs":5000}),
+    )
+    .await;
+    assert_eq!(perm_wait["type"], "wait_for_finish_response", "{perm_wait}");
+    assert_eq!(perm_wait["payload"]["status"], "permission", "{perm_wait}");
+    let perm_id = perm_wait["payload"]["final"]["pendingPermissions"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let resolved = call(
+        &mut client,
+        json!({
+            "type": "agent_permission_response",
+            "agentId": claude,
+            "requestId": perm_id,
+            "response": { "behavior": "allow", "updatedInput": { "command": "echo waited" } }
+        }),
+    )
+    .await;
+    assert_eq!(resolved["type"], "agent_permission_resolved", "{resolved}");
+
+    let after_perm = call(
+        &mut client,
+        json!({"type":"wait_for_finish_request","requestId":"w4","agentId":claude,"timeoutMs":5000}),
+    )
+    .await;
+    assert_eq!(
+        after_perm["type"], "wait_for_finish_response",
+        "{after_perm}"
+    );
+    assert_eq!(after_perm["payload"]["status"], "idle", "{after_perm}");
+    assert_eq!(
+        after_perm["payload"]["lastMessage"],
+        "perm-allow:echo waited"
+    );
+
+    client.close(None).await.unwrap();
+    server.shutdown().await.unwrap();
+    fixture.dispatcher.shutdown().await;
+    reaped(fixture.logs("spawn").await).await;
+}

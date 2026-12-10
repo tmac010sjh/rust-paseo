@@ -221,6 +221,21 @@ impl AgentManager {
         Ok(cell.snapshot.clone())
     }
 
+    pub async fn unarchive(&self, id: &str) -> Result<AgentSnapshot, ManagerError> {
+        let cell = self.cell(id).await?;
+        let mut cell = cell.lock().await;
+        if cell.snapshot.archived {
+            cell.generation = cell
+                .generation
+                .checked_add(1)
+                .ok_or(ManagerError::GenerationExhausted)?;
+            cell.snapshot.archived = false;
+            cell.snapshot.phase = AgentPhase::Idle;
+            cell.snapshot.revision += 1;
+        }
+        Ok(cell.snapshot.clone())
+    }
+
     /// Persisted/system rows use None; provider output must pass a current token.
     pub async fn append(
         &self,
