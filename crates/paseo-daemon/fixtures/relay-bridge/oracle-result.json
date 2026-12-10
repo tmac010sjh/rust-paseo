@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "oracle_package": "@getpaseo/server",
+  "oracle_version": "0.18.2",
+  "network": "none; fake WebSocket and fake timers only",
+  "url_cases": 8,
+  "control_cases": 14,
+  "routing_events": 5,
+  "attachment_metadata_cases": 4,
+  "node_stop_timers_remaining": 0,
+  "e2ee_tested": false,
+  "excluded_differences": [
+    "exponential retry versus Node linear retry",
+    "bounded admission and control-generation cleanup",
+    "legacy enabled fallback belongs to daemon configuration"
+  ]
+}
