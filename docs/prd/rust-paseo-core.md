@@ -135,6 +135,19 @@
 
 ---
 
+## 5.3 Daemon CLI 公开 RPC 补齐（2026-12-10，解阻 `rp-3c-rust-cli`）
+
+- **背景**：`rp-3a-daemon-ws-core` 合入 `6830aa2` 后，`rp-3c-rust-cli` 在 88% 阻塞于 Daemon 侧 6 项缺失公开接口（`hosts.*`、`daemon.get_status.request`、`import_agent_request`、`workspace.create.request` worktree 创建、`agent.create.request` 原子 `initialPrompt` 及 per-agent `env`/`modeId`/`images`）。
+- **已交付接口与路径**：
+  1. `crates/paseo-daemon/src/hosts.rs` 与 `dispatch.rs`：实现 `hosts.list/add/update/remove.request`、原子 `0600` 持久化 `<home>/hosts.json` 与对齐 `@getpaseo/protocol` `parseHostTarget` 的脱敏 `targetDescription` 及错误码（`host_unknown` / `invalid_connection` / `source_conflict` / `resource_limit`），`observe: true` 明确返回 `UNSUPPORTED_REQUEST`。
+  2. `crates/paseo-daemon/src/dispatch.rs` 与 `provider_runs.rs`：实现 `daemon.get_status.request`（返回 `serverId`/`version`/`pid`/`nodePath`/`startedAt`/`listen`/`relay`/非阻塞可执行探测 `providers`/`terminalCleanupUnconfirmed`），并在 `server_info.features` 声明 `daemonStatusRpc: true`、`backgroundWorkspaces: true`、`backgroundAgents: true`。
+  3. `crates/paseo-daemon/src/dispatch.rs`：实现 `import_agent_request`（兼容 `{provider, sessionId}` 与 `{providerId, providerHandleId}`、自动复用/建 workspace、活跃会话防重复、已归档会话校验 cwd 后恢复，返回标准 `status: agent_resumed` / `agent_create_failed`）。
+  4. `crates/paseo-daemon/src/persistent_directory.rs`：实现 `workspace.create.request` 的 `source.kind == "worktree"`（支持官方协议字面量 `"branch-off"` 与 `"checkout"`，调用 `paseo-git::GitService::create_worktree` 落盘于 `<home>/worktrees/<projectId>/<slug>`；PR checkout 明确报 `UNSUPPORTED_REQUEST`）。
+  5. `crates/paseo-daemon/src/dispatch.rs`、`manager.rs` 与 `provider_runs.rs`：实现 `agent.create.request` 原子 `initialPrompt`（含失败回滚防孤儿）、`worktree` 目标、`env`、`config.modeId`（含 `set_agent_mode_request`、`currentModeId`、`availableModes` 与 `PermissionMode` 映射）及 `images` 校验与 `0600` 落盘（`<home>/attachments/<agentId>/`，写入 `user_message.images` `UploadedImage` 并将本地附件路径附于 Provider 输入），同步放通 `send_agent_message_request` 的 `images` 与 `sourceAgentId`。
+- **验证**：新增 `crates/paseo-daemon/tests/cli_rpcs.rs`（5 项端到端隔离测试），并在 `pi-dev/merge-integration-main` 通过全量 `cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、`cargo test --locked --workspace` 与 14 项 Python 集成门禁测试（使用 `CARGO_INCREMENTAL=0` 与磁盘目录 `target/wt-merge-integration-main`，零触碰生产 `~/.paseo/` 或端口 6767）。
+
+---
+
 ## 6. 常驻集成主干与 Cargo 门禁（W5）
 
 - 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。

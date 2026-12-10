@@ -1,6 +1,6 @@
 //! Node-compatible persisted directory records and wire projections.
 //! Only the affected project's queue spans disk I/O; index guards never do.
-use paseo_git::{GitError, GitService};
+use paseo_git::{GitError, GitService, WorktreeCheckout};
 use paseo_storage::Storage;
 use serde_json::{Value, json};
 use std::{
@@ -148,11 +148,38 @@ impl PersistentDirectory {
                 "Workspace initial Agent is not integrated yet",
             ));
         }
-        if request["source"]["kind"] != "directory" {
-            return Err(DispatchError::unsupported(
-                "Worktree provisioning is not integrated yet",
-            ));
+        match request["source"]["kind"].as_str() {
+            Some("directory") => self.create_directory_workspace(request).await,
+            Some("worktree") => self.create_worktree_workspace(request).await,
+            _ => Err(DispatchError::invalid("Unsupported workspace source kind")),
         }
+    }
+
+    pub async fn ensure_workspace_for_cwd(
+        &self,
+        cwd: &Path,
+        requested_workspace_id: Option<&str>,
+    ) -> Result<Value> {
+        if let Some(ws_id) = requested_workspace_id {
+            let (_guard, ws) = self.lock_workspace(ws_id).await?;
+            let cwd_str = cwd.to_string_lossy();
+            if ws["cwd"].as_str() != Some(cwd_str.as_ref()) {
+                return Err(DispatchError::invalid(
+                    "Import directory does not match workspace",
+                ));
+            }
+            return self.workspace_descriptor(&ws);
+        }
+        let req = json!({
+            "source": {
+                "kind": "directory",
+                "path": cwd.to_string_lossy(),
+            }
+        });
+        self.create_directory_workspace(&req).await
+    }
+
+    async fn create_directory_workspace(&self, request: &Value) -> Result<Value> {
         let cwd = Self::canonical_directory(text(&request["source"], "path")?).await?;
         let (root, is_git, branch, main_repo) = self.placement(&cwd).await?;
         let _guard = self.locks.lock(root.clone()).await;
@@ -203,6 +230,162 @@ impl PersistentDirectory {
             "title": request.get("title").cloned().unwrap_or(Value::Null),
             "branch": branch, "worktreeRoot": if is_git { json!(cwd) } else { Value::Null },
             "baseBranch": null, "isPaseoOwnedWorktree": false, "mainRepoRoot": main_repo,
+            "createdAt": timestamp, "updatedAt": timestamp, "archivedAt": null, "pinnedAt": null,
+            "labels": [], "metadata": request.get("metadata").cloned().unwrap_or(json!({})),
+            "internal": request.get("internal").cloned().unwrap_or(json!(false)),
+            "background": request.get("background").cloned().unwrap_or(json!(false)),
+        });
+        self.storage.workspaces.upsert(ws.clone()).await?;
+        self.workspace_descriptor(&ws)
+    }
+
+    pub async fn create_worktree_workspace(&self, request: &Value) -> Result<Value> {
+        let source = &request["source"];
+        let action = source["action"].as_str().unwrap_or("branch-off");
+        if action == "checkout_pr"
+            || source.get("githubPrNumber").is_some_and(|v| !v.is_null())
+            || source.get("checkoutSource").is_some_and(|v| !v.is_null())
+        {
+            return Err(DispatchError::unsupported(
+                "PR worktree checkout is not integrated yet",
+            ));
+        }
+        let repo_input = if let Some(cwd) = source["cwd"].as_str().filter(|s| !s.is_empty()) {
+            Self::canonical_directory(cwd).await?
+        } else if let Some(pid) = source["projectId"].as_str().filter(|s| !s.is_empty()) {
+            let project = self.project(pid)?;
+            Self::canonical_directory(text(&project, "rootPath")?).await?
+        } else {
+            return Err(DispatchError::invalid(
+                "Worktree creation requires source.cwd or source.projectId",
+            ));
+        };
+        let repo = self.git.probe(&repo_input).await.map_err(|err| match err {
+            GitError::NotWorkingTree(_) => {
+                DispatchError::invalid("Worktree creation requires a git repository")
+            }
+            _ => DispatchError::internal("Git repository lookup failed"),
+        })?;
+        let main_root = if repo.is_linked_worktree {
+            repo.common_dir.parent().unwrap_or(&repo.root).to_path_buf()
+        } else {
+            repo.root.clone()
+        };
+        let root_str = main_root.to_string_lossy().into_owned();
+        let _guard = self.locks.lock(root_str.clone()).await;
+        let project = if let Some(pid) = source["projectId"].as_str().filter(|s| !s.is_empty()) {
+            let project = self.project(pid)?;
+            if project["rootPath"] != root_str {
+                return Err(DispatchError::invalid(
+                    "Directory belongs to a different project",
+                ));
+            }
+            (*project).clone()
+        } else {
+            self.ensure_project(&root_str, true).await?
+        };
+
+        let explicit_slug = source["worktreeSlug"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(validate_worktree_slug)
+            .transpose()?;
+        let slug = explicit_slug.unwrap_or_else(|| {
+            let candidate = source["branchName"]
+                .as_str()
+                .or_else(|| source["refName"].as_str())
+                .map(sanitize_slug)
+                .filter(|s| !s.is_empty());
+            match candidate {
+                Some(base) => format!("{base}-{}", &Uuid::new_v4().simple().to_string()[..6]),
+                None => format!("wt-{}", &Uuid::new_v4().simple().to_string()[..8]),
+            }
+        });
+        let base_branch = source["baseBranch"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let checkout = match action {
+            "branch-off" | "branch_off" => {
+                let branch_name = source["branchName"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("paseo/{slug}"));
+                let start_point = base_branch.clone().or_else(|| {
+                    source["refName"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                });
+                WorktreeCheckout::NewBranch {
+                    name: branch_name,
+                    start_point,
+                }
+            }
+            "checkout" | "checkout_branch" => {
+                let name = source["refName"]
+                    .as_str()
+                    .or_else(|| source["branchName"].as_str())
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| {
+                        DispatchError::invalid("checkout requires refName or branchName")
+                    })?
+                    .to_owned();
+                WorktreeCheckout::ExistingBranch { name }
+            }
+            _ => return Err(DispatchError::invalid("Unsupported worktree action")),
+        };
+
+        let id = request["workspaceId"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("wks_{}", Uuid::new_v4().simple()));
+        let _id_guard = self.locks.lock(format!("workspace-id:{id}")).await;
+        if self.storage.workspaces.get(&id).is_some() {
+            return Err(DispatchError::conflict("Workspace ID already exists"));
+        }
+
+        let project_id = text(&project, "projectId")?.to_owned();
+        let parent_dir = self.storage.home.path().join("worktrees").join(&project_id);
+        tokio::fs::create_dir_all(&parent_dir)
+            .await
+            .map_err(|_| DispatchError::internal("Worktree directory creation failed"))?;
+        let destination = parent_dir.join(&slug);
+        let created = self
+            .git
+            .create_worktree(&repo_input, &destination, checkout)
+            .await
+            .map_err(|err| match err {
+                GitError::CommandFailed { stderr, .. }
+                    if stderr.contains("already exists")
+                        || stderr.contains("already used by worktree")
+                        || stderr.contains("already checked out") =>
+                {
+                    DispatchError::conflict("Worktree path or branch already exists")
+                }
+                GitError::InvalidInput(_) => {
+                    DispatchError::invalid("Invalid worktree or branch specification")
+                }
+                GitError::NotWorkingTree(_) => {
+                    DispatchError::invalid("Worktree creation requires a git repository")
+                }
+                _ => DispatchError::internal("Git worktree creation failed"),
+            })?;
+
+        let wt_cwd = created.path.to_string_lossy().into_owned();
+        let branch = created
+            .branch
+            .as_deref()
+            .map(|b| b.strip_prefix("refs/heads/").unwrap_or(b).to_owned());
+        let timestamp = now();
+        let ws = json!({
+            "workspaceId": id, "projectId": project_id, "cwd": wt_cwd,
+            "kind": "worktree",
+            "displayName": branch.as_deref().unwrap_or(&slug),
+            "title": request.get("title").cloned().unwrap_or(Value::Null),
+            "branch": branch, "worktreeRoot": wt_cwd,
+            "baseBranch": base_branch, "isPaseoOwnedWorktree": true, "mainRepoRoot": root_str,
             "createdAt": timestamp, "updatedAt": timestamp, "archivedAt": null, "pinnedAt": null,
             "labels": [], "metadata": request.get("metadata").cloned().unwrap_or(json!({})),
             "internal": request.get("internal").cloned().unwrap_or(json!(false)),
@@ -288,7 +471,7 @@ impl PersistentDirectory {
                 "currentBranch": workspace.as_ref().map(|ws| ws["branch"].clone()).unwrap_or(Value::Null),
                 "remoteUrl": null,
                 "worktreeRoot": if is_git { json!(cwd) } else { Value::Null },
-                "isPaseoOwnedWorktree": false,
+                "isPaseoOwnedWorktree": workspace.as_ref().and_then(|ws| ws["isPaseoOwnedWorktree"].as_bool()).unwrap_or(false),
                 "mainRepoRoot": workspace.as_ref().map(|ws| ws["mainRepoRoot"].clone()).unwrap_or(Value::Null),
             }
         })
@@ -300,4 +483,34 @@ fn display_name(path: &str) -> &str {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(path)
+}
+
+fn validate_worktree_slug(slug: &str) -> Result<String> {
+    if slug.is_empty()
+        || slug.len() > 64
+        || slug == "."
+        || slug == ".."
+        || slug.starts_with('-')
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    {
+        return Err(DispatchError::invalid("Invalid worktree slug"));
+    }
+    Ok(slug.to_owned())
+}
+
+fn sanitize_slug(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+            out.push(ch);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+        if out.len() >= 40 {
+            break;
+        }
+    }
+    out.trim_matches(['-', '.']).to_owned()
 }
