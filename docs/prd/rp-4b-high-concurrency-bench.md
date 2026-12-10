@@ -1,15 +1,15 @@
 # W4.2：50 并发高负载基准与性能调优
 
 - 子项目：`rp-4b-high-concurrency-bench`
-- 状态：预研；前置 `rp-3a-daemon-ws-core`、`rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 未交付，本阶段上限 30%。
+- 状态：预研；`rp-3a-daemon-ws-core` 已完成并合入，前置 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 仍未交付，本阶段上限 30%。
 - 上位需求：[核心 PRD](rust-paseo-core.md) §3、§4。
 - 约束：仅本 worktree；不修改生产 `~/.paseo`、6767 端口、Node 安装目录、`AGENTS.md`、`docs/ROADMAP.md`；不派生 Agent。
 
 ## 1. 当前事实与交付边界
 
-本分支 daemon/CLI/protocol 仍是打印版本的骨架，不能把启动成功当成支持 WS/CLI。预研交付固定速率负载引擎、可控故障夹具、统计与 Linux 进程资源采样、真实 Node 协议 Oracle 和离线测试。夹具是独立 Python TCP JSONL 服务，**不是 Paseo WS daemon、不是 Rust 性能结果**。报告必须标明 `measurement_kind=fixture_self_test`、`acceptance.eligible=false`，不得据此填写性能提升。
+第 3 轮核对：本分支已合入真实协议库和 daemon WS 核心（`6830aa2`），CLI 入口仍为打印版本的骨架；两个剩余前置的接力文件均为 `done=false`，生命周期监督器尚未完成接入。不能把 daemon 局部可用当成正式压测前置齐备。预研交付固定速率负载引擎、可控故障夹具、统计与 Linux 进程资源采样、真实 Node/Rust 协议差分和离线测试。夹具是独立 Python TCP JSONL 服务，**不是 Paseo WS daemon、不是 Rust 性能结果**。报告必须标明 `measurement_kind=fixture_self_test`、`acceptance.eligible=false`，不得据此填写性能提升。
 
-正式阶段补齐真实 WS/CLI 适配器与 10 个 mock Provider Agent（不调用付费模型），再做 release 优化。当前不改变 crate 实现，也不凭猜测给前置模块新增 CLI 参数。
+正式阶段补齐真实 WS/CLI 适配器与 10 个 mock Provider Agent（不调用付费模型），再做 release 优化。预研仅新增调用已合入公开协议 API 的候选校验 example，不改变 crate 运行时实现，也不凭猜测给前置模块新增 CLI 参数。
 
 ## 2. 冻结的负载合同 v1
 
@@ -51,10 +51,11 @@
 
 - `python3 -B scripts/bench_high_concurrency.py --quick`：默认离线 fixture 冒烟，0 表示负载引擎及夹具检查通过，输出显式非性能验收报告。
 - `--backend fixture --duration N --output PATH`：可复现引擎自测；默认 JSON 输出到 stdout，可选另存文件。
-- `--backend rust|node|compare`：预留真实对照入口；前置和适配未完成时退出 2，输出结构化 `dependencies_not_ready`，**禁止自动回退 fixture**。
+- `--backend rust|node|compare`：预留真实对照入口；前置和适配未完成时退出 2，输出结构化 `dependencies_not_ready`，**禁止自动回退 fixture**。第 3 轮已合入 WS 核心，`required` 仅列出仍未完成的 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor`，错误说明仍须保留真实适配器待接入的边界。
 - `python3 -B -m unittest discover -s scripts/tests -p 'test_bench*.py'`：纯标准库离线单测/故障注入。
 - `python3 -B scripts/bench_high_concurrency_oracle.py`：通过只读 Node v0.18.2 `SessionInboundMessageSchema` 检查 corpus；无 candidate 时仅 `reference_only`。
 - Oracle `--candidate COMMAND ...`：候选校验器从 stdin 接收 JSONL `{id,message}`，每行返回 `{id,accepted,normalized?}`；对 Node 结果按 id 对比接受性和标准化数据。仅传 benchmark 固定语料，绝不连接生产 daemon。候选命令采用 argv，无 shell。
+- Rust 候选端：`cargo build --release -p paseo-protocol --example bench_schema_candidate`（必须设置本任务的 `CARGO_INCREMENTAL=0` 与专用 `CARGO_TARGET_DIR`）；将产出的 `release/examples/bench_schema_candidate` 交给上述 `--candidate`。它直接调用 `ClientSessionMessage` 的公开 serde 解码/编码，不能复制语料期望值或自行复刻校验逻辑。包装层坏 JSON、缺少 id/message 或 IO 错误退出非零且仅输出固定错误码；合法包装层中的非法 session 消息返回 `accepted=false`。此项只证明固定语料的协议接受性与标准化一致，不等于 WS/auth/CLI 或性能验收。
 
 ## 5. 隔离与清理
 
@@ -84,12 +85,14 @@
 | `scripts/benchlib/` | 配置、统计、开放式调度、资源采样、隔离夹具 |
 | `scripts/bench_high_concurrency_oracle.py` | 独立 Node / candidate 差分工具 |
 | `scripts/bench_oracle_node.mjs` | 只读调用真实 v0.18.2 协议校验器 |
+| `crates/paseo-protocol/examples/bench_schema_candidate.rs` | 调用 Rust 公开协议 API 的离线 JSONL 候选校验器 |
 | `scripts/fixtures/high_concurrency_requests.json` | 固定正反例协议语料 |
 | `scripts/tests/test_bench*.py` | 统计、过载、超时、流与清理回归测试 |
-| `docs/validation/rp-4b-high-concurrency-bench.json` | 本子项目预研验证的脱敏摘要，明确不等于性能达标 |
+| `docs/validation/rp-4b-high-concurrency-bench.json` | 前轮预研验证的脱敏摘要，明确不等于性能达标 |
+| `docs/validation/rp-4b-high-concurrency-round3.json` | 本轮构建、夹具、真实协议差分及依赖阻塞证据 |
 
 ## 8. 本轮预研验证边界
 
-release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。差分候选端仍待 Rust 协议/daemon 接入，故记录为 reference_only。详细复现命令与夹具样本计数见 §7 验证摘要。
+第 1 轮 release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。第 3 轮收尾此前未提交的 Rust 候选端草稿，使用已合入协议库补做同一语料的差分检查；验证状态与复现命令以 §7 验证摘要为准。CLI 与生命周期前置仍未完成，继续保持预研 30%，提交后设置 `pre_research_done=true`、`blocked=true` 并请求监督器置为 `waiting_deps`，不将局部协议检查计为正式压测。所有本轮构建必须使用 `CARGO_INCREMENTAL=0` 和 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench`，禁止使用 `/dev/shm`。
 
 完整负载冒烟通过实际命令入口运行，避免 unittest 的 asyncio debug 栈采集拖慢负载发生器；故障、deadline 和取消测试仍使用 debug event loop。该区别不会关闭 deadline 或放宽达标阈值。完整负载报告持续明确 `acceptance.eligible=false`、`acceptance.passed=false`；尚未测得真实 Rust/Node 延迟、吞吐或资源对比。

@@ -43,7 +43,7 @@ def main():
     if args.backend != "fixture":
         print(json.dumps({
             "schema_version": 1, "backend": args.backend, "error": "dependencies_not_ready",
-            "required": ["rp-3a-daemon-ws-core", "rp-3c-rust-cli", "rp-3d-daemon-lifecycle-supervisor"],
+            "required": ["rp-3c-rust-cli", "rp-3d-daemon-lifecycle-supervisor"],
             "metrics_note": "Real WS/CLI adapters pending; no fixture fallback or performance claim.",
         }))
         return 2
