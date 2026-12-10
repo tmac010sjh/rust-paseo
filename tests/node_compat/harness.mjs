@@ -145,13 +145,19 @@ export async function runProcess(command, args, { sandbox, timeoutMs = 8000, max
   });
 }
 
-export async function withinDeadline(operation, timeoutMs = 2000) {
+export async function withinDeadline(operation, timeoutMs = 2000, operationId) {
+  // Labels are static operation names, never request input or child diagnostics.
+  assert(operationId === undefined || /^[a-z][a-z0-9.-]{0,79}$/.test(operationId));
   let timer;
   try {
     return await Promise.race([
       operation,
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new CompatFailure('OPERATION_TIMEOUT', 'SDK operation exceeded its deadline')), timeoutMs);
+        timer = setTimeout(() => {
+          const error = new CompatFailure('OPERATION_TIMEOUT', 'SDK operation exceeded its deadline');
+          error.deadline = { timeoutMs, ...(operationId ? { operation: operationId } : {}) };
+          reject(error);
+        }, timeoutMs);
       }),
     ]);
   } finally { clearTimeout(timer); }
@@ -239,6 +245,7 @@ export async function check(report, id, operation) {
     report.checks.push({
       id, status: 'failed', durationMs: Math.round(performance.now() - start),
       code: error instanceof CompatFailure ? error.code : 'ASSERTION_FAILED',
+      ...(error instanceof CompatFailure && error.code === 'OPERATION_TIMEOUT' ? { deadline: error.deadline } : {}),
       ...(error?.code === 'ERR_ASSERTION' ? { assertion: {
         operator: error.operator,
         // Only field/key shape; never store assertion values or third-party error messages.

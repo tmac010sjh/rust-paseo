@@ -1,6 +1,6 @@
 # Node ↔ Rust compatibility acceptance (W4.1)
 
-Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-e2e.md) §§19–20, tracing [core PRD](../../docs/prd/rust-paseo-core.md) §3.4 / §4.1–2.
+Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-e2e.md) §§19–23, tracing [core PRD](../../docs/prd/rust-paseo-core.md) §3.4 / §4.1–2.
 
 The default entry runs the installed **0.18.2** SDK, CLI and original Node test Daemon against this worktree's Rust implementation. All model activity is replaced by explicitly injected offline providers. The fixed protocol Oracle and 20 original CLI golden vectors remain separate from the real Daemon scenarios.
 
@@ -24,7 +24,9 @@ There is no npm install step. `loadReference` resolves `@getpaseo/client/node`, 
 
 The runner emits a single structured JSON report. Exit 0 means the selected scope passed; exit 1 means failure. Default integration only sets `fullInterop:true` after every required direction passes, with no pending direction. Missing binaries, unavailable reference packages, failed assertions and cleanup failures fail the run. Oracle and limited smoke modes always retain `fullInterop:false`.
 
-`--report` requires a **new filename with an existing parent in this worktree**. The writer rejects existing files, symlink escapes and external paths. Reports contain check labels, timings, stable error codes and assertion types; no raw child output, frames, credentials or random private homes.
+`--report` requires a **new filename with an existing parent in this worktree**. The writer rejects existing files, symlink escapes and external paths. Reports contain check labels, timings, stable error codes and assertion types; no raw child output, frames, credentials or random private homes. SDK deadline failures also record `deadline.timeoutMs` and, when supplied, a static `deadline.operation` label. For example, a workspace check distinguishes `workspace.create` from `workspace.list`.
+
+Real SDK project/workspace creation and their visibility queries have explicit **10,000 ms per-request** deadlines. These requests perform Git placement and persistence on the shared host; the former generic 2,000 ms budget caused an intermittent outer-gate timeout. No request is retried, and all strict schema, side-effect and visibility assertions still apply. The generic Oracle deadline and deliberately short negative-test budgets are unchanged. These limits bound waiting and cleanup; they do not assert the product latency SLO. Offline tests delay both workspace responses by 2,200 ms to cross the former budget, and drop each response separately to prove bounded, labelled failures with no duplicate creation.
 
 ## What the default entry exercises
 

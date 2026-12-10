@@ -11,6 +11,10 @@ import { connectClient } from './oracle.mjs';
 import { startManagedDaemon, startRustDaemon } from './daemon.mjs';
 
 export const TASK_TARGET = '/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e';
+// Git placement and persistence can outlive the generic 2s Oracle deadline on
+// the shared acceptance host. Bound each real resource request without retries;
+// timings remain in the report and are not a performance/SLO assertion.
+export const RESOURCE_REQUEST_TIMEOUT_MS = 10000;
 export const PROMPT = '兼容验收 UTF-8\n$(literal text)';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -133,16 +137,17 @@ export async function exerciseLiveSdk(reference, report, binary) {
       assert(Number.isFinite(Date.parse(status.startedAt)));
     });
     const project = await check(report, `${prefix}.project`, async () => {
-      const result = await withinDeadline(client.addProject(path.join(sandbox.root, 'project')));
+      const result = await withinDeadline(client.addProject(path.join(sandbox.root, 'project')), RESOURCE_REQUEST_TIMEOUT_MS, 'project.create');
       assert.equal(result.error, null);
-      assert.deepEqual((await withinDeadline(client.listProjects())).projects, [result.project]);
+      assert.deepEqual((await withinDeadline(client.listProjects(), RESOURCE_REQUEST_TIMEOUT_MS, 'project.list')).projects, [result.project]);
       return result.project;
     });
     const workspace = await check(report, `${prefix}.workspace`, async () => {
-      const result = await withinDeadline(client.createWorkspace({ source: { kind: 'directory', path: path.join(sandbox.root, 'project') }, title: 'compat SDK' }));
+      const result = await withinDeadline(client.createWorkspace({ source: { kind: 'directory', path: path.join(sandbox.root, 'project') }, title: 'compat SDK' }),
+        RESOURCE_REQUEST_TIMEOUT_MS, 'workspace.create');
       assert.equal(result.error, null);
       // Must be directly visible through the real SDK, including without agents.
-      assert((await withinDeadline(client.fetchWorkspaces())).entries.some(ws => ws.id === result.workspace.id));
+      assert((await withinDeadline(client.fetchWorkspaces(), RESOURCE_REQUEST_TIMEOUT_MS, 'workspace.list')).entries.some(ws => ws.id === result.workspace.id));
       return result.workspace;
     });
     const events = [];

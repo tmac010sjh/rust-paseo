@@ -141,6 +141,19 @@ export async function startOracle(reference, sandbox, options = {}) {
             respond('project.remove.response', { projectId: message.projectId, accepted: true, removedWorkspaceIds, error: null });
             break;
           }
+          case 'workspace.create.request': {
+            // Fixed agent-less fixture for delayed/lost workspace response tests.
+            // This does not provision a directory or stand in for the live daemon.
+            assert.equal(message.source.kind, 'directory');
+            assert.equal(message.agent, undefined);
+            const workspace = clone(state.workspace);
+            const creation = options.creationLifecycle ? {
+              kind: 'workspace', idempotencyKey: message.idempotencyKey, revision: 1,
+              phase: 'completed', workspaceId: workspace.id, agentId: null, workspace, error: null,
+            } : undefined;
+            respond('workspace.create.response', { workspace, setupTerminalId: null, error: null, ...(creation ? { creation } : {}) });
+            break;
+          }
           case 'fetch_workspaces_request':
             respond('fetch_workspaces_response', { entries: clone(state.workspaces), emptyProjects: [], pageInfo });
             break;

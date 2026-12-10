@@ -3,11 +3,12 @@ import { readFile, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  BASELINE, ROOT, assertCliArgs, assertEndpoint, compareJson, isolatedEnv, loadReference,
+  BASELINE, ROOT, assertCliArgs, assertEndpoint, check, compareJson, isolatedEnv, loadReference,
   makeSandbox, newReport, normalize, normalizeCli, runProcess, withinDeadline, writeReport,
 } from './harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './oracle.mjs';
 import { cliVectors, exerciseClient, exerciseModernCreation, finishIntegration, parseOptions } from '../e2e_node_compat.mjs';
+import { RESOURCE_REQUEST_TIMEOUT_MS } from './integration.mjs';
 
 const reference = await loadReference();
 const boundedTest = (name, operation) => test(name, { timeout: 10000 }, operation);
@@ -152,6 +153,56 @@ boundedTest('suite deadline bounds modern creation even though the SDK disables 
     assert.equal(oracle.state.agent, null);
     assert.equal(oracle.state.seen.filter((message) => message.type === 'agent.create.request').length, 1);
   });
+});
+
+test('real SDK accepts a workspace reply beyond the old 2s budget without repeating creation', { timeout: 25000 }, async () => {
+  await withOracle({ creationLifecycle: true, delayFor: type =>
+    ['workspace.create.response', 'fetch_workspaces_response'].includes(type) ? 2200 : 0,
+  }, async ({ client, oracle, sandbox }) => {
+    const report = newReport('integration');
+    const started = performance.now();
+    await check(report, 'node-sdk-to-rust.workspace', async () => {
+      const result = await withinDeadline(client.createWorkspace({
+        source: { kind: 'directory', path: path.join(sandbox.root, 'project') },
+        idempotencyKey: 'slow-workspace', title: 'slow workspace',
+      }), RESOURCE_REQUEST_TIMEOUT_MS, 'workspace.create');
+      assert.equal(result.error, null);
+      assert.equal(result.workspace.id, corpus.workspace.id);
+      assert.equal(result.creation.phase, 'completed');
+      const listed = await withinDeadline(client.fetchWorkspaces(), RESOURCE_REQUEST_TIMEOUT_MS, 'workspace.list');
+      assert(listed.entries.some(ws => ws.id === result.workspace.id));
+    });
+    assert(performance.now() - started >= 4400);
+    const creates = oracle.state.seen.filter(message => message.type === 'workspace.create.request');
+    assert.equal(creates.length, 1);
+    assert.equal(creates[0].idempotencyKey, 'slow-workspace');
+    assert.equal(oracle.state.seen.filter(message => message.type === 'fetch_workspaces_request').length, 1);
+    assert.deepEqual(report.summary, { passed: 1, failed: 0 });
+    assert.equal(report.fullInterop, false);
+  });
+});
+
+boundedTest('lost workspace replies remain bounded, identify the request and fail the report without retries', async () => {
+  for (const [type, operationId] of [['workspace.create.request', 'workspace.create'], ['fetch_workspaces_request', 'workspace.list']]) {
+    await withOracle({ creationLifecycle: true, dropType: type }, async ({ client, oracle, sandbox }) => {
+      const report = newReport('integration');
+      const request = operationId === 'workspace.create'
+        ? client.createWorkspace({ source: { kind: 'directory', path: path.join(sandbox.root, 'project') }, idempotencyKey: 'lost-workspace' })
+        : client.fetchWorkspaces();
+      await assert.rejects(check(report, 'node-sdk-to-rust.workspace', () => withinDeadline(request, 80, operationId)), error => {
+        assert.equal(error.code, 'OPERATION_TIMEOUT');
+        assert.deepEqual(error.deadline, { timeoutMs: 80, operation: operationId });
+        return true;
+      });
+      assert.equal(report.status, 'failed');
+      assert.deepEqual(report.summary, { passed: 0, failed: 1 });
+      assert.equal(report.checks[0].code, 'OPERATION_TIMEOUT');
+      assert.deepEqual(report.checks[0].deadline, { timeoutMs: 80, operation: operationId });
+      assert.equal(report.fullInterop, false);
+      assert(report.pending.includes('node-client-to-rust-daemon'));
+      assert.equal(oracle.state.seen.filter(message => message.type === type).length, 1);
+    });
+  }
 });
 
 boundedTest('multiplexed requests remain correlated when replies arrive out of order', async () => {

@@ -1,10 +1,10 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 9 轮正式互通验收
+- 子项目：`rp-4a-node-client-compat-e2e`，第 10 轮自动验收超时修复
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前状态（第 9 轮）：**正式交付完成**。真实 SDK / 原版 CLI → Rust Daemon、Rust CLI → 原版 Node Daemon、protected Noise relay 生命周期全部通过；用户指定的 Cargo workspace + 默认 Node 连续命令退出 0（480 / 97 项通过）。三轮串行 release 对比已完成，证据与限制见 §21–22。此前预研和第 8 轮差异记录为历史；正式验收采用 §19–20 的离线受控 Provider 合同，不修改原版安装、golden 或生产 home。
+- 当前状态（第 10 轮）：第 9 轮正式交付证据保留；外层自动验收在 `node-sdk-to-rust.workspace` 的 2 秒套件 deadline 失败，重新打开验收，修复与重测合同见 §23。真实 SDK / 原版 CLI → Rust Daemon、Rust CLI → 原版 Node Daemon、protected Noise relay 生命周期及三轮串行 release 对比已在第 9 轮通过，不能用此前通过替代本轮指定命令的重测。
 
 ## 1. 交付与路径台账
 
@@ -32,7 +32,7 @@
 | `tests/fixtures/node_compat/daemon-smoke-round3-before-fix.json` | 修复前真实 SDK 读取不存在 Agent 的失败证据 |
 | `crates/paseo-daemon/src/dispatch.rs`、`crates/paseo-daemon/tests/session_dispatch.rs` | 由真实 SDK 发现的不存在 Agent 返回合同修复与回归 |
 | `tests/fixtures/node_compat/v0.18.2.json` | 正反例协议语料与稳定实体数据 |
-| `tests/node_compat/contract.test.mjs` | 离线协议、安全边界、乱序关联、失败路径测试 |
+| `tests/node_compat/contract.test.mjs` | 离线协议、安全边界、乱序关联、失败路径与慢 workspace 响应 / deadline 回归 |
 | `tests/node_compat/README.md` | 重放命令、报告解释、后续接入步骤 |
 | `tests/fixtures/node_compat/cli-golden.json` | 真实 Node CLI 对固定语料的归一化 JSON 输出基线（含错误输出通道） |
 | `tests/fixtures/node_compat/oracle-report.json` | 第 1 轮脱敏实测证据（模式明确为 Oracle） |
@@ -271,3 +271,12 @@
 - 正式结构化报告：`tests/fixtures/node_compat/integration-round9-report.json`；门禁统计、命令、日志摘要、已披露失败尝试及回收证据：`tests/fixtures/node_compat/validation-round9.json`；可重放步骤：`tests/node_compat/README.md`。最终检查本套件 **0 个残留子进程 / 0 个临时 home**。
 - 一次补全 PID 后的独立反向 status 差分曾失败（仅记录结构差异代码）；即时隔离重放一致，随后反向 **9/9** 及最终完整 **97/97** 通过，未放宽断言、未改 golden。该尝试在 validation 中如实保留；不将先前失败算入最终通过数。
 - 本子项目 W4.1 的受控跨语言验收完成，交接 `done:true`、进度 **100%**。不代表官方 UI、真实模型、生产 relay 或五分钟混合负载 SLO 已完成；生产 home / 6767 / 外部入口全程未触碰。历史预研 pending 和 feature gap 报告保留原样，正式结果以本节为准。
+
+## 23. 第 10 轮自动验收超时修复合同（实现前记录）
+
+- 外层原命令在 `node-sdk-to-rust.workspace` 运行 **2004 ms** 后以 `OPERATION_TIMEOUT` 退出：此前项目检查耗时 **1141 ms**（第 9 轮同项 16 ms），不能再把第 9 轮成功当成本轮验收。该 check 内含创建和列表读取两次独立请求，原报告无法区分是哪一段超时。
+- 原版 0.18.2 现代 creation 使用 `timeout:0`；Rust directory workspace 会执行 Git probe/status 和持久化。套件默认 `withinDeadline` 的 **2000 ms** 是等待/回收上限，与本产品 P99 性能指标没有绑定，不能将共享主机的单次资源操作耗时解释成协议失败。三轮当前隔离创建探针均返回正确 workspace（创建 28–59 ms、读取 2–7 ms）；未改实现的默认完整套件重放也通过 97/97，原失败具有间歇性，尚无证据表明存在丢响应的 Rust 协议缺陷。
+- 将真实 SDK 的 project/workspace 创建和对应读取显式设为 **10000 ms/请求** 的有限 deadline（与现有基准资源操作口径一致），不全局放大 Oracle / 负例 / 所有 SDK 的超时，不增加自动重试，不重发有副作用的创建。保留列表可见性、严格 schema、幂等、错误、流式、双向 CLI 和 relay 等原断言，不改 golden 或原版安装。
+- 超时 check 记录固定操作标签和毫秒预算，至少区分 `project.create` / `project.list` / `workspace.create` / `workspace.list`；只记录标签和数字，不含帧、输入值、路径或凭据。超时仍失败、保留 pending，不得强行 fullInterop。
+- 在 schema 校验的内存 Oracle 中增加无 Provider 的 workspace 创建响应，使用真实原版 SDK 做 **超过旧 2 秒** 的延迟响应回归，验证同一请求成功且没有第二次创建；另加丢失 workspace 响应的短 deadline 负例，验证错误标签、非成功报告与 finally 清理。这个 fixture 只用于等待/失败回归，不声称等同于真实 Daemon。
+- 本轮保留外层提供的失败摘要、未修改重放与修复后新证据，旧 round9 报告不改。完成离线回归、指定 `cargo test --workspace && node tests/e2e_node_compat.mjs` 原命令，以及必要的重复默认入口以检查间歇失败；只有本轮完整命令退出 0、四方向通过且无残留时才重新交接 done。三轮 release 性能口径沿用 §21，不用延长 deadline 推导任何新性能结论。
