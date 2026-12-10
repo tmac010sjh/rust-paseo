@@ -12,6 +12,7 @@ mod durable_timeline;
 pub mod git_execution;
 mod git_mutations;
 mod git_routes;
+mod hosts;
 pub mod manager;
 mod persistent_directory;
 pub mod provider_runs;

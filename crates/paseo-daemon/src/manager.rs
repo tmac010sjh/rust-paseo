@@ -236,6 +236,14 @@ impl AgentManager {
         Ok(cell.snapshot.clone())
     }
 
+    pub async fn remove(&self, id: &str) {
+        self.agents
+            .write(&id.to_owned(), |shard| {
+                shard.remove(id);
+            })
+            .await;
+    }
+
     /// Persisted/system rows use None; provider output must pass a current token.
     pub async fn append(
         &self,
