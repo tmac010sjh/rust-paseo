@@ -158,6 +158,19 @@ impl GitExecution {
         )
     }
 
+    /// Inspect channel ownership without starting a read or depending on the
+    /// short production TTL. A removed flight may finish for existing waiters,
+    /// but must never replace the channel installed after invalidation.
+    #[cfg(test)]
+    pub(crate) fn diff_flight(&self, cwd: &Path, spec: DiffSpec) -> Option<Flight> {
+        self.0
+            .flights
+            .lock()
+            .expect("flight lock")
+            .get(&(cwd.to_string_lossy().into_owned(), spec))
+            .cloned()
+    }
+
     pub async fn read(&self, cwd: &str, spec: DiffSpec) -> Outcome {
         validate(cwd, &spec)?;
         // GitService canonicalizes and Singleflights repository discovery, so

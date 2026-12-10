@@ -45,7 +45,10 @@ impl Attrs {
     }
 
     pub const fn erase(self) -> Self {
-        Self { bgcolor: self.bgcolor, ..Self::new() }
+        Self {
+            bgcolor: self.bgcolor,
+            ..Self::new()
+        }
     }
 
     pub fn bold(&self) -> bool {
@@ -110,11 +113,7 @@ impl Attrs {
         }
     }
 
-    pub fn write_escape_code_diff(
-        &self,
-        contents: &mut String,
-        other: &Self,
-    ) {
+    pub fn write_escape_code_diff(&self, contents: &mut String, other: &Self) {
         self.write_escape_code_diff_fmt(contents, other)
             .expect("writing to a String cannot fail");
     }
