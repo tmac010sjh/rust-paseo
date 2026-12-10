@@ -270,14 +270,22 @@ impl Client {
                 let response = self.receive().await?;
                 if response["payload"]["requestId"] == id {
                     let payload = response["payload"].clone();
+                    // A completed wait carries its outcome (including a provider
+                    // error) as data. It is not an RPC admission failure.
                     if response["type"] == "rpc_error"
-                        || payload["error"].is_string()
+                        || (response["type"] != "wait_for_finish_response"
+                            && payload["error"].is_string())
+                        || payload["error"].is_object()
                         || payload["accepted"] == false
                     {
                         return Err(CliError::new(
-                            payload["code"].as_str().unwrap_or("DAEMON_REQUEST_FAILED"),
+                            payload["code"]
+                                .as_str()
+                                .or(payload["error"]["code"].as_str())
+                                .unwrap_or("DAEMON_REQUEST_FAILED"),
                             payload["error"]
                                 .as_str()
+                                .or(payload["error"]["message"].as_str())
                                 .unwrap_or("Daemon rejected the request"),
                         ));
                     }

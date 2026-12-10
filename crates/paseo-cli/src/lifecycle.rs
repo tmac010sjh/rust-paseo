@@ -336,7 +336,9 @@ pub async fn serve(
     let pid = std::process::id();
     let exe = std::fs::metadata(format!("/proc/{pid}/exe"))
         .map_err(|_| error("DAEMON_START_FAILED", "Cannot identify daemon process"))?;
-    let instance = json!({"owner":"rust-paseo-cli","pid":pid,"startedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string(),
+    let started_at = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let instance = json!({"owner":"rust-paseo-cli","pid":pid,"startedAt":started_at,"uid":unsafe { libc::geteuid() },
         "hostname":std::env::var("HOSTNAME").unwrap_or_else(|_|"localhost".into()),"serverId":info["serverId"],"listen":format!("unix://{}",socket.display()),"tcpListen":format!("ws://{}/ws",server.local_addr()),
         "startTicks":process_stat(pid).unwrap().0,"bootId":std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default().trim(),"exeDevice":exe.dev(),"exeInode":exe.ino()});
     publish(home, OWNER, &instance)?;

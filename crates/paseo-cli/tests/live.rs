@@ -286,9 +286,17 @@ async fn waits_directories_and_explicit_backend_errors() {
         "AGENT_NOT_FOUND",
     );
     failure(
-        f.command(&["run", "env", "--env", "CLI_TEST=value", "--json"])
-            .output()
-            .unwrap(),
+        f.command(&[
+            "run",
+            "env",
+            "--provider",
+            "pi",
+            "--env",
+            "CLI_TEST=value",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
         "UNSUPPORTED",
     );
     f.server.shutdown().await.unwrap();
@@ -382,4 +390,201 @@ fn single_binary_lifecycle_restart_and_foreign_process_protection() {
     );
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(home.path().join("paseo.pid").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn follow_subscribes_then_snapshots_and_emits_only_new_items() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+    let f = Fixture::new().await;
+    let created = f.invoke(&[
+        "run",
+        "history",
+        "--provider",
+        "pi",
+        "--wait-timeout",
+        "5s",
+        "--json",
+    ]);
+    let id = created["agentId"].as_str().unwrap();
+    let mut follower = f
+        .command(&["logs", id, "--tail", "0", "--follow", "--json"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = follower.stderr.take().unwrap();
+    let (ready, receiver) = std::sync::mpsc::channel();
+    let diagnostics = std::thread::spawn(move || {
+        let mut reader = BufReader::new(stderr);
+        let mut first = String::new();
+        reader.read_line(&mut first).unwrap();
+        ready.send(first).unwrap();
+        let mut rest = String::new();
+        reader.read_to_string(&mut rest).unwrap();
+        rest
+    });
+    let ready = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(ready.starts_with("--- Following"));
+    for n in 0..3 {
+        let result = f.dispatcher.dispatch(json!({"type":"agent.timeline.append.request","requestId":format!("append-{n}"),"agentId":id,"item":{"type":"plugin","id":format!("item-{n}"),"kind":"test","version":1,"data":{"n":n}}})).await;
+        assert_eq!(result["type"], "agent.timeline.append.response");
+    }
+    let stdout = follower.stdout.take().unwrap();
+    let (output, received) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            output.send(line.unwrap()).unwrap();
+        }
+    });
+    let mut lines = Vec::new();
+    for _ in 0..3 {
+        lines.push(received.recv_timeout(Duration::from_secs(5)).unwrap());
+    }
+    unsafe {
+        libc::kill(follower.id() as i32, libc::SIGINT);
+    }
+    assert!(follower.wait().unwrap().success());
+    reader.join().unwrap();
+    assert!(diagnostics.join().unwrap().is_empty());
+    assert!(received.try_recv().is_err());
+    let items: Vec<Value> = lines
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        items
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["item-0", "item-1", "item-2"]
+    );
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn timeout_queue_permission_and_auth_errors_have_clean_outputs() {
+    let f = Fixture::new().await;
+    let hung = f.invoke(&[
+        "run",
+        "hang",
+        "--provider",
+        "claude",
+        "--wait-timeout",
+        "50ms",
+        "--json",
+    ]);
+    assert_eq!(hung["status"], "timeout");
+    let id = hung["agentId"].as_str().unwrap();
+    let receipt = f.invoke(&[
+        "send",
+        id,
+        "queued text",
+        "--behavior",
+        "queue",
+        "--no-wait",
+        "--json",
+    ]);
+    assert_eq!(receipt["status"], "queued");
+    assert_eq!(receipt["activeTurnBehavior"], "queue");
+    assert_eq!(f.invoke(&["stop", "--all", "--json"])["stoppedCount"], 1);
+    let permission = f.invoke(&[
+        "run",
+        "perm-request",
+        "--provider",
+        "claude",
+        "--wait-timeout",
+        "5s",
+        "--json",
+    ]);
+    assert_eq!(permission["status"], "permission");
+    assert_eq!(
+        f.invoke(&["stop", permission["agentId"].as_str().unwrap(), "--json"])["stoppedCount"],
+        1
+    );
+    // A local credential is never taken from an unrelated home for --host.
+    let unrelated = tempfile::tempdir().unwrap();
+    let denied = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+        .env_clear()
+        .env("HOME", unrelated.path())
+        .args(["--host", &f.endpoint, "ls", "--json"])
+        .output()
+        .unwrap();
+    failure(denied, "AUTH_REQUIRED");
+    let denied = f
+        .command(&["ls", "--json"])
+        .env("PASEO_PASSWORD", "test-wrong-password")
+        .output()
+        .unwrap();
+    failure(denied, "AUTH_FAILED");
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn invalid_run_input_never_allocates_workspace_or_agent() {
+    let f = Fixture::new().await;
+    for (args, code) in [
+        (vec!["run", "input", "--json"], "MISSING_PROVIDER"),
+        (
+            vec![
+                "run",
+                "input",
+                "--provider",
+                "pi/inline",
+                "--model",
+                "different",
+                "--json",
+            ],
+            "CONFLICTING_MODEL_OPTIONS",
+        ),
+        (
+            vec!["run", "input", "--provider", "pi", "--model", " ", "--json"],
+            "INVALID_MODEL",
+        ),
+        (
+            vec!["run", "input", "--provider", "pi/", "--json"],
+            "INVALID_PROVIDER",
+        ),
+        (
+            vec![
+                "run",
+                "input",
+                "--provider",
+                "pi",
+                "--wait-timeout",
+                "NaN",
+                "--json",
+            ],
+            "INVALID_TIMEOUT",
+        ),
+        (
+            vec![
+                "run",
+                "input",
+                "--provider",
+                "pi",
+                "--image",
+                "/no-such-cli-image.webp",
+                "--json",
+            ],
+            "IMAGE_READ_ERROR",
+        ),
+        (
+            vec![
+                "run",
+                "input",
+                "--provider",
+                "pi",
+                "--mode",
+                "plan",
+                "--json",
+            ],
+            "UNSUPPORTED",
+        ),
+    ] {
+        failure(f.command(&args).output().unwrap(), code);
+    }
+    assert_eq!(f.invoke(&["ls", "--all", "--json"]), json!([]));
+    assert_eq!(f.invoke(&["workspace", "ls", "--json"]), json!([]));
+    f.server.shutdown().await.unwrap();
 }
