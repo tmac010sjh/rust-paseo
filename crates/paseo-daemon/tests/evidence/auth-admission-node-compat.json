@@ -1,0 +1,27 @@
+{
+  "baseline": "@getpaseo/server v0.18.2",
+  "oracle": {
+    "entry": "server/session-admission-auth.js",
+    "method": "Node actual resolver with synthesized password, bcryptjs cost-4 hash, and local token; no network, home, or production credential access",
+    "cases": [
+      { "case": "undefined-hash-no-auth", "node": "admitted", "rust_test": "admitted" },
+      { "case": "empty-hash-no-auth", "node": "admitted", "rust_test": "admitted" },
+      { "case": "null-hash-password-auth", "node": "admitted", "rust_test": "same falsy-hash branch" },
+      { "case": "hash-no-auth", "node": "password_required", "rust_test": "password_required" },
+      { "case": "hash-falsy-auth-value", "node": "password_required (direct resolver input; invalid non-object wire auth)", "rust_test": "None credential -> password_required; malformed wire auth is rejected before policy" },
+      { "case": "local-correct", "node": "admitted", "rust_test": "admitted" },
+      { "case": "local-wrong", "node": "incorrect_password", "rust_test": "incorrect_password" },
+      { "case": "local-not-configured", "node": "incorrect_password", "rust_test": "incorrect_password" },
+      { "case": "password-correct", "node": "admitted", "rust_test": "admitted" },
+      { "case": "password-wrong", "node": "incorrect_password", "rust_test": "incorrect_password" },
+      { "case": "password-empty", "node": "incorrect_password", "rust_test": "incorrect_password" },
+      { "case": "bad-hash-password", "node": "incorrect_password", "rust_test": "incorrect_password" }
+    ]
+  },
+  "rust_validation": {
+    "test": "cargo test --locked -p paseo-daemon --test auth_admission_node_compat",
+    "result": "3 passed",
+    "additional_cancellation_test": "auth_admission::tests::cancelling_password_caller_keeps_capacity_until_blocking_hash_finishes passed",
+    "secrets_in_evidence": false
+  }
+}
