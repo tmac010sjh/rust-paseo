@@ -146,3 +146,9 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 30 秒增长诊断复现：最初 peer 在单个 assistant_message 内无限累积文本，Node CLI 高到达率出现超时；Rust 在消息累积超过单页 40 KiB 时拒绝 logs 请求。这个诊断不具备验收资格，结果保留失败计数，不填写正式收益。冻结正式 peer 为每个业务 delta 一个带确定 responseId 的 assistant 消息；同一个 Provider 进程和 turn 持续活跃、速率和128字节负载不变，使 logs --tail 20 的业务大小恒定。此是两端共同的消息边界合同，不修改 timeout/到达率。
 
 独立对照发现 Rust Pi translator 丢弃上游 message_start.message.responseId，导致显式分开的消息仍被投影合并。W4.2 修复范围增加 `crates/paseo-providers/src/{types,translate,protocol}.rs` 及相关协议回归：有显式 responseId 的 assistant message_start 作为有序内部身份元数据穿过队列，由 protocol adapter 写入 assistant_message.messageId，匿名下一条消息清除旧身份；元数据本身不发布 timeline 行。既有无responseId的输入及内容序列保持兼容。`crates/paseo-providers/tests/oracle.rs` 在内部事件摘要中忽略身份元数据，`tests/protocol.rs` 回归验证实际输出消息边界及清除行为。此修复先验证独立 Node 输出再执行正式性能测量，不通过提升页预算隐藏增长。
+
+## 13. 第 11 轮：正式测量与失败可见性
+
+本轮先复核指定 target 的 release 构建、Provider 消息身份回归、真实双端冒烟及认证后帧 Oracle，再串行测量完整 300 秒负载。诊断窗口仍不具备正式验收资格。Node 的基线超时必须如实保留，不能放宽 deadline、减少 CLI 到达率或把失败从完整性判定中移除；若基线不完整，不输出可比性能倍率。
+
+比较摘要补齐 P50、各命令 P50/P99 和负载 VmHWM，避免仅展示合并请求的 P99。任何目标没有成功样本或缺少资源样本时，相应汇总指标为 null，不以零替代，也不让分位数汇总异常覆盖原始失败报告。三对正式报告与复现命令、构建指纹和阶段结果登记到 `docs/validation/rp-4b-high-concurrency-round11.json`；原始逐请求样本留在本 worktree 的 `target/bench-round11/`，不改写历史证据。

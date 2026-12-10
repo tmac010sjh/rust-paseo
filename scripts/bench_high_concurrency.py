@@ -17,7 +17,7 @@ import statistics
 import sys
 
 from benchlib.load import run_benchmark
-from benchlib.model import BenchConfig
+from benchlib.model import BenchConfig, OPERATIONS
 from benchlib.release import ReleaseTarget
 from benchlib.target import FixtureTarget
 
@@ -46,19 +46,39 @@ def compare_reports(results):
     groups = {kind: [r for r in results if r['backend'] == kind] for kind in ('node', 'rust')}
     if not all(groups.values()) or len(groups['node']) != len(groups['rust']):
         raise ValueError('unpaired_comparison')
+    def median(rows, path):
+        values = []
+        for row in rows:
+            value = row
+            for key in path:
+                value = value[key]
+            if value is None:
+                return None  # An unobserved metric cannot become zero or disappear.
+            values.append(value)
+        return statistics.median(values)
+
     summaries = {}
     for kind, rows in groups.items():
-        summaries[kind] = {
+        summary = {
             'rounds': len(rows),
-            'persistent_p99_ms': statistics.median(r['requests']['persistent']['latency']['p99_ms'] for r in rows),
-            'cli_p99_ms': statistics.median(r['requests']['cli']['latency']['p99_ms'] for r in rows),
-            'cold_p99_ms': statistics.median(r['requests']['cold_start']['latency']['p99_ms'] for r in rows),
-            'idle_rss_mib': statistics.median(r['resources']['daemon_idle']['rss_max_mib'] for r in rows),
-            'load_rss_mib': statistics.median(r['resources']['daemon_load']['rss_max_mib'] for r in rows),
-            'daemon_cpu_pct': statistics.median(r['resources']['daemon_load']['cpu_mean_pct'] for r in rows),
-            'throughput_rps': statistics.median(r['throughput_rps'] for r in rows),
+            'idle_rss_mib': median(rows, ('resources', 'daemon_idle', 'rss_max_mib')),
+            'load_rss_mib': median(rows, ('resources', 'daemon_load', 'rss_max_mib')),
+            'load_vmhwm_mib': median(rows, ('resources', 'daemon_load', 'vmhwm_mib')),
+            'daemon_cpu_pct': median(rows, ('resources', 'daemon_load', 'cpu_mean_pct')),
+            'throughput_rps': median(rows, ('throughput_rps',)),
             'all_integrity_checks_passed': all(r['self_test_passed'] for r in rows),
         }
+        for bucket, label in (('persistent', 'persistent'), ('cli', 'cli'), ('cold_start', 'cold')):
+            for percentile in ('p50', 'p99'):
+                summary[f'{label}_{percentile}_ms'] = median(
+                    rows, ('requests', bucket, 'latency', f'{percentile}_ms'))
+        summary['by_operation'] = {
+            bucket: {f'{percentile}_ms': median(rows, ('requests', bucket, 'latency', f'{percentile}_ms'))
+                     for percentile in ('p50', 'p99')}
+            for family in ('persistent', 'cli') for op in OPERATIONS
+            for bucket in (f'{family}.{op}',)
+        }
+        summaries[kind] = summary
     node, rust = summaries['node'], summaries['rust']
     valid = all(r['self_test_passed'] for r in results)
     eligible = len(groups['rust']) >= 3 and all(r['acceptance']['eligible'] for r in results)

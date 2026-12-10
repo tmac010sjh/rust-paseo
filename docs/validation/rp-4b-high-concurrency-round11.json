@@ -1,0 +1,2131 @@
+{
+  "schema_version": 1,
+  "prd": "docs/prd/rp-4b-high-concurrency-bench.md#13-第-11-轮正式测量与失败可见性",
+  "phase": "release_smoke_complete_full_window_in_progress",
+  "build": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo build --release",
+    "exit": 0
+  },
+  "tests": {
+    "python": {
+      "command": "python3 -B -m unittest discover -s scripts/tests -p 'test_bench*.py'",
+      "passed": 60
+    },
+    "provider": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo test --release -p paseo-providers --test protocol",
+      "passed": 6
+    }
+  },
+  "smoke": {
+    "raw_path": "target/bench-round11/smoke.json",
+    "raw_sha256": "cf0d4903620a2ccf089625565cb9bedf0b540883712374eb110adfd45adb3955",
+    "report": {
+      "schema_version": 1,
+      "backend": "compare",
+      "complete": true,
+      "results": [
+        {
+          "schema_version": 1,
+          "backend": "node",
+          "measurement_kind": "paseo_release_benchmark",
+          "config": {
+            "duration": 2.0,
+            "warmup": 0.2,
+            "idle_seconds": 0.2,
+            "connections": 50,
+            "short_rate": 20.0,
+            "request_rate": 1.0,
+            "agents": 10,
+            "stream_hz": 20.0,
+            "payload_bytes": 128,
+            "timeout": 2.0,
+            "max_inflight": 256,
+            "cold_runs": 5
+          },
+          "environment": {
+            "platform": "Linux",
+            "machine": "aarch64",
+            "logical_cpus": 4,
+            "python": "3.12.3"
+          },
+          "elapsed_seconds": 2.0961857670918107,
+          "offered_rps": 70.0,
+          "throughput_rps": 66.78797375589096,
+          "requests": {
+            "persistent": {
+              "offered": 100,
+              "succeeded": 100,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 47.70569553992211,
+              "latency": {
+                "p50_ms": 5.556098883971572,
+                "p99_ms": 38.70941209606826,
+                "max_ms": 51.177816931158304
+              },
+              "service": {
+                "p50_ms": 3.832206130027771,
+                "p99_ms": 36.34325391612947,
+                "max_ms": 49.558473052456975
+              },
+              "samples_truncated": false
+            },
+            "cli": {
+              "offered": 40,
+              "succeeded": 40,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 19.082278215968845,
+              "latency": {
+                "p50_ms": 224.4426179677248,
+                "p99_ms": 336.59069892019033,
+                "max_ms": 336.59069892019033
+              },
+              "service": {
+                "p50_ms": 222.9688079096377,
+                "p99_ms": 335.90197493322194,
+                "max_ms": 335.90197493322194
+              },
+              "samples_truncated": false
+            },
+            "persistent.logs": {
+              "offered": 25,
+              "succeeded": 25,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 11.926423884980528,
+              "latency": {
+                "p50_ms": 4.444239195436239,
+                "p99_ms": 21.38388901948929,
+                "max_ms": 21.38388901948929
+              },
+              "service": {
+                "p50_ms": 3.2550841569900513,
+                "p99_ms": 19.228748977184296,
+                "max_ms": 19.228748977184296
+              },
+              "samples_truncated": false
+            },
+            "cli.logs": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.770569553992211,
+              "latency": {
+                "p50_ms": 218.13477505929768,
+                "p99_ms": 336.59069892019033,
+                "max_ms": 336.59069892019033
+              },
+              "service": {
+                "p50_ms": 217.51276007853448,
+                "p99_ms": 335.90197493322194,
+                "max_ms": 335.90197493322194
+              },
+              "samples_truncated": false
+            },
+            "persistent.inspect": {
+              "offered": 26,
+              "succeeded": 26,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.403480840379748,
+              "latency": {
+                "p50_ms": 3.608092898502946,
+                "p99_ms": 14.440031023696065,
+                "max_ms": 14.440031023696065
+              },
+              "service": {
+                "p50_ms": 1.8838827963918447,
+                "p99_ms": 13.492699945345521,
+                "max_ms": 13.492699945345521
+              },
+              "samples_truncated": false
+            },
+            "cli.inspect": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.770569553992211,
+              "latency": {
+                "p50_ms": 224.71368103288114,
+                "p99_ms": 309.0266122017056,
+                "max_ms": 309.0266122017056
+              },
+              "service": {
+                "p50_ms": 224.25088984891772,
+                "p99_ms": 306.8644520826638,
+                "max_ms": 306.8644520826638
+              },
+              "samples_truncated": false
+            },
+            "persistent.project_ls": {
+              "offered": 25,
+              "succeeded": 25,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 11.926423884980528,
+              "latency": {
+                "p50_ms": 7.02057289890945,
+                "p99_ms": 51.177816931158304,
+                "max_ms": 51.177816931158304
+              },
+              "service": {
+                "p50_ms": 5.31452801078558,
+                "p99_ms": 49.558473052456975,
+                "max_ms": 49.558473052456975
+              },
+              "samples_truncated": false
+            },
+            "cli.project_ls": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.770569553992211,
+              "latency": {
+                "p50_ms": 219.22590979374945,
+                "p99_ms": 293.3118878863752,
+                "max_ms": 293.3118878863752
+              },
+              "service": {
+                "p50_ms": 218.16568193025887,
+                "p99_ms": 291.6470298077911,
+                "max_ms": 291.6470298077911
+              },
+              "samples_truncated": false
+            },
+            "persistent.workspace_ls": {
+              "offered": 24,
+              "succeeded": 24,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 11.449366929581306,
+              "latency": {
+                "p50_ms": 6.292176898568869,
+                "p99_ms": 36.862697917968035,
+                "max_ms": 36.862697917968035
+              },
+              "service": {
+                "p50_ms": 4.749486921355128,
+                "p99_ms": 36.169812781736255,
+                "max_ms": 36.169812781736255
+              },
+              "samples_truncated": false
+            },
+            "cli.workspace_ls": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.770569553992211,
+              "latency": {
+                "p50_ms": 220.30862187966704,
+                "p99_ms": 321.9408579170704,
+                "max_ms": 321.9408579170704
+              },
+              "service": {
+                "p50_ms": 220.09200393222272,
+                "p99_ms": 320.28279080986977,
+                "max_ms": 320.28279080986977
+              },
+              "samples_truncated": false
+            },
+            "cold_start": {
+              "offered": 5,
+              "succeeded": 5,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": null,
+              "latency": {
+                "p50_ms": 58.35572606883943,
+                "p99_ms": 60.31528883613646,
+                "max_ms": 60.31528883613646
+              },
+              "service": {
+                "p50_ms": 58.35572606883943,
+                "p99_ms": 60.31528883613646,
+                "max_ms": 60.31528883613646
+              },
+              "samples_truncated": false
+            }
+          },
+          "streams": {
+            "events": 2100,
+            "by_connection": {
+              "0": 42,
+              "1": 42,
+              "2": 42,
+              "3": 42,
+              "4": 42,
+              "5": 42,
+              "6": 42,
+              "7": 42,
+              "8": 42,
+              "9": 42,
+              "10": 42,
+              "11": 42,
+              "12": 42,
+              "13": 42,
+              "14": 42,
+              "15": 42,
+              "16": 42,
+              "17": 42,
+              "18": 42,
+              "19": 42,
+              "20": 42,
+              "21": 42,
+              "22": 42,
+              "23": 42,
+              "24": 42,
+              "25": 42,
+              "26": 42,
+              "27": 42,
+              "28": 42,
+              "29": 42,
+              "30": 42,
+              "31": 42,
+              "32": 42,
+              "33": 42,
+              "34": 42,
+              "35": 42,
+              "36": 42,
+              "37": 42,
+              "38": 42,
+              "39": 42,
+              "40": 42,
+              "41": 42,
+              "42": 42,
+              "43": 42,
+              "44": 42,
+              "45": 42,
+              "46": 42,
+              "47": 42,
+              "48": 42,
+              "49": 42
+            },
+            "by_agent": {
+              "0": 210,
+              "1": 210,
+              "2": 210,
+              "3": 210,
+              "4": 210,
+              "5": 210,
+              "6": 210,
+              "7": 210,
+              "8": 210,
+              "9": 210
+            },
+            "gaps": 0,
+            "duplicates": 0,
+            "out_of_order": 0,
+            "invalid": 0,
+            "errors": 0
+          },
+          "resources": {
+            "scope": "daemon_only; driver separate; CLI child CPU/RSS excluded",
+            "cpu_convention": "one logical core = 100%",
+            "daemon_idle": {
+              "samples": 5,
+              "missing_samples": 0,
+              "rss_mean_mib": 264.265625,
+              "rss_max_mib": 264.265625,
+              "vmhwm_mib": 264.265625,
+              "cpu_mean_pct": 0.0,
+              "cpu_peak_pct": 0.0
+            },
+            "daemon_load": {
+              "samples": 42,
+              "missing_samples": 0,
+              "rss_mean_mib": 275.1045386904762,
+              "rss_max_mib": 277.47265625,
+              "vmhwm_mib": 277.47265625,
+              "cpu_mean_pct": 31.951928899677128,
+              "cpu_peak_pct": 77.27928106366471
+            },
+            "driver_load": {
+              "samples": 42,
+              "missing_samples": 0,
+              "rss_mean_mib": 25.022879464285715,
+              "rss_max_mib": 25.2890625,
+              "vmhwm_mib": 25.2890625,
+              "cpu_mean_pct": 13.356015868983242,
+              "cpu_peak_pct": 39.421051295392985
+            }
+          },
+          "self_test_passed": true,
+          "acceptance": {
+            "eligible": false,
+            "passed": false,
+            "checks": {
+              "no_request_failures": true,
+              "all_connections_streaming": true,
+              "streams_intact": true,
+              "daemon_alive": true,
+              "resource_samples_complete": true,
+              "release_artifacts_unchanged": true
+            },
+            "threshold_checks": {
+              "persistent_each_operation_p99_lt_50ms": false,
+              "idle_rss_lt_35mib": false,
+              "cli_cold_p99_lt_15ms": false
+            },
+            "reasons": [
+              "fixture_or_incomplete_workload"
+            ]
+          },
+          "perf_gain": null,
+          "mem_reduction": null,
+          "target": {
+            "provider": "pi",
+            "provider_driver": "same_offline_rpc_subprocess",
+            "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+            "release_artifacts_sha256": {},
+            "release_artifacts_unchanged": true,
+            "active_provider_processes": 10,
+            "direct_timeline_injection": false,
+            "rust_tokio_workers": null,
+            "cli_version": "0.18.2"
+          },
+          "metrics_note": "Real daemon, CLI and same offline Pi RPC subprocess; daemon-only CPU/RSS; no model/network calls or direct timeline injection. Latency includes scheduled-arrival delay; page cache kept warm. Per-target results require a paired comparison for gains.",
+          "lifecycle": {
+            "startup_seconds": 3.657363064819947,
+            "shutdown_seconds": 0.11644989089109004,
+            "total_wall_seconds": 6.750358379911631,
+            "owned_daemon_reaped": true,
+            "temporary_root_removed": true
+          },
+          "round": 1
+        },
+        {
+          "schema_version": 1,
+          "backend": "rust",
+          "measurement_kind": "paseo_release_benchmark",
+          "config": {
+            "duration": 2.0,
+            "warmup": 0.2,
+            "idle_seconds": 0.2,
+            "connections": 50,
+            "short_rate": 20.0,
+            "request_rate": 1.0,
+            "agents": 10,
+            "stream_hz": 20.0,
+            "payload_bytes": 128,
+            "timeout": 2.0,
+            "max_inflight": 256,
+            "cold_runs": 5
+          },
+          "environment": {
+            "platform": "Linux",
+            "machine": "aarch64",
+            "logical_cpus": 4,
+            "python": "3.12.3"
+          },
+          "elapsed_seconds": 2.000444268109277,
+          "offered_rps": 70.0,
+          "throughput_rps": 69.9844540694559,
+          "requests": {
+            "persistent": {
+              "offered": 100,
+              "succeeded": 100,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 49.98889576389707,
+              "latency": {
+                "p50_ms": 1.685455208644271,
+                "p99_ms": 8.671449031680822,
+                "max_ms": 11.082316050305963
+              },
+              "service": {
+                "p50_ms": 0.7237608078867197,
+                "p99_ms": 6.55828882008791,
+                "max_ms": 7.213331060484052
+              },
+              "samples_truncated": false
+            },
+            "cli": {
+              "offered": 40,
+              "succeeded": 40,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 19.995558305558827,
+              "latency": {
+                "p50_ms": 12.382250046357512,
+                "p99_ms": 15.769921941682696,
+                "max_ms": 15.769921941682696
+              },
+              "service": {
+                "p50_ms": 11.192576959729195,
+                "p99_ms": 14.456700999289751,
+                "max_ms": 14.456700999289751
+              },
+              "samples_truncated": false
+            },
+            "persistent.logs": {
+              "offered": 25,
+              "succeeded": 25,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.497223940974267,
+              "latency": {
+                "p50_ms": 3.6374691408127546,
+                "p99_ms": 11.082316050305963,
+                "max_ms": 11.082316050305963
+              },
+              "service": {
+                "p50_ms": 2.837363863363862,
+                "p99_ms": 7.213331060484052,
+                "max_ms": 7.213331060484052
+              },
+              "samples_truncated": false
+            },
+            "cli.logs": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.998889576389707,
+              "latency": {
+                "p50_ms": 14.270531246438622,
+                "p99_ms": 15.769921941682696,
+                "max_ms": 15.769921941682696
+              },
+              "service": {
+                "p50_ms": 12.222818098962307,
+                "p99_ms": 14.456700999289751,
+                "max_ms": 14.456700999289751
+              },
+              "samples_truncated": false
+            },
+            "persistent.inspect": {
+              "offered": 26,
+              "succeeded": 26,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.997112898613237,
+              "latency": {
+                "p50_ms": 1.6334871761500835,
+                "p99_ms": 6.677856203168631,
+                "max_ms": 6.677856203168631
+              },
+              "service": {
+                "p50_ms": 0.7666018791496754,
+                "p99_ms": 3.611164866015315,
+                "max_ms": 3.611164866015315
+              },
+              "samples_truncated": false
+            },
+            "cli.inspect": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.998889576389707,
+              "latency": {
+                "p50_ms": 11.02105900645256,
+                "p99_ms": 14.611375983804464,
+                "max_ms": 14.611375983804464
+              },
+              "service": {
+                "p50_ms": 9.57421399652958,
+                "p99_ms": 13.26366001740098,
+                "max_ms": 13.26366001740098
+              },
+              "samples_truncated": false
+            },
+            "persistent.project_ls": {
+              "offered": 25,
+              "succeeded": 25,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.497223940974267,
+              "latency": {
+                "p50_ms": 1.1752210557460785,
+                "p99_ms": 8.373314049094915,
+                "max_ms": 8.373314049094915
+              },
+              "service": {
+                "p50_ms": 0.5113210063427687,
+                "p99_ms": 4.147686995565891,
+                "max_ms": 4.147686995565891
+              },
+              "samples_truncated": false
+            },
+            "cli.project_ls": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.998889576389707,
+              "latency": {
+                "p50_ms": 11.314898962154984,
+                "p99_ms": 13.905921950936317,
+                "max_ms": 13.905921950936317
+              },
+              "service": {
+                "p50_ms": 10.528614977374673,
+                "p99_ms": 12.17585802078247,
+                "max_ms": 12.17585802078247
+              },
+              "samples_truncated": false
+            },
+            "persistent.workspace_ls": {
+              "offered": 24,
+              "succeeded": 24,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 11.997334983335296,
+              "latency": {
+                "p50_ms": 1.4595480170100927,
+                "p99_ms": 7.325568934902549,
+                "max_ms": 7.325568934902549
+              },
+              "service": {
+                "p50_ms": 0.576280988752842,
+                "p99_ms": 5.052007036283612,
+                "max_ms": 5.052007036283612
+              },
+              "samples_truncated": false
+            },
+            "cli.workspace_ls": {
+              "offered": 10,
+              "succeeded": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.998889576389707,
+              "latency": {
+                "p50_ms": 10.612769052386284,
+                "p99_ms": 13.704282231628895,
+                "max_ms": 13.704282231628895
+              },
+              "service": {
+                "p50_ms": 8.940812898799777,
+                "p99_ms": 12.485978892073035,
+                "max_ms": 12.485978892073035
+              },
+              "samples_truncated": false
+            },
+            "cold_start": {
+              "offered": 5,
+              "succeeded": 5,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": null,
+              "latency": {
+                "p50_ms": 2.7614040300250053,
+                "p99_ms": 9.398733032867312,
+                "max_ms": 9.398733032867312
+              },
+              "service": {
+                "p50_ms": 2.7614040300250053,
+                "p99_ms": 9.398733032867312,
+                "max_ms": 9.398733032867312
+              },
+              "samples_truncated": false
+            }
+          },
+          "streams": {
+            "events": 2000,
+            "by_connection": {
+              "0": 40,
+              "1": 40,
+              "2": 40,
+              "3": 40,
+              "4": 40,
+              "5": 40,
+              "6": 40,
+              "7": 40,
+              "8": 40,
+              "9": 40,
+              "10": 40,
+              "11": 40,
+              "12": 40,
+              "13": 40,
+              "14": 40,
+              "15": 40,
+              "16": 40,
+              "17": 40,
+              "18": 40,
+              "19": 40,
+              "20": 40,
+              "21": 40,
+              "22": 40,
+              "23": 40,
+              "24": 40,
+              "25": 40,
+              "26": 40,
+              "27": 40,
+              "28": 40,
+              "29": 40,
+              "30": 40,
+              "31": 40,
+              "32": 40,
+              "33": 40,
+              "34": 40,
+              "35": 40,
+              "36": 40,
+              "37": 40,
+              "38": 40,
+              "39": 40,
+              "40": 40,
+              "41": 40,
+              "42": 40,
+              "43": 40,
+              "44": 40,
+              "45": 40,
+              "46": 40,
+              "47": 40,
+              "48": 40,
+              "49": 40
+            },
+            "by_agent": {
+              "0": 200,
+              "1": 200,
+              "2": 200,
+              "3": 200,
+              "4": 200,
+              "5": 200,
+              "6": 200,
+              "7": 200,
+              "8": 200,
+              "9": 200
+            },
+            "gaps": 0,
+            "duplicates": 0,
+            "out_of_order": 0,
+            "invalid": 0,
+            "errors": 0
+          },
+          "resources": {
+            "scope": "daemon_only; driver separate; CLI child CPU/RSS excluded",
+            "cpu_convention": "one logical core = 100%",
+            "daemon_idle": {
+              "samples": 5,
+              "missing_samples": 0,
+              "rss_mean_mib": 20.78515625,
+              "rss_max_mib": 20.78515625,
+              "vmhwm_mib": 20.78515625,
+              "cpu_mean_pct": 0.0,
+              "cpu_peak_pct": 0.0
+            },
+            "daemon_load": {
+              "samples": 41,
+              "missing_samples": 0,
+              "rss_mean_mib": 25.605564024390244,
+              "rss_max_mib": 26.79296875,
+              "vmhwm_mib": 26.79296875,
+              "cpu_mean_pct": 16.489568460232995,
+              "cpu_peak_pct": 39.70904848610664
+            },
+            "driver_load": {
+              "samples": 41,
+              "missing_samples": 0,
+              "rss_mean_mib": 26.423971036585368,
+              "rss_max_mib": 26.671875,
+              "vmhwm_mib": 71.4453125,
+              "cpu_mean_pct": 12.49552942483191,
+              "cpu_peak_pct": 39.216213009847216
+            }
+          },
+          "self_test_passed": true,
+          "acceptance": {
+            "eligible": false,
+            "passed": false,
+            "checks": {
+              "no_request_failures": true,
+              "all_connections_streaming": true,
+              "streams_intact": true,
+              "daemon_alive": true,
+              "resource_samples_complete": true,
+              "release_artifacts_unchanged": true
+            },
+            "threshold_checks": {
+              "persistent_each_operation_p99_lt_50ms": true,
+              "idle_rss_lt_35mib": true,
+              "cli_cold_p99_lt_15ms": true
+            },
+            "reasons": [
+              "fixture_or_incomplete_workload"
+            ]
+          },
+          "perf_gain": null,
+          "mem_reduction": null,
+          "target": {
+            "provider": "pi",
+            "provider_driver": "same_offline_rpc_subprocess",
+            "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+            "release_artifacts_sha256": {
+              "paseo-daemon": "82a64e65e62eb39cc1db7c2c6ae72853fd760736684303a11288b942a88ae405",
+              "rust-paseo": "ba365a92c3d18eddb0d38a5fb650c37ad3b95d976311908063c9495a59176d12"
+            },
+            "release_artifacts_unchanged": true,
+            "active_provider_processes": 10,
+            "direct_timeline_injection": false,
+            "rust_tokio_workers": 4,
+            "cli_version": "rust-paseo release"
+          },
+          "metrics_note": "Real daemon, CLI and same offline Pi RPC subprocess; daemon-only CPU/RSS; no model/network calls or direct timeline injection. Latency includes scheduled-arrival delay; page cache kept warm. Per-target results require a paired comparison for gains.",
+          "lifecycle": {
+            "startup_seconds": 0.43932772683911026,
+            "shutdown_seconds": 0.5564915409777313,
+            "total_wall_seconds": 3.6016645468771458,
+            "owned_daemon_reaped": true,
+            "temporary_root_removed": true
+          },
+          "round": 1
+        }
+      ],
+      "summary": {
+        "node": {
+          "rounds": 1,
+          "persistent_p99_ms": 38.70941209606826,
+          "cli_p99_ms": 336.59069892019033,
+          "cold_p99_ms": 60.31528883613646,
+          "idle_rss_mib": 264.265625,
+          "load_rss_mib": 277.47265625,
+          "daemon_cpu_pct": 31.951928899677128,
+          "throughput_rps": 66.78797375589096,
+          "all_integrity_checks_passed": true
+        },
+        "rust": {
+          "rounds": 1,
+          "persistent_p99_ms": 8.671449031680822,
+          "cli_p99_ms": 15.769921941682696,
+          "cold_p99_ms": 9.398733032867312,
+          "idle_rss_mib": 20.78515625,
+          "load_rss_mib": 26.79296875,
+          "daemon_cpu_pct": 16.489568460232995,
+          "throughput_rps": 69.9844540694559,
+          "all_integrity_checks_passed": true
+        }
+      },
+      "acceptance": {
+        "eligible": false,
+        "passed": false
+      },
+      "perf_gain": "persistent P99 4.46x (38.709 vs 8.671 ms)",
+      "mem_reduction": "idle RSS 92.1% (20.79 vs 264.27 MiB)",
+      "metrics_note": "Medians of serial paired rounds; gains require all integrity checks. Same workload, peer, host, timeout and daemon-only CPU/RSS scope. Formal acceptance requires >=3 pairs of >=300s and all Rust thresholds; short runs only describe their observed window."
+    }
+  },
+  "medium_diagnostic": {
+    "raw_path": "target/bench-round11/medium.json",
+    "raw_sha256": "c98dc110a14cdbce185a7bf1fd90e2dedf99f813a369e6e74d424268aff1da00",
+    "report": {
+      "schema_version": 1,
+      "backend": "compare",
+      "complete": true,
+      "results": [
+        {
+          "schema_version": 1,
+          "backend": "node",
+          "measurement_kind": "paseo_release_benchmark",
+          "config": {
+            "duration": 30.0,
+            "warmup": 5.0,
+            "idle_seconds": 2.0,
+            "connections": 50,
+            "short_rate": 20.0,
+            "request_rate": 1.0,
+            "agents": 10,
+            "stream_hz": 20.0,
+            "payload_bytes": 128,
+            "timeout": 2.0,
+            "max_inflight": 256,
+            "cold_runs": 20
+          },
+          "environment": {
+            "platform": "Linux",
+            "machine": "aarch64",
+            "logical_cpus": 4,
+            "python": "3.12.3"
+          },
+          "elapsed_seconds": 30.08763722795993,
+          "offered_rps": 70.0,
+          "throughput_rps": 68.49989530200622,
+          "requests": {
+            "persistent": {
+              "offered": 1500,
+              "succeeded": 1500,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 49.85436339301763,
+              "latency": {
+                "p50_ms": 4.93885506875813,
+                "p99_ms": 1244.3830240517855,
+                "max_ms": 1970.1580051332712
+              },
+              "service": {
+                "p50_ms": 3.157444065436721,
+                "p99_ms": 1192.1234028413892,
+                "max_ms": 1965.5554660130292
+              },
+              "samples_truncated": false
+            },
+            "cli": {
+              "offered": 600,
+              "succeeded": 561,
+              "errors": 0,
+              "timeouts": 39,
+              "overload": 0,
+              "error_codes": {
+                "timeout": 39
+              },
+              "throughput_rps": 18.645531908988595,
+              "latency": {
+                "p50_ms": 157.44664310477674,
+                "p99_ms": 1862.8188599832356,
+                "max_ms": 1954.5367620885372
+              },
+              "service": {
+                "p50_ms": 156.05894988402724,
+                "p99_ms": 1844.26412708126,
+                "max_ms": 1948.3086010441184
+              },
+              "samples_truncated": false
+            },
+            "persistent.logs": {
+              "offered": 375,
+              "succeeded": 375,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.463590848254407,
+              "latency": {
+                "p50_ms": 4.459877032786608,
+                "p99_ms": 686.2059601116925,
+                "max_ms": 879.5661060139537
+              },
+              "service": {
+                "p50_ms": 2.0997230894863605,
+                "p99_ms": 653.8238471839577,
+                "max_ms": 848.1926538515836
+              },
+              "samples_truncated": false
+            },
+            "cli.logs": {
+              "offered": 150,
+              "succeeded": 139,
+              "errors": 0,
+              "timeouts": 11,
+              "overload": 0,
+              "error_codes": {
+                "timeout": 11
+              },
+              "throughput_rps": 4.6198376744196334,
+              "latency": {
+                "p50_ms": 163.0845870822668,
+                "p99_ms": 1719.1901649348438,
+                "max_ms": 1954.5367620885372
+              },
+              "service": {
+                "p50_ms": 161.89223900437355,
+                "p99_ms": 1689.403458032757,
+                "max_ms": 1948.3086010441184
+              },
+              "samples_truncated": false
+            },
+            "persistent.inspect": {
+              "offered": 376,
+              "succeeded": 376,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.496827090516419,
+              "latency": {
+                "p50_ms": 3.951240098103881,
+                "p99_ms": 666.2229609210044,
+                "max_ms": 869.8563610669225
+              },
+              "service": {
+                "p50_ms": 1.6607618890702724,
+                "p99_ms": 653.1991257797927,
+                "max_ms": 832.5577510986477
+              },
+              "samples_truncated": false
+            },
+            "cli.inspect": {
+              "offered": 150,
+              "succeeded": 141,
+              "errors": 0,
+              "timeouts": 9,
+              "overload": 0,
+              "error_codes": {
+                "timeout": 9
+              },
+              "throughput_rps": 4.686310158943657,
+              "latency": {
+                "p50_ms": 153.4896739758551,
+                "p99_ms": 1862.8188599832356,
+                "max_ms": 1862.896324135363
+              },
+              "service": {
+                "p50_ms": 152.50018518418074,
+                "p99_ms": 1834.5187532249838,
+                "max_ms": 1855.9884650167078
+              },
+              "samples_truncated": false
+            },
+            "persistent.project_ls": {
+              "offered": 375,
+              "succeeded": 375,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.463590848254407,
+              "latency": {
+                "p50_ms": 6.27348804846406,
+                "p99_ms": 1777.620776090771,
+                "max_ms": 1970.1580051332712
+              },
+              "service": {
+                "p50_ms": 4.525366006419063,
+                "p99_ms": 1765.380650991574,
+                "max_ms": 1965.5554660130292
+              },
+              "samples_truncated": false
+            },
+            "cli.project_ls": {
+              "offered": 150,
+              "succeeded": 141,
+              "errors": 0,
+              "timeouts": 9,
+              "overload": 0,
+              "error_codes": {
+                "timeout": 9
+              },
+              "throughput_rps": 4.686310158943657,
+              "latency": {
+                "p50_ms": 148.01105204969645,
+                "p99_ms": 1870.176968863234,
+                "max_ms": 1878.1589651480317
+              },
+              "service": {
+                "p50_ms": 146.82417805306613,
+                "p99_ms": 1848.556893877685,
+                "max_ms": 1857.0587860886008
+              },
+              "samples_truncated": false
+            },
+            "persistent.workspace_ls": {
+              "offered": 374,
+              "succeeded": 374,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.430354605992395,
+              "latency": {
+                "p50_ms": 5.2457391284406185,
+                "p99_ms": 1153.0868790578097,
+                "max_ms": 1257.6810561586171
+              },
+              "service": {
+                "p50_ms": 3.55892488732934,
+                "p99_ms": 1118.9190950244665,
+                "max_ms": 1241.018834989518
+              },
+              "samples_truncated": false
+            },
+            "cli.workspace_ls": {
+              "offered": 150,
+              "succeeded": 140,
+              "errors": 0,
+              "timeouts": 10,
+              "overload": 0,
+              "error_codes": {
+                "timeout": 10
+              },
+              "throughput_rps": 4.653073916681645,
+              "latency": {
+                "p50_ms": 160.03513988107443,
+                "p99_ms": 1822.7793970145285,
+                "max_ms": 1937.5737830996513
+              },
+              "service": {
+                "p50_ms": 159.29119591601193,
+                "p99_ms": 1812.0502799283713,
+                "max_ms": 1926.8806900363415
+              },
+              "samples_truncated": false
+            },
+            "cold_start": {
+              "offered": 20,
+              "succeeded": 20,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": null,
+              "latency": {
+                "p50_ms": 54.142959881573915,
+                "p99_ms": 59.922329150140285,
+                "max_ms": 59.922329150140285
+              },
+              "service": {
+                "p50_ms": 54.142959881573915,
+                "p99_ms": 59.922329150140285,
+                "max_ms": 59.922329150140285
+              },
+              "samples_truncated": false
+            }
+          },
+          "streams": {
+            "events": 30100,
+            "by_connection": {
+              "0": 602,
+              "1": 602,
+              "2": 602,
+              "3": 602,
+              "4": 602,
+              "5": 602,
+              "6": 602,
+              "7": 602,
+              "8": 602,
+              "9": 602,
+              "10": 602,
+              "11": 602,
+              "12": 602,
+              "13": 602,
+              "14": 602,
+              "15": 602,
+              "16": 602,
+              "17": 602,
+              "18": 602,
+              "19": 602,
+              "20": 602,
+              "21": 602,
+              "22": 602,
+              "23": 602,
+              "24": 602,
+              "25": 602,
+              "26": 602,
+              "27": 602,
+              "28": 602,
+              "29": 602,
+              "30": 602,
+              "31": 602,
+              "32": 602,
+              "33": 602,
+              "34": 602,
+              "35": 602,
+              "36": 602,
+              "37": 602,
+              "38": 602,
+              "39": 602,
+              "40": 602,
+              "41": 602,
+              "42": 602,
+              "43": 602,
+              "44": 602,
+              "45": 602,
+              "46": 602,
+              "47": 602,
+              "48": 602,
+              "49": 602
+            },
+            "by_agent": {
+              "0": 3010,
+              "1": 3010,
+              "2": 3010,
+              "3": 3010,
+              "4": 3010,
+              "5": 3010,
+              "6": 3010,
+              "7": 3010,
+              "8": 3010,
+              "9": 3010
+            },
+            "gaps": 0,
+            "duplicates": 0,
+            "out_of_order": 0,
+            "invalid": 0,
+            "errors": 0
+          },
+          "resources": {
+            "scope": "daemon_only; driver separate; CLI child CPU/RSS excluded",
+            "cpu_convention": "one logical core = 100%",
+            "daemon_idle": {
+              "samples": 41,
+              "missing_samples": 0,
+              "rss_mean_mib": 268.2107469512195,
+              "rss_max_mib": 268.22265625,
+              "vmhwm_mib": 268.22265625,
+              "cpu_mean_pct": 0.49970573478093216,
+              "cpu_peak_pct": 19.800696501141456
+            },
+            "daemon_load": {
+              "samples": 573,
+              "missing_samples": 0,
+              "rss_mean_mib": 285.00967359293196,
+              "rss_max_mib": 294.76953125,
+              "vmhwm_mib": 294.76953125,
+              "cpu_mean_pct": 19.57568024699367,
+              "cpu_peak_pct": 73.32184495043168
+            },
+            "driver_load": {
+              "samples": 573,
+              "missing_samples": 0,
+              "rss_mean_mib": 26.48175038176265,
+              "rss_max_mib": 27.12109375,
+              "vmhwm_mib": 27.12109375,
+              "cpu_mean_pct": 12.097867744484525,
+              "cpu_peak_pct": 39.53007136401099
+            }
+          },
+          "self_test_passed": false,
+          "acceptance": {
+            "eligible": false,
+            "passed": false,
+            "checks": {
+              "no_request_failures": false,
+              "all_connections_streaming": true,
+              "streams_intact": true,
+              "daemon_alive": true,
+              "resource_samples_complete": true,
+              "release_artifacts_unchanged": true
+            },
+            "threshold_checks": {
+              "persistent_each_operation_p99_lt_50ms": false,
+              "idle_rss_lt_35mib": false,
+              "cli_cold_p99_lt_15ms": false
+            },
+            "reasons": [
+              "fixture_or_incomplete_workload"
+            ]
+          },
+          "perf_gain": null,
+          "mem_reduction": null,
+          "target": {
+            "provider": "pi",
+            "provider_driver": "same_offline_rpc_subprocess",
+            "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+            "release_artifacts_sha256": {},
+            "release_artifacts_unchanged": true,
+            "active_provider_processes": 10,
+            "direct_timeline_injection": false,
+            "rust_tokio_workers": null,
+            "cli_version": "0.18.2"
+          },
+          "metrics_note": "Real daemon, CLI and same offline Pi RPC subprocess; daemon-only CPU/RSS; no model/network calls or direct timeline injection. Latency includes scheduled-arrival delay; page cache kept warm. Per-target results require a paired comparison for gains.",
+          "lifecycle": {
+            "startup_seconds": 3.5324653720017523,
+            "shutdown_seconds": 0.09530134103260934,
+            "total_wall_seconds": 42.00645570200868,
+            "owned_daemon_reaped": true,
+            "temporary_root_removed": true
+          },
+          "round": 1
+        },
+        {
+          "schema_version": 1,
+          "backend": "rust",
+          "measurement_kind": "paseo_release_benchmark",
+          "config": {
+            "duration": 30.0,
+            "warmup": 5.0,
+            "idle_seconds": 2.0,
+            "connections": 50,
+            "short_rate": 20.0,
+            "request_rate": 1.0,
+            "agents": 10,
+            "stream_hz": 20.0,
+            "payload_bytes": 128,
+            "timeout": 2.0,
+            "max_inflight": 256,
+            "cold_runs": 20
+          },
+          "environment": {
+            "platform": "Linux",
+            "machine": "aarch64",
+            "logical_cpus": 4,
+            "python": "3.12.3"
+          },
+          "elapsed_seconds": 30.000522108981386,
+          "offered_rps": 70.0,
+          "throughput_rps": 69.99878176691178,
+          "requests": {
+            "persistent": {
+              "offered": 1500,
+              "succeeded": 1500,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 49.99912983350841,
+              "latency": {
+                "p50_ms": 1.6754379030317068,
+                "p99_ms": 20.811899099498987,
+                "max_ms": 34.34989508241415
+              },
+              "service": {
+                "p50_ms": 0.7328419014811516,
+                "p99_ms": 19.345948938280344,
+                "max_ms": 32.69604896195233
+              },
+              "samples_truncated": false
+            },
+            "cli": {
+              "offered": 600,
+              "succeeded": 600,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 19.999651933403367,
+              "latency": {
+                "p50_ms": 10.936076985672116,
+                "p99_ms": 30.478277010843158,
+                "max_ms": 40.05730291828513
+              },
+              "service": {
+                "p50_ms": 8.969133021309972,
+                "p99_ms": 28.468761825934052,
+                "max_ms": 39.63897889479995
+              },
+              "samples_truncated": false
+            },
+            "persistent.logs": {
+              "offered": 375,
+              "succeeded": 375,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.499782458377103,
+              "latency": {
+                "p50_ms": 12.50735903158784,
+                "p99_ms": 26.549528120085597,
+                "max_ms": 34.34989508241415
+              },
+              "service": {
+                "p50_ms": 11.31953694857657,
+                "p99_ms": 24.86247685737908,
+                "max_ms": 32.69604896195233
+              },
+              "samples_truncated": false
+            },
+            "cli.logs": {
+              "offered": 150,
+              "succeeded": 150,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.999912983350842,
+              "latency": {
+                "p50_ms": 21.150984102860093,
+                "p99_ms": 38.179021095857024,
+                "max_ms": 40.05730291828513
+              },
+              "service": {
+                "p50_ms": 19.823430106043816,
+                "p99_ms": 37.759055849164724,
+                "max_ms": 39.63897889479995
+              },
+              "samples_truncated": false
+            },
+            "persistent.inspect": {
+              "offered": 376,
+              "succeeded": 376,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.533115211599442,
+              "latency": {
+                "p50_ms": 1.568476902320981,
+                "p99_ms": 7.528061047196388,
+                "max_ms": 14.728946145623922
+              },
+              "service": {
+                "p50_ms": 0.7571210153400898,
+                "p99_ms": 4.026646027341485,
+                "max_ms": 12.9407390486449
+              },
+              "samples_truncated": false
+            },
+            "cli.inspect": {
+              "offered": 150,
+              "succeeded": 150,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.999912983350842,
+              "latency": {
+                "p50_ms": 10.407723253592849,
+                "p99_ms": 14.323077164590359,
+                "max_ms": 19.52448207885027
+              },
+              "service": {
+                "p50_ms": 8.798932889476418,
+                "p99_ms": 12.349738040938973,
+                "max_ms": 17.71994703449309
+              },
+              "samples_truncated": false
+            },
+            "persistent.project_ls": {
+              "offered": 375,
+              "succeeded": 375,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.499782458377103,
+              "latency": {
+                "p50_ms": 1.2472029775381088,
+                "p99_ms": 6.659409264102578,
+                "max_ms": 7.34129617922008
+              },
+              "service": {
+                "p50_ms": 0.4683609586209059,
+                "p99_ms": 3.6256848834455013,
+                "max_ms": 3.8599660620093346
+              },
+              "samples_truncated": false
+            },
+            "cli.project_ls": {
+              "offered": 150,
+              "succeeded": 150,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.999912983350842,
+              "latency": {
+                "p50_ms": 9.776392951607704,
+                "p99_ms": 14.034660998731852,
+                "max_ms": 17.66773615963757
+              },
+              "service": {
+                "p50_ms": 8.547732140868902,
+                "p99_ms": 12.626817915588617,
+                "max_ms": 13.201700057834387
+              },
+              "samples_truncated": false
+            },
+            "persistent.workspace_ls": {
+              "offered": 374,
+              "succeeded": 374,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 12.466449705154766,
+              "latency": {
+                "p50_ms": 1.3859709724783897,
+                "p99_ms": 6.8862049374729395,
+                "max_ms": 11.050509056076407
+              },
+              "service": {
+                "p50_ms": 0.5814000032842159,
+                "p99_ms": 4.206527024507523,
+                "max_ms": 5.413207923993468
+              },
+              "samples_truncated": false
+            },
+            "cli.workspace_ls": {
+              "offered": 150,
+              "succeeded": 150,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": 4.999912983350842,
+              "latency": {
+                "p50_ms": 10.392514057457447,
+                "p99_ms": 15.542061999440193,
+                "max_ms": 15.631617046892643
+              },
+              "service": {
+                "p50_ms": 8.626173017546535,
+                "p99_ms": 13.805420836433768,
+                "max_ms": 14.610382029786706
+              },
+              "samples_truncated": false
+            },
+            "cold_start": {
+              "offered": 20,
+              "succeeded": 20,
+              "errors": 0,
+              "timeouts": 0,
+              "overload": 0,
+              "error_codes": {},
+              "throughput_rps": null,
+              "latency": {
+                "p50_ms": 2.4194829165935516,
+                "p99_ms": 2.878085011616349,
+                "max_ms": 2.878085011616349
+              },
+              "service": {
+                "p50_ms": 2.4194829165935516,
+                "p99_ms": 2.878085011616349,
+                "max_ms": 2.878085011616349
+              },
+              "samples_truncated": false
+            }
+          },
+          "streams": {
+            "events": 30000,
+            "by_connection": {
+              "0": 600,
+              "1": 600,
+              "2": 600,
+              "3": 600,
+              "4": 600,
+              "5": 600,
+              "6": 600,
+              "7": 600,
+              "8": 600,
+              "9": 600,
+              "10": 600,
+              "11": 600,
+              "12": 600,
+              "13": 600,
+              "14": 600,
+              "15": 600,
+              "16": 600,
+              "17": 600,
+              "18": 600,
+              "19": 600,
+              "20": 600,
+              "21": 600,
+              "22": 600,
+              "23": 600,
+              "24": 600,
+              "25": 600,
+              "26": 600,
+              "27": 600,
+              "28": 600,
+              "29": 600,
+              "30": 600,
+              "31": 600,
+              "32": 600,
+              "33": 600,
+              "34": 600,
+              "35": 600,
+              "36": 600,
+              "37": 600,
+              "38": 600,
+              "39": 600,
+              "40": 600,
+              "41": 600,
+              "42": 600,
+              "43": 600,
+              "44": 600,
+              "45": 600,
+              "46": 600,
+              "47": 600,
+              "48": 600,
+              "49": 600
+            },
+            "by_agent": {
+              "0": 3000,
+              "1": 3000,
+              "2": 3000,
+              "3": 3000,
+              "4": 3000,
+              "5": 3000,
+              "6": 3000,
+              "7": 3000,
+              "8": 3000,
+              "9": 3000
+            },
+            "gaps": 0,
+            "duplicates": 0,
+            "out_of_order": 0,
+            "invalid": 0,
+            "errors": 0
+          },
+          "resources": {
+            "scope": "daemon_only; driver separate; CLI child CPU/RSS excluded",
+            "cpu_convention": "one logical core = 100%",
+            "daemon_idle": {
+              "samples": 41,
+              "missing_samples": 0,
+              "rss_mean_mib": 20.9296875,
+              "rss_max_mib": 20.9296875,
+              "vmhwm_mib": 20.9296875,
+              "cpu_mean_pct": 0.0,
+              "cpu_peak_pct": 0.0
+            },
+            "daemon_load": {
+              "samples": 589,
+              "missing_samples": 0,
+              "rss_mean_mib": 40.36164314516129,
+              "rss_max_mib": 48.2265625,
+              "vmhwm_mib": 48.2265625,
+              "cpu_mean_pct": 32.697189009504,
+              "cpu_peak_pct": 116.83444987325616
+            },
+            "driver_load": {
+              "samples": 589,
+              "missing_samples": 0,
+              "rss_mean_mib": 28.673513104838708,
+              "rss_max_mib": 29.21875,
+              "vmhwm_mib": 73.5625,
+              "cpu_mean_pct": 11.899681996886198,
+              "cpu_peak_pct": 39.64808768824405
+            }
+          },
+          "self_test_passed": true,
+          "acceptance": {
+            "eligible": false,
+            "passed": false,
+            "checks": {
+              "no_request_failures": true,
+              "all_connections_streaming": true,
+              "streams_intact": true,
+              "daemon_alive": true,
+              "resource_samples_complete": true,
+              "release_artifacts_unchanged": true
+            },
+            "threshold_checks": {
+              "persistent_each_operation_p99_lt_50ms": true,
+              "idle_rss_lt_35mib": true,
+              "cli_cold_p99_lt_15ms": true
+            },
+            "reasons": [
+              "fixture_or_incomplete_workload"
+            ]
+          },
+          "perf_gain": null,
+          "mem_reduction": null,
+          "target": {
+            "provider": "pi",
+            "provider_driver": "same_offline_rpc_subprocess",
+            "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+            "release_artifacts_sha256": {
+              "paseo-daemon": "82a64e65e62eb39cc1db7c2c6ae72853fd760736684303a11288b942a88ae405",
+              "rust-paseo": "ba365a92c3d18eddb0d38a5fb650c37ad3b95d976311908063c9495a59176d12"
+            },
+            "release_artifacts_unchanged": true,
+            "active_provider_processes": 10,
+            "direct_timeline_injection": false,
+            "rust_tokio_workers": 4,
+            "cli_version": "rust-paseo release"
+          },
+          "metrics_note": "Real daemon, CLI and same offline Pi RPC subprocess; daemon-only CPU/RSS; no model/network calls or direct timeline injection. Latency includes scheduled-arrival delay; page cache kept warm. Per-target results require a paired comparison for gains.",
+          "lifecycle": {
+            "startup_seconds": 0.37293223198503256,
+            "shutdown_seconds": 0.5548840248957276,
+            "total_wall_seconds": 38.15815220307559,
+            "owned_daemon_reaped": true,
+            "temporary_root_removed": true
+          },
+          "round": 1
+        }
+      ],
+      "summary": {
+        "node": {
+          "rounds": 1,
+          "persistent_p99_ms": 1244.3830240517855,
+          "cli_p99_ms": 1862.8188599832356,
+          "cold_p99_ms": 59.922329150140285,
+          "idle_rss_mib": 268.22265625,
+          "load_rss_mib": 294.76953125,
+          "daemon_cpu_pct": 19.57568024699367,
+          "throughput_rps": 68.49989530200622,
+          "all_integrity_checks_passed": false
+        },
+        "rust": {
+          "rounds": 1,
+          "persistent_p99_ms": 20.811899099498987,
+          "cli_p99_ms": 30.478277010843158,
+          "cold_p99_ms": 2.878085011616349,
+          "idle_rss_mib": 20.9296875,
+          "load_rss_mib": 48.2265625,
+          "daemon_cpu_pct": 32.697189009504,
+          "throughput_rps": 69.99878176691178,
+          "all_integrity_checks_passed": true
+        }
+      },
+      "acceptance": {
+        "eligible": false,
+        "passed": false
+      },
+      "perf_gain": null,
+      "mem_reduction": null,
+      "metrics_note": "Medians of serial paired rounds; gains require all integrity checks. Same workload, peer, host, timeout and daemon-only CPU/RSS scope. Formal acceptance requires >=3 pairs of >=300s and all Rust thresholds; short runs only describe their observed window."
+    }
+  },
+  "oracle": {
+    "node": {
+      "schema_version": 1,
+      "measurement_kind": "protocol_schema_oracle",
+      "baseline": "@getpaseo/protocol@0.18.2",
+      "mode": "outbound_wire_capture",
+      "sources": [
+        "corpus"
+      ],
+      "cases": 200,
+      "accepted": 200,
+      "rejected": 0,
+      "candidate_checked": false,
+      "passed": true,
+      "differences": [],
+      "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+    },
+    "rust": {
+      "schema_version": 1,
+      "measurement_kind": "protocol_schema_oracle",
+      "baseline": "@getpaseo/protocol@0.18.2",
+      "mode": "outbound_wire_capture",
+      "sources": [
+        "corpus"
+      ],
+      "cases": 200,
+      "accepted": 200,
+      "rejected": 0,
+      "candidate_checked": false,
+      "passed": true,
+      "differences": [],
+      "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+    }
+  },
+  "fixture_quick": {
+    "raw_path": "target/bench-round11/fixture.json",
+    "raw_sha256": "e88691eeb9fe21d0b9d319d3c177afbc3257492054943f2416d29b7006c72352",
+    "report": {
+      "schema_version": 1,
+      "backend": "fixture",
+      "measurement_kind": "fixture_self_test",
+      "config": {
+        "duration": 2.0,
+        "warmup": 0.2,
+        "idle_seconds": 0.2,
+        "connections": 50,
+        "short_rate": 20.0,
+        "request_rate": 1.0,
+        "agents": 10,
+        "stream_hz": 20.0,
+        "payload_bytes": 128,
+        "timeout": 2.0,
+        "max_inflight": 256,
+        "cold_runs": 5
+      },
+      "environment": {
+        "platform": "Linux",
+        "machine": "aarch64",
+        "logical_cpus": 4,
+        "python": "3.12.3"
+      },
+      "elapsed_seconds": 2.0001252768561244,
+      "offered_rps": 70.0,
+      "throughput_rps": 69.99561558466853,
+      "requests": {
+        "persistent": {
+          "offered": 100,
+          "succeeded": 100,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 49.99686827476324,
+          "latency": {
+            "p50_ms": 1.2109908275306225,
+            "p99_ms": 7.144858129322529,
+            "max_ms": 11.647965991869569
+          },
+          "service": {
+            "p50_ms": 0.344360014423728,
+            "p99_ms": 5.284488201141357,
+            "max_ms": 9.495613863691688
+          },
+          "samples_truncated": false
+        },
+        "cli": {
+          "offered": 40,
+          "succeeded": 40,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 19.998747309905294,
+          "latency": {
+            "p50_ms": 30.018347781151533,
+            "p99_ms": 55.98839186131954,
+            "max_ms": 55.98839186131954
+          },
+          "service": {
+            "p50_ms": 29.009443009272218,
+            "p99_ms": 55.080963065847754,
+            "max_ms": 55.080963065847754
+          },
+          "samples_truncated": false
+        },
+        "persistent.logs": {
+          "offered": 25,
+          "succeeded": 25,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 12.49921706869081,
+          "latency": {
+            "p50_ms": 1.1439609806984663,
+            "p99_ms": 4.892794881016016,
+            "max_ms": 4.892794881016016
+          },
+          "service": {
+            "p50_ms": 0.33948104828596115,
+            "p99_ms": 3.456764854490757,
+            "max_ms": 3.456764854490757
+          },
+          "samples_truncated": false
+        },
+        "cli.logs": {
+          "offered": 10,
+          "succeeded": 10,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 4.9996868274763235,
+          "latency": {
+            "p50_ms": 29.432763112708926,
+            "p99_ms": 30.65356402657926,
+            "max_ms": 30.65356402657926
+          },
+          "service": {
+            "p50_ms": 28.87056302279234,
+            "p99_ms": 30.192045029252768,
+            "max_ms": 30.192045029252768
+          },
+          "samples_truncated": false
+        },
+        "persistent.inspect": {
+          "offered": 26,
+          "succeeded": 26,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 12.999185751438441,
+          "latency": {
+            "p50_ms": 1.2109908275306225,
+            "p99_ms": 11.647965991869569,
+            "max_ms": 11.647965991869569
+          },
+          "service": {
+            "p50_ms": 0.344360014423728,
+            "p99_ms": 9.495613863691688,
+            "max_ms": 9.495613863691688
+          },
+          "samples_truncated": false
+        },
+        "cli.inspect": {
+          "offered": 10,
+          "succeeded": 10,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 4.9996868274763235,
+          "latency": {
+            "p50_ms": 30.81153891980648,
+            "p99_ms": 32.82506298273802,
+            "max_ms": 32.82506298273802
+          },
+          "service": {
+            "p50_ms": 29.42996402271092,
+            "p99_ms": 31.666047871112823,
+            "max_ms": 31.666047871112823
+          },
+          "samples_truncated": false
+        },
+        "persistent.project_ls": {
+          "offered": 25,
+          "succeeded": 25,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 12.49921706869081,
+          "latency": {
+            "p50_ms": 1.3853688724339008,
+            "p99_ms": 7.144858129322529,
+            "max_ms": 7.144858129322529
+          },
+          "service": {
+            "p50_ms": 0.3460810985416174,
+            "p99_ms": 5.284488201141357,
+            "max_ms": 5.284488201141357
+          },
+          "samples_truncated": false
+        },
+        "cli.project_ls": {
+          "offered": 10,
+          "succeeded": 10,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 4.9996868274763235,
+          "latency": {
+            "p50_ms": 29.933572048321366,
+            "p99_ms": 55.98839186131954,
+            "max_ms": 55.98839186131954
+          },
+          "service": {
+            "p50_ms": 29.037642991170287,
+            "p99_ms": 55.080963065847754,
+            "max_ms": 55.080963065847754
+          },
+          "samples_truncated": false
+        },
+        "persistent.workspace_ls": {
+          "offered": 24,
+          "succeeded": 24,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 11.999248385943176,
+          "latency": {
+            "p50_ms": 1.091598765924573,
+            "p99_ms": 5.703456932678819,
+            "max_ms": 5.703456932678819
+          },
+          "service": {
+            "p50_ms": 0.3477612044662237,
+            "p99_ms": 2.853645011782646,
+            "max_ms": 2.853645011782646
+          },
+          "samples_truncated": false
+        },
+        "cli.workspace_ls": {
+          "offered": 10,
+          "succeeded": 10,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": 4.9996868274763235,
+          "latency": {
+            "p50_ms": 30.018347781151533,
+            "p99_ms": 32.98527281731367,
+            "max_ms": 32.98527281731367
+          },
+          "service": {
+            "p50_ms": 28.955443995073438,
+            "p99_ms": 31.15180693566799,
+            "max_ms": 31.15180693566799
+          },
+          "samples_truncated": false
+        },
+        "cold_start": {
+          "offered": 5,
+          "succeeded": 5,
+          "errors": 0,
+          "timeouts": 0,
+          "overload": 0,
+          "error_codes": {},
+          "throughput_rps": null,
+          "latency": {
+            "p50_ms": 13.828661059960723,
+            "p99_ms": 14.824222074821591,
+            "max_ms": 14.824222074821591
+          },
+          "service": {
+            "p50_ms": 13.828661059960723,
+            "p99_ms": 14.824222074821591,
+            "max_ms": 14.824222074821591
+          },
+          "samples_truncated": false
+        }
+      },
+      "streams": {
+        "events": 2000,
+        "by_connection": {
+          "0": 40,
+          "1": 40,
+          "2": 40,
+          "3": 40,
+          "4": 40,
+          "5": 40,
+          "6": 40,
+          "7": 40,
+          "8": 40,
+          "9": 40,
+          "10": 40,
+          "11": 40,
+          "12": 40,
+          "13": 40,
+          "14": 40,
+          "15": 40,
+          "16": 40,
+          "17": 40,
+          "18": 40,
+          "19": 40,
+          "20": 40,
+          "21": 40,
+          "22": 40,
+          "23": 40,
+          "24": 40,
+          "25": 40,
+          "26": 40,
+          "27": 40,
+          "28": 40,
+          "29": 40,
+          "30": 40,
+          "31": 40,
+          "32": 40,
+          "33": 40,
+          "34": 40,
+          "35": 40,
+          "36": 40,
+          "37": 40,
+          "38": 40,
+          "39": 40,
+          "40": 40,
+          "41": 40,
+          "42": 40,
+          "43": 40,
+          "44": 40,
+          "45": 40,
+          "46": 40,
+          "47": 40,
+          "48": 40,
+          "49": 40
+        },
+        "by_agent": {
+          "0": 200,
+          "1": 200,
+          "2": 200,
+          "3": 200,
+          "4": 200,
+          "5": 200,
+          "6": 200,
+          "7": 200,
+          "8": 200,
+          "9": 200
+        },
+        "gaps": 0,
+        "duplicates": 0,
+        "out_of_order": 0,
+        "invalid": 0,
+        "errors": 0
+      },
+      "resources": {
+        "scope": "daemon_only; driver separate; CLI child CPU/RSS excluded",
+        "cpu_convention": "one logical core = 100%",
+        "daemon_idle": {
+          "samples": 5,
+          "missing_samples": 0,
+          "rss_mean_mib": 20.4921875,
+          "rss_max_mib": 20.4921875,
+          "vmhwm_mib": 20.4921875,
+          "cpu_mean_pct": 0.0,
+          "cpu_peak_pct": 0.0
+        },
+        "daemon_load": {
+          "samples": 41,
+          "missing_samples": 0,
+          "rss_mean_mib": 20.811451981707318,
+          "rss_max_mib": 20.82421875,
+          "vmhwm_mib": 20.82421875,
+          "cpu_mean_pct": 5.497979168766714,
+          "cpu_peak_pct": 19.852064414102575
+        },
+        "driver_load": {
+          "samples": 41,
+          "missing_samples": 0,
+          "rss_mean_mib": 24.497237042682926,
+          "rss_max_mib": 24.5234375,
+          "vmhwm_mib": 24.5234375,
+          "cpu_mean_pct": 8.498453290500004,
+          "cpu_peak_pct": 39.51822851286468
+        }
+      },
+      "self_test_passed": true,
+      "acceptance": {
+        "eligible": false,
+        "passed": false,
+        "checks": {
+          "no_request_failures": true,
+          "all_connections_streaming": true,
+          "streams_intact": true,
+          "daemon_alive": true,
+          "resource_samples_complete": true
+        },
+        "threshold_checks": {
+          "persistent_each_operation_p99_lt_50ms": true,
+          "idle_rss_lt_35mib": true,
+          "cli_cold_p99_lt_15ms": true
+        },
+        "reasons": [
+          "fixture_or_incomplete_workload"
+        ]
+      },
+      "perf_gain": null,
+      "mem_reduction": null,
+      "target": {},
+      "metrics_note": "Offline TCP/JSONL fixture, not Paseo WS or Rust/Node performance. Latency includes scheduled-arrival delay; failed requests counted separately. No measured cross-target comparison.",
+      "lifecycle": {
+        "startup_seconds": 0.07459355099126697,
+        "shutdown_seconds": 0.025129757123067975,
+        "total_wall_seconds": 2.5997020949143916,
+        "owned_daemon_reaped": true,
+        "temporary_root_removed": true
+      },
+      "round": 1,
+      "complete": true
+    }
+  },
+  "formal_status": "pending; 300s Rust diagnostic in progress; not a paired acceptance result",
+  "perf_gain": null,
+  "mem_reduction": null,
+  "metrics_note": "2s real smoke and 30s diagnostic are not formal performance acceptance. Node diagnostic had 39 CLI timeouts; no gain claimed. Raw request samples are retained in this worktree target/bench-round11/."
+}
