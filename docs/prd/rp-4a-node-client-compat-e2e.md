@@ -1,10 +1,10 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 2 轮预研
+- 子项目：`rp-4a-node-client-compat-e2e`，第 3 轮预研
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前差异（第 2 轮核对）：W3.1 Daemon 已合入前台启动、随机回环监听、临时 home 和本地凭据鉴权实现；当前 worktree 的 Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge / W3.3 CLI 均 `done=false`，真实双向互通适配器尚未接入。预研夹具通过不代表 Rust 互通通过；前置未完成时进度上限 30%，`done=false`。
+- 当前差异（第 3 轮核对）：W3.1 Daemon 已合入前台启动、随机回环监听、临时 home 和本地凭据鉴权实现，本轮接入有限真实 SDK/CLI 冒烟；当前 worktree 的 Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge / W3.3 CLI 均 `done=false`，真实双向全闭环适配器尚未接入。有限冒烟与预研夹具通过不代表完整互通通过；前置未完成时进度上限 30%，`done=false`。
 
 ## 1. 交付与路径台账
 
@@ -14,6 +14,12 @@
 | `tests/e2e_node_compat.mjs` | 验收入口、真实包 Oracle、未来 Rust 差分入口、JSON 报告 |
 | `tests/node_compat/harness.mjs` | 原版包定位、隔离环境、端口约束、受控进程、差分与脱敏 |
 | `tests/node_compat/oracle.mjs` | 仅内存的 WS 协议夹具；不启动任何 Provider / 子 Agent |
+| `tests/node_compat/daemon.mjs` | 真实 Rust Daemon 的隔离启动、就绪读取、凭据与退出清理，以及有限 SDK/CLI 冒烟 |
+| `tests/node_compat/daemon.test.mjs` | 启动失败、就绪分块、超时、输出上限、异常退出与清理反例 |
+| `tests/fixtures/node_compat/daemon-smoke-round3-report.json` | 第 3 轮真实 Daemon 有限冒烟证据；不代表全闭环互通 |
+| `tests/fixtures/node_compat/validation-round3.json` | 第 3 轮离线/Cargo/Oracle/真实有限冒烟验证汇总 |
+| `tests/fixtures/node_compat/daemon-smoke-round3-before-fix.json` | 修复前真实 SDK 读取不存在 Agent 的失败证据 |
+| `crates/paseo-daemon/src/dispatch.rs`、`crates/paseo-daemon/tests/session_dispatch.rs` | 由真实 SDK 发现的不存在 Agent 返回合同修复与回归 |
 | `tests/fixtures/node_compat/v0.18.2.json` | 正反例协议语料与稳定实体数据 |
 | `tests/node_compat/contract.test.mjs` | 离线协议、安全边界、乱序关联、失败路径测试 |
 | `tests/node_compat/README.md` | 重放命令、报告解释、后续接入步骤 |
@@ -127,3 +133,15 @@
 - 创建调用使用有界 deadline，确保现代 SDK 的默认无限 RPC 等待不会挂住验收进程。报告新增独立 modern 检查；Oracle 仍保留 `fullInterop:false`。
 - 默认正式入口继续以退出码 2 阻塞，原因改为“真实适配器尚未接入”，不能继续声称已合入的 Daemon 仅打印版本。报告的 `dependencies` 列出当前尚未完成的 W3.2 / W3.3；`pending` 仍列出三条尚未实测的真实互通方向。
 - 已核对的 Daemon 启动合同：`paseo-daemon --home <absolute-temporary> --listen 127.0.0.1:0 --worker-threads 2`，stdout 一行 JSON `{event:"listening",address:"127.0.0.1:<port>"}`；凭据只能从本次临时 home 的 `local-credential` 私下读取并用于 hello，不得写进报告。当前仅静态核对 `crates/paseo-daemon/{src/main.rs,tests/daemon_binary.rs}`，不声称本套件已启动或联通它。
+
+## 10. 第 3 轮有限真实 Daemon 探针合同（实现前冻结）
+
+- W3.1 已合入；W3.2 relay bridge、W3.3 CLI 的交接仍为 `done=false`。本轮独立验证已经可用的前台 Daemon，不实现或修改其他子项目的协议路由。默认正式入口仍退出 2，预研进度保持 30%，`pre_research_done=true`。
+- 可选 `--daemon-smoke <absolute-executable>` 与 `--oracle` / `--rust-cli` / `--record-golden` 互斥。报告使用 `mode:integration, scope:daemon-smoke, fullInterop:false`，保留三条正式方向为 pending；有限冒烟成功不能替代默认完整验收。`compatibilityGaps` 中的 feature 缺失表示正式场景覆盖/接入尚缺，不把所有可选 feature 的缺失都等同于线缆错误。
+- 启动仅使用当前 sandbox 的 `PASEO_HOME`、`--listen 127.0.0.1:0` 和两个 worker。临时 project 内先 `git init`，避免继承本 worktree 的 Git 根目录。以首行严格 `{event:"listening",address}` 确认可达 endpoint，先经过生产端口/远端拒绝器再建立任何连接；异常行、提前退出、就绪超时和输出上限必须终止本次进程组。
+- 只从该临时 home 私下读取凭据，为真实 SDK 提供 `localCredential` 回调；验证无凭据和错误凭据均拒绝。不在报告、命令行、错误消息或测试 stdout/stderr 中保存凭据。结束时关闭 SDK/WS，SIGTERM 并有界等待，必要时 SIGKILL；随后删除本次 sandbox。
+- 真实 SDK 只做 hello、ping、project 增删查和不存在实体读取；真实 Node CLI 只做 project/workspace/agent 列表与不存在实体错误。整个探针不创建 Agent、不执行 run/agent、不启动 Provider，不声称完成生命周期。
+- 静态核对发现当前 `server_info` 未声明 `daemonStatusRpc` / `workspaceMultiplicity`，`creationLifecycle=false`，且前台二进制不写 `paseo.pid`。这些是完整验收待解决的兼容差异，必须作为有限报告的 `compatibilityGaps` 列出；不通过修改 PRD 假定它们已经兼容。
+- 原版 Node CLI 的本地凭据自动发现要求 `PASEO_HOME/paseo.pid.listen` 匹配显式 `--host`。探针可在自己的临时 home 写入仅含本次子进程 PID 与 endpoint 的发现夹具，报告明确列出此适配，不声称测试了 Daemon 原生 PID/就绪文件。测试成功后删除该夹具；绝不伪造生产进程信息。
+- 真实冒烟覆盖未认证拒绝、原版严格 SDK 的 schema 校验、实际项目状态增删、副作用后的 CLI 读取、CLI 错误码与输出通道，以及退出后临时 home 清理。进程适配器另用无 Provider 的受控进程测试分块就绪、非法地址、提前退出、超时强杀、输出上限和就绪后崩溃。
+- 首次真实运行 11 项通过、1 项失败：Rust `fetch_agent_response` 对不存在 Agent 带 `error:"Agent not found"`，令真实 SDK 抛错；原版 Node `server/session.js:handleFetchAgent` 明确返回 `agent:null, project:null, error:null`，与本套件原始 Oracle 一致。实现前记录该差异：仅修复该缺失分支，并以 Rust dispatcher 回归及原版 SDK 重跑验证；保留修复前脱敏报告，不修改 Oracle 基线来掩盖差异。该修复不包含完整标识符/前缀/标题解析。

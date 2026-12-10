@@ -2,14 +2,14 @@
 
 Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-e2e.md), tracing [core PRD §3.4 / §4.1–2](../../docs/prd/rust-paseo-core.md).
 
-The Rust daemon now has foreground startup, an explicit temporary home, ephemeral loopback listening and local credential authentication (reviewed in `crates/paseo-daemon/src/main.rs` and `tests/daemon_binary.rs`). The Rust CLI in this worktree is still a bootstrap; the supervisor reports W3 relay/CLI dependencies unfinished. This suite prepares executable contracts while those dependencies are pending. **An Oracle pass does not establish Rust interoperability.** No test here starts a Provider or an agent subprocess.
+The Rust daemon now has foreground startup, an explicit temporary home, ephemeral loopback listening and local credential authentication. The optional `--daemon-smoke` probe uses the real Rust binary, original SDK and original Node CLI for a limited scenario without an agent or Provider. The Rust CLI in this worktree is still a bootstrap; the supervisor reports W3 relay/CLI dependencies unfinished. **An Oracle or limited smoke pass does not establish full interoperability.**
 
 ## Run
 
 From this worktree, with Node 26 (tested) and the existing read-only `@getpaseo/cli` 0.18.2 installation:
 
 ```sh
-node --test tests/node_compat/contract.test.mjs
+node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs
 node tests/e2e_node_compat.mjs --oracle
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace
 ```
@@ -22,7 +22,7 @@ To save a fresh report, use an **unused filename with an existing parent inside 
 node tests/e2e_node_compat.mjs --oracle --report target/node-compat/replay-1.json
 ```
 
-The writer rejects existing files, symlink escapes and paths outside the worktree. The runner prints one JSON report to stdout whether it succeeds, fails or is blocked. Exit codes: `0` Oracle/differential passed, `1` failed, `2` full integration not implemented yet. Reports always retain `fullInterop:false` during research and list the three missing real integration directions.
+The writer rejects existing files, symlink escapes and paths outside the worktree. The runner prints one JSON report to stdout whether it succeeds, fails or is blocked. Exit codes: `0` the explicitly selected Oracle/differential/limited smoke scenario passed, `1` failed, `2` full integration not implemented yet. Reports always retain `fullInterop:false` during research and list the three missing full integration directions. A limited real daemon probe has `mode:integration, scope:daemon-smoke`; its scope and compatibility gaps must be reviewed alongside its status.
 
 The required final acceptance entry is present:
 
@@ -79,10 +79,27 @@ Endpoint guards reject port 6767, implicit/default hosts, DNS names, non-loopbac
 
 Committed evidence: [round 1 Oracle report](../fixtures/node_compat/oracle-report.json), 33 checks passed; [round 2 Oracle report](../fixtures/node_compat/oracle-round2-report.json), **37 checks passed** (1 package check, 12 legacy SDK lifecycle checks, 4 modern creation checks, 20 unchanged CLI vectors). Both explicitly retain `mode:oracle` and `fullInterop:false`. The offline suite now has **30/30** passing tests with no skips, adding modern lifecycle, observer filtering, shared/conflicting intentions, creation failure and bounded waiting to the original 25 tests. These are correctness measurements; no daemon P99, throughput, RSS or speedup claim has been measured.
 
+## Limited real Rust Daemon probe
+
+Build the actual binary into this task's dedicated target directory, then select the probe explicitly:
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo build -j 2 -p paseo-daemon
+node tests/e2e_node_compat.mjs --daemon-smoke /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e/debug/paseo-daemon
+```
+
+`daemon.mjs` launches that binary with its sandbox's `--home`, `--listen 127.0.0.1:0` and two workers. It validates the first readiness line before any client connects, reads only that home’s private credential, and supplies it through the original SDK's `localCredential` callback. The SDK checks missing/wrong credential rejection, hello, ping, real project registration/listing and missing-agent lookup. The Node CLI lists the actual registered project, lists empty workspaces and agents, checks its missing-agent JSON error channel, deletes the project, and the SDK confirms the deletion. The project is a new sandbox Git repository so Git discovery cannot escape into this worktree. No agent is created or Provider started.
+
+The original CLI requires an endpoint-matching `paseo.pid` to discover the local credential. The current Rust foreground daemon does not create it, so the probe writes a discovery fixture containing only its own child PID and endpoint in the temporary home. `adapters` and `compatibilityGaps` disclose this; these checks do not validate native CLI discovery. Gaps also record missing `daemonStatusRpc` / `workspaceMultiplicity` features and `creationLifecycle:false`. A missing optional feature can select a legacy SDK path; it is not automatically a malformed protocol response. Status, modern creation, nonempty workspace/agent lifecycles, run, streaming, persistence restart, relay and reverse Rust CLI scenarios remain unverified.
+
+The first probe found a real difference: unknown-agent fetches carried `error:"Agent not found"` and made the SDK throw. The original Node daemon's `handleFetchAgent` returns `agent:null, project:null, error:null`. The Rust route now follows that contract, with a Rust regression for a missing full ID and a missing identifier, plus an original SDK replay. Evidence: [before fix](../fixtures/node_compat/daemon-smoke-round3-before-fix.json) (11 passed / 1 failed) and [after fix](../fixtures/node_compat/daemon-smoke-round3-report.json) (19 passed / 0 failed). The early report initialized the planned discovery adapter label before reaching that step; the checks show it did not execute. Current reports add adapter labels only after installing them.
+
+The managed process adapter bounds startup, continuous combined output and shutdown; it escalates SIGTERM to SIGKILL for its own process group and reports forced shutdown as a failure. Tests use child processes with readiness fixtures and no sockets to cover split records, bad JSON, extra secret fields, unsafe endpoints, early EOF/exit, startup timeout, output overflow before/after readiness, post-ready crash, noncooperative shutdown, invalid/private credential enforcement and spawn failure. Each child is checked as reaped, and its sandbox is removed. The combined Node test command now passes **41/41** checks (30 protocol/SDK contracts and 11 daemon adapter tests). During development the public-credential fixture initially inherited the host's restrictive umask and its intended mode 0644 became 0600; the fixture now explicitly sets its mode and always closes an unexpectedly accepted child. All children from that failed test attempt were terminated and reaped before the final run.
+
 ## Next integration work after dependencies complete
 
-1. Build an isolated lifecycle adapter for the reviewed W3 foreground contract: `paseo-daemon --home <absolute-temporary> --listen 127.0.0.1:0 --worker-threads 2`, one `{event:"listening",address}` stdout line and `local-credential` read privately from that temporary home. Replace the explicit integration blocker only after real scenarios are wired.
-2. Reuse the SDK/CLI scenarios against that isolated Rust daemon. Add the modern `creationLifecycle=true` feature path, authorized deterministic Provider execution, run output and streaming checks.
+1. Reuse the implemented foreground lifecycle adapter for the full integration scenarios; retain the explicit default integration blocker until all required directions are wired.
+2. Extend the SDK/CLI scenarios against the isolated Rust daemon. Add the modern `creationLifecycle=true` feature path, authorized deterministic Provider execution, run output and streaming checks.
 3. Add an isolated original Node daemon adapter and drive it with the actual Rust CLI. Disable production relay/provider discovery before startup and preserve the same home/endpoint guards.
 4. Add the isolated relay adapter after W3 relay completion and validate auth and reconnect behavior.
 5. Run the full required workspace-plus-default-E2E command and only then claim completion.

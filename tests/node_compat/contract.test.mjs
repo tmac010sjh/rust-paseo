@@ -315,9 +315,14 @@ boundedTest('report writer rejects traversal, symlink escape and overwriting exi
 boundedTest('option parsing cannot silently downgrade integration or record a Rust output baseline', () => {
   assert.deepEqual(parseOptions([]), { oracle: false, recordGolden: false });
   for (const argv of [['--unknown'], ['--report'], ['--oracle', '--oracle'], ['--rust-cli', '/bin/true'],
-    ['--oracle', '--rust-cli', 'relative'], ['--oracle', '--rust-cli', '/bin/true', '--record-golden']]) {
+    ['--oracle', '--rust-cli', 'relative'], ['--oracle', '--rust-cli', '/bin/true', '--record-golden'],
+    ['--daemon-smoke'], ['--daemon-smoke', 'relative'], ['--oracle', '--daemon-smoke', '/bin/true'],
+    ['--daemon-smoke', '/bin/true', '--record-golden'], ['--daemon-smoke', '/bin/true', '--rust-cli', '/bin/true']]) {
     assert.throws(() => parseOptions(argv), { code: 'INVALID_OPTIONS' });
   }
+  assert.deepEqual(parseOptions(['--daemon-smoke', '/isolated/paseo-daemon']), {
+    oracle: false, recordGolden: false, daemonSmoke: '/isolated/paseo-daemon',
+  });
 });
 
 boundedTest('default integration entry exits blocked, never claiming Oracle as full interoperability', async () => {

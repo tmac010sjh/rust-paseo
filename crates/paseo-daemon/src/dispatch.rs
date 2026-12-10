@@ -486,7 +486,9 @@ impl SessionDispatcher {
                         Value::Null,
                     )
                 } else {
-                    (Value::Null, Value::Null, json!("Agent not found"))
+                    // Node handleFetchAgent treats an unknown identifier as an empty
+                    // result. A non-null error makes the original SDK throw instead.
+                    (Value::Null, Value::Null, Value::Null)
                 };
                 Ok(reply(
                     "fetch_agent_response",

@@ -61,6 +61,26 @@ impl Fixture {
     }
 }
 
+#[tokio::test]
+async fn missing_agent_lookup_is_an_empty_result_like_node_handle_fetch_agent() {
+    let fixture = Fixture::new().await;
+    // Original @getpaseo/client.fetchAgent throws for payload.error. Missing
+    // records must instead resolve to null, for both full IDs and identifiers.
+    for identifier in [agent_id("unknown"), "missing-compat-agent".into()] {
+        let request_id = format!("lookup-{identifier}");
+        let response = fixture
+            .call(json!({"type":"fetch_agent_request","requestId":request_id,"agentId":identifier}))
+            .await;
+        assert_eq!(
+            response,
+            json!({"type":"fetch_agent_response","payload":{
+                "requestId":request_id,"agent":null,"project":null,"error":null
+            }})
+        );
+    }
+    assert!(fixture.dispatcher.storage().agents.list_all().is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn formal_directory_and_agent_crud_survive_restart_and_cascade_removal() {
     let fixture = Fixture::new().await;

@@ -9,6 +9,7 @@ import {
   newReport, normalize, normalizeCli, runCli, withinDeadline, writeReport,
 } from './node_compat/harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './node_compat/oracle.mjs';
+import { exerciseDaemonSmoke } from './node_compat/daemon.mjs';
 
 const GOLDEN_PATH = 'tests/fixtures/node_compat/cli-golden.json';
 
@@ -206,10 +207,11 @@ export function parseOptions(argv) {
     seen.add(arg);
     if (arg === '--oracle') options.oracle = true;
     else if (arg === '--record-golden') options.recordGolden = true;
-    else if (arg === '--report' || arg === '--rust-cli') {
+    else if (arg === '--report' || arg === '--rust-cli' || arg === '--daemon-smoke') {
       const value = argv[++index];
       if (!value || value.startsWith('--')) throw new CompatFailure('INVALID_OPTIONS', 'Option requires a value');
-      options[arg === '--report' ? 'reportPath' : 'rustCli'] = value;
+      const key = { '--report': 'reportPath', '--rust-cli': 'rustCli', '--daemon-smoke': 'daemonSmoke' }[arg];
+      options[key] = value;
     } else throw new CompatFailure('INVALID_OPTIONS', 'Unknown compatibility runner option');
   }
   if ((options.rustCli || options.recordGolden) && !options.oracle) {
@@ -217,6 +219,9 @@ export function parseOptions(argv) {
   }
   if (options.rustCli && (!path.isAbsolute(options.rustCli) || options.recordGolden)) {
     throw new CompatFailure('INVALID_OPTIONS', 'Rust CLI must be an absolute executable path and cannot record the Node baseline');
+  }
+  if (options.daemonSmoke && (!path.isAbsolute(options.daemonSmoke) || options.oracle || options.rustCli || options.recordGolden)) {
+    throw new CompatFailure('INVALID_OPTIONS', 'Daemon smoke requires an absolute executable path and cannot use Oracle options');
   }
   return options;
 }
@@ -227,9 +232,13 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     options = parseOptions(argv);
     report = newReport(options.oracle ? (options.rustCli ? 'differential' : 'oracle') : 'integration');
-    if (!options.oracle) {
+    if (options.daemonSmoke) {
+      const reference = await check(report, 'reference.packages', loadReference);
+      report.referenceVersions = reference.versions;
+      await exerciseDaemonSmoke(reference, report, options.daemonSmoke);
+    } else if (!options.oracle) {
       report.status = 'blocked';
-      report.reason = 'Real Daemon/relay/CLI integration adapters are pending. The merged Rust Daemon has isolated startup/auth support, but the Rust CLI in this worktree is still a bootstrap. Use --oracle for research verification.';
+      report.reason = 'Full interoperability adapters are pending: relay and Rust CLI dependencies are unfinished. Use --oracle for protocol research or --daemon-smoke <absolute-binary> for limited real Daemon checks; neither establishes full interoperability.';
       report.dependencies = ['rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli'];
       process.exitCode = 2;
     } else {
