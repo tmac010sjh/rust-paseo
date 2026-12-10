@@ -14,7 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATOR = "merge-integration-main"
-TARGET = Path("/dev/shm/rust-paseo-wt-merge-integration-main")
+TARGET = Path("/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main")
 
 
 class IntegrationError(Exception):
@@ -36,7 +36,9 @@ def integration_plan(config, state, resolve, is_ancestor):
     projects = indexed(config["subprojects"], "config")
     statuses = indexed(state["subprojects"], "state")
     if statuses.keys() - projects.keys():
-        raise IntegrationError("state contains projects absent from config")
+        unknown = sorted(statuses.keys() - projects.keys())
+        raise IntegrationError(f"state contains projects absent from config: {', '.join(unknown)}")
+    non_sources = {name for name, project in projects.items() if project.get("worktree") is False}
     order, visiting, visited = [], set(), set()
 
     def visit(name):
@@ -52,6 +54,8 @@ def integration_plan(config, state, resolve, is_ancestor):
         if "depends_on" in status and status["depends_on"] != dependencies:
             raise IntegrationError(f"state/config dependency mismatch: {name}")
         for dependency in dependencies:
+            if name not in non_sources and dependency in non_sources:
+                raise IntegrationError(f"code project {name} depends on non-source task: {dependency}")
             visit(dependency)
         visiting.remove(name)
         visited.add(name)
@@ -61,7 +65,7 @@ def integration_plan(config, state, resolve, is_ancestor):
         visit(name)
     ready, integrated, waiting, accepted = [], [], [], set()
     for name in order:
-        if name == INTEGRATOR:
+        if name == INTEGRATOR or name in non_sources:
             continue
         status = statuses.get(name, {})
         branch = f"pi-dev/{name}"
@@ -94,7 +98,8 @@ def integration_plan(config, state, resolve, is_ancestor):
         ready.append(entry)
         accepted.add(name)
     return {"state_updated_at": state.get("updated_at"), "ready": ready,
-            "already_integrated": integrated, "waiting": waiting}
+            "already_integrated": integrated, "waiting": waiting,
+            "non_sources": sorted(non_sources)}
 
 
 def git(*args, check=True):
@@ -184,15 +189,19 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("plan", help="print one read-only supervisor state snapshot")
     plan.add_argument("--state", type=Path, required=True)
+    plan.add_argument("--config", type=Path, default=ROOT / "scripts/pi_parallel_rust_paseo.json",
+                      help="explicit reviewed supervisor config snapshot (default: versioned config)")
     gate = commands.add_parser("gate", help="run workspace gates; leave commits to the integrator")
     gate.add_argument("--report", type=Path, default=ROOT / "target/integration/gate.json")
     args = parser.parse_args()
     try:
         if args.command == "gate":
             return run_gate(args.report)
-        config = json.loads((ROOT / "scripts/pi_parallel_rust_paseo.json").read_text())
-        state = json.loads(args.state.read_text())
-        result = integration_plan(config, state, resolve, is_ancestor)
+        config_bytes = args.config.read_bytes()
+        state_bytes = args.state.read_bytes()
+        result = integration_plan(json.loads(config_bytes), json.loads(state_bytes), resolve, is_ancestor)
+        result["config_sha256"] = hashlib.sha256(config_bytes).hexdigest()
+        result["state_sha256"] = hashlib.sha256(state_bytes).hexdigest()
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (IntegrationError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:

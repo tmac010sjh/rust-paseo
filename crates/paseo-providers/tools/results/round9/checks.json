@@ -1,0 +1,140 @@
+{
+  "cargo_incremental": "0",
+  "cargo_target_dir": "/dev/shm/rust-paseo-wt-rp-2a-provider-pi",
+  "steps": [
+    {
+      "step": "concurrent_repeat_1",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "session",
+        "concurrent_persistent_sessions_never_share_turn_state",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "elapsed_s": 38.617
+    },
+    {
+      "step": "concurrent_repeat_2",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "session",
+        "concurrent_persistent_sessions_never_share_turn_state",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "elapsed_s": 1.964
+    },
+    {
+      "step": "concurrent_repeat_3",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "session",
+        "concurrent_persistent_sessions_never_share_turn_state",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "elapsed_s": 1.652
+    },
+    {
+      "step": "concurrent_repeat_4",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "session",
+        "concurrent_persistent_sessions_never_share_turn_state",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "elapsed_s": 2.508
+    },
+    {
+      "step": "concurrent_repeat_5",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "session",
+        "concurrent_persistent_sessions_never_share_turn_state",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "elapsed_s": 1.242
+    },
+    {
+      "step": "full_acceptance",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers"
+      ],
+      "returncode": 0,
+      "elapsed_s": 11.541
+    },
+    {
+      "step": "full_acceptance_repeat",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "paseo-providers"
+      ],
+      "returncode": 0,
+      "elapsed_s": 11.619
+    },
+    {
+      "step": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "-p",
+        "paseo-providers",
+        "--check"
+      ],
+      "returncode": 0,
+      "elapsed_s": 0.573
+    },
+    {
+      "step": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "returncode": 0,
+      "elapsed_s": 2.022
+    }
+  ]
+}

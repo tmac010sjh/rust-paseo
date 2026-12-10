@@ -84,6 +84,17 @@
 
 ## 4. 验收标准
 
+### W1.2 Noise E2EE 字节兼容细则
+
+- 以本机只读 `@getpaseo/cli/node_modules/@getpaseo/relay/dist/` 为对照，实现 `Noise_NK_25519_ChaChaPoly_SHA256` 的 CipherState、SymmetricState、NK 握手与双向 transport key；使用 RustCrypto / dalek 原语，不自行实现密码学算法。
+- 密钥 JSON 兼容 `{ "v": 2, "publicKeyB64": "…", "secretKeyB64": "…" }`，公钥使用规范 Base64，拒绝低阶 DH 公钥；密钥内存释放时清零，调试输出隐藏私钥。
+- protected 握手固定 prologue `paseo-relay-e2ee/1`，以 `e2ee_hello` / `e2ee_ready` 的 `protected: {v:1,message:Base64}` 传递；参数为 `[1, binaryCiphertext ? 1 : 0]`。存在但无效的 protected 字段必须拒绝，禁止降级。
+- protected-record 头为 kind(1) / flags(1) / totalLength(u32 BE)，每块使用空 AD 加密并添加密文长度(u16 BE)，Noise 消息上限 65535 字节、单块数据上限 65513 字节、应用帧上限 u32::MAX；解码须先核对精确线缆长度再分配，任何鉴权/分片/UTF-8 错误关闭通道。
+- 保留 legacy `nonce(24) || tag(16) || XSalsa20 ciphertext` 及二进制能力协商，最低模式可要求 protected；重试不得更换握手 transcript 或重置计数器。
+- Rust 提供独立于 WebSocket 的逐连接状态机与 Tokio 异步 transport 接口。Rust async open 等待握手完成后交回通道；握手中的排队、物理 WebSocket 路由、重连与心跳由调用方适配层管理，客户端 hello 每秒重试原文。
+- `cargo test -p paseo-relay` 覆盖状态转换、计数器耗尽、篡改/重放、分片与长度边界、降级策略；Node 跨语言脚本直接调用真实模块，验证 Rust/Node 双方作为发起端和响应端的握手与文本/二进制消息互通，并固定向量逐字节对拍。全部测试只用临时数据、管道或临时端口，不接触生产配置。
+- 实现与接入说明：`crates/paseo-relay/README.md`；跨语言验收入口：`crates/paseo-relay/tests/node_interop.mjs`（由 Cargo 集成测试自动运行）；脱敏验证结果：`crates/paseo-relay/tests/evidence/interop.json`。50 条独立 Tokio 连接用于功能并发验证，不计作完整 Daemon 的延迟或 RSS 达标证据。
+
 1. **协议与加密互通验收**：`paseo-relay` 与 `@getpaseo/relay`（Node 真实模块）双向 Noise 握手与加解密互测 100% 通过；`@getpaseo/client` 连接 `rust-paseo` Daemon 能完成 `hello`、列项目、建 Agent、发消息、读 Timeline、停/归档完整闭环。
 2. **CLI 兼容验收**：`rust-atool` 监督器调用的全部 `paseo` 子命令（`run`、`ls`、`logs --json --tail`、`inspect --json`、`send`、`stop`、`archive`、`workspace ls/archive`、`project ls/delete`、`status --json`）经自动化契约测试全绿。
 3. **官方客户端真机/网页验收**：在独立隔离端口/临时配置下，通过 `app.paseo.sh` + 自建 Relay 完成连接、对话、流式输出与终端操作，无转圈卡死。
@@ -91,13 +102,62 @@
 
 ---
 
-## 5. 未决事项（割接前确认）
-- 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。
+## 5. W1.1 核心协议 Schema 与消息编解码交付约定
+
+- **实现位置**：`crates/paseo-protocol/`；维护可重复运行的只读 Node 导出脚本、生成的 Rust serde 类型和已签入 golden fixtures。Rust 构建及常规测试不依赖 Node 或本机原版安装路径。
+- **线缆模型**：外层 `ClientMessage` / `DaemonMessage` 对应原版 `WSInboundMessageSchema` / `WSOutboundMessageSchema`；内层 `ClientSessionMessage` / `DaemonSessionMessage` 对应核心 Session 子集。同时支持 legacy 下划线命名与新版点分命名，绝不自行更改 requestId / payload 层级。
+- **覆盖范围**：Hello/Auth/拒绝原因、Agent 生命周期与权限/Timeline/流事件/请求回执、Project、Workspace/Worktree、Terminal、Checkout/Git/Diff、Host、Status、核心 Provider 查询与会话订阅；语音、浏览器自动化、插件运行时、Chat/Schedule/Loop 不纳入本任务。共享数据上的不透明插件元数据仍作为 JSON 保留。
+- **兼容语义**：区分字段缺省与显式 null，遵守原版默认值、字面量、枚举、数字/字符串边界及 passthrough；已知消息的未知普通字段按原版剥离，开放扩展容器保留字段；未知消息 type 返回可定位错误，不伪装成已支持消息。provider 标识按原版开放字符串处理，运行时可支持的 provider 由其他 crate 决定。
+- **验证**：每个纳入的核心消息变体至少有原版 `safeParse` 导出的 golden 正例，并补齐坏类型、缺字段、错误标签、null、范围约束、默认值和扩展字段负例/兼容例；覆盖原版结果与 Rust serde JSON 再编码等价性。再生成时逐一覆盖枚举取值、字段 null 与数字/字符串边界，测试须核对消息标签清单，并让每个核心变体经过完整信封的字节编解码。保留可重复导出命令与基线版本/内容摘要。
+- **协议差异记录**：当前仓库原实现只有版本常量，没有既存协议行为需要迁移。原版实测发现其 Zod 依赖按 Unicode 码点计算字符串长度（例如 256 个 emoji 可通过 256 字符上限），不能假设使用 JavaScript UTF-16 单元；导出时须探测并记录 Zod 版本、校验源码摘要和长度单位，Rust 按提取的规则执行，并保留 emoji/组合字符边界对拍。进一步核对发现，Zod 的对象 passthrough 和 record 会丢弃 `__proto__` 属性，而初稿 Rust 会保留或校验它；Rust 须同步丢弃该属性，但 `z.unknown()` 对应的不透明 JSON 内容仍须原样保留，并补充原版对拍。实现中若遇到 Zod 变换不能直接映射 serde 的情况，须在本节或 crate 文档说明映射及覆盖测试，不用宽松 JSON 占位掩盖核心结构。
+
+## 5.1 W2.2 Claude / Codex Provider 交付范围（第 5 轮补充）
+
+- 现状差异：此前分支仅有共享契约和 Tokio 运行时，注册表仍为占位实现，`w22_claude`、`w22_codex`、`w22_runtime` 测试入口不存在；旧蜂群结果不作为已验收依据。
+- Claude：实现双向 JSONL `stream-json`，初始化控制请求、用户输入、default / acceptEdits / plan / bypassPermissions 参数、权限允许/拒绝、文本/思考/工具事件、原生 session ID 持久化与 resume。流式事件与最终 assistant 快照不得重复输出；中断与异常退出须完成当前轮次并清空挂起控制请求。
+- Codex：以原版 `app-server` stdio JSON-RPC 为基线，实现 initialize / initialized、thread/start 或 thread/resume、turn/start / turn/interrupt、文本/思考/工具事件、审批响应与错误关联。保留 JSON-RPC 数字/字符串 ID 类型，忽略其他 thread/turn 的通知与可选扩展通知，不回放 resume 历史为新输出。对齐原版 ItemTextDelta / TurnError 等 schema 中可省略上下文的通知：有显式 threadId / turnId 时严格匹配，无上下文 ID 时仅绑定该 transport 的当前根线程及已确认的活动 turn；在 turn/start 回复前按相同字节/数量预算缓冲受支持的本线程事件，可选未知通知不占用缓冲，空闲期不回放。
+- 共享运行时：默认注册两种真实 codec；有界命令、帧与事件队列，输入帧大小限制（Claude 默认 4 MiB，Codex 对齐原版为 128 MiB，并验证大于 4 MiB 的线程恢复）；握手超时、中断截止时间、非 JSON/截断帧、stderr 洪泛、慢消费者、stdin 背压、关闭和 Drop 均须可终止；清理仅限当前会话进程组及后代。长会话不保留无限增长的完成轮次集合，近期去重窗口为 256。
+- 第 7 轮退出语义核查：未主动关闭时，stdout EOF 或子进程退出后的输出排空超时必须报告 SessionFailed 并设置 ExitReport.error，包括空闲时退出及退出码为 0 的情形；不能把缺少终止帧的活动 turn 当作正常完成。已收到终止帧的 turn 保持原结局且不重复结束，尾部有效帧在 EOF 前按序处理；主动 Close / Drop 保持正常清理语义。新增 mock 覆盖空闲、活动、完成后三个阶段的 EOF / 零码退出 / 非零退出。stdin 背压验收由对端读取大帧前缀后明确置位的隔离文件驱动，再开始计算关闭耗时，不以固定 sleep 推断写入已阻塞。
+- 验证：创建三个上述真实集成测试入口，全部用临时 HOME / cwd 内的独立 mock 可执行文件，不调用外部 API、不访问生产数据和端口。补充只读加载本机 Claude SDK 与原版 Codex RPC transport 的离线 Oracle（逐 turn 语义投影，不等同完整 Node AgentSession/Daemon 对拍）与 release 生命周期/背压验证；保留可复现脚本及三轮串行耗时/RSS 数据，P99 使用 nearest-rank 并保留原始耗时，明确比较对象、主机调度影响及不覆盖真实模型推理的限制。
+- 相关路径：`crates/paseo-providers/src/{contract,claude,codex,registry,runtime}.rs`、`crates/paseo-providers/tests/`、`crates/paseo-providers/examples/`、`crates/paseo-providers/validation/`。本节是核心 PRD 台账中 Providers 范围的细化，不改变其他子项目责任。
+
+## 5.2 W2.3 Antigravity (`agy`) Provider（第 5 轮协议纠正）
+
+- 范围限定为 `crates/paseo-providers/` 及本节 PRD；不改 daemon 接线、生产 Paseo 数据或其他 Provider 的行为。新增 `ProviderKind::Antigravity`（JSON 为 `antigravity`，解析接受 `agy` 别名）、默认 registry codec、独立目录缓存与 mock 验证。
+- 命令行基线为本机 `agy --help` / `agy acp --help` 的只读输出：使用 `--print --input-format stream-json --output-format stream-json`；模型通过 `--model`，effort 支持 `low|medium|high|xhigh|max`（CLI 另支持 `none`，本适配器暂不开放），附加工作目录通过重复 `--add-dir`。默认权限映射 `auto`，AcceptEdits 映射 `accept-edits`，Plan 映射 `plan`，Bypass 映射 `auto` 加 `--dangerously-skip-permissions`。恢复统一输出 `--conversation <native_id>`（CLI 的 `--resume` 为等价别名）。禁止额外参数覆盖受管理的 framing、权限、恢复和模型选项。
+- **需求冲突及已确认决议（2026-12-09 用户确认）**：官方 [Headless mode](https://antigravity.google/docs/cli/headless/#unsupported-messages) 明确 print stream 的 `control_request` / `control_response` 导致 ERROR 并退出 2；权限只能在启动前按策略决定，无法在轮中请求宿主批准，且官方 schema 不保证思考正文输出。**用户已明确决议本阶段 W2.3 按 `agy --print stream-json` 原生协议能力收口**：当前 codec 公开能力限制、通过启动前 `--mode` / `--dangerously-skip-permissions` 控制权限、显式拒绝不支持的轮中权限回复并映射 `result.denied_actions`；取消通过关闭会话和进程组终止实现，凭 `ResumeHandle` 在新进程恢复；仅当存在可选扩展字段 `thinking_delta` 时透传思考文本，不从 usage 伪造。`agy acp`（stdio JSON-RPC）transport 及其轮中交互式权限审批与同进程协作取消列为后续独立演进项，**不再阻塞 W2.3**；完成原生协议整包回归、Clippy、fmt、三轮串行离线 Oracle/RSS 证据并提交后即可报 `done: true` 交付合入。
+- 第 4 轮假设了 Claude `type` 帧，mock 通过不能视为原生协议验证；第 5 轮按官方文档完全替换。真实输入为 `{"event":"user","message":{"content":"..."}}`，输出为 `event: init / step_update / result`；从各层 conversation_id 提取句柄并严格核对恢复 ID。无初始化 RPC；Ready 仅表示本地 transport 可接收输入，不保证远端认证。错误 result 可先于 init 且 ID 为空，不持久化空 ID。
+- `agent_response.text_delta` 是增量，含 DONE 上的最后一段。按 step_index 追踪工具 ACTIVE / DONE / ERROR，tool_info.name / parameters 映射调用，output / error 映射结果；只有 DONE 的工具也须发出调用和结果。result.response 为当前轮最终答案，仅补最后回复 step 尚未流出的尾部，工具之前的中间文本不作为最终快照前缀。result.denied_actions 映射单独的权限已拒绝事件，不伪装成可批准请求。只有实际存在 thinking_delta 扩展字段才映射思考文本，不从 usage 伪造。
+- result.status 支持 SUCCESS / ERROR / CANCELED / INTERRUPTED / INVALID / WAITING / RUNNING，非终结状态不得当完成。num_turns 为会话累计计数，只用于原生结果去重及顺序校验，不当作本地 turn_id；恢复可从任意计数起步。未知可选 event 忽略，已知坏结构报错。状态、帧、队列及进程运行期限有界，异常退出、Close/Drop 均清理当前轮次。
+- `agy models` 目录和 `agy --help` 可用性探测分别使用已有 `Singleflight`，成功/错误 TTL 均缓存，首请求取消不取消共享工作；每个实例绑定固定二进制、cwd 和显式环境，无全局异步锁。子进程输出、运行时间及进程组生命周期有界，目录最多 4096 项；支持 JSON 数组/对象及无表头的 slug + 显示名文本表（官方 models 示例），坏数据报错。本机只读核对确认成功 `--help` 输出至 stderr，需有界捕获合并后解析，不得因只看 stdout 误报不可用。
+- 测试全用临时 HOME / cwd 与 fake_agy，不调用真实 agy models、网络 API 或生产端口；本机安装版本目录的确切输出仍待离线样本核对。提供官方文档 JSON golden、并发目录去重、错误 TTL、超时、会话隔离、四 Provider 共存、独立 Node Oracle 及三轮串行耗时/RSS 数据。Oracle 对象为文档协议驱动器，不是原版 Node Antigravity Provider，不推断真实模型性能或完整 daemon P99。来源：[官方 headless](https://antigravity.google/docs/cli/headless/)、[官方 CLI reference](https://antigravity.google/docs/cli/reference/)、[Untether 实录说明](https://littlebearapps.com/help/untether/antigravity-stream-json-cheatsheet/)。
+- 路径台账细化：`crates/paseo-providers/src/{antigravity,antigravity_catalog,contract,registry,lib}.rs`、`crates/paseo-providers/tests/w23_antigravity.rs`、`crates/paseo-providers/tests/fixtures/fake_agy.py`、`crates/paseo-providers/tests/fixtures/agy_headless_golden.jsonl`、`crates/paseo-providers/tests/fixtures/agy_models_golden.txt`、`crates/paseo-providers/validation/w23_*`、`crates/paseo-providers/examples/w23_probe.rs`。沿用本文件核心 Providers 台账，无新增独立 PRD。
+
+---
 
 ## 6. 常驻集成主干与 Cargo 门禁（W5）
 
 - 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。
 - `scripts/integration_gate.py plan --state <status.json>` 结合受版本管理的子项目依赖图，列出完成且外层独立验收通过的本地分支及固定提交 SHA，按拓扑顺序排列。未完成、验收未通过、被阻塞或前置未就绪的分支不能进入计划；已是当前 HEAD 祖先的提交不重复合并。依赖缺失、循环或状态与配置不一致时明确报错，不能猜测放行。
+- 第 2 轮差异记录与处理：外层新增 `worktree: false`、无代码分支的 `ops-dispatch-guardian`，隔离 worktree 内的旧配置未同步，原脚本因此拒绝整个计划。新增显式 `--config <config.json>`，允许集成者审阅并指定监督器配置的只读快照，默认仍使用版本管理中的配置；报告记录配置与状态快照 SHA-256。仅显式配置为 `worktree: false` 的任务列入 `non_sources`，不得解析或合入它的分支，也不得作为代码任务的依赖。未配置的状态项仍拒绝，不能自动忽略未知代码任务。
 - 计划仅用于审阅，不执行合并。集成者核对源 worktree 干净及验收对应的提交，按固定 SHA 合并；保留原分支提交和两个父提交的 merge commit。Cargo.lock 冲突应保留各方 manifest 依赖并重新解析，PRD 冲突应保留各自约定；不回滚他人成果。
-- `scripts/integration_gate.py gate` 仅在上述隔离分支运行，要求新文件和所有修改均已暂存，确保待提交内容与实测内容一致；强制 `CARGO_INCREMENTAL=0` 和专用 target，依次执行脚本测试、`cargo fmt --all -- --check`、`cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 及 diff 空白检查。任一失败即停止，输出命令、返回码及门禁前后受版本管理文件状态的 JSON 证据；未解决的冲突不得运行或提交。
+- 第 10 轮集成与目录纠正：按监督器配置快照新增 W2.3 Antigravity 来源，固定合入已完成且独立验收通过的 `dbd16c3c75eff83d7a9a5a7eb5ed6d5ffbb6e88c`，保留 §5.2 原生 print 协议范围及四 Provider 共存回归，不扩大为 daemon 接线验收。发现门禁脚本仍使用历史 `/dev/shm` 构建目录，与当前流水线磁盘 target 约束冲突；门禁强制改用 `/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main`，保持 `CARGO_INCREMENTAL=0`，不清理或重写历史验证证据。
+- `scripts/integration_gate.py gate` 仅在上述隔离分支运行，要求新文件和所有修改均已暂存，确保待提交内容与实测内容一致；强制 `CARGO_INCREMENTAL=0` 和上述专用磁盘 target，依次执行脚本测试、`cargo fmt --all -- --check`、`cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 及 diff 空白检查。任一失败即停止，输出命令、返回码及门禁前后受版本管理文件状态的 JSON 证据；未解决的冲突不得运行或提交。
 - 脚本及测试路径为 `scripts/integration_gate.py`、`scripts/tests/test_integration_gate.py`，本轮原始日志和门禁报告存入本 worktree 忽略的 `target/integration/`。交接记录本轮合入 SHA、实际测试结果及尚未完成的上游；部分基础 crate 全绿不能宣称整体产品已完成。
+- 第 2 轮日志差异：W2.1 已提交的 Cargo 验收原始 `.log` 含命令自然输出的末尾空行。为保留源证据逐字节不变，`.gitattributes` 仅对 `crates/paseo-providers/tools/results/**/*.log`（含该目录直接文件）关闭 `blank-at-eof` 空白规则，其他空白错误与所有源码检查保持启用；不修写上游历史日志。
+- 第 3 轮 Provider 合流差异：W2.1 的 `ProviderEvent` / `ProviderError` 与 W2.2 同名类型具有不同事件、错误与生命周期语义，不能合并两个 glob re-export。保留根路径 W2.1 API 和 W2.2 `contract` 模块 API；根路径显式导出 W2.2 独有类型及 `CodecEvent` / `CodecError` / `CodecResult` 别名。W2.2 测试及示例改用 `contract` 中的类型，逻辑及原始验证数据保持不变。`AgentProvider` 当前只由 Pi 实现，`ProviderRegistry` 当前注册 Claude/Codex，统一 daemon 路由仍是 W3.1 的接线范围，不宣称三者已共用单个运行时。新增 `tests/provider_coexistence.rs` 在同一个 Tokio 进程中运行三种 fake Provider，验证并行对话、关闭一个后另两个仍可继续，以及进程组清理隔离。
+
+## 6.1 W1.4：有界异步 Git / Worktree / Diff 服务
+
+- 实现范围：`crates/paseo-git/`。提供工作树仓库探测（含 linked worktree 的公共 Git 目录）、本地/远端分支、worktree 枚举/创建/归档、porcelain v2 status、numstat diff 摘要。Git CLI 是本地仓库执行后端，服务、调度、缓存和解析均为 Rust / Tokio；不使用 Node、文件 watcher 或网络 fetch。
+- 同一规范化工作树与同一读取类型共享一份进行中任务及短 TTL 结果（包括短期错误缓存）；路径解析也使用单独的有界 TTL/Singleflight 表，避免每个别名请求都排队执行文件系统探测。默认最多 4 个 Git 子进程，排队不消耗命令执行超时。结果及路径缓存各自按键分片且有容量上限，不持有全局异步大锁。首个请求取消不取消共享读取；命令设置执行期限和输出大小上限，错误不得伪装为干净仓库或空列表。
+- 支持含空格、中文、制表符和换行的文件名，status / worktree / diff 使用 NUL 分隔格式。工作树路径按真实路径归一化，子目录和符号链接归入同一工作树；不同 worktree 的 status 不混用。裸仓库不在工作树服务范围，显式返回错误。
+- 创建支持新分支、已有分支和 detached HEAD；归档仅移除已注册的 linked worktree，保留分支，默认拒绝脏文件、锁定、主工作区和未注册路径。仓库内写操作串行，写操作前后使该仓库已登记工作树的读取缓存失效，外部编辑由显式失效或 TTL 更新。读取是短期快照，不承诺与正在进行的写入事务隔离。
+- 验收使用独立临时 Git 仓库：50 个同时请求同一工作树的 status 只执行 1 次底层 Git，冷批次与热缓存 P99 目标均 < 20ms。持续轮询（首批冷读 50 次 + 热读 5,000 次）的整体 P99 作为补充指标，不能替代冷批次门槛。验证 50+ worktree 并发查询、实际子进程并发上限、TTL/失效、首请求取消、错误合并/恢复、损坏仓库 fail-closed、脏工作区归档保护、中文及特殊路径、未提交仓库、冲突、重命名和二进制 diff。
+- **性能验收（第 3 轮重复严格验证通过）**：5 次独立测试进程均启用 `PASEO_GIT_REQUIRE_COLD_P99=1`，全部通过冷/热/整体 P99 < 20ms 门槛。每次 50 冷请求仅执行 1 次 Git，冷批次 P99 为 3.976–14.286ms，5,000 热请求 P99 为 0.031–0.296ms，5,050 次整体 P99 为 0.648–2.239ms；52 个独立脏 worktree 每次均 0 错误，配置 2 并发时峰值为 2。Rust 测试进程 RSS 为 5,956–6,784 KiB（不含 Git 子进程）。完整原始报告、复测命令和环境口径见 `crates/paseo-git/tests/evidence/w1-4-round3.json`；整包 22 项测试及 clippy 均通过，本子项目功能与性能验收完成。
+- **性能边界与历史差异**：上述通过范围为 4 worker、tmpfs 临时小仓库的 5 次独立进程测量，并非任意主机负载、仓库大小或磁盘条件下的硬实时保证；复测未停止其他项目进程，记录的后 4 次主机 1 分钟负载约 12.54–12.85，不能称为已取得专属低争用 CPU 窗口。前两轮通过样本仍见 `crates/paseo-git/tests/evidence/w1-4.json`；此前共享主机争用下冷批次曾达 20–120ms，整体 P99 曾达 44.398ms，失败样本 `w1-4-latest.json` 继续保留，不以本轮通过覆盖历史。全部绝对延迟门槛仍需显式启用严格模式，普通测试仅检查功能、合并和并发边界；整体 P99 不能替代冷批次门槛。首次大型仓库扫描、慢盘或建 worktree 的延迟单独报告。
+- 验证命令：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1d-git-worktree-service cargo test -p paseo-git`。
+
+## 7. 未决事项（割接前确认）
+
+- 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

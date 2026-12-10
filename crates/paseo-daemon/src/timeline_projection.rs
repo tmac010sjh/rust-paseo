@@ -1,0 +1,469 @@
+//! Incremental Node v0.18.2 TimelineProjection semantics over bounded disk scans.
+//! Source rows are consumed, never retained; callers run this work off Tokio workers.
+use std::collections::HashMap;
+
+use paseo_storage::TimelineRow;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{
+    dispatch::{DispatchError, Result},
+    durable_timeline::canonical,
+};
+
+const MAX_BYTES: usize = 4 * 1024 * 1024;
+const MAX_ROWS: usize = 8192;
+const MAX_RANGES: usize = 32768;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Range {
+    start_seq: u64,
+    end_seq: u64,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    provider: String,
+    item: Value,
+    timestamp: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turn_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turn_metrics: Option<Value>,
+    seq_start: u64,
+    seq_end: u64,
+    source_seq_ranges: Vec<Range>,
+    collapsed: Vec<String>,
+}
+
+impl Entry {
+    fn kind(&self) -> &str {
+        self.item["type"].as_str().unwrap_or("")
+    }
+
+    fn identity(&self) -> Option<String> {
+        match self.kind() {
+            "tool_call" => self.item["callId"].as_str().map(str::to_owned),
+            // JS template interpolation uses "undefined" for absent pluginId.
+            "plugin" => Some(format!(
+                "{}/{}",
+                self.item["pluginId"].as_str().unwrap_or("undefined"),
+                self.item["id"].as_str().unwrap_or("undefined")
+            )),
+            _ => None,
+        }
+    }
+
+    fn collapse(&mut self, kind: &str) {
+        if !self.collapsed.iter().any(|value| value == kind) {
+            self.collapsed.push(kind.into());
+        }
+    }
+
+    fn absorb_source(&mut self, incoming: &Self, kind: &str) {
+        for range in &incoming.source_seq_ranges {
+            if let Some(last) = self.source_seq_ranges.last_mut()
+                && range.start_seq <= last.end_seq + 1
+            {
+                last.end_seq = last.end_seq.max(range.end_seq);
+            } else {
+                self.source_seq_ranges.push(range.clone());
+            }
+        }
+        self.seq_end = self.seq_end.max(incoming.seq_end);
+        self.timestamp.clone_from(&incoming.timestamp);
+        self.collapse(kind);
+    }
+
+    fn continues_turn(&self, next: &Self) -> bool {
+        if let (Some(previous), Some(next)) = (&self.turn_id, &next.turn_id) {
+            return previous == next;
+        }
+        next.kind() != "user_message"
+            && !(next.kind() == "tool_call"
+                && matches!(
+                    next.item["name"].as_str(),
+                    Some(
+                        "heartbeat"
+                            | "agent_message"
+                            | "agent_finished"
+                            | "agent_errored"
+                            | "agent_needs_permission"
+                            | "agent_closed"
+                    )
+                ))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Projection {
+    provider: String,
+    rows: Vec<Entry>,
+    identities: HashMap<String, usize>,
+    sizes: Vec<(usize, usize)>,
+    bytes: usize,
+    ranges: usize,
+}
+
+pub(crate) struct Selection {
+    pub(crate) entries: Vec<Value>,
+    pub(crate) start: Option<u64>,
+    pub(crate) end: Option<u64>,
+    pub(crate) has_older: bool,
+    pub(crate) has_newer: bool,
+}
+
+impl Projection {
+    pub(crate) fn new(provider: String) -> Self {
+        Self {
+            provider,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn append(&mut self, row: &TimelineRow) -> Result<()> {
+        let mut entry: Entry = serde_json::from_value(canonical(row)?)
+            .map_err(|_| DispatchError::internal("Invalid timeline entry"))?;
+        // Node session emits the Agent snapshot's provider for every projected
+        // entry, even when the canonical source came from a plugin.
+        entry.provider.clone_from(&self.provider);
+        // Node makeCanonicalEntries omits an empty turnId as well as a missing one.
+        entry.turn_id = entry.turn_id.filter(|id| !id.is_empty());
+        let identity = entry.identity();
+        let same_identity = identity
+            .as_ref()
+            .and_then(|key| self.identities.get(key))
+            .copied();
+        let target = same_identity.filter(|&index| {
+            let previous = &self.rows[index];
+            entry.kind() == "plugin" && previous.kind() == "plugin"
+                || entry.kind() == "tool_call"
+                    && previous.kind() == "tool_call"
+                    && previous.turn_id == entry.turn_id
+        });
+        if let Some(index) = target {
+            let previous = &mut self.rows[index];
+            let mut item = entry.item.clone();
+            let kind = if entry.kind() == "tool_call" {
+                item = merge_tool(&previous.item, &entry.item);
+                if entry.turn_metrics.is_some() {
+                    previous.turn_metrics.clone_from(&entry.turn_metrics);
+                }
+                "tool_lifecycle"
+            } else {
+                previous.provider.clone_from(&entry.provider);
+                previous.turn_id.clone_from(&entry.turn_id);
+                previous.turn_metrics.clone_from(&entry.turn_metrics);
+                "identity"
+            };
+            previous.item = item;
+            previous.absorb_source(&entry, kind);
+            return self.account(index);
+        }
+        if let Some(index) = self.assistant_continuation(&entry) {
+            let previous = &mut self.rows[index];
+            let text = format!(
+                "{}{}",
+                previous.item["text"].as_str().unwrap_or(""),
+                entry.item["text"].as_str().unwrap_or("")
+            );
+            let mut item = json!({"type":"assistant_message","text":text});
+            if let Some(id) = previous.item["messageId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+            {
+                item["messageId"] = json!(id);
+            }
+            previous.item = item;
+            if entry.turn_metrics.is_some() {
+                previous.turn_metrics.clone_from(&entry.turn_metrics);
+            }
+            previous.absorb_source(&entry, "assistant_merge");
+            return self.account(index);
+        }
+        if let Some(previous) = self.rows.last_mut()
+            && previous.kind() == "reasoning"
+            && entry.kind() == "reasoning"
+            && previous.seq_end + 1 == entry.seq_start
+            && previous.turn_id == entry.turn_id
+        {
+            previous.item = json!({"type":"reasoning","text":format!("{}{}", previous.item["text"].as_str().unwrap_or(""), entry.item["text"].as_str().unwrap_or(""))});
+            previous.absorb_source(&entry, "reasoning_merge");
+            return self.account(self.rows.len() - 1);
+        }
+        if self.rows.len() >= MAX_ROWS {
+            return Err(budget_error());
+        }
+        if let Some(key) = identity {
+            self.identities.insert(key, self.rows.len());
+        }
+        self.rows.push(entry);
+        self.sizes.push((0, 0));
+        self.account(self.rows.len() - 1)
+    }
+
+    fn account(&mut self, index: usize) -> Result<()> {
+        let entry = &self.rows[index];
+        let size = serde_json::to_vec(entry).expect("JSON entry").len();
+        self.bytes = self.bytes - self.sizes[index].0 + size;
+        self.ranges = self.ranges - self.sizes[index].1 + entry.source_seq_ranges.len();
+        self.sizes[index] = (size, entry.source_seq_ranges.len());
+        if self.bytes > MAX_BYTES || self.ranges > MAX_RANGES {
+            return Err(budget_error());
+        }
+        Ok(())
+    }
+
+    fn assistant_continuation(&self, entry: &Entry) -> Option<usize> {
+        if entry.kind() != "assistant_message" {
+            return None;
+        }
+        let mut index = self.rows.len().checked_sub(1)?;
+        let mut through = self.rows[index].seq_end;
+        while self.rows[index].kind() == "user_message" {
+            index = index.checked_sub(1)?;
+            through = through.max(self.rows[index].seq_end);
+        }
+        let previous = &self.rows[index];
+        let skips_users = index + 1 < self.rows.len();
+        (previous.kind() == "assistant_message"
+            && previous.turn_id == entry.turn_id
+            && (entry.item.get("messageId").is_none()
+                || entry.item["messageId"] == previous.item["messageId"])
+            && (!skips_users || entry.item.get("messageId").is_some())
+            && through + 1 == entry.seq_start)
+            .then_some(index)
+    }
+
+    pub(crate) fn select(
+        &self,
+        direction: &str,
+        cursor: Option<u64>,
+        limit: usize,
+        whole_turns: bool,
+        head: u64,
+        budget: usize,
+    ) -> Result<Selection> {
+        let limit = if limit == 0 { self.rows.len() } else { limit };
+        let min = u64::from(head > 0);
+        if self.rows.is_empty() {
+            // An absent after cursor is minSeq - 1 in Node, including -1 for
+            // empty history. Do not saturate it to zero and invent older rows.
+            return Ok(Selection {
+                entries: vec![],
+                start: None,
+                end: None,
+                has_older: match direction {
+                    "after" => cursor.is_some_and(|seq| seq >= min),
+                    "before" => cursor.unwrap_or(head + 1) > min,
+                    _ => false,
+                },
+                has_newer: match direction {
+                    "after" => cursor.is_none_or(|seq| seq < head),
+                    "before" => cursor.unwrap_or(head + 1) <= head,
+                    _ => false,
+                },
+            });
+        }
+        let (indexes, start, end, older, newer) = if direction == "after" {
+            let start = min.max(cursor.map_or(min, |seq| seq + 1));
+            let mut eligible: Vec<_> = self
+                .rows
+                .iter()
+                .enumerate()
+                .filter_map(|(index, entry)| {
+                    entry.source_seq_ranges.iter().find_map(|range| {
+                        let first = start.max(range.start_seq);
+                        (first <= range.end_seq.min(head)).then_some((first, index))
+                    })
+                })
+                .collect();
+            eligible.sort_unstable();
+            eligible.truncate(limit);
+            let mut indexes: Vec<_> = eligible.into_iter().map(|(_, index)| index).collect();
+            indexes.sort_unstable();
+            let mut ranges: Vec<_> = indexes
+                .iter()
+                .flat_map(|&index| &self.rows[index].source_seq_ranges)
+                .collect();
+            ranges.sort_unstable_by_key(|range| (range.start_seq, range.end_seq));
+            let mut end = start - 1;
+            for range in ranges {
+                if range.end_seq <= end {
+                    continue;
+                }
+                if range.start_seq > end + 1 {
+                    break;
+                }
+                end = range.end_seq.min(head);
+            }
+            let end = (end >= start).then_some(end);
+            (
+                indexes,
+                end.map(|_| start),
+                end,
+                start > min,
+                end.is_some_and(|seq| seq < head),
+            )
+        } else {
+            let spans = self.spans();
+            let (mut low, mut high, mut end) = if direction == "before" {
+                let end = head.min(cursor.unwrap_or(head + 1).saturating_sub(1));
+                if end < min {
+                    return Ok(Selection {
+                        entries: vec![],
+                        start: None,
+                        end: None,
+                        has_older: false,
+                        has_newer: true,
+                    });
+                }
+                let high = self.rows.partition_point(|entry| entry.seq_start <= end);
+                (high.saturating_sub(limit), high, end)
+            } else {
+                let requested = self.rows.len().saturating_sub(limit);
+                (covered_start(&spans, requested), self.rows.len(), head)
+            };
+            if whole_turns {
+                loop {
+                    while low > 0 && self.rows[low - 1].continues_turn(&self.rows[low]) {
+                        low -= 1;
+                    }
+                    let covered = covered_start(&spans, low);
+                    if covered == low {
+                        break;
+                    }
+                    low = covered;
+                }
+                if direction == "before" {
+                    while high < self.rows.len()
+                        && self.rows[high - 1].continues_turn(&self.rows[high])
+                    {
+                        high += 1;
+                    }
+                    end = if high == self.rows.len() {
+                        head
+                    } else {
+                        self.rows[high].seq_start - 1
+                    };
+                }
+            }
+            (
+                (low..high).collect(),
+                self.rows.get(low).map(|entry| entry.seq_start),
+                Some(end),
+                low > 0,
+                end < head,
+            )
+        };
+        let mut entries = Vec::with_capacity(indexes.len());
+        let mut bytes = 0;
+        for index in indexes {
+            bytes += self.sizes[index].0;
+            if bytes > budget {
+                return Err(DispatchError::internal(
+                    "Projected timeline page exceeds response budget",
+                ));
+            }
+            entries.push(serde_json::to_value(&self.rows[index]).expect("JSON entry"));
+        }
+        Ok(Selection {
+            entries,
+            start,
+            end,
+            has_older: older,
+            has_newer: newer,
+        })
+    }
+
+    // Disjoint coverage spans in display order. Interleaved lifecycle updates
+    // can pull an otherwise tiny tail back to a much earlier tool-call anchor.
+    fn spans(&self) -> Vec<(usize, u64)> {
+        let mut spans: Vec<(usize, u64)> = vec![];
+        for (index, row) in self.rows.iter().enumerate() {
+            if let Some(last) = spans.last_mut()
+                && last.1 >= row.seq_start
+            {
+                last.1 = last.1.max(row.seq_end);
+            } else {
+                spans.push((index, row.seq_end));
+            }
+        }
+        spans
+    }
+}
+
+fn covered_start(spans: &[(usize, u64)], index: usize) -> usize {
+    spans[spans
+        .partition_point(|span| span.0 <= index)
+        .saturating_sub(1)]
+    .0
+}
+
+fn merge_tool(previous: &Value, incoming: &Value) -> Value {
+    let mut merged = previous.as_object().expect("validated tool").clone();
+    merged.extend(incoming.as_object().expect("validated tool").clone());
+    if previous["detail"]["type"] != "unknown" && incoming["detail"]["type"] == "unknown" {
+        merged.insert("detail".into(), previous["detail"].clone());
+    }
+    if previous.get("metadata").is_some() || incoming.get("metadata").is_some() {
+        let mut metadata = previous["metadata"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        metadata.extend(
+            incoming["metadata"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        );
+        merged.insert("metadata".into(), Value::Object(metadata));
+    }
+    if matches!(incoming["status"].as_str(), Some("completed" | "canceled")) {
+        merged.insert("error".into(), Value::Null);
+    } else if incoming["status"] == "failed" && incoming.get("error").is_none() {
+        merged.remove("error");
+    }
+    Value::Object(merged)
+}
+
+fn budget_error() -> DispatchError {
+    DispatchError::internal("Timeline projection exceeds working-set budget")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_does_not_cap_large_limits_and_zero_selects_every_matching_row() {
+        let mut projection = Projection::new("pi".into());
+        for seq in 1..=650 {
+            let row = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z",
+                "item":{"type":"notification","level":"info","message":seq.to_string()}
+            }))
+            .unwrap();
+            projection.append(&row).unwrap();
+        }
+        // Use a sufficient budget to test count semantics independently of the
+        // wire's stricter 40 KiB response budget (tested through the dispatcher).
+        for (direction, cursor, limit, count, start, end) in [
+            ("tail", None, 501, 501, 150, 650),
+            ("before", Some(620), 501, 501, 119, 619),
+            ("after", Some(10), 501, 501, 11, 511),
+            ("tail", None, 0, 650, 1, 650),
+            ("before", Some(620), 0, 619, 1, 619),
+            ("after", Some(10), 0, 640, 11, 650),
+        ] {
+            let selected = projection
+                .select(direction, cursor, limit, false, 650, MAX_BYTES)
+                .unwrap();
+            assert_eq!(selected.entries.len(), count);
+            assert_eq!(selected.start, Some(start));
+            assert_eq!(selected.end, Some(end));
+        }
+    }
+}

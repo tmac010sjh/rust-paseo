@@ -1,0 +1,118 @@
+{
+  "scope": "offline Pi tool helper replay only; pre-parsed shared corpus, 21 lifecycles/round, mapping+serialization; Rust schema validation vs upstream argument/result Zod validation; excludes image materialization/spawn/model/daemon/relay; 3 serial runs each, process RSS includes runtime and modules; JSON number spellings may differ",
+  "measurement": {
+    "wall": "parent perf_counter, process spawn through exit",
+    "rss": "Linux post-exec /proc/<pid>/status VmHWM sampled every 1ms; final unsampled interval may be missed; excludes launcher RSS"
+  },
+  "metadata": {
+    "binary_sha256": "9ed200d51684d6cce388da2adcc37f400ce029b3cf81dc6c75388cc643aee484",
+    "input_sha256": "b1139761c0816923b83cfa1850973a293884a0a458dcba7faef4e3cb0f7260c9",
+    "provider_source_sha256": "637c914f9673faadd66b3d0c39b7911c0e695a77bac91c85d6d87c68649f2460",
+    "architecture": "aarch64",
+    "rounds_per_process": 5000,
+    "process_order": "node then rust, repeated 3 times serially"
+  },
+  "samples": [
+    {
+      "implementation": "node-v0.18.2",
+      "rounds": 5000,
+      "tools_per_round": 21,
+      "events": 210000,
+      "serialized_bytes": 42015000,
+      "elapsed_ms": 6187.985024,
+      "p99_round_ms": 23.706800000000158,
+      "scope": "21 tool lifecycles, argument/result mapping + JSON serialization; no image I/O, process spawn or models",
+      "wall_ms": 8190.58039796073,
+      "peak_rss_kib": 153724,
+      "rss_samples": 2410,
+      "trial": 1
+    },
+    {
+      "elapsed_ms": 33200.415572,
+      "events": 210000,
+      "implementation": "rust",
+      "p99_round_ms": 65.964671,
+      "rounds": 5000,
+      "scope": "21 tool lifecycles, argument/result mapping + JSON serialization; no image I/O, process spawn or models",
+      "serialized_bytes": 42075000,
+      "tools_per_round": 21,
+      "wall_ms": 33241.275600972585,
+      "peak_rss_kib": 5796,
+      "rss_samples": 9684,
+      "trial": 1
+    },
+    {
+      "implementation": "node-v0.18.2",
+      "rounds": 5000,
+      "tools_per_round": 21,
+      "events": 210000,
+      "serialized_bytes": 42015000,
+      "elapsed_ms": 7361.578247,
+      "p99_round_ms": 33.19141599999966,
+      "scope": "21 tool lifecycles, argument/result mapping + JSON serialization; no image I/O, process spawn or models",
+      "wall_ms": 8968.67770794779,
+      "peak_rss_kib": 154008,
+      "rss_samples": 2532,
+      "trial": 2
+    },
+    {
+      "elapsed_ms": 52030.238773,
+      "events": 210000,
+      "implementation": "rust",
+      "p99_round_ms": 125.95905099999999,
+      "rounds": 5000,
+      "scope": "21 tool lifecycles, argument/result mapping + JSON serialization; no image I/O, process spawn or models",
+      "serialized_bytes": 42075000,
+      "tools_per_round": 21,
+      "wall_ms": 52220.7850930281,
+      "peak_rss_kib": 5812,
+      "rss_samples": 9859,
+      "trial": 2
+    },
+    {
+      "implementation": "node-v0.18.2",
+      "rounds": 5000,
+      "tools_per_round": 21,
+      "events": 210000,
+      "serialized_bytes": 42015000,
+      "elapsed_ms": 10611.565241,
+      "p99_round_ms": 53.498649000000114,
+      "scope": "21 tool lifecycles, argument/result mapping + JSON serialization; no image I/O, process spawn or models",
+      "wall_ms": 14156.585776014253,
+      "peak_rss_kib": 152836,
+      "rss_samples": 2947,
+      "trial": 3
+    },
+    {
+      "elapsed_ms": 53675.026242,
+      "events": 210000,
+      "implementation": "rust",
+      "p99_round_ms": 96.987322,
+      "rounds": 5000,
+      "scope": "21 tool lifecycles, argument/result mapping + JSON serialization; no image I/O, process spawn or models",
+      "serialized_bytes": 42075000,
+      "tools_per_round": 21,
+      "wall_ms": 53702.196167898364,
+      "peak_rss_kib": 5808,
+      "rss_samples": 11885,
+      "trial": 3
+    }
+  ],
+  "median": {
+    "node": {
+      "wall_ms": 8968.67770794779,
+      "elapsed_ms": 7361.578247,
+      "p99_round_ms": 33.19141599999966,
+      "peak_rss_kib": 153724
+    },
+    "rust": {
+      "wall_ms": 52220.7850930281,
+      "elapsed_ms": 52030.238773,
+      "p99_round_ms": 96.987322,
+      "peak_rss_kib": 5808
+    },
+    "elapsed_speedup_rust_over_node": 0.14148653591841936,
+    "wall_speedup_rust_over_node": 0.17174536330640464,
+    "peak_rss_reduction_pct": 96.22180010928678
+  }
+}

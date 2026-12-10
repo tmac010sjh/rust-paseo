@@ -1,0 +1,30 @@
+{
+  "tools": [
+    {"name":"bash","args":{"command":"printf ok","timeout":10},"result":{"stdout":"ok","code":0}},
+    {"name":"bash","args":{"command":"false"},"result":{"content":[{"type":"text","text":"bad"}],"exitCode":1},"isError":true},
+    {"name":"bash","args":{"command":"true"},"result":""},
+    {"name":"read","args":{"path":"file.rs","offset":1,"limit":3},"result":{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}},
+    {"name":"read","args":{"path":"file.rs","offset":null,"limit":null},"result":{"output":"direct","content":[]}},
+    {"name":"read","args":{"path":"file.rs","offset":"invalid"},"result":{"text":"fallback"}},
+    {"name":"edit","args":{"path":"file.rs","edits":[{"oldText":"a","newText":"b"},{"oldText":"c","newText":"d"}]},"result":{"details":{"diff":"@@ -1 +1 @@\n-a\n+b"}}},
+    {"name":"edit","args":{"path":"file.rs","old_string":"a","new_string":""},"result":"done"},
+    {"name":"edit","args":{"path":"file.rs","oldString":"a","newString":"b"},"result":null},
+    {"name":"edit","args":{"path":"file.rs","edits":[]},"result":null},
+    {"name":"edit","args":{"path":"file.rs","oldString":"","newString":"b"},"result":{"text":"bad"},"isError":true},
+    {"name":"write","args":{"path":"file.rs","content":"abc"},"result":"ok"},
+    {"name":"find","args":{"pattern":"*.rs","path":".","limit":12},"result":"file.rs"},
+    {"name":"grep","args":{"pattern":"fn","ignoreCase":true,"literal":false,"context":2},"result":{"content":[{"type":"text","text":"not a string"}]}},
+    {"name":"ls","args":{},"result":"one\ntwo"},
+    {"name":"ls","args":{"path":"src"},"result":null},
+    {"name":"extension","args":{"arbitrary":[1,"two",null]},"result":{"structuredContent":{"some":"value"}}},
+    {"name":"bash","args":{"command":5},"result":"invalid builtin"},
+    {"name":"shell","args":{"command":"true"},"result":null},
+    {"name":"read","args":null,"result":{"content":[{"type":"image","data":"aGVsbG8=","mimeType":"image/webp"}],"structuredContent":{"same":{"type":"image","data":"aGVsbG8="}}}},
+    {"name":"extension","args":{},"result":{"content":[{"type":"text","text":"caption"},{"type":"image","data":"aGVsbG8=","mimeType":"image/webp"}]},"isError":true}
+  ],
+  "errors": [
+    {"role":"assistant","stopReason":"error","errorMessage":" quota exceeded ","provider":"xc","model":"gpt-6.1-sol","responseModel":"resolved-model","responseId":"response-fixture","content":[{"type":"thinking","thinking":"Check"},{"type":"text","text":"Partial reply"}]},
+    {"role":"assistant","errorMessage":"No content","content":[]},
+    {"role":"assistant","stopReason":"error","errorMessage":"oops","content":[{"type":"text","text":"  你好\n\"quote\"  "}]}
+  ]
+}
