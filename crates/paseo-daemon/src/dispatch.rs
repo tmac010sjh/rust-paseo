@@ -479,10 +479,10 @@ impl SessionDispatcher {
             }
             "project.remove.request" => self.remove_project(request).await,
             "workspace.create.request" => {
-                let (workspace, creation) = self.create_workspace(request).await?;
+                let (workspace, creation, agent) = self.create_workspace(request).await?;
                 let mut payload = json!({"requestId":id,"workspace":workspace,"setupTerminalId":null,"error":null});
-                if let Some(agent) = creation.as_ref().and_then(|snapshot| snapshot.get("agent")) {
-                    payload["agent"] = agent.clone();
+                if let Some(agent) = agent {
+                    payload["agent"] = agent;
                 }
                 if let Some(creation) = creation {
                     payload["creation"] = creation;
@@ -762,15 +762,46 @@ impl SessionDispatcher {
         ))
     }
 
-    async fn create_workspace(&self, request: &Value) -> Result<(Value, Option<Value>)> {
+    async fn create_workspace(
+        &self,
+        request: &Value,
+    ) -> Result<(Value, Option<Value>, Option<Value>)> {
         if request["source"]["kind"] == "worktree" {
             PersistentDirectory::validate_worktree_request(request)?;
         }
+        // Resolve the relative agent placement before allocating any resource.
+        // A compound create must never silently move a nested cwd to the root.
+        let relative_agent_cwd = if let Some(agent) = request.get("agent") {
+            let source_key = if request["source"]["kind"] == "directory" {
+                "path"
+            } else {
+                "cwd"
+            };
+            let source =
+                PersistentDirectory::canonical_directory(text(&request["source"], source_key)?)
+                    .await?;
+            let cwd =
+                PersistentDirectory::canonical_directory(text(&agent["config"], "cwd")?).await?;
+            Some(
+                cwd.strip_prefix(source)
+                    .map_err(|_| {
+                        DispatchError::invalid("Agent directory must be inside workspace source")
+                    })?
+                    .to_path_buf(),
+            )
+        } else {
+            None
+        };
         let lease = self.creation_lease("workspace", request).await?;
         if let Some(lease) = &lease {
             let record = lease.read().await?;
             if record.snapshot["phase"] == "completed" {
-                return Ok((record.snapshot["workspace"].clone(), Some(record.snapshot)));
+                let agent = record.snapshot.get("agent").cloned();
+                return Ok((
+                    record.snapshot["workspace"].clone(),
+                    Some(record.snapshot),
+                    agent,
+                ));
             }
             if record.in_flight.is_some() {
                 return Err(DispatchError::conflict(
@@ -798,7 +829,10 @@ impl SessionDispatcher {
             create["type"] = json!("agent.create.request");
             create["requestId"] = request["requestId"].clone();
             create["workspaceId"] = workspace["id"].clone();
-            create["config"]["cwd"] = workspace["workspaceDirectory"].clone();
+            create["config"]["cwd"] = json!(
+                Path::new(text(&workspace, "workspaceDirectory")?)
+                    .join(relative_agent_cwd.as_ref().expect("compound relative cwd"))
+            );
             if let Some(key) = request["idempotencyKey"].as_str() {
                 create["idempotencyKey"] = json!(format!("{key}:agent"));
             }
@@ -822,9 +856,9 @@ impl SessionDispatcher {
             record.snapshot["revision"] = json!(1);
             record.snapshot["workspaceId"] = workspace["id"].clone();
             record.snapshot["workspace"] = workspace.clone();
-            if let Some(agent) = agent {
+            if let Some(agent) = &agent {
                 record.snapshot["agentId"] = agent["id"].clone();
-                record.snapshot["agent"] = agent;
+                record.snapshot["agent"] = agent.clone();
             }
             record.in_flight = None;
             lease.save(record.clone()).await?;
@@ -832,7 +866,7 @@ impl SessionDispatcher {
         } else {
             None
         };
-        Ok((workspace, creation))
+        Ok((workspace, creation, agent))
     }
 
     async fn create_agent(&self, request: &Value) -> Result<(Value, Option<Value>)> {
@@ -938,7 +972,10 @@ impl SessionDispatcher {
         let _workspace_guard: Option<(OwnedMutexGuard<()>, Arc<Value>)> =
             if let Some(ws_id) = workspace_id.as_deref() {
                 let guard = self.directory.lock_workspace(ws_id).await?;
-                if guard.1["cwd"] != cwd {
+                if !guard.1["cwd"]
+                    .as_str()
+                    .is_some_and(|root| Path::new(&cwd).starts_with(root))
+                {
                     return Err(DispatchError::invalid(
                         "Agent directory does not match workspace",
                     ));

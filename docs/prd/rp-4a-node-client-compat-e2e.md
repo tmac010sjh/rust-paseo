@@ -1,6 +1,6 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 8 轮正式互通验收
+- 子项目：`rp-4a-node-client-compat-e2e`，第 9 轮正式互通验收
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
@@ -238,3 +238,11 @@
 - 反向实测还发现 Rust CLI 缺少原版 `project create <path>`，原版 20 条 golden 早已包含该命令；本轮补这个小型解析/RPC/JSON 投影缺口，并用独立原版 Node Daemon 与原 golden 验证，不改其他 CLI 子项目历史文档。
 
 - 首次默认独立差分在第 56 项发现 Rust CLI 缺失 Agent 的错误 JSON 与原 golden 不同（缺少 identifier 与 `details`）；修复公开错误投影，保持 exit 1 / stderr 合同并直接对拍原版错误，不能只比较 error code。
+
+## 20. 第 9 轮续接与验收合同
+
+- 接收第 8 轮超时前留下的 compound workspace 创建修复、SDK 鉴权/独立连接幂等断言及三轮基准脚本，先核对和回归再提交；不覆盖前轮证据，也不改原版 20 条 golden。
+- 已发现的 compound 创建差异：原版 CLI 会将 Git 根目录作为 workspace source，同时把实际运行子目录作为 agent cwd。Rust 不应把嵌套 cwd 改到根目录；directory/worktree 创建须保留源内相对位置，拒绝源外 cwd，并在分配资源前校验。无幂等键时 response 也须携带 agent，幂等重放返回相同 receipt/agent。原版 Node CLI → Rust 与 Rust CLI → 原版 Node Daemon 的真实闭环共同验证该边界，Rust 回归覆盖嵌套目录、无键返回与越界失败。
+- 本轮先独立重放反向真实生命周期与 20 条固定语料差分，然后用重建的当前 worktree 二进制执行默认全方向入口。仅在所有方向及 protected relay 检查通过时保持 `fullInterop=true`；有限单方向报告仍为 false。
+- 三轮串行基准使用 release Rust Daemon 和相同原版 SDK 业务步骤，交替先后顺序；保留 6 个原始样本、90 条/实现 status 延迟、Daemon RSS/HWM 与 Provider 进程树 RSS。明确 Node 内存 Provider 与 Rust 离线子进程的区别，不将窄口径结果推导为混合负载 SLO。
+- 最终验证覆盖 Cargo 全 workspace、Node 离线反例、默认完整入口；结果与重放方式记录在本 PRD 和本套件 README，脱敏证据只新增 round9 文件。默认入口须在仅执行 `cargo test --workspace` 后也能定位/构建所需二进制，不依赖上轮手工 build 的残留。

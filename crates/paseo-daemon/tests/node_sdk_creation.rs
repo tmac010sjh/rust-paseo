@@ -63,7 +63,9 @@ async fn modern_compound_workspace_returns_agent_and_does_not_recreate_on_replay
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     let d = SessionDispatcher::open(home.path()).await.unwrap();
-    let request = json!({"type":"workspace.create.request","requestId":"compound", "idempotencyKey":"compound-key", "source":{"kind":"directory","path":cwd.path()}, "agent":{"config":{"provider":"claude","cwd":cwd.path(),"title":"compound"}}});
+    let nested = cwd.path().join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    let request = json!({"type":"workspace.create.request","requestId":"compound", "idempotencyKey":"compound-key", "source":{"kind":"directory","path":cwd.path()}, "agent":{"config":{"provider":"claude","cwd":nested,"title":"compound"}}});
     let created = call(&d, request.clone()).await;
     assert_eq!(
         created["payload"]["agent"]["workspaceId"],
@@ -73,8 +75,20 @@ async fn modern_compound_workspace_returns_agent_and_does_not_recreate_on_replay
         created["payload"]["creation"]["agent"],
         created["payload"]["agent"]
     );
-    let replay = call(&d, request).await;
+    assert_eq!(created["payload"]["agent"]["cwd"], json!(nested));
+    let replay = call(&d, request.clone()).await;
     assert_eq!(replay, created);
     assert_eq!(d.storage().agents.list_all().len(), 1);
+    let mut unkeyed = request.clone();
+    unkeyed.as_object_mut().unwrap().remove("idempotencyKey");
+    let unkeyed = call(&d, unkeyed).await;
+    assert!(unkeyed["payload"]["agent"]["id"].is_string());
+    assert_eq!(unkeyed["payload"]["agent"]["cwd"], json!(nested));
+    let outside = tempfile::tempdir().unwrap();
+    let mut invalid = request;
+    invalid["agent"]["config"]["cwd"] = json!(outside.path());
+    let error = d.dispatch(invalid).await;
+    assert_eq!(error["payload"]["code"], "INVALID_REQUEST");
+    assert_eq!(d.storage().agents.list_all().len(), 2);
     d.shutdown().await;
 }

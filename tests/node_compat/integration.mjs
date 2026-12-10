@@ -110,6 +110,14 @@ export async function exerciseLiveSdk(reference, report, binary) {
   try {
     await prepareProject(sandbox);
     daemon = await check(report, `${prefix}.start`, () => startControlledRust(binary, sandbox));
+    await check(report, `${prefix}.auth-required`, async () => {
+      await assert.rejects(connectClient(reference, daemon.endpoint), error => error.reason === 'password_required');
+    });
+    await check(report, `${prefix}.auth-incorrect`, async () => {
+      const token = daemon.clientOptions.localCredential();
+      await assert.rejects(connectClient(reference, daemon.endpoint, { localCredential: () => `${token[0] === 'A' ? 'B' : 'A'}${token.slice(1)}` }),
+        error => error.reason === 'incorrect_password');
+    });
     client = await check(report, `${prefix}.hello`, () => connectClient(reference, daemon.endpoint, daemon.clientOptions));
     await check(report, `${prefix}.status`, async () => {
       const status = await withinDeadline(client.getDaemonStatus({ includeProviders: false, timeout: 1500 }));
@@ -146,6 +154,15 @@ export async function exerciseLiveSdk(reference, report, binary) {
       assert.equal(events.at(-1).agent.id, agent.id);
       assert.equal(events.at(-1).idempotencyKey, 'compat-sdk-create');
       assert(events.every((e, i) => i === 0 || e.revision > events[i - 1].revision));
+    });
+    await check(report, `${prefix}.server-idempotent-create`, async () => {
+      const independent = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+      try {
+        const replay = await withinDeadline(independent.createAgent({ provider: 'claude', cwd: path.join(sandbox.root, 'project'),
+          workspaceId: workspace.id, title: 'compat SDK', idempotencyKey: 'compat-sdk-create' }), 5000);
+        assert.equal(replay.id, agent.id);
+        assert.equal((await client.fetchAgents()).entries.length, 1);
+      } finally { await independent.close(); }
     });
     await check(report, `${prefix}.stream-and-send`, async () => {
       const messages = [];
