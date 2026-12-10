@@ -323,10 +323,12 @@ sys.exit(out.returncode)
         tokio::spawn(async move { execution.read(&cwd, diff()).await.unwrap() })
     };
     until(async || tokio::fs::try_exists(&started).await.unwrap()).await;
+    let old_flight = execution.diff_flight(root.path(), diff()).unwrap();
     tokio::fs::write(root.path().join("file"), "new\n")
         .await
         .unwrap();
     assert_eq!(call(&execution, root.path(), None).await["success"], true);
+    assert!(execution.diff_flight(root.path(), diff()).is_none());
     assert!(
         execution
             .service()
@@ -339,16 +341,20 @@ sys.exit(out.returncode)
         .await
         .unwrap()
         .unwrap();
+    let new_flight = execution.diff_flight(root.path(), diff()).unwrap();
+    assert!(!old_flight.same_channel(&new_flight));
     tokio::fs::write(&gate, "release").await.unwrap();
     let old = timeout(WAIT, old).await.unwrap().unwrap();
     assert_ne!(old, new);
-    assert_eq!(
-        execution
-            .read(root.path().to_str().unwrap(), diff())
-            .await
-            .unwrap(),
-        new
-    );
+    // Inspect the stored flight directly: a read here could legitimately reload
+    // after the 250ms TTL when the old subprocess or test task is descheduled.
+    let cached = execution.diff_flight(root.path(), diff()).unwrap();
+    assert!(cached.same_channel(&new_flight));
+    {
+        let state = cached.borrow();
+        let (_, result) = state.as_ref().unwrap();
+        assert!(Arc::ptr_eq(result.as_ref().unwrap(), &new));
+    }
     assert_eq!(
         execution.metrics().2,
         2,
