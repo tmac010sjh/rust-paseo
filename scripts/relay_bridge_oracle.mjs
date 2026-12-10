@@ -88,7 +88,7 @@ const rust = spawnSync('cargo', ['run', '--quiet', '--offline', '--locked', '-p'
   cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024,
   env: {
     ...process.env, CARGO_INCREMENTAL: '0', CARGO_BUILD_JOBS: '2',
-    CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? '/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge',
+    CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? '/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge',
   },
 });
 if (rust.status !== 0) {

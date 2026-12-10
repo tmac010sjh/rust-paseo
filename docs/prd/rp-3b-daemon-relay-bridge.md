@@ -69,8 +69,13 @@
 | `crates/paseo-daemon/examples/relay_bridge_probe.rs` | 离线协议语料探针 |
 | `crates/paseo-daemon/fixtures/relay-bridge/` | URL/控制基准语料与脱敏 Oracle 结果 |
 | `scripts/relay_bridge_oracle.mjs` | Node/Rust 独立差分脚本（不连接中继） |
+| `crates/paseo-daemon/tests/relay_bridge_e2ee.rs` | protected/legacy、坏握手/坏帧隔离、订阅恢复与独立远端准入 |
+| `crates/paseo-daemon/tests/relay_bridge_binary.rs` | 正式二进制的 relay 禁用、非法配置/身份拒绝与脱敏错误 |
+| `scripts/relay_bridge_harness.mjs` | 私有临时 home、真实二进制与密文转发 mock relay 共用设施 |
+| `scripts/relay_bridge_e2ee_oracle.mjs` | 只读 Node v0.18.2 relay 模块和严格 SDK 实际连 Rust daemon |
+| `scripts/relay_bridge_bench.mjs` | 三轮串行 release 本地/relay 耗时、原始样本与独立 daemon RSS |
 
-本轮验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`；有界队列、去重/失效代、指数退避极限、ready/心跳超时、TLS URL、mock 多连接/重连/回收均需覆盖。`cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check`。具体实测结果见下文，不预填 P99/RSS 或性能提升。
+正式阶段验收：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`；有界队列、去重/失效代、指数退避极限、ready/心跳超时、TLS URL、mock 多连接/重连/回收均需覆盖。`cargo clippy -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check`。具体实测结果见下文，不预填 P99/RSS 或性能提升。
 
 ## 7. 预研实测结果（第 2 轮）
 
@@ -141,9 +146,18 @@
 
 - 接续现有未提交的 TLS 闭环测试，实际运行临时 CA → TLS WebSocket → protected Noise → 公共 localCredential hello → project.list → 控制心跳 → 统一停机；所有读取须有期限，防止测试挂起。
 - 新增可复现 Node 验收脚本，仅加载只读 v0.18.2 relay/client 模块、启动本 worktree 的正式二进制、隔离 home 和 loopback mock。以真实 Node 加密客户端分别验证 protected / legacy、凭据拒绝、控制断线后新握手、多个远端并行、SIGTERM 回收；SDK 路由与鉴权差异按实际结果记录。
-- 正式入口同时检查 relay 禁用不创建身份、旧配置默认启用、非法身份启动失败且错误输出脱敏。Oracle 必须失败即退出，不能把跳过的场景标成通过。
+- 正式入口同时检查 relay 禁用不创建 E2EE 密钥、旧配置默认启用、非法身份启动失败且错误输出脱敏。Oracle 必须失败即退出，不能把跳过的场景标成通过。公共 dispatcher 即使禁用 relay 也会创建业务 `server-id`，不能把它当作 relay 独有副作用。
 - 三轮串行 release 基线为同一二进制的本地直连，实验为 protected relay；记录原始 RPC 耗时、nearest-rank P50/P99/最大值、独立 daemon RSS 与墙钟时间。此测量仅覆盖 loopback 的 relay 开销，不代表 Node 性能或全产品混合负载。
 - 保留进入本轮时已有的 checkout 与 vendor 未提交改动，提交只包含本子项目文件。构建统一使用磁盘专属 target，不再使用 `/dev/shm`。
+
+## 16. 第 13 轮已完成的闭环证据
+
+- 新增临时 CA + TLS WebSocket + protected Noise + 公共 localCredential 鉴权 + project.list + 控制心跳 + 统一停机 EOF 的同一路径测试；定向执行通过。自定义 CA 注入仅在 `#[cfg(test)]` 编译，生产不存在信任跳过入口。
+- `node scripts/relay_bridge_e2ee_oracle.mjs` 使用真实 v0.18.2 Node crypto/E2EE 模块、真实严格 `DaemonClient` 与本 worktree 的正式二进制；protected 和 legacy 各验证 5 个独立远端、缺失/错误凭据拒绝、控制重连、新握手鉴权、Timeline 离线补读及直播恢复、SIGTERM 回收；独立验证强制 protected 拒绝 legacy 和非法 protected hello。mock 仅转发密文且保留 WebSocket opcode，检查凭据及业务明文不会出现在中继数据中。脱敏结果：`crates/paseo-daemon/fixtures/relay-bridge/e2ee-oracle-result.json`。
+- Node legacy 用例省略 enabled 字段，验证正式入口的旧配置默认开启；`publicEndpoint=advertised.invalid:443` 仅用于展示，实际只拨号 loopback endpoint。提供的 Node daemon 密钥经跨语言真实握手及停机后不变性断言验证被复用。
+- 新增正式二进制 2 项 Cargo 测试通过：relay 禁用不读取/替换故意损坏的 E2EE key；启用时非法 endpoint、损坏 key、不匹配公私钥（含 enabled 缺失的旧配置）都在报告 ready 前拒绝，固定错误文案不泄露身份/配置内容，不静默重建坏身份。
+- Oracle 实测确认 Node 没有 passwordHash 时允许无凭据 hello，Rust 公共 gate 返回 password_required；严格 SDK 携 localCredential 的 protected hello 和 project.list 通过，不把此结果说成无凭据官方 UI 配对兼容。
+- release 三轮数据与最终整包/静态检查结果待本轮后续实测填入。
 
 ## 12. 第 8 轮正式实现记录
 
