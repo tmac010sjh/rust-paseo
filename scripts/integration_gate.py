@@ -64,6 +64,7 @@ def integration_plan(config, state, resolve, is_ancestor):
     for name in projects:
         visit(name)
     ready, integrated, waiting, accepted = [], [], [], set()
+    unverified_in_head = []
     for name in order:
         if name == INTEGRATOR or name in non_sources:
             continue
@@ -78,10 +79,16 @@ def integration_plan(config, state, resolve, is_ancestor):
             reason = "not done"
         elif not status.get("last_verify_status", "").startswith("✅ 通过"):
             reason = "independent supervisor verification has not passed"
+        sha = resolve(branch)
         if reason:
             waiting.append({"id": name, "reason": reason})
+            # An external fast-forward can put an unverified delivery in HEAD.
+            # Report that history without accepting it or unlocking dependants.
+            if sha is not None and is_ancestor(sha):
+                unverified_in_head.append({"id": name, "branch": branch, "sha": sha,
+                                           "reason": reason, "status": status.get("status"),
+                                           "verification": status.get("last_verify_status")})
             continue
-        sha = resolve(branch)
         if sha is None:
             waiting.append({"id": name, "reason": "local branch missing"})
             continue
@@ -99,7 +106,7 @@ def integration_plan(config, state, resolve, is_ancestor):
         accepted.add(name)
     return {"state_updated_at": state.get("updated_at"), "ready": ready,
             "already_integrated": integrated, "waiting": waiting,
-            "non_sources": sorted(non_sources)}
+            "unverified_in_head": unverified_in_head, "non_sources": sorted(non_sources)}
 
 
 def git(*args, check=True):

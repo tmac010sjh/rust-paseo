@@ -87,7 +87,8 @@ impl Grid {
     }
 
     pub fn saved_cursor(&self) -> Option<(Pos, bool)> {
-        self.saved.then_some((self.saved_pos, self.saved_origin_mode))
+        self.saved
+            .then_some((self.saved_pos, self.saved_origin_mode))
     }
 
     pub fn size(&self) -> Size {
@@ -129,19 +130,18 @@ impl Grid {
                 .unwrap_or(u16::MAX)
                 .min(diff);
             // Number of rows actually pulled from scrollback.
-            let num_pulled_scrollback =
-                scrollback.rows.len().min(num_pulled.into());
+            let num_pulled_scrollback = scrollback.rows.len().min(num_pulled.into());
             // Number of blank rows inserted at the top, because our scrollback
             // buffer isn't as large as the theoretical amount of scrollback
             // an unbounded terminal would have.
-            let num_pulled_blank =
-                usize::from(num_pulled) - num_pulled_scrollback;
-            let pulled =
-                core::iter::repeat_with(new_row)
-                    .take(num_pulled_blank)
-                    .chain(scrollback.rows.drain(
-                        scrollback.rows.len() - num_pulled_scrollback..,
-                    ));
+            let num_pulled_blank = usize::from(num_pulled) - num_pulled_scrollback;
+            let pulled = core::iter::repeat_with(new_row)
+                .take(num_pulled_blank)
+                .chain(
+                    scrollback
+                        .rows
+                        .drain(scrollback.rows.len() - num_pulled_scrollback..),
+                );
             self.rows.splice(0..0, pulled);
             self.rows.resize_with(size.rows().into(), new_row);
             scrollback.unbounded_len -= usize::from(num_pulled);
@@ -157,9 +157,13 @@ impl Grid {
         }
         if size.cols() != self.size.cols() {
             if let Some(scrollback) = &mut self.scrollback {
-                for row in &mut scrollback.rows { row.set_incoming_wrapped(false); }
+                for row in &mut scrollback.rows {
+                    row.set_incoming_wrapped(false);
+                }
             }
-            for row in &mut self.rows { row.set_incoming_wrapped(false); }
+            for row in &mut self.rows {
+                row.set_incoming_wrapped(false);
+            }
         }
         for row in &mut self.rows {
             row.resize(size.cols(), crate::Cell::new());
@@ -235,9 +239,7 @@ impl Grid {
         self.rows.iter()
     }
 
-    pub fn drawing_rows_mut(
-        &mut self,
-    ) -> impl Iterator<Item = &mut crate::row::Row> {
+    pub fn drawing_rows_mut(&mut self) -> impl Iterator<Item = &mut crate::row::Row> {
         self.rows.iter_mut()
     }
 
@@ -249,10 +251,7 @@ impl Grid {
         self.drawing_rows().nth(usize::from(row))
     }
 
-    pub fn drawing_row_mut(
-        &mut self,
-        row: u16,
-    ) -> Option<&mut crate::row::Row> {
+    pub fn drawing_row_mut(&mut self, row: u16) -> Option<&mut crate::row::Row> {
         self.drawing_rows_mut().nth(usize::from(row))
     }
 
@@ -276,9 +275,16 @@ impl Grid {
     }
 
     pub fn incoming_wraps(&self) -> Vec<bool> {
-        if self.rows.is_empty() { return vec![false; usize::from(self.size.rows())]; }
-        self.scrollback.as_ref().into_iter().flat_map(|s| s.rows.iter())
-            .chain(&self.rows).map(crate::row::Row::incoming_wrapped).collect()
+        if self.rows.is_empty() {
+            return vec![false; usize::from(self.size.rows())];
+        }
+        self.scrollback
+            .as_ref()
+            .into_iter()
+            .flat_map(|s| s.rows.iter())
+            .chain(&self.rows)
+            .map(crate::row::Row::incoming_wrapped)
+            .collect()
     }
 
     pub fn scrollback_capacity(&self) -> usize {
@@ -330,10 +336,7 @@ impl Grid {
         }
     }
 
-    pub fn write_contents_formatted(
-        &self,
-        contents: &mut String,
-    ) -> crate::attrs::Attrs {
+    pub fn write_contents_formatted(&self, contents: &mut String) -> crate::attrs::Attrs {
         crate::term::ClearAttrs.write_buf(contents);
         crate::term::ClearScreen.write_buf(contents);
 
@@ -359,11 +362,7 @@ impl Grid {
             wrapping = row.wrapped();
         }
 
-        self.write_cursor_position_formatted(
-            contents,
-            Some(prev_pos),
-            Some(prev_attrs),
-        );
+        self.write_cursor_position_formatted(contents, Some(prev_pos), Some(prev_attrs));
 
         prev_attrs
     }
@@ -405,9 +404,7 @@ impl Grid {
         let mut prev_pos = prev.pos;
         let mut wrapping = false;
         let mut prev_wrapping = false;
-        for (i, (row, prev_row)) in
-            self.visible_rows().zip(prev.visible_rows()).enumerate()
-        {
+        for (i, (row, prev_row)) in self.visible_rows().zip(prev.visible_rows()).enumerate() {
             // we limit the number of cols to a u16 (see Size), so
             // visible_rows() can never return more rows than will fit
             let i = i.try_into().unwrap();
@@ -428,11 +425,7 @@ impl Grid {
             prev_wrapping = prev_row.wrapped();
         }
 
-        self.write_cursor_position_formatted(
-            contents,
-            Some(prev_pos),
-            Some(prev_attrs),
-        );
+        self.write_cursor_position_formatted(contents, Some(prev_pos), Some(prev_attrs));
 
         prev_attrs
     }
@@ -473,8 +466,7 @@ impl Grid {
                 self.drawing_cell(pos).unwrap();
             if cell.has_contents() {
                 if let Some(prev_pos) = prev_pos {
-                    crate::term::MoveFromTo::new(prev_pos, pos)
-                        .write_buf(contents);
+                    crate::term::MoveFromTo::new(prev_pos, pos).write_buf(contents);
                 } else {
                     crate::term::MoveTo::new(pos).write_buf(contents);
                 }
@@ -517,36 +509,19 @@ impl Grid {
                         .unwrap();
                     if cell.has_contents() {
                         if let Some(prev_pos) = prev_pos {
-                            if prev_pos.row != i
-                                || prev_pos.col < self.size.cols()
-                            {
-                                crate::term::MoveFromTo::new(prev_pos, pos)
-                                    .write_buf(contents);
-                                cell.attrs().write_escape_code_diff(
-                                    contents,
-                                    &prev_attrs,
-                                );
+                            if prev_pos.row != i || prev_pos.col < self.size.cols() {
+                                crate::term::MoveFromTo::new(prev_pos, pos).write_buf(contents);
+                                cell.attrs().write_escape_code_diff(contents, &prev_attrs);
                                 contents.push_str(cell.contents());
-                                prev_attrs.write_escape_code_diff(
-                                    contents,
-                                    cell.attrs(),
-                                );
+                                prev_attrs.write_escape_code_diff(contents, cell.attrs());
                             }
                         } else {
                             crate::term::MoveTo::new(pos).write_buf(contents);
-                            cell.attrs().write_escape_code_diff(
-                                contents,
-                                &prev_attrs,
-                            );
+                            cell.attrs().write_escape_code_diff(contents, &prev_attrs);
                             contents.push_str(cell.contents());
-                            prev_attrs.write_escape_code_diff(
-                                contents,
-                                cell.attrs(),
-                            );
+                            prev_attrs.write_escape_code_diff(contents, cell.attrs());
                         }
-                        contents.push_str(
-                            &"\n".repeat(usize::from(self.pos.row - i)),
-                        );
+                        contents.push_str(&"\n".repeat(usize::from(self.pos.row - i)));
                         found = true;
                         break;
                     }
@@ -564,8 +539,7 @@ impl Grid {
                         col: self.size.cols() - 1,
                     };
                     if let Some(prev_pos) = prev_pos {
-                        crate::term::MoveFromTo::new(prev_pos, pos)
-                            .write_buf(contents);
+                        crate::term::MoveFromTo::new(prev_pos, pos).write_buf(contents);
                     } else {
                         crate::term::MoveTo::new(pos).write_buf(contents);
                     }
@@ -584,13 +558,11 @@ impl Grid {
                     crate::term::Backspace.write_buf(contents);
                     crate::term::EraseChar::new(1).write_buf(contents);
                     crate::term::RestoreCursor.write_buf(contents);
-                    prev_attrs
-                        .write_escape_code_diff(contents, end_cell.attrs());
+                    prev_attrs.write_escape_code_diff(contents, end_cell.attrs());
                 }
             }
         } else if let Some(prev_pos) = prev_pos {
-            crate::term::MoveFromTo::new(prev_pos, self.pos)
-                .write_buf(contents);
+            crate::term::MoveFromTo::new(prev_pos, self.pos).write_buf(contents);
         } else {
             crate::term::MoveTo::new(self.pos).write_buf(contents);
         }
@@ -620,7 +592,9 @@ impl Grid {
         self.erase_row_backward(attrs);
         self.current_row_mut().set_incoming_wrapped(false);
         if pos.col + 1 >= self.size.cols() {
-            if let Some(row) = self.drawing_row_mut(pos.row + 1) { row.set_incoming_wrapped(false); }
+            if let Some(row) = self.drawing_row_mut(pos.row + 1) {
+                row.set_incoming_wrapped(false);
+            }
         }
     }
 
@@ -645,7 +619,9 @@ impl Grid {
         let size = self.size;
         let pos = self.pos;
         let row = self.current_row_mut();
-        if pos.col == 0 { row.set_incoming_wrapped(false); }
+        if pos.col == 0 {
+            row.set_incoming_wrapped(false);
+        }
         for col in pos.col..size.cols() {
             row.erase(col, attrs);
         }
@@ -672,15 +648,17 @@ impl Grid {
         let size = self.size;
         let pos = self.pos;
         let row = self.current_row_mut();
-        row.remove(pos.col..pos.col.saturating_add(count).min(size.cols()), attrs);
+        row.remove(
+            pos.col..pos.col.saturating_add(count).min(size.cols()),
+            attrs,
+        );
     }
 
     pub fn erase_cells(&mut self, count: u16, attrs: crate::attrs::Attrs) {
         let size = self.size;
         let pos = self.pos;
         let row = self.current_row_mut();
-        for col in pos.col..((pos.col.saturating_add(count)).min(size.cols()))
-        {
+        for col in pos.col..((pos.col.saturating_add(count)).min(size.cols())) {
             row.erase(col, attrs);
         }
     }
@@ -692,8 +670,7 @@ impl Grid {
         if !(self.scroll_top..=self.scroll_bottom).contains(&self.pos.row) {
             return;
         }
-        let between = &mut self.rows
-            [usize::from(self.pos.row)..=usize::from(self.scroll_bottom)];
+        let between = &mut self.rows[usize::from(self.pos.row)..=usize::from(self.scroll_bottom)];
         let num_between = between.len();
         let num_removed = usize::from(count).min(num_between);
         between.rotate_right(num_removed);
@@ -708,8 +685,7 @@ impl Grid {
         if !(self.scroll_top..=self.scroll_bottom).contains(&self.pos.row) {
             return;
         }
-        let between = &mut self.rows
-            [usize::from(self.pos.row)..=usize::from(self.scroll_bottom)];
+        let between = &mut self.rows[usize::from(self.pos.row)..=usize::from(self.scroll_bottom)];
         let num_between = between.len();
         let num_removed = usize::from(count).min(num_between);
         for row in &mut between[..num_removed] {
@@ -725,8 +701,8 @@ impl Grid {
         // This can be true even when `self.scrollback` is `None`; it controls
         // whether we call the `on_row` callback.
         let scrollback_enabled = self.scroll_top == 0 && self.scroll_bottom + 1 == self.size.rows();
-        let between = &mut self.rows
-            [usize::from(self.scroll_top)..=usize::from(self.scroll_bottom)];
+        let between =
+            &mut self.rows[usize::from(self.scroll_top)..=usize::from(self.scroll_bottom)];
         let num_between = between.len();
         let count = usize::from(count).min(num_between);
 
@@ -734,19 +710,16 @@ impl Grid {
         let num_removed = count.min(num_between);
         let new_row = || crate::row::Row::new_erased(self.size.cols(), attrs);
 
-        if let Some(scrollback) =
-            self.scrollback.as_mut().filter(|_| scrollback_enabled)
-        {
-            scrollback.unbounded_len =
-                scrollback.unbounded_len.saturating_add(num_removed);
+        if let Some(scrollback) = self.scrollback.as_mut().filter(|_| scrollback_enabled) {
+            scrollback.unbounded_len = scrollback.unbounded_len.saturating_add(num_removed);
 
             // Number of rows that will be pushed to the scrollback.
             let num_pushed = count.min(scrollback.capacity);
 
             // Scrollback length is capped at `scrollback.capacity`. These rows
             // will be lost, so just remove them now to avoid allocating.
-            let scrollback_overflow = (scrollback.rows.len() + num_pushed)
-                .saturating_sub(scrollback.capacity);
+            let scrollback_overflow =
+                (scrollback.rows.len() + num_pushed).saturating_sub(scrollback.capacity);
             for row in scrollback.rows.drain(0..scrollback_overflow) {
                 on_row(&row);
             }
@@ -760,12 +733,12 @@ impl Grid {
                 row.clear(attrs.erase());
             }
 
-            scrollback.rows.extend(
-                between[num_reset..num_removed].iter_mut().map(|row| {
+            scrollback
+                .rows
+                .extend(between[num_reset..num_removed].iter_mut().map(|row| {
                     row.trim();
                     core::mem::replace(row, new_row())
-                }),
-            );
+                }));
 
             if scrollback.offset > 0 {
                 scrollback.offset = scrollback
@@ -792,8 +765,8 @@ impl Grid {
         if count == 0 {
             return;
         }
-        let between = &mut self.rows
-            [usize::from(self.scroll_top)..=usize::from(self.scroll_bottom)];
+        let between =
+            &mut self.rows[usize::from(self.scroll_top)..=usize::from(self.scroll_bottom)];
         let num_between = between.len();
         let num_removed = usize::from(count).min(num_between);
         between.rotate_right(num_removed);
@@ -910,7 +883,8 @@ impl Grid {
                 }
             }
         }
-        self.tabs.resize(self.tabs.len().max(usize::from(cols)), false);
+        self.tabs
+            .resize(self.tabs.len().max(usize::from(cols)), false);
         for col in (usize::from(start)..usize::from(cols)).step_by(8) {
             self.tabs[col] = true;
         }
@@ -943,10 +917,13 @@ impl Grid {
         // maximal CSI count; all remaining moves would stay at the edge.
         for _ in 0..count.min(self.size.cols()) {
             if backwards {
-                self.pos.col = (0..self.pos.col).rev().find(|&col| self.tabs[usize::from(col)])
+                self.pos.col = (0..self.pos.col)
+                    .rev()
+                    .find(|&col| self.tabs[usize::from(col)])
                     .unwrap_or(0);
             } else {
-                self.pos.col = (self.pos.col + 1..self.size.cols()).find(|&col| self.tabs[usize::from(col)])
+                self.pos.col = (self.pos.col + 1..self.size.cols())
+                    .find(|&col| self.tabs[usize::from(col)])
                     .unwrap_or_else(|| self.size.cols() - 1);
             }
         }
