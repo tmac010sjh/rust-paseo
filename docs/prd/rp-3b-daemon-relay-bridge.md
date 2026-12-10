@@ -182,7 +182,8 @@
 - 新增 4 项 Rust 回归（两个 E2EE、两个正式二进制测试）定向通过：本地/protected/legacy 相同准入矩阵、schema 与版本优先、密码计算和预算等待超时、坏配置 ready 前拒绝、明确 opt-in 才允许无凭据 hello。连同原桥接测试共 11 项定向通过。测试使用合成 hash 与临时端口/home。
 - 独立 `relay_bridge_admission_oracle.mjs` 初次在 debug 二进制验证 **121 个 wire 场景、16 个严格 SDK 场景、4 个配置场景全部通过**。显式无密码模式下，真实 browser SDK 不提供 password/localCredential，实际完成 protected Noise、hello、project.list 及控制断线后的新连接；真实 Node legacy channel 的无凭据 hello 也通过。此结果验证 SDK 配对准入合同，不代表官方 UI 浏览器流程。
 - Node `bcryptjs` 对格式正确但 cost=99 的 hash 会抛异常，真实 `websocket-server.admitPendingHello` 将其统一为 `incorrect_password`；Oracle 按实际入口捕获合同比较，Rust 公共策略同样 fail-closed。无密码时 malformed/null auth 仍在 schema 层关闭；空/坏格式 hash 在 Node 配置 schema 和 Rust 启动入口均拒绝，不能当无密码放行。
-- `cargo check --offline --locked -p paseo-daemon --all-targets`、定向测试与标准 `cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings` 均通过；无需 `--no-deps` 或修改 vendor。全量测试、release 重验与三轮新测量另行记录。
+- `cargo check --offline --locked -p paseo-daemon --all-targets`、定向测试与标准 `cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings` 均通过；无需 `--no-deps` 或修改 vendor。指定 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon` 全量 **205/205 通过**（26 个结果行，含 2 个零测试目标）；`cargo fmt --all -- --check`、`git diff --check` 通过。离线 URL / 控制 Oracle 再次通过 8 URL / 14 控制 / 5 路由 / 4 元数据，Node stop 后计时器为 0。
+- 为新准入路径扩展 `relay_bridge_bench.mjs --node-compatible`：本地与 protected relay 使用相同显式无密码模式、hello 均不携凭据，三轮仍保留 12,000 条原始 RPC、nearest-rank、墙钟与独立 daemon RSS。新结果另存，不覆盖旧测量；release 构建结束后串行执行，禁止本任务的编译/静态检查与测量并行。
 
 ## 12. 第 8 轮正式实现记录
 

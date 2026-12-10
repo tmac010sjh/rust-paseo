@@ -21,7 +21,7 @@ export const [crypto, secure, legacy, sdk, admission] = await Promise.all([
   load('relay', 'encrypted-channel.js'), load('client', 'daemon-client.js'),
   load('server', 'server/server/session-admission-auth.js'),
 ]);
-for (const pkg of ['relay', 'client', 'server']) {
+for (const pkg of ['relay', 'client', 'server', 'protocol']) {
   assert.equal(JSON.parse(await readFile(join(packages, pkg, 'package.json'))).version, '0.18.2');
 }
 export const quiet = { debug() {}, info() {}, warn() {}, error() {} };

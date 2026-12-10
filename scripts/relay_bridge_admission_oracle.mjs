@@ -122,13 +122,18 @@ async function nodeMode(name, passwordHash) {
     await sdkCase(f, `${name}-password`, { password }, passwordHash === invalidCost ? 'incorrect_password' : 'admitted');
     await sdkCase(f, `${name}-wrong-password`, { password: 'incorrect synthetic password' }, passwordHash === undefined ? 'admitted' : 'incorrect_password');
     await sdkCase(f, `${name}-local-credential`, { localCredential: () => f.token });
+    await sdkCase(f, `${name}-wrong-local-credential`, { localCredential: () => 'B'.repeat(43) }, passwordHash === undefined ? 'admitted' : 'incorrect_password');
+    await sdkCase(f, `${name}-empty-password`, { password: '' }, passwordHash === undefined ? 'admitted' : 'password_required');
+    await sdkCase(f, `${name}-empty-local-credential`, { localCredential: () => '' }, passwordHash === undefined ? 'admitted' : 'password_required');
     await sdkCase(f, `${name}-local-no-auth`, {}, passwordHash === undefined ? 'admitted' : 'password_required', true);
-    if (passwordHash === undefined) {
-      // Reconnect must create a fresh encrypted channel and run hello admission
-      // again without a credential, rather than inheriting an admitted session.
-      stage = 'credential-free control reconnect';
-      await f.mock.reconnect();
-      await sdkCase(f, 'credential-free-after-control-reconnect');
+    // Every control generation must run the same policy again, including a
+    // password-required rejection before a newly authenticated healthy session.
+    stage = `${name} control reconnect`;
+    await f.mock.reconnect();
+    await sdkCase(f, `${name}-no-auth-after-control-reconnect`, {}, passwordHash === undefined ? 'admitted' : 'password_required');
+    if (passwordHash !== undefined) {
+      await sdkCase(f, `${name}-authenticated-after-control-reconnect`, passwordHash === hash ? { password } : { localCredential: () => f.token });
+    } else {
       const peer = await JsonPeer.open(f, { token: null, legacyMode: true });
       accepted(peer); await project(peer); await peer.close();
     }

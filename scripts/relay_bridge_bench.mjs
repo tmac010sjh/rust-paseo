@@ -11,6 +11,7 @@ const outputIndex = process.argv.indexOf('--output');
 const output = outputIndex >= 0 ? process.argv[outputIndex + 1] : 'release-measurements.json';
 assert(output && /^[a-z0-9-]+\.json$/.test(output), 'output must be a fixture basename');
 const binary = process.env.PASEO_RELAY_DAEMON ?? resolve(process.env.CARGO_TARGET_DIR ?? '/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge', 'release/paseo-daemon');
+const nodeCompatible = process.argv.includes('--node-compatible');
 const samples = 1000;
 const concurrentClients = 50;
 const requestsPerClient = 20;
@@ -26,11 +27,11 @@ async function memory(pid) {
 }
 async function measure(mode) {
   const wall = performance.now();
-  const f = await fixture({ binary, relay: mode === 'protected_relay' });
+  const f = await fixture({ binary, relay: mode === 'protected_relay', ...(nodeCompatible ? { authConfig: { mode: 'nodeCompatible' } } : {}) });
   const peers = [];
   try {
     const idle = await memory(f.child.pid);
-    const open = () => JsonPeer.open(f, { local: mode === 'local_ws' });
+    const open = () => JsonPeer.open(f, { local: mode === 'local_ws', ...(nodeCompatible ? { token: null } : {}) });
     const peer = await open(); peers.push(peer);
     assert.equal(peer.initial.message.payload.status, 'server_info');
     const request = async client => {
@@ -94,6 +95,7 @@ try {
     scope: 'rp-3b loopback transport overhead; SAME release Rust daemon, local WS baseline vs protected relay',
     prd: 'docs/prd/rp-3b-daemon-relay-bridge.md',
     method: {
+      admission: nodeCompatible ? 'explicit nodeCompatible, no password hash, no hello credential on local or relay' : 'strict default with synthetic localCredential',
       measured_rpc_total: 3 * 2 * (samples + concurrentClients * requestsPerClient),
       serial_rounds: 3, daemon_workers: 4, warmup_rpc: 100, sequential_rpc_per_mode_per_round: samples,
       concurrent_clients: concurrentClients, concurrent_requests_per_client: requestsPerClient,
