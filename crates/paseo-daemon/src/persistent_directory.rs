@@ -249,8 +249,15 @@ impl PersistentDirectory {
             .map(validate_worktree_slug)
             .transpose()?;
         worktree_checkout(source, slug.as_deref().unwrap_or("worktree"))?;
-        for key in ["cwd", "projectId"] {
-            optional_text(source, key)?;
+        let cwd = optional_text(source, "cwd")?.filter(|cwd| !cwd.is_empty());
+        let project_id = optional_text(source, "projectId")?.filter(|id| !id.is_empty());
+        if cwd.is_none() && project_id.is_none() {
+            return Err(DispatchError::invalid(
+                "Worktree creation requires source.cwd or source.projectId",
+            ));
+        }
+        if let Some(id) = project_id {
+            validate_owned_component(id)?;
         }
         if let Some(id) = optional_text(request, "workspaceId")? {
             validate_owned_component(id)?;

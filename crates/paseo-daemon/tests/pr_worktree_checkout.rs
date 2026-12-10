@@ -218,6 +218,12 @@ async fn malformed_or_unsupported_input_has_no_git_project_workspace_or_receipt_
     let f = Fixture::new();
     let dispatcher = SessionDispatcher::open(&f.home).await.unwrap();
     let mut cases = Vec::new();
+    let mut missing_repo = f.source();
+    missing_repo.as_object_mut().unwrap().remove("cwd");
+    cases.push((missing_repo, "INVALID_REQUEST"));
+    let mut invalid_project = f.source();
+    invalid_project["projectId"] = json!("../escape");
+    cases.push((invalid_project, "INVALID_REQUEST"));
     for number in [
         json!(0),
         json!(-1),
@@ -390,6 +396,83 @@ async fn symlinked_owned_root_and_malformed_project_id_cannot_write_outside_home
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
     assert!(dispatcher.storage().workspaces.list_all().is_empty());
     dispatcher.shutdown().await;
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn disconnected_rpc_caller_does_not_skip_workspace_persistence() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let gate = f.temp.path().join("smudge-gate");
+    let started = f.temp.path().join("smudge.started");
+    let release = f.temp.path().join("smudge.release");
+    std::fs::write(
+        &gate,
+        r#"#!/usr/bin/python3
+import pathlib, sys, time
+root = pathlib.Path(__file__).parent
+(root / 'smudge.started').touch()
+while not (root / 'smudge.release').exists():
+    time.sleep(0.01)
+sys.stdout.buffer.write(sys.stdin.buffer.read())
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&gate, std::fs::Permissions::from_mode(0o700)).unwrap();
+    git(&f.repo, &["config", "filter.gate.required", "true"]);
+    git(
+        &f.repo,
+        &["config", "filter.gate.smudge", gate.to_str().unwrap()],
+    );
+    std::fs::write(f.repo.join(".git/info/attributes"), "content filter=gate\n").unwrap();
+    let dispatcher = SessionDispatcher::open(&f.home).await.unwrap();
+    let other = dispatcher.clone();
+    let source = f.source();
+    let task = tokio::spawn(async move { create(&other, source, "disconnect").await });
+    timeout(Duration::from_secs(10), async {
+        while !started.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    task.abort();
+    std::fs::write(release, "").unwrap();
+    let record = timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(record) = dispatcher
+                .storage()
+                .workspaces
+                .list_all()
+                .into_iter()
+                .next()
+            {
+                break record;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let path = Path::new(record["cwd"].as_str().unwrap());
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), f.head);
+    assert_eq!(
+        std::fs::read_to_string(path.join("content")).unwrap(),
+        "PR head\n"
+    );
+    dispatcher.shutdown().await;
+    drop(dispatcher);
+    let reopened = SessionDispatcher::open(&f.home).await.unwrap();
+    assert_eq!(reopened.storage().workspaces.list_all().len(), 1);
+    assert_eq!(
+        reopened
+            .storage()
+            .workspaces
+            .get(record["workspaceId"].as_str().unwrap())
+            .unwrap()["cwd"],
+        record["cwd"]
+    );
+    reopened.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -133,6 +133,45 @@ async fn fetches_real_pr_heads_for_default_and_all_verified_forges_and_invalidat
     assert!(!f.repo.join(".git/FETCH_HEAD").exists());
 }
 
+#[tokio::test]
+async fn repeated_request_refetches_updated_head_and_missing_ref_never_reuses_previous_checkout() {
+    let f = Fixture::new();
+    let service = GitService::default();
+    let first = service
+        .create_change_request_worktree(&f.repo, f.dest("first"), f.request(None, true))
+        .await
+        .unwrap();
+    std::fs::write(f.repo.join("content"), "updated PR head\n").unwrap();
+    git(&f.repo, &["commit", "-am", "updated PR"]);
+    let updated = git(&f.repo, &["rev-parse", "HEAD"]);
+    git(&f.repo, &["push", "origin", "+HEAD:refs/pull/42/head"]);
+    let second = service
+        .create_change_request_worktree(&f.repo, f.dest("second"), f.request(None, true))
+        .await
+        .unwrap();
+    assert_eq!(first.head.as_deref(), Some(f.head.as_str()));
+    assert_eq!(second.head.as_deref(), Some(updated.as_str()));
+    assert_eq!(
+        std::fs::read_to_string(second.path.join("content")).unwrap(),
+        "updated PR head\n"
+    );
+    git(&f.repo, &["push", "origin", ":refs/pull/42/head"]);
+    assert_eq!(
+        service
+            .create_change_request_worktree(
+                &f.repo,
+                f.dest("missing-after-success"),
+                f.request(None, true)
+            )
+            .await
+            .unwrap_err(),
+        GitError::FetchFailed
+    );
+    assert!(!f.dest("missing-after-success").exists());
+    assert_eq!(service.list_worktrees(&f.repo).await.unwrap().len(), 3);
+    f.assert_no_staging();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_requests_use_unique_branches_and_do_not_reset_existing_refs() {
     let f = Fixture::new();

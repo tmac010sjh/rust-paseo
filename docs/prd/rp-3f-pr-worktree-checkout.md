@@ -14,13 +14,15 @@
 - 官方 action 为 `branch-off` / `checkout`。PR 来源省略 action 等同 checkout；显式 branch-off 从 PR head 新建分支；非 PR 保留现有 branch-off/checkout 与已有下划线别名。`checkout_pr` 不是官方 workspace action，显式拒绝。
 - Node 从本地 remote 解析 forge，无可识别 remote 时 wire 默认 GitHub；显式 forge 不得和已识别 forge 冲突。注册的适配器为 github、gitlab、gitea、forgejo、codeberg。GitHub/Gitea 家族实际使用 `refs/pull/<n>/head`；GitLab 使用 `refs/merge-requests/<n>/head`。
 - **有界 Git-ref profile**：本实现只从已配置的 `origin` 获取对应合成 ref，不通过 gh/glab/tea/API 查询 metadata，不猜测 fork remote，也不回退到可能属于另一个仓库的 upstream 同号 PR。显式支持以上五个已核对的 forge；缺省从已知 cloud host 本地识别，否则 GitHub。自托管 host 需显式 forge，不进行网络探测。没有 origin 或缺少合成 ref 则失败，不回退到陈旧本地 ref 或普通 head 分支。
-- Node 借 API 获得 head/base/fork owner 并配置 push/tracking remote；本范围不提供这些 API 能力。有 `refName` 时用其作为 checkout 本地分支候选；否则使用明确的 `pr-<n>` 本地分支名（GitLab 同样使用本地名称，不冒充服务端 source branch）。重复 checkout 分配有界数字后缀；branch-off 使用现有 branchName/slug 规则，不覆盖已有分支。`baseBranch` 仅保留调用者显式值，未查询时为 null。非空 projectPath 的跨项目路由暂不支持并显式拒绝。此 profile 解阻既有 CLI 的请求，不宣称 Node metadata、全 CLI 或官方 UI 完整验收。
+- Node 借 API 获得 head/base/fork owner 并配置 push/tracking remote；本范围不提供这些 API 能力。有 `refName` 时用其作为 checkout 本地分支候选；否则使用明确的 `pr-<n>` 本地分支名（GitLab 同样使用本地名称，不冒充服务端 source branch）。重复 checkout 在最多 100 个本地候选中分配数字后缀；耗尽或指定 slug 冲突返回 `CONFLICT`。branch-off 使用现有 branchName/slug 规则，不覆盖已有分支。`baseBranch` 仅保留调用者显式值，未查询时为 null。非空 projectPath 的跨项目路由暂不支持并显式拒绝。此 profile 解阻既有 CLI 的请求，不宣称 Node metadata、全 CLI 或官方 UI 完整验收。
 
 ## 3. 安全与事务
 
 复用 GitService 异步执行器、默认四并发信号量、每命令 30s 截止、每管道 4MiB 上限、common-dir 写锁和 mutation 前后缓存失效。fetch 只接受固定 remote 名及由已校验整数生成的完整 ref，无 shell 拼接；不自动获取 tags/submodules、不写 FETCH_HEAD、不执行自动 maintenance。关闭终端、askpass 和 SSH 交互；向上返回固定脱敏错误，绝不回传 remote URL/stderr。
 
-所有输入在创建项目/目录/fetch 前验证。拒绝非法数字、字段类型、forge、slug、分支和越界目标；worktree 父目录逐层检查，禁止符号链接逃逸出临时 Paseo home 的 owned 根。使用 repo 写锁串行 fetch+add，先获取并核验 PR head commit，再创建未占用的本地分支和新路径。临时获取 ref 在成功/失败均移除。失败不发布 workspace；Git add 或 storage 写入失败时清理本次 worktree/分支，不删除既有目录/分支。断开请求不能跳过已开始事务的回收/持久化。
+所有输入在创建项目/目录/fetch 前验证。拒绝非法数字、字段类型、forge、slug、分支和越界目标；worktree 父目录逐层检查，禁止符号链接逃逸出临时 Paseo home 的 owned 根。使用 repo 写锁串行 fetch+add，先获取并核验 PR head commit，再用预期 ref 不存在的原子更新占位本地分支、原子创建新目录。临时获取 ref 在成功/失败均移除。失败不发布 workspace；Git add 或 storage 写入失败时清理本次 worktree/分支，不删除既有目录/分支。断开请求不能跳过已开始事务的回收/持久化。回收自身失败时明确报告需要 reconciliation，不伪报成功。
+
+错误码沿用现有 RPC：坏编号/action/分支/slug/路径或已知 forge 不匹配为 `INVALID_REQUEST`；未知 forge 与跨项目路由为 `UNSUPPORTED_REQUEST`；重复 workspace ID、指定路径或 branch-off 分支为 `CONFLICT`；fetch、执行限额、Git 或 storage 故障为脱敏 `INTERNAL_ERROR`。复用既有 creation receipt 成功重放与并发 lease；已落盘 inFlight 的未知结局仍按原有基础设施要求 reconciliation，不在本任务修改 creation lifecycle 或自动重发失败/崩溃请求。
 
 ## 4. 验证与交付门槛
 

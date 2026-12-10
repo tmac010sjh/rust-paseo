@@ -130,14 +130,14 @@ impl GitService {
         Ok(())
     }
 
-    /// Creates only at a new path whose parent exists. Never resets an existing
-    /// branch or overwrites an existing directory. Writes finish even if the
-    /// caller disconnects, so cache invalidation cannot be skipped on cancellation.
     /// Validate a worktree plan before the caller allocates owned resources.
     pub fn validate_worktree_checkout(checkout: &WorktreeCheckout) -> Result<()> {
         validate_checkout(checkout)
     }
 
+    /// Creates only at a new path whose parent exists. Never resets an existing
+    /// branch or overwrites an existing directory. Writes finish even if the
+    /// caller disconnects, so cache invalidation cannot be skipped on cancellation.
     pub async fn create_worktree(
         &self,
         cwd: impl AsRef<Path>,

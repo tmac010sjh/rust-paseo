@@ -37,8 +37,14 @@ def main():
         ("oracle", ["node", "scripts/rp-3f-pr-checkout-oracle.mjs", "crates/paseo-daemon/tests/evidence/rp-3f-node-oracle.json"]),
         ("whitespace", ["git", "diff", "--check"]),
     ]
+    before = json.loads(subprocess.check_output(["git", "show", "2bc7c147157d89c8b7235b339f9fc75cf74e98b7:scripts/pi_parallel_rust_paseo.json"], cwd=ROOT, text=True))
+    after = json.loads((ROOT / "scripts/pi_parallel_rust_paseo.json").read_text())
+    own = [task for task in after["subprojects"] if task["id"] == "rp-3f-pr-worktree-checkout"]
+    after["subprojects"] = [task for task in after["subprojects"] if task["id"] != "rp-3f-pr-worktree-checkout"]
+    assert len(own) == 1 and before == after, "only this task may be added to the versioned config"
     report = {
         "task": "rp-3f-pr-worktree-checkout", "sourceCommit": source,
+        "otherTaskConfigPreserved": True,
         "sourceTree": git("rev-parse", "HEAD^{tree}"),
         "environment": {key: env[key] for key in ("CARGO_INCREMENTAL", "CARGO_TARGET_DIR", "RUST_TEST_THREADS")},
         "scope": "Offline isolated Git/Daemon backend acceptance; no full CLI or official UI acceptance, no performance/RSS claim.",
