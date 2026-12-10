@@ -310,7 +310,11 @@ class ProbeTarget:
             raise WebSocketError("invalid_credential")
         record = self.home / "paseo.pid"
         if record.exists():
-            if json.loads(record.read_text()).get("listen") != self.endpoint:
+            instance = json.loads(record.read_text())
+            # Lifecycle publish_ready stores host:port; older probe/Node records
+            # use a WS URL. Both must name this exact owned listener and PID.
+            if (instance.get("pid") != self.pid or instance.get("listen") not in
+                    (self.endpoint, self.endpoint.removeprefix("ws://").removesuffix("/ws"))):
                 raise WebSocketError("unexpected_instance_record")
         else:
             descriptor = os.open(record, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

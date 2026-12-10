@@ -226,3 +226,32 @@ fn inspect_serializes_to_official_snapshot_schema() {
     );
     RuntimeInfo::default().as_protocol().unwrap();
 }
+
+
+#[test]
+fn explicit_pi_message_boundaries_survive_translation_and_anonymous_messages_clear_identity() {
+    let mut translator = PiEventTranslator::default();
+    let mut protocol = PiProtocolAdapter::default();
+    let mut output = Vec::new();
+    for id in [Some("first"), Some("second"), None] {
+        let mut message = json!({"role":"assistant", "content":[]});
+        if let Some(id) = id {
+            message["responseId"] = json!(id);
+        }
+        for frame in [
+            json!({"type":"message_start", "message":message}),
+            json!({"type":"message_update", "assistantMessageEvent":{"type":"text_delta", "delta":"piece", "contentIndex":0}}),
+        ] {
+            for event in translator.translate(&frame) {
+                if let Some(event) = protocol.translate(event).unwrap() {
+                    output.push(serde_json::to_value(event).unwrap());
+                }
+            }
+        }
+    }
+    assert_eq!(output.len(), 3, "identity metadata must not create timeline rows");
+    assert_eq!(output[0]["item"]["messageId"], "first");
+    assert_eq!(output[1]["item"]["messageId"], "second");
+    assert!(output[2]["item"].get("messageId").is_none());
+    assert!(output.iter().all(|event| event["item"]["text"] == "piece"));
+}

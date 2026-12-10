@@ -134,8 +134,15 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 
 用户已解除前置阻塞，本分支合入 `92dbf6d`（本地 merge `8e99e19`）。CLI 冲突采用已验收的集成版本；保留本分支 StreamCapsule 候选实现，未经本范围独立验证不声称该候选有净收益。此前各轮预研记录保持历史原意。
 
-正式负载通过同一份 `scripts/fixtures/bench_pi_peer.py` 离线 Pi RPC 子进程产生。Rust 使用 `--pi-binary`，Node 使用 upstream 的真实 `PiRpcAgentClient` + `PiCliRuntime`，不使用内存 FakeAgentClient，不直接追加时间线。每个 Agent 真实接收一条 `bench-stream:<index>` prompt，子进程等待所有 50 个订阅安装后的共用 monotonic epoch，再按绝对 deadline 每秒发 20 个 `message_update/text_delta`。text 是含 agent/seq/128 字节 x 负载的 JSON；128 字节指业务负载，JSON 元数据和 wire envelope 另计。节点/序号/负载由驱动器逐事件校验，Provider 启动与 prompt 日志还须证明 10 个不同进程各有一个活跃 Agent。生命周期、usage、user_message 事件不计作业务 delta，提前完成/失败/取消使流检查失败。资源作用域为 daemon PID，Provider 和 CLI 子进程不混入 daemon RSS/CPU；两端均披露该口径。
+正式负载通过同一份 `scripts/fixtures/bench_pi_peer.py` 离线 Pi RPC 子进程产生。Rust 使用 `--pi-binary`，Node 使用 upstream 的真实 `PiRpcAgentClient` + `PiCliRuntime`，不使用内存 FakeAgentClient，不直接追加时间线。每个 Agent 真实接收一条 `bench-stream:<index>` prompt，子进程等待所有 50 个订阅安装后的共用 monotonic epoch，再按绝对 deadline 每秒发 20 个 `message_update/text_delta`。text 是含 agent/seq/128 字节 x 负载的 JSON；128 字节指业务负载，JSON 元数据和 wire envelope 另计。节点/序号/负载由驱动器逐事件校验，Provider 启动与 prompt 日志还须证明 10 个不同进程各有一个活跃 Agent。Node 会把相邻 text delta 合并成一个 timeline 项，因此按 JSON 记录边界解码全部业务 delta，不能把 WS 帧数当作流吞吐；`all_providers` 能力声明避免 Node 为旧客户端隐藏 Pi。生命周期、usage、user_message 事件不计作业务 delta，其他 Agent 的非 timeline 通知可忽略，但外来 timeline 必须失败；本 Agent 提前完成/失败/取消使流检查失败。RPC/CLI 的 logs 逐记录验证 Agent、payload 和返回页内连续序号，目录列表与种子快照 ID 集合严格匹配。资源作用域为 daemon PID，Provider 和 CLI 子进程不混入 daemon RSS/CPU；两端均披露该口径。
 
-`--backend rust|node|compare` 接入真实 `ReleaseTarget`。compare 默认按 Node、Rust 串行重复三轮，配置保持 §2，支持 `--rounds` 和 `--duration` 的短窗口排错但必须标记非正式验收。`--output` 每完成一个目标后原子保存检查点，异常只保存固定错误码及自定义 stage，不保存第三方诊断。`--wire-output PATH` 仅用于独立 Oracle：每目标最多捕获 200 个认证后真实 WS 文本帧，按目标和轮次存储，由只读 Node `WSOutboundMessageSchema` 解析；不捕获 hello/token。正式运行默认关闭捕获以免干扰结果。
+`--backend rust|node|compare` 接入真实 `ReleaseTarget`。compare 默认按 Node、Rust 串行重复三轮，配置保持 §2，支持 `--rounds` 和 `--duration` 的短窗口排错但必须标记非正式验收。`--output` 每完成一个目标后原子保存检查点，异常只保存固定错误码及自定义 stage，不保存第三方诊断。记录 Rust release 两个二进制的 SHA256 并在测量末尾复核，变化使完整性 gate 失败；资源增加 `/proc/PID/status` VmHWM，生命周期单列 startup/shutdown/total wall 与自有 PID/临时目录清理。生命周期发现记录接受同一监听地址的 `host:port` 或旧 WS URL，并核对记录 PID 必须等于本次子进程 PID。完整正式配置若阈值不达标退出非零（compare 以 Rust 阈值为目标，Node 阈值只作参考），不能仅凭请求完整性返回通过。`--wire-output PATH` 仅用于独立 Oracle：每目标最多捕获 200 个认证后真实 WS 文本帧，按目标和轮次存储，由只读 Node `WSOutboundMessageSchema` 解析；不捕获 hello/token。正式运行默认关闭捕获以免干扰结果。
 
 新增路径：`scripts/benchlib/release.py` 为真实 Provider 负载适配器；`scripts/fixtures/bench_pi_peer.py` 为两端共用的无模型子进程；本轮脱敏证据写入 `docs/validation/rp-4b-high-concurrency-round10.json`。`scripts/benchlib/real.py` 的旧探针继续用于历史合同复核，正式入口不调用其时间线 append 方法。
+
+
+### 12.1 持续流诊断发现的消息身份缺失
+
+30 秒增长诊断复现：最初 peer 在单个 assistant_message 内无限累积文本，Node CLI 高到达率出现超时；Rust 在消息累积超过单页 40 KiB 时拒绝 logs 请求。这个诊断不具备验收资格，结果保留失败计数，不填写正式收益。冻结正式 peer 为每个业务 delta 一个带确定 responseId 的 assistant 消息；同一个 Provider 进程和 turn 持续活跃、速率和128字节负载不变，使 logs --tail 20 的业务大小恒定。此是两端共同的消息边界合同，不修改 timeout/到达率。
+
+独立对照发现 Rust Pi translator 丢弃上游 message_start.message.responseId，导致显式分开的消息仍被投影合并。W4.2 修复范围增加 `crates/paseo-providers/src/{types,translate,protocol}.rs` 及相关协议回归：有显式 responseId 的 assistant message_start 作为有序内部身份元数据穿过队列，由 protocol adapter 写入 assistant_message.messageId，匿名下一条消息清除旧身份；元数据本身不发布 timeline 行。既有无responseId的输入及内容序列保持兼容。`crates/paseo-providers/tests/oracle.rs` 在内部事件摘要中忽略身份元数据，`tests/protocol.rs` 回归验证实际输出消息边界及清除行为。此修复先验证独立 Node 输出再执行正式性能测量，不通过提升页预算隐藏增长。

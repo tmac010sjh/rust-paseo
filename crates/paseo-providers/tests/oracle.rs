@@ -94,7 +94,7 @@ fn stream_semantics_and_retry_boundaries_match_node_oracle() {
                     json!({"type":"tool_result","call_id":call_id,"name":name,"text":result["content"][0]["text"],"is_error":is_error})
                 }
                 ProviderEvent::ToolUpdate { .. } => continue,
-                ProviderEvent::TurnEnd { .. } => continue,
+                ProviderEvent::MessageStart { .. } | ProviderEvent::TurnEnd { .. } => continue,
                 ProviderEvent::Error { message } => panic!("unexpected fixture error: {message}"),
             };
             if (row["type"] == "text" || row["type"] == "thinking")

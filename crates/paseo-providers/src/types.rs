@@ -207,6 +207,10 @@ pub enum TurnStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ProviderEvent {
+    /// Ordered assistant message identity, consumed by the protocol adapter.
+    MessageStart {
+        message_id: Option<String>,
+    },
     Text {
         content_index: usize,
         text: String,

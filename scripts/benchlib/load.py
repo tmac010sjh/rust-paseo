@@ -114,11 +114,14 @@ def evaluate(config, requests, streams, resources, alive):
 
 async def run_benchmark(target, config):
     loop = asyncio.get_running_loop()
+    wall_start = loop.time()
+    report = None
     consumers = []
     active_streams = [None]
     stream_failures = [0]
     try:
         await target.start(config)
+        startup_seconds = loop.time() - wall_start
         async with ResourceMonitor(target.pid) as idle_monitor:
             await asyncio.sleep(config.idle_seconds)
         cold = RequestStats()
@@ -181,7 +184,7 @@ async def run_benchmark(target, config):
                          and config.cold_runs >= 20 and config.payload_bytes == 128
                          and config.warmup >= 5 and config.idle_seconds >= 2)
         eligible = is_real and full_workload
-        return {
+        report = {
             "schema_version": 1,
             "backend": target.backend,
             "measurement_kind": target.measurement_kind,
@@ -210,8 +213,18 @@ async def run_benchmark(target, config):
                               "Latency includes scheduled-arrival delay; failed requests counted separately. "
                               "No measured cross-target comparison.")),
         }
+        return report
     finally:
         for task in consumers:
             task.cancel()
         await asyncio.gather(*consumers, return_exceptions=True)
+        stop_start = loop.time()
         await target.stop()
+        if report is not None:
+            report["lifecycle"] = {
+                "startup_seconds": startup_seconds,
+                "shutdown_seconds": loop.time() - stop_start,
+                "total_wall_seconds": loop.time() - wall_start,
+                "owned_daemon_reaped": target.process.returncode is not None,
+                "temporary_root_removed": not target.root.exists(),
+            }

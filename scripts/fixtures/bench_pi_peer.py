@@ -51,7 +51,6 @@ def produce(agent):
             return
     epoch = float(gate.read_text())
     emit({'type': 'agent_start'})
-    emit({'type': 'message_start', 'message': {'role': 'assistant', 'content': []}})
     seq = 0
     while not stopping.is_set():
         deadline = epoch + seq / config['stream_hz']
@@ -60,6 +59,10 @@ def produce(agent):
         seq += 1
         text = json.dumps({'agent': agent, 'seq': seq, 'payload': 'x' * config['payload_bytes']},
                           separators=(',', ':'))
+        # One assistant message per business delta bounds projected logs --tail
+        # pages while keeping the turn and provider process continuously active.
+        emit({'type': 'message_start', 'message': {
+            'role': 'assistant', 'content': [], 'responseId': f'bench-{agent}-{seq}'}})
         emit({'type': 'message_update', 'assistantMessageEvent': {
             'type': 'text_delta', 'contentIndex': 0, 'delta': text}})
     log('stream_stopped', agent=agent, emitted=seq)

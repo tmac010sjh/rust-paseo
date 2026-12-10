@@ -59,15 +59,42 @@ class StreamingSession(PaseoSession):
 
 
 class LoadSession:
-    def __init__(self, session, agent_id):
+    def __init__(self, session, agent_id, target, agent_index):
         self.session, self.agent_id = session, agent_id
+        self.target, self.agent_index = target, agent_index
 
     async def request(self, operation, agent):
         payload = await self.session.request(operation_request(operation, self.agent_id))
         validate_load_rpc(operation, payload, self.agent_id)
+        if operation == 'logs':
+            validate_timeline_items([row['item'] for row in payload['entries']],
+                                    self.agent_index, self.target.config.payload_bytes)
+        self.target.validate_listing(operation, payload, cli=False)
 
     async def next_event(self):
         return await self.session.next_event()
+
+
+def validate_timeline_items(items, agent, payload_bytes):
+    decoder = json.JSONDecoder()
+    last = None
+    for item in items:
+        text = item['text']
+        if item['type'] == 'user_message':
+            if text != f'bench-stream:{agent}':
+                raise WebSocketError('wrong_timeline_prompt')
+            continue
+        offset = 0
+        if not text:
+            raise WebSocketError('empty_timeline_text')
+        while offset < len(text):
+            data, offset = decoder.raw_decode(text, offset)
+            if (not isinstance(data, dict) or data.get('agent') != agent
+                    or type(data.get('seq')) is not int or data['seq'] < 1
+                    or (last is not None and data['seq'] != last + 1)
+                    or data.get('payload') != 'x' * payload_bytes):
+                raise WebSocketError('wrong_timeline_content')
+            last = data['seq']
 
 
 def validate_load_rpc(operation, payload, agent_id):
@@ -116,6 +143,7 @@ class ReleaseTarget(ProbeTarget):
         self.stage = 'not_started'
         self.artifacts = {}
         self.peer_hash = None
+        self.expected_projects = self.expected_workspaces = None
 
     async def prepare(self):
         self.stage = 'prepare_peer'
@@ -140,6 +168,13 @@ class ReleaseTarget(ProbeTarget):
         await super().start()
         if self.backend == 'node':
             self.drain_task = asyncio.create_task(self._drain_stdout())
+        self.stage = 'validate_directory'
+        projects = await self.control.request(operation_request('project_ls', self.agent_id))
+        workspaces = await self.control.request(operation_request('workspace_ls', self.agent_id))
+        validate_rpc('project_ls', projects, self.agent_id)
+        validate_rpc('workspace_ls', workspaces, self.agent_id)
+        self.expected_projects = sorted(row['projectId'] for row in projects['projects'])
+        self.expected_workspaces = sorted(row['id'] for row in workspaces['entries'])
         self.stage = 'ready'
 
     async def create_agents(self, workspace_id):
@@ -172,7 +207,7 @@ class ReleaseTarget(ProbeTarget):
                                           'agentIds': [session.agent_id]})
         if response.get('agentIds') != [session.agent_id]:
             raise WebSocketError('invalid_subscription')
-        return LoadSession(session, session.agent_id)
+        return LoadSession(session, session.agent_id, self, agent)
 
     async def begin_streams(self):
         self.stage = 'start_streams'
@@ -200,6 +235,21 @@ class ReleaseTarget(ProbeTarget):
         output = await run_owned([str(self.cli_binary), *prefix, *command], self.root, self.env)
         data = json.loads(output)
         validate_load_cli(operation, data, agent_id)
+        if operation == 'logs':
+            validate_timeline_items(data['items'], agent, self.config.payload_bytes)
+        self.validate_listing(operation, data, cli=True)
+
+    def validate_listing(self, operation, data, cli):
+        if operation not in ('project_ls', 'workspace_ls'):
+            return
+        if cli:
+            rows, key = data, ('projectId' if operation == 'project_ls' else 'workspaceId')
+        else:
+            rows = data['projects' if operation == 'project_ls' else 'entries']
+            key = 'projectId' if operation == 'project_ls' else 'id'
+        expected = self.expected_projects if operation == 'project_ls' else self.expected_workspaces
+        if sorted(row[key] for row in rows) != expected:
+            raise WebSocketError('unexpected_directory_content')
 
     async def cold_start(self):
         await self.version()
@@ -212,10 +262,15 @@ class ReleaseTarget(ProbeTarget):
                     hashlib.sha256(self.rust_binary(name).read_bytes()).hexdigest() == digest
                     for name, digest in self.artifacts.items()),
                 'active_provider_processes': self.config.agents,
-                'direct_timeline_injection': False, 'daemon_workers': 4,
+                'direct_timeline_injection': False,
+                'rust_tokio_workers': 4 if self.backend == 'rust' else None,
                 'cli_version': '0.18.2' if self.backend == 'node' else 'rust-paseo release'}
 
     async def stop(self):
+        if self.root and (self.root / 'peer-processes.jsonl').exists():
+            self.peer_pids = [row['pid'] for row in
+                             map(json.loads, (self.root / 'peer-processes.jsonl').read_text().splitlines())
+                             if row['kind'] == 'spawn']
         try:
             # Graceful daemon shutdown owns the provider supervisor/process groups.
             await super().stop()

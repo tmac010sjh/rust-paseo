@@ -8,7 +8,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchlib.model import BenchConfig
-from benchlib.release import ReleaseTarget, StreamingSession, validate_load_cli, validate_load_rpc
+from benchlib.release import (ReleaseTarget, StreamingSession, validate_load_cli, validate_load_rpc,
+                              validate_timeline_items)
 from benchlib.websocket import WebSocketError
 from test_bench_real import FakeSocket
 
@@ -67,6 +68,18 @@ class ProviderStreamTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ContentValidationTests(unittest.TestCase):
+    def test_logs_validate_record_payload_sequence_and_agent(self):
+        rows = [{'type': 'assistant_message', 'text': json.dumps(
+            {'agent': 2, 'seq': seq, 'payload': 'x' * 128})} for seq in (8, 9)]
+        validate_timeline_items(rows, 2, 128)
+        for corrupted in ([rows[1], rows[0]], [rows[0], rows[0]]):
+            with self.assertRaises(WebSocketError):
+                validate_timeline_items(corrupted, 2, 128)
+        with self.assertRaises(WebSocketError):
+            validate_timeline_items(rows, 3, 128)
+        with self.assertRaises(WebSocketError):
+            validate_timeline_items(rows, 2, 64)
+
     def test_parseable_wrong_cli_and_rpc_contents_fail(self):
         for operation, value in (('inspect', {'Id': 'other'}), ('logs', {'agentId': 'owned', 'items': []}),
                                  ('project_ls', [{}]), ('workspace_ls', [])):
