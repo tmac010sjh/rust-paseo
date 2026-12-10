@@ -13,6 +13,7 @@ use tokio::{sync::watch, task::JoinHandle};
 use crate::{
     dispatch::{DispatchError, Result, reply},
     durable_timeline::DurableTimeline,
+    stream_capsule::{PreparedStream, SubscriptionId},
     terminal_collections::TerminalCollections,
     terminal_streams::TerminalStreams,
     transport::SessionOutput,
@@ -109,18 +110,20 @@ impl SessionContext {
             self.stopping.send_replace(true);
             DispatchError::conflict("Session output queue is full")
         })?;
+        let encoded_subscription = Arc::new(SubscriptionId::new(&subscription_id));
         for (id, mut live) in streams {
             let output = self.outbound.clone();
             let stopped = self.stopping.clone();
             let mut stop = stopped.subscribe();
             let subscription_id = subscription_id.clone();
+            let encoded_subscription = encoded_subscription.clone();
             tasks.push(tokio::spawn(async move {
                 loop {
                     if *stop.borrow() { break; }
                     let event = tokio::select! {
                         biased;
                         _ = stop.changed() => break,
-                        event = live.recv() => match event {
+                        event = live.recv_prepared() => match event {
                             Ok(event) => event,
                             Err(_) => {
                                 let replacement = reply("agent.timeline.replacement", json!({"agentId":id,"epoch":live.epoch,"subscriptionId":subscription_id}));
@@ -132,9 +135,10 @@ impl SessionContext {
                             }
                         }
                     };
-                    let mut event = (*event).clone();
-                    event["payload"]["subscriptionId"] = json!(subscription_id);
-                    if output.try_send(event).is_err() {
+                    if output.try_send_prepared(PreparedStream {
+                        capsule: event,
+                        subscription: encoded_subscription.clone(),
+                    }).is_err() {
                         stopped.send_replace(true);
                         break;
                     }

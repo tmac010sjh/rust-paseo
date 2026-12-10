@@ -7,8 +7,49 @@ use tokio::time::timeout;
 fn json(frame: SessionFrame) -> Value {
     match frame {
         SessionFrame::Json(value) => value,
+        SessionFrame::Stream(stream) => {
+            let mut envelope: Value =
+                serde_json::from_str(&stream.render(usize::MAX).unwrap()).unwrap();
+            envelope["message"].take()
+        }
         SessionFrame::Binary(_) => panic!("unexpected binary frame"),
     }
+}
+
+#[tokio::test]
+async fn c2_ack_binary_and_shared_stream_use_one_fifo() {
+    let (_home, timeline) = fixture().await;
+    let (a_tx, mut a_rx) = SessionOutput::channel(8);
+    let a = SessionContext::new(a_tx.clone(), false);
+    let (b_tx, mut b_rx) = SessionOutput::channel(8);
+    let b = SessionContext::new(b_tx, false);
+    a.subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    b.subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    a_tx.try_send_binary(vec![1, 2, 3]).unwrap();
+    timeline.publish(AGENT, event()).await.unwrap();
+    assert!(matches!(a_rx.recv().await.unwrap(), SessionFrame::Json(_)));
+    assert!(matches!(
+        a_rx.recv().await.unwrap(),
+        SessionFrame::Binary(_)
+    ));
+    assert!(matches!(b_rx.recv().await.unwrap(), SessionFrame::Json(_)));
+    let SessionFrame::Stream(a_frame) = a_rx.recv().await.unwrap() else {
+        panic!("stream")
+    };
+    let SessionFrame::Stream(b_frame) = b_rx.recv().await.unwrap() else {
+        panic!("stream")
+    };
+    assert!(Arc::ptr_eq(&a_frame.capsule, &b_frame.capsule));
+    assert!(!Arc::ptr_eq(&a_frame.subscription, &b_frame.subscription));
+    let weak = Arc::downgrade(&a_frame.capsule);
+    drop((a_frame, b_frame));
+    a.shutdown();
+    b.shutdown();
+    assert!(weak.upgrade().is_none());
 }
 
 const AGENT: &str = "00000000-0000-4000-8000-000000000888";

@@ -20,6 +20,9 @@ use tokio::{
 };
 use tokio_tungstenite::{WebSocketStream, accept_async, client_async, tungstenite::Message};
 
+#[path = "support/outbound_capture.rs"]
+mod outbound_capture;
+
 const WAIT: Duration = Duration::from_secs(10);
 const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const AGENT: &str = "00000000-0000-4000-8000-000000000123";
@@ -180,6 +183,7 @@ async fn recv(channel: &mut Channel) -> Value {
         .unwrap()
         .unwrap();
     assert_eq!(frame.kind, FrameKind::Text);
+    outbound_capture::capture("relay", std::str::from_utf8(&frame.data).unwrap());
     serde_json::from_slice(&frame.data).unwrap()
 }
 async fn call(channel: &mut Channel, request: Value) -> Value {

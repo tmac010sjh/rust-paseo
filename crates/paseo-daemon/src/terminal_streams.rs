@@ -215,6 +215,7 @@ impl TerminalStreams {
         }
         let sent = match frame {
             SessionFrame::Json(message) => self.output.try_send(message),
+            SessionFrame::Stream(stream) => self.output.try_send_prepared(stream),
             SessionFrame::Binary(bytes) => self.output.try_send_binary(bytes),
         };
         if sent.is_err() {

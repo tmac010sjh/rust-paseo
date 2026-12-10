@@ -71,8 +71,8 @@ def compare_results(reference, candidate):
     return differences
 
 
-async def invoke(argv, corpus):
-    data = "".join(json.dumps({"id": case["id"], "message": case["message"]}) + "\n"
+async def invoke(argv, corpus, outbound=False):
+    data = "".join(json.dumps({"id": case["id"], **({"wire": case["wire"]} if outbound else {"message": case["message"]})}) + "\n"
                    for case in corpus).encode()
     with tempfile.TemporaryDirectory(prefix="paseo-bench-oracle-") as directory:
         root = Path(directory)
@@ -91,18 +91,35 @@ async def invoke(argv, corpus):
 
 
 async def run(args):
-    corpus = load_corpus(args.corpus)
-    reference = await invoke([args.node, str(HERE / "bench_oracle_node.mjs"), str(args.node_root)], corpus)
+    if args.outbound_frames:
+        corpus = [json.loads(line) for line in args.outbound_frames.read_text().splitlines() if line.strip()]
+        if not corpus or len({case["id"] for case in corpus}) != len(corpus):
+            raise ValueError("invalid_outbound_capture")
+        for case in corpus:
+            case["expected_accept"] = True
+            if not isinstance(case.get("wire"), str):
+                raise ValueError("missing_wire_text")
+    else:
+        corpus = load_corpus(args.corpus)
+    node_argv = [args.node, str(HERE / "bench_oracle_node.mjs"), str(args.node_root)]
+    if args.outbound_frames:
+        node_argv.append("--outbound")
+    reference = await invoke(node_argv, corpus, outbound=bool(args.outbound_frames))
     differences = [{"id": case["id"], "reason": "corpus_expectation_mismatch"}
                    for case in corpus if reference[case["id"]]["accepted"] != case["expected_accept"]]
+    if args.outbound_frames:
+        differences += [{"id": case["id"], "reason": "outbound_normalization_mismatch"}
+                        for case in corpus if reference[case["id"]]["accepted"]
+                        and not json_equivalent(reference[case["id"]]["normalized"], json.loads(case["wire"]))]
     if args.candidate:
-        candidate = await invoke(args.candidate, corpus)
+        candidate = await invoke(args.candidate, corpus, outbound=bool(args.outbound_frames))
         differences += compare_results(reference, candidate)
     return {
         "schema_version": 1,
         "measurement_kind": "protocol_schema_oracle",
         "baseline": "@getpaseo/protocol@0.18.2",
-        "mode": "differential" if args.candidate else "reference_only",
+        "mode": "outbound_wire_capture" if args.outbound_frames else ("differential" if args.candidate else "reference_only"),
+        "sources": sorted({case.get("source", "corpus") for case in corpus}),
         "cases": len(corpus),
         "accepted": sum(item["accepted"] for item in reference.values()),
         "rejected": sum(not item["accepted"] for item in reference.values()),
@@ -118,6 +135,7 @@ def main():
     parser.add_argument("--node", default="node")
     parser.add_argument("--node-root", type=Path, default=DEFAULT_NODE_ROOT)
     parser.add_argument("--corpus", type=Path, default=HERE / "fixtures/high_concurrency_requests.json")
+    parser.add_argument("--outbound-frames", type=Path, help="JSONL of actual outbound {id,source,wire} frames")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--candidate", nargs=argparse.REMAINDER)
     args = parser.parse_args()

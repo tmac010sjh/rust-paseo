@@ -3,6 +3,43 @@ use crate::dispatch::SessionDispatcher;
 use std::time::Duration;
 use tokio::time::timeout;
 
+#[tokio::test]
+async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() {
+    let (_home, timeline) = fixture().await;
+    let mut state = State::new();
+    state.load(&timeline.storage, AGENT).await.unwrap();
+    state
+        .publish(&timeline.storage, AGENT, event("no readers"), None)
+        .await
+        .unwrap();
+    assert_eq!(state.encoded_capsules, 0);
+    let mut prepared_a = state.sender.subscribe();
+    let mut prepared_b = state.sender.subscribe();
+    let mut old = LiveTimeline {
+        epoch: state.epoch.clone(),
+        current: true,
+        receiver: state.sender.subscribe(),
+    };
+    let wire = state
+        .publish(&timeline.storage, AGENT, event("shared 🦀"), None)
+        .await
+        .unwrap();
+    assert_eq!(state.encoded_capsules, 1);
+    let a = prepared_a.recv().await.unwrap();
+    let b = prepared_b.recv().await.unwrap();
+    assert!(Arc::ptr_eq(&a, &b));
+    assert_eq!(*old.recv().await.unwrap(), wire);
+    assert!(wire["payload"].get("subscriptionId").is_none());
+    let weak = Arc::downgrade(&a);
+    drop((a, b, prepared_a, prepared_b, old));
+    assert!(weak.upgrade().is_none());
+    state
+        .publish(&timeline.storage, AGENT, event("detached"), None)
+        .await
+        .unwrap();
+    assert_eq!(state.encoded_capsules, 1);
+}
+
 const AGENT: &str = "00000000-0000-4000-8000-000000000999";
 async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let home = tempfile::tempdir().unwrap();

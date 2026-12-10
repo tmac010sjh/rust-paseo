@@ -12,6 +12,40 @@ fn protected_pair(binary: bool) -> (EncryptedChannel, EncryptedChannel, WireFram
 }
 
 #[test]
+fn c2_typed_text_uses_identical_wire_budget_and_nonce_sequence() {
+    for legacy in [false, true] {
+        let key = KeyPair::from_secret([42; 32]);
+        let mut handshake = if legacy {
+            ClientHandshake::legacy(key.public_key)
+        } else {
+            ClientHandshake::new(key.public_key, SecurityMode::Protected)
+        }
+        .unwrap();
+        let (mut daemon, ready) =
+            accept_daemon_hello(&key, SecurityMode::Legacy, handshake.hello()).unwrap();
+        let mut client = handshake.receive_ready(&ready).unwrap().unwrap();
+        assert!(
+            client.outbound_wire_byte_length_for(FrameKind::Text, usize::MAX) >= usize::MAX as u64
+        );
+        for text in ["", "中🦀 null", &"x".repeat(MAX_CHUNK_DATA_BYTES * 2 + 1)] {
+            let frame = Frame::text(text);
+            let length = client.outbound_wire_byte_length_for(FrameKind::Text, text.len());
+            assert_eq!(length, client.outbound_wire_byte_length(&frame));
+            let wire = client.encode_text(text).unwrap();
+            assert_eq!(wire.byte_length() as u64, length);
+            assert_eq!(daemon.receive(&wire).unwrap(), ChannelEvent::Frame(frame));
+            let reply = daemon.encode_text(text).unwrap();
+            assert_eq!(
+                client.receive(&reply).unwrap(),
+                ChannelEvent::Frame(Frame::text(text))
+            );
+        }
+        client.close(1000, "done");
+        assert!(client.encode_text("after close").is_err());
+    }
+}
+
+#[test]
 fn protected_endpoints_preserve_frame_kind_and_wire_length() {
     let (mut client, mut daemon, _, _) = protected_pair(true);
     assert_eq!(client.security_mode(), SecurityMode::Protected);

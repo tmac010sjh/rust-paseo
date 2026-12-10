@@ -34,7 +34,7 @@ fn request(root: &Path) -> Value {
 async fn receive(rx: &mut tokio::sync::mpsc::Receiver<SessionFrame>) -> Value {
     match timeout(WAIT, rx.recv()).await.unwrap().unwrap() {
         SessionFrame::Json(value) => value,
-        SessionFrame::Binary(_) => panic!("diff updates are JSON"),
+        SessionFrame::Binary(_) | SessionFrame::Stream(_) => panic!("diff updates are JSON"),
     }
 }
 async fn exists(path: &Path) {

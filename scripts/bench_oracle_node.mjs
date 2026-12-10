@@ -15,12 +15,16 @@ try {
     throw new Error("baseline_version_mismatch");
   }
   const require = createRequire(path.join(root, "package.json"));
-  const { SessionInboundMessageSchema } = await import(
+  const { SessionInboundMessageSchema, WSOutboundMessageSchema } = await import(
     pathToFileURL(require.resolve("@getpaseo/protocol/messages")).href);
+  const outbound = process.argv.includes("--outbound");
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     if (!line.trim()) continue;
-    const { id, message } = JSON.parse(line);
-    const parsed = SessionInboundMessageSchema.safeParse(message);
+    // Outbound mode decodes the actual text frame emitted by Local or the
+    // decrypted relay frame, including the session envelope.
+    const { id, message, wire } = JSON.parse(line);
+    const value = outbound ? JSON.parse(wire) : message;
+    const parsed = (outbound ? WSOutboundMessageSchema : SessionInboundMessageSchema).safeParse(value);
     const result = { id, accepted: parsed.success };
     if (parsed.success) result.normalized = parsed.data;
     process.stdout.write(`${JSON.stringify(result)}\n`);

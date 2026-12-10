@@ -14,6 +14,7 @@ use crate::{
     dispatch::{DispatchError, Result, now, reply},
     manager::{AgentManager, AgentPhase, ManagerError, RunToken},
     sharded::ShardedIndex,
+    stream_capsule::StreamCapsule,
 };
 
 const HISTORY: usize = 512;
@@ -41,7 +42,9 @@ struct State {
     head: u64,
     bytes: usize,
     rows: VecDeque<(Arc<TimelineRow>, usize)>,
-    sender: broadcast::Sender<Arc<Value>>,
+    sender: broadcast::Sender<Arc<StreamCapsule>>,
+    #[cfg(test)]
+    encoded_capsules: usize,
     turn_id: Option<String>,
 }
 
@@ -54,6 +57,8 @@ impl State {
             bytes: 0,
             rows: VecDeque::new(),
             sender: broadcast::channel(LIVE_EVENTS).0,
+            #[cfg(test)]
+            encoded_capsules: 0,
             turn_id: None,
         }
     }
@@ -149,7 +154,16 @@ impl State {
             self.retain(row)?;
         }
         let wire = reply("agent_stream", payload);
-        let _ = self.sender.send(Arc::new(wire.clone()));
+        // Subscribe commands and publish commands are serialized by this writer.
+        // A concurrent drop can make this encoding unnecessary, but no new reader
+        // can attach between the zero-reader decision and this send.
+        if self.sender.receiver_count() != 0 {
+            #[cfg(test)]
+            {
+                self.encoded_capsules += 1;
+            }
+            let _ = self.sender.send(Arc::new(StreamCapsule::from_wire(&wire)));
+        }
         Ok(wire)
     }
 }
@@ -170,13 +184,19 @@ pub(crate) struct DurableTimeline {
 pub(crate) struct LiveTimeline {
     pub(crate) epoch: String,
     pub(crate) current: bool,
-    receiver: broadcast::Receiver<Arc<Value>>,
+    receiver: broadcast::Receiver<Arc<StreamCapsule>>,
 }
 
 impl LiveTimeline {
     pub(crate) async fn recv(
         &mut self,
     ) -> std::result::Result<Arc<Value>, broadcast::error::RecvError> {
+        self.recv_prepared().await.map(|capsule| capsule.legacy())
+    }
+
+    pub(crate) async fn recv_prepared(
+        &mut self,
+    ) -> std::result::Result<Arc<StreamCapsule>, broadcast::error::RecvError> {
         self.receiver.recv().await
     }
 }

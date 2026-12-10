@@ -22,6 +22,7 @@ pub mod server;
 mod session_context;
 mod sharded;
 pub mod singleflight;
+pub mod stream_capsule;
 mod terminal_collections;
 mod terminal_model;
 mod terminal_screen;
