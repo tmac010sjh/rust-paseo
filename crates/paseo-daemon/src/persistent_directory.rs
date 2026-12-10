@@ -1,6 +1,8 @@
 //! Node-compatible persisted directory records and wire projections.
 //! Only the affected project's queue spans disk I/O; index guards never do.
-use paseo_git::{GitError, GitService, WorktreeCheckout};
+use paseo_git::{
+    ChangeRequestCheckout, ChangeRequestForge, GitError, GitService, WorktreeCheckout,
+};
 use paseo_storage::Storage;
 use serde_json::{Value, json};
 use std::{
@@ -15,10 +17,11 @@ use crate::{
     resource_locks::ResourceLocks,
 };
 
+#[derive(Clone)]
 pub(crate) struct PersistentDirectory {
     pub storage: Storage,
     pub(crate) git: GitService,
-    locks: ResourceLocks,
+    locks: Arc<ResourceLocks>,
 }
 
 impl PersistentDirectory {
@@ -26,7 +29,7 @@ impl PersistentDirectory {
         Self {
             storage,
             git,
-            locks: ResourceLocks::default(),
+            locks: Arc::new(ResourceLocks::default()),
         }
     }
 
@@ -239,17 +242,42 @@ impl PersistentDirectory {
         self.workspace_descriptor(&ws)
     }
 
-    pub async fn create_worktree_workspace(&self, request: &Value) -> Result<Value> {
+    pub(crate) fn validate_worktree_request(request: &Value) -> Result<()> {
         let source = &request["source"];
-        let action = source["action"].as_str().unwrap_or("branch-off");
-        if action == "checkout_pr"
-            || source.get("githubPrNumber").is_some_and(|v| !v.is_null())
-            || source.get("checkoutSource").is_some_and(|v| !v.is_null())
-        {
-            return Err(DispatchError::unsupported(
-                "PR worktree checkout is not integrated yet",
+        let slug = optional_text(source, "worktreeSlug")?
+            .filter(|slug| !slug.is_empty())
+            .map(validate_worktree_slug)
+            .transpose()?;
+        worktree_checkout(source, slug.as_deref().unwrap_or("worktree"))?;
+        let cwd = optional_text(source, "cwd")?.filter(|cwd| !cwd.is_empty());
+        let project_id = optional_text(source, "projectId")?.filter(|id| !id.is_empty());
+        if cwd.is_none() && project_id.is_none() {
+            return Err(DispatchError::invalid(
+                "Worktree creation requires source.cwd or source.projectId",
             ));
         }
+        if let Some(id) = project_id {
+            validate_owned_component(id)?;
+        }
+        if let Some(id) = optional_text(request, "workspaceId")? {
+            validate_owned_component(id)?;
+        }
+        Ok(())
+    }
+
+    pub async fn create_worktree_workspace(&self, request: &Value) -> Result<Value> {
+        Self::validate_worktree_request(request)?;
+        let this = self.clone();
+        let request = request.clone();
+        // The transaction owns both queues until persistence or rollback finishes,
+        // even if the RPC client disconnects during a fetch or storage write.
+        tokio::spawn(async move { this.create_worktree_workspace_inner(&request).await })
+            .await
+            .map_err(|_| DispatchError::internal("Worktree provisioning worker stopped"))?
+    }
+
+    async fn create_worktree_workspace_inner(&self, request: &Value) -> Result<Value> {
+        let source = &request["source"];
         let repo_input = if let Some(cwd) = source["cwd"].as_str().filter(|s| !s.is_empty()) {
             Self::canonical_directory(cwd).await?
         } else if let Some(pid) = source["projectId"].as_str().filter(|s| !s.is_empty()) {
@@ -273,6 +301,17 @@ impl PersistentDirectory {
         };
         let root_str = main_root.to_string_lossy().into_owned();
         let _guard = self.locks.lock(root_str.clone()).await;
+        let existing_project = self
+            .storage
+            .projects
+            .list_active()
+            .into_iter()
+            .find(|project| project["rootPath"] == root_str);
+        let new_project = existing_project.is_none()
+            && source["projectId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .is_none();
         let project = if let Some(pid) = source["projectId"].as_str().filter(|s| !s.is_empty()) {
             let project = self.project(pid)?;
             if project["rootPath"] != root_str {
@@ -281,8 +320,16 @@ impl PersistentDirectory {
                 ));
             }
             (*project).clone()
+        } else if let Some(project) = existing_project {
+            (*project).clone()
         } else {
-            self.ensure_project(&root_str, true).await?
+            let timestamp = now();
+            json!({
+                "projectId": format!("prj_{}", Uuid::new_v4().simple()),
+                "rootPath": root_str, "kind": "git", "displayName": display_name(&root_str),
+                "projectKey": root_str, "customName": null, "customIconRevision": null,
+                "createdAt": timestamp, "updatedAt": timestamp, "archivedAt": null,
+            })
         };
 
         let explicit_slug = source["worktreeSlug"]
@@ -301,41 +348,8 @@ impl PersistentDirectory {
                 None => format!("wt-{}", &Uuid::new_v4().simple().to_string()[..8]),
             }
         });
-        let base_branch = source["baseBranch"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned);
-        let checkout = match action {
-            "branch-off" | "branch_off" => {
-                let branch_name = source["branchName"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| format!("paseo/{slug}"));
-                let start_point = base_branch.clone().or_else(|| {
-                    source["refName"]
-                        .as_str()
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_owned)
-                });
-                WorktreeCheckout::NewBranch {
-                    name: branch_name,
-                    start_point,
-                }
-            }
-            "checkout" | "checkout_branch" => {
-                let name = source["refName"]
-                    .as_str()
-                    .or_else(|| source["branchName"].as_str())
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| {
-                        DispatchError::invalid("checkout requires refName or branchName")
-                    })?
-                    .to_owned();
-                WorktreeCheckout::ExistingBranch { name }
-            }
-            _ => return Err(DispatchError::invalid("Unsupported worktree action")),
-        };
+        let (checkout, change_request, base_branch) = worktree_checkout(source, &slug)?;
+        let delete_branch_on_rollback = matches!(checkout, WorktreeCheckout::NewBranch { .. });
 
         let id = request["workspaceId"]
             .as_str()
@@ -347,31 +361,25 @@ impl PersistentDirectory {
         }
 
         let project_id = text(&project, "projectId")?.to_owned();
-        let parent_dir = self.storage.home.path().join("worktrees").join(&project_id);
-        tokio::fs::create_dir_all(&parent_dir)
-            .await
-            .map_err(|_| DispatchError::internal("Worktree directory creation failed"))?;
+        validate_owned_component(&project_id)?;
+        let parent_dir = owned_worktree_parent(self.storage.home.path(), &project_id).await?;
         let destination = parent_dir.join(&slug);
-        let created = self
-            .git
-            .create_worktree(&repo_input, &destination, checkout)
-            .await
-            .map_err(|err| match err {
-                GitError::CommandFailed { stderr, .. }
-                    if stderr.contains("already exists")
-                        || stderr.contains("already used by worktree")
-                        || stderr.contains("already checked out") =>
-                {
-                    DispatchError::conflict("Worktree path or branch already exists")
-                }
-                GitError::InvalidInput(_) => {
-                    DispatchError::invalid("Invalid worktree or branch specification")
-                }
-                GitError::NotWorkingTree(_) => {
-                    DispatchError::invalid("Worktree creation requires a git repository")
-                }
-                _ => DispatchError::internal("Git worktree creation failed"),
-            })?;
+        let created = if let Some(change_request) = change_request {
+            self.git
+                .create_change_request_worktree(&repo_input, &destination, change_request)
+                .await
+        } else {
+            self.git
+                .create_worktree(&repo_input, &destination, checkout)
+                .await
+        };
+        let created = match created {
+            Ok(created) => created,
+            Err(err) => {
+                let _ = tokio::fs::remove_dir(&parent_dir).await;
+                return Err(worktree_error(err));
+            }
+        };
 
         let wt_cwd = created.path.to_string_lossy().into_owned();
         let branch = created
@@ -391,7 +399,28 @@ impl PersistentDirectory {
             "internal": request.get("internal").cloned().unwrap_or(json!(false)),
             "background": request.get("background").cloned().unwrap_or(json!(false)),
         });
-        self.storage.workspaces.upsert(ws.clone()).await?;
+        let persisted = async {
+            if new_project {
+                self.storage.projects.upsert(project.clone()).await?;
+            }
+            self.storage.workspaces.upsert(ws.clone()).await
+        }
+        .await;
+        if persisted.is_err() {
+            let rolled_back = self
+                .git
+                .rollback_worktree(&repo_input, created, delete_branch_on_rollback)
+                .await;
+            if new_project {
+                let _ = self.storage.projects.remove(&project_id).await;
+            }
+            let _ = tokio::fs::remove_dir(&parent_dir).await;
+            return Err(DispatchError::internal(if rolled_back.is_ok() {
+                "Workspace persistence failed; worktree rolled back"
+            } else {
+                "Workspace persistence and worktree rollback failed; reconciliation required"
+            }));
+        }
         self.workspace_descriptor(&ws)
     }
 
@@ -475,6 +504,197 @@ impl PersistentDirectory {
                 "mainRepoRoot": workspace.as_ref().map(|ws| ws["mainRepoRoot"].clone()).unwrap_or(Value::Null),
             }
         })
+    }
+}
+
+fn optional_text<'a>(value: &'a Value, key: &str) -> Result<Option<&'a str>> {
+    value
+        .get(key)
+        .map(|value| {
+            value
+                .as_str()
+                .filter(|s| s.len() <= 4096 && !s.contains('\0'))
+                .ok_or_else(|| DispatchError::invalid("Invalid worktree text field"))
+        })
+        .transpose()
+}
+
+fn worktree_checkout(
+    source: &Value,
+    slug: &str,
+) -> Result<(
+    WorktreeCheckout,
+    Option<ChangeRequestCheckout>,
+    Option<String>,
+)> {
+    let number = |value: &Value| {
+        value
+            .as_f64()
+            .filter(|number| {
+                number.is_finite()
+                    && number.fract() == 0.0
+                    && *number > 0.0
+                    && *number <= 9_007_199_254_740_991.0
+            })
+            .map(|number| number as u64)
+            .ok_or_else(|| DispatchError::invalid("Invalid change-request number"))
+    };
+    let legacy = source.get("githubPrNumber").map(number).transpose()?;
+    let change_request = if let Some(value) = source.get("checkoutSource") {
+        if !value.is_object() || value["kind"] != "change_request" {
+            return Err(DispatchError::invalid("Invalid checkout source"));
+        }
+        let number = number(&value["number"])?;
+        let forge = optional_text(value, "forge")?
+            .map(|forge| {
+                ChangeRequestForge::parse(forge)
+                    .ok_or_else(|| DispatchError::unsupported("Unsupported change-request forge"))
+            })
+            .transpose()?;
+        if optional_text(value, "projectPath")?.is_some_and(|path| !path.is_empty()) {
+            return Err(DispatchError::unsupported(
+                "Cross-project checkout routing is not supported",
+            ));
+        }
+        Some((number, forge))
+    } else {
+        legacy.map(|number| (number, None))
+    };
+    let action = optional_text(source, "action")?.unwrap_or(if change_request.is_some() {
+        "checkout"
+    } else {
+        "branch-off"
+    });
+    let base_branch = optional_text(source, "baseBranch")?
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let branch_name = optional_text(source, "branchName")?.filter(|s| !s.is_empty());
+    let ref_name = optional_text(source, "refName")?
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let checkout = match action {
+        "branch-off" | "branch_off" => WorktreeCheckout::NewBranch {
+            name: branch_name
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("paseo/{slug}")),
+            start_point: base_branch.clone().or_else(|| ref_name.map(str::to_owned)),
+        },
+        "checkout" | "checkout_branch" if change_request.is_none() => {
+            WorktreeCheckout::ExistingBranch {
+                name: ref_name
+                    .or(branch_name)
+                    .ok_or_else(|| {
+                        DispatchError::invalid("checkout requires refName or branchName")
+                    })?
+                    .to_owned(),
+            }
+        }
+        "checkout" | "checkout_branch" => WorktreeCheckout::NewBranch {
+            name: ref_name
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("pr-{}", change_request.unwrap().0)),
+            start_point: None,
+        },
+        _ => return Err(DispatchError::invalid("Unsupported worktree action")),
+    };
+    GitService::validate_worktree_checkout(&checkout).map_err(worktree_error)?;
+    let pr = change_request.map(|(number, forge)| {
+        let WorktreeCheckout::NewBranch { name, .. } = &checkout else {
+            unreachable!()
+        };
+        ChangeRequestCheckout {
+            number,
+            forge,
+            branch_name: name.clone(),
+            unique_branch: matches!(action, "checkout" | "checkout_branch"),
+        }
+    });
+    if let Some(pr) = &pr {
+        GitService::validate_change_request(pr).map_err(worktree_error)?;
+    }
+    Ok((checkout, pr, base_branch))
+}
+
+fn validate_owned_component(value: &str) -> Result<()> {
+    if value.is_empty()
+        || value.len() > 128
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(DispatchError::invalid("Invalid workspace or project ID"));
+    }
+    Ok(())
+}
+
+async fn owned_worktree_parent(home: &Path, project_id: &str) -> Result<PathBuf> {
+    let home = tokio::fs::canonicalize(home)
+        .await
+        .map_err(|_| DispatchError::internal("Workspace home lookup failed"))?;
+    let mut parent = home;
+    for component in ["worktrees", project_id] {
+        parent.push(component);
+        match tokio::fs::create_dir(&parent).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => {
+                return Err(DispatchError::internal(
+                    "Worktree directory creation failed",
+                ));
+            }
+        }
+        let metadata = tokio::fs::symlink_metadata(&parent)
+            .await
+            .map_err(|_| DispatchError::internal("Worktree directory lookup failed"))?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return Err(DispatchError::invalid(
+                "Worktree parent must be an owned directory",
+            ));
+        }
+        if tokio::fs::canonicalize(&parent)
+            .await
+            .map_err(|_| DispatchError::internal("Worktree path lookup failed"))?
+            != parent
+        {
+            return Err(DispatchError::invalid(
+                "Worktree path escapes the owned root",
+            ));
+        }
+    }
+    Ok(parent)
+}
+
+fn worktree_error(error: GitError) -> DispatchError {
+    match error {
+        GitError::Conflict => DispatchError::conflict("Worktree path or branch already exists"),
+        GitError::CommandFailed { stderr, .. }
+            if stderr.contains("already exists")
+                || stderr.contains("already used by worktree")
+                || stderr.contains("already checked out") =>
+        {
+            DispatchError::conflict("Worktree path or branch already exists")
+        }
+        GitError::InvalidInput(message) if message == "destination already exists" => {
+            DispatchError::conflict("Worktree path already exists")
+        }
+        GitError::InvalidInput(_) => {
+            DispatchError::invalid("Invalid worktree or branch specification")
+        }
+        GitError::ForgeMismatch => {
+            DispatchError::invalid("Checkout source forge does not match the repository")
+        }
+        GitError::NotWorkingTree(_) => {
+            DispatchError::invalid("Worktree creation requires a git repository")
+        }
+        GitError::FetchFailed => DispatchError::internal("Change-request fetch or checkout failed"),
+        GitError::Timeout { .. } => DispatchError::internal("Git worktree operation timed out"),
+        GitError::OutputLimit { .. } => {
+            DispatchError::internal("Git worktree operation exceeded output limit")
+        }
+        GitError::RollbackFailed => {
+            DispatchError::internal("Worktree rollback failed; reconciliation required")
+        }
+        _ => DispatchError::internal("Git worktree creation failed"),
     }
 }
 

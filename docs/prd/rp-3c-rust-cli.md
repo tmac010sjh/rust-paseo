@@ -1,9 +1,17 @@
 # W3.3 纯 Rust 单二进制 CLI 实施合同
 
-- 子项目：`rp-3c-rust-cli`；阶段：第 16 轮结构化输出、worktree 参数与严格门禁收尾。
+- 子项目：`rp-3c-rust-cli`；阶段：第 17 轮 PR checkout 后端接入与最终 CLI 验收。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
 - 前置：协议、存储、Provider 与 Daemon 已合入；CLI 使用正式 session envelope 和 requestId 关联，不另建 wire schema。
+
+## 第 17 轮 PR checkout 接入与验收计划
+
+集成分支 `65d9d1880040b00e1aaca59edca06c91ddcf3d5f`（含后端交付 `6de73a2`）已合入通过验收的 Git/Daemon PR checkout 公共能力；后端合同见 [rp-3f-pr-worktree-checkout.md](rp-3f-pr-worktree-checkout.md)。因此第 16 轮“合法 PR checkout 必须返回 UNSUPPORTED_REQUEST”的 CLI 测试假设失效，本轮先记录差异，再只更新 CLI 专属测试与证据，不修改后端能力或历史验证结果。
+
+验收使用真实 CLI 子进程、当前 Rust Daemon 公共库、离线 Provider、临时 home 与随机/Unix 监听。临时普通仓库与本地 bare origin 合成 `refs/pull/<n>/head` / `refs/merge-requests/<n>/head`，用 `run --new-workspace worktree --worktree-mode checkout-pr --pr-number <n>` 验证缺省及显式 forge、`--no-wait` / wait、请求参数投影、真实 HEAD/文件内容、分支命名和 workspace/Agent 持久化重开。更新同号 PR 后再次创建须取得新 HEAD；主仓库与既有工作区不得被覆盖。保留非法输入在连接前失败的覆盖，并补缺 ref 的合法请求失败且不残留 Agent/workspace/临时 refs/分支的回归。
+
+本次采用后端已声明的有界 origin 合成 ref profile，不要求真实 forge API、fork metadata、tracking 或跨项目路由；不扩大 `checkout-pr` 的产品合同。构建与测试全部设 `CARGO_INCREMENTAL=0`，target 固定 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli`；完整 CLI 测试、fmt、严格 Clippy 与 release 构建通过后阶段提交。独立 Node Oracle 与三轮串行请求/RSS 矩阵沿用可复现脚本对最终集成版本复验，结果写入 `docs/validation/rp-3c-cli-round17-*.json`。所有路径/凭据均隔离，证据只保留脱敏摘要。
 
 ## 第 16 轮收尾范围与差异
 

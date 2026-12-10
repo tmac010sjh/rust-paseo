@@ -1,0 +1,86 @@
+{
+  "scope": "rp-3b-daemon-relay-bridge pre-research prototype",
+  "round": 3,
+  "prd": "docs/prd/rp-3b-daemon-relay-bridge.md",
+  "build": {
+    "incremental": false,
+    "jobs": 2,
+    "target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge",
+    "target_dir_reason": "/dev/shm was full; used the task-specific disk target without removing any build artifacts"
+  },
+  "cargo_test": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test --offline --locked -p paseo-daemon",
+    "exit_code": 0,
+    "passed": 29,
+    "failed": 0,
+    "ignored": 0,
+    "tls_unit_tests": 5,
+    "offline_contract_state_and_queue_tests": 15,
+    "loopback_websocket_and_tls_failure_tests": 9
+  },
+  "tls_mock": {
+    "listener_address": "127.0.0.1:0",
+    "dns_requests": false,
+    "external_network": false,
+    "home_access": false,
+    "certificate_and_key_source": "rcgen-generated ephemeral CA and server identities; keys stay in memory and are not logged or persisted",
+    "client_verifier": "production rustls ring builder with safe default protocols; private unit-test-only root injection, no verifier bypass",
+    "positive_checks": [
+      "real TLS and WebSocket upgrade for a v2 control connection and two independent data connections",
+      "serverId, role, v and connectionId URL contract",
+      "required protected-mode and handshake-timeout context forwarded to each data handler",
+      "JSON ping/pong over TLS control",
+      "control close cancels both data tasks, TLS reconnect creates a fresh session generation, stop reclaims all tasks"
+    ],
+    "negative_checks": [
+      "default WebPKI roots reject the ephemeral CA on two consecutive TLS control dials: UnknownCA",
+      "trusted CA with wrong hostname is rejected on two consecutive TLS control dials: BadCertificate",
+      "trusted CA with expired certificate is rejected on two consecutive TLS control dials: CertificateExpired",
+      "wrong-hostname data certificate is rejected before WebSocket upgrade or handler admission; only its slot is released, healthy data and control remain live, a new valid data session can use the slot"
+    ],
+    "application_payloads_sent": false,
+    "noise_e2ee_tested": false,
+    "daemon_authentication_tested": false
+  },
+  "clippy": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings",
+    "exit_code": 0,
+    "cargo_manifest_warnings": [
+      "unused bootstrap dependency paseo-git",
+      "unused bootstrap dependency paseo-providers",
+      "unused bootstrap dependency paseo-pty",
+      "unused bootstrap dependency paseo-relay"
+    ]
+  },
+  "format": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo fmt --all -- --check",
+    "exit_code": 0
+  },
+  "diff_check": {
+    "command": "git diff --check",
+    "exit_code": 0
+  },
+  "oracle": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs",
+    "exit_code": 0,
+    "details": "oracle-result.json",
+    "node_version": "0.18.2",
+    "url_cases": 8,
+    "control_cases": 14,
+    "routing_events": 5,
+    "attachment_metadata_cases": 4,
+    "node_stop_timers_remaining": 0,
+    "cargo_offline": true,
+    "real_network": false
+  },
+  "not_yet_verified": [
+    "daemon secure-channel adapter, Noise and protected records over the mock relay",
+    "shared daemon authentication and request dispatcher",
+    "per-remote encrypted application queues and startup integration",
+    "official client and production relay compatibility",
+    "full daemon latency P99 and RSS"
+  ],
+  "performance_gain": null,
+  "memory_reduction": null,
+  "performance_note": "Functional verification only; TLS test duration and queue delivery counts are not daemon latency or memory benchmarks."
+}

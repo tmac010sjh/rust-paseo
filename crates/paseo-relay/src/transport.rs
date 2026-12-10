@@ -45,6 +45,13 @@ impl Drop for PendingSend<'_> {
 }
 
 impl<T: Transport> SecureChannel<T> {
+    pub fn from_parts(transport: T, endpoint: EncryptedChannel) -> Self {
+        Self {
+            transport,
+            endpoint,
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.endpoint.is_open()
     }
