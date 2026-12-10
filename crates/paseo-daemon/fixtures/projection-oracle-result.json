@@ -1,0 +1,12 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "probe_only": false,
+  "cases": 18,
+  "source_rows": 1531,
+  "projected_pages": 3896,
+  "projected_budget_rejections": 70,
+  "canonical_extension_pages": 1949,
+  "schema_checked_frames": 5952,
+  "scope": "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, default/zero/large limits across the fixture matrix, wholeTurns, source coverage, empty and cold history; oversized pages explicitly rejected; cold fixture limits 0/1/2 (separate exhaustive cold result covers other limits), deterministic interleavings 1/2/4; excludes content truncation, Node daemon, official UI and performance"
+}

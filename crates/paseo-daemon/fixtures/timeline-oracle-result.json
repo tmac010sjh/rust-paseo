@@ -1,0 +1,14 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "schema_checked_seed_frames": 6,
+  "schema_checked_sdk_frames": 34,
+  "sdk_live_rows": 9,
+  "persisted_live_agent_rows": 10,
+  "seeded_projection_rows": 19,
+  "sdk_default_projected_rows": 5,
+  "sdk_zero_limit_rows": 5,
+  "sdk_whole_turn_requests_on_wire": 2,
+  "sdk_reconnect_replay_rows": 1,
+  "scope": "real v0.18.2 strict DaemonClient; default projected, wholeTurns actually sent, mergeWindow, discontiguous lifecycle coverage, canonical extension, selective subscriptions, stale/current freshness, disconnected append, projected replay and reconnected live delivery; isolated Rust binary, no provider, official UI or Node daemon performance baseline"
+}

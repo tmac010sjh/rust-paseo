@@ -1,0 +1,100 @@
+[
+  {
+    "name": "interleaved-lifecycles",
+    "rows": [
+      {"item":{"type":"user_message","text":"go"},"turnId":"turn-1"},
+      {"item":{"type":"tool_call","callId":"a","name":"shell","detail":{"type":"shell","command":"true"},"status":"running","error":null,"metadata":{"original":1,"shared":"old"}},"turnId":"turn-1"},
+      {"item":{"type":"tool_call","callId":"b","name":"shell","detail":{"type":"unknown","input":null,"output":null},"status":"running","error":null},"turnId":"turn-1"},
+      {"item":{"type":"reasoning","text":"think"},"turnId":"turn-1"},
+      {"item":{"type":"tool_call","callId":"a","name":"shell","detail":{"type":"unknown","input":null,"output":null},"status":"failed","error":"failure","metadata":{"shared":"new"}},"turnId":"turn-1"},
+      {"item":{"type":"tool_call","callId":"b","name":"shell","detail":{"type":"shell","command":"pwd"},"status":"canceled","error":null},"turnId":"turn-1"},
+      {"item":{"type":"tool_call","callId":"a","name":"shell","detail":{"type":"unknown","input":null,"output":null},"status":"completed","error":null},"turnId":"turn-1"},
+      {"item":{"type":"assistant_message","messageId":"reply","text":"done"},"turnId":"turn-1"},
+      {"item":{"type":"assistant_message","messageId":"reply","text":"!"},"turnId":"turn-1","turnMetrics":[]}
+    ]
+  },
+  {
+    "name": "assistant-steer-and-reasoning",
+    "rows": [
+      {"item":{"type":"user_message","text":"question"},"turnId":"turn-a"},
+      {"item":{"type":"assistant_message","messageId":"msg-a","text":"Hello"},"turnId":"turn-a"},
+      {"item":{"type":"user_message","text":"steer"},"turnId":"turn-a"},
+      {"item":{"type":"assistant_message","messageId":"msg-a","text":" world"},"turnId":"turn-a","turnMetrics":[]},
+      {"item":{"type":"reasoning","text":"one"},"turnId":"turn-a"},
+      {"item":{"type":"reasoning","text":"two"},"turnId":"turn-a"},
+      {"item":{"type":"reasoning","text":"other"},"turnId":"turn-b"},
+      {"item":{"type":"assistant_message","messageId":"msg-b","text":"B"},"turnId":"turn-b"},
+      {"item":{"type":"user_message","text":"unidentified steer"},"turnId":"turn-b"},
+      {"item":{"type":"assistant_message","text":"new"},"turnId":"turn-b"},
+      {"item":{"type":"assistant_message","messageId":"msg-c","text":"C"},"turnId":"turn-b"},
+      {"item":{"type":"assistant_message","text":"!"},"turnId":"turn-b"},
+      {"item":{"type":"tool_call","callId":"tool","name":"shell","detail":{"type":"shell","command":"true"},"status":"completed","error":null},"turnId":"turn-b"},
+      {"item":{"type":"assistant_message","messageId":"msg-c","text":"after tool"},"turnId":"turn-b"}
+    ]
+  },
+  {
+    "name": "explicit-turn-identity",
+    "rows": [
+      {"item":{"type":"user_message","text":"first"},"turnId":"first"},
+      {"item":{"type":"tool_call","callId":"reused","name":"shell","detail":{"type":"shell","command":"true"},"status":"running","error":null},"turnId":"first"},
+      {"item":{"type":"assistant_message","text":"A"},"turnId":"first"},
+      {"item":{"type":"user_message","text":"steer stays in first"},"turnId":"first"},
+      {"item":{"type":"assistant_message","text":"B"},"turnId":"first"},
+      {"item":{"type":"user_message","text":"second"},"turnId":"second"},
+      {"item":{"type":"tool_call","callId":"reused","name":"heartbeat","detail":{"type":"unknown","input":null,"output":null},"status":"completed","error":null},"turnId":"second"},
+      {"item":{"type":"assistant_message","text":"C"},"turnId":"second"},
+      {"item":{"type":"reasoning","text":"boundary without trigger"},"turnId":"third"},
+      {"item":{"type":"assistant_message","text":"D"},"turnId":"third"}
+    ]
+  },
+  {
+    "name": "inferred-turn-triggers",
+    "rows": [
+      {"item":{"type":"user_message","text":"first"}},
+      {"item":{"type":"assistant_message","messageId":"one","text":"A"}},
+      {"item":{"type":"assistant_message","messageId":"two","text":"B"}},
+      {"item":{"type":"user_message","text":"second"}},
+      {"item":{"type":"reasoning","text":"think"}},
+      {"item":{"type":"assistant_message","text":"C"}},
+      {"item":{"type":"tool_call","callId":"heartbeat","name":"heartbeat","detail":{"type":"unknown","input":null,"output":null},"status":"completed","error":null}},
+      {"item":{"type":"assistant_message","text":"D"}},
+      {"item":{"type":"tool_call","callId":"delivered","name":"agent_message","detail":{"type":"unknown","input":null,"output":null},"status":"completed","error":null}},
+      {"item":{"type":"assistant_message","text":"E"}}
+    ]
+  },
+  {
+    "name": "plugin-identity-and-collisions",
+    "rows": [
+      {"item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":1,"data":{"v":1}},"turnId":"first"},
+      {"item":{"type":"plugin","pluginId":"q","id":"x","kind":"test","version":1,"data":{"v":2}}},
+      {"item":{"type":"assistant_message","text":"barrier"}},
+      {"item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":2,"data":{"v":3}},"turnId":"second"},
+      {"item":{"type":"tool_call","callId":"p/x","name":"shell","detail":{"type":"shell","command":"true"},"status":"running","error":null}},
+      {"item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":3,"data":{"v":4}}},
+      {"item":{"type":"plugin","pluginId":"p","id":"later","kind":"test","version":1,"data":{"v":5}}},
+      {"item":{"type":"plugin","pluginId":"p","id":"later","kind":"test","version":2,"data":{"v":6}}}
+    ]
+  },
+  {
+    "name":"empty-and-mixed-turn-ids",
+    "rows":[
+      {"item":{"type":"user_message","text":"empty is absent"},"turnId":""},
+      {"item":{"type":"reasoning","text":"one"}},
+      {"item":{"type":"reasoning","text":"two"},"turnId":""},
+      {"item":{"type":"assistant_message","text":"A","messageId":""}},
+      {"item":{"type":"assistant_message","text":"B","messageId":""},"turnId":""},
+      {"item":{"type":"user_message","text":"explicit"},"turnId":"explicit"},
+      {"item":{"type":"assistant_message","text":"C"}},
+      {"item":{"type":"tool_call","callId":"notify","name":"agent_finished","detail":{"type":"unknown","input":null,"output":null},"status":"completed","error":null}},
+      {"item":{"type":"assistant_message","text":"D"},"turnId":"explicit"}
+    ]
+  },
+  {
+    "name":"mixed-source-providers",
+    "rows":[
+      {"provider":"plugin","item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":1,"data":0}},
+      {"provider":"codex","item":{"type":"assistant_message","text":"imported"}}
+    ]
+  },
+  {"name":"empty","rows":[]}
+]

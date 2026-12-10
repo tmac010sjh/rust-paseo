@@ -1,0 +1,71 @@
+{
+  "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+  "implementation_commit": "9692f0c",
+  "round": 28,
+  "baseline": "@getpaseo/* 0.18.2, @xterm/addon-serialize 0.14",
+  "scope": "Terminal scroll region/origin source-state boundary and existing SDK replay compatibility; not full daemon acceptance",
+  "source_boundary": {
+    "passed": true,
+    "vectors": ["scroll-region", "origin-mode", "origin-pending-narrow", "origin-pending-wide", "saved-origin"],
+    "restore_cases": 30,
+    "rust_vs_source": { "attempted": 60, "passed": 60, "failed": 0 },
+    "node_vs_source": { "attempted": 60, "passed": 0, "failed": 60 },
+    "sdk_replay_compatibility_passed": false,
+    "failed_sdk_replay_cases": 24,
+    "capture_pages": 156,
+    "schema_checked_json_frames": 300,
+    "node_decoded_binary_frames": 136,
+    "process_tree_members_reaped": 60,
+    "reproduce": "node scripts/rp-3a-terminal-region-boundary.mjs --daemon /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon --output /tmp/rp-3a-terminal-region-boundary.json"
+  },
+  "bce_witness": {
+    "reproduced": true,
+    "rows": 2,
+    "cols": 8,
+    "scrollback_lines": 1,
+    "prefix_bytes": 19,
+    "prefix_hex": "0d0a1b5b34346d1b5b4b0d0a1b5b306d1b5b4b",
+    "node_replay_hex": "0d0a1b5b34346d1b5b38580d0a1b5b306d1b5b323b31481b5b3f323568",
+    "source_tail_background": "default",
+    "node_replay_tail_background": "blue (palette 4)",
+    "diagnostic_erase_restores_source": true,
+    "cause": "addon-serialize 0.14 keeps a default background reference across the first scrolling CR/LF, then omits ECH for the next default-background null row",
+    "production_or_oracle_packages_modified": false
+  },
+  "original_screen_chain": {
+    "passed": false,
+    "selected_vectors": 16,
+    "completed_vectors": 15,
+    "successful_restores_and_live_roundtrips": 90,
+    "expected_legacy_budget_rejections": 2,
+    "failed_restore_cases": 1,
+    "failure": "colored-scroll-save:visible-one-chunked:compare",
+    "first_difference": { "path": "rows.2.cells.4.4", "actual": 0, "expected": 16777216 },
+    "schema_checked_json_frames": 226,
+    "node_decoded_binary_frames": 436,
+    "process_tree_members_reaped": 32
+  },
+  "saved_cursor_boundary": {
+    "source_boundary_passed": true,
+    "restore_cases": 12,
+    "semantic_probes": 24,
+    "rust_vs_source_passed": 24,
+    "node_vs_source_failed": 24
+  },
+  "rust_verification": {
+    "daemon_tests_passed": 107,
+    "daemon_tests_failed": 0,
+    "new_network_test": "reconnect_restores_origin_margins_and_keeps_live_scroll_out_of_headers",
+    "network_restore_live_reconnect_rounds": 6,
+    "clippy_all_targets_exit_code": 0,
+    "clippy_warnings": "Existing subscribe_changes dead code, unused paseo-relay dependency and workspace package metadata warnings remain",
+    "cargo_incremental": 0,
+    "cargo_target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core",
+    "home_and_ports": "All temporary homes, loopback port 0 and temporary Unix sockets; no production access"
+  },
+  "limits": [
+    "Origin cursor outside current margins after DECRC and empty pending-wrap cells return recoverable CONFLICT instead of incorrect replay",
+    "Alternate-buffer origin transitions, custom tabs, reflow, complex grapheme clusters and remaining terminal modes still need independent coverage",
+    "No performance or RSS measurements were made"
+  ]
+}

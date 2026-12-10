@@ -1,0 +1,29 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "clients": 3,
+  "tcp_clients": 1,
+  "unix_clients": 2,
+  "schema_checked_json_frames": 29,
+  "diff_update_frames": 17,
+  "node_patch_comparisons": 6,
+  "node_controller_subscriptions": 7,
+  "node_controller_frames": 10,
+  "checks": [
+    "connection-local-ownership",
+    "replacement-fence",
+    "generated-trimmed-ids",
+    "bootstrap-before-update",
+    "release",
+    "tcp-unix",
+    "reconnect",
+    "deduplication",
+    "head-index-worktree",
+    "uncommitted-base-all",
+    "ignore-whitespace",
+    "error-recovery",
+    "structured-budget-recovery",
+    "healthy-peer"
+  ],
+  "scope": "read-only Node CheckoutSession + SessionDelivery using a memory-only diff manager; strict v0.18.2 DaemonClient observing real Git via isolated Rust daemon over TCP/Unix, with Node patch parser comparisons; excludes Node watcher runtime, modern ownedSubscriptions, Git writes, official UI/Relay and performance/RSS acceptance"
+}

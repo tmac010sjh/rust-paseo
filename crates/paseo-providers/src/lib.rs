@@ -1,3 +1,58 @@
-//! Agent provider adapters (`pi`, `claude`, `codex`) and singleflight catalog refresh.
+//! Pi, Claude, Codex and Antigravity adapters with bounded per-session runtimes.
+//!
+//! Pi's event/error types live at the crate root. Other provider codecs use
+//! [`contract`], also exported as [`CodecEvent`] and [`CodecError`]. Their
+//! session contracts differ; see the core PRD §5.2/§6 for the integration boundary.
 
+mod catalog;
+mod images;
+mod launch;
+mod pi;
+mod process;
+mod protocol;
+mod session;
+mod translate;
+mod types;
+
+use async_trait::async_trait;
+use std::sync::Arc;
+
+pub use catalog::Singleflight;
+pub use launch::PiLaunch;
+pub use pi::{PiProvider, ProviderSession};
+pub use protocol::PiProtocolAdapter;
+pub use session::{PiSession, PiSessionControl, PiTurn};
+pub use translate::PiEventTranslator;
+pub use types::*;
+
+pub mod antigravity;
+pub mod antigravity_catalog;
+pub mod claude;
+pub mod codex;
+pub mod contract;
+pub mod registry;
+pub mod runtime;
+pub use antigravity::{AntigravityCapabilities, AntigravityCodec};
+pub use antigravity_catalog::AntigravityCatalog;
+pub use claude::ClaudeCodec;
+pub use codex::{CodexCodec, CodexState};
+pub use contract::{
+    Action, Codec, Command, Event, PermissionDecision, PermissionMode, PersistenceHandle,
+    ProviderError as CodecError, ProviderEvent as CodecEvent, ProviderKind, Result as CodecResult,
+    ResumeHandle, SessionSpec, TurnOutcome,
+};
+pub use registry::ProviderRegistry;
+pub use runtime::{ExitReport, SessionHandle, spawn_session};
 pub const PROVIDERS_MODULE: &str = "paseo-providers";
+
+#[async_trait]
+pub trait AgentProvider: Send + Sync {
+    fn id(&self) -> &'static str;
+    async fn start_session(&self, config: SessionConfig) -> Result<ProviderSession, ProviderError>;
+    async fn open_session(&self, _config: SessionConfig) -> Result<PiSession, ProviderError> {
+        Err(ProviderError::Config(
+            "persistent sessions are not supported by this provider".into(),
+        ))
+    }
+    async fn catalog(&self) -> Result<Arc<ProviderCatalog>, ProviderError>;
+}

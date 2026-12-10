@@ -1,0 +1,11 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "clients": 3,
+  "schema_checked_json_frames": 14,
+  "node_decoded_binary_frames": 9,
+  "node_encoded_input_resize_frames": 4,
+  "delivered_bytes": 100,
+  "process_tree_members_reaped": 2,
+  "scope": "real v0.18.2 low-level strict DaemonClient and Node binary codec vs isolated Rust daemon and offline real PTY; two-client binary fanout including non-UTF-8, ack order, resize, JSON input, rename/list, disconnect/live reconnect, kill/exit and escaped descendant reaping; excludes default/full screen restore, high-level workspace terminal API, official UI and performance"
+}
