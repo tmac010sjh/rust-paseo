@@ -1,7 +1,7 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 11 轮最终验收。W3.1 / W3.3 前置均已完成，真实 daemon/CLI 生命周期、会话恢复、Provider/PTY 崩溃回收与总停机 deadline 已接通，正在执行固定源码后的完整验证与三轮串行实测。
+- 状态：第 11 轮完成正式验收。W3.1 / W3.3 前置均已完成；真实 daemon/CLI 生命周期、会话恢复、Provider/PTY 崩溃回收与总停机 deadline 已接通，固定源码的完整测试、严格 Clippy、独立 Oracle 与 release 三轮串行实测均已通过。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
 - 本轮范围：完整指定测试、Provider 回归、严格 Clippy、独立 Node helper / SDK / CLI Oracle 和 release 三轮串行耗时/RSS 对比；只修复由本子项目引入的验收缺陷。所有验证均在临时 home、临时端口运行，历史验证报告保持不变。
 
@@ -192,3 +192,22 @@
 - 性能口径保持 §13：release、4 worker、每轮各一个 Rust/Node 实例串行运行、50 个 WS 客户端各发 100 次 ping、保留全部原始 RTT 并用 nearest-rank 计算 P99；采样空闲/负载后 RSS 与 VmHWM，记录启动和带连接的 SIGTERM 退出耗时。基准入口须校验只读 Node server 确为 0.18.2、每个连接已完成 server_info 握手，并记录 CPU/架构、Node 版本及起止主机负载，便于解释共享主机抖动。完整五分钟 Agent/轮询混合压测是上位系统验收，不以该本地 ping 基准代替。Node 使用只读 v0.18.2 `createTestPaseoDaemon`（确定性 Provider），其启动包含测试 fixture 初始化；比较必须保留该限制。
 - 独立 Node helper、严格 v0.18.2 SDK 和 CLI 对拍分别出具本轮脱敏报告；第 10 轮已存在但尚未提交的两份 Oracle 证据随本轮保存，不重写其内容。最终数据与门禁结果追加于本节。
 - release CLI Oracle 首次在 host `serverId` 比较遇到异步发现竞态：只读 Node `connected-hosts/index.js` 的 `accept` 先异步持久化发现的 serverId，再判定 self_host；顺序执行的两次 CLI 读取可能跨过该提交。Rust CLI 直接透传 `hosts.list`，没有独立缓存。将原本位于比较之后的 `host disable` 检查提前，在 Node 共享 mutation writer 完成停用后再比较两份静态投影；仍比较 serverId 和所有原有字段，不加入重试、不删除断言、不变更 daemon/CLI 实现。原始失败单独保存为 `docs/validation/rp-3d-lifecycle-round11-cli-oracle-initial-failure.json`，随后重新完整运行 30 项对拍。
+
+### 14.1 最终交付与实测结果
+
+- 最终 Rust 源码为 `f25802c`，可复现 Oracle 与基准入口为 `a0dd9c3`。指定 `cargo test -p paseo-daemon -p paseo-cli` **327/327**、Provider 整包 **84/84**、`cargo clippy -p paseo-daemon -p paseo-cli --all-targets -- -D warnings`、`cargo fmt --all --check` 和两个二进制的 release 构建全部成功。所有 Cargo 构建/测试固定 `CARGO_INCREMENTAL=0` 与本子项目专属磁盘 target。
+- 独立 v0.18.2 Node helper **8/8**、release daemon 上的真实 SDK 恢复 **6/6**（9 帧通过官方 schema）、release CLI 对原版 Node daemon 的 **30/30** 均成功。3 项 CLI 生命周期 E2E 和 2 项真实 Provider/PTY 崩溃/正常停机测试包含在 327 项中。两处 lint 仅改私有参数和初始化表达式，最终无需 lint 豁免。
+- 总验证报告、完整复现命令与 release 二进制 SHA-256：[rp-3d-lifecycle-round11.json](../validation/rp-3d-lifecycle-round11.json)；三轮全部 30,000 个原始 RTT：[rp-3d-lifecycle-round11-bench.json](../validation/rp-3d-lifecycle-round11-bench.json)。每轮严格 Rust → 停机 → Node → 停机，50 连接、每连接 100 次 ping；每种服务共 15,000 次。Linux ARM64 / 4 核 Neoverse-N1，release Rust 4 worker，Node v26.13.1 + server 0.18.2。所有 home/端口均为临时隔离资源。
+
+| 指标 | Rust | Node 0.18.2 test daemon |
+| --- | ---: | ---: |
+| 第 1 / 2 / 3 轮 ping P99（ms） | 18.888 / 16.970 / 8.618 | 33.022 / 15.677 / 16.559 |
+| 合并 15,000 次 ping P99（ms） | 17.489 | 24.502 |
+| 空闲 RSS 三轮中位数（MiB） | 9.070 | 251.926 |
+| 负载后 RSS 三轮范围（MiB） | 19.219–19.766 | 272.195–278.590 |
+| 启动至 ready 三轮中位数（ms） | 44.871 | 2117.555 |
+| 带 50 连接 SIGTERM 至实际退出中位数（ms） | 42.688 | 67.427 |
+
+- 本地 ping 合并 P99 降低 **28.6%**，空闲 RSS 中位数降低 **96.4%**；Rust 三轮均满足本基准的 P99 < 50ms 和空闲 RSS < 35 MiB。第 2 轮 Rust P99 比 Node 高，不声称每轮都更快；这些是本次共享主机观测值，不是跨负载性能保证。
+- 起止主机 1 分钟负载为 10.80 / 9.74，未中断其他项目来获取独占 CPU。RTT 包含 JS 客户端调度；Node 测试 daemon 的确定性 Provider/fixture 与 Rust 的功能集合不同，Node 启动包含 fixture 初始化。RSS 仅为服务进程、没有活跃 Provider/PTY 子进程。本结果不覆盖真实模型、relay、官方 UI，也不替代上位 PRD 五分钟混合 Agent/短连接压测或 RSS 长期稳定性验收。
+- W3.4 约定的实现、隔离端到端恢复、日志轮转、鉴权健康、TTL、独立 Oracle 与三轮串行对比均已完成；本子项目可上报 `done=true`。上位系统混合负载与生产割接仍由集成流水线单独验收，本轮没有触碰生产 home、6767 listener 或只读 Node 安装。
