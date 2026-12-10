@@ -16,6 +16,13 @@
 | `tests/node_compat/oracle.mjs` | 仅内存的 WS 协议夹具；不启动任何 Provider / 子 Agent |
 | `tests/node_compat/daemon.mjs` | 真实 Rust Daemon 的隔离启动、就绪读取、凭据与退出清理，以及有限 SDK/CLI 冒烟 |
 | `tests/node_compat/daemon.test.mjs` | 启动失败、就绪分块、超时、输出上限、异常退出与清理反例 |
+| `tests/node_compat/integration.mjs` | 真实 SDK/CLI 三方向、完整 PID 发现适配、离线 Provider 注入、状态/副作用/持久化断言 |
+| `tests/node_compat/node-daemon-worker.mjs`、`tests/node_compat/controlled-provider.py` | 原版 Node Daemon 隔离子进程与 Pi/Claude 离线协议进程，禁止真实模型调用 |
+| `tests/node_compat/relay.mjs` | 原版严格 SDK 经随机回环 protected Noise 的真实生命周期、重连与回收 |
+| `tests/node_compat/benchmark.mjs` | 三轮串行同 SDK release 耗时、status 延迟与 Daemon/进程树 RSS 对比 |
+| `crates/paseo-daemon/src/session_context.rs`、`crates/paseo-daemon/tests/node_sdk_creation.rs` | 真实 SDK 所选现代/旧版创建、receipt 订阅、独立连接幂等及嵌套 compound 回归 |
+| `crates/paseo-cli/src/args.rs`、`crates/paseo-cli/src/execute.rs` | Oracle 揭示的 project create 命令及缺失 Agent 错误投影补齐 |
+| `tests/fixtures/node_compat/*round9*.json` | 正式双向集成、独立 golden 差分、三轮串行基准与门禁脱敏证据；无效首轮基准另行标注 |
 | `tests/node_compat/wire.mjs`、`tests/node_compat/wire.test.mjs` | 只读原版 schema WS workspace 探针及负例，不走 SDK legacy 合成路径，不冒称原版 SDK |
 | `tests/fixtures/node_compat/daemon-smoke-round5-report.json` | 第 5 轮真实 Daemon 有限冒烟证据，保留 fullInterop=false；仅证明 SDK/CLI fallback 观察，不作为直接 workspace 列表证据 |
 | `tests/fixtures/node_compat/daemon-smoke-round6-report.json` | 第 6 轮重启前后真实 workspace 查询及归档副作用证据，保留全互通 pending |
@@ -246,3 +253,12 @@
 - 本轮先独立重放反向真实生命周期与 20 条固定语料差分，然后用重建的当前 worktree 二进制执行默认全方向入口。仅在所有方向及 protected relay 检查通过时保持 `fullInterop=true`；有限单方向报告仍为 false。
 - 三轮串行基准使用 release Rust Daemon 和相同原版 SDK 业务步骤，交替先后顺序；保留 6 个原始样本、90 条/实现 status 延迟、Daemon RSS/HWM 与 Provider 进程树 RSS。明确 Node 内存 Provider 与 Rust 离线子进程的区别，不将窄口径结果推导为混合负载 SLO。
 - 最终验证覆盖 Cargo 全 workspace、Node 离线反例、默认完整入口；结果与重放方式记录在本 PRD 和本套件 README，脱敏证据只新增 round9 文件。默认入口须在仅执行 `cargo test --workspace` 后也能定位/构建所需二进制，不依赖上轮手工 build 的残留。
+- 第 9 轮首次三轮对比的发现：`publishDiscovery` 的 `{pid,listen}` 简化记录可供 CLI 读凭据，但原版 `pid-lock.js` 的 `parsePidLockInfo` 还要求 `startedAt`、`hostname`、`uid`；原版 status 读取无效记录会进行 10 × 50ms 重试。初次测得的约 61× 总耗时比值因此无效，不能作为性能结论。保留 `benchmark-round9-before-discovery-fix.json` 并明确标记 invalid comparison；先补齐仅本次临时 home 的完整原版 PID 记录，再重做三轮。该记录仍是测试适配，不声称 Daemon 原生 discovery 已完成，也不修改历史 smoke 证据。
+
+## 21. 第 9 轮阶段验证与性能证据
+
+- `ce96ad0` 已提交嵌套 compound cwd、无键 agent response 与 SDK 鉴权/独立连接幂等断言；创建回归 **2/2**、离线 Node 协议/进程/wire **44/44** 通过。
+- 独立原版 golden 差分 **57/57** 通过（SDK 16、包版本 1、Node/Rust CLI 各 20），证据 `tests/fixtures/node_compat/differential-round9-report.json`；反向原版 Node Daemon 生命周期 **9/9** 单独通过。默认全套首次 **97/97**、4 个方向 passed、无 pending，尚须补全 discovery 后最终门禁再次确认。
+- 修复完整 PID 记录后，三轮串行 release 实测证据为 `tests/fixtures/node_compat/benchmark-round9-report.json`。同 SDK 受控负载中位耗时 **391.956 ms（Rust）/ 633.726 ms（Node）**，比值 **1.617×**、耗时下降 **38.151%**；Daemon 采样峰值 RSS 的三轮中位数 **20.148 / 261.535 MiB**，下降 **92.296%**；含离线 Provider 的进程树为 **30.742 / 261.535 MiB**，下降 **88.246%**。原版内存 Provider 与 Rust 协议子进程存在实现差别，不能推导真实模型性能。
+- 每方向 90 个 status 串行样本的 nearest-rank P99 为 **13.431 / 22.764 ms**；startup 中位数 **64.244 / 2702.571 ms**，包括适配器/SDK 握手。小样本、串行控制负载、三次 RSS 快照均不能证明五分钟混合负载 SLO；保留原始延迟、各轮采样、主机 load 与二进制摘要。每个定时 status 都断言非退化的合法 `startedAt`，防止无效 PID 重试再次污染基准。
+- 首次完整 Cargo 命令在链接阶段因磁盘 `No space left on device` 退出 101，未运行 Node 后半段；仅从本任务 target 中超过十分钟的 ELF 可执行文件移除调试符号，回收约 **8.14 GiB**，不执行 cargo clean、不改 release 产物。保留失败日志 `target/node-compat/cargo-workspace-round9.log`，使用完全相同验收命令重试；只有重试完整通过才可 done。

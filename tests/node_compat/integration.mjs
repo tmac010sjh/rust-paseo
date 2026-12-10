@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { access, copyFile, chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
+import { hostname } from 'node:os';
 import {
-  ROOT, CompatFailure, assertEndpoint, assertCliArgs, check, compareJson, makeSandbox,
+  BASELINE, ROOT, CompatFailure, assertEndpoint, assertCliArgs, check, compareJson, makeSandbox,
   normalizeCli, runProcess, withinDeadline,
 } from './harness.mjs';
 import { connectClient } from './oracle.mjs';
@@ -29,8 +30,11 @@ export async function prepareProject(sandbox) {
 }
 
 export async function publishDiscovery(daemon, sandbox) {
+  // Original daemon status reads the full PID-lock shape. A {pid,listen}-only
+  // fixture makes it retry ten times before falling back to degraded metadata.
   await writeFile(path.join(sandbox.env.PASEO_HOME, 'paseo.pid'), JSON.stringify({
-    pid: daemon.pid, listen: daemon.endpoint,
+    pid: daemon.pid, listen: daemon.endpoint, startedAt: new Date().toISOString(),
+    hostname: hostname(), uid: process.getuid(),
   }), { mode: 0o600 });
 }
 
@@ -53,6 +57,9 @@ export async function startControlledRust(binary, sandbox) {
 
 export async function startNodeDaemon(reference, sandbox) {
   const cliRoot = path.dirname(path.dirname(reference.cliEntry));
+  const serverPackage = JSON.parse(await readFile(path.join(cliRoot, 'node_modules/@getpaseo/server/package.json'), 'utf8'));
+  if (serverPackage.version !== BASELINE) throw new CompatFailure('BASELINE_MISMATCH', 'Original Node server must match the reference version');
+  reference.versions.server = serverPackage.version;
   sandbox.env.PASEO_HOME = path.join(sandbox.root, 'node/.paseo');
   const daemon = await startManagedDaemon(process.execPath, [
     path.join(ROOT, 'tests/node_compat/node-daemon-worker.mjs'), cliRoot, sandbox.root,
@@ -123,6 +130,7 @@ export async function exerciseLiveSdk(reference, report, binary) {
       const status = await withinDeadline(client.getDaemonStatus({ includeProviders: false, timeout: 1500 }));
       assert.equal(status.pid, daemon.pid);
       assert.equal(status.listen, daemon.endpoint);
+      assert(Number.isFinite(Date.parse(status.startedAt)));
     });
     const project = await check(report, `${prefix}.project`, async () => {
       const result = await withinDeadline(client.addProject(path.join(sandbox.root, 'project')));
@@ -237,6 +245,9 @@ export async function exerciseLiveCli(reference, report, binaries, kind) {
       return actual.data;
     };
     await check(report, `${prefix}.status`, async () => {
+      const status = await withinDeadline(observer.getDaemonStatus({ includeProviders: false, timeout: 1500 }));
+      assert.equal(status.pid, daemon.pid);
+      assert(Number.isFinite(Date.parse(status.startedAt)));
       assert.equal((await diff(['status'])).connectedDaemon, 'reachable');
     });
     const project = await check(report, `${prefix}.project-create-list`, async () => {
