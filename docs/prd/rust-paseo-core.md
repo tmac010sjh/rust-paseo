@@ -135,6 +135,19 @@
 
 ---
 
+## 5.3 Daemon CLI 公开 RPC 补齐（2026-12-10，解阻 `rp-3c-rust-cli`）
+
+- **背景**：`rp-3a-daemon-ws-core` 合入 `6830aa2` 后，`rp-3c-rust-cli` 在 88% 阻塞于 Daemon 侧 6 项缺失公开接口（`hosts.*`、`daemon.get_status.request`、`import_agent_request`、`workspace.create.request` worktree 创建、`agent.create.request` 原子 `initialPrompt` 及 per-agent `env`/`modeId`/`images`）。
+- **已交付接口与路径**：
+  1. `crates/paseo-daemon/src/hosts.rs` 与 `dispatch.rs`：实现 `hosts.list/add/update/remove.request`、原子 `0600` 持久化 `<home>/hosts.json` 与对齐 `@getpaseo/protocol` `parseHostTarget` 的脱敏 `targetDescription` 及错误码（`host_unknown` / `invalid_connection` / `source_conflict` / `resource_limit`），`observe: true` 明确返回 `UNSUPPORTED_REQUEST`。
+  2. `crates/paseo-daemon/src/dispatch.rs` 与 `provider_runs.rs`：实现 `daemon.get_status.request`（返回 `serverId`/`version`/`pid`/`nodePath`/`startedAt`/`listen`/`relay`/非阻塞可执行探测 `providers`/`terminalCleanupUnconfirmed`），并在 `server_info.features` 声明 `daemonStatusRpc: true`、`backgroundWorkspaces: true`、`backgroundAgents: true`。
+  3. `crates/paseo-daemon/src/dispatch.rs`：实现 `import_agent_request`（兼容 `{provider, sessionId}` 与 `{providerId, providerHandleId}`、自动复用/建 workspace、活跃会话防重复、已归档会话校验 cwd 后恢复，返回标准 `status: agent_resumed` / `agent_create_failed`）。
+  4. `crates/paseo-daemon/src/persistent_directory.rs`：实现 `workspace.create.request` 的 `source.kind == "worktree"`（支持官方协议字面量 `"branch-off"` 与 `"checkout"`，调用 `paseo-git::GitService::create_worktree` 落盘于 `<home>/worktrees/<projectId>/<slug>`；PR checkout 明确报 `UNSUPPORTED_REQUEST`）。
+  5. `crates/paseo-daemon/src/dispatch.rs`、`manager.rs` 与 `provider_runs.rs`：实现 `agent.create.request` 原子 `initialPrompt`（含失败回滚防孤儿）、`worktree` 目标、`env`、`config.modeId`（含 `set_agent_mode_request`、`currentModeId`、`availableModes` 与 `PermissionMode` 映射）及 `images` 校验与 `0600` 落盘（`<home>/attachments/<agentId>/`，写入 `user_message.images` `UploadedImage` 并将本地附件路径附于 Provider 输入），同步放通 `send_agent_message_request` 的 `images` 与 `sourceAgentId`。
+- **验证**：新增 `crates/paseo-daemon/tests/cli_rpcs.rs`（5 项端到端隔离测试），并在 `pi-dev/merge-integration-main` 通过全量 `cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、`cargo test --locked --workspace` 与 14 项 Python 集成门禁测试（使用 `CARGO_INCREMENTAL=0` 与磁盘目录 `target/wt-merge-integration-main`，零触碰生产 `~/.paseo/` 或端口 6767）。
+
+---
+
 ## 6. 常驻集成主干与 Cargo 门禁（W5）
 
 - 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。
@@ -142,6 +155,9 @@
 - 第 2 轮差异记录与处理：外层新增 `worktree: false`、无代码分支的 `ops-dispatch-guardian`，隔离 worktree 内的旧配置未同步，原脚本因此拒绝整个计划。新增显式 `--config <config.json>`，允许集成者审阅并指定监督器配置的只读快照，默认仍使用版本管理中的配置；报告记录配置与状态快照 SHA-256。仅显式配置为 `worktree: false` 的任务列入 `non_sources`，不得解析或合入它的分支，也不得作为代码任务的依赖。未配置的状态项仍拒绝，不能自动忽略未知代码任务。
 - 计划仅用于审阅，不执行合并。集成者核对源 worktree 干净及验收对应的提交，按固定 SHA 合并；保留原分支提交和两个父提交的 merge commit。Cargo.lock 冲突应保留各方 manifest 依赖并重新解析，PRD 冲突应保留各自约定；不回滚他人成果。
 - 第 10 轮集成与目录纠正：按监督器配置快照新增 W2.3 Antigravity 来源，固定合入已完成且独立验收通过的 `dbd16c3c75eff83d7a9a5a7eb5ed6d5ffbb6e88c`，保留 §5.2 原生 print 协议范围及四 Provider 共存回归，不扩大为 daemon 接线验收。发现门禁脚本仍使用历史 `/dev/shm` 构建目录，与当前流水线磁盘 target 约束冲突；门禁强制改用 `/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main`，保持 `CARGO_INCREMENTAL=0`，不清理或重写历史验证证据。
+- 第 11 轮起点差异与处理：进入 worktree 时 HEAD 已由外部 fast-forward 从 `6faeb56555fd843d5810437c631f2baf3835db85` 移到 Daemon `6830aa296a44304aedc8f1194f1fc572a480186d`；监督器虽报该来源 done，但独立验收仍为“未运行”，不满足本节合入条件。保留现有历史，不将这次外部快进记为已验收双父合并。计划新增 `unverified_in_head`，列出未完成、被阻塞或独立验收未通过但固定分支 tip 已是 HEAD 祖先的来源及原因；它们仍留在 waiting，不满足下游依赖。对当前树执行的本地 Cargo 门禁只证明当前树的集成检查结果，不能代替外层独立验收或补造合并父提交。本轮首轮 fmt 门禁发现 Daemon checkout 订阅测试及随 path dependency 自动纳入 workspace 的 `vendor/vt100` 未遵循当前默认 rustfmt；统一格式后继续原有严格门禁，不排除 vendor 或放宽格式规则，失败日志保留。
+- 第 13 轮工具链差异与处理：当前 Rust/Clippy 工具链将 `clippy::cargo-common-metadata` 作为 `-D warnings` 门禁错误，旧 workspace manifest 缺少包描述、仓库、关键词和分类；补齐统一公共元数据及各 package 的 workspace 继承，vendor `vt100` 保留自己的描述并补齐其余字段。同步修正新工具链要求的嵌套 or-pattern；不降低严格 clippy 等级，不改变依赖或 Cargo.lock。
+- 第 15 轮中断恢复与门禁收尾：接续第 11–14 轮未提交修复，保留外部快进历史和 `unverified_in_head` 报警；当前监督器仍未独立验收 Daemon，不新增已验收来源。Git refresh 回归曾把等待旧任务后的第三次读取仍命中 250ms TTL 当作所有权条件，主机调度可导致合法重新加载；改用仅测试可见的 flight 快照，直接验证失效后通道被替换、旧任务完成不覆盖新通道及其 `Arc` 结果，并保留精确两次加载断言。存储 registry 仅将辅助函数移到测试模块前并统一 rustfmt，修复 `items_after_test_module`，不放宽 lint 或改变持久化行为。完成上述收尾后对最终暂存树重跑完整门禁，记录暂存树与提交树一致性；本地测试通过仍不能替代来源外层验收。
 - `scripts/integration_gate.py gate` 仅在上述隔离分支运行，要求新文件和所有修改均已暂存，确保待提交内容与实测内容一致；强制 `CARGO_INCREMENTAL=0` 和上述专用磁盘 target，依次执行脚本测试、`cargo fmt --all -- --check`、`cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 及 diff 空白检查。任一失败即停止，输出命令、返回码及门禁前后受版本管理文件状态的 JSON 证据；未解决的冲突不得运行或提交。
 - 脚本及测试路径为 `scripts/integration_gate.py`、`scripts/tests/test_integration_gate.py`，本轮原始日志和门禁报告存入本 worktree 忽略的 `target/integration/`。交接记录本轮合入 SHA、实际测试结果及尚未完成的上游；部分基础 crate 全绿不能宣称整体产品已完成。
 - 第 2 轮日志差异：W2.1 已提交的 Cargo 验收原始 `.log` 含命令自然输出的末尾空行。为保留源证据逐字节不变，`.gitattributes` 仅对 `crates/paseo-providers/tools/results/**/*.log`（含该目录直接文件）关闭 `blank-at-eof` 空白规则，其他空白错误与所有源码检查保持启用；不修写上游历史日志。
