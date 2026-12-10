@@ -9,9 +9,12 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use crate::{
+    hosts::HostStore,
     manager::{AgentManager, AgentPhase, NewAgent},
     persistent_directory::PersistentDirectory,
-    provider_runs::{ProviderLaunchConfig, ProviderRuns, SendOutcome},
+    provider_runs::{
+        ProviderLaunchConfig, ProviderRuns, SendOutcome, parse_permission_mode, validate_images,
+    },
     resource_locks::ResourceLocks,
     terminal_service::TerminalService,
     terminal_streams::TerminalStreams,
@@ -61,6 +64,9 @@ impl DispatchError {
             message,
         }
     }
+    pub(crate) fn coded(code: &'static str, message: &'static str) -> Self {
+        Self { code, message }
+    }
 }
 
 impl From<StorageError> for DispatchError {
@@ -82,12 +88,14 @@ pub struct SessionDispatcher {
     directory: PersistentDirectory,
     git_execution: crate::git_execution::GitExecution,
     checkout_pipeline: crate::checkout_pipeline::CheckoutPipeline,
+    hosts: HostStore,
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
     terminals: Arc<TerminalService>,
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
+    started_at: String,
 }
 
 impl SessionDispatcher {
@@ -145,9 +153,12 @@ impl SessionDispatcher {
             git_execution.clone(),
             storage.workspaces.clone(),
         );
+        let hosts = HostStore::open(storage.home.path().to_path_buf(), server_id.clone()).await?;
+        let started_at = now();
         Ok(Arc::new(Self {
             git_execution,
             checkout_pipeline,
+            hosts,
             directory: PersistentDirectory::new(storage, git),
             terminals,
             manager,
@@ -155,6 +166,7 @@ impl SessionDispatcher {
             providers,
             agent_locks,
             server_id,
+            started_at,
         }))
     }
 
@@ -187,6 +199,7 @@ impl SessionDispatcher {
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
             "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":false,
+                "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }
@@ -681,10 +694,17 @@ impl SessionDispatcher {
                 ))
             }
             "resume_agent_request" => self.resume_agent(request).await,
+            "import_agent_request" => self.import_agent(request).await,
             "update_agent_request" => self.update_agent(request).await,
+            "set_agent_mode_request" => self.set_agent_mode(request).await,
             "set_agent_model_request" => self.set_agent_model(request).await,
             "set_agent_thinking_request" => self.set_agent_thinking(request).await,
             "wait_for_finish_request" => self.wait_for_finish(request).await,
+            "daemon.get_status.request" => self.daemon_status(request).await,
+            "hosts.list.request" => self.hosts_list(request).await,
+            "hosts.add.request" => self.hosts_add(request).await,
+            "hosts.update.request" => self.hosts_update(request).await,
+            "hosts.remove.request" => self.hosts_remove(request).await,
             // Remaining request families fail explicitly until their adapters are wired.
             _ => Err(DispatchError::unsupported("Request is not integrated yet")),
         }
@@ -749,25 +769,106 @@ impl SessionDispatcher {
 
     async fn create_agent(&self, request: &Value) -> Result<(Value, Option<Value>)> {
         // Reject unsupported side effects before allocating a receipt or resource.
-        if ["initialPrompt", "git", "worktree"]
-            .iter()
-            .any(|key| request.get(key).is_some())
+        if request.get("git").is_some()
+            || request["attachments"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
         {
             return Err(DispatchError::unsupported(
-                "Agent launch and worktree setup are not integrated yet",
+                "Legacy git and file attachments on agent creation are not integrated yet",
             ));
         }
+        if let Some(worktree) = request.get("worktree")
+            && worktree["mode"] == "checkout-pr"
+        {
+            return Err(DispatchError::unsupported(
+                "PR worktree checkout is not integrated yet",
+            ));
+        }
+        let initial_prompt = match request.get("initialPrompt") {
+            Some(v) => {
+                let prompt = v
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.len() <= 16 * 1024)
+                    .ok_or_else(|| {
+                        DispatchError::invalid("Initial prompt must contain 1..16384 text bytes")
+                    })?;
+                Some(prompt.to_owned())
+            }
+            None => None,
+        };
+        let _ = validate_images(request.get("images"))?;
+        let env_map = validate_env(request.get("env"))?;
+
         let config = &request["config"];
         let provider = text(config, "provider")?;
         if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
             return Err(DispatchError::invalid("Unsupported provider"));
         }
-        let cwd = PersistentDirectory::canonical_directory(text(config, "cwd")?)
-            .await?
-            .to_string_lossy()
-            .into_owned();
+        let mode_id = match config.get("modeId") {
+            Some(Value::String(m)) => {
+                let _ = parse_permission_mode(m)?;
+                Some(m.clone())
+            }
+            Some(Value::Null) | None => None,
+            _ => return Err(DispatchError::invalid("Invalid modeId")),
+        };
+
+        let mut workspace_id = request["workspaceId"].as_str().map(str::to_owned);
+        let cwd = if let Some(worktree) = request.get("worktree")
+            && workspace_id.is_none()
+        {
+            let source = match worktree["mode"].as_str() {
+                Some("branch-off") => {
+                    let mut s = json!({
+                        "kind": "worktree",
+                        "cwd": text(config, "cwd")?,
+                        "action": "branch-off",
+                    });
+                    if let Some(v) = worktree.get("branchName").filter(|v| v.is_string()) {
+                        s["branchName"] = v.clone();
+                    }
+                    if let Some(v) = worktree.get("baseBranch").filter(|v| v.is_string()) {
+                        s["baseBranch"] = v.clone();
+                    }
+                    if let Some(v) = request.get("worktreeName").filter(|v| v.is_string()) {
+                        s["worktreeSlug"] = v.clone();
+                    }
+                    s
+                }
+                Some("checkout-branch") => {
+                    let mut s = json!({
+                        "kind": "worktree",
+                        "cwd": text(config, "cwd")?,
+                        "action": "checkout",
+                    });
+                    if let Some(v) = worktree.get("branch").filter(|v| v.is_string()) {
+                        s["refName"] = v.clone();
+                    }
+                    if let Some(v) = request.get("worktreeName").filter(|v| v.is_string()) {
+                        s["worktreeSlug"] = v.clone();
+                    }
+                    s
+                }
+                _ => return Err(DispatchError::invalid("Invalid worktree target")),
+            };
+            let ws = self
+                .directory
+                .create_worktree_workspace(&json!({"source": source}))
+                .await?;
+            workspace_id = ws["id"].as_str().map(str::to_owned);
+            ws["workspaceDirectory"]
+                .as_str()
+                .ok_or_else(|| DispatchError::internal("Worktree directory missing"))?
+                .to_owned()
+        } else {
+            PersistentDirectory::canonical_directory(text(config, "cwd")?)
+                .await?
+                .to_string_lossy()
+                .into_owned()
+        };
         let _workspace_guard: Option<(OwnedMutexGuard<()>, Arc<Value>)> =
-            if let Some(ws_id) = request["workspaceId"].as_str() {
+            if let Some(ws_id) = workspace_id.as_deref() {
                 let guard = self.directory.lock_workspace(ws_id).await?;
                 if guard.1["cwd"] != cwd {
                     return Err(DispatchError::invalid(
@@ -803,22 +904,38 @@ impl SessionDispatcher {
             lease.claim("agent", &agent_id, false).await?;
             let mut receipt = lease.read().await?;
             receipt.snapshot["agentId"] = json!(agent_id);
-            receipt.snapshot["workspaceId"] = request["workspaceId"].clone();
+            receipt.snapshot["workspaceId"] = json!(workspace_id);
             receipt.in_flight = Some("agent".into());
             lease.save(receipt).await?;
         }
         let timestamp = now();
+        let mut stored_config = config.clone();
+        stored_config["cwd"] = json!(cwd);
         let mut extra = BTreeMap::new();
-        extra.insert("config".into(), config.clone());
+        extra.insert("config".into(), stored_config);
         for key in ["title", "model", "thinkingOptionId"] {
             if let Some(value) = config.get(key) {
                 extra.insert(key.into(), value.clone());
             }
         }
+        if let Some(mode_id) = mode_id {
+            extra.insert("modeId".into(), json!(mode_id));
+        }
+        if let Some(env_map) = env_map {
+            extra.insert("env".into(), json!(env_map));
+        }
         for key in ["internal", "background"] {
             if let Some(value) = request.get(key) {
                 extra.insert(key.into(), value.clone());
             }
+        }
+        let mut labels: BTreeMap<String, String> =
+            serde_json::from_value(request["labels"].clone())
+                .map_err(|_| DispatchError::invalid("Invalid labels"))?;
+        if let Some(caller) = request["callerAgentId"].as_str().filter(|s| !s.is_empty()) {
+            labels
+                .entry("paseo.parentAgentId".into())
+                .or_insert_with(|| caller.to_owned());
         }
         let record = AgentRecord {
             id: agent_id.clone(),
@@ -826,11 +943,10 @@ impl SessionDispatcher {
             cwd: cwd.clone(),
             created_at: timestamp.clone(),
             updated_at: timestamp,
-            workspace_id: request["workspaceId"].as_str().map(str::to_owned),
+            workspace_id,
             archived_at: None,
             last_status: "idle".into(),
-            labels: serde_json::from_value(request["labels"].clone())
-                .map_err(|_| DispatchError::invalid("Invalid labels"))?,
+            labels,
             metadata: serde_json::from_value(request.get("metadata").cloned().unwrap_or(json!({})))
                 .map_err(|_| DispatchError::invalid("Invalid metadata"))?,
             extra,
@@ -838,7 +954,7 @@ impl SessionDispatcher {
         self.storage().agents.upsert(record.clone()).await?;
         self.manager
             .create(NewAgent {
-                id: agent_id,
+                id: agent_id.clone(),
                 provider: provider.into(),
                 cwd,
                 workspace_id: record.workspace_id.clone(),
@@ -846,7 +962,37 @@ impl SessionDispatcher {
             })
             .await
             .map_err(|_| DispatchError::internal("Agent state creation failed"))?;
-        let agent = self.agent_snapshot(&record).await?;
+
+        if let Some(prompt) = initial_prompt {
+            let msg_id = request["clientMessageId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
+            let mut send_req = json!({
+                "type": "send_agent_message_request",
+                "agentId": agent_id,
+                "text": prompt,
+                "messageId": msg_id,
+                "requestId": request["requestId"],
+            });
+            if let Some(images) = request.get("images") {
+                send_req["images"] = images.clone();
+            }
+            if let Err(err) = self.providers.send(&send_req).await {
+                let _ = self.storage().agents.remove(&agent_id).await;
+                self.manager.remove(&agent_id).await;
+                return Err(err);
+            }
+        }
+
+        let current_record = self
+            .storage()
+            .agents
+            .get(&agent_id)
+            .map(|r| (*r).clone())
+            .unwrap_or(record);
+        let agent = self.agent_snapshot(&current_record).await?;
         let creation = if let Some(lease) = lease {
             let mut receipt = lease.read().await?;
             receipt.snapshot["phase"] = json!("completed");
@@ -945,9 +1091,16 @@ impl SessionDispatcher {
             "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
             "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else {"idle"},
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":supports_persistence,
-                "supportsDynamicModes":false,"supportsMcpServers":false,"supportsReasoningStream":true,
+                "supportsDynamicModes":true,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
-            "currentModeId":null,"availableModes":[],"pendingPermissions":self.providers.pending_permissions(&record.id).await,"persistence":persistence,
+            "currentModeId":record.extra.get("modeId").cloned().unwrap_or(Value::Null),
+            "availableModes":[
+                {"id":"default","label":"Default"},
+                {"id":"acceptEdits","label":"Accept Edits"},
+                {"id":"plan","label":"Plan"},
+                {"id":"bypassPermissions","label":"Bypass Permissions"}
+            ],
+            "pendingPermissions":self.providers.pending_permissions(&record.id).await,"persistence":persistence,
             "title":record.extra.get("title").unwrap_or(&Value::Null),"labels":record.labels,"metadata":record.metadata,
             "archivedAt":record.archived_at,
         });
@@ -988,7 +1141,342 @@ impl SessionDispatcher {
                 });
             }
         }
+        if let Some(imported) = record.extra.get("importedHandleId").and_then(Value::as_str)
+            && !imported.is_empty()
+        {
+            return json!({
+                "provider": record.provider,
+                "sessionId": imported,
+                "nativeHandle": imported,
+            });
+        }
         Value::Null
+    }
+
+    async fn import_agent(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let fail = |msg: &str| {
+            Ok(reply(
+                "status",
+                json!({
+                    "status": "agent_create_failed",
+                    "requestId": req_id,
+                    "error": msg,
+                }),
+            ))
+        };
+        let provider = request["providerId"]
+            .as_str()
+            .or_else(|| request["provider"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let handle_id = request["providerHandleId"]
+            .as_str()
+            .or_else(|| request["sessionId"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let (Some(provider), Some(handle_id)) = (provider, handle_id) else {
+            return fail("Import requires providerId and providerHandleId");
+        };
+        if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
+            return fail("Unsupported provider");
+        }
+        if handle_id.len() > 1024 || handle_id.contains('\0') {
+            return fail("Invalid provider session handle");
+        }
+        let Some(raw_cwd) = request["cwd"].as_str().filter(|s| !s.trim().is_empty()) else {
+            return fail("Import requires cwd from the selected provider session");
+        };
+        let cwd_path = match PersistentDirectory::canonical_directory(raw_cwd).await {
+            Ok(p) => p,
+            Err(err) => return fail(err.message),
+        };
+        let cwd = cwd_path.to_string_lossy().into_owned();
+        let req_labels: BTreeMap<String, String> = match request.get("labels") {
+            Some(v) if !v.is_null() => match serde_json::from_value(v.clone()) {
+                Ok(l) => l,
+                Err(_) => return fail("Invalid labels"),
+            },
+            _ => BTreeMap::new(),
+        };
+        let ws = match self
+            .directory
+            .ensure_workspace_for_cwd(&cwd_path, request["workspaceId"].as_str())
+            .await
+        {
+            Ok(ws) => ws,
+            Err(err) => return fail(err.message),
+        };
+        let ws_id = ws["id"].as_str().map(str::to_owned);
+
+        let matching: Vec<_> = self
+            .storage()
+            .agents
+            .list_all()
+            .into_iter()
+            .filter(|rec| {
+                if rec.provider != provider {
+                    return false;
+                }
+                rec.id == handle_id
+                    || rec
+                        .extra
+                        .get("providerResume")
+                        .and_then(|v| v["native_id"].as_str())
+                        == Some(handle_id)
+                    || rec.extra.get("importedHandleId").and_then(Value::as_str) == Some(handle_id)
+            })
+            .collect();
+
+        if matching.iter().any(|rec| rec.archived_at.is_none()) {
+            return fail(&format!(
+                "Provider session is already imported: {handle_id}"
+            ));
+        }
+
+        let agent_id =
+            if let Some(archived) = matching.into_iter().find(|rec| rec.archived_at.is_some()) {
+                if archived.cwd != cwd {
+                    return fail(&format!(
+                        "Provider session cwd does not match import cwd: {handle_id}"
+                    ));
+                }
+                let existing_id = archived.id.clone();
+                let _guard = self.agent_locks.lock(existing_id.clone()).await;
+                let ts = now();
+                let ws_clone = ws_id.clone();
+                let labels_clone = req_labels.clone();
+                self.storage()
+                    .agents
+                    .update(&existing_id, move |record| {
+                        record.archived_at = None;
+                        if record.last_status == "closed" {
+                            record.last_status = "idle".into();
+                        }
+                        if ws_clone.is_some() {
+                            record.workspace_id = ws_clone.clone();
+                        }
+                        for (k, v) in &labels_clone {
+                            record.labels.insert(k.clone(), v.clone());
+                        }
+                        record.updated_at = ts.clone();
+                        Ok(())
+                    })
+                    .await?;
+                self.manager
+                    .unarchive(&existing_id)
+                    .await
+                    .map_err(|_| DispatchError::internal("Agent unarchive failed"))?;
+                existing_id
+            } else {
+                let new_id = Uuid::new_v4().to_string();
+                let ts = now();
+                let mut extra = BTreeMap::new();
+                extra.insert("config".into(), json!({"provider": provider, "cwd": cwd}));
+                extra.insert("importedHandleId".into(), json!(handle_id));
+                if provider != "pi" {
+                    extra.insert(
+                        "providerResume".into(),
+                        json!({
+                            "provider": provider,
+                            "native_id": handle_id,
+                            "cwd": cwd,
+                        }),
+                    );
+                }
+                let record = AgentRecord {
+                    id: new_id.clone(),
+                    provider: provider.into(),
+                    cwd: cwd.clone(),
+                    created_at: ts.clone(),
+                    updated_at: ts,
+                    workspace_id: ws_id,
+                    archived_at: None,
+                    last_status: "idle".into(),
+                    labels: req_labels,
+                    metadata: BTreeMap::new(),
+                    extra,
+                };
+                self.storage().agents.upsert(record).await?;
+                self.manager
+                    .create(NewAgent {
+                        id: new_id.clone(),
+                        provider: provider.into(),
+                        cwd,
+                        workspace_id: self
+                            .storage()
+                            .agents
+                            .get(&new_id)
+                            .and_then(|r| r.workspace_id.clone()),
+                        title: None,
+                    })
+                    .await
+                    .map_err(|_| DispatchError::internal("Imported agent state creation failed"))?;
+                new_id
+            };
+
+        let record = self
+            .storage()
+            .agents
+            .get(&agent_id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        let timeline_size = self
+            .storage()
+            .timelines
+            .tail(&agent_id, 1)
+            .await
+            .map(|page| page.rows.last().map_or(0u64, |r| r.seq))
+            .unwrap_or(0);
+        let agent = self.agent_snapshot(&record).await?;
+        Ok(reply(
+            "status",
+            json!({
+                "status": "agent_resumed",
+                "agentId": agent_id,
+                "requestId": req_id,
+                "timelineSize": timeline_size as f64,
+                "agent": agent,
+            }),
+        ))
+    }
+
+    async fn set_agent_mode(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let agent_id = text(request, "agentId")?;
+        let mode_id = text(request, "modeId")?;
+        let _ = parse_permission_mode(mode_id)?;
+        let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+        let record = self
+            .storage()
+            .agents
+            .get(agent_id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if record.archived_at.is_some() {
+            return Err(DispatchError::conflict("Agent is archived"));
+        }
+        let mode_owned = mode_id.to_owned();
+        let ts = now();
+        self.storage()
+            .agents
+            .update(agent_id, move |rec| {
+                rec.extra.insert("modeId".into(), json!(mode_owned));
+                rec.updated_at = ts.clone();
+                Ok(())
+            })
+            .await?;
+        Ok(reply(
+            "set_agent_mode_response",
+            json!({"requestId": req_id, "agentId": agent_id, "accepted": true, "error": null}),
+        ))
+    }
+
+    async fn daemon_status(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let home = self.storage().home.path();
+        let pid_info: Option<Value> = tokio::fs::read_to_string(home.join("paseo.pid"))
+            .await
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok());
+        let started_at = pid_info
+            .as_ref()
+            .and_then(|v| v["startedAt"].as_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.started_at.clone());
+        let listen = pid_info
+            .as_ref()
+            .and_then(|v| v["listen"].as_str())
+            .map(|s| json!(s))
+            .unwrap_or(Value::Null);
+        let relay = tokio::fs::read_to_string(home.join("config.json"))
+            .await
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .and_then(|cfg| {
+                let r = cfg.get("daemon")?.get("relay")?;
+                let enabled = r.get("enabled")?.as_bool()?;
+                let endpoint = r.get("endpoint")?.as_str()?;
+                let public_endpoint = r
+                    .get("publicEndpoint")
+                    .and_then(Value::as_str)
+                    .unwrap_or(endpoint);
+                let use_tls = r.get("useTls").and_then(Value::as_bool).unwrap_or(true);
+                let public_use_tls = r
+                    .get("publicUseTls")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(use_tls);
+                Some(json!({
+                    "enabled": enabled,
+                    "endpoint": endpoint,
+                    "publicEndpoint": public_endpoint,
+                    "useTls": use_tls,
+                    "publicUseTls": public_use_tls,
+                }))
+            })
+            .unwrap_or(Value::Null);
+        let providers = if request["includeProviders"] == false {
+            Vec::new()
+        } else {
+            self.providers.availability().await
+        };
+        let node_path = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "rust-paseo-daemon".into());
+        Ok(reply(
+            "daemon.get_status.response",
+            json!({
+                "requestId": req_id,
+                "serverId": self.server_id,
+                "version": env!("CARGO_PKG_VERSION"),
+                "pid": std::process::id() as f64,
+                "nodePath": node_path,
+                "startedAt": started_at,
+                "listen": listen,
+                "relay": relay,
+                "providers": providers,
+                "terminalCleanupUnconfirmed": [],
+            }),
+        ))
+    }
+
+    async fn hosts_list(&self, request: &Value) -> Result<Value> {
+        if request["observe"] == true {
+            return Err(DispatchError::unsupported(
+                "Host directory observation subscriptions are not integrated yet",
+            ));
+        }
+        let req_id = text(request, "requestId")?;
+        let directory = self.hosts.list().await;
+        Ok(reply(
+            "hosts.list.response",
+            json!({"requestId": req_id, "directory": directory}),
+        ))
+    }
+
+    async fn hosts_add(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let host = self.hosts.add(&request["input"]).await?;
+        Ok(reply(
+            "hosts.add.response",
+            json!({"requestId": req_id, "host": host}),
+        ))
+    }
+
+    async fn hosts_update(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let reg_id = text(request, "registrationId")?;
+        let host = self.hosts.update(reg_id, &request["patch"]).await?;
+        Ok(reply(
+            "hosts.update.response",
+            json!({"requestId": req_id, "host": host}),
+        ))
+    }
+
+    async fn hosts_remove(&self, request: &Value) -> Result<Value> {
+        let req_id = text(request, "requestId")?;
+        let reg_id = text(request, "registrationId")?;
+        self.hosts.remove(reg_id).await?;
+        Ok(reply("hosts.remove.response", json!({"requestId": req_id})))
     }
 
     async fn resume_agent(&self, request: &Value) -> Result<Value> {
@@ -1644,4 +2132,29 @@ fn safe_id(id: &str) -> Result<()> {
     } else {
         Ok(())
     }
+}
+
+fn validate_env(value: Option<&Value>) -> Result<Option<BTreeMap<String, String>>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let map: BTreeMap<String, String> = serde_json::from_value(value.clone())
+        .map_err(|_| DispatchError::invalid("Invalid environment map"))?;
+    if map.len() > 128 {
+        return Err(DispatchError::invalid("Too many environment variables"));
+    }
+    for (k, v) in &map {
+        if k.is_empty()
+            || k.len() > 256
+            || k.contains(['=', '\0'])
+            || v.len() > 16 * 1024
+            || v.contains('\0')
+        {
+            return Err(DispatchError::invalid("Invalid environment entry"));
+        }
+    }
+    Ok(Some(map))
 }
