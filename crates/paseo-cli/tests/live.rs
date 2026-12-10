@@ -25,13 +25,23 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::with_pi_peer(include_bytes!(
+            "../../paseo-daemon/tests/fixtures/provider_peer.py"
+        ))
+        .await
+    }
+    async fn with_pi_peer(pi_peer: &[u8]) -> Self {
         let home = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
         for name in ["pi", "claude", "codex"] {
             let path = home.path().join(format!("{name}-peer"));
             std::fs::write(
                 &path,
-                include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py"),
+                if name == "pi" {
+                    pi_peer
+                } else {
+                    include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py")
+                },
             )
             .unwrap();
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -337,6 +347,39 @@ async fn cli_forwards_unblocked_daemon_capabilities_end_to_end() {
     assert_eq!(initial["text"], "image-backed worktree prompt");
     let attached = initial["images"][0]["path"].as_str().unwrap();
     assert!(Path::new(attached).is_file());
+
+    git(&["branch", "cli-existing"]);
+    let checkout = f.invoke(&[
+        "run",
+        "existing branch prompt",
+        "--provider",
+        "pi",
+        "--new-workspace",
+        "worktree",
+        "--worktree-mode",
+        "checkout-branch",
+        "--branch",
+        "cli-existing",
+        "--cwd",
+        repo.to_str().unwrap(),
+        "--wait-timeout",
+        "5s",
+        "--json",
+    ]);
+    assert_eq!(checkout["status"], "completed");
+    let checkout_cwd = checkout["cwd"].as_str().unwrap();
+    assert_ne!(Path::new(checkout_cwd), repo);
+    assert!(Path::new(checkout_cwd).join("README.md").exists());
+    let branch = Command::new("git")
+        .current_dir(checkout_cwd)
+        .args(["branch", "--show-current"])
+        .output()
+        .unwrap();
+    assert!(branch.status.success());
+    assert_eq!(
+        String::from_utf8(branch.stdout).unwrap().trim(),
+        "cli-existing"
+    );
 
     let imported = success(
         f.command(&[
@@ -829,7 +872,258 @@ async fn invalid_run_input_never_allocates_workspace_or_agent() {
     ] {
         failure(f.command(&args).output().unwrap(), code);
     }
+    let worktree_cases: Value =
+        serde_json::from_str(include_str!("fixtures/worktree_vectors.json")).unwrap();
+    for case in worktree_cases
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|case| case.get("code").is_some())
+    {
+        let mut args = vec!["run", "input", "--provider", "pi", "--json"];
+        args.extend(
+            case["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap()),
+        );
+        failure(f.command(&args).output().unwrap(), "INVALID_OPTIONS");
+    }
+    // A valid PR checkout reaches the backend and is rejected before resource creation.
+    failure(
+        f.command(&[
+            "run",
+            "input",
+            "--provider",
+            "pi",
+            "--new-workspace",
+            "worktree",
+            "--worktree-mode",
+            "checkout-pr",
+            "--pr-number",
+            "1",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+        "UNSUPPORTED_REQUEST",
+    );
     assert_eq!(f.invoke(&["ls", "--all", "--json"]), json!([]));
     assert_eq!(f.invoke(&["workspace", "ls", "--json"]), json!([]));
+    f.server.shutdown().await.unwrap();
+}
+
+const OUTPUT_SCHEMA: &str = r#"{"type":"object","required":["ok","count"],"properties":{"ok":{"const":true},"count":{"type":"integer","minimum":1}},"additionalProperties":false}"#;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn structured_runs_validate_retry_on_same_agent_and_preserve_output_modes() {
+    let f = Fixture::with_pi_peer(include_bytes!("fixtures/structured_peer.py")).await;
+    for prompt in ["structured-json", "structured-fenced", "structured-retry"] {
+        let data = f.invoke(&[
+            "run",
+            prompt,
+            "--provider",
+            "pi",
+            "--output-schema",
+            OUTPUT_SCHEMA,
+            "--wait-timeout",
+            "5s",
+            "--json",
+        ]);
+        assert_eq!(data, json!({"ok":true,"count":2}));
+    }
+    let rows = f.invoke(&["ls", "--global", "--json"]);
+    assert_eq!(
+        rows.as_array().unwrap().len(),
+        3,
+        "corrections must reuse the created agent"
+    );
+    let log = std::fs::read_to_string(f.home.path().join("peer.jsonl")).unwrap();
+    let prompts: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(prompts.len(), 4);
+    assert!(
+        prompts[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("You must respond with JSON only that matches this JSON Schema:")
+    );
+    assert!(
+        prompts[3]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Previous response was invalid with validation errors:")
+    );
+    let retries = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| {
+            let history = f.invoke(&[
+                "logs",
+                row["id"].as_str().unwrap(),
+                "--filter",
+                "user",
+                "--json",
+            ]);
+            history["items"].as_array().unwrap().len() == 2
+        })
+        .unwrap();
+    let history = f.invoke(&[
+        "logs",
+        retries["id"].as_str().unwrap(),
+        "--filter",
+        "user",
+        "--json",
+    ]);
+    assert!(history["items"][1]["messageId"].as_str().is_some());
+    let schema_file = f.cwd.path().join("schema.json");
+    std::fs::write(&schema_file, OUTPUT_SCHEMA).unwrap();
+    for (flag, expected) in [
+        ("--format=yaml", "\"count\": 2\n\"ok\": true\n"),
+        ("--format=table", "AGENT ID"),
+    ] {
+        let output = f
+            .command(&[
+                "run",
+                "structured-json",
+                "--provider",
+                "pi",
+                "--output-schema",
+                schema_file.to_str().unwrap(),
+                flag,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).unwrap();
+        if flag == "--format=yaml" {
+            let mut lines: Vec<_> = text.lines().collect();
+            lines.sort_unstable();
+            assert_eq!(lines.join("\n"), expected.trim_end());
+        } else {
+            assert!(text.starts_with(expected));
+            assert!(text.contains("completed"));
+        }
+    }
+    let output = f
+        .command(&[
+            "run",
+            "structured-json",
+            "--provider",
+            "pi",
+            "--output-schema",
+            OUTPUT_SCHEMA,
+            "--json",
+            "--quiet",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    uuid::Uuid::parse_str(text.trim()).unwrap();
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn structured_failures_are_bounded_and_invalid_schema_never_creates_resources() {
+    let f = Fixture::with_pi_peer(include_bytes!("fixtures/structured_peer.py")).await;
+    for (schema, code) in [
+        (" ", "INVALID_OUTPUT_SCHEMA"),
+        ("{bad", "INVALID_OUTPUT_SCHEMA"),
+        (r#"{"type":"invalid"}"#, "INVALID_OUTPUT_SCHEMA"),
+        (
+            r#"{"$ref":"https://example.invalid/no-network"}"#,
+            "INVALID_OUTPUT_SCHEMA",
+        ),
+    ] {
+        failure(
+            f.command(&[
+                "run",
+                "structured-json",
+                "--provider",
+                "pi",
+                "--output-schema",
+                schema,
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+            code,
+        );
+    }
+    failure(
+        f.command(&[
+            "run",
+            "structured-json",
+            "--provider",
+            "pi",
+            "--output-schema",
+            OUTPUT_SCHEMA,
+            "--no-wait",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+        "INVALID_OPTIONS",
+    );
+    assert_eq!(f.invoke(&["workspace", "ls", "--json"]), json!([]));
+    assert_eq!(f.invoke(&["ls", "--all", "--json"]), json!([]));
+    for scenario in [
+        "structured-invalid",
+        "structured-malformed",
+        "structured-empty",
+        "structured-timeout",
+    ] {
+        let error = failure(
+            f.command(&[
+                "run",
+                scenario,
+                "--provider",
+                "pi",
+                "--output-schema",
+                OUTPUT_SCHEMA,
+                "--wait-timeout",
+                "1s",
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+            "OUTPUT_SCHEMA_FAILED",
+        );
+        if scenario == "structured-timeout" {
+            assert_eq!(
+                error["error"]["message"],
+                "Timed out waiting for structured output"
+            );
+        }
+    }
+    let log = std::fs::read_to_string(f.home.path().join("peer.jsonl")).unwrap();
+    let prompts: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        prompts.len(),
+        8,
+        "two invalid runs get 3 attempts each; empty and timeout get one"
+    );
+    assert_eq!(
+        f.invoke(&["ls", "--global", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    f.invoke(&["stop", "--all", "--json"]);
     f.server.shutdown().await.unwrap();
 }

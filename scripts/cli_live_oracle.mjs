@@ -204,6 +204,29 @@ try {
   stage = 'quiet';
   assert.equal((await invoke('rust', ['inspect', id, '--quiet'], target, { json: false })).data, id);
   checks++;
+  stage = 'structured-output';
+  const outputSchema = { type: 'object', required: ['ok'], properties: { ok: { const: true } }, additionalProperties: false };
+  const schemaFile = join(root, 'schema.json');
+  await writeFile(schemaFile, JSON.stringify(outputSchema));
+  for (const schema of [JSON.stringify(outputSchema), schemaFile]) {
+    const argv = ['run', 'Return schema-valid JSON', '--provider', 'claude', '--mode', 'bypassPermissions', '--output-schema', schema, '--wait-timeout', '10s'];
+    const rust = (await invoke('rust', argv, target)).data;
+    const original = (await invoke('original', argv, target)).data;
+    assert.deepEqual(rust, { ok: true });
+    assert.deepEqual(rust, original, 'structured run JSON mismatch');
+    checks++;
+  }
+  for (const [argv, expected] of [
+    [['run', 'Return schema-valid JSON', '--provider', 'claude', '--output-schema', JSON.stringify(outputSchema), '--no-wait'], 'INVALID_OPTIONS'],
+    [['run', 'Respond with exactly: {}', '--provider', 'claude', '--mode', 'bypassPermissions', '--output-schema', JSON.stringify(outputSchema), '--wait-timeout', '10s'], 'OUTPUT_SCHEMA_FAILED'],
+  ]) {
+    for (const kind of ['rust', 'original']) {
+      const result = await invoke(kind, argv, target, { allowError: true });
+      assert.notEqual(result.code, 0);
+      assert.equal(result.data.error.code, expected);
+    }
+    checks++;
+  }
   stage = 'archive-and-cleanup';
   assert.equal((await invoke('rust', ['stop', id], target)).data.stoppedCount, 1);
   assert.equal((await invoke('rust', ['archive', id], target)).data.status, 'archived');
@@ -212,7 +235,7 @@ try {
   const projects = (await invoke('rust', ['project', 'ls'], target)).data;
   assert.equal((await invoke('rust', ['project', 'delete', projects[0].projectId], target)).data.projectId, projects[0].projectId);
   checks += 4;
-  Object.assign(results, { baseline: pkg.version, passed: true, checks, scope: 'Rust and upstream CLI subprocesses against an isolated real upstream Node daemon with upstream in-memory deterministic providers; no real model, production home, or production endpoint', excluded: ['Node/Rust full daemon equivalence', 'real model execution', 'import of real provider history', 'structured output retry loop'] });
+  Object.assign(results, { baseline: pkg.version, passed: true, checks, scope: 'Rust and upstream CLI subprocesses against an isolated real upstream Node daemon with upstream in-memory deterministic providers; no real model, production home, or production endpoint', excluded: ['Node/Rust full daemon equivalence', 'real model execution', 'import of real provider history', 'native provider enforcement of outputSchema'] });
 } catch (error) {
   // Never print third-party diagnostics, environment, credentials or socket frames.
   Object.assign(results, { passed: false, stage, checks, reason: error.code === 'ERR_ASSERTION' ? error.message.split('\n')[0].slice(0, 120) : 'Oracle stage failed; inspect script and reproduce in isolation' });

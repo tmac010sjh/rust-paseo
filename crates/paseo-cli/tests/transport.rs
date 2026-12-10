@@ -130,3 +130,122 @@ async fn daemon_error_objects_are_not_rendered_as_success() {
     assert_eq!(error.message, "Invalid connection");
     server.await.unwrap();
 }
+
+#[tokio::test]
+async fn structured_run_falls_back_to_timeline_and_stops_on_permission_or_provider_error() {
+    for outcome in ["fallback", "permission", "error"] {
+        let home = tempfile::tempdir().unwrap();
+        let (listener, target) = peer().await;
+        let DaemonTarget::Endpoint { address } = target else {
+            unreachable!()
+        };
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = accept_async(stream).await.unwrap();
+            ws.next().await.unwrap().unwrap();
+            ws.send(Message::text(json!({"type":"session","message":{"type":"status","payload":{"status":"server_info"}}}).to_string())).await.unwrap();
+            let mut expected = vec![
+                "workspace.create.request",
+                "agent.create.request",
+                "wait_for_finish_request",
+            ];
+            if outcome == "fallback" {
+                expected.push("fetch_agent_timeline_request");
+            }
+            for kind in expected {
+                let request: Value =
+                    serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap())
+                        .unwrap();
+                let request = &request["message"];
+                assert_eq!(
+                    request["type"], kind,
+                    "must not send corrections after terminal run errors"
+                );
+                let (response_type, mut payload) = match kind {
+                    "workspace.create.request" => (
+                        "workspace.create.response",
+                        json!({"workspace":{"id":"wks_fixture","workspaceDirectory":request["source"]["path"]}}),
+                    ),
+                    "agent.create.request" => {
+                        assert_eq!(
+                            request["outputSchema"],
+                            json!({"type":"object","required":["ok"]})
+                        );
+                        assert!(
+                            request["initialPrompt"]
+                                .as_str()
+                                .unwrap()
+                                .contains("You must respond with JSON only")
+                        );
+                        (
+                            "agent.create.response",
+                            json!({"agent":{"id":"00000000-0000-4000-8000-000000000001","provider":"pi","status":"running","cwd":request["config"]["cwd"],"createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-08T00:00:00Z"}}),
+                        )
+                    }
+                    "wait_for_finish_request" => (
+                        "wait_for_finish_response",
+                        json!({"status":if outcome == "fallback" { "idle" } else { outcome },"lastMessage":null,"error":if outcome == "error" { json!("offline provider failure") } else { Value::Null }}),
+                    ),
+                    "fetch_agent_timeline_request" => {
+                        assert_eq!(request["limit"], 200);
+                        (
+                            "fetch_agent_timeline_response",
+                            json!({"entries":[{"item":{"type":"assistant_message","text":"old invalid result"}},{"item":{"type":"user_message","text":"ignored"}},{"item":{"type":"assistant_message","text":"{\"ok\":true}"}}]}),
+                        )
+                    }
+                    _ => unreachable!(),
+                };
+                payload["requestId"] = request["requestId"].clone();
+                ws.send(Message::text(
+                    json!({"type":"session","message":{"type":response_type,"payload":payload}})
+                        .to_string(),
+                ))
+                .await
+                .unwrap();
+            }
+        });
+        let path = home.path().to_path_buf();
+        let output = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+                .env_clear()
+                .env("HOME", &path)
+                .current_dir(&path)
+                .args([
+                    "--host",
+                    &address,
+                    "run",
+                    "fixture prompt",
+                    "--provider",
+                    "pi",
+                    "--output-schema",
+                    r#"{"type":"object","required":["ok"]}"#,
+                    "--json",
+                ])
+                .output()
+                .unwrap()
+        })
+        .await
+        .unwrap();
+        server.await.unwrap();
+        if outcome == "fallback" {
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.stderr.is_empty());
+            assert_eq!(
+                serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+                json!({"ok":true})
+            );
+        } else {
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(error["error"]["code"], "OUTPUT_SCHEMA_FAILED");
+            if outcome == "error" {
+                assert_eq!(error["error"]["message"], "offline provider failure");
+            }
+        }
+    }
+}

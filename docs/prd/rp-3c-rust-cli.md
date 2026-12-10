@@ -11,7 +11,11 @@
 
 `--output-schema` 属于已声明的 CLI 参数范围，原版不仅转发 `outputSchema`，还由 CLI 负责 schema 文件/内联对象解析、提示词包装、等待、JSON 提取及校验，最多在同一个 Agent 上补发两次修正请求；`--no-wait` 与该选项互斥。当前实现无条件拒绝该选项，与原版存在差异。本轮补齐这些 CLI 职责，以隔离确定性 Provider 和 Node Oracle 验证，不跨范围修改 Provider/Daemon。结构化输出 JSON/YAML 序列化返回校验后的业务对象，quiet 仍返回 Agent ID，table 仍显示 run 摘要。
 
-`checkout-pr` 当前由 Rust Daemon `PersistentDirectory::create_worktree_workspace` 明确拒绝，CLI 仍需保证合法正式 source 字段和无副作用非法输入校验。PR 拉取与 forge 接口属于 Daemon/Git 后端能力；在该公共接口可用前，不把该模式声明为 Rust 正向 E2E 已完成。
+新增 `structured.rs` 与 `tests/fixtures/structured_peer.py`，schema 使用纯 Rust `jsonschema` draft-07 校验，不启用网络/文件引用解析；文档内 `$ref` 正常解析，外部引用明确报 `INVALID_OUTPUT_SCHEMA`。校验错误细节沿用 Rust validator 文案，不承诺 AJV 错误字符串字节相同。新增 `examples/structured_contract.rs` / `scripts/cli_structured_oracle.mjs`，直接导入只读原版 `agent-response-loop.js` 与 workspace-source 函数，对 13 组结构化输出和 12 组 workspace 模式向量独立差分通过；脱敏记录见 `docs/validation/rp-3c-cli-round16-structured-oracle.json`。
+
+本轮指定 target 的 `cargo test -p paseo-cli` 为 47 项通过；覆盖真实 Rust Daemon/离线 Provider 的结构化成功、同 Agent 修正、JSON/YAML/table/quiet、空输出/超时/无效结果有界失败，以及 wire peer 的 timeline 回退、permission/error 不重试。`checkout-branch` 新增真实本地 Git E2E；非法 worktree 参数在连接前拒绝，合法 `checkout-pr` 发正式 `checkoutSource: {kind: change_request, number, forge?}`，Rust 后端仍明确 `UNSUPPORTED_REQUEST` 且不分配资源。严格 CLI Clippy 和 fmt 已通过，release live Oracle 与三轮性能矩阵待本轮重新测量。
+
+`checkout-pr` 当前由 Rust Daemon `PersistentDirectory::create_worktree_workspace` 明确拒绝，CLI 已保证合法正式 source 字段和无副作用非法输入校验。PR 拉取与 forge 接口属于 Daemon/Git 后端能力；在该公共接口可用前，不把该模式声明为 Rust 正向 E2E 已完成。
 
 ## 第 14 轮接口解阻与正向 E2E 验收
 
@@ -75,11 +79,13 @@ Daemon 接口变更已合入当前 worktree（`4b845bc`，对应核心 PRD §5.3
 | `crates/paseo-cli/src/{main,lib,args,target}.rs` | 单二进制入口、参数校验、目标选择、结构化错误 |
 | `crates/paseo-cli/src/{model,output,timeline}.rs` | 原版 JSON 投影、输出格式、分页尾读算法 |
 | `crates/paseo-cli/src/{client,execute,lifecycle}.rs` | 正式 Unix/WS 客户端、命令执行与单二进制生命周期适配 |
+| `crates/paseo-cli/src/structured.rs` | schema 解析、纯 Rust draft-07 校验、JSON 提取及同 Agent 有界修正提示 |
 | `crates/paseo-cli/tests/` | 监督器参数组合、真实子进程隔离 E2E、离线分页与 golden fixtures |
 | `crates/paseo-cli/examples/{cli_contract,oracle_projection}.rs` | 仅供测试的原型驱动器，不给正式 CLI 增加 fixture 后门 |
 | `scripts/cli_offline_oracle.mjs` | 在 VM 中执行只读原版源码的纯转换函数及带内存客户端的 handler，与 Rust 使用同一组离线语料对拍；校验原版源码 SHA-256 |
 | `scripts/cli_timeline_oracle.mjs` | 原版时间线分页与 JSON follow writer 对拍：5 组历史、30 组 filter/tail/follow 组合 |
-| `scripts/cli_live_oracle.mjs` | 隔离真实 Node Daemon 与原版/Rust CLI 子进程 JSON 对拍；使用上游确定性测试 Provider，关闭 relay/MCP/插件 |
+| `scripts/cli_structured_oracle.mjs`、`crates/paseo-cli/examples/structured_contract.rs` | 原版结构化响应与 workspace-source 独立纯函数 Oracle，13+12 组向量 |
+| `scripts/cli_live_oracle.mjs` | 隔离真实 Node Daemon 与原版/Rust CLI 子进程 JSON 对拍（含结构化成功与有界失败）；使用上游确定性测试 Provider，关闭 relay/MCP/插件 |
 | `scripts/bench_cli_requests.py` | 三轮串行 2×2 CLI/Daemon 请求耗时、wait4 CLI 峰值 RSS 与 Daemon VmRSS 对照 |
 | `docs/validation/rp-3c-cli-{live-oracle,requests}.json` | 第 7 轮独立 Oracle、请求性能与 RSS 脱敏证据 |
 | `scripts/bench_cli_startup.py` | 预研阶段隔离进程离线启动基准 |
