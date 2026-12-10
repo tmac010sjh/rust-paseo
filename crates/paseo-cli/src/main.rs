@@ -1,7 +1,77 @@
-fn main() {
-    println!(
-        "rust-paseo CLI v{} (protocol baseline {})",
-        env!("CARGO_PKG_VERSION"),
-        paseo_protocol::PROTOCOL_BASELINE_VERSION
+use paseo_cli::{
+    CliError,
+    args::{Cli, Command, DaemonCommand},
+    output::render_error,
+    target::{self, DaemonTarget, TargetEnvironment},
+};
+use std::{path::PathBuf, process::ExitCode};
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let format = cli.global.effective_format();
+    match execute(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}", render_error(&error, format));
+            ExitCode::FAILURE
+        }
+    }
+}
+fn execute(cli: Cli) -> Result<(), CliError> {
+    let command = cli.command.normalized();
+    paseo_cli::execute::validate(&command)?;
+    let cwd = std::env::current_dir()
+        .map_err(|_| CliError::new("INVALID_CWD", "Cannot resolve current directory"))?;
+    let user_home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| CliError::new("TARGET_INVALID", "HOME is not set"))?;
+    let paseo_home = std::env::var("PASEO_HOME").ok();
+    let paseo_host = std::env::var("PASEO_HOST").ok();
+    let env = TargetEnvironment {
+        user_home: &user_home,
+        cwd: &cwd,
+        paseo_home: paseo_home.as_deref(),
+        paseo_host: paseo_host.as_deref(),
+    };
+    let local_only = matches!(
+        command,
+        Command::Daemon {
+            command: DaemonCommand::Start { .. }
+        } | Command::DaemonServe { .. }
     );
+    let target = target::resolve(&cli.global, &env, local_only)?;
+    let auth_home = paseo_home
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| user_home.join(".paseo"));
+    // One event loop is enough for a short CLI request; daemon workers use native Tokio threads.
+    let mut builder = if matches!(
+        command,
+        Command::DaemonServe { .. }
+            | Command::Daemon {
+                command: DaemonCommand::Start {
+                    foreground: true,
+                    ..
+                }
+            }
+    ) {
+        let mut builder = tokio::runtime::Builder::new_multi_thread();
+        builder.worker_threads(4);
+        builder
+    } else {
+        tokio::runtime::Builder::new_current_thread()
+    };
+    let runtime = builder
+        .enable_all()
+        .build()
+        .map_err(|_| CliError::new("RUNTIME_FAILED", "Cannot initialize runtime"))?;
+    if let Command::DaemonServe { listen } = command {
+        let DaemonTarget::Local { home } = target else {
+            unreachable!()
+        };
+        return runtime.block_on(paseo_cli::lifecycle::serve(&home, listen, None));
+    }
+    runtime.block_on(paseo_cli::execute::execute(
+        command, cli.global, target, &auth_home, &user_home,
+    ))
 }

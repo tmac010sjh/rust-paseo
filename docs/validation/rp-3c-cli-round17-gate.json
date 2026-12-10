@@ -1,0 +1,179 @@
+{
+  "source_commit": "fca5e621795a71fef16bb88942ee7533b2e56301",
+  "release_binary_sha256": "82f6f7b108cc6adceb7c7bc8cf83245c3c392a0fde62c9cd759803e9ecc015e3",
+  "prd": "docs/prd/rp-3c-rust-cli.md#\u7b2c-17-\u8f6e-pr-checkout-\u63a5\u5165\u4e0e\u9a8c\u6536\u8ba1\u5212",
+  "backend_prd": "docs/prd/rp-3f-pr-worktree-checkout.md",
+  "integration_head": "65d9d1880040b00e1aaca59edca06c91ddcf3d5f",
+  "backend_delivery": "6de73a2c08a616b99e3afc82ead002bb23373ff3",
+  "cargo_environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli",
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "source_stability": "Cargo-validated source files were committed without subsequent source edits; release oracle and benchmark checked the source commit and clean crates/Cargo/scripts before and after each step.",
+  "result": "pass",
+  "tests": {
+    "command": "cargo test -p paseo-cli",
+    "exit_code": 0,
+    "elapsed_seconds": 52.171,
+    "result": "pass",
+    "passed": 49,
+    "failed": 0,
+    "suites": {
+      "contracts": 16,
+      "live": 12,
+      "oracle_contract": 1,
+      "structured": 3,
+      "timeline": 13,
+      "transport": 4
+    }
+  },
+  "fmt": {
+    "command": "cargo fmt --all -- --check",
+    "exit_code": 0,
+    "elapsed_seconds": 0.972,
+    "result": "pass"
+  },
+  "strict_clippy": {
+    "command": "cargo clippy --locked -p paseo-cli --all-targets -- -D warnings",
+    "exit_code": 0,
+    "elapsed_seconds": 6.88,
+    "result": "pass"
+  },
+  "release_build": {
+    "command": "cargo build --locked --release -p paseo-cli --bin rust-paseo --examples",
+    "exit_code": 0,
+    "elapsed_seconds": 309.004,
+    "result": "pass"
+  },
+  "projection_oracle": {
+    "command": [
+      "node",
+      "scripts/cli_offline_oracle.mjs",
+      "--rust-json",
+      "target/rp-3c-round17/projection.json"
+    ],
+    "result": "pass",
+    "exit_code": 0,
+    "elapsed_seconds": 0.114,
+    "evidence": "docs/validation/rp-3c-cli-round17-projection-oracle.json",
+    "cases": 27
+  },
+  "timeline_oracle": {
+    "command": [
+      "node",
+      "scripts/cli_timeline_oracle.mjs",
+      "--rust-driver",
+      "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/release/examples/cli_contract"
+    ],
+    "result": "pass",
+    "exit_code": 0,
+    "elapsed_seconds": 0.114,
+    "evidence": "docs/validation/rp-3c-cli-round17-timeline-oracle.json",
+    "histories": 5,
+    "logs": 30
+  },
+  "structured_oracle": {
+    "command": [
+      "node",
+      "scripts/cli_structured_oracle.mjs",
+      "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/release/examples/structured_contract",
+      "docs/validation/rp-3c-cli-round17-structured-oracle.json"
+    ],
+    "result": "pass",
+    "exit_code": 0,
+    "elapsed_seconds": 0.415,
+    "evidence": "docs/validation/rp-3c-cli-round17-structured-oracle.json",
+    "structured_cases": 13,
+    "workspace_cases": 12
+  },
+  "live_oracle": {
+    "command": [
+      "node",
+      "scripts/cli_live_oracle.mjs",
+      "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/release/rust-paseo",
+      "docs/validation/rp-3c-cli-round17-live-oracle.json"
+    ],
+    "result": "pass",
+    "exit_code": 0,
+    "elapsed_seconds": 7.082,
+    "evidence": "docs/validation/rp-3c-cli-round17-live-oracle.json",
+    "checks": 30
+  },
+  "benchmark": {
+    "command": [
+      "python3",
+      "-B",
+      "scripts/bench_cli_requests.py",
+      "--binary",
+      "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/release/rust-paseo",
+      "--iterations",
+      "30",
+      "--output",
+      "docs/validation/rp-3c-cli-round17-requests.json"
+    ],
+    "result": "pass",
+    "exit_code": 0,
+    "elapsed_seconds": 26.539,
+    "evidence": "docs/validation/rp-3c-cli-round17-requests.json",
+    "rounds": 3,
+    "samples_per_case_per_round": 30,
+    "warmup_per_case_per_round": 3,
+    "summary": {
+      "median_round_p50_ms": {
+        "rust": 7.109,
+        "node": 115.155
+      },
+      "median_round_cli_peak_rss_mib": {
+        "rust": 13.758,
+        "node": 62.297
+      },
+      "speedup": 16.2,
+      "cli_rss_reduction_pct": 77.92
+    }
+  },
+  "pr_checkout_acceptance": {
+    "result": "pass",
+    "test_module": "crates/paseo-cli/tests/support/pr_checkout.rs",
+    "positive_test": "pr_checkout::cli_pr_checkout_fetches_forge_heads_refreshes_and_persists",
+    "negative_test": "pr_checkout::cli_pr_checkout_failures_leave_no_agent_workspace_branch_or_worktree",
+    "positive_workspaces": 7,
+    "forges": [
+      "default",
+      "github",
+      "gitlab",
+      "gitea",
+      "forgejo",
+      "codeberg"
+    ],
+    "coverage": [
+      "real CLI subprocesses and real Rust daemon/Git backend",
+      "local bare origin with separate writer and distinct pull/MR heads",
+      "Unix and authenticated WebSocket",
+      "run wait and --no-wait",
+      "--worktree alias and explicit slug",
+      "fresh head fetch for repeated PR number",
+      "actual HEAD, content, branch and untouched original checkout",
+      "independent workspaces and branches without overwriting earlier PR heads",
+      "persisted Agent/workspace association after storage reopen"
+    ],
+    "negative_cases": [
+      "missing synthetic ref: INTERNAL_ERROR",
+      "unknown forge: UNSUPPORTED_REQUEST",
+      "invalid slug: INVALID_REQUEST"
+    ],
+    "negative_invariants": [
+      "empty Agent/workspace/project lists",
+      "unchanged Git refs and worktree lists",
+      "no owned worktree directories left",
+      "no provider prompt delivered"
+    ],
+    "backend_blocker_remaining": false
+  },
+  "isolation": "All daemons/providers used temporary homes, offline peers, and ephemeral or Unix listeners; all PR remotes were local bare fixtures. No production Paseo home, port 6767, real model, forge API, or upstream installation was modified.",
+  "limits": [
+    "PR checkout uses the accepted bounded origin synthetic-ref profile; no real forge API metadata, fork routing, tracking setup, or cross-project routing is claimed.",
+    "Structured output uses draft-07 with internal references; external reference retrieval remains disabled and validator error wording may differ.",
+    "Performance measures isolated cold CLI processes with warm filesystem cache and empty ls --all --global --json; it is not a claim about all commands or model/high-load behavior."
+  ]
+}
