@@ -61,6 +61,11 @@ const schema = (source) => WorkspaceCreateRequestSchema.safeParse({ type:'worksp
 for (const number of [0, -1, 1.5, '42', null, 9007199254740992]) {
   assert.equal(schema({ checkoutSource:{ kind:'change_request', number } }), false);
 }
+for (const text of ['42.0', '4.2e1']) {
+  const number = JSON.parse(text);
+  assert.equal(schema({ checkoutSource:{ kind:'change_request', number } }), true);
+  assert.equal(schema({ githubPrNumber:number }), true);
+}
 assert.equal(schema({ action:'checkout_pr', githubPrNumber:42 }), false);
 assert.equal(schema({ checkoutSource:{ kind:'change_request', number:42 } }), true);
 assert.equal(schema({ checkoutSource:{ kind:'change_request', number:42, forge:'unknown' } }), true);
@@ -77,7 +82,7 @@ const report = {
   task:'rp-3f-pr-worktree-checkout', baseline:{ package:'@getpaseo/server', version,
     sourceSha256:Object.fromEntries(Object.entries(sources).map(([key, text]) => [resources[key], createHash('sha256').update(text).digest('hex')])) },
   offline:true, externalApiCalls:0, credentialsRead:false, cases,
-  assertions:{ legacyUsesResolvedForge:true, checkoutSourcePrecedence:true, omittedActionChecksOut:true, branchOffFetchesHead:true, defaultForge:'github', invalidNumbersRejected:true, legacyCheckoutPrActionRejected:true, forgeMismatchRejected:true },
+  assertions:{ legacyUsesResolvedForge:true, checkoutSourcePrecedence:true, omittedActionChecksOut:true, branchOffFetchesHead:true, defaultForge:'github', invalidNumbersRejected:true, integerJsonNumberRepresentationsAccepted:true, legacyCheckoutPrActionRejected:true, forgeMismatchRejected:true },
   profileDifferences:[
     'Rust fetches only configured origin, with verified synthetic refs; no metadata API or origin/upstream ambiguity.',
     'Rust local branch is explicit refName or pr-<n>; API head/base/owner/push tracking metadata are unavailable.',

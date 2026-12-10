@@ -34,3 +34,11 @@
 ## 5. 文件台账
 
 以 `docs/LEDGER.md` 本任务条目为准；实现与测试完成后在此追加实际验证结果及限制，不改写其他任务历史记录。
+
+## 6. 第 2 轮兼容回归与验收记录
+
+- 对照 Node 的正安全整数合同，修正 JSON `42.0` / `4.2e1` 被 `as_u64` 拒绝的差异；现代 `checkoutSource.number` 与 legacy `githubPrNumber` 均通过真实本地 PR-ref checkout 验证。非法数字仍在分配资源前拒绝。
+- 两包专属测试共 18 项通过（Git 9、Daemon 9），含更新 PR head 后再次 fetch、客户端取消后完整持久化和二进制 WebSocket RPC 正向 E2E。离线 Node Oracle 的 15 组 forge/action 场景及数字表示断言通过。
+- 上轮首次整包运行在既有 `checkout_subscriptions::pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery` 读空 WebSocket 帧时失败；未改该测试或订阅实现，单独复测 3/3 通过。最终两包门禁将以 `crates/paseo-daemon/tests/evidence/rp-3f-validation.json` 所记录的固定源码提交、退出码与日志摘要为准，不能将这次单独复测视为整包通过。
+- `scripts/rp-3f-verify.py` 在每个门禁前后核对已提交源码，防止运行中改动导致证据与 SHA 不符；失败运行的统计也包含 failed 测试数。原始日志仅存放本 worktree 忽略的 `target/rp-3f-verification/`，版本化证据不含凭据或原始网络错误。
+

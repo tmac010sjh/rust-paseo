@@ -529,8 +529,14 @@ fn worktree_checkout(
 )> {
     let number = |value: &Value| {
         value
-            .as_u64()
-            .filter(|n| *n > 0 && *n <= 9_007_199_254_740_991)
+            .as_f64()
+            .filter(|number| {
+                number.is_finite()
+                    && number.fract() == 0.0
+                    && *number > 0.0
+                    && *number <= 9_007_199_254_740_991.0
+            })
+            .map(|number| number as u64)
             .ok_or_else(|| DispatchError::invalid("Invalid change-request number"))
     };
     let legacy = source.get("githubPrNumber").map(number).transpose()?;

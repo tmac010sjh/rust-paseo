@@ -146,6 +146,7 @@
     "branchOffFetchesHead": true,
     "defaultForge": "github",
     "invalidNumbersRejected": true,
+    "integerJsonNumberRepresentationsAccepted": true,
     "legacyCheckoutPrActionRejected": true,
     "forgeMismatchRejected": true
   },

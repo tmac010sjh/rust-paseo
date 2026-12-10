@@ -185,6 +185,28 @@ async fn default_explicit_forges_legacy_precedence_and_persisted_reopen() {
 }
 
 #[tokio::test]
+async fn json_integer_number_representations_match_node_for_modern_and_legacy_sources() {
+    let f = Fixture::new();
+    let dispatcher = SessionDispatcher::open(&f.home).await.unwrap();
+    // serde_json preserves a floating representation for 42.0 and 4.2e1;
+    // Node's integer schema accepts both as the same positive safe integer.
+    for (i, text) in ["42.0", "4.2e1"].into_iter().enumerate() {
+        let number: Value = serde_json::from_str(text).unwrap();
+        let source = if i == 0 {
+            let mut source = f.source();
+            source["checkoutSource"]["number"] = number;
+            source
+        } else {
+            json!({"kind":"worktree", "cwd":f.repo, "githubPrNumber":number})
+        };
+        let response = create(&dispatcher, source, text).await;
+        let branch = if i == 0 { "pr-42" } else { "pr-42-1" };
+        assert_checkout(&f, &dispatcher, &response, branch);
+    }
+    dispatcher.shutdown().await;
+}
+
+#[tokio::test]
 async fn branch_off_from_pr_and_ordinary_branch_off_and_checkout_regressions() {
     let f = Fixture::new();
     let dispatcher = SessionDispatcher::open(&f.home).await.unwrap();

@@ -16,6 +16,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3f-pr-worktree-checkout"
+ORACLE_REPORT = "crates/paseo-daemon/tests/evidence/rp-3f-node-oracle.json"
 
 
 def git(*args):
@@ -30,11 +31,22 @@ def main():
     logs.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=TARGET, RUST_TEST_THREADS="1")
     source = git("rev-parse", "HEAD")
+    allowed_changes = {ORACLE_REPORT}
+    if args.report.resolve().is_relative_to(ROOT):
+        allowed_changes.add(str(args.report.resolve().relative_to(ROOT)))
+
+    def check_source():
+        changed = set(git("diff", "--name-only", "HEAD").splitlines())
+        changed.update(git("ls-files", "--others", "--exclude-standard").splitlines())
+        assert not changed - allowed_changes, "commit source changes before running gates"
+        assert git("rev-parse", "HEAD") == source, "source commit changed during gates"
+
+    check_source()
     commands = [
         ("fmt", ["cargo", "fmt", "--all", "--", "--check"]),
         ("tests", ["cargo", "test", "--locked", "-p", "paseo-git", "-p", "paseo-daemon", "-j", "1"]),
         ("clippy", ["cargo", "clippy", "--locked", "-p", "paseo-git", "-p", "paseo-daemon", "--all-targets", "-j", "1", "--", "-D", "warnings"]),
-        ("oracle", ["node", "scripts/rp-3f-pr-checkout-oracle.mjs", "crates/paseo-daemon/tests/evidence/rp-3f-node-oracle.json"]),
+        ("oracle", ["node", "scripts/rp-3f-pr-checkout-oracle.mjs", ORACLE_REPORT]),
         ("whitespace", ["git", "diff", "--check"]),
     ]
     before = json.loads(subprocess.check_output(["git", "show", "2bc7c147157d89c8b7235b339f9fc75cf74e98b7:scripts/pi_parallel_rust_paseo.json"], cwd=ROOT, text=True))
@@ -56,10 +68,11 @@ def main():
         with log.open("wb") as output:
             result = subprocess.run(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT, check=False)
         raw = log.read_bytes()
+        check_source()
         step = {"name": name, "command": command, "returncode": result.returncode,
                 "elapsedSeconds": round(time.monotonic() - started, 3), "logSha256": hashlib.sha256(raw).hexdigest()}
         if name == "tests":
-            totals = re.findall(rb"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored", raw)
+            totals = re.findall(rb"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored", raw)
             step["totals"] = {"passed": sum(int(row[0]) for row in totals),
                               "failed": sum(int(row[1]) for row in totals),
                               "ignored": sum(int(row[2]) for row in totals), "testBinaries": len(totals)}
