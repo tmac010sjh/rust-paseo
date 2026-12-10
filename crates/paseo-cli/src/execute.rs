@@ -55,7 +55,9 @@ fn decode_agent(value: Value) -> Result<AgentSnapshot, CliError> {
 }
 fn user_path(path: &Path) -> Result<PathBuf, CliError> {
     std::fs::canonicalize(path)
-        .map_err(|_| CliError::new("INVALID_CWD", "Working directory does not exist"))
+        .ok()
+        .filter(|path| path.is_dir())
+        .ok_or_else(|| CliError::new("INVALID_CWD", "Working directory does not exist"))
 }
 
 pub fn duration(value: &str) -> Result<Duration, CliError> {
@@ -86,6 +88,35 @@ pub fn duration(value: &str) -> Result<Duration, CliError> {
         })
 }
 
+/// Resolve the original CLI's provider/model shorthand without contacting a daemon.
+pub fn provider_and_model(a: &RunArgs) -> Result<(String, Option<String>), CliError> {
+    let provider = a.provider.as_deref().unwrap_or("").trim();
+    if provider.is_empty() {
+        return Err(CliError::new("MISSING_PROVIDER", "Provider is required"));
+    }
+    let model = a.model.as_deref().map(str::trim);
+    if model == Some("") {
+        return Err(CliError::new("INVALID_MODEL", "--model cannot be empty"));
+    }
+    if let Some((provider, inline)) = provider.split_once('/') {
+        let (provider, inline) = (provider.trim(), inline.trim());
+        if provider.is_empty() || inline.is_empty() {
+            return Err(CliError::new(
+                "INVALID_PROVIDER",
+                "Invalid --provider value",
+            ));
+        }
+        if model.is_some_and(|model| model != inline) {
+            return Err(CliError::new(
+                "CONFLICTING_MODEL_OPTIONS",
+                "Conflicting model values provided",
+            ));
+        }
+        return Ok((provider.to_owned(), Some(inline.to_owned())));
+    }
+    Ok((provider.to_owned(), model.map(str::to_owned)))
+}
+
 pub fn validate(command: &Command) -> Result<(), CliError> {
     match command {
         Command::Send(a) => {
@@ -105,7 +136,19 @@ pub fn validate(command: &Command) -> Result<(), CliError> {
                 ));
             }
         }
+        Command::Import(a) => {
+            if a.id.trim().is_empty() {
+                return Err(CliError::new(
+                    "MISSING_SESSION_ID",
+                    "Session ID is required",
+                ));
+            }
+            if a.provider.trim().is_empty() {
+                return Err(CliError::new("MISSING_PROVIDER", "Provider is required"));
+            }
+        }
         Command::Run(a) => {
+            provider_and_model(a)?;
             if a.prompt.trim().is_empty() {
                 return Err(CliError::new("MISSING_PROMPT", "A prompt is required"));
             }
@@ -487,7 +530,7 @@ pub async fn execute(
         }
         Command::Import(a) => {
             let cwd = user_path(a.cwd.as_deref().unwrap_or(Path::new(".")))?;
-            let payload = client.request(json!({"type":"import_agent_request","provider":a.provider,"sessionId":a.id,"cwd":cwd,"labels":object(&a.label)}), RPC_TIMEOUT).await?;
+            let payload = client.request(json!({"type":"import_agent_request","provider":a.provider.trim(),"sessionId":a.id.trim(),"cwd":cwd,"labels":object(&a.label)}), RPC_TIMEOUT).await?;
             let snapshot = decode_agent(payload["agent"].clone())?;
             data_output(
                 model::run_summary(&snapshot),
@@ -588,13 +631,10 @@ pub fn send_wait_summary(id: &str, response: &Value) -> Value {
 
 async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(), CliError> {
     let cwd = user_path(a.cwd.as_deref().unwrap_or(Path::new(".")))?;
-    let provider_model = a.provider.as_deref().unwrap_or("claude");
-    let (provider, inline_model) = provider_model
-        .split_once('/')
-        .map_or((provider_model, None), |(p, m)| (p, Some(m)));
+    let (provider, model) = provider_and_model(&a)?;
     let mut config = json!({"provider":provider,"cwd":cwd});
     for (key, value) in [
-        ("model", a.model.as_deref().or(inline_model)),
+        ("model", model.as_deref()),
         ("title", a.title.as_deref()),
         ("thinkingOptionId", a.thinking.as_deref().map(str::trim)),
         ("modeId", a.mode.as_deref()),
@@ -771,6 +811,7 @@ async fn status(
                         ("relay", "relay"),
                         ("tailscale", "tailscale"),
                         ("extraListeners", "extraListeners"),
+                        ("terminals", "terminalsUnavailable"),
                     ] {
                         if let Some(value) = details.get(input) {
                             data[output] = value.clone();
@@ -995,10 +1036,17 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
         )
         .await?;
     a.tail = Some(a.tail.unwrap_or(10));
+    // Even --tail 0 needs a snapshot boundary so events buffered during the
+    // history read are not replayed as new output.
+    let display_tail = a.tail;
+    if display_tail == Some(0) {
+        a.tail = Some(1);
+    }
     let (items, mut cursor) = history(client, &snapshot.id, &a).await?;
-    for item in timeline::logs_snapshot(&snapshot.id, &items, a.filter.as_deref(), a.tail)["items"]
-        .as_array()
-        .unwrap()
+    for item in
+        timeline::logs_snapshot(&snapshot.id, &items, a.filter.as_deref(), display_tail)["items"]
+            .as_array()
+            .unwrap()
     {
         print_log(item, global, None)?;
     }
@@ -1025,6 +1073,10 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
             continue;
         }
         let payload = &event["payload"];
+        let seq = payload["seq"]
+            .as_u64()
+            .filter(|seq| *seq > 0)
+            .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Timeline event has no sequence"))?;
         if let Some(cursor) = &cursor {
             if payload["epoch"] != cursor["epoch"] {
                 return Err(CliError::new(
@@ -1032,11 +1084,18 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
                     "Timeline epoch changed while following logs",
                 ));
             }
-            if payload["seq"].as_u64() <= cursor["seq"].as_u64() {
+            let previous = cursor["seq"].as_u64().unwrap_or(0);
+            if seq <= previous {
                 continue;
             }
+            if seq != previous + 1 {
+                return Err(CliError::new(
+                    "TIMELINE_GAP",
+                    "Timeline sequence skipped while following logs; retry the command",
+                ));
+            }
         }
-        cursor = Some(json!({"epoch":payload["epoch"],"seq":payload["seq"]}));
+        cursor = Some(json!({"epoch":payload["epoch"],"seq":seq}));
         if payload["event"]["type"] == "timeline"
             && a.since
                 .as_deref()

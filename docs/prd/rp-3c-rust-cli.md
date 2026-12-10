@@ -9,13 +9,13 @@
 
 在前轮未提交的正式接入代码上继续开发。先将旧占位错误验收切换为真实的 `DAEMON_NOT_RUNNING`，纠正实际 Daemon 的不支持错误码 `UNSUPPORTED_REQUEST`，再增加使用正式 Daemon 库、离线 Provider 子进程和真实 CLI 子进程的集成测试。验证 Unix/WS 两条通路、请求关联、鉴权、监督器 run/send/inspect/ls/logs/stop/archive、目录/项目，以及单二进制启动、停止、重启与外来 PID 拒停。Node 专有功能通过协议对照和隔离 Oracle 单独核验，不能把模拟响应记作 Rust 后端实现。
 
-输入必须在写请求或创建 workspace 前校验：provider/model 内联冲突、空值、超时及图片文件错误不能留下可避免的资源。等待输出需匹配原版完成状态；日志 follow 先订阅再读取历史，并使用最后游标消除重叠。保留真实后端尚不支持的 import/host/原子创建/env/mode/图片等限制；只有全部目标实际可用才报告完成。
+输入必须在写请求或创建 workspace 前校验：provider/model 内联冲突、空值、超时及图片文件错误不能留下可避免的资源。Daemon 发现文件 `paseo.pid` 必须包含原版 `pid/startedAt/hostname/uid/listen` 合法字段（时间为 RFC3339），在此基础上附带 Rust 所有权字段，确保原版 CLI 也可发现隔离 Rust 实例。等待输出需匹配原版完成状态；日志 follow 先订阅再读取历史，并使用最后游标消除重叠。保留真实后端尚不支持的 import/host/原子创建/env/mode/图片等限制；只有全部目标实际可用才报告完成。
 
 ## 第 6 轮接口差异与实现范围
 
 先记录已完成前置的实际能力差异，再接实现：`SessionDispatcher::create_agent` 拒绝 `initialPrompt/git/worktree`，workspace 只支持 directory；Provider send 拒绝图片附件且未读取每 agent 的 env；`daemon.get_status.request` 与 `host.*` 尚无路由。上述功能即使解析正确仍不能承诺 Rust Daemon 端到端成功，不得伪造结果或静默丢参数。待确认：由 Daemon owner 补齐这些正式接口后完成全量验收。
 
-本轮实现 Unix/WS 正式客户端、hello/auth 与有界请求等待；读取本地 daemon 发布的 endpoint（`daemon.json`），支持显式 Unix/WS endpoint。单二进制通过本 crate 内的生命周期适配器调用 `paseo-daemon` 库，使用专属 `rust-cli-daemon.json` 所有权凭证防止误停其他 Daemon。默认回环端口 0，Unix socket 放显式 home；本地路径无目标时不隐式连接生产 6767。`run` 优先发送原版原子创建请求；当 Rust 后端明确在副作用前拒绝该能力时，允许基本文本任务降级为 create 后 send，并在创建/发送失败时返回错误及已创建 ID。env/image/output-schema 等不能等价降级的选项明确失败。降级边界与未达成的原子性必须在交付中说明。
+本轮实现 Unix/WS 正式客户端、hello/auth 与有界请求等待；读取本地 daemon 发布的 endpoint（`paseo.pid`，缺省时读取 CLI 专用所有权记录），支持显式 Unix/WS endpoint。单二进制通过本 crate 内的生命周期适配器调用 `paseo-daemon` 库，使用专属 `rust-cli-daemon.json` 所有权凭证防止误停其他 Daemon。默认回环端口 0，Unix socket 放显式 home；本地路径无目标时不隐式连接生产 6767。`run` 优先发送原版原子创建请求；当 Rust 后端明确在副作用前拒绝该能力时，允许基本文本任务降级为 create 后 send，并在创建/发送失败时返回错误及已创建 ID。env/image/output-schema 等不能等价降级的选项明确失败。降级边界与未达成的原子性必须在交付中说明。
 
 验证增加临时 home、随机端口上的真实 CLI 子进程测试，保留旧 30 项离线合同测试；只有完整命令闭环及三轮串行请求/RSS 对照通过后才标 done。
 
@@ -31,7 +31,10 @@
 | `crates/paseo-cli/examples/{cli_contract,oracle_projection}.rs` | 仅供测试的原型驱动器，不给正式 CLI 增加 fixture 后门 |
 | `scripts/cli_offline_oracle.mjs` | 在 VM 中执行只读原版源码的纯转换函数及带内存客户端的 handler，与 Rust 使用同一组离线语料对拍；校验原版源码 SHA-256 |
 | `scripts/cli_timeline_oracle.mjs` | 原版时间线分页与 JSON follow writer 对拍：5 组历史、30 组 filter/tail/follow 组合 |
-| `scripts/bench_cli_startup.py` | 隔离进程启动基准；请求延迟须待真实 Daemon 接入后再测 |
+| `scripts/cli_live_oracle.mjs` | 隔离真实 Node Daemon 与原版/Rust CLI 子进程 JSON 对拍；使用上游确定性测试 Provider，关闭 relay/MCP/插件 |
+| `scripts/bench_cli_requests.py` | 三轮串行 2×2 CLI/Daemon 请求耗时、wait4 CLI 峰值 RSS 与 Daemon VmRSS 对照 |
+| `docs/validation/rp-3c-cli-{live-oracle,requests}.json` | 第 7 轮独立 Oracle、请求性能与 RSS 脱敏证据 |
+| `scripts/bench_cli_startup.py` | 预研阶段隔离进程离线启动基准 |
 | `docs/validation/rp-3c-cli-pre-research.json` | 本轮测试、原版对拍及 release 启动基准的脱敏结果 |
 
 依用户边界，不修改 `AGENTS.md` 或 `docs/ROADMAP.md`；本表作为新增独立范围的路径台账。
