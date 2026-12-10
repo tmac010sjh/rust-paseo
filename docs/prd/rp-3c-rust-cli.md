@@ -5,6 +5,14 @@
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
 - 前置：协议、存储、Provider 与 Daemon 已合入；CLI 使用正式 session envelope 和 requestId 关联，不另建 wire schema。
 
+## 第 14 轮接口解阻与正向 E2E 验收
+
+Daemon 接口变更已合入当前 worktree（`4b845bc`，对应核心 PRD §5.3）：`daemon.get_status.request`、`hosts.*` CRUD、`import_agent_request`、worktree workspace 创建，以及 Agent 创建时的 `initialPrompt`、per-agent `env`/`modeId`/`images` 均有隔离后端覆盖。CLI 的旧代码仍基于 `creationLifecycle: false` 拒绝 `run --env` / `--mode`，第 13 轮 CLI E2E 也把 host/import 记为预期 `UNSUPPORTED_REQUEST`；该行为已与真实公开路由不符。
+
+本轮修复限于 CLI crate 和本 PRD：删去基于旧 profile 位的 CLI 预先拒绝，让 daemon 按正式请求契约验证并接收 env/mode；将 CLI live E2E 改成真实正向路径，覆盖 host 注册/查询/禁用/删除、import 创建、worktree + 原子初始提示、env/mode/images 传递及时间线附件投影。验证必须使用当前 Rust Daemon 库、临时 home、临时 Git 仓库/端口和离线 Provider 子进程；不得连接生产 6767 或读取生产 Paseo 数据。原先针对明确非法输入的无副作用断言保留。
+
+第 14 轮验收结果：指定隔离 target 的 `cargo test -p paseo-cli` 为 41 项通过，`cargo fmt --all -- --check` 通过；release CLI 对隔离 upstream Node Daemon 完成 26 项真实子进程 Oracle。另新增 CLI→Rust Daemon 正向 E2E，覆盖 env/mode/images + worktree/原子初始提示、import、hosts CRUD 和 daemon 状态 RPC。三轮串行 2×2 矩阵每格每轮 30 个样本、每格每轮预热 3 次：Rust CLI→Rust Daemon 每轮 P50 为 6.239/6.566/12.373ms，中位数 6.566ms；Node CLI→Node Daemon 三轮 P50 中位数 221.803ms，本轮同口径比值 33.78×。CLI 峰值 RSS 中位数为 13.777/61.961MiB（降低 77.77%）；Daemon VmRSS：Rust 16.547–16.676MiB、Node 263.605–266.914MiB。所有数字仅针对隔离、暖文件缓存、空 `ls --all --global --json` 基准；不代表其他命令、冷磁盘或负载下保证。脱敏原始证据见 `docs/validation/rp-3c-cli-round14-live-oracle.json` 与 `docs/validation/rp-3c-cli-round14-requests.json`。严格 `cargo clippy -p paseo-cli --all-targets -- -D warnings` 当前仍被既有 CLI lint（enum variant 尺寸、嵌套条件等）拦截，本轮未扩大范围重写这些无关模块。
+
 ## 第 13 轮验收增量
 
 指定隔离 target 的 `cargo test -p paseo-cli` 全部 40 项通过；release CLI 对隔离 upstream Node Daemon/确定性 Provider 的真实进程 Oracle 26 项通过，包含 send 的 Node 完成 JSON、持续 follow 两轮消息、host 注册与状态差分、格式及 quiet 输出。send 回归核实每个逻辑发送生成新的 UUID v4 `messageId`，相同文本重复发送会产生独立 timeline 用户消息；follow 的 SIGINT/SIGTERM handler 在就绪提示输出前注册。

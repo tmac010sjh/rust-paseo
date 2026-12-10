@@ -240,6 +240,171 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cli_forwards_unblocked_daemon_capabilities_end_to_end() {
+    let f = Fixture::new().await;
+    let repo = f.cwd.path().join("repo-with-worktree");
+    std::fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "CLI test")
+            .env("GIT_AUTHOR_EMAIL", "cli-test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "CLI test")
+            .env("GIT_COMMITTER_EMAIL", "cli-test@example.invalid")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    git(&["init", "-b", "main"]);
+    std::fs::write(repo.join("README.md"), "isolated\n").unwrap();
+    git(&["add", "README.md"]);
+    git(&["commit", "-m", "initial"]);
+
+    let image = f.cwd.path().join("tiny.png");
+    std::fs::write(
+        &image,
+        base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let worktree = success(
+        f.command(&[
+            "run",
+            "image-backed worktree prompt",
+            "--provider",
+            "claude",
+            "--mode",
+            "acceptEdits",
+            "--env",
+            "CLI_TEST=per-agent-value",
+            "--image",
+            image.to_str().unwrap(),
+            "--new-workspace",
+            "worktree",
+            "--worktree-mode",
+            "branch-off",
+            "--worktree-slug",
+            "cli-e2e",
+            "--new-branch",
+            "feature/cli-e2e",
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--wait-timeout",
+            "5s",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+    );
+    assert_eq!(worktree["status"], "completed");
+    let id = worktree["agentId"].as_str().unwrap();
+    let record = f.dispatcher.storage().agents.get(id).unwrap();
+    assert_eq!(record.extra["env"]["CLI_TEST"], "per-agent-value");
+    assert_eq!(record.extra["modeId"], "acceptEdits");
+    let inspected = f.invoke(&["inspect", id, "--json"]);
+    assert_eq!(inspected["Mode"], "acceptEdits");
+    let workspace = f
+        .invoke(&["workspace", "ls", "--json"])
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["workspaceId"] == record.workspace_id.as_deref().unwrap())
+        .cloned()
+        .unwrap();
+    assert_eq!(workspace["isolation"], "worktree");
+    assert!(
+        Path::new(workspace["cwd"].as_str().unwrap())
+            .join("README.md")
+            .exists()
+    );
+    let timeline = f.invoke(&["logs", id, "--tail", "10", "--json"]);
+    let initial = timeline["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "user_message")
+        .unwrap();
+    assert_eq!(initial["text"], "image-backed worktree prompt");
+    let attached = initial["images"][0]["path"].as_str().unwrap();
+    assert!(Path::new(attached).is_file());
+
+    let imported = success(
+        f.command(&[
+            "import",
+            "claude-native-cli-import",
+            "--provider",
+            "claude",
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--label",
+            "origin=cli-e2e",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+    );
+    assert_eq!(imported["status"], "created");
+    assert_eq!(imported["provider"], "claude");
+
+    let added = f.invoke(&[
+        "host",
+        "add",
+        "ws://remote.example.com:8443/ws",
+        "--label",
+        "CLI test host",
+        "--meta",
+        "region=staging",
+        "--json",
+    ]);
+    let host_id = added["registrationId"].as_str().unwrap();
+    assert_eq!(added["metadata"]["region"], "staging");
+    assert_eq!(
+        f.invoke(&["host", "ls", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let updated = f.invoke(&[
+        "host",
+        "update",
+        host_id,
+        "--label",
+        "Updated host",
+        "--meta",
+        "region=production",
+        "--json",
+    ]);
+    assert_eq!(updated["label"], "Updated host");
+    assert_eq!(updated["metadata"]["region"], "production");
+    assert_eq!(
+        f.invoke(&["host", "disable", host_id, "--json"])["enabled"],
+        false
+    );
+    assert_eq!(
+        f.invoke(&["host", "inspect", host_id, "--json"])["status"],
+        "disabled"
+    );
+    f.invoke(&["host", "rm", host_id, "--json"]);
+    assert_eq!(f.invoke(&["host", "ls", "--json"]), json!([]));
+
+    let status = f.invoke(&["daemon", "status", "--json"]);
+    assert_eq!(status["connectedDaemon"], "reachable");
+    assert!(status["providers"].as_array().is_some());
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn waits_directories_and_explicit_backend_errors() {
     let f = Fixture::new().await;
     let created = f.invoke(&[
@@ -286,35 +451,15 @@ async fn waits_directories_and_explicit_backend_errors() {
         project
     );
     assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([]));
-    failure(
-        f.command(&["import", "offline-native", "--provider", "pi", "--json"])
-            .output()
-            .unwrap(),
-        "UNSUPPORTED_REQUEST",
-    );
-    failure(
-        f.command(&["host", "ls", "--json"]).output().unwrap(),
-        "UNSUPPORTED_REQUEST",
-    );
+    let imported = f.invoke(&["import", "offline-native", "--provider", "pi", "--json"]);
+    assert_eq!(imported["status"], "created");
+    assert_eq!(imported["provider"], "pi");
+    assert_eq!(f.invoke(&["host", "ls", "--json"]), json!([]));
     failure(
         f.command(&["inspect", "missing", "--json"])
             .output()
             .unwrap(),
         "AGENT_NOT_FOUND",
-    );
-    failure(
-        f.command(&[
-            "run",
-            "env",
-            "--provider",
-            "pi",
-            "--env",
-            "CLI_TEST=value",
-            "--json",
-        ])
-        .output()
-        .unwrap(),
-        "UNSUPPORTED",
     );
     f.server.shutdown().await.unwrap();
 }
@@ -680,18 +825,6 @@ async fn invalid_run_input_never_allocates_workspace_or_agent() {
                 "--json",
             ],
             "IMAGE_READ_ERROR",
-        ),
-        (
-            vec![
-                "run",
-                "input",
-                "--provider",
-                "pi",
-                "--mode",
-                "plan",
-                "--json",
-            ],
-            "UNSUPPORTED",
         ),
     ] {
         failure(f.command(&args).output().unwrap(), code);

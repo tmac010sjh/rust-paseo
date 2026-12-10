@@ -645,15 +645,6 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
             config[key] = json!(value);
         }
     }
-    // Rust does not yet preserve per-agent env or mode. Reject rather than silently changing execution.
-    let rust_core = client.info["features"]["creationLifecycle"] == false
-        && client.info["version"] == env!("CARGO_PKG_VERSION");
-    if rust_core && (!a.env.is_empty() || a.mode.is_some()) {
-        return Err(CliError::new(
-            "UNSUPPORTED",
-            "Rust daemon does not yet apply per-agent env or mode",
-        ));
-    }
     let workspace_env = std::env::var("PASEO_WORKSPACE_ID")
         .ok()
         .filter(|s| !s.trim().is_empty());
@@ -689,9 +680,9 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
         if worktree {
             let mode = a.worktree_mode.as_deref().unwrap_or("branch-off");
             source["action"] = json!(match mode {
-                "checkout-branch" => "checkout_branch",
-                "checkout-pr" => "checkout_pr",
-                _ => "branch_off",
+                "checkout-branch" => "checkout",
+                "checkout-pr" => "checkout",
+                _ => "branch-off",
             });
             for (key, value) in [
                 (
@@ -725,7 +716,8 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
     let payload = match client.request(request.clone(), RPC_TIMEOUT).await {
         Ok(value) => value,
         Err(error)
-            if rust_core
+            if client.info["features"]["creationLifecycle"] == false
+                && client.info["version"] == env!("CARGO_PKG_VERSION")
                 && error.code == "UNSUPPORTED_REQUEST"
                 && error.message == "Agent launch and worktree setup are not integrated yet"
                 && a.image.is_empty() =>
