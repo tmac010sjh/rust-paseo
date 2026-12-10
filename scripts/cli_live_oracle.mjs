@@ -8,6 +8,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const upstream = '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli';
@@ -46,7 +47,10 @@ async function invoke(kind, argv, target, { json = true, allowError = false } = 
   let stdout = '', stderr = '';
   child.stdout.on('data', data => { stdout += data; });
   child.stderr.on('data', data => { stderr += data; });
-  const [code] = await deadline(once(child, 'exit'));
+  const closed = once(child, 'close');
+  let code;
+  try { [code] = await deadline(closed); }
+  catch (error) { child.kill('SIGKILL'); await closed.catch(() => {}); throw error; }
   if (!allowError) {
     if (code !== 0) {
       let diagnostic;
@@ -58,6 +62,44 @@ async function invoke(kind, argv, target, { json = true, allowError = false } = 
   return { code, data: json && (code === 0 ? stdout : stderr).trim() ? JSON.parse(code === 0 ? stdout : stderr) : stdout.trim() };
 }
 const results = {};
+async function verifyFollow(id, target) {
+  const follower = spawn(binary, [...target, 'logs', id, '--tail', '0', '--follow', '--filter', 'user', '--json'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const closed = once(follower, 'close');
+  const lines = [];
+  const prompts = ['follow first turn', 'follow second turn'];
+  const output = createInterface({ input: follower.stdout });
+  const delivered = new Promise(resolve => {
+    output.on('line', line => { lines.push(line); if (lines.length >= prompts.length) resolve(); });
+  });
+  let stderr = '';
+  const ready = new Promise(resolve => {
+    follower.stderr.on('data', chunk => { stderr += chunk; if (stderr.includes('--- Following logs')) resolve(); });
+  });
+  const stoppedEarly = closed.then(() => { throw new Error('Follower stopped before delivery'); });
+  // Attach a handler immediately; the process may close before readiness.
+  stoppedEarly.catch(() => {});
+  try {
+    await deadline(Promise.race([ready, stoppedEarly]), 5000);
+    for (const prompt of prompts) {
+      assert.equal((await invoke('rust', ['send', id, prompt], target)).data.status, 'completed');
+    }
+    await deadline(Promise.race([delivered, stoppedEarly]), 5000);
+    follower.kill('SIGINT');
+    const [code] = await deadline(closed, 5000);
+    assert.equal(code, 0);
+    assert.deepEqual(lines.map(line => JSON.parse(line)).map(item => [item.type, item.text]), prompts.map(text => ['user_message', text]));
+    assert.match(stderr, /^--- Following logs[^\n]*\n$/);
+  } catch (error) {
+    const afterMarker = stderr.slice(stderr.indexOf('\n') + 1);
+    let code;
+    try { code = JSON.parse(afterMarker).error?.code; } catch {}
+    results.follow_failure = { records: lines.length, ready: stderr.includes('--- Following logs'), code, outcome: ['deadline', 'Follower stopped before delivery'].includes(error.message) ? error.message : 'assertion' };
+    throw error;
+  } finally {
+    if (follower.exitCode === null && follower.signalCode === null) { follower.kill('SIGKILL'); await deadline(closed, 2000).catch(() => {}); }
+    output.close();
+  }
+}
 try {
   const pkg = JSON.parse(await readFile(join(upstream, 'package.json'), 'utf8'));
   assert.equal(pkg.version, '0.18.2');
@@ -91,6 +133,8 @@ try {
   await writeFile(promptPath, '第二轮\n$(literal shell text)\n');
   const sent = (await invoke('rust', ['send', id, '--prompt-file', promptPath], target)).data;
   assert.equal(sent.status, 'completed');
+  const originalSent = (await invoke('original', ['send', id, '--prompt-file', promptPath], target)).data;
+  assert.deepEqual(sent, originalSent, 'send completion JSON mismatch');
   checks++;
   const receipt = (await invoke('rust', ['send', id, 'offline no wait', '--no-wait', '--behavior', 'queue'], target)).data;
   assert.ok(['sent', 'queued'].includes(receipt.status));
@@ -116,7 +160,18 @@ try {
     const rust = (await invoke('rust', argv, target)).data;
     const original = (await invoke('original', argv, target)).data;
     const stable = value => Array.isArray(value) ? value.map(stable) : Object.fromEntries(['registrationId','label','serverId','enabled','metadata','source','connection'].filter(k => k in value).map(k => [k, value[k]]));
-    assert.deepEqual(stable(rust), stable(original));
+    const left = stable(rust), right = stable(original);
+    if (JSON.stringify(left) !== JSON.stringify(right)) {
+      const differentPaths = (a, b, prefix = '') => {
+        if (a === b) return [];
+        if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return [prefix];
+        return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(key => differentPaths(a[key], b[key], `${prefix}/${key}`));
+      };
+      const paths = differentPaths(left, right);
+      if (paths.length) results.host_difference = { command: argv[1], paths };
+    }
+    assert.deepEqual(left, right);
+    delete results.host_difference;
     checks++;
   }
   assert.equal((await invoke('rust', ['host', 'disable', registration], target)).data.enabled, false);
@@ -130,6 +185,21 @@ try {
   const status = (await invoke('rust', ['status'], target)).data;
   assert.equal(status.connectedDaemon, 'reachable');
   assert.equal(typeof status.workerPid, 'number');
+  const originalStatus = (await invoke('original', ['status'], target)).data;
+  assert.deepEqual(status, originalStatus, 'status JSON mismatch');
+  checks++;
+  stage = 'follow-multiple-completed-turns';
+  await verifyFollow(id, target);
+  checks++;
+  stage = 'format-matrix';
+  const { parse: parseYaml } = createRequire(join(upstream, 'package.json'))('yaml');
+  const inspect = (await invoke('original', ['inspect', id], target)).data;
+  for (const format of ['json', 'yaml']) {
+    const text = (await invoke('rust', ['inspect', id, '--format', format], target, { json: false })).data;
+    assert.deepEqual(format === 'json' ? JSON.parse(text) : parseYaml(text), inspect);
+    checks++;
+  }
+  assert.deepEqual((await invoke('rust', ['inspect', id, '--format', 'yaml'], target)).data, inspect);
   checks++;
   stage = 'quiet';
   assert.equal((await invoke('rust', ['inspect', id, '--quiet'], target, { json: false })).data, id);

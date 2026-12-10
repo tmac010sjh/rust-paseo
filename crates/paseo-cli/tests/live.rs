@@ -175,6 +175,23 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         let filtered = f.invoke(&["logs", id, "--tail", "1", "--filter", "user", "--json"]);
         assert_eq!(filtered["items"].as_array().unwrap().len(), 1);
         assert_eq!(filtered["items"][0]["type"], "user_message");
+        let delivered = &filtered["items"][0];
+        let message_id = delivered["messageId"].as_str().unwrap();
+        assert_eq!(
+            uuid::Uuid::parse_str(message_id).unwrap().get_version_num(),
+            4
+        );
+        assert_eq!(delivered["clientMessageId"], message_id);
+        // Identical user text is a new logical send; request or content derived
+        // IDs must not silently deduplicate it on a daemon with durable receipts.
+        f.invoke(&["send", id, "第二轮\n$(no shell)\n", "--json"]);
+        let last_two = f.invoke(&["logs", id, "--tail", "2", "--filter", "user", "--json"]);
+        assert_eq!(last_two["items"].as_array().unwrap().len(), 2);
+        assert_ne!(
+            last_two["items"][0]["messageId"],
+            last_two["items"][1]["messageId"]
+        );
+        assert_eq!(last_two["items"][0]["text"], last_two["items"][1]["text"]);
         assert_eq!(
             f.invoke(&["logs", id, "--tail", "0", "--json"])["items"],
             json!([])
@@ -302,16 +319,19 @@ async fn waits_directories_and_explicit_backend_errors() {
     f.server.shutdown().await.unwrap();
 }
 
-fn lifecycle(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+fn lifecycle_command(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+    command
         .env_clear()
         .env("HOME", home)
         .env("PATH", "/usr/bin:/bin")
         .arg("--home")
         .arg(home)
-        .args(args)
-        .output()
-        .unwrap()
+        .args(args);
+    command
+}
+fn lifecycle(home: &Path, args: &[&str]) -> Output {
+    lifecycle_command(home, args).output().unwrap()
 }
 struct Cleanup<'a>(&'a Path);
 impl Drop for Cleanup<'_> {
@@ -390,6 +410,98 @@ fn single_binary_lifecycle_restart_and_foreign_process_protection() {
     );
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(home.path().join("paseo.pid").exists());
+}
+
+#[test]
+fn single_binary_supervisor_roundtrip_and_persistence() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let _cleanup = Cleanup(home.path());
+    let bin = home.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    // The daemon discovers providers through its real inherited PATH, with no
+    // test hooks in the shipped binary and no installed provider credentials.
+    let peer = bin.join("pi");
+    std::fs::write(
+        &peer,
+        include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&peer, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let invoke = |args: &[&str]| {
+        success(
+            lifecycle_command(home.path(), args)
+                .current_dir(cwd.path())
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env("DAEMON_PEER_LOG", home.path().join("peer.jsonl"))
+                .output()
+                .unwrap(),
+        )
+    };
+    invoke(&["daemon", "start", "--timeout", "10", "--json"]);
+    let created = invoke(&[
+        "run",
+        "supervisor task",
+        "--provider",
+        "pi",
+        "--model",
+        "xc/gpt-6.1-sol",
+        "--thinking",
+        "max",
+        "--title",
+        "isolated supervisor",
+        "--cwd",
+        cwd.path().to_str().unwrap(),
+        "--no-wait",
+        "--json",
+    ]);
+    let id = created["agentId"].as_str().unwrap();
+    let limit = Instant::now() + Duration::from_secs(10);
+    loop {
+        let inspected = invoke(&["inspect", id, "--json"]);
+        if inspected["Status"] == "idle" {
+            break;
+        }
+        assert!(Instant::now() < limit, "offline turn never settled");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(invoke(&["ls", "--all", "--global", "--json"])[0]["id"], id);
+    assert_eq!(
+        invoke(&["send", id, "another turn", "--json"])["status"],
+        "completed"
+    );
+    let before = invoke(&["logs", id, "--json", "--tail", "200"]);
+    assert!(
+        before["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["text"] == "another turn")
+    );
+    invoke(&["daemon", "stop", "--json"]);
+    invoke(&["daemon", "start", "--timeout", "10", "--json"]);
+    assert_eq!(invoke(&["logs", id, "--json", "--tail", "200"]), before);
+    assert_eq!(
+        invoke(&["inspect", id, "--json"])["Name"],
+        "isolated supervisor"
+    );
+    assert_eq!(invoke(&["stop", id, "--json"])["agentIds"], json!([id]));
+    assert_eq!(invoke(&["archive", id, "--json"])["status"], "archived");
+    let workspaces = invoke(&["workspace", "ls", "--json"]);
+    let projects = invoke(&["project", "ls", "--json"]);
+    invoke(&[
+        "workspace",
+        "archive",
+        workspaces[0]["workspaceId"].as_str().unwrap(),
+        "--json",
+    ]);
+    invoke(&[
+        "project",
+        "delete",
+        projects[0]["projectId"].as_str().unwrap(),
+        "--json",
+    ]);
+    invoke(&["daemon", "stop", "--json"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

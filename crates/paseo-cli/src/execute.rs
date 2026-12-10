@@ -574,7 +574,9 @@ async fn send(
     image: &[PathBuf],
     behavior: Option<&str>,
 ) -> Result<Value, CliError> {
-    let mut request = json!({"type":"send_agent_message_request","agentId":id,"text":text});
+    // The upstream SDK assigns a fresh message ID per logical send. Node uses
+    // it both for admission deduplication and for the canonical user timeline row.
+    let mut request = json!({"type":"send_agent_message_request","agentId":id,"text":text,"messageId":uuid::Uuid::new_v4().to_string()});
     if !image.is_empty() {
         request["images"] = images(image)?;
     }
@@ -1050,13 +1052,13 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
     {
         print_log(item, global, None)?;
     }
-    eprintln!("--- Following logs; Ctrl+C to stop ---");
     let mut interrupt =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
             .map_err(|_| CliError::new("SIGNAL_FAILED", "Cannot listen for interrupt"))?;
     let mut terminate =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .map_err(|_| CliError::new("SIGNAL_FAILED", "Cannot listen for terminate"))?;
+    eprintln!("--- Following logs; Ctrl+C to stop ---");
     loop {
         let event = tokio::select! { value = client.event() => value?, _ = interrupt.recv() => return Ok(()), _ = terminate.recv() => return Ok(()) };
         if event["type"] == "agent.timeline.replacement" || event["type"] == "agent.timeline.error"
