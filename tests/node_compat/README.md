@@ -1,10 +1,12 @@
 # Node ↔ Rust compatibility acceptance (W4.1)
 
-Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-e2e.md) §§19–23, tracing [core PRD](../../docs/prd/rust-paseo-core.md) §3.4 / §4.1–2.
+Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-e2e.md) §§19–24, tracing [core PRD](../../docs/prd/rust-paseo-core.md) §3.4 / §4.1–2.
 
 The default entry runs the installed **0.18.2** SDK, CLI and original Node test Daemon against this worktree's Rust implementation. All model activity is replaced by explicitly injected offline providers. The fixed protocol Oracle and 20 original CLI golden vectors remain separate from the real Daemon scenarios.
 
-Round9 final acceptance passed the exact workspace-plus-default-Node command: **480 Cargo tests/doctests**, **97 default integration checks**, and **44 offline Node tests**, with no failures or skips. The [integration report](../fixtures/node_compat/integration-round9-report.json) has `fullInterop:true`, all four directions passed and no pending direction. The [validation record](../fixtures/node_compat/validation-round9.json) includes command scopes, counts, cleanup, log digest and earlier failed attempts. Final cleanup found no remaining suite process or sandbox.
+Round10 fixes the intermittent outer-gate workspace timeout and passed the exact workspace-plus-default-Node command: **480 Cargo tests/doctests**, **97 default integration checks**, and **46 offline Node tests**, with no failures or skips. The [integration report](../fixtures/node_compat/integration-round10-report.json) has `fullInterop:true`, all four directions passed and no pending direction. Two subsequent sequential default runs each passed 97/97. The [validation record](../fixtures/node_compat/validation-round10.json) includes exit codes, counts, log digests, delayed/lost-response regressions, cleanup and diagnostic limits. Final cleanup found no remaining suite process or sandbox.
+
+The [supplied outer failure excerpt](../fixtures/node_compat/outer-gate-round10-failure.json) and the successful unmodified replay are recorded separately; the exact original slow subrequest and host contention source were not reproduced. A schema-valid 2,200 ms workspace reply deterministically reproduces the former 2,000 ms deadline failure with the real SDK. Round9 integration and three sequential release comparison artifacts remain historical evidence; this timeout repair adds no new performance measurements.
 
 ## Run the acceptance gate
 
