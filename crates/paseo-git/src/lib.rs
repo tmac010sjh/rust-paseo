@@ -2,10 +2,11 @@
 //!
 //! Clone one [`GitService`] across daemon handlers. Reads share both in-flight
 //! work and short-lived results, including failures. The service runs no watcher
-//! and performs no network operations. Git is a local subprocess backend, not a
+//! and performs network fetch only for explicit change-request worktree creation. Git is a local subprocess backend, not a
 //! blocking operation on the Tokio executor. See `docs/prd/rust-paseo-core.md` W1.4.
 
 mod cache;
+mod change_request;
 mod parse;
 mod runner;
 mod types;
@@ -127,6 +128,11 @@ impl GitService {
         let root = normalize_worktree(cwd.as_ref()).await?;
         self.inner.invalidate(&[root]);
         Ok(())
+    }
+
+    /// Validate a worktree plan before the caller allocates owned resources.
+    pub fn validate_worktree_checkout(checkout: &WorktreeCheckout) -> Result<()> {
+        validate_checkout(checkout)
     }
 
     /// Creates only at a new path whose parent exists. Never resets an existing

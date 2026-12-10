@@ -13,6 +13,20 @@ name = "rust-paseo"
 path = "src/main.rs"
 
 [dependencies]
+clap = { version = "=4.5.49", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+jsonschema = { version = "=0.51.0", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 paseo-protocol = { workspace = true }
-paseo-relay = { workspace = true }
 paseo-daemon = { workspace = true }
+futures-util = { version = "0.3", features = ["sink"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "time"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+libc = "0.2"
+fs2 = "0.4"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3.27"

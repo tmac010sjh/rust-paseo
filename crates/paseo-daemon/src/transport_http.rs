@@ -25,7 +25,7 @@ const MAX_HEADER_BYTES: usize = 16 * 1024;
 pub(crate) async fn accept<S>(
     mut stream: S,
     config: WebSocketConfig,
-    credential: &LocalCredential,
+    credential: Option<&LocalCredential>,
     metrics: Option<&Arc<RuntimeMetrics>>,
 ) -> Option<WebSocketStream<S>>
 where
@@ -54,7 +54,7 @@ where
             .next()
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "))
-            .is_some_and(|token| credential.matches(token))
+            .is_some_and(|token| credential.is_some_and(|credential| credential.matches(token)))
             && authorization.next().is_none();
         let (status, body) = if !authorized {
             (

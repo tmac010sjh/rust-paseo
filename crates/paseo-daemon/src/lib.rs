@@ -3,6 +3,7 @@
 //! Local transport, sharded state and validated persistent session dispatch.
 
 pub mod auth;
+pub mod auth_admission;
 mod checkout_events;
 pub mod checkout_pipeline;
 mod diff_subscriptions;
@@ -12,6 +13,7 @@ mod durable_timeline;
 pub mod git_execution;
 mod git_mutations;
 mod git_routes;
+mod hosts;
 pub mod manager;
 mod persistent_directory;
 pub mod provider_runs;
@@ -30,6 +32,8 @@ pub mod timeline;
 mod timeline_projection;
 pub mod transport;
 mod transport_http;
+
+pub mod relay_bridge;
 
 pub const DAEMON_NAME: &str = "rust-paseo-daemon";
 

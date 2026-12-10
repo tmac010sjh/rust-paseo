@@ -171,7 +171,7 @@ async fn request_validation_and_unsupported_effects_are_explicit_and_sanitized()
     let bad = fixture.dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"bad","config":{"provider":"pi","cwd":17},"env":{"SECRET":"should-never-appear"}})).await;
     assert_eq!(bad["payload"]["code"], "INVALID_REQUEST");
     assert!(!bad.to_string().contains("should-never-appear"));
-    let mut launch = json!({"type":"agent.create.request","requestId":"launch","idempotencyKey":"not-launched","config":{"provider":"pi","cwd":fixture.cwd.path()},"initialPrompt":"not executed"});
+    let mut launch = json!({"type":"agent.create.request","requestId":"launch","idempotencyKey":"not-launched","config":{"provider":"pi","cwd":fixture.cwd.path()},"git":{"action":"branch-off"},"labels":{}});
     let error = fixture.dispatcher.dispatch(launch.clone()).await;
     assert_eq!(error["payload"]["code"], "UNSUPPORTED_REQUEST");
     assert!(fixture.dispatcher.storage().agents.list_all().is_empty());
@@ -185,6 +185,7 @@ async fn request_validation_and_unsupported_effects_are_explicit_and_sanitized()
             .unwrap()
             .is_none()
     );
+    launch.as_object_mut().unwrap().remove("git");
     launch["initialPrompt"] = Value::Null;
     let error = fixture.dispatcher.dispatch(launch).await;
     assert_eq!(error["payload"]["code"], "INVALID_REQUEST");

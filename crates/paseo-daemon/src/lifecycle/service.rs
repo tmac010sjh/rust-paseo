@@ -9,10 +9,10 @@ use std::{
 };
 
 use crate::{
-    auth::LocalCredential,
+    auth::{LocalCredential, SessionAdmission},
     dispatch::SessionDispatcher,
     provider_runs::ProviderLaunchConfig,
-    server::{SessionServer, SessionServerConfig},
+    server::{RelaySessionConfig, SessionServer, SessionServerConfig},
 };
 
 use super::{
@@ -20,7 +20,7 @@ use super::{
     log::{LifecycleEvent, LogLevel},
     log_worker::{LogHandle, LogWorker, LogWorkerConfig},
     metrics::{Phase, RuntimeMetrics},
-    pid::PidLock,
+    pid::{PidLock, PidLockInfo},
     shutdown::ShutdownCoordinator,
 };
 
@@ -39,6 +39,22 @@ pub struct ForegroundConfig {
 pub async fn run_foreground(
     config: ForegroundConfig,
     shutdown: ShutdownCoordinator,
+) -> io::Result<()> {
+    run_foreground_with_ready(config, shutdown, |instance| {
+        writeln!(
+            io::stdout().lock(),
+            "{}",
+            serde_json::json!({"event":"listening","address":instance.listen})
+        )
+    })
+    .await
+}
+
+/// CLI and standalone daemon publish readiness only after the same startup path.
+pub async fn run_foreground_with_ready(
+    config: ForegroundConfig,
+    shutdown: ShutdownCoordinator,
+    ready: impl FnOnce(&PidLockInfo) -> io::Result<()> + Send,
 ) -> io::Result<()> {
     if !config.home.is_absolute()
         || !config.listen.ip().is_loopback()
@@ -80,7 +96,7 @@ pub async fn run_foreground(
     let log = logs.handle();
     event(&log, LogLevel::Info, LifecycleEvent::Started);
     metrics.advance(Phase::Recovering);
-    let result = serve(config, &shutdown, &metrics, &log, &pid).await;
+    let result = serve(config, &shutdown, &metrics, &log, &pid, ready).await;
     metrics.advance(Phase::Draining);
     event(
         &log,
@@ -108,6 +124,7 @@ async fn serve(
     metrics: &Arc<RuntimeMetrics>,
     log: &LogHandle,
     pid: &Arc<Mutex<PidLock>>,
+    ready: impl FnOnce(&PidLockInfo) -> io::Result<()> + Send,
 ) -> io::Result<()> {
     let mut stopping = shutdown.subscribe();
     if stopping.borrow().is_some() {
@@ -169,14 +186,8 @@ async fn serve(
     };
     let result = if result.is_ok() && stopping.borrow().is_none() {
         metrics.advance(Phase::Ready);
-        let ready = blocking(move || {
-            writeln!(
-                io::stdout().lock(),
-                "{}",
-                serde_json::json!({"event":"listening","address":address})
-            )
-        })
-        .await;
+        let instance = pid.lock().unwrap_or_else(|e| e.into_inner()).info().clone();
+        let ready = ready(&instance);
         // First-request-wins also handles a signal received during startup.
         if ready.is_ok() && stopping.borrow_and_update().is_none() {
             tokio::select! {
@@ -218,9 +229,18 @@ async fn bind_server(
     };
     let credential = LocalCredential::from_token(&token)
         .map_err(|_| io::Error::other("invalid local credential"))?;
-    SessionServer::bind_with_metrics(config, dispatcher, credential, Some(metrics))
-        .await
-        .map_err(|_| io::Error::other("local server bind failed"))
+    let relay = RelaySessionConfig::load(home).await?;
+    let admission = SessionAdmission::load(home, credential.clone()).await?;
+    SessionServer::bind_with_runtime(
+        config,
+        dispatcher,
+        Arc::new(admission),
+        relay,
+        Some(credential),
+        Some(metrics),
+    )
+    .await
+    .map_err(|_| io::Error::other("local server bind failed"))
 }
 
 async fn release_pid(pid: Arc<Mutex<PidLock>>) -> io::Result<()> {

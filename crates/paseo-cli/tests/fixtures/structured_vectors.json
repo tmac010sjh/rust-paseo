@@ -1,0 +1,15 @@
+[
+  {"name":"plain-object","schema":{"type":"object","required":["ok"],"properties":{"ok":{"const":true}},"additionalProperties":false},"responses":["{\"ok\":true}"],"value":{"ok":true},"attempts":1},
+  {"name":"fenced-json","schema":{"type":"object","required":["ok"]},"responses":["answer\n```json\n{\"ok\":true}\n```\nend"],"value":{"ok":true},"attempts":1},
+  {"name":"prose-nested-escaped","schema":{"type":"object","required":["nested"]},"responses":["prefix {\"nested\":[{\"text\":\"} [ \\\" 中文\"}]} suffix"],"value":{"nested":[{"text":"} [ \" 中文"}]},"attempts":1},
+  {"name":"skip-invalid-snippet","schema":{"type":"array","items":{"type":"integer"},"minItems":2},"responses":["invalid { text } then [1,2] end"],"value":[1,2],"attempts":1},
+  {"name":"scalar","schema":{"type":"integer","minimum":2},"responses":[" 3 "],"value":3,"attempts":1},
+  {"name":"null-result","schema":{"type":"null"},"responses":["null"],"value":null,"attempts":1},
+  {"name":"same-agent-retry","schema":{"type":"object","required":["count"],"properties":{"count":{"type":"integer","minimum":1}}},"responses":["{\"count\":0}","{\"count\":2}"],"value":{"count":2},"attempts":2},
+  {"name":"third-attempt","schema":{"enum":["good"]},"responses":["not JSON","\"bad\"","\"good\""],"value":"good","attempts":3},
+  {"name":"failure-bounded","schema":{"type":"object","required":["ok"]},"responses":["{}","{}","{}","{\"ok\":true}"],"failed":true,"attempts":3},
+  {"name":"fenced-invalid-precedes-valid","schema":{"type":"object"},"responses":["```json\n{broken\n```\n{\"ok\":true}","{}"],"value":{},"attempts":2},
+  {"name":"local-ref","schema":{"definitions":{"item":{"type":"integer","minimum":1}},"type":"array","items":{"$ref":"#/definitions/item"}},"responses":["[0]","[1,2]"],"value":[1,2],"attempts":2},
+  {"name":"oneof-and-pattern","schema":{"oneOf":[{"type":"string","pattern":"^[a-z]{2,4}$"},{"type":"integer","multipleOf":3}]},"responses":["\"UPPER\"","6"],"value":6,"attempts":2},
+  {"name":"tuple-additional-properties","schema":{"type":"object","required":["xs"],"additionalProperties":false,"properties":{"xs":{"type":"array","items":[{"type":"string"},{"type":"boolean"}],"additionalItems":false}}},"responses":["{\"xs\":[\"x\",true,3]}","{\"xs\":[\"x\",true]}"],"value":{"xs":["x",true]},"attempts":2}
+]

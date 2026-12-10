@@ -1,0 +1,14 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "checks": 30,
+  "scope": "Rust and upstream CLI subprocesses against an isolated real upstream Node daemon with upstream in-memory deterministic providers; no real model, production home, or production endpoint",
+  "excluded": [
+    "Node/Rust full daemon equivalence",
+    "real model execution",
+    "import of real provider history",
+    "native provider enforcement of outputSchema"
+  ],
+  "source_commit": "fca5e621795a71fef16bb88942ee7533b2e56301",
+  "release_binary_sha256": "82f6f7b108cc6adceb7c7bc8cf83245c3c392a0fde62c9cd759803e9ecc015e3"
+}
