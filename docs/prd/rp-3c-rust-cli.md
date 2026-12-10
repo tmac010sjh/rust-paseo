@@ -1,9 +1,81 @@
 # W3.3 纯 Rust 单二进制 CLI 实施合同
 
-- 子项目：`rp-3c-rust-cli`；阶段：第 7 轮真实 CLI 子进程验证与正式传输修复。
+- 子项目：`rp-3c-rust-cli`；阶段：第 17 轮 PR checkout 后端接入与最终 CLI 验收。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
-- 前置：本轮已合入 `6830aa2`（协议、存储、Provider 与 Daemon），取代旧占位 crate。CLI 使用正式 session envelope 和 requestId 关联，不另建 wire schema。
+- 前置：协议、存储、Provider 与 Daemon 已合入；CLI 使用正式 session envelope 和 requestId 关联，不另建 wire schema。
+
+## 第 17 轮 PR checkout 接入与验收计划
+
+集成分支 `65d9d1880040b00e1aaca59edca06c91ddcf3d5f`（含后端交付 `6de73a2`）已合入通过验收的 Git/Daemon PR checkout 公共能力；后端合同见 [rp-3f-pr-worktree-checkout.md](rp-3f-pr-worktree-checkout.md)。因此第 16 轮“合法 PR checkout 必须返回 UNSUPPORTED_REQUEST”的 CLI 测试假设失效，本轮先记录差异，再只更新 CLI 专属测试与证据，不修改后端能力或历史验证结果。
+
+验收使用真实 CLI 子进程、当前 Rust Daemon 公共库、离线 Provider、临时 home 与随机/Unix 监听。临时普通仓库与本地 bare origin 合成 `refs/pull/<n>/head` / `refs/merge-requests/<n>/head`，用 `run --new-workspace worktree --worktree-mode checkout-pr --pr-number <n>` 验证缺省及显式 forge、`--no-wait` / wait、请求参数投影、真实 HEAD/文件内容、分支命名和 workspace/Agent 持久化重开。更新同号 PR 后再次创建须取得新 HEAD；主仓库与既有工作区不得被覆盖。保留非法输入在连接前失败的覆盖，并补缺 ref 的合法请求失败且不残留 Agent/workspace/临时 refs/分支的回归。
+
+本次采用后端已声明的有界 origin 合成 ref profile，不要求真实 forge API、fork metadata、tracking 或跨项目路由；不扩大 `checkout-pr` 的产品合同。构建与测试全部设 `CARGO_INCREMENTAL=0`，target 固定 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli`；完整 CLI 测试、fmt、严格 Clippy 与 release 构建通过后阶段提交。独立 Node Oracle 与三轮串行请求/RSS 矩阵沿用可复现脚本对最终集成版本复验，结果写入 `docs/validation/rp-3c-cli-round17-*.json`。所有路径/凭据均隔离，证据只保留脱敏摘要。
+
+新增 `tests/support/pr_checkout.rs` 接入既有 live fixture，真实 CLI 正向覆盖缺省及五种显式 forge、Unix/WS、wait/no-wait、`--worktree` 别名、同号 PR head 更新及重复 checkout 独立分支。GitLab MR ref 指向与 pull ref 不同的提交，避免只比较命令成功；共 7 个实际 worktree 的 HEAD、内容、分支、Agent/workspace 关联、持久化重开及主仓库未变均通过。缺 ref、未知 forge、非法 slug 的失败保留空 Agent/workspace/project、Git refs/worktree 列表不变、无 Provider prompt 投递及 owned 目录无残留的断言。规定的完整 CLI 测试为 **49 passed / 0 failed**（live 12），fmt、严格 CLI Clippy 与 release 构建全部通过。测试/实现固定源码提交为 `fca5e621795a71fef16bb88942ee7533b2e56301`，release 二进制 SHA-256 为 `82f6f7b108cc6adceb7c7bc8cf83245c3c392a0fde62c9cd759803e9ecc015e3`；Oracle/基准执行前后均确认源码无变动，后续提交只补文档与证据。
+
+独立 Node v0.18.2 Oracle：JSON 投影 27 组、时间线 5 组历史/30 组 logs、结构化输出/workspace-source 13+12 组，以及真实隔离 Node Daemon/Provider 的 release CLI 子进程 30 项全部通过。保留纯函数 Oracle 与真实后端 E2E 的验证边界，不把本地 PR fixture 记为真实 forge API 验收。
+
+三轮串行 2×2 请求/RSS 矩阵全部通过，每格每轮 30 样本、预热 3 次。Rust CLI→Rust Daemon 每轮 P50 为 **7.174/7.100/7.109ms**，P99 为 **7.911/7.460/7.632ms**；P50 中位数 **7.109ms**，Node 同组合中位数 **115.155ms**，比值 **16.20×**。CLI 峰值 RSS P50 中位数 **13.758 vs 62.297MiB**（降低 **77.92%**）；Daemon VmRSS：Rust **18.355–18.504MiB**、Node **262.328–265.746MiB**。口径为 release 新 CLI 进程 + endpoint 发现 + 认证 + 空 `ls --all --global --json` + 退出，暖文件缓存；不能外推到全部命令、冷磁盘、真实模型或高负载。
+
+脱敏完整门禁见 `docs/validation/rp-3c-cli-round17-gate.json`，原始汇总见同前缀 `projection-oracle`、`timeline-oracle`、`structured-oracle`、`live-oracle`、`requests` JSON。第 16 轮唯一后端阻塞现已解除，本 CLI 子项目在本 PRD 与有界 origin PR profile 范围内完成，报告 `done: true` 并交外层监督器独立验收；历史轮次的差异/失败说明保留，不修改无关历史证据。
+
+## 第 16 轮收尾范围与差异
+
+接续超时前未提交的 CLI Clippy 修复：对大 RunArgs variant 使用 Box，收紧借用与嵌套条件，不改变命令行、wire 或 JSON 合同；使用严格 Clippy、fmt 与规定的整包测试验证后阶段提交。
+
+`--output-schema` 属于已声明的 CLI 参数范围，原版不仅转发 `outputSchema`，还由 CLI 负责 schema 文件/内联对象解析、提示词包装、等待、JSON 提取及校验，最多在同一个 Agent 上补发两次修正请求；`--no-wait` 与该选项互斥。当前实现无条件拒绝该选项，与原版存在差异。本轮补齐这些 CLI 职责，以隔离确定性 Provider 和 Node Oracle 验证，不跨范围修改 Provider/Daemon。结构化输出 JSON/YAML 序列化返回校验后的业务对象，quiet 仍返回 Agent ID，table 仍显示 run 摘要。
+
+新增 `structured.rs` 与 `tests/fixtures/structured_peer.py`，schema 使用纯 Rust `jsonschema` draft-07 校验，不启用网络/文件引用解析；文档内 `$ref` 正常解析，外部引用明确报 `INVALID_OUTPUT_SCHEMA`。校验错误细节沿用 Rust validator 文案，不承诺 AJV 错误字符串字节相同。新增 `examples/structured_contract.rs` / `scripts/cli_structured_oracle.mjs`，直接导入只读原版 `agent-response-loop.js` 与 workspace-source 函数，对 13 组结构化输出和 12 组 workspace 模式向量独立差分通过；脱敏记录见 `docs/validation/rp-3c-cli-round16-structured-oracle.json`。
+
+本轮指定 target 的 `cargo test -p paseo-cli` 为 47 项通过；覆盖真实 Rust Daemon/离线 Provider 的结构化成功、同 Agent 修正、JSON/YAML/table/quiet、空输出/超时/无效结果有界失败，以及 wire peer 的 timeline 回退、permission/error 不重试。`checkout-branch` 新增真实本地 Git E2E；非法 worktree 参数在连接前拒绝，合法 `checkout-pr` 发正式 `checkoutSource: {kind: change_request, number, forge?}`，Rust 后端仍明确 `UNSUPPORTED_REQUEST` 且不分配资源。严格 CLI Clippy、fmt 与 release 构建均通过；脱敏门禁汇总见 `docs/validation/rp-3c-cli-round16-gate.json`。
+
+Release CLI 对隔离原版 Node Daemon 的真实子进程 Oracle 为 30 项通过，比第 14 轮增加 schema 内联/文件成功、no-wait 互斥、无效输出有界失败的差分。原版 `run --json` 会在 stderr 打印 workspace 提示，Oracle 仅从原版 run 的 stderr 尾部解析错误 JSON、从 stdout 对拍成功业务对象；Rust 的 stdout/stderr 干净断言保留。该变更只影响验证脚本，不把原版提示写进证据。
+
+三轮串行 2×2 矩阵每格每轮 30 样本、预热 3 次均通过。Rust CLI→Rust Daemon P50 为 8.603/8.192/7.736ms（中位数 8.192ms），各轮 P99 为 13.604/14.951/8.843ms；Node CLI→Node Daemon P50 中位数 152.973ms，同口径快 18.67×。CLI 峰值 RSS P50 中位数 13.633 vs 62.383MiB（降低 78.15%）；Daemon VmRSS：Rust 17.641–17.766MiB、Node 261.535–261.688MiB。口径仍为 release 冷 CLI 进程 + endpoint 发现 + 认证 + 空 `ls --all --global --json` + 退出，暖文件缓存，不代表全命令或高负载保证。原始脱敏结果见 `docs/validation/rp-3c-cli-round16-{live-oracle,requests}.json`。
+
+`checkout-pr` 当前由 Rust Daemon `PersistentDirectory::create_worktree_workspace` 明确拒绝，CLI 已保证合法正式 source 字段和无副作用非法输入校验。PR 拉取与 forge 接口属于 Daemon/Git 后端能力；在该公共接口可用前，不把该模式声明为 Rust 正向 E2E 已完成。
+
+## 第 14 轮接口解阻与正向 E2E 验收
+
+Daemon 接口变更已合入当前 worktree（`4b845bc`，对应核心 PRD §5.3）：`daemon.get_status.request`、`hosts.*` CRUD、`import_agent_request`、worktree workspace 创建，以及 Agent 创建时的 `initialPrompt`、per-agent `env`/`modeId`/`images` 均有隔离后端覆盖。CLI 的旧代码仍基于 `creationLifecycle: false` 拒绝 `run --env` / `--mode`，第 13 轮 CLI E2E 也把 host/import 记为预期 `UNSUPPORTED_REQUEST`；该行为已与真实公开路由不符。
+
+本轮修复限于 CLI crate 和本 PRD：删去基于旧 profile 位的 CLI 预先拒绝，让 daemon 按正式请求契约验证并接收 env/mode；将 CLI live E2E 改成真实正向路径，覆盖 host 注册/查询/禁用/删除、import 创建、worktree + 原子初始提示、env/mode/images 传递及时间线附件投影。验证必须使用当前 Rust Daemon 库、临时 home、临时 Git 仓库/端口和离线 Provider 子进程；不得连接生产 6767 或读取生产 Paseo 数据。原先针对明确非法输入的无副作用断言保留。
+
+第 14 轮验收结果：指定隔离 target 的 `cargo test -p paseo-cli` 为 41 项通过，`cargo fmt --all -- --check` 通过；release CLI 对隔离 upstream Node Daemon 完成 26 项真实子进程 Oracle。另新增 CLI→Rust Daemon 正向 E2E，覆盖 env/mode/images + worktree/原子初始提示、import、hosts CRUD 和 daemon 状态 RPC。三轮串行 2×2 矩阵每格每轮 30 个样本、每格每轮预热 3 次：Rust CLI→Rust Daemon 每轮 P50 为 6.239/6.566/12.373ms，中位数 6.566ms；Node CLI→Node Daemon 三轮 P50 中位数 221.803ms，本轮同口径比值 33.78×。CLI 峰值 RSS 中位数为 13.777/61.961MiB（降低 77.77%）；Daemon VmRSS：Rust 16.547–16.676MiB、Node 263.605–266.914MiB。所有数字仅针对隔离、暖文件缓存、空 `ls --all --global --json` 基准；不代表其他命令、冷磁盘或负载下保证。脱敏原始证据见 `docs/validation/rp-3c-cli-round14-live-oracle.json` 与 `docs/validation/rp-3c-cli-round14-requests.json`。严格 `cargo clippy -p paseo-cli --all-targets -- -D warnings` 当前仍被既有 CLI lint（enum variant 尺寸、嵌套条件等）拦截，本轮未扩大范围重写这些无关模块。
+
+## 第 13 轮验收增量
+
+指定隔离 target 的 `cargo test -p paseo-cli` 全部 40 项通过；release CLI 对隔离 upstream Node Daemon/确定性 Provider 的真实进程 Oracle 26 项通过，包含 send 的 Node 完成 JSON、持续 follow 两轮消息、host 注册与状态差分、格式及 quiet 输出。send 回归核实每个逻辑发送生成新的 UUID v4 `messageId`，相同文本重复发送会产生独立 timeline 用户消息；follow 的 SIGINT/SIGTERM handler 在就绪提示输出前注册。
+
+重新执行三轮串行 2×2 CLI/Daemon 矩阵，每格每轮 30 次采样、每格先预热 3 次。定义为启动 CLI 进程 + 发现 endpoint + 认证 hello + 空 `ls --all --global --json` + 退出，暖文件缓存。Rust CLI→Rust Daemon 每轮 P50 为 6.876/6.754/6.699 ms（中位数 6.754 ms），各轮 P99 为 15.095/7.344/7.552 ms；对应 Node CLI→Node Daemon 的 P50 中位数 118.163 ms，按中位数比为 17.50×。Rust/Node CLI 峰值 RSS P50 中位数为 13.617/62.113 MiB，降低 78.08%；Rust/Node Daemon VmRSS 三轮分别为 15.594–15.801/251.043–251.430 MiB。测试过程仅使用临时 home 与隔离监听；此数字不代表所有命令或高负载表现。
+
+端到端不宣告完成：合入的 Rust Daemon 仍缺 `hosts.*`、`import_agent_request` 和 daemon 状态 RPC 路由，也不支持 worktree/原子 `initialPrompt` 创建与每 agent env/mode/image。CLI 对协议已知能力发出正式请求或明确报错，不制造成功结果。虽然 Node Oracle 的 host 管理通过对拍、import 按原版明确拒绝，但这不能替代 Rust Daemon 正向覆盖；上述缺口需由 Daemon 所有者补齐公开接口后再完成最终全量验收。
+
+## 第 11 轮验收增量
+
+复跑规定的 `CARGO_INCREMENTAL=0` 隔离 target CLI 测试：40 项通过。Release 二进制在隔离的 upstream Node Daemon/确定性 Provider 上完成 26 项真实子进程 Oracle 检查，包括状态 JSON、inspect/ls/logs/workspace/project、send、follow 多轮事件、JSON/YAML/quiet 和 host 注册持久字段对拍；真实 provider 不支持 import 的路径按原版拒绝，不作为成功导入证明。没有访问生产 home、生产 Daemon 或生产 provider。
+
+三轮、每个 2×2 组合 30 次串行采样的隔离请求基准通过。定义为新 CLI 进程启动 + endpoint 发现 + 认证握手 + `ls --all --global --json` + 退出，暖文件缓存；Rust CLI/Rust Daemon 的各轮 P50 为 7.980/6.619/6.822ms、P99 为 13.329/9.895/9.510ms，三轮 P50 中位数 6.822ms；Node 同组合 P50 中位数 143.823ms，Rust 为 21.08× 更快。CLI 峰值 RSS P50 中位数 13.742 vs 62.219 MiB（降低 77.91%）；Daemon VmRSS 各轮 Rust 为 15.363–15.492 MiB、Node 为 260.258–262.828 MiB。这里只表示本基准样本，不代表全命令或负载下延迟/RSS 保证。
+
+完成的主要执行闭环和验证仍不等于目标全部完成：当前 Rust Daemon 没有 `hosts.*`、`import_agent_request` 或 daemon 状态 RPC 路由，agent 创建仍拒绝原子 `initialPrompt`/worktree，并不应用 per-agent env/mode/image。CLI 对这类能力保持协议调用或明确失败，不伪造成功；Node Oracle 中受支持的 host 管理路径已作差分，import 只证明明确失败兼容。不得改动 Daemon owner 范围来把缺口标成 CLI 已解决。进度维持未完成，待 Daemon 公共接口/路由可用后补正向端到端覆盖。
+
+## 第 10 轮验收增量
+
+恢复并复跑 40 项 CLI 测试通过。首次扩展 Oracle 在 host 注册项对拍失败；三轮 2×2 基准在原版 Node CLI 连接隔离 Rust Daemon 的 `ls` 失败（`LIST_AGENTS_FAILED`）。先记录差异，再对照原版 SDK 及 Daemon 公共接口定位：CLI 范围的问题直接修复，外部 Daemon 问题保留脱敏证据和明确阻塞，不能删掉失败组合伪报整个矩阵通过。Oracle 的动态目录只比较同一注册 ID 的持久字段，诊断仅记录差异路径，禁止保存凭据或原始连接配置。
+
+## 第 9 轮验收增量
+
+恢复第 8 轮超时前的未提交变更，已复跑 40 项 CLI 测试（含新增单二进制监督器闭环与重启历史持久化）。独立 Node Oracle 发现 `send` 缺少原版 SDK 自动生成的 `messageId`：Provider 可以完成任务，但 Node 不记录/广播该次用户消息。修复要求每次逻辑发送创建 UUID v4 消息 ID，交给 Daemon 的正式投递回执和 timeline 去重机制；不能把 requestId 当消息 ID，也不能遇到超时重放写请求。新增原始 wire 请求与两轮连续 user follow 回归，确认输入完整记录。`logs --follow` 必须在输出就绪标记之前注册退出信号，避免监督器就绪后立即停止时被默认信号终止。
+
+完成这次修复后保存独立 Oracle 和三轮串行 2×2 CLI/Daemon 请求耗时/RSS 实测证据。仍按本分支实际接口能力记录 import、hosts、worktree、原子 initialPrompt、env/mode/图片等 Rust Daemon 缺口；不跨 owner 修改 Daemon 实现，不将只在 Node 成功的功能声明为完整单二进制交付。
+
+## 第 8 轮验收增量
+
+复核并提交第 7 轮超时前的实现与 39 项通过测试，随后扩大真实 Node Oracle：状态 JSON、send 完成状态、空历史/持续多轮 follow、quiet 与格式组合必须通过实际 CLI 子进程验证。三轮串行 2×2 CLI/Daemon 测量使用临时 home、空闲监听与 Linux wait4 峰值 RSS，不以离线 help/version 代替请求性能。`status` 的字段缺省、RPC 错误以及 follow 的历史/实时边界必须按真实原版协议处理，未知结果不重放写请求。
+
+前置交接虽为 done，当前已合入版本 `6830aa2` 仍明确不支持 `import_agent_request`、`hosts.*`、worktree workspace、原子 initialPrompt 创建、每 agent env/mode/图片与 daemon status RPC。CLI 仅能对支持这些接口的 Node 后端验证对应路径；Rust 后端保持明确报错。以上是完整单二进制交付的实际阻塞，不得因依赖状态为 done 就把失败分支记作功能通过；本轮只在 CLI 范围完成可独立推进的实现与证据。
 
 ## 第 7 轮验收增量
 
@@ -27,13 +99,17 @@
 | `crates/paseo-cli/src/{main,lib,args,target}.rs` | 单二进制入口、参数校验、目标选择、结构化错误 |
 | `crates/paseo-cli/src/{model,output,timeline}.rs` | 原版 JSON 投影、输出格式、分页尾读算法 |
 | `crates/paseo-cli/src/{client,execute,lifecycle}.rs` | 正式 Unix/WS 客户端、命令执行与单二进制生命周期适配 |
+| `crates/paseo-cli/src/structured.rs` | schema 解析、纯 Rust draft-07 校验、JSON 提取及同 Agent 有界修正提示 |
 | `crates/paseo-cli/tests/` | 监督器参数组合、真实子进程隔离 E2E、离线分页与 golden fixtures |
+| `crates/paseo-cli/tests/support/pr_checkout.rs` | 第 17 轮 CLI→Rust Daemon 的本地 PR/MR 合成 ref、真实 HEAD/内容、持久化重开和失败无资源残留验收 |
 | `crates/paseo-cli/examples/{cli_contract,oracle_projection}.rs` | 仅供测试的原型驱动器，不给正式 CLI 增加 fixture 后门 |
 | `scripts/cli_offline_oracle.mjs` | 在 VM 中执行只读原版源码的纯转换函数及带内存客户端的 handler，与 Rust 使用同一组离线语料对拍；校验原版源码 SHA-256 |
 | `scripts/cli_timeline_oracle.mjs` | 原版时间线分页与 JSON follow writer 对拍：5 组历史、30 组 filter/tail/follow 组合 |
-| `scripts/cli_live_oracle.mjs` | 隔离真实 Node Daemon 与原版/Rust CLI 子进程 JSON 对拍；使用上游确定性测试 Provider，关闭 relay/MCP/插件 |
+| `scripts/cli_structured_oracle.mjs`、`crates/paseo-cli/examples/structured_contract.rs` | 原版结构化响应与 workspace-source 独立纯函数 Oracle，13+12 组向量 |
+| `scripts/cli_live_oracle.mjs` | 隔离真实 Node Daemon 与原版/Rust CLI 子进程 JSON 对拍（含结构化成功与有界失败）；使用上游确定性测试 Provider，关闭 relay/MCP/插件 |
 | `scripts/bench_cli_requests.py` | 三轮串行 2×2 CLI/Daemon 请求耗时、wait4 CLI 峰值 RSS 与 Daemon VmRSS 对照 |
 | `docs/validation/rp-3c-cli-{live-oracle,requests}.json` | 第 7 轮独立 Oracle、请求性能与 RSS 脱敏证据 |
+| `docs/validation/rp-3c-cli-round17-*.json` | 第 17 轮最终固定源码门禁、四类独立 Oracle 与三轮串行请求/RSS 脱敏证据 |
 | `scripts/bench_cli_startup.py` | 预研阶段隔离进程离线启动基准 |
 | `docs/validation/rp-3c-cli-pre-research.json` | 本轮测试、原版对拍及 release 启动基准的脱敏结果 |
 
@@ -87,9 +163,11 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/w
 node scripts/cli_offline_oracle.mjs --rust-json target/rp-3c/rust-cli-oracle.json
 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli cargo build -p paseo-cli --example cli_contract
 node scripts/cli_timeline_oracle.mjs --rust-driver /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/debug/examples/cli_contract
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli cargo build -p paseo-cli --example structured_contract
+node scripts/cli_structured_oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3c-rust-cli/debug/examples/structured_contract docs/validation/rp-3c-cli-round16-structured-oracle.json
 python3 scripts/bench_cli_startup.py --binary /path/to/rust-paseo --iterations 50
 ```
 
 所有二进制测试使用临时 home，所有后续网络测试使用随机空闲端口；不连接 6767，不运行 `paseo run` / `paseo agent`。
 
-本轮实测：30 个 Rust 测试通过；27 条原版 JSON golden、5 组分页、30 组日志 filter/tail/follow 差分共 62 项一致。release 全新进程启动（3 次预热后每场景串行 30 次、已暖文件缓存）`--help` P50 为 2.859ms，原版 117.709ms，快 41.2 倍；`--version` P50 为 2.570ms，原版 95.792ms，快 37.3 倍。共享主机负载下原版尾延迟波动较大，完整分位数见验证 JSON；未测 Daemon 请求延迟和 RSS。
+本轮验证（第 17 轮）：`cargo test -p paseo-cli` 为 49 项通过；fmt、严格 CLI Clippy 与 release 构建通过；投影 Oracle 27 组、时间线 5 组历史/30 组 logs、结构化/workspace-source 25 组、真实 Node Daemon 子进程 Oracle 30 项，以及三轮串行 2×2 请求/RSS 矩阵均通过。PR checkout 正向 E2E 与持久化/无副作用回归已完成，`done: true`、`blocked: false`；源码与脱敏证据详见本 PRD 第 17 轮记录及 `docs/validation/rp-3c-cli-round17-gate.json`。历史第 16 轮记录保留供回溯。

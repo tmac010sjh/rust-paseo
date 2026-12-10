@@ -9,6 +9,7 @@ pub struct PiLaunch {
     pub args: Vec<OsString>,
     pub cwd: PathBuf,
     pub env: BTreeMap<String, String>,
+    pub supervisor: Option<crate::ProcessSupervisor>,
 }
 
 impl PiLaunch {
@@ -54,6 +55,7 @@ impl PiLaunch {
             args,
             cwd: config.cwd.clone(),
             env,
+            supervisor: config.supervisor.clone(),
         })
     }
 }

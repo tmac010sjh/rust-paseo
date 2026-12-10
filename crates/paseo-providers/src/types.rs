@@ -61,6 +61,8 @@ pub struct SessionConfig {
     pub mode: PiMode,
     pub prompt: String,
     pub session_file: Option<PathBuf>,
+    /// Trusted host launcher, never derived from an Agent request or resume record.
+    pub supervisor: Option<crate::ProcessSupervisor>,
 }
 
 impl SessionConfig {
@@ -112,6 +114,7 @@ impl SessionConfig {
             mode: PiMode::Rpc,
             prompt: prompt.into(),
             session_file: None,
+            supervisor: None,
         }
     }
 }

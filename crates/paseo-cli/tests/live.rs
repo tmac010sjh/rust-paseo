@@ -16,6 +16,9 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[path = "support/pr_checkout.rs"]
+mod pr_checkout;
+
 struct Fixture {
     home: TempDir,
     cwd: TempDir,
@@ -25,13 +28,23 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::with_pi_peer(include_bytes!(
+            "../../paseo-daemon/tests/fixtures/provider_peer.py"
+        ))
+        .await
+    }
+    async fn with_pi_peer(pi_peer: &[u8]) -> Self {
         let home = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
         for name in ["pi", "claude", "codex"] {
             let path = home.path().join(format!("{name}-peer"));
             std::fs::write(
                 &path,
-                include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py"),
+                if name == "pi" {
+                    pi_peer
+                } else {
+                    include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py")
+                },
             )
             .unwrap();
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -175,6 +188,23 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         let filtered = f.invoke(&["logs", id, "--tail", "1", "--filter", "user", "--json"]);
         assert_eq!(filtered["items"].as_array().unwrap().len(), 1);
         assert_eq!(filtered["items"][0]["type"], "user_message");
+        let delivered = &filtered["items"][0];
+        let message_id = delivered["messageId"].as_str().unwrap();
+        assert_eq!(
+            uuid::Uuid::parse_str(message_id).unwrap().get_version_num(),
+            4
+        );
+        assert_eq!(delivered["clientMessageId"], message_id);
+        // Identical user text is a new logical send; request or content derived
+        // IDs must not silently deduplicate it on a daemon with durable receipts.
+        f.invoke(&["send", id, "第二轮\n$(no shell)\n", "--json"]);
+        let last_two = f.invoke(&["logs", id, "--tail", "2", "--filter", "user", "--json"]);
+        assert_eq!(last_two["items"].as_array().unwrap().len(), 2);
+        assert_ne!(
+            last_two["items"][0]["messageId"],
+            last_two["items"][1]["messageId"]
+        );
+        assert_eq!(last_two["items"][0]["text"], last_two["items"][1]["text"]);
         assert_eq!(
             f.invoke(&["logs", id, "--tail", "0", "--json"])["items"],
             json!([])
@@ -219,6 +249,204 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         f.invoke(&["status", "--json"])["connectedDaemon"],
         "reachable"
     );
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cli_forwards_unblocked_daemon_capabilities_end_to_end() {
+    let f = Fixture::new().await;
+    let repo = f.cwd.path().join("repo-with-worktree");
+    std::fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "CLI test")
+            .env("GIT_AUTHOR_EMAIL", "cli-test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "CLI test")
+            .env("GIT_COMMITTER_EMAIL", "cli-test@example.invalid")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    git(&["init", "-b", "main"]);
+    std::fs::write(repo.join("README.md"), "isolated\n").unwrap();
+    git(&["add", "README.md"]);
+    git(&["commit", "-m", "initial"]);
+
+    let image = f.cwd.path().join("tiny.png");
+    std::fs::write(
+        &image,
+        base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let worktree = success(
+        f.command(&[
+            "run",
+            "image-backed worktree prompt",
+            "--provider",
+            "claude",
+            "--mode",
+            "acceptEdits",
+            "--env",
+            "CLI_TEST=per-agent-value",
+            "--image",
+            image.to_str().unwrap(),
+            "--new-workspace",
+            "worktree",
+            "--worktree-mode",
+            "branch-off",
+            "--worktree-slug",
+            "cli-e2e",
+            "--new-branch",
+            "feature/cli-e2e",
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--wait-timeout",
+            "5s",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+    );
+    assert_eq!(worktree["status"], "completed");
+    let id = worktree["agentId"].as_str().unwrap();
+    let record = f.dispatcher.storage().agents.get(id).unwrap();
+    assert_eq!(record.extra["env"]["CLI_TEST"], "per-agent-value");
+    assert_eq!(record.extra["modeId"], "acceptEdits");
+    let inspected = f.invoke(&["inspect", id, "--json"]);
+    assert_eq!(inspected["Mode"], "acceptEdits");
+    let workspace = f
+        .invoke(&["workspace", "ls", "--json"])
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["workspaceId"] == record.workspace_id.as_deref().unwrap())
+        .cloned()
+        .unwrap();
+    assert_eq!(workspace["isolation"], "worktree");
+    assert!(
+        Path::new(workspace["cwd"].as_str().unwrap())
+            .join("README.md")
+            .exists()
+    );
+    let timeline = f.invoke(&["logs", id, "--tail", "10", "--json"]);
+    let initial = timeline["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "user_message")
+        .unwrap();
+    assert_eq!(initial["text"], "image-backed worktree prompt");
+    let attached = initial["images"][0]["path"].as_str().unwrap();
+    assert!(Path::new(attached).is_file());
+
+    git(&["branch", "cli-existing"]);
+    let checkout = f.invoke(&[
+        "run",
+        "existing branch prompt",
+        "--provider",
+        "pi",
+        "--new-workspace",
+        "worktree",
+        "--worktree-mode",
+        "checkout-branch",
+        "--branch",
+        "cli-existing",
+        "--cwd",
+        repo.to_str().unwrap(),
+        "--wait-timeout",
+        "5s",
+        "--json",
+    ]);
+    assert_eq!(checkout["status"], "completed");
+    let checkout_cwd = checkout["cwd"].as_str().unwrap();
+    assert_ne!(Path::new(checkout_cwd), repo);
+    assert!(Path::new(checkout_cwd).join("README.md").exists());
+    let branch = Command::new("git")
+        .current_dir(checkout_cwd)
+        .args(["branch", "--show-current"])
+        .output()
+        .unwrap();
+    assert!(branch.status.success());
+    assert_eq!(
+        String::from_utf8(branch.stdout).unwrap().trim(),
+        "cli-existing"
+    );
+
+    let imported = success(
+        f.command(&[
+            "import",
+            "claude-native-cli-import",
+            "--provider",
+            "claude",
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--label",
+            "origin=cli-e2e",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+    );
+    assert_eq!(imported["status"], "created");
+    assert_eq!(imported["provider"], "claude");
+
+    let added = f.invoke(&[
+        "host",
+        "add",
+        "ws://remote.example.com:8443/ws",
+        "--label",
+        "CLI test host",
+        "--meta",
+        "region=staging",
+        "--json",
+    ]);
+    let host_id = added["registrationId"].as_str().unwrap();
+    assert_eq!(added["metadata"]["region"], "staging");
+    assert_eq!(
+        f.invoke(&["host", "ls", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let updated = f.invoke(&[
+        "host",
+        "update",
+        host_id,
+        "--label",
+        "Updated host",
+        "--meta",
+        "region=production",
+        "--json",
+    ]);
+    assert_eq!(updated["label"], "Updated host");
+    assert_eq!(updated["metadata"]["region"], "production");
+    assert_eq!(
+        f.invoke(&["host", "disable", host_id, "--json"])["enabled"],
+        false
+    );
+    assert_eq!(
+        f.invoke(&["host", "inspect", host_id, "--json"])["status"],
+        "disabled"
+    );
+    f.invoke(&["host", "rm", host_id, "--json"]);
+    assert_eq!(f.invoke(&["host", "ls", "--json"]), json!([]));
+
+    let status = f.invoke(&["daemon", "status", "--json"]);
+    assert_eq!(status["connectedDaemon"], "reachable");
+    assert!(status["providers"].as_array().is_some());
     f.server.shutdown().await.unwrap();
 }
 
@@ -269,49 +497,32 @@ async fn waits_directories_and_explicit_backend_errors() {
         project
     );
     assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([]));
-    failure(
-        f.command(&["import", "offline-native", "--provider", "pi", "--json"])
-            .output()
-            .unwrap(),
-        "UNSUPPORTED_REQUEST",
-    );
-    failure(
-        f.command(&["host", "ls", "--json"]).output().unwrap(),
-        "UNSUPPORTED_REQUEST",
-    );
+    let imported = f.invoke(&["import", "offline-native", "--provider", "pi", "--json"]);
+    assert_eq!(imported["status"], "created");
+    assert_eq!(imported["provider"], "pi");
+    assert_eq!(f.invoke(&["host", "ls", "--json"]), json!([]));
     failure(
         f.command(&["inspect", "missing", "--json"])
             .output()
             .unwrap(),
         "AGENT_NOT_FOUND",
     );
-    failure(
-        f.command(&[
-            "run",
-            "env",
-            "--provider",
-            "pi",
-            "--env",
-            "CLI_TEST=value",
-            "--json",
-        ])
-        .output()
-        .unwrap(),
-        "UNSUPPORTED",
-    );
     f.server.shutdown().await.unwrap();
 }
 
-fn lifecycle(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+fn lifecycle_command(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+    command
         .env_clear()
         .env("HOME", home)
         .env("PATH", "/usr/bin:/bin")
         .arg("--home")
         .arg(home)
-        .args(args)
-        .output()
-        .unwrap()
+        .args(args);
+    command
+}
+fn lifecycle(home: &Path, args: &[&str]) -> Output {
+    lifecycle_command(home, args).output().unwrap()
 }
 struct Cleanup<'a>(&'a Path);
 impl Drop for Cleanup<'_> {
@@ -342,7 +553,15 @@ fn single_binary_lifecycle_restart_and_foreign_process_protection() {
     let status = success(lifecycle(home.path(), &["status", "--json"]));
     assert_eq!(status["pid"], first["pid"]);
     assert_eq!(status["connectedDaemon"], "reachable");
-    assert!(status["listen"].as_str().unwrap().starts_with("unix://"));
+    assert!(
+        status["listen"]
+            .as_str()
+            .unwrap()
+            .parse::<std::net::SocketAddr>()
+            .unwrap()
+            .ip()
+            .is_loopback()
+    );
     assert_eq!(
         success(lifecycle(home.path(), &["ls", "--json"])),
         json!([])
@@ -390,6 +609,98 @@ fn single_binary_lifecycle_restart_and_foreign_process_protection() {
     );
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(home.path().join("paseo.pid").exists());
+}
+
+#[test]
+fn single_binary_supervisor_roundtrip_and_persistence() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let _cleanup = Cleanup(home.path());
+    let bin = home.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    // The daemon discovers providers through its real inherited PATH, with no
+    // test hooks in the shipped binary and no installed provider credentials.
+    let peer = bin.join("pi");
+    std::fs::write(
+        &peer,
+        include_bytes!("../../paseo-daemon/tests/fixtures/provider_peer.py"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&peer, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let invoke = |args: &[&str]| {
+        success(
+            lifecycle_command(home.path(), args)
+                .current_dir(cwd.path())
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env("DAEMON_PEER_LOG", home.path().join("peer.jsonl"))
+                .output()
+                .unwrap(),
+        )
+    };
+    invoke(&["daemon", "start", "--timeout", "10", "--json"]);
+    let created = invoke(&[
+        "run",
+        "supervisor task",
+        "--provider",
+        "pi",
+        "--model",
+        "xc/gpt-6.1-sol",
+        "--thinking",
+        "max",
+        "--title",
+        "isolated supervisor",
+        "--cwd",
+        cwd.path().to_str().unwrap(),
+        "--no-wait",
+        "--json",
+    ]);
+    let id = created["agentId"].as_str().unwrap();
+    let limit = Instant::now() + Duration::from_secs(10);
+    loop {
+        let inspected = invoke(&["inspect", id, "--json"]);
+        if inspected["Status"] == "idle" {
+            break;
+        }
+        assert!(Instant::now() < limit, "offline turn never settled");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(invoke(&["ls", "--all", "--global", "--json"])[0]["id"], id);
+    assert_eq!(
+        invoke(&["send", id, "another turn", "--json"])["status"],
+        "completed"
+    );
+    let before = invoke(&["logs", id, "--json", "--tail", "200"]);
+    assert!(
+        before["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["text"] == "another turn")
+    );
+    invoke(&["daemon", "stop", "--json"]);
+    invoke(&["daemon", "start", "--timeout", "10", "--json"]);
+    assert_eq!(invoke(&["logs", id, "--json", "--tail", "200"]), before);
+    assert_eq!(
+        invoke(&["inspect", id, "--json"])["Name"],
+        "isolated supervisor"
+    );
+    assert_eq!(invoke(&["stop", id, "--json"])["agentIds"], json!([id]));
+    assert_eq!(invoke(&["archive", id, "--json"])["status"], "archived");
+    let workspaces = invoke(&["workspace", "ls", "--json"]);
+    let projects = invoke(&["project", "ls", "--json"]);
+    invoke(&[
+        "workspace",
+        "archive",
+        workspaces[0]["workspaceId"].as_str().unwrap(),
+        "--json",
+    ]);
+    invoke(&[
+        "project",
+        "delete",
+        projects[0]["projectId"].as_str().unwrap(),
+        "--json",
+    ]);
+    invoke(&["daemon", "stop", "--json"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -569,22 +880,243 @@ async fn invalid_run_input_never_allocates_workspace_or_agent() {
             ],
             "IMAGE_READ_ERROR",
         ),
-        (
-            vec![
-                "run",
-                "input",
-                "--provider",
-                "pi",
-                "--mode",
-                "plan",
-                "--json",
-            ],
-            "UNSUPPORTED",
-        ),
     ] {
         failure(f.command(&args).output().unwrap(), code);
     }
+    let worktree_cases: Value =
+        serde_json::from_str(include_str!("fixtures/worktree_vectors.json")).unwrap();
+    for case in worktree_cases
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|case| case.get("code").is_some())
+    {
+        let mut args = vec!["run", "input", "--provider", "pi", "--json"];
+        args.extend(
+            case["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap()),
+        );
+        failure(f.command(&args).output().unwrap(), "INVALID_OPTIONS");
+    }
     assert_eq!(f.invoke(&["ls", "--all", "--json"]), json!([]));
     assert_eq!(f.invoke(&["workspace", "ls", "--json"]), json!([]));
+    assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([]));
+    f.server.shutdown().await.unwrap();
+}
+
+const OUTPUT_SCHEMA: &str = r#"{"type":"object","required":["ok","count"],"properties":{"ok":{"const":true},"count":{"type":"integer","minimum":1}},"additionalProperties":false}"#;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn structured_runs_validate_retry_on_same_agent_and_preserve_output_modes() {
+    let f = Fixture::with_pi_peer(include_bytes!("fixtures/structured_peer.py")).await;
+    for prompt in ["structured-json", "structured-fenced", "structured-retry"] {
+        let data = f.invoke(&[
+            "run",
+            prompt,
+            "--provider",
+            "pi",
+            "--output-schema",
+            OUTPUT_SCHEMA,
+            "--wait-timeout",
+            "5s",
+            "--json",
+        ]);
+        assert_eq!(data, json!({"ok":true,"count":2}));
+    }
+    let rows = f.invoke(&["ls", "--global", "--json"]);
+    assert_eq!(
+        rows.as_array().unwrap().len(),
+        3,
+        "corrections must reuse the created agent"
+    );
+    let log = std::fs::read_to_string(f.home.path().join("peer.jsonl")).unwrap();
+    let prompts: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(prompts.len(), 4);
+    assert!(
+        prompts[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("You must respond with JSON only that matches this JSON Schema:")
+    );
+    assert!(
+        prompts[3]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Previous response was invalid with validation errors:")
+    );
+    let retries = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| {
+            let history = f.invoke(&[
+                "logs",
+                row["id"].as_str().unwrap(),
+                "--filter",
+                "user",
+                "--json",
+            ]);
+            history["items"].as_array().unwrap().len() == 2
+        })
+        .unwrap();
+    let history = f.invoke(&[
+        "logs",
+        retries["id"].as_str().unwrap(),
+        "--filter",
+        "user",
+        "--json",
+    ]);
+    assert!(history["items"][1]["messageId"].as_str().is_some());
+    let schema_file = f.cwd.path().join("schema.json");
+    std::fs::write(&schema_file, OUTPUT_SCHEMA).unwrap();
+    for (flag, expected) in [
+        ("--format=yaml", "\"count\": 2\n\"ok\": true\n"),
+        ("--format=table", "AGENT ID"),
+    ] {
+        let output = f
+            .command(&[
+                "run",
+                "structured-json",
+                "--provider",
+                "pi",
+                "--output-schema",
+                schema_file.to_str().unwrap(),
+                flag,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).unwrap();
+        if flag == "--format=yaml" {
+            let mut lines: Vec<_> = text.lines().collect();
+            lines.sort_unstable();
+            assert_eq!(lines.join("\n"), expected.trim_end());
+        } else {
+            assert!(text.starts_with(expected));
+            assert!(text.contains("completed"));
+        }
+    }
+    let output = f
+        .command(&[
+            "run",
+            "structured-json",
+            "--provider",
+            "pi",
+            "--output-schema",
+            OUTPUT_SCHEMA,
+            "--json",
+            "--quiet",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    uuid::Uuid::parse_str(text.trim()).unwrap();
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn structured_failures_are_bounded_and_invalid_schema_never_creates_resources() {
+    let f = Fixture::with_pi_peer(include_bytes!("fixtures/structured_peer.py")).await;
+    for (schema, code) in [
+        (" ", "INVALID_OUTPUT_SCHEMA"),
+        ("{bad", "INVALID_OUTPUT_SCHEMA"),
+        (r#"{"type":"invalid"}"#, "INVALID_OUTPUT_SCHEMA"),
+        (
+            r#"{"$ref":"https://example.invalid/no-network"}"#,
+            "INVALID_OUTPUT_SCHEMA",
+        ),
+    ] {
+        failure(
+            f.command(&[
+                "run",
+                "structured-json",
+                "--provider",
+                "pi",
+                "--output-schema",
+                schema,
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+            code,
+        );
+    }
+    failure(
+        f.command(&[
+            "run",
+            "structured-json",
+            "--provider",
+            "pi",
+            "--output-schema",
+            OUTPUT_SCHEMA,
+            "--no-wait",
+            "--json",
+        ])
+        .output()
+        .unwrap(),
+        "INVALID_OPTIONS",
+    );
+    assert_eq!(f.invoke(&["workspace", "ls", "--json"]), json!([]));
+    assert_eq!(f.invoke(&["ls", "--all", "--json"]), json!([]));
+    for scenario in [
+        "structured-invalid",
+        "structured-malformed",
+        "structured-empty",
+        "structured-timeout",
+    ] {
+        let error = failure(
+            f.command(&[
+                "run",
+                scenario,
+                "--provider",
+                "pi",
+                "--output-schema",
+                OUTPUT_SCHEMA,
+                "--wait-timeout",
+                "1s",
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+            "OUTPUT_SCHEMA_FAILED",
+        );
+        if scenario == "structured-timeout" {
+            assert_eq!(
+                error["error"]["message"],
+                "Timed out waiting for structured output"
+            );
+        }
+    }
+    let log = std::fs::read_to_string(f.home.path().join("peer.jsonl")).unwrap();
+    let prompts: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        prompts.len(),
+        8,
+        "two invalid runs get 3 attempts each; empty and timeout get one"
+    );
+    assert_eq!(
+        f.invoke(&["ls", "--global", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    f.invoke(&["stop", "--all", "--json"]);
     f.server.shutdown().await.unwrap();
 }

@@ -3,10 +3,12 @@
 //! The session dispatcher supplies initial status and validates business messages.
 
 use crate::auth::{LocalCredential, SessionAdmission, authenticate_hello};
+use crate::lifecycle::metrics::RuntimeMetrics;
 use crate::relay_bridge::ingress::RequestIngress;
 
 struct ConnectionAdmission {
     policy: Arc<SessionAdmission>,
+    health_credential: Option<LocalCredential>,
     ingress: Option<RequestIngress>,
 }
 use futures_util::{SinkExt, StreamExt};
@@ -27,7 +29,7 @@ use tokio::{
     time::timeout,
 };
 use tokio_tungstenite::{
-    WebSocketStream, accept_async_with_config,
+    WebSocketStream,
     tungstenite::{Message, protocol::WebSocketConfig},
 };
 
@@ -136,10 +138,20 @@ impl LocalServer {
         config: LocalTransportConfig,
         credential: LocalCredential,
     ) -> io::Result<Self> {
+        Self::bind_with_metrics(config, credential, None).await
+    }
+
+    pub async fn bind_with_metrics(
+        config: LocalTransportConfig,
+        credential: LocalCredential,
+        metrics: Option<Arc<RuntimeMetrics>>,
+    ) -> io::Result<Self> {
         Self::bind_with_ingress(
             config,
-            Arc::new(SessionAdmission::LocalCredential(credential)),
+            Arc::new(SessionAdmission::LocalCredential(credential.clone())),
             None,
+            Some(credential),
+            metrics,
         )
         .await
     }
@@ -148,6 +160,8 @@ impl LocalServer {
         config: LocalTransportConfig,
         policy: Arc<SessionAdmission>,
         ingress: Option<RequestIngress>,
+        health_credential: Option<LocalCredential>,
+        metrics: Option<Arc<RuntimeMetrics>>,
     ) -> io::Result<Self> {
         if !config.listen.ip().is_loopback() {
             return Err(io::Error::new(
@@ -185,15 +199,19 @@ impl LocalServer {
         };
         let (session_tx, sessions) = mpsc::channel(config.pending_sessions.get());
         let (shutdown, stop) = watch::channel(false);
-        let supervisor = tokio::spawn(supervise(
-            tcp,
-            unix,
+        let admission = AdmissionState {
             config,
-            Arc::new(ConnectionAdmission { policy, ingress }),
-            session_tx,
-            stop,
+            credential: Arc::new(ConnectionAdmission {
+                policy,
+                ingress,
+                health_credential,
+            }),
+            sessions: session_tx,
+            shutdown: stop,
             socket_identity,
-        ));
+            metrics,
+        };
+        let supervisor = tokio::spawn(supervise(tcp, unix, admission));
         Ok(Self {
             address,
             sessions,
@@ -227,15 +245,28 @@ impl Drop for LocalServer {
     }
 }
 
-async fn supervise(
-    tcp: TcpListener,
-    unix: Option<UnixListener>,
+struct AdmissionState {
     config: LocalTransportConfig,
     credential: Arc<ConnectionAdmission>,
     sessions: mpsc::Sender<LocalSession>,
-    mut shutdown: watch::Receiver<bool>,
+    shutdown: watch::Receiver<bool>,
     socket_identity: Option<(u64, u64)>,
+    metrics: Option<Arc<RuntimeMetrics>>,
+}
+
+async fn supervise(
+    tcp: TcpListener,
+    unix: Option<UnixListener>,
+    admission: AdmissionState,
 ) -> io::Result<()> {
+    let AdmissionState {
+        config,
+        credential,
+        sessions,
+        mut shutdown,
+        socket_identity,
+        metrics,
+    } = admission;
     let permits = Arc::new(Semaphore::new(config.max_connections.get()));
     let mut connections = JoinSet::new();
     let config = Arc::new(config);
@@ -251,8 +282,8 @@ async fn supervise(
                         continue;
                     }
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
-                        let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
+                        let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics).await; });
                     }
                 }
                 Err(error) => break Err(error),
@@ -265,8 +296,8 @@ async fn supervise(
             } => match accepted {
                 Ok((stream, _)) => {
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
-                        let (config, credential, sessions, shutdown) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown).await; });
+                        let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics).await; });
                     }
                 }
                 Err(error) => break Err(error),
@@ -297,18 +328,24 @@ async fn connection<S>(
     credential: Arc<ConnectionAdmission>,
     sessions: mpsc::Sender<LocalSession>,
     mut shutdown: watch::Receiver<bool>,
+    metrics: Option<Arc<RuntimeMetrics>>,
 ) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let _connection = metrics.as_ref().map(|metrics| metrics.connection());
     let ws_config = WebSocketConfig::default()
         .read_buffer_size(4096)
         .write_buffer_size(4096)
         .max_message_size(Some(config.message_bytes.get()))
         .max_frame_size(Some(config.message_bytes.get()));
     let handshake = async {
-        let mut socket = accept_async_with_config(stream, Some(ws_config))
-            .await
-            .ok()?;
+        let mut socket = crate::transport_http::accept(
+            stream,
+            ws_config,
+            credential.health_credential.as_ref(),
+            metrics.as_ref(),
+        )
+        .await?;
         let Some(Ok(Message::Text(text))) = socket.next().await else {
             return None;
         };

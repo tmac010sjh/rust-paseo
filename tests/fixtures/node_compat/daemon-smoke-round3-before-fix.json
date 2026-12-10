@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "mode": "integration",
+  "status": "failed",
+  "fullInterop": false,
+  "checks": [
+    {
+      "id": "reference.packages",
+      "status": "passed",
+      "durationMs": 547
+    },
+    {
+      "id": "rust-daemon.isolated-project",
+      "status": "passed",
+      "durationMs": 59
+    },
+    {
+      "id": "rust-daemon.start",
+      "status": "passed",
+      "durationMs": 82
+    },
+    {
+      "id": "rust-daemon.auth-required",
+      "status": "passed",
+      "durationMs": 161
+    },
+    {
+      "id": "rust-daemon.auth-incorrect",
+      "status": "passed",
+      "durationMs": 25
+    },
+    {
+      "id": "node-client-to-rust.hello",
+      "status": "passed",
+      "durationMs": 59
+    },
+    {
+      "id": "node-client-to-rust.ping",
+      "status": "passed",
+      "durationMs": 39
+    },
+    {
+      "id": "node-client-to-rust.empty-projects",
+      "status": "passed",
+      "durationMs": 11
+    },
+    {
+      "id": "node-client-to-rust.project-create",
+      "status": "passed",
+      "durationMs": 30
+    },
+    {
+      "id": "node-client-to-rust.inspect-missing",
+      "status": "failed",
+      "durationMs": 14,
+      "code": "ASSERTION_FAILED"
+    },
+    {
+      "id": "rust-daemon.shutdown",
+      "status": "passed",
+      "durationMs": 5
+    },
+    {
+      "id": "rust-daemon.sandbox-cleanup",
+      "status": "passed",
+      "durationMs": 11
+    }
+  ],
+  "pending": [
+    "node-client-to-rust-daemon",
+    "node-cli-to-rust-daemon",
+    "rust-cli-to-node-daemon"
+  ],
+  "summary": {
+    "passed": 11,
+    "failed": 1
+  },
+  "metrics": {
+    "performanceComparison": null,
+    "memoryComparison": null
+  },
+  "referenceVersions": {
+    "cli": "0.18.2",
+    "client": "0.18.2",
+    "protocol": "0.18.2"
+  },
+  "scope": "daemon-smoke",
+  "adapters": [
+    "test-owned local CLI discovery record (paseo.pid)"
+  ],
+  "compatibilityGaps": [
+    {
+      "code": "FEATURE_UNAVAILABLE",
+      "feature": "daemonStatusRpc"
+    },
+    {
+      "code": "FEATURE_UNAVAILABLE",
+      "feature": "workspaceMultiplicity"
+    },
+    {
+      "code": "FEATURE_UNAVAILABLE",
+      "feature": "creationLifecycle"
+    }
+  ],
+  "daemonVersion": "0.1.0",
+  "error": {
+    "code": "RUNNER_FAILED"
+  }
+}

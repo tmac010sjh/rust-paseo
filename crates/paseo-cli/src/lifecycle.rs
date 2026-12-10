@@ -1,4 +1,4 @@
-//! Single-binary local lifecycle. Signal only a process whose persisted Linux identity still matches.
+//! Local lifecycle shares the daemon's PID ownership, JSON logs and shutdown path.
 use crate::{
     CliError,
     args::GlobalArgs,
@@ -6,26 +6,25 @@ use crate::{
     output::CommandOutput,
     target::DaemonTarget,
 };
-use fs2::FileExt;
 use paseo_daemon::{
-    auth::LocalCredential,
-    dispatch::SessionDispatcher,
-    server::{SessionServer, SessionServerConfig},
+    lifecycle::{
+        pid::{PidLockInfo, boot_id, process_identity, read_pid_lock},
+        service::{ForegroundConfig, run_foreground_with_ready},
+        shutdown::{ShutdownCoordinator, ShutdownReason},
+    },
+    provider_runs::ProviderLaunchConfig,
 };
 use serde_json::{Value, json};
 use std::{
-    fs::{File, OpenOptions},
-    io::Write,
-    os::unix::{
-        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
-        process::CommandExt,
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::process::CommandExt,
     },
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
 
-const OWNER: &str = "rust-cli-daemon.json";
 fn error(code: &str, message: &str) -> CliError {
     CliError::new(code, message)
 }
@@ -38,98 +37,39 @@ fn local(target: &DaemonTarget) -> Result<&Path, CliError> {
         )),
     }
 }
-fn process_stat(pid: u32) -> Option<(String, bool)> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let parts: Vec<_> = stat.rsplit_once(')')?.1.split_whitespace().collect();
-    Some((
-        parts.get(19)?.to_string(),
-        !matches!(*parts.first()?, "Z" | "X"),
-    ))
-}
 pub fn is_alive(instance: &Value) -> bool {
     let Some(pid) = instance["pid"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
         return false;
     };
-    let Some((ticks, live)) = process_stat(pid) else {
+    let Ok(identity) = process_identity(pid) else {
         return false;
     };
-    live && instance["startTicks"]
+    let ticks = instance["processStartTicks"]
         .as_str()
-        .is_none_or(|expected| expected == ticks)
+        .or_else(|| instance["startTicks"].as_str());
+    ticks.is_none_or(|ticks| ticks == identity.start_ticks)
+        && instance["bootId"]
+            .as_str()
+            .is_none_or(|boot| boot == identity.boot_id)
+        && instance["uid"]
+            .as_u64()
+            .is_none_or(|uid| uid == identity.uid as u64)
 }
-fn owned(instance: &Value) -> bool {
-    let Some(pid) = instance["pid"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
-        return false;
-    };
-    if pid <= 1
-        || pid == std::process::id()
-        || instance["owner"] != "rust-paseo-cli"
-        || !is_alive(instance)
-    {
-        return false;
-    }
-    let Some((ticks, _)) = process_stat(pid) else {
-        return false;
-    };
-    let Ok(boot) = std::fs::read_to_string("/proc/sys/kernel/random/boot_id") else {
-        return false;
-    };
-    let Ok(exe) = std::fs::metadata(format!("/proc/{pid}/exe")) else {
-        return false;
-    };
-    instance["startTicks"] == ticks
-        && instance["bootId"] == boot.trim()
-        && instance["exeDevice"].as_u64() == Some(exe.dev())
-        && instance["exeInode"].as_u64() == Some(exe.ino())
+fn owned(instance: &PidLockInfo) -> bool {
+    instance.pid > 1
+        && instance.pid != std::process::id()
+        && instance.uid == unsafe { libc::geteuid() }
+        && instance.process_start_ticks.is_some()
+        && boot_id().ok().as_ref() == instance.boot_id.as_ref()
+        && instance.owner_running().unwrap_or(false)
 }
-fn read_owned(home: &Path) -> Result<Option<Value>, CliError> {
-    match std::fs::read(home.join(OWNER)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| {
-            error(
-                "DAEMON_INVALID_INSTANCE",
-                "Invalid CLI daemon ownership record",
-            )
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(error(
-            "DAEMON_INSTANCE_READ_FAILED",
-            "Cannot read CLI daemon ownership record",
-        )),
-    }
-}
-fn private_file(path: &Path) -> Result<File, CliError> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)
-        .map_err(|_| error("DAEMON_HOME_ERROR", "Cannot open private daemon file"))
-}
-fn publish(home: &Path, name: &str, value: &Value) -> Result<(), CliError> {
-    let temporary = home.join(format!(".{name}.{}.tmp", std::process::id()));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)
-        .map_err(|_| error("DAEMON_HOME_ERROR", "Cannot publish daemon instance"))?;
-    let result = (|| {
-        writeln!(file, "{value}")?;
-        file.sync_all()?;
-        std::fs::rename(&temporary, home.join(name))
-    })();
-    let _ = std::fs::remove_file(temporary);
-    result.map_err(|_| error("DAEMON_HOME_ERROR", "Cannot publish daemon instance"))
-}
-fn remove_record(home: &Path, name: &str, instance: &Value) {
-    if let Ok(bytes) = std::fs::read(home.join(name)) {
-        if serde_json::from_slice::<Value>(&bytes).ok().as_ref() == Some(instance) {
-            let _ = std::fs::remove_file(home.join(name));
-        }
-    }
+fn read_owned(home: &Path) -> Result<Option<PidLockInfo>, CliError> {
+    read_pid_lock(home).map_err(|_| {
+        error(
+            "DAEMON_FOREIGN_INSTANCE",
+            "Invalid or unrecognized daemon ownership record; refusing to signal it",
+        )
+    })
 }
 fn output(data: Value, global: &GlobalArgs) {
     let text = CommandOutput {
@@ -142,6 +82,13 @@ fn output(data: Value, global: &GlobalArgs) {
         println!("{text}");
     }
 }
+fn started(instance: &PidLockInfo, home: &Path, action: &str) -> Value {
+    json!({"action":action,"home":home,"pid":instance.pid,"listen":instance.listen,"logPath":home.join("daemon.log")})
+}
+fn duration(seconds: f64) -> Result<Duration, CliError> {
+    Duration::try_from_secs_f64(seconds)
+        .map_err(|_| error("INVALID_TIMEOUT", "Invalid lifecycle timeout"))
+}
 
 pub async fn start(
     target: &DaemonTarget,
@@ -151,14 +98,33 @@ pub async fn start(
     global: &GlobalArgs,
 ) -> Result<(), CliError> {
     let home = local(target)?;
-    if let Some(instance) = read_instance(home)? {
-        if is_alive(&instance) {
-            Client::connect(target, home).await?;
-            output(
-                json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-                global,
-            );
-            return Ok(());
+    let limit = duration(seconds)?;
+    if let Some(instance) = read_instance(home)?
+        && is_alive(&instance)
+    {
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            if matches!(
+                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                Ok(Ok(_))
+            ) {
+                let current = read_instance(home)?.unwrap_or(instance.clone());
+                output(
+                    json!({"action":"already_running","home":home,"pid":current["pid"],"listen":current["listen"],"logPath":home.join("daemon.log")}),
+                    global,
+                );
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(error(
+                    "DAEMON_NOT_READY",
+                    "Existing daemon did not become ready before the start timeout",
+                ));
+            }
+            if !is_alive(&instance) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
     let address: std::net::SocketAddr = listen
@@ -174,17 +140,10 @@ pub async fn start(
     if foreground {
         return serve(home, address, Some(global)).await;
     }
-    std::fs::create_dir_all(home)
-        .map_err(|_| error("DAEMON_HOME_ERROR", "Cannot create daemon home"))?;
-    let log = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(home.join("daemon.log"))
-        .map_err(|_| error("DAEMON_HOME_ERROR", "Cannot open daemon log"))?;
     let exe = std::env::current_exe()
         .map_err(|_| error("DAEMON_START_FAILED", "Cannot resolve CLI executable"))?;
+    // Only the lifecycle log worker writes daemon.log; raw stderr must never
+    // inject non-JSON bytes or hold an old inode across rotation.
     let mut child = Command::new(exe)
         .arg("--home")
         .arg(home)
@@ -194,47 +153,52 @@ pub async fn start(
         .env_remove("PASEO_HOST")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::from(log))
+        .stderr(Stdio::null())
         .process_group(0)
         .spawn()
         .map_err(|_| error("DAEMON_START_FAILED", "Cannot spawn daemon process"))?;
-    let limit = Duration::try_from_secs_f64(seconds)
-        .map_err(|_| error("INVALID_TIMEOUT", "Invalid start timeout"))?;
-    let started = Instant::now();
+    let deadline = tokio::time::Instant::now() + limit;
     loop {
-        if let Some(instance) = read_owned(home)? {
-            if owned(&instance) && Client::connect(target, home).await.is_ok() {
-                output(
-                    json!({"action":"started","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-                    global,
-                );
-                return Ok(());
-            }
+        if let Ok(Some(instance)) = read_owned(home)
+            && instance.listen.is_some()
+            && owned(&instance)
+            && matches!(
+                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                Ok(Ok(_))
+            )
+        {
+            output(
+                started(
+                    &instance,
+                    home,
+                    if instance.pid == child.id() {
+                        "started"
+                    } else {
+                        "already_running"
+                    },
+                ),
+                global,
+            );
+            return Ok(());
         }
         if child
             .try_wait()
             .map_err(|_| error("DAEMON_START_FAILED", "Cannot observe daemon process"))?
             .is_some()
+            && !read_owned(home).ok().flatten().as_ref().is_some_and(owned)
+            && !home_locked(home)?
         {
-            // A simultaneous start may have won the home lock. Observe it without stealing ownership.
-            if let Some(instance) = read_owned(home)? {
-                if owned(&instance) && Client::connect(target, home).await.is_ok() {
-                    output(
-                        json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-                        global,
-                    );
-                    return Ok(());
-                }
-            }
             return Err(error(
                 "DAEMON_START_FAILED",
                 "Daemon exited before readiness; inspect the selected home's daemon.log",
             ));
         }
-        if started.elapsed() >= limit {
-            // This Child is still our unreaped process, so PID reuse is impossible.
-            unsafe {
-                libc::kill(child.id() as i32, libc::SIGTERM);
+        if tokio::time::Instant::now() >= deadline {
+            // Child is unreaped: this PID cannot have been reused.
+            if child.try_wait().ok().flatten().is_none() {
+                unsafe {
+                    libc::kill(child.id() as i32, libc::SIGTERM);
+                }
             }
             return Err(error(
                 "DAEMON_NOT_READY",
@@ -245,118 +209,96 @@ pub async fn start(
     }
 }
 
+/// A competing child can acquire the stable lock before publishing paseo.pid.
+/// Observing that lock avoids mistaking this safe startup window for failure.
+fn home_locked(home: &Path) -> Result<bool, CliError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(home.join("paseo.pid.lock"))
+    {
+        Ok(file) if file.metadata().is_ok_and(|metadata| metadata.is_file()) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        _ => {
+            return Err(error(
+                "DAEMON_HOME_ERROR",
+                "Cannot inspect daemon ownership lock",
+            ));
+        }
+    };
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = file.unlock();
+            Ok(false)
+        }
+        Err(std::fs::TryLockError::WouldBlock) => Ok(true),
+        Err(_) => Err(error(
+            "DAEMON_HOME_ERROR",
+            "Cannot inspect daemon ownership lock",
+        )),
+    }
+}
+
 pub async fn serve(
     home: &Path,
     listen: std::net::SocketAddr,
     global: Option<&GlobalArgs>,
 ) -> Result<(), CliError> {
-    if !listen.ip().is_loopback() {
-        return Err(error("INVALID_LISTEN", "Daemon must listen on loopback"));
-    }
-    std::fs::create_dir_all(home)
-        .map_err(|_| error("DAEMON_HOME_ERROR", "Cannot create daemon home"))?;
-    std::fs::set_permissions(home, std::fs::Permissions::from_mode(0o700))
-        .map_err(|_| error("DAEMON_HOME_ERROR", "Cannot secure daemon home"))?;
-    let _lock = private_file(&home.join("rust-cli-daemon.lock"))?;
-    _lock.try_lock_exclusive().map_err(|_| {
-        error(
-            "DAEMON_ALREADY_RUNNING",
-            "Another CLI daemon owns this home",
-        )
-    })?;
-    if let Some(instance) = read_instance(home)? {
-        if is_alive(&instance) {
-            return Err(error(
-                "DAEMON_ALREADY_RUNNING",
-                "A daemon already owns this home",
-            ));
-        }
-    }
-    // Never overwrite another implementation's instance file, even if its PID is stale.
-    if home.join("paseo.pid").exists() {
-        let previous = read_owned(home)?.ok_or_else(|| {
-            error(
-                "DAEMON_FOREIGN_INSTANCE",
-                "Home has a foreign daemon instance record",
-            )
-        })?;
-        remove_record(home, "paseo.pid", &previous);
-        if home.join("paseo.pid").exists() {
-            return Err(error(
-                "DAEMON_FOREIGN_INSTANCE",
-                "Home has a foreign daemon instance record",
-            ));
-        }
-    }
-    let socket = home.join("rust-cli.sock");
-    if socket.exists() {
-        use std::os::unix::fs::FileTypeExt;
-        if read_owned(home)?.is_none()
-            || !std::fs::symlink_metadata(&socket).is_ok_and(|m| m.file_type().is_socket())
-        {
-            return Err(error(
-                "DAEMON_SOCKET_EXISTS",
-                "Refusing to replace an existing socket",
-            ));
-        }
-        std::fs::remove_file(&socket)
-            .map_err(|_| error("DAEMON_SOCKET_EXISTS", "Cannot remove stale CLI socket"))?;
-    }
-    let dispatcher = SessionDispatcher::open(home)
-        .await
-        .map_err(|_| error("DAEMON_START_FAILED", "Cannot open daemon storage"))?;
-    let token = match dispatcher
-        .storage()
-        .home
-        .read_local_credential()
-        .await
-        .map_err(|_| error("DAEMON_START_FAILED", "Cannot read local credential"))?
-    {
-        Some(token) => token,
-        None => dispatcher
-            .storage()
-            .home
-            .rotate_local_credential()
-            .await
-            .map_err(|_| error("DAEMON_START_FAILED", "Cannot initialize local credential"))?,
-    };
-    let credential = LocalCredential::from_token(&token)
-        .map_err(|_| error("DAEMON_START_FAILED", "Invalid local credential"))?;
-    let mut config = SessionServerConfig::default();
-    config.transport.listen = listen;
-    config.transport.unix_socket = Some(socket.clone());
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|_| error("SIGNAL_FAILED", "Cannot listen for terminate"))?;
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|_| error("SIGNAL_FAILED", "Cannot listen for interrupt"))?;
-    let info = dispatcher.initial_state()["payload"].clone();
-    let server = SessionServer::bind(config, dispatcher, credential)
-        .await
-        .map_err(|_| error("DAEMON_START_FAILED", "Cannot bind daemon listeners"))?;
-    let pid = std::process::id();
-    let exe = std::fs::metadata(format!("/proc/{pid}/exe"))
-        .map_err(|_| error("DAEMON_START_FAILED", "Cannot identify daemon process"))?;
-    let started_at = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
-        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let instance = json!({"owner":"rust-paseo-cli","pid":pid,"startedAt":started_at,"uid":unsafe { libc::geteuid() },
-        "hostname":std::env::var("HOSTNAME").unwrap_or_else(|_|"localhost".into()),"serverId":info["serverId"],"listen":format!("unix://{}",socket.display()),"tcpListen":format!("ws://{}/ws",server.local_addr()),
-        "startTicks":process_stat(pid).unwrap().0,"bootId":std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default().trim(),"exeDevice":exe.dev(),"exeInode":exe.ino()});
-    publish(home, OWNER, &instance)?;
-    publish(home, "paseo.pid", &instance)?;
-    if let Some(global) = global {
-        output(
-            json!({"action":"started","home":home,"pid":pid,"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-            global,
-        );
-    }
-    tokio::select! { _ = terminate.recv() => {}, _ = interrupt.recv() => {} }
-    let result = server
-        .shutdown()
-        .await
-        .map_err(|_| error("DAEMON_STOP_FAILED", "Daemon shutdown failed"));
-    remove_record(home, "paseo.pid", &instance);
-    remove_record(home, OWNER, &instance);
-    result
+    let shutdown = ShutdownCoordinator::default();
+    let _deadline =
+        paseo_daemon::lifecycle::shutdown::ProcessWatchdog::start(&shutdown).map_err(|_| {
+            error(
+                "SHUTDOWN_WATCHDOG_FAILED",
+                "Cannot initialize shutdown watchdog",
+            )
+        })?;
+    let signals = shutdown.clone();
+    let signal_task = tokio::spawn(async move {
+        signals.request(tokio::select! {
+            _ = terminate.recv() => ShutdownReason::Sigterm,
+            _ = interrupt.recv() => ShutdownReason::Sigint,
+        });
+    });
+    let output_home = home.to_path_buf();
+    let global = global.cloned();
+    let result = run_foreground_with_ready(
+        ForegroundConfig {
+            home: home.to_path_buf(),
+            listen,
+            unix_socket: None,
+            providers: ProviderLaunchConfig {
+                supervisor_binary: Some(std::env::current_exe().map_err(|_| {
+                    CliError::new(
+                        "DAEMON_EXECUTABLE_FAILED",
+                        "Cannot resolve daemon executable",
+                    )
+                })?),
+                ..ProviderLaunchConfig::default()
+            },
+            creations: Default::default(),
+        },
+        shutdown,
+        move |instance| {
+            if let Some(global) = &global {
+                output(started(instance, &output_home, "started"), global);
+            }
+            Ok(())
+        },
+    )
+    .await;
+    signal_task.abort();
+    let _ = signal_task.await;
+    result.map_err(|_| {
+        error(
+            "DAEMON_SERVE_FAILED",
+            "Daemon lifecycle failed; inspect the selected home's daemon.log",
+        )
+    })
 }
 
 pub async fn stop(
@@ -367,6 +309,8 @@ pub async fn stop(
     kill_seconds: f64,
 ) -> Result<Value, CliError> {
     let home = local(target)?;
+    let limit = duration(seconds)?;
+    let kill_limit = duration(kill_seconds)?;
     if keep_terminals {
         return Err(error(
             if force {
@@ -378,83 +322,71 @@ pub async fn stop(
         ));
     }
     let Some(instance) = read_owned(home)? else {
-        if read_instance(home)?.as_ref().is_some_and(is_alive) {
-            return Err(error(
-                "DAEMON_FOREIGN_INSTANCE",
-                "Refusing to stop a daemon not owned by this CLI",
-            ));
-        }
         return Ok(
             json!({"action":"not_running","pid":null,"forced":false,"usedLifecycleRpc":false}),
         );
     };
-    if !is_alive(&instance) {
-        remove_record(home, "paseo.pid", &instance);
-        remove_record(home, OWNER, &instance);
+    if !instance
+        .owner_running()
+        .map_err(|_| error("DAEMON_REPLACED", "Cannot verify daemon process identity"))?
+    {
         return Ok(
-            json!({"action":"not_running","pid":instance["pid"],"forced":false,"usedLifecycleRpc":false}),
+            json!({"action":"not_running","pid":instance.pid,"forced":false,"usedLifecycleRpc":false}),
         );
     }
     if !owned(&instance) {
         return Err(error(
-            "DAEMON_REPLACED",
-            "Daemon process identity changed; refusing to signal it",
+            "DAEMON_FOREIGN_INSTANCE",
+            "Refusing to signal a daemon without matching boot, user and process start identity",
         ));
     }
-    signal(&instance, libc::SIGTERM)?;
-    let stopped = wait_exit(home, &instance, seconds).await?;
+    signal(home, &instance, libc::SIGTERM)?;
+    let stopped = wait_exit(home, &instance, limit).await?;
     let mut forced = false;
     if !stopped && force {
-        signal(&instance, libc::SIGKILL)?;
+        signal(home, &instance, libc::SIGKILL)?;
         forced = true;
     }
-    if !stopped && (!force || !wait_exit(home, &instance, kill_seconds).await?) {
+    if !stopped && (!force || !wait_exit(home, &instance, kill_limit).await?) {
         return Err(error(
             "STOP_NOT_CONFIRMED",
             "Timed out waiting for daemon shutdown",
         ));
     }
-    remove_record(home, "paseo.pid", &instance);
-    remove_record(home, OWNER, &instance);
-    Ok(json!({"action":"stopped","pid":instance["pid"],"forced":forced,"usedLifecycleRpc":false}))
+    // A forced crash leaves the PID journal for the next start to reclaim under
+    // the kernel lock. Never unlink it here after a check-to-delete race.
+    Ok(json!({"action":"stopped","pid":instance.pid,"forced":forced,"usedLifecycleRpc":false}))
 }
-fn signal(instance: &Value, signal: i32) -> Result<(), CliError> {
-    if !owned(instance) {
+fn signal(home: &Path, instance: &PidLockInfo, signal: i32) -> Result<(), CliError> {
+    if !owned(instance) || read_owned(home)?.as_ref() != Some(instance) {
         return Err(error(
             "DAEMON_REPLACED",
-            "Daemon process identity changed; refusing to signal it",
+            "Daemon identity changed; refusing to signal it",
         ));
     }
-    // A pidfd pins process identity across the final check-to-signal boundary.
-    let fd = unsafe {
-        libc::syscall(
-            libc::SYS_pidfd_open,
-            instance["pid"].as_u64().unwrap() as i32,
-            0,
-        )
-    } as i32;
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, instance.pid as i32, 0) } as i32;
     if fd < 0 {
         return Err(error(
             "DAEMON_SIGNAL_FAILED",
             "Cannot pin daemon process for signalling",
         ));
     }
-    let result = if owned(instance) {
-        unsafe {
-            libc::syscall(
-                libc::SYS_pidfd_send_signal,
-                fd,
-                signal,
-                std::ptr::null::<libc::siginfo_t>(),
-                0,
-            )
-        }
-    } else {
-        -1
-    };
-    unsafe {
-        libc::close(fd);
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    if !owned(instance) || read_owned(home)?.as_ref() != Some(instance) {
+        return Err(error(
+            "DAEMON_REPLACED",
+            "Daemon identity changed; refusing to signal it",
+        ));
     }
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            fd.as_raw_fd(),
+            signal,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    };
     if result < 0 {
         Err(error(
             "DAEMON_SIGNAL_FAILED",
@@ -464,18 +396,19 @@ fn signal(instance: &Value, signal: i32) -> Result<(), CliError> {
         Ok(())
     }
 }
-async fn wait_exit(home: &Path, instance: &Value, seconds: f64) -> Result<bool, CliError> {
-    let limit = Duration::try_from_secs_f64(seconds)
-        .map_err(|_| error("INVALID_TIMEOUT", "Invalid stop timeout"))?;
+async fn wait_exit(home: &Path, instance: &PidLockInfo, limit: Duration) -> Result<bool, CliError> {
     let started = Instant::now();
-    while is_alive(instance) {
-        if let Some(current) = read_owned(home)? {
-            if current != *instance {
-                return Err(error(
-                    "DAEMON_REPLACED",
-                    "Daemon ownership changed while stopping",
-                ));
-            }
+    while instance
+        .owner_running()
+        .map_err(|_| error("DAEMON_REPLACED", "Cannot verify daemon process identity"))?
+    {
+        if let Some(current) = read_owned(home)?
+            && current != *instance
+        {
+            return Err(error(
+                "DAEMON_REPLACED",
+                "Daemon ownership changed while stopping",
+            ));
         }
         if started.elapsed() >= limit {
             return Ok(false);

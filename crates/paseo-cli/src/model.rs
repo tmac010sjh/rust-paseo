@@ -234,10 +234,10 @@ fn relative_age(created: &str, now_ms: i64) -> String {
 }
 
 fn abbreviate_home(cwd: &str, home: &str) -> String {
-    if !home.is_empty() {
-        if let Some(suffix) = cwd.strip_prefix(home) {
-            return format!("~{suffix}");
-        }
+    if !home.is_empty()
+        && let Some(suffix) = cwd.strip_prefix(home)
+    {
+        return format!("~{suffix}");
     }
     cwd.into()
 }

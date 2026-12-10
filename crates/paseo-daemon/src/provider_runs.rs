@@ -259,6 +259,8 @@ pub struct ProviderLaunchConfig {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub antigravity: PathBuf,
+    /// Executable supporting the internal guardian entry point; host setting only.
+    pub supervisor_binary: Option<PathBuf>,
     pub env: BTreeMap<String, String>,
     pub max_processes: usize,
     pub startup_timeout: Duration,
@@ -272,6 +274,7 @@ impl Default for ProviderLaunchConfig {
             claude: "claude".into(),
             codex: "codex".into(),
             antigravity: "agy".into(),
+            supervisor_binary: None,
             env: BTreeMap::new(),
             max_processes: 32,
             startup_timeout: Duration::from_secs(15),
@@ -308,6 +311,7 @@ struct ProviderRunsInner {
     timeline: Arc<DurableTimeline>,
     agent_locks: Arc<ResourceLocks>,
     config: ProviderLaunchConfig,
+    supervisor: Option<paseo_providers::ProcessSupervisor>,
     processes: Arc<Semaphore>,
     active: ShardedIndex<String, ActiveRun>,
     queues: ShardedIndex<String, VecDeque<QueuedTurn>>,
@@ -325,6 +329,7 @@ impl ProviderRuns {
         timeline: Arc<DurableTimeline>,
         agent_locks: Arc<ResourceLocks>,
         config: ProviderLaunchConfig,
+        supervisor: Option<paseo_providers::ProcessSupervisor>,
     ) -> Result<Self> {
         if config.max_processes == 0
             || config.startup_timeout.is_zero()
@@ -346,6 +351,7 @@ impl ProviderRuns {
                 timeline,
                 agent_locks,
                 processes: Arc::new(Semaphore::new(config.max_processes)),
+                supervisor,
                 config,
                 active: ShardedIndex::new(32),
                 queues: ShardedIndex::new(32),
@@ -846,6 +852,7 @@ impl ProviderRuns {
                 .await
                 .map_err(|_| DispatchError::internal("Provider session initialization failed"))?;
             let mut config = SessionConfig::new(&record.cwd, provider_home, text);
+            config.supervisor = self.inner.supervisor.clone();
             config.env = self.inner.config.env.clone();
             for (k, v) in agent_env {
                 if !matches!(k.as_str(), "HOME" | "PI_CODING_AGENT_DIR") {
@@ -888,6 +895,7 @@ impl ProviderRuns {
             ProviderKind::Antigravity => &self.inner.config.antigravity,
         };
         let mut spec = SessionSpec::new(kind, binary, &record.cwd);
+        spec.supervisor = self.inner.supervisor.clone();
         // Preserve the host's PATH/locale/proxy settings, while all provider
         // authentication and session files resolve under the explicit home.
         spec.clear_env = false;

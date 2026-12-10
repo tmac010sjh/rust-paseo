@@ -7,6 +7,9 @@ use paseo_cli::{
 use std::{path::PathBuf, process::ExitCode};
 
 fn main() -> ExitCode {
+    if let Some(code) = paseo_daemon::lifecycle::supervisor::run_internal() {
+        return ExitCode::from(code as u8);
+    }
     let cli = Cli::parse();
     let format = cli.global.effective_format();
     match execute(cli) {

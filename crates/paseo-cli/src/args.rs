@@ -87,7 +87,7 @@ fn strip_option_prefix(value: &OsStr, prefix: &str) -> Option<OsString> {
     }
 }
 
-#[derive(Debug, Default, Args)]
+#[derive(Clone, Debug, Default, Args)]
 pub struct GlobalArgs {
     #[arg(short = 'v', short_alias = 'V', long, global = true, action = clap::ArgAction::Version)]
     pub version: Option<bool>,
@@ -119,7 +119,7 @@ impl GlobalArgs {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Start an agent
-    Run(RunArgs),
+    Run(Box<RunArgs>),
     /// List agents
     Ls(ListArgs),
     /// Read agent timeline
@@ -162,7 +162,7 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum AgentCommand {
-    Run(RunArgs),
+    Run(Box<RunArgs>),
     Ls(ListArgs),
     Logs(LogsArgs),
     Inspect(IdArgs),
@@ -325,6 +325,10 @@ pub enum WorkspaceCommand {
 #[derive(Debug, Subcommand)]
 pub enum ProjectCommand {
     Ls,
+    /// Register a directory as a project
+    Create {
+        path: PathBuf,
+    },
     Delete(IdArgs),
 }
 
@@ -345,6 +349,16 @@ pub enum DaemonCommand {
         force: bool,
         #[arg(long)]
         keep_terminals: bool,
+        #[arg(long, default_value = "3", value_parser = parse_seconds)]
+        kill_timeout: f64,
+    },
+    Restart {
+        #[arg(long, default_value = "15", value_parser = parse_seconds)]
+        timeout: f64,
+        #[arg(long)]
+        listen: Option<String>,
+        #[arg(long)]
+        force: bool,
         #[arg(long, default_value = "3", value_parser = parse_seconds)]
         kill_timeout: f64,
     },

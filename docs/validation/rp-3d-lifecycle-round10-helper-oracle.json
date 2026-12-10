@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "prd": "docs/prd/rp-3d-daemon-lifecycle-supervisor.md",
+  "stage": "formal_integration",
+  "baseline": {
+    "package": "@getpaseo/server",
+    "version": "0.18.2"
+  },
+  "checksPassed": 8,
+  "results": [
+    {
+      "case": "node_reads_live_rust_lock",
+      "passed": true
+    },
+    {
+      "case": "live_rust_owner_rejects_node_and_rust_contenders",
+      "passed": true
+    },
+    {
+      "case": "default_log_path_ten_mib_three_archives",
+      "passed": true
+    },
+    {
+      "case": "pino_json_record_contract",
+      "passed": true
+    },
+    {
+      "case": "graceful_release_and_restart",
+      "passed": true
+    },
+    {
+      "case": "isolated_process_crash_lock_recovery",
+      "passed": true
+    },
+    {
+      "case": "rust_refuses_live_node_owner_without_start_ticks",
+      "passed": true
+    },
+    {
+      "case": "rust_and_node_agree_on_previous_boot",
+      "passed": true
+    }
+  ],
+  "limitations": [
+    "This differential probe exercises PID lock and log helper contracts in an isolated temporary home; it does not exercise CLI commands or health HTTP requests.",
+    "SIGKILL recovery covers the isolated PID lock only, not persisted Agent records or orphan cleanup.",
+    "Pino field checks are schema assertions; no claim of complete log byte equality or rotation filename equivalence."
+  ]
+}

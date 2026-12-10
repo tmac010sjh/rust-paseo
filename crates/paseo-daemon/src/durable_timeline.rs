@@ -46,10 +46,11 @@ struct State {
     #[cfg(test)]
     encoded_capsules: usize,
     turn_id: Option<String>,
+    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
 }
 
 impl State {
-    fn new() -> Self {
+    fn new(owner: Option<crate::lifecycle::execution::ExecutionOwner>) -> Self {
         Self {
             loaded: false,
             epoch: Uuid::new_v4().to_string(),
@@ -60,6 +61,7 @@ impl State {
             #[cfg(test)]
             encoded_capsules: 0,
             turn_id: None,
+            owner,
         }
     }
 
@@ -179,6 +181,7 @@ pub(crate) struct DurableTimeline {
     manager: Arc<AgentManager>,
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
     readers: Arc<Semaphore>,
+    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
 }
 
 pub(crate) struct LiveTimeline {
@@ -202,12 +205,22 @@ impl LiveTimeline {
 }
 
 impl DurableTimeline {
+    #[cfg(test)]
     pub(crate) fn new(storage: Storage, manager: Arc<AgentManager>) -> Self {
+        Self::with_owner(storage, manager, None)
+    }
+
+    pub(crate) fn with_owner(
+        storage: Storage,
+        manager: Arc<AgentManager>,
+        owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    ) -> Self {
         Self {
             storage,
             manager,
             cells: ShardedIndex::new(32),
             readers: Arc::new(Semaphore::new(2)),
+            owner,
         }
     }
 
@@ -227,6 +240,7 @@ impl DurableTimeline {
                             self.manager.clone(),
                             id.to_owned(),
                             rx,
+                            self.owner.clone(),
                         ));
                         tx
                     })
@@ -465,8 +479,9 @@ async fn run_writer(
     manager: Arc<AgentManager>,
     id: String,
     mut commands: mpsc::Receiver<Command>,
+    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
 ) {
-    let mut state = State::new();
+    let mut state = State::new(owner);
     while let Some(command) = commands.recv().await {
         // Failure never latches an empty history. Subsequent commands may retry.
         if let Err(error) = state.load(&storage, &id).await {

@@ -32,7 +32,12 @@ mod terminal_wrap;
 pub mod timeline;
 mod timeline_projection;
 pub mod transport;
+mod transport_http;
 
 pub mod relay_bridge;
 
 pub const DAEMON_NAME: &str = "rust-paseo-daemon";
+
+/// Linux lifecycle ownership and primitives, reusable by daemon and CLI entries.
+#[cfg(target_os = "linux")]
+pub mod lifecycle;

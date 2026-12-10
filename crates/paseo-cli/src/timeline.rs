@@ -113,8 +113,8 @@ impl HistoryReader {
         if page.has_older && page.start_cursor.is_none() {
             return Err(invalid_cursor());
         }
-        if let Some(cursor) = &page.start_cursor {
-            if cursor.epoch != page.epoch
+        if let Some(cursor) = &page.start_cursor
+            && (cursor.epoch != page.epoch
                 || cursor.seq == 0
                 || cursor.seq > MAX_SAFE_SEQ
                 || page
@@ -124,10 +124,9 @@ impl HistoryReader {
                 || self
                     .cursor
                     .as_ref()
-                    .is_some_and(|previous| cursor.seq >= previous.seq)
-            {
-                return Err(invalid_cursor());
-            }
+                    .is_some_and(|previous| cursor.seq >= previous.seq))
+        {
+            return Err(invalid_cursor());
         }
         if page.entries.len() > request.limit {
             return Err(CliError::new(

@@ -5,6 +5,7 @@ use crate::{
     client::{Client, RPC_TIMEOUT, read_instance},
     model::{self, AgentSnapshot},
     output::{Column, CommandOutput},
+    structured::{self, Schema},
     target::DaemonTarget,
     timeline::{self, HistoryReader, Page},
 };
@@ -161,10 +162,10 @@ pub fn validate(command: &Command) -> Result<(), CliError> {
             if let Some(d) = &a.wait_timeout {
                 duration(d)?;
             }
-            if a.output_schema.is_some() {
+            if a.output_schema.is_some() && a.no_wait {
                 return Err(CliError::new(
-                    "OUTPUT_SCHEMA_UNSUPPORTED",
-                    "Structured output validation is not integrated yet",
+                    "INVALID_OPTIONS",
+                    "--output-schema cannot be used with --no-wait",
                 ));
             }
             if (a.new_workspace.is_some() && a.worktree.is_some())
@@ -190,10 +191,76 @@ pub fn validate(command: &Command) -> Result<(), CliError> {
                     "Worktree options require --new-workspace worktree",
                 ));
             }
+            workspace_source(a, Path::new("."))?;
         }
         _ => {}
     }
     Ok(())
+}
+
+/// Build the official workspace source only after checking mode-specific flags.
+/// Kept free of I/O so invalid options never connect or create resources.
+pub fn workspace_source(a: &RunArgs, cwd: &Path) -> Result<Value, CliError> {
+    let worktree = a.new_workspace.as_deref() == Some("worktree") || a.worktree.is_some();
+    if !worktree {
+        return Ok(json!({"kind":"directory","path":cwd}));
+    }
+    let mode = a.worktree_mode.as_deref().unwrap_or("branch-off");
+    let mut source = json!({"kind":"worktree","cwd":cwd});
+    if let Some(slug) = a.worktree_slug.as_deref().or(a.worktree.as_deref()) {
+        source["worktreeSlug"] = json!(slug);
+    }
+    let invalid = |message| CliError::new("INVALID_OPTIONS", message);
+    match mode {
+        "branch-off" => {
+            if a.branch.is_some() || a.pr_number.is_some() || a.forge.is_some() {
+                return Err(invalid(
+                    "--branch, --pr-number, and --forge require a checkout mode",
+                ));
+            }
+            source["action"] = json!("branch-off");
+            for (key, value) in [("branchName", &a.new_branch), ("baseBranch", &a.base)] {
+                if let Some(value) = value {
+                    source[key] = json!(value);
+                }
+            }
+        }
+        "checkout-branch" => {
+            let branch = a
+                .branch
+                .as_deref()
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| invalid("--branch is required for --mode checkout-branch"))?;
+            if a.new_branch.is_some()
+                || a.base.is_some()
+                || a.pr_number.is_some()
+                || a.forge.is_some()
+            {
+                return Err(invalid(
+                    "--new-branch, --base, --pr-number, and --forge are not valid for --mode checkout-branch",
+                ));
+            }
+            source["action"] = json!("checkout");
+            source["refName"] = json!(branch);
+        }
+        "checkout-pr" => {
+            let number = a
+                .pr_number
+                .ok_or_else(|| invalid("--pr-number is required for --mode checkout-pr"))?;
+            if a.new_branch.is_some() || a.base.is_some() || a.branch.is_some() {
+                return Err(invalid(
+                    "--new-branch, --base, and --branch are not valid for --mode checkout-pr",
+                ));
+            }
+            source["action"] = json!("checkout");
+            source["checkoutSource"] = json!({"kind":"change_request","number":number});
+            if let Some(forge) = &a.forge {
+                source["checkoutSource"]["forge"] = json!(forge);
+            }
+        }
+        _ => return Err(invalid("Unsupported worktree mode")),
+    }
+    Ok(source)
 }
 
 async fn directory(client: &mut Client, mut request: Value) -> Result<Vec<Value>, CliError> {
@@ -250,10 +317,11 @@ async fn agent(client: &mut Client, id: &str) -> Result<AgentSnapshot, CliError>
         .into_iter().filter(|e| e["agent"]["id"].as_str().is_some_and(|s| s.starts_with(id))).collect();
     match matches.as_slice() {
         [entry] => decode_agent(entry["agent"].clone()),
-        [] => Err(CliError::new(
-            "AGENT_NOT_FOUND",
-            "Agent not found; use ls to list available agents",
-        )),
+        [] => {
+            let mut error = CliError::new("AGENT_NOT_FOUND", format!("Agent not found: {id}"));
+            error.details = Some("Use \"paseo ls\" to list available agents".into());
+            Err(error)
+        }
         _ => Err(CliError::new(
             "AMBIGUOUS_AGENT_ID",
             "Agent ID prefix matches more than one agent",
@@ -301,6 +369,19 @@ pub async fn execute(
                     .await?;
             return data_output(value, vec!["daemon".into()], &[], &global);
         }
+        Command::Daemon {
+            command:
+                DaemonCommand::Restart {
+                    timeout,
+                    listen,
+                    force,
+                    kill_timeout,
+                },
+        } => {
+            crate::lifecycle::stop(&target, *timeout, *force, false, *kill_timeout).await?;
+            return crate::lifecycle::start(&target, *timeout, listen.as_deref(), false, &global)
+                .await;
+        }
         Command::Status
         | Command::Daemon {
             command: DaemonCommand::Status,
@@ -309,6 +390,10 @@ pub async fn execute(
         }
         _ => {}
     }
+    let schema = match &command {
+        Command::Run(a) => a.output_schema.as_deref().map(Schema::load).transpose()?,
+        _ => None,
+    };
     let mut client = Client::connect(&target, auth_home).await?;
     match command {
         Command::Ls(a) => {
@@ -349,7 +434,7 @@ pub async fn execute(
             let agent = agent(&mut client, &a.id).await?;
             data_output(model::inspect_summary(&agent), vec![agent.id], &[], &global)
         }
-        Command::Run(a) => run(&mut client, a, &global).await,
+        Command::Run(a) => run(&mut client, &a, schema.as_ref(), &global).await,
         Command::Send(a) => {
             let prompt = crate::read_prompt(&a.prompt)?;
             let agent = agent(&mut client, &a.id).await?;
@@ -510,6 +595,27 @@ pub async fn execute(
                     ],
                     &global,
                 ),
+                ProjectCommand::Create { path } => {
+                    let cwd = user_path(&path)?;
+                    let payload = client
+                        .request(json!({"type":"project.add.request","cwd":cwd}), RPC_TIMEOUT)
+                        .await?;
+                    let project = &payload["project"];
+                    let id = project["projectId"].as_str().ok_or_else(|| {
+                        CliError::new("PROTOCOL_ERROR", "Created project has no ID")
+                    })?;
+                    data_output(
+                        model::project_summary(project),
+                        vec![id.to_owned()],
+                        &[
+                            ("PROJECT ID", "projectId"),
+                            ("NAME", "name"),
+                            ("KIND", "kind"),
+                            ("PATH", "path"),
+                        ],
+                        &global,
+                    )
+                }
                 ProjectCommand::Delete(a) => {
                     let project = unique_entry(projects, "projectId", &a.id, "PROJECT_NOT_FOUND")?;
                     let id = project["projectId"].as_str().unwrap();
@@ -574,7 +680,9 @@ async fn send(
     image: &[PathBuf],
     behavior: Option<&str>,
 ) -> Result<Value, CliError> {
-    let mut request = json!({"type":"send_agent_message_request","agentId":id,"text":text});
+    // The upstream SDK assigns a fresh message ID per logical send. Node uses
+    // it both for admission deduplication and for the canonical user timeline row.
+    let mut request = json!({"type":"send_agent_message_request","agentId":id,"text":text,"messageId":uuid::Uuid::new_v4().to_string()});
     if !image.is_empty() {
         request["images"] = images(image)?;
     }
@@ -629,9 +737,14 @@ pub fn send_wait_summary(id: &str, response: &Value) -> Value {
     json!({"agentId":id,"status":status,"message":message})
 }
 
-async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(), CliError> {
+async fn run(
+    client: &mut Client,
+    a: &RunArgs,
+    schema: Option<&Schema>,
+    global: &GlobalArgs,
+) -> Result<(), CliError> {
     let cwd = user_path(a.cwd.as_deref().unwrap_or(Path::new(".")))?;
-    let (provider, model) = provider_and_model(&a)?;
+    let (provider, model) = provider_and_model(a)?;
     let mut config = json!({"provider":provider,"cwd":cwd});
     for (key, value) in [
         ("model", model.as_deref()),
@@ -643,30 +756,25 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
             config[key] = json!(value);
         }
     }
-    // Rust does not yet preserve per-agent env or mode. Reject rather than silently changing execution.
-    let rust_core = client.info["features"]["creationLifecycle"] == false
-        && client.info["version"] == env!("CARGO_PKG_VERSION");
-    if rust_core && (!a.env.is_empty() || a.mode.is_some()) {
-        return Err(CliError::new(
-            "UNSUPPORTED",
-            "Rust daemon does not yet apply per-agent env or mode",
-        ));
-    }
     let workspace_env = std::env::var("PASEO_WORKSPACE_ID")
         .ok()
         .filter(|s| !s.trim().is_empty());
     let workspace_id = a.workspace.as_ref().or(workspace_env.as_ref());
-    let mut request = json!({"type":"agent.create.request","config":config,"labels":object(&a.label),"initialPrompt":a.prompt});
+    let initial_prompt = schema.map_or_else(|| a.prompt.clone(), |s| s.prompt(&a.prompt));
+    let mut request = json!({"type":"agent.create.request","config":config,"labels":object(&a.label),"initialPrompt":initial_prompt});
+    if let Some(schema) = schema {
+        request["outputSchema"] = schema.value.clone();
+    }
     if !a.env.is_empty() {
         request["env"] = object(&a.env);
     }
     if !a.image.is_empty() {
         request["images"] = images(&a.image)?;
     }
-    if let Ok(caller) = std::env::var("PASEO_AGENT_ID") {
-        if !caller.trim().is_empty() {
-            request["callerAgentId"] = json!(caller);
-        }
+    if let Ok(caller) = std::env::var("PASEO_AGENT_ID")
+        && !caller.trim().is_empty()
+    {
+        request["callerAgentId"] = json!(caller);
     }
     let worktree = a.new_workspace.as_deref() == Some("worktree") || a.worktree.is_some();
     if let Some(workspace_id) = workspace_id.filter(|_| !worktree && a.new_workspace.is_none()) {
@@ -679,38 +787,7 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
         request["workspaceId"] = ws["id"].clone();
         request["config"]["cwd"] = ws["workspaceDirectory"].clone();
     } else {
-        let mut source = if worktree {
-            json!({"kind":"worktree","cwd":cwd})
-        } else {
-            json!({"kind":"directory","path":cwd})
-        };
-        if worktree {
-            let mode = a.worktree_mode.as_deref().unwrap_or("branch-off");
-            source["action"] = json!(match mode {
-                "checkout-branch" => "checkout_branch",
-                "checkout-pr" => "checkout_pr",
-                _ => "branch_off",
-            });
-            for (key, value) in [
-                (
-                    "worktreeSlug",
-                    a.worktree_slug.as_deref().or(a.worktree.as_deref()),
-                ),
-                ("branchName", a.new_branch.as_deref()),
-                ("baseBranch", a.base.as_deref()),
-                ("refName", a.branch.as_deref()),
-            ] {
-                if let Some(v) = value {
-                    source[key] = json!(v);
-                }
-            }
-            if let Some(pr) = a.pr_number {
-                source["githubPrNumber"] = json!(pr);
-            }
-            if let Some(forge) = a.forge {
-                source["checkoutSource"] = json!({"forge":forge,"number":a.pr_number.unwrap_or(0)});
-            }
-        }
+        let source = workspace_source(a, &cwd)?;
         let ws = client
             .request(
                 json!({"type":"workspace.create.request","source":source}),
@@ -723,7 +800,8 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
     let payload = match client.request(request.clone(), RPC_TIMEOUT).await {
         Ok(value) => value,
         Err(error)
-            if rust_core
+            if client.info["features"]["creationLifecycle"] == false
+                && client.info["version"] == env!("CARGO_PKG_VERSION")
                 && error.code == "UNSUPPORTED_REQUEST"
                 && error.message == "Agent launch and worktree setup are not integrated yet"
                 && a.image.is_empty() =>
@@ -734,7 +812,7 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
                 .as_str()
                 .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Created agent has no ID"))?
                 .to_owned();
-            if let Err(mut error) = send(client, &id, a.prompt, &[], None).await {
+            if let Err(mut error) = send(client, &id, initial_prompt.clone(), &[], None).await {
                 error.details = Some(format!(
                     "Agent {id} was created but prompt delivery failed; inspect it before retrying"
                 ));
@@ -748,6 +826,23 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
     };
     let mut snapshot = decode_agent(payload["agent"].clone())?;
     let mut summary = model::run_summary(&snapshot);
+    if let Some(schema) = schema {
+        let value = structured_response(
+            client,
+            &snapshot.id,
+            schema,
+            &initial_prompt,
+            a.wait_timeout.as_deref().map(duration).transpose()?,
+        )
+        .await?;
+        summary["status"] = json!("completed");
+        let data = if global.effective_format() == Format::Table {
+            summary
+        } else {
+            value
+        };
+        return data_output(data, vec![snapshot.id], RUN_COLUMNS, global);
+    }
     if !a.no_wait {
         let response = wait(
             client,
@@ -765,18 +860,98 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
             response["status"].as_str().unwrap_or("error")
         });
     }
-    data_output(
-        summary,
-        vec![snapshot.id],
-        &[
-            ("AGENT ID", "agentId"),
-            ("STATUS", "status"),
-            ("PROVIDER", "provider"),
-            ("CWD", "cwd"),
-            ("TITLE", "title"),
-        ],
-        global,
-    )
+    data_output(summary, vec![snapshot.id], RUN_COLUMNS, global)
+}
+
+const RUN_COLUMNS: &[(&str, &str)] = &[
+    ("AGENT ID", "agentId"),
+    ("STATUS", "status"),
+    ("PROVIDER", "provider"),
+    ("CWD", "cwd"),
+    ("TITLE", "title"),
+];
+
+async fn structured_response(
+    client: &mut Client,
+    id: &str,
+    schema: &Schema,
+    base_prompt: &str,
+    deadline: Option<Duration>,
+) -> Result<Value, CliError> {
+    for attempt in 0..=structured::MAX_RETRIES {
+        let result = wait(client, id, deadline).await?;
+        let message = match result["status"].as_str() {
+            Some("idle") => None,
+            Some("timeout") => Some("Timed out waiting for structured output"),
+            Some("permission") => {
+                Some("Agent is waiting for permission before producing structured output")
+            }
+            Some("error") => Some(
+                result["error"]
+                    .as_str()
+                    .unwrap_or("Agent failed before producing structured output"),
+            ),
+            _ => {
+                return Err(CliError::new(
+                    "PROTOCOL_ERROR",
+                    "Invalid structured run completion status",
+                ));
+            }
+        };
+        if let Some(message) = message {
+            return Err(CliError::new("OUTPUT_SCHEMA_FAILED", message));
+        }
+        let response = match result["lastMessage"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(text) => text.to_owned(),
+            None => {
+                let page = client.request(json!({"type":"fetch_agent_timeline_request","agentId":id,"direction":"tail","limit":200,"projection":"projected"}), RPC_TIMEOUT).await?;
+                page["entries"]
+                    .as_array()
+                    .and_then(|entries| {
+                        entries.iter().rev().find_map(|entry| {
+                            (entry["item"]["type"] == "assistant_message")
+                                .then(|| {
+                                    entry["item"]["text"]
+                                        .as_str()
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())
+                                })
+                                .flatten()
+                        })
+                    })
+                    .unwrap_or("")
+                    .to_owned()
+            }
+        };
+        if response.is_empty() {
+            return Err(CliError::new(
+                "OUTPUT_SCHEMA_FAILED",
+                "Agent finished without a structured output message",
+            ));
+        }
+        match schema.validate_response(&response) {
+            Ok(value) => return Ok(value),
+            Err(errors) if attempt == structured::MAX_RETRIES => {
+                return Err(structured::failed(errors));
+            }
+            Err(errors) => {
+                // A new logical correction, never a transport retry of an uncertain write.
+                send(
+                    client,
+                    id,
+                    structured::retry_prompt(base_prompt, &errors),
+                    &[],
+                    None,
+                )
+                .await?;
+            }
+        }
+    }
+    unreachable!("bounded structured response loop returns on its final attempt")
 }
 
 async fn status(
@@ -789,14 +964,17 @@ async fn status(
             let instance = read_instance(home)?;
             let live = instance.as_ref().is_some_and(crate::lifecycle::is_alive);
             json!({"home":home,"pid":instance.as_ref().and_then(|v|v.get("pid")),"startedAt":instance.as_ref().and_then(|v|v.get("startedAt")),"listen":instance.as_ref().and_then(|v|v.get("listen")),
-                "hostname":instance.as_ref().and_then(|v|v.get("hostname")),"configuredListen":"127.0.0.1:0","localDaemon":if live {"running"}else{"stopped"},"desktopManaged":false,"logPath":home.join("daemon.log"),"connectedDaemon":"not_probed"})
+                "hostname":instance.as_ref().and_then(|v|v.get("hostname")),"configuredListen":"127.0.0.1:0","localDaemon":if live {"not_ready"}else{"stopped"},"desktopManaged":false,"logPath":home.join("daemon.log"),"connectedDaemon":"not_probed"})
         }
         DaemonTarget::Endpoint { address } => json!({"host":address}),
     };
-    if matches!(target, DaemonTarget::Endpoint { .. }) || data["localDaemon"] == "running" {
+    if matches!(target, DaemonTarget::Endpoint { .. }) || data["localDaemon"] == "not_ready" {
         match Client::connect(target, auth_home).await {
             Ok(mut client) => {
                 data["connectedDaemon"] = json!("reachable");
+                if matches!(target, DaemonTarget::Local { .. }) {
+                    data["localDaemon"] = json!("running");
+                }
                 data["serverId"] = client.info["serverId"].clone();
                 data["daemonVersion"] = client.info["version"].clone();
                 if client.info["features"]["daemonStatusRpc"] == true {
@@ -1050,13 +1228,13 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
     {
         print_log(item, global, None)?;
     }
-    eprintln!("--- Following logs; Ctrl+C to stop ---");
     let mut interrupt =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
             .map_err(|_| CliError::new("SIGNAL_FAILED", "Cannot listen for interrupt"))?;
     let mut terminate =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .map_err(|_| CliError::new("SIGNAL_FAILED", "Cannot listen for terminate"))?;
+    eprintln!("--- Following logs; Ctrl+C to stop ---");
     loop {
         let event = tokio::select! { value = client.event() => value?, _ = interrupt.recv() => return Ok(()), _ = terminate.recv() => return Ok(()) };
         if event["type"] == "agent.timeline.replacement" || event["type"] == "agent.timeline.error"

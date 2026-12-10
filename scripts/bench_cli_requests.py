@@ -12,10 +12,12 @@ import os
 from pathlib import Path
 import select
 import shutil
+import socket
 import statistics
 import subprocess
 import tempfile
 import time
+from datetime import datetime, timezone
 
 UPSTREAM = Path('/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli')
 
@@ -89,7 +91,15 @@ def main():
             if not select.select([daemon.stdout], [], [], 30)[0]:
                 raise RuntimeError('Node daemon startup timeout')
             ready = json.loads(daemon.stdout.readline())
-            (node_home / 'paseo.pid').write_text(json.dumps({'pid': ready['pid'], 'listen': ready['endpoint']}))
+            node_home = Path(ready['home'])
+            node_home.mkdir(parents=True, exist_ok=True)
+            (node_home / 'paseo.pid').write_text(json.dumps({
+                'pid': ready['pid'],
+                'startedAt': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
+                'hostname': socket.gethostname(),
+                'uid': os.getuid(),
+                'listen': ready['endpoint'],
+            }))
             os.chmod(node_home / 'paseo.pid', 0o600)
             started = subprocess.run([binary, '--home', str(rust_home), 'daemon', 'start', '--timeout', '10', '--json'], env=env,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=tmp, timeout=20, check=True)

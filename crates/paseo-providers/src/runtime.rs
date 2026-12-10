@@ -78,15 +78,22 @@ pub async fn spawn_session(
     spec.validate()?;
     codec.configure(&mut spec)?;
     spec.validate()?;
+    if spec.supervisor.is_some() {
+        // The guardian has its own 250ms escalation, including escaped children.
+        spec.shutdown_timeout = spec.shutdown_timeout.max(Duration::from_secs(1));
+    }
     let initial = codec.start(&spec)?;
-    let mut process = ProcessCommand::new(&spec.binary);
+    let mut process = ProcessCommand::from(crate::supervisor::command(
+        spec.supervisor.as_ref(),
+        &spec.binary,
+        &spec.args,
+    ));
     process
-        .args(&spec.args)
         .current_dir(&spec.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .kill_on_drop(spec.supervisor.is_none());
     if spec.clear_env {
         process.env_clear();
     }
@@ -99,11 +106,18 @@ pub async fn spawn_session(
         return Err(std::io::Error::last_os_error().into());
     }
     let child = process.spawn()?;
+    // Construct ownership before spawning the task: cancelling an unpolled actor
+    // must still notify the guardian rather than leave it alive under this daemon.
+    let group = ProcessGroup(
+        child.id().expect("spawned child PID") as i32,
+        spec.supervisor.is_some(),
+    );
+    let process = SpawnedProcess { child, group };
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
     let task = tokio::spawn(run_actor(
-        spec, codec, child, initial, command_rx, events_tx, control_rx,
+        spec, codec, process, initial, command_rx, events_tx, control_rx,
     ));
     Ok(SessionHandle {
         events,
@@ -113,9 +127,14 @@ pub async fn spawn_session(
     })
 }
 
-pub(crate) struct ProcessGroup(pub(crate) i32);
+pub(crate) struct ProcessGroup(pub(crate) i32, pub(crate) bool);
 impl ProcessGroup {
     pub(crate) fn signal(&self, signal: i32) {
+        let signal = if self.1 && signal == libc::SIGKILL {
+            libc::SIGTERM
+        } else {
+            signal
+        };
         #[cfg(unix)]
         unsafe {
             libc::kill(-self.0, signal);
@@ -249,16 +268,22 @@ impl Actions {
     }
 }
 
+// Keep the spawned child and its cancellation guard under one actor owner.
+struct SpawnedProcess {
+    child: tokio::process::Child,
+    group: ProcessGroup,
+}
+
 async fn run_actor(
     spec: SessionSpec,
     mut codec: Box<dyn Codec>,
-    mut child: tokio::process::Child,
+    process: SpawnedProcess,
     initial: Vec<Action>,
     mut commands: mpsc::Receiver<Command>,
     events: mpsc::Sender<ProviderEvent>,
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
-    let group = ProcessGroup(child.id().expect("spawned child PID") as i32);
+    let SpawnedProcess { mut child, group } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");

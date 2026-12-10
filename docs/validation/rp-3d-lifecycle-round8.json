@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "round": 8,
+  "prd": "docs/prd/rp-3d-daemon-lifecycle-supervisor.md",
+  "stage": "pre_research_complete_waiting_deps",
+  "implementationRevision": "fd0d256",
+  "changes": [
+    "Correct the PRD pre-research exit condition to progress_pct=85 and pre_research_done=true while the CLI dependency remains done=false.",
+    "Record verification of the existing committed implementation without changing daemon or CLI source."
+  ],
+  "dependency": {
+    "id": "rp-3c-rust-cli",
+    "observedProgressPct": 95,
+    "observedDone": false,
+    "localCliEntrypoint": "placeholder",
+    "formalIntegrationReady": false
+  },
+  "acceptance": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli",
+    "exitCode": 0,
+    "testsPassed": 206,
+    "testsFailed": 0,
+    "attempts": [
+      {
+        "outcome": "tool_timeout_during_compilation",
+        "toolTimeoutSeconds": 60,
+        "testResultAvailable": false
+      },
+      {
+        "outcome": "test_failure",
+        "exitCode": 101,
+        "test": "checkout_subscriptions::pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery",
+        "failure": "Test client attempted to parse an empty WebSocket frame as JSON (EOF while parsing a value).",
+        "sourceChangedAfterFailure": false
+      },
+      {
+        "outcome": "isolated_diagnostic_passed",
+        "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon --test checkout_subscriptions pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery -- --exact",
+        "exitCode": 0,
+        "testsPassed": 1,
+        "testsFilteredOut": 2
+      },
+      {
+        "outcome": "full_acceptance_passed",
+        "exitCode": 0,
+        "testsPassed": 206,
+        "testsFailed": 0,
+        "sourceChangedAfterFailure": false
+      }
+    ]
+  },
+  "oracle": {
+    "command": "node scripts/lifecycle_oracle.mjs --rust-probe /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor/debug/examples/lifecycle_oracle --report target/lifecycle-round8/oracle.json",
+    "baseline": {
+      "package": "@getpaseo/server",
+      "version": "0.18.2"
+    },
+    "exitCode": 0,
+    "checksPassed": 8,
+    "results": [
+      { "case": "node_reads_live_rust_lock", "passed": true },
+      { "case": "live_rust_owner_rejects_node_and_rust_contenders", "passed": true },
+      { "case": "default_log_path_ten_mib_three_archives", "passed": true },
+      { "case": "pino_json_record_contract", "passed": true },
+      { "case": "graceful_release_and_restart", "passed": true },
+      { "case": "isolated_process_crash_lock_recovery", "passed": true },
+      { "case": "rust_refuses_live_node_owner_without_start_ticks", "passed": true },
+      { "case": "rust_and_node_agree_on_previous_boot", "passed": true }
+    ]
+  },
+  "isolation": {
+    "temporaryHomesAndPortsOnly": true,
+    "productionHomeAndDaemonUntouched": true,
+    "installedNodePackagesReadOnly": true,
+    "credentialsRecorded": false
+  },
+  "limitations": [
+    "The checkout pipelining failure passed in isolation and in the subsequent full run, but its cause remains unresolved; the retry is not a fix.",
+    "CLI implementation is not synchronized into this worktree, so no CLI lifecycle E2E completion is claimed.",
+    "SIGKILL coverage verifies PID lock takeover and log-tail repair, not persisted running-session recovery or orphan-process cleanup.",
+    "The helper oracle does not cover health HTTP requests or CLI commands and only asserts Pino field schema, not complete log byte equality.",
+    "Owner execution persistence, cross-crash process identity journal and the complete 15-second shutdown budget remain unfinished.",
+    "No daemon P99 or RSS benchmark was run; no performance or memory target is claimed."
+  ]
+}
