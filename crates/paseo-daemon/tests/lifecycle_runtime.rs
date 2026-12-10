@@ -92,6 +92,55 @@ async fn shutdown_broadcast_reaches_existing_and_late_workers_without_extending_
 }
 
 #[test]
+fn process_watchdog_uses_first_deadline_without_a_tokio_worker_and_preserves_unclean_state() {
+    use paseo_daemon::lifecycle::shutdown::ProcessWatchdog;
+    const MODE: &str = "PASEO_LIFECYCLE_WATCHDOG_TEST_MODE";
+    if let Ok(mode) = std::env::var(MODE) {
+        let path =
+            std::path::PathBuf::from(std::env::var_os("PASEO_LIFECYCLE_WATCHDOG_MARKER").unwrap());
+        std::fs::write(&path, b"unclean").unwrap();
+        let coordinator = ShutdownCoordinator::new(Duration::from_millis(300)).unwrap();
+        if mode == "late" {
+            coordinator.request(ShutdownReason::Sigterm);
+            std::thread::sleep(Duration::from_millis(90));
+        }
+        let watchdog = ProcessWatchdog::start(&coordinator).unwrap();
+        assert!(ProcessWatchdog::start(&coordinator).is_err());
+        coordinator.request(ShutdownReason::Sigterm);
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!coordinator.request(ShutdownReason::Sigint));
+        if mode == "clean" {
+            drop(watchdog);
+            std::fs::remove_file(&path).unwrap();
+            std::thread::sleep(Duration::from_millis(350));
+            return;
+        }
+        // Simulates blocked disk/runtime cleanup, with no async executor at all.
+        std::thread::sleep(Duration::from_secs(4));
+        std::fs::write(&path, b"incorrectly-survived").unwrap();
+        panic!("watchdog should terminate this isolated test process");
+    }
+    let home = tempfile::tempdir().unwrap();
+    for mode in ["early", "late", "clean"] {
+        let marker = home.path().join(mode);
+        let began = std::time::Instant::now();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "process_watchdog_uses_first_deadline_without_a_tokio_worker_and_preserves_unclean_state"])
+            .env(MODE, mode).env("PASEO_LIFECYCLE_WATCHDOG_MARKER", &marker)
+            .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+            .status().unwrap();
+        assert!(began.elapsed() < Duration::from_secs(3));
+        if mode == "clean" {
+            assert!(status.success());
+            assert!(!marker.exists());
+        } else {
+            assert_eq!(status.code(), Some(1));
+            assert_eq!(std::fs::read(marker).unwrap(), b"unclean");
+        }
+    }
+}
+
+#[test]
 fn shutdown_racing_requests_have_one_winner_even_without_subscribers() {
     let coordinator = ShutdownCoordinator::default();
     let barrier = Barrier::new(8);

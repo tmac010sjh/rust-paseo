@@ -209,8 +209,7 @@ async fn serve(
     metrics.advance(Phase::Draining);
     event(log, LogLevel::Info, LifecycleEvent::ShutdownRequested);
     server.request_shutdown();
-    let gc_result = cleanup.shutdown().await;
-    let stopped = server.shutdown().await;
+    let (gc_result, stopped) = tokio::join!(cleanup.shutdown(), server.shutdown());
     result.and(gc_result).and(stopped)
 }
 

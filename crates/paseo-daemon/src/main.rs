@@ -3,7 +3,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use paseo_daemon::{
     lifecycle::{
         service::{ForegroundConfig, run_foreground},
-        shutdown::{ShutdownCoordinator, ShutdownReason},
+        shutdown::{ProcessWatchdog, ShutdownCoordinator, ShutdownReason},
     },
     provider_runs::ProviderLaunchConfig,
 };
@@ -90,6 +90,8 @@ async fn run(args: Args) -> Result<(), String> {
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|_| "signal initialization failed")?;
     let shutdown = ShutdownCoordinator::default();
+    let _deadline =
+        ProcessWatchdog::start(&shutdown).map_err(|_| "shutdown watchdog initialization failed")?;
     let signals = shutdown.clone();
     let signal_task = tokio::spawn(async move {
         let reason = tokio::select! {

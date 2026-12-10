@@ -179,5 +179,7 @@
 - 监督程序先核对 execution journal 的 daemon 完整身份与自身父进程，再在显式 home 的 `daemon-processes/` 持久化 0600 的独立身份记录，最后才允许启动实际 Provider。记录仅含 schema、server/execution、daemon/supervisor ProcessIdentity，不含 argv、环境、提示词或密钥；子进程启动前再次检查父 pidfd，关闭“已启动但尚未登记”的崩溃窗口。
 - 启动恢复在切换 execution 前逐条核对旧 server/execution 和完整 supervisor 身份，用 pidfd 向核验后的监督进程发 TERM，由其回收后代；身份不匹配不发信号。未知/损坏登记保守报错，不覆盖；重复恢复幂等。正常监督程序完成回收后删除自己的登记。
 - PTY 已有原生独立 subreaper，独占 control socket 的 EOF 在 daemon SIGKILL 时触发同样的后代回收与 wait；复用该所有权机制，以真实 daemon 崩溃测试补证，不重复实现 PID-only PTY 清理。
-- 完整停机预算须覆盖停止接收、在途请求、Provider/PTY、GC、持久化、日志同步和 PID 释放。不能仅把某一层 timeout 设为 15 秒或取消持久化 future 就声称完成；本轮按实际测试结果报告进度。
+- 完整停机预算覆盖停止接收、在途请求、Provider/PTY、GC、持久化、日志同步和 PID 释放。正式二进制在第一次停机请求时启动独立 OS 线程的同一个 15 秒截止监视，重复信号不续期；正常路径等待所有清理及日志同步。若磁盘、在途 Git 或运行时任务无法在 deadline 内完成，监视线程直接 `_exit(1)`，保留 PID / execution journal 供重启恢复，不运行析构、不释放 PID 后留下仍在写盘的 detached worker、不输出 stopped。该兜底是异常退出而非“优雅完成”；不能以杀掉 future 或单层 timeout 宣称成功。测试同时覆盖正常预算内退出和真实进程的 deadline 异常退出。
 - 新增文件范围：`crates/paseo-daemon/src/lifecycle/supervisor*.rs`、Provider launch contract 的可选 supervisor 配置，以及 CLI/daemon 内部监督入口和对应隔离测试。
+- 新增验证路径：`crates/paseo-daemon/tests/lifecycle_supervisor.rs`（真实 executable 的 Pi/Claude/Codex + PTY 崩溃、逃逸后代与 15 秒优雅停机），`crates/paseo-daemon/tests/lifecycle_runtime.rs`（独立 watchdog 超时保留残留与正常解除），`scripts/lifecycle_bench.mjs`（与只读 Node v0.18.2 test daemon 的三轮串行对比）。本轮证据单独存放 `docs/validation/rp-3d-lifecycle-round10*.json`，不改写历史报告。
+- 第一阶段结果：全部目标 `cargo check -p paseo-daemon -p paseo-cli --all-targets` 通过；11 项 lifecycle 模块测试（含 4 项 supervisor 身份/损坏/符号链接边界）、5 项 runtime 测试和 2 项真实崩溃/停机测试通过。首次验收在运行时编辑源码，使 rustdoc 源码与已编译依赖不一致，虽行为测试通过仍视为命令失败；正式验收须在固定源码后重新完整执行。

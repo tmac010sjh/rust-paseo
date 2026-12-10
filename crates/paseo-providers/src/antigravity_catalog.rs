@@ -105,7 +105,7 @@ async fn probe(
         return Err(std::io::Error::last_os_error().into());
     }
     let mut child = command.spawn()?;
-    let group = ProcessGroup(child.id().expect("spawned catalog PID") as i32);
+    let group = ProcessGroup(child.id().expect("spawned catalog PID") as i32, false);
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
     let result = timeout(limits.request_timeout, async {

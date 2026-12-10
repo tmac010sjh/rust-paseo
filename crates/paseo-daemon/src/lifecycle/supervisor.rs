@@ -124,7 +124,9 @@ fn directory(home: &Path) -> io::Result<PathBuf> {
 fn publish(home: &Path, record: &Registration) -> io::Result<PathBuf> {
     let directory = directory(home)?;
     let path = directory.join(format!("{}.json", uuid::Uuid::new_v4()));
-    let mut staged = tempfile::NamedTempFile::new_in(&directory)?;
+    let mut staged = tempfile::Builder::new()
+        .prefix(".pending-")
+        .tempfile_in(&directory)?;
     serde_json::to_writer(&mut staged, record)?;
     staged.write_all(b"\n")?;
     staged.as_file().sync_all()?;
@@ -386,6 +388,13 @@ pub(crate) fn recover(home: &Path, owner: &ExecutionOwner) -> io::Result<()> {
             return Err(invalid());
         }
         let path = entry?.path();
+        // A guardian can die before publication; no user code has run yet.
+        if path
+            .file_name()
+            .is_some_and(|name| name.as_encoded_bytes().starts_with(b".pending-"))
+        {
+            continue;
+        }
         let name = path
             .file_stem()
             .and_then(|name| name.to_str())
@@ -408,6 +417,7 @@ pub(crate) fn recover(home: &Path, owner: &ExecutionOwner) -> io::Result<()> {
         if bytes.len() as u64 > MAX_BYTES {
             return Err(invalid());
         }
+        // An old guardian may finish and unlink between read_dir and open.
         let record: Registration = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         if record.schema_version != 1
             || record.server_id != owner.server_id
@@ -458,8 +468,7 @@ pub(crate) fn recover(home: &Path, owner: &ExecutionOwner) -> io::Result<()> {
     for (path, fd) in pending {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if !exited(&fd, remaining.as_millis().min(i32::MAX as u128) as i32)? {
-            // Killing a guardian would bypass its descendant reaper. Retain the
-            // old execution and journal, and let the next startup retry.
+            // Preserve the guardian's descendant reaper and retry on next startup.
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "process cleanup incomplete",
@@ -469,3 +478,7 @@ pub(crate) fn recover(home: &Path, owner: &ExecutionOwner) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "supervisor_tests.rs"]
+mod tests;

@@ -15,11 +15,21 @@ use tokio::{
 
 use crate::{PiLaunch, ProviderError, ProviderLimits};
 
-struct ProcessGroup(Option<i32>);
+struct ProcessGroup {
+    pgid: Option<i32>,
+    supervised: bool,
+}
 
 impl ProcessGroup {
     fn signal(&self, signal: i32) {
-        if let Some(pgid) = self.0 {
+        if let Some(pgid) = self.pgid {
+            // A guardian owns escaped descendants too. Never bypass its reaper
+            // by killing the guardian itself, even on cancellation/drop.
+            let signal = if self.supervised && signal == libc::SIGKILL {
+                libc::SIGTERM
+            } else {
+                signal
+            };
             // SAFETY: positive child PID was assigned its own process group at spawn.
             // A negative PID targets only that group; ESRCH after an exit is harmless.
             unsafe {
@@ -93,10 +103,13 @@ impl PiProcess {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            .kill_on_drop(launch.supervisor.is_none());
         command.as_std_mut().process_group(0);
         let mut child = command.spawn()?;
-        let group = ProcessGroup(child.id().map(|id| id as i32));
+        let group = ProcessGroup {
+            pgid: child.id().map(|id| id as i32),
+            supervised: launch.supervisor.is_some(),
+        };
         let stdin = child.stdin.take().expect("piped stdin");
         let stdout = JsonLines {
             reader: BufReader::new(child.stdout.take().expect("piped stdout")),
@@ -189,6 +202,11 @@ impl PiProcess {
     }
 
     pub async fn shutdown(&mut self, abort: bool, grace: Duration) -> Option<i32> {
+        let grace = if self.group.supervised {
+            grace.max(Duration::from_millis(350))
+        } else {
+            grace
+        };
         if abort && self.exit.is_none() {
             let _ = timeout(
                 grace,
@@ -210,7 +228,7 @@ impl PiProcess {
         if self.exit.is_none() {
             self.exit = self.child.wait().await.ok();
         }
-        self.group.0 = None;
+        self.group.pgid = None;
         self.stderr_drain.abort();
         self.exit.and_then(|s| s.code())
     }
@@ -220,7 +238,7 @@ impl Drop for PiProcess {
     fn drop(&mut self) {
         // Signal before Child's destructor can reap/release the leader PID.
         self.group.signal(libc::SIGKILL);
-        self.group.0 = None;
+        self.group.pgid = None;
         self.stderr_drain.abort();
     }
 }

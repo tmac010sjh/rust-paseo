@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -113,6 +113,13 @@ try {
   assert.equal((await deadline(client.fetchAgent(agentId))).agent.status, 'running');
   const before = await deadline(client.fetchAgentTimeline(agentId, { projection: 'canonical' }));
   const owner = JSON.parse(await readFile(join(home, 'daemon-execution.json'), 'utf8'));
+  const guardians = await readdir(join(home, 'daemon-processes'));
+  assert.equal(guardians.filter(name => name.endsWith('.json')).length, 1);
+  const registration = JSON.parse(await readFile(join(home, 'daemon-processes', guardians.find(name => name.endsWith('.json'))), 'utf8'));
+  assert.equal(registration.executionId, owner.executionId);
+  assert.equal(registration.serverId, owner.serverId);
+  assert.deepEqual(registration.daemon, owner.process);
+  assert.equal(registration.supervisor.processGroup, registration.supervisor.pid);
   await deadline(client.close());
   client = null;
   await stop('SIGKILL');
@@ -120,6 +127,7 @@ try {
   results.push('real SDK running turn is durable before isolated SIGKILL');
   stage = 'recover-before-ready';
   await start();
+  assert.equal((await readdir(join(home, 'daemon-processes'))).filter(name => name.endsWith('.json')).length, 0);
   const recovered = (await deadline(client.fetchAgent(agentId))).agent;
   assert.equal(recovered.status, 'error');
   assert.equal(recovered.lastError, 'Daemon interrupted before the session completed');
@@ -127,6 +135,7 @@ try {
   assert.equal((await health(true)).data.recoveredSessions, 1);
   const after = await deadline(client.fetchAgentTimeline(agentId, { projection: 'canonical' }));
   assert.deepEqual(after.entries, before.entries);
+  results.push('official SDK running turn has a scoped guardian journal that is reclaimed before replacement ready');
   results.push('strict v0.18.2 SDK accepts recovered error and unchanged timeline');
   stage = 'graceful-restart-idempotence';
   await deadline(client.close());
@@ -147,7 +156,7 @@ try {
   results.push('SIGTERM and SIGINT remove own PID and recovery is idempotent');
   const report = { prd: 'docs/prd/rp-3d-daemon-lifecycle-supervisor.md', baseline: '@getpaseo/client@0.18.2', passed: true,
     checksPassed: results.length, results, schemaCheckedFrames: schemaFrames,
-    limitations: ['Offline Pi peer, no model or official UI', 'Does not certify orphan process recovery, 15-second worst-case shutdown, throughput, P99 or RSS'] };
+    limitations: ['Offline Pi peer, no model or official UI', 'Escaped descendants and PTY death are covered separately by Rust lifecycle_supervisor tests', 'Does not certify worst-case uninterruptible kernel I/O or mixed-workload P99/RSS'] };
   if (options.has('--report')) await writeFile(options.get('--report'), `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
 } catch {

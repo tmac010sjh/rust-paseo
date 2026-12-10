@@ -250,6 +250,13 @@ pub async fn serve(
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|_| error("SIGNAL_FAILED", "Cannot listen for interrupt"))?;
     let shutdown = ShutdownCoordinator::default();
+    let _deadline =
+        paseo_daemon::lifecycle::shutdown::ProcessWatchdog::start(&shutdown).map_err(|_| {
+            error(
+                "SHUTDOWN_WATCHDOG_FAILED",
+                "Cannot initialize shutdown watchdog",
+            )
+        })?;
     let signals = shutdown.clone();
     let signal_task = tokio::spawn(async move {
         signals.request(tokio::select! {
