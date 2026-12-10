@@ -1,10 +1,10 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 3 轮预研
+- 子项目：`rp-4a-node-client-compat-e2e`，第 6 轮预研收尾
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前差异（第 3 轮核对）：W3.1 Daemon 已合入前台启动、随机回环监听、临时 home 和本地凭据鉴权实现，本轮接入有限真实 SDK/CLI 冒烟；当前 worktree 的 Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge / W3.3 CLI 均 `done=false`，真实双向全闭环适配器尚未接入。有限冒烟与预研夹具通过不代表完整互通通过；前置未完成时进度上限 30%，`done=false`。
+- 当前差异（第 6 轮核对）：W3.1 Daemon 已合入前台启动、随机回环监听、临时 home 和本地凭据鉴权实现，已有有限真实 SDK/CLI 冒烟；当前 worktree 的 Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge / W3.3 CLI 均 `done=false`，真实双向全闭环适配器尚未接入。有限冒烟与预研夹具通过不代表完整互通通过。本轮按监督器新约定，预研交付验证并提交后设 `pre_research_done=true, progress_pct=75` 进入等待，`done=false`；历史轮次的 30% 是旧口径。
 
 ## 1. 交付与路径台账
 
@@ -16,6 +16,9 @@
 | `tests/node_compat/oracle.mjs` | 仅内存的 WS 协议夹具；不启动任何 Provider / 子 Agent |
 | `tests/node_compat/daemon.mjs` | 真实 Rust Daemon 的隔离启动、就绪读取、凭据与退出清理，以及有限 SDK/CLI 冒烟 |
 | `tests/node_compat/daemon.test.mjs` | 启动失败、就绪分块、超时、输出上限、异常退出与清理反例 |
+| `tests/node_compat/wire.mjs`、`tests/node_compat/wire.test.mjs` | 只读原版 schema WS workspace 探针及负例，不走 SDK legacy 合成路径，不冒称原版 SDK |
+| `tests/fixtures/node_compat/daemon-smoke-round5-report.json` | 第 5 轮真实 Daemon 有限冒烟证据，保留 fullInterop=false；仅证明 SDK/CLI fallback 观察，不作为直接 workspace 列表证据 |
+| `tests/fixtures/node_compat/daemon-smoke-round6-report.json` | 第 6 轮重启前后真实 workspace 查询及归档副作用证据，保留全互通 pending |
 | `tests/fixtures/node_compat/daemon-smoke-round3-report.json` | 第 3 轮真实 Daemon 有限冒烟证据；不代表全闭环互通 |
 | `tests/fixtures/node_compat/validation-round3.json` | 第 3 轮离线/Cargo/Oracle/真实有限冒烟验证汇总 |
 | `tests/fixtures/node_compat/daemon-smoke-round3-before-fix.json` | 修复前真实 SDK 读取不存在 Agent 的失败证据 |
@@ -167,10 +170,10 @@
 
 - `tests/node_compat/daemon.mjs` 在项目创建后关闭原版 SDK 与 Daemon，复用同一 sandbox 重启真实 Daemon，再以原版 0.18.2 SDK 验证 `serverId` 和项目记录跨进程重启保持一致。随后 CLI 发现夹具使用的是新 Daemon PID。实现没有触发 Agent 或 Provider。
 - `node tests/e2e_node_compat.mjs --daemon-smoke <task-target>/debug/paseo-daemon`：**20/20 通过**；脱敏结构化证据为 `tests/fixtures/node_compat/daemon-smoke-round4-report.json`。报告明确保持 `fullInterop:false`，并记录 3 个缺失 feature 和本地 CLI discovery 适配，未冒称完整兼容。
-- `node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs`：**41/41 通过**；`node tests/e2e_node_compat.mjs --oracle`：**37/37 通过**，20 条 Node CLI golden 向量未变。重启场景仅加入真实 Daemon smoke，不改 Oracle 基线。
-- `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e RUST_TEST_THREADS=1 cargo test --workspace -j 1`：全工作区所有测试与 doctest 通过。首次并行执行有一项 fake-provider 启动测试偶发 `Text file busy`；单项重跑通过，限制测试并行后整工作区重跑通过。仅见既有 manifest unused-dependency 警告。
+- `node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs tests/node_compat/wire.test.mjs`：**43/43 通过**、0 skip，其中原有 30 项协议/SDK 合同、11 项真实进程适配器和 3 项只读 wire 探针；wire 探针覆盖真实 schema 解析、认证拒绝、RPC 错误、乱序 ID、超时、断线、畸形响应和 endpoint 保护。
+- `node tests/e2e_node_compat.mjs --oracle`：**37/37 通过**，20 条 Node CLI golden 向量未变。重启和 wire 场景只加入真实 Daemon smoke，不改 Oracle 基线。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e RUST_TEST_THREADS=1 cargo test --workspace -j 1`：全工作区所有测试与 doctest 通过；本轮仅见既有 manifest unused-dependency 警告。
 - `node tests/e2e_node_compat.mjs` 仍如合同返回 `status:"blocked"` / 退出码 **2**；此处不是验收成功。最新 W3.2 relay 与 W3.3 Rust CLI handoff 仍 `done:false`，需要等待合入后才可完成 Node↔Rust 全闭环、relay 及反向 Rust CLI 对拍。
-- 未访问生产 `~/.paseo/`、6767 或生产 relay；未运行 `paseo run` / `paseo agent`、未调用真实模型；没有性能、P99 或 RSS 结论。
 
 ## 14. 第 4 轮收尾检查
 
@@ -178,3 +181,21 @@
 - [ ] 原版 Node Daemon 隔离启动，由真正 Rust CLI 完成反向差分。
 - [ ] relay/E2EE 的临时隔离端到端接入。
 - [ ] 依赖完成后默认 `node tests/e2e_node_compat.mjs` 返回 0，且三条方向无 pending，方可 done。
+
+## 15. 第 5 轮隔离 Workspace 生命周期探针（实现前冻结）
+
+- 本轮继续只扩展 `--daemon-smoke`，不解除默认正式入口阻塞，也不宣称完成 Agent/Provider/Relay 或 Rust CLI 互通。
+- 使用真实 Node SDK 在此前已注册的临时 project 下创建一个全新的子目录 workspace（不传 `agent`、prompt、worktree 或 provider 配置）；新目录只存在于本次 sandbox。验证响应的 workspace ID、路径、project ID 和无 Agent 状态。
+- 保持 workspace 于同一临时 home 上重启 Rust Daemon；重连后通过原版 Node CLI 检查 `workspace ls`。若未声明 `workspaceMultiplicity` 导致原版 CLI 的 agent-backed fallback 看不到无 Agent workspace，则把实际缺失明确记入 `compatibilityGaps`，不误报列表兼容；随后仍以原版 Node CLI 执行 `workspace archive <id>`，验证归档响应及后续状态。若 Daemon 声明该 feature，则要求列表必须返回已创建记录。该场景验证 Node SDK 写入、Daemon 持久化重启、Node CLI 查询/变更边界，不等价于完整互通。
+- 若实际验证暴露 wire / schema 差异，仅在核对官方 v0.18.2 行为和 workspace 实现后作最小修复；不得放宽断言、伪造响应或改写原 Oracle golden。Agent 创建/执行、Provider 启动、relay 和 Rust CLI 仍禁止/待前置。
+- 报告采用独立 check ID；保留现有所有 `compatibilityGaps`，并在观察到 feature fallback 时追加 `WORKSPACE_MULTIPLICITY_HIDES_EMPTY_WORKSPACE`；三条方向 `pending` 不变、`fullInterop` 继续为 false。证据写入 `tests/fixtures/node_compat/daemon-smoke-round5-report.json`，不得含临时路径或凭据。
+- 该 Workspace 探针只覆盖不启动 Agent/Provider 的 workspace 记录创建、重启持久化、CLI 列出与归档；不能抵销第 14 节列出的未完成项。
+
+## 16. 第 6 轮补足 Workspace 持久化证据（实现前冻结）
+
+- 接收第 5 轮超时留下的未提交 workspace 探针与 22/22 报告。检查发现：未声明 `workspaceMultiplicity` 时 SDK/CLI 走 Agent 合成路径，重启后的空列表不能独立证明 workspace descriptor 已恢复，归档后的空列表也不能独立证明直接列表的副作用；第 5 轮报告仅证明这些 SDK/CLI 调用成功及已披露的 fallback 行为，不能用空结果推导直接列表兼容。
+- 新增明确命名的只读 WS 探针，使用安装的真实协议 schema 校验 hello、请求和响应，直接发送 `fetch_workspaces_request`。它是验收辅助工具，不是原版 SDK，不修改 SDK feature、原版安装、Daemon 或 Oracle golden，不填补正式互通 pending。
+- 只连接经过现有 endpoint guard 的本次临时 Daemon，私下复用该临时 home 的 `localCredential`；每次请求有独立 request ID、有界连接/RPC deadline、最大帧限制，所有成功/失败路径均关闭 socket，错误只输出固定代码。覆盖无 feature 时不走 Agent 合成、乱 ID、RPC 错误、schema 错误、超时、断连、认证拒绝和不安全 endpoint。
+- SDK 创建后直接查询必须出现同 ID、project、目录和 descriptor；关闭 Daemon 并用同一临时 home 重启后再直接查询，要求 descriptor 完全一致。Node CLI 归档后直接查询必须删除该 workspace，且原 project 成为空项目；保留真实 SDK/CLI 的 fallback 观察及 gap。
+- 每个直接查询用独立 `wire-to-rust.*` check，报告 adapters 明确披露绕过 SDK legacy 合成。新证据写入 `daemon-smoke-round6-report.json`，第 5 轮历史报告保持原样；所有报告继续 `fullInterop=false`，三条正式方向 pending。
+- 复跑离线协议/进程/只读 WS 测试、37 项 Oracle、有限 Daemon smoke；本轮不修改 Rust 实现，复用本任务指定 target 构建当前 Daemon 并运行所需 Rust 回归。默认入口仍须以 blocked / exit 2 拒绝误报。预研交付提交后写 handoff（75%、`pre_research_done=true`、外部依赖 blocked），交还监督器等待前置完成，不再增加无关预研轮次。

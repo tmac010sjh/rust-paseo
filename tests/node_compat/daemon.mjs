@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, readFile, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   CompatFailure, assertEndpoint, check, makeSandbox, runCli, runProcess, withinDeadline,
 } from './harness.mjs';
 import { connectClient } from './oracle.mjs';
+import { fetchWorkspaceRecords } from './wire.mjs';
 
 // Reusable foreground lifecycle adapter. Child diagnostics are counted but never published.
 export async function startManagedDaemon(command, args, {
@@ -135,6 +136,7 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
   const sandbox = await makeSandbox();
   let daemon;
   let client;
+  let workspaceMultiplicity = false;
   try {
     await check(report, 'rust-daemon.isolated-project', async () => {
       // A nested empty directory would inherit the enclosing worktree's Git root.
@@ -151,9 +153,10 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
       await assert.rejects(connectClient(reference, daemon.endpoint, { localCredential: () => wrong }),
         (error) => error.reason === 'incorrect_password');
     });
-    client = await check(report, 'node-client-to-rust.hello', async () => {
+    await check(report, 'node-client-to-rust.hello', async () => {
       client = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
       const info = client.getLastServerInfoMessage();
+      workspaceMultiplicity = info.features?.workspaceMultiplicity === true;
       assert.equal(info.protocolVersion, 1);
       assert.equal(typeof info.serverId, 'string');
       assert(info.serverId.length > 0);
@@ -180,6 +183,33 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
       assert.deepEqual(projects[0], added.project);
       return added.project;
     });
+    const workspace = await check(report, 'node-client-to-rust.workspace-create', async () => {
+      const workspaceDirectory = path.join(sandbox.root, 'project', 'compat-workspace');
+      await mkdir(workspaceDirectory);
+      const created = await withinDeadline(client.createWorkspace({
+        source: { kind: 'directory', path: workspaceDirectory, projectId: project.projectId },
+        title: 'compatibility smoke workspace',
+      }));
+      assert.equal(created.error, null);
+      assert.equal(created.workspace.projectId, project.projectId);
+      assert.equal(created.workspace.workspaceDirectory, workspaceDirectory);
+      assert.equal(typeof created.workspace.id, 'string');
+      assert(created.workspace.id.length > 0);
+      assert.equal(created.agent, undefined);
+      return created.workspace;
+    });
+    const workspaceDescriptor = await check(report, 'wire-to-rust.workspace-created', async () => {
+      report.adapters.push('read-only schema-validated workspace WS probe (bypasses SDK legacy Agent fallback)');
+      const result = await fetchWorkspaceRecords(reference, daemon.endpoint, daemon.clientOptions);
+      assert.equal(result.entries.length, 1);
+      const descriptor = result.entries[0];
+      assert.equal(descriptor.id, workspace.id);
+      assert.equal(descriptor.projectId, project.projectId);
+      assert.equal(descriptor.workspaceDirectory, workspace.workspaceDirectory);
+      assert.equal(descriptor.name, 'compatibility smoke workspace');
+      assert.deepEqual(result.emptyProjects, []);
+      return descriptor;
+    });
     await check(report, 'node-client-to-rust.inspect-missing', async () => {
       assert.equal(await withinDeadline(client.fetchAgent('missing-compat-agent')), null);
     });
@@ -197,7 +227,20 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
       assert.equal(info.serverId, originalServerId);
       const projects = (await withinDeadline(client.listProjects())).projects;
       assert.deepEqual(projects, [project]);
+      const workspaces = await withinDeadline(client.fetchWorkspaces());
+      if (workspaceMultiplicity) {
+        assert.equal(workspaces.entries.length, 1);
+        assert.equal(workspaces.entries[0].id, workspace.id);
+      } else {
+        // Strict SDK fallback is agent-backed and cannot reconstruct an empty workspace.
+        assert.deepEqual(workspaces.entries, []);
+      }
       daemon.assertHealthy();
+    });
+    await check(report, 'wire-to-rust.workspace-restart-persistence', async () => {
+      const result = await fetchWorkspaceRecords(reference, daemon.endpoint, daemon.clientOptions);
+      assert.deepEqual(result.entries, [workspaceDescriptor]);
+      assert.deepEqual(result.emptyProjects, []);
     });
     await check(report, 'rust-daemon.cli-discovery-adapter', async () => {
       const discoveryPath = path.join(sandbox.env.PASEO_HOME, 'paseo.pid');
@@ -217,13 +260,39 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
       assert.equal(result.data[0].projectId, project.projectId);
       assert.equal(result.data[0].path, path.join(sandbox.root, 'project'));
     });
-    for (const [id, args] of [['workspace-list', ['workspace', 'ls']], ['agent-list', ['ls']]]) {
-      await check(report, `node-cli-to-rust.${id}`, async () => {
-        const result = await runCli(reference, daemon.endpoint, args, sandbox);
-        assert.equal(result.code, 0);
+    await check(report, 'node-cli-to-rust.agent-list', async () => {
+      const result = await runCli(reference, daemon.endpoint, ['ls'], sandbox);
+      assert.equal(result.code, 0);
+      assert.deepEqual(result.data, []);
+    });
+    await check(report, 'node-cli-to-rust.workspace-list', async () => {
+      const result = await runCli(reference, daemon.endpoint, ['workspace', 'ls'], sandbox);
+      assert.equal(result.code, 0);
+      if (workspaceMultiplicity) {
+        assert.equal(result.data.length, 1);
+        assert.equal(result.data[0].workspaceId, workspace.id);
+        assert.equal(result.data[0].cwd, workspace.workspaceDirectory);
+      } else {
+        // The official client falls back to agents when this capability is absent;
+        // a workspace created without an Agent is consequently invisible to this CLI view.
         assert.deepEqual(result.data, []);
-      });
-    }
+        report.compatibilityGaps.push({ code: 'WORKSPACE_MULTIPLICITY_HIDES_EMPTY_WORKSPACE' });
+      }
+    });
+    await check(report, 'node-cli-to-rust.workspace-archive', async () => {
+      const result = await runCli(reference, daemon.endpoint, ['workspace', 'archive', workspace.id], sandbox);
+      assert.equal(result.code, 0);
+      assert.equal(result.data.workspaceId, workspace.id);
+      assert.equal(result.data.status, 'archived');
+      const listed = await runCli(reference, daemon.endpoint, ['workspace', 'ls'], sandbox);
+      assert.equal(listed.code, 0);
+      assert.deepEqual(listed.data, []);
+    });
+    await check(report, 'wire-to-rust.workspace-archive-effect', async () => {
+      const result = await fetchWorkspaceRecords(reference, daemon.endpoint, daemon.clientOptions);
+      assert.deepEqual(result.entries, []);
+      assert.deepEqual(result.emptyProjects, [project]);
+    });
     await check(report, 'node-cli-to-rust.inspect-missing', async () => {
       const result = await runCli(reference, daemon.endpoint, ['inspect', 'missing-compat-agent'], sandbox);
       assert.equal(result.code, 1);
