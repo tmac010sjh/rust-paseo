@@ -414,7 +414,8 @@ async fn worktree_workspace_provisioning_creates_real_git_worktree() {
     assert!(wt_dir.starts_with(home.path().join("worktrees")));
     assert!(wt_dir.join("README.md").exists());
 
-    // Checkout PR remains explicitly unsupported.
+    // A PR request is admitted, but this repository has no configured origin.
+    // Positive local-remote coverage lives in pr_worktree_checkout.rs.
     let pr = dispatcher
         .dispatch(json!({
             "type": "workspace.create.request",
@@ -428,7 +429,7 @@ async fn worktree_workspace_provisioning_creates_real_git_worktree() {
         }))
         .await;
     assert_eq!(pr["type"], "rpc_error");
-    assert_eq!(pr["payload"]["code"], "UNSUPPORTED_REQUEST");
+    assert_eq!(pr["payload"]["code"], "INTERNAL_ERROR");
     dispatcher.shutdown().await;
 }
 
