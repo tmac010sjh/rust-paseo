@@ -1,9 +1,9 @@
 # W3.4 Daemon 生命周期、日志轮转与崩溃恢复
 
 - 子项目：`rp-3d-daemon-lifecycle-supervisor`
-- 状态：第 6 轮；接续第 5 轮超时遗留的 daemon 接入改动。已同步 W3.1 daemon、storage 和 Provider/PTY 公共实现，W3.3 CLI handoff 仍为 `done=false`，本 worktree 的 CLI 入口仍为占位程序；禁止声明完成。
+- 状态：第 8 轮预研收尾。已提交真实 daemon 前台入口及生命周期原型，W3.3 CLI handoff 仍为 `95%、done=false`，本 worktree 的 CLI 入口仍为占位程序；禁止声明完成。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 本轮范围：接入已同步的 daemon 前台入口，先交付真实 PID 独占、就绪端点原子发布、后台 JSON 日志及 SIGTERM/SIGINT 停机；随后在相同 listener 与 credential 下接健康指标，以及复用 storage 的 creations TTL 清理。CLI 命令接入继续等待 W3.3，不覆盖其分支。历史验证报告保持不变。
+- 本轮范围：核对预研交付与尚未完成的 CLI 前置，复验已提交的模块及服务测试，修正本 PRD 的预研退出条件，并将已完成的预研交回监督器等待依赖。CLI 命令接入继续等待 W3.3，不覆盖其分支。历史验证报告保持不变。
 
 ## 1. 文件路径台账
 
@@ -18,6 +18,7 @@
 | 有界日志队列与后台线程 | `crates/paseo-daemon/src/lifecycle/log_worker.rs` |
 | 只读 Node 差分入口、脱敏验证结果 | `scripts/lifecycle_oracle.mjs`、`docs/validation/rp-3d-lifecycle.json`、`docs/validation/rp-3d-lifecycle-round2.json`、`docs/validation/rp-3d-lifecycle-round3.json` |
 | daemon 前台运行时与进程级回归 | `crates/paseo-daemon/src/lifecycle/service.rs`、`crates/paseo-daemon/src/main.rs`、`crates/paseo-daemon/tests/lifecycle_binary.rs` |
+| 第 8 轮预研收尾与复验脱敏证据 | `docs/validation/rp-3d-lifecycle-round8.json` |
 | 待前置交付后接入 | `crates/paseo-cli/src/` |
 
 ## 2. 已核对的基线与差异
@@ -88,7 +89,7 @@
 2. JSONL 10 MiB 边界、重启追加、三份保留、超大行拒绝；尾行修复（含跨缓冲、无换行和截断 UTF-8）、后台队列背压/并发/错误计数、排空/重启与 owner 丢弃测试。
 3. 恢复幂等、PID 重用/旧 boot/跨用户保护、GC 时间/类型/路径与公平 cursor 语料。
 4. 原子计数与幂等停机离线测试；独立 Node 差分脚本读取双方锁，核对默认轮转策略、基本 JSON 字段。脚本只 import 纯 helper，不启动 Node daemon、不发信号。
-5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit。差分脚本自行构建探针时也固定这两个环境变量，覆盖调用方遗留的 target 配置；禁止写入 `/dev/shm`。预研收尾使用 `pre_research_done=true`、`progress_pct=80`、`done=false`，CLI 前置未完成则进入 waiting_deps。
+5. `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli` 通过并 commit。差分脚本自行构建探针时也固定这两个环境变量，覆盖调用方遗留的 target 配置；禁止写入 `/dev/shm`。预研收尾使用 `pre_research_done=true`、`progress_pct=85`、`done=false`，CLI 前置未完成则进入 waiting_deps。前置是否已经进入正式开发不改变这一条件；只有其 `done=true` 且实现同步到本 worktree 后，才能继续正式 CLI 集成。
 
 第 3 轮发现脚本与本轮构建隔离要求冲突：旧脚本硬编码 `/dev/shm/rust-paseo-wt-rp-3d-daemon-lifecycle-supervisor`，即使调用方设置 `CARGO_TARGET_DIR` 也被覆盖。先在此记录差异，再把脚本默认构建位置修正为上面的专属磁盘 target。第 1、2 轮历史报告保留当时实际执行路径，不作为当前复现命令。
 
@@ -152,3 +153,12 @@
 - 未完成项包括旧 running 会话 owner execution 身份持久化恢复、跨崩溃 Provider/PTY 孤儿身份 journal、完整 15 秒停机预算，以及 CLI E2E。尚无该 daemon 的 P99/RSS 测量，不声称达标。
 - rp-3c-rust-cli handoff 已更新为 **95%、done=false**，并不再是未完成预研；因此当前不满足“前置仍未交付”的预研槽位释放条件，也不在本轮误设 `pre_research_done=true`。本分支 CLI 尚未同步接入，须等待依赖代码合并并向本 worktree 同步，再补 CLI 生命周期命令和端到端验证。
 - Provider 进程测试曾有一次瞬时行数 3/4 的时序失败；单测重跑和随后的完整指定命令复跑均通过。保留为后续可修的间歇性稳定性风险，不计作生命周期回归。
+
+## 11. 第 8 轮预研退出条件修正与复验结果
+
+- 用户本轮明确要求：当 PRD、独立模块/原型、离线测试已提交，且前置仍未 `done`，必须以 `pre_research_done=true`、`progress_pct=85` 交回监督器。本 PRD §10 以“CLI 已不是预研”为由否定退出条件的判断与该指令冲突；本节及 §5 的当前合同取代该历史判断，历史结果和验证报告保持原样。
+- 已只读核对 W3.3 handoff：`progress_pct=95`、`done=false`，本 worktree 的 `crates/paseo-cli/src/main.rs` 仍为占位入口。不得把其他分支的功能或性能数据算作本分支已接通，也不合并未完成的 CLI 前置。
+- 本轮不增加无依赖的新范围。收尾复验使用本子项目专属磁盘 target、`CARGO_INCREMENTAL=0`、临时 home 与临时端口。Rust 实现没有改动；本轮仅提交当前 PRD 修正和 [rp-3d-lifecycle-round8.json](../validation/rp-3d-lifecycle-round8.json) 脱敏证据。handoff 以外部 CLI 依赖为阻塞，交由监督器置为 waiting_deps。
+- 指定完整验收命令最终通过 **206 项测试，0 失败**；只读 Node v0.18.2 helper Oracle **8/8 通过**。Rust/Node 源码均未修改，未重复运行上一轮已通过的 Clippy、rustfmt；本轮检查 JSON 有效性及 `git diff --check`。
+- 复验首次调用在编译阶段到达 60 秒工具时限，没有测试结果；后台完整调用随后在既有 checkout 订阅用例 `pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery` 遇到空 WebSocket 帧的 JSON EOF 失败。该用例单独复跑通过，随后原始完整验收命令通过，期间没有修改测试或实现。保留为尚未定位的稳定性风险，不把复跑通过视作已修复，也不扩大本轮范围去修改 checkout 订阅实现。
+- 正式阶段仍须按 §3–4、§9 核对 CLI 与 daemon RPC 合同，完成 owner execution 持久化恢复、受限孤儿身份 journal、完整 15 秒停机预算和 CLI E2E。没有本分支真实 daemon 的 P99/RSS 数据，不作达标声明。
