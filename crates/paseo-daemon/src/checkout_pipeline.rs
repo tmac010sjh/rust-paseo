@@ -92,14 +92,11 @@ impl CheckoutPipeline {
         let mut invalidations = pipeline.0.execution.subscribe_invalidations();
         let weak = Arc::downgrade(&pipeline.0);
         tokio::spawn(async move {
-            loop {
-                match invalidations.recv().await {
-                    Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
-                        let Some(inner) = weak.upgrade() else { break };
-                        CheckoutPipeline(inner).invalidate();
-                    }
-                    Err(broadcast::error::RecvError::Closed) => break,
-                }
+            while let Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) =
+                invalidations.recv().await
+            {
+                let Some(inner) = weak.upgrade() else { break };
+                CheckoutPipeline(inner).invalidate();
             }
         });
         let weak = Arc::downgrade(&pipeline.0);

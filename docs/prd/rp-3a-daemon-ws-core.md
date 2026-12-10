@@ -491,6 +491,25 @@ node scripts/rp-3a-git-mutation-oracle.mjs /home/ubuntu/ws/project/rust-paseo/ta
 - 本轮保留 `directorySync=false`，不宣称目录 wire 增量、完整 modern subscription 家族、官方 UI/Relay、长负载与三轮耗时/RSS 已验收。测试/Oracle 结果在完成后补记。
 - 只读官方 `CLIENT_CAPS.ownedSubscriptions` 实际 wire key 为 `owned_subscriptions`；候选错误读取 camelCase 导致真实 SDK 被误判 legacy。本轮更正并新增握手/真实 SDK 回归，仍不宣告完整 `features.ownedSubscriptions`（diff/terminal 等家族未完成）。
 
+## 第 54 轮阶段验收结果
+
+- 阶段实现提交 `c728ae7`：修复不可编译候选，补齐观察租约、目标/事实退休、canonical root 共享、别名 cwd 映射、mutation 同步 epoch、读取版本与可撤销 branch patch fence。status 出口独立于文件队列；storage 取得原 CRUD writes 队列后重新验证事实与 record Arc 身份，同批健康项可继续提交，失败从最新快照统一退避重试。
+- checkout 事件 controls 经独立有界顺序 lane；ACK/首帧/更新/释放共用连接短锁，modern 最多 32 owner、每项带独立 subscriptionId，legacy 单一显式 events 槽且隐式 status 需求保留到断线。仅支持 `checkout_status_update` 或空集合，其他 event 类型明确 UNSUPPORTED。状态更新是可补读的完整快照，lag 补读不代表目录逐事件交付；`directorySync` 仍为 false。
+- 最终 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon`：**151 项通过，0 失败、0 跳过**；`cargo test -p paseo-storage`：**31 项通过，0 失败、0 跳过**。新增 daemon 单测 3 项、真实 TCP/Unix 订阅集成 3 项和能力键回归 1 项；收录候选的 checkout pipeline 测试 3 项，storage 新增 2 项排队围栏单测。测试覆盖空闲不读 Git、多个观察者、同根别名/归档/重入、mutation 在异步通知前使旧结果失效、文件故障不阻 status、排队 epoch/退休/同 ID 重建冲突、ACK 首帧顺序、32 owner、释放/断线重连和满输出只关闭自身。最终日志 `/tmp/rp-3a-r54-final-validation.log`。
+- `scripts/rp-3a-checkout-status-oracle.mjs` 通过只读 Node v0.18.2 的真实 `Session.dispatchAgentTimelineMessage`、`SessionDelivery`、`CheckoutSession.emitStatusUpdate`：**5 客户端（3 TCP、2 Unix）、40 schema JSON 帧、21 status 更新、9 个 Node 控制器帧、9 次本地 status 字段对照**。双 modern owner、legacy owner 替换/隐式投递、错误来源 release、无变化去重、别名分支持久化、linked worktree 独立、无需求退休和 Unix 重连通过。Node 使用真实事件处理函数及临时 Git 生成的适配器快照，不覆盖 watcher/forge runtime；Rust 为真实 Git/WS/JSON 文件。脱敏结果 `crates/paseo-daemon/fixtures/checkout-status-round54-oracle-result.json`。
+- **SDK 兼容范围限制**：完整 `features.ownedSubscriptions` 仍未宣告，因此官方 SDK 的公开 `observeEvents` 自动选择 legacy adapter；本轮该公开 API 只在显式 legacy hello 下验收。modern 控制以官方 schema 通过 SDK 认证后的 transport 验收，未冒充 modern API 自动协商通过。默认 SDK hello 自带 `owned_subscriptions=true`，若调用公开 `observeEvents` 则其 legacy adapter 不发送订阅请求，与本轮局部 modern 服务能力仍有协商缺口；下一轮必须补齐该协商/完整现代家族或选择明确且经对拍的能力降级策略，不得通过虚报全套 owned capability 掩盖。
+- 既有 Git mutation Oracle 复验通过：**4 客户端、65 schema 帧、27 rename/4 refresh 对照、8 并发刷新、1 diff 更新**；独立结果保存在 `/tmp/rp-3a-round54-git-mutation-regression.json`，没有改写历史 fixture。全量 all-targets Clippy 退出 0，修复本轮 while-let 告警，保留既有 vt100、workspace metadata 与未接 Relay manifest 告警；改动 Rust 文件 rustfmt、Node 语法、`git diff --check` 通过。
+- **done=false，blocked=false，进度 94%**。尚缺 SDK modern 自动协商与其他 subscription 家族、目录 wire 增量与 hint 重绑定、其余 Git 写路由、Provider 正式 resume/queue/steer/权限/附件，两条 Node terminal serializer replay 差异与隐藏终端状态边界，官方 app/Relay/CLI、50 客户端长负载及三轮串行耗时/独立 release RSS 验收。本轮只有功能实测，没有性能/RSS 对比，不报告提升。
+
+复现入口（仅临时 home 与回环端口 0）：
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-storage
+CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo build -p paseo-daemon --bin paseo-daemon
+node scripts/rp-3a-checkout-status-oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon
+```
+
 ## 第 53 轮 One-Pump 候选修复合同
 
 - 基线差异：已合入候选的 JSON 明确 `success=false`；其自动扫描不依赖客户端需求、所有事件订阅无限积累、没有事实首帧回放，且只在文件队列外验证 epoch。不能沿用蜂群采纳摘要把这些能力记作已验收。
