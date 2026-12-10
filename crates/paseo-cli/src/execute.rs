@@ -349,7 +349,7 @@ pub async fn execute(
             let agent = agent(&mut client, &a.id).await?;
             data_output(model::inspect_summary(&agent), vec![agent.id], &[], &global)
         }
-        Command::Run(a) => run(&mut client, a, &global).await,
+        Command::Run(a) => run(&mut client, &a, &global).await,
         Command::Send(a) => {
             let prompt = crate::read_prompt(&a.prompt)?;
             let agent = agent(&mut client, &a.id).await?;
@@ -631,9 +631,9 @@ pub fn send_wait_summary(id: &str, response: &Value) -> Value {
     json!({"agentId":id,"status":status,"message":message})
 }
 
-async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(), CliError> {
+async fn run(client: &mut Client, a: &RunArgs, global: &GlobalArgs) -> Result<(), CliError> {
     let cwd = user_path(a.cwd.as_deref().unwrap_or(Path::new(".")))?;
-    let (provider, model) = provider_and_model(&a)?;
+    let (provider, model) = provider_and_model(a)?;
     let mut config = json!({"provider":provider,"cwd":cwd});
     for (key, value) in [
         ("model", model.as_deref()),
@@ -656,10 +656,10 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
     if !a.image.is_empty() {
         request["images"] = images(&a.image)?;
     }
-    if let Ok(caller) = std::env::var("PASEO_AGENT_ID") {
-        if !caller.trim().is_empty() {
-            request["callerAgentId"] = json!(caller);
-        }
+    if let Ok(caller) = std::env::var("PASEO_AGENT_ID")
+        && !caller.trim().is_empty()
+    {
+        request["callerAgentId"] = json!(caller);
     }
     let worktree = a.new_workspace.as_deref() == Some("worktree") || a.worktree.is_some();
     if let Some(workspace_id) = workspace_id.filter(|_| !worktree && a.new_workspace.is_none()) {
@@ -700,7 +700,7 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
             if let Some(pr) = a.pr_number {
                 source["githubPrNumber"] = json!(pr);
             }
-            if let Some(forge) = a.forge {
+            if let Some(forge) = &a.forge {
                 source["checkoutSource"] = json!({"forge":forge,"number":a.pr_number.unwrap_or(0)});
             }
         }
@@ -728,7 +728,7 @@ async fn run(client: &mut Client, a: RunArgs, global: &GlobalArgs) -> Result<(),
                 .as_str()
                 .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Created agent has no ID"))?
                 .to_owned();
-            if let Err(mut error) = send(client, &id, a.prompt, &[], None).await {
+            if let Err(mut error) = send(client, &id, a.prompt.clone(), &[], None).await {
                 error.details = Some(format!(
                     "Agent {id} was created but prompt delivery failed; inspect it before retrying"
                 ));

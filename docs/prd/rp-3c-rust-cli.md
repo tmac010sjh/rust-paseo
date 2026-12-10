@@ -1,9 +1,17 @@
 # W3.3 纯 Rust 单二进制 CLI 实施合同
 
-- 子项目：`rp-3c-rust-cli`；阶段：第 13 轮实际 CLI/Oracle 验收与命令闭环边界复核。
+- 子项目：`rp-3c-rust-cli`；阶段：第 16 轮结构化输出、worktree 参数与严格门禁收尾。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2.1、§3、§4.2。
 - 对照：本机只读 `@getpaseo/cli` v0.18.2 `dist/chunks/`；禁止连接生产 Daemon。
 - 前置：协议、存储、Provider 与 Daemon 已合入；CLI 使用正式 session envelope 和 requestId 关联，不另建 wire schema。
+
+## 第 16 轮收尾范围与差异
+
+接续超时前未提交的 CLI Clippy 修复：对大 RunArgs variant 使用 Box，收紧借用与嵌套条件，不改变命令行、wire 或 JSON 合同；使用严格 Clippy、fmt 与规定的整包测试验证后阶段提交。
+
+`--output-schema` 属于已声明的 CLI 参数范围，原版不仅转发 `outputSchema`，还由 CLI 负责 schema 文件/内联对象解析、提示词包装、等待、JSON 提取及校验，最多在同一个 Agent 上补发两次修正请求；`--no-wait` 与该选项互斥。当前实现无条件拒绝该选项，与原版存在差异。本轮补齐这些 CLI 职责，以隔离确定性 Provider 和 Node Oracle 验证，不跨范围修改 Provider/Daemon。结构化输出 JSON/YAML 序列化返回校验后的业务对象，quiet 仍返回 Agent ID，table 仍显示 run 摘要。
+
+`checkout-pr` 当前由 Rust Daemon `PersistentDirectory::create_worktree_workspace` 明确拒绝，CLI 仍需保证合法正式 source 字段和无副作用非法输入校验。PR 拉取与 forge 接口属于 Daemon/Git 后端能力；在该公共接口可用前，不把该模式声明为 Rust 正向 E2E 已完成。
 
 ## 第 14 轮接口解阻与正向 E2E 验收
 

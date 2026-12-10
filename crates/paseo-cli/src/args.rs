@@ -119,7 +119,7 @@ impl GlobalArgs {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Start an agent
-    Run(RunArgs),
+    Run(Box<RunArgs>),
     /// List agents
     Ls(ListArgs),
     /// Read agent timeline
@@ -162,7 +162,7 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum AgentCommand {
-    Run(RunArgs),
+    Run(Box<RunArgs>),
     Ls(ListArgs),
     Logs(LogsArgs),
     Inspect(IdArgs),

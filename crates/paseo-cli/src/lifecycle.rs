@@ -125,10 +125,10 @@ fn publish(home: &Path, name: &str, value: &Value) -> Result<(), CliError> {
     result.map_err(|_| error("DAEMON_HOME_ERROR", "Cannot publish daemon instance"))
 }
 fn remove_record(home: &Path, name: &str, instance: &Value) {
-    if let Ok(bytes) = std::fs::read(home.join(name)) {
-        if serde_json::from_slice::<Value>(&bytes).ok().as_ref() == Some(instance) {
-            let _ = std::fs::remove_file(home.join(name));
-        }
+    if let Ok(bytes) = std::fs::read(home.join(name))
+        && serde_json::from_slice::<Value>(&bytes).ok().as_ref() == Some(instance)
+    {
+        let _ = std::fs::remove_file(home.join(name));
     }
 }
 fn output(data: Value, global: &GlobalArgs) {
@@ -151,15 +151,15 @@ pub async fn start(
     global: &GlobalArgs,
 ) -> Result<(), CliError> {
     let home = local(target)?;
-    if let Some(instance) = read_instance(home)? {
-        if is_alive(&instance) {
-            Client::connect(target, home).await?;
-            output(
-                json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-                global,
-            );
-            return Ok(());
-        }
+    if let Some(instance) = read_instance(home)?
+        && is_alive(&instance)
+    {
+        Client::connect(target, home).await?;
+        output(
+            json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
+            global,
+        );
+        return Ok(());
     }
     let address: std::net::SocketAddr = listen
         .unwrap_or("127.0.0.1:0")
@@ -202,14 +202,15 @@ pub async fn start(
         .map_err(|_| error("INVALID_TIMEOUT", "Invalid start timeout"))?;
     let started = Instant::now();
     loop {
-        if let Some(instance) = read_owned(home)? {
-            if owned(&instance) && Client::connect(target, home).await.is_ok() {
-                output(
-                    json!({"action":"started","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-                    global,
-                );
-                return Ok(());
-            }
+        if let Some(instance) = read_owned(home)?
+            && owned(&instance)
+            && Client::connect(target, home).await.is_ok()
+        {
+            output(
+                json!({"action":"started","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
+                global,
+            );
+            return Ok(());
         }
         if child
             .try_wait()
@@ -217,14 +218,15 @@ pub async fn start(
             .is_some()
         {
             // A simultaneous start may have won the home lock. Observe it without stealing ownership.
-            if let Some(instance) = read_owned(home)? {
-                if owned(&instance) && Client::connect(target, home).await.is_ok() {
-                    output(
-                        json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
-                        global,
-                    );
-                    return Ok(());
-                }
+            if let Some(instance) = read_owned(home)?
+                && owned(&instance)
+                && Client::connect(target, home).await.is_ok()
+            {
+                output(
+                    json!({"action":"already_running","home":home,"pid":instance["pid"],"listen":instance["listen"],"logPath":home.join("daemon.log")}),
+                    global,
+                );
+                return Ok(());
             }
             return Err(error(
                 "DAEMON_START_FAILED",
@@ -264,13 +266,13 @@ pub async fn serve(
             "Another CLI daemon owns this home",
         )
     })?;
-    if let Some(instance) = read_instance(home)? {
-        if is_alive(&instance) {
-            return Err(error(
-                "DAEMON_ALREADY_RUNNING",
-                "A daemon already owns this home",
-            ));
-        }
+    if let Some(instance) = read_instance(home)?
+        && is_alive(&instance)
+    {
+        return Err(error(
+            "DAEMON_ALREADY_RUNNING",
+            "A daemon already owns this home",
+        ));
     }
     // Never overwrite another implementation's instance file, even if its PID is stale.
     if home.join("paseo.pid").exists() {
@@ -469,13 +471,13 @@ async fn wait_exit(home: &Path, instance: &Value, seconds: f64) -> Result<bool, 
         .map_err(|_| error("INVALID_TIMEOUT", "Invalid stop timeout"))?;
     let started = Instant::now();
     while is_alive(instance) {
-        if let Some(current) = read_owned(home)? {
-            if current != *instance {
-                return Err(error(
-                    "DAEMON_REPLACED",
-                    "Daemon ownership changed while stopping",
-                ));
-            }
+        if let Some(current) = read_owned(home)?
+            && current != *instance
+        {
+            return Err(error(
+                "DAEMON_REPLACED",
+                "Daemon ownership changed while stopping",
+            ));
         }
         if started.elapsed() >= limit {
             return Ok(false);

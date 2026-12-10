@@ -154,10 +154,10 @@ impl Client {
         };
         let mut hello = json!({"type":"hello","clientId":format!("rust-cli-{}",std::process::id()),"clientType":"cli","protocolVersion":1,
             "capabilities":{"selective_agent_timeline":true,"owned_subscriptions":true}});
-        if let Ok(password) = std::env::var("PASEO_PASSWORD") {
-            if !password.is_empty() {
-                hello["auth"] = json!({"kind":"password","password":password});
-            }
+        if let Ok(password) = std::env::var("PASEO_PASSWORD")
+            && !password.is_empty()
+        {
+            hello["auth"] = json!({"kind":"password","password":password});
         }
         if hello.get("auth").is_none() {
             let home = match target {
@@ -171,16 +171,16 @@ impl Client {
                         .as_str()
                         .is_some_and(|s| equivalent(&address, s))
                 });
-            if matches_home {
-                if let Ok(token) = std::fs::read_to_string(home.join("local-credential")) {
-                    let token = token.trim();
-                    if token.len() == 43
-                        && token
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-                    {
-                        hello["auth"] = json!({"kind":"localCredential","token":token});
-                    }
+            if matches_home
+                && let Ok(token) = std::fs::read_to_string(home.join("local-credential"))
+            {
+                let token = token.trim();
+                if token.len() == 43
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                {
+                    hello["auth"] = json!({"kind":"localCredential","token":token});
                 }
             }
         }
