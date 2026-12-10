@@ -140,6 +140,7 @@ try {
   const result = {
     passed: true, package_version: '0.18.2', network: 'ephemeral loopback only; no production endpoint',
     executable: 'formal paseo-daemon --home <private-temp> --listen 127.0.0.1:0 --worker-threads 4',
+    reproduction: 'PASEO_RELAY_DAEMON=<task-target>/release/paseo-daemon node scripts/relay_bridge_e2ee_oracle.mjs',
     cases, elapsed_ms: +(performance.now() - start).toFixed(3),
     auth_difference: { node_without_passwordHash: 'admits no-credential hello', rust_shared_gate: 'password_required', official_pairing_without_localCredential: 'not compatible; public auth integration remains separate' },
     tls_scope: 'Node oracle uses loopback WS; trusted TLS + Noise + dispatcher is independently covered by Rust unit test; no trust bypass exposed',

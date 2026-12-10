@@ -157,7 +157,8 @@
 - Node legacy 用例省略 enabled 字段，验证正式入口的旧配置默认开启；`publicEndpoint=advertised.invalid:443` 仅用于展示，实际只拨号 loopback endpoint。提供的 Node daemon 密钥经跨语言真实握手及停机后不变性断言验证被复用。
 - 新增正式二进制 2 项 Cargo 测试通过：relay 禁用不读取/替换故意损坏的 E2EE key；启用时非法 endpoint、损坏 key、不匹配公私钥（含 enabled 缺失的旧配置）都在报告 ready 前拒绝，固定错误文案不泄露身份/配置内容，不静默重建坏身份。
 - Oracle 实测确认 Node 没有 passwordHash 时允许无凭据 hello，Rust 公共 gate 返回 password_required；严格 SDK 携 localCredential 的 protected hello 和 project.list 通过，不把此结果说成无凭据官方 UI 配对兼容。
-- release 三轮数据与最终整包/静态检查结果待本轮后续实测填入。
+- 已完成三轮 release 实测：每轮本地与 relay 各 1,000 次串行 `project.list`、50 个客户端各 20 次并发，共 6,000 条计时 RPC；P50/P99 均为 nearest-rank，RSS 来自 daemon `/proc`，不含 Node/mock。结果文件为 `crates/paseo-daemon/fixtures/relay-bridge/release-measurements.json`。并发 relay P99 为 93.11 / 40.17 / 30.53ms，50 客户端 RSS 为 23,477 / 23,527 / 23,625 KiB（采样峰值 23,781 / 23,848 / 23,805 KiB）；内存低于 35 MiB，但三轮中首轮 P99 超过 50ms，不能宣称此目标通过。直连 P99 为 29.31 / 17.27 / 18.54ms。逐轮结果受宿主调度影响；只说明 loopback 加密中继开销，非性能提升承诺。墙钟含 daemon 启停每场景约 0.5–3.2 秒。
+- `cargo test --offline --locked -p paseo-daemon` 全部 **192 项测试 / 24 个 suite 通过**。`cargo fmt --all -- --check` 通过。标准 `cargo clippy -p paseo-daemon --all-targets -- -D warnings` 受 workspace 其他 package 与已存在 vendor `vt100` lint 阻断（缺少 package metadata / unnested or-patterns）；缩窄到 `--no-deps` 后最初发现并修正了 `secure.rs` 一处 needless borrow，修正后 `cargo clippy --offline --locked -p paseo-daemon --all-targets --no-deps -- -D warnings` 通过。未改动 vendor 或 workspace metadata 来掩盖该阻断。
 
 ## 12. 第 8 轮正式实现记录
 

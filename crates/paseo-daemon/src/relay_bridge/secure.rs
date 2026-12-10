@@ -136,7 +136,7 @@ impl RelayDataHandler for SecureRelayHandler {
                 if let Some(rejection) = rejection {
                     let rejected =
                         json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":[]});
-                    let _ = channel.send(&Frame::text(&rejected.to_string())).await;
+                    let _ = channel.send(&Frame::text(rejected.to_string())).await;
                 }
                 let _ = channel.close(1008, "hello rejected").await;
                 return;
