@@ -69,6 +69,14 @@ pub enum GitError {
     InvalidInput(String),
     #[error("Git cache admission is full of pending requests; retry later")]
     Overloaded,
+    #[error("change-request fetch failed")]
+    FetchFailed,
+    #[error("checkout source forge does not match the repository")]
+    ForgeMismatch,
+    #[error("worktree path or branch already exists")]
+    Conflict,
+    #[error("worktree rollback failed; manual reconciliation required")]
+    RollbackFailed,
     #[error("shared Git worker stopped before producing a result")]
     WorkerStopped,
 }
@@ -120,6 +128,41 @@ pub enum WorktreeCheckout {
     Detached {
         revision: Option<String>,
     },
+}
+
+/// The forge adapters whose synthetic change-request refs were verified against
+/// Node v0.18.2. No metadata API or remote host probing is performed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeRequestForge {
+    Github,
+    Gitlab,
+    Gitea,
+    Forgejo,
+    Codeberg,
+}
+
+impl ChangeRequestForge {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "github" => Some(Self::Github),
+            "gitlab" => Some(Self::Gitlab),
+            "gitea" => Some(Self::Gitea),
+            "forgejo" => Some(Self::Forgejo),
+            "codeberg" => Some(Self::Codeberg),
+            _ => None,
+        }
+    }
+}
+
+/// Explicit, bounded Git-ref checkout profile. The local branch name is never
+/// inferred from API metadata. Checkout can allocate a numeric suffix; branch-off
+/// must fail if the caller's branch already exists.
+#[derive(Debug, Clone)]
+pub struct ChangeRequestCheckout {
+    pub number: u64,
+    pub forge: Option<ChangeRequestForge>,
+    pub branch_name: String,
+    pub unique_branch: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
