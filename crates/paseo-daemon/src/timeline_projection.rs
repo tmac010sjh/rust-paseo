@@ -1,6 +1,6 @@
 //! Incremental Node v0.18.2 TimelineProjection semantics over bounded disk scans.
 //! Source rows are consumed, never retained; callers run this work off Tokio workers.
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use paseo_storage::TimelineRow;
 use serde::{Deserialize, Serialize};
@@ -121,6 +121,51 @@ impl Projection {
             provider,
             ..Self::default()
         }
+    }
+
+    /// A disjoint assistant suffix cannot update a prefix tool/plugin anchor.
+    /// Keep one extra message as a boundary witness: only that first message
+    /// could merge with a preceding assistant outside the retained hot window.
+    /// All selected messages have different explicit IDs from their predecessor,
+    /// so the complete projection produces identical entries and coverage.
+    pub(crate) fn assistant_tail(
+        provider: String,
+        rows: &[Arc<TimelineRow>],
+        limit: usize,
+        head: u64,
+        budget: usize,
+    ) -> Result<Option<Selection>> {
+        let Some(count) = limit
+            .checked_add(1)
+            .filter(|&count| limit > 0 && count <= rows.len())
+        else {
+            return Ok(None);
+        };
+        let suffix = &rows[rows.len() - count..];
+        if suffix.last().is_none_or(|row| row.seq != head) {
+            return Ok(None);
+        }
+        let mut previous: Option<&TimelineRow> = None;
+        for row in suffix {
+            let item = &row.entry.item;
+            if item["type"] != "assistant_message"
+                || item["messageId"].as_str().is_none_or(str::is_empty)
+                || previous.is_some_and(|before| {
+                    before.seq.checked_add(1) != Some(row.seq)
+                        || before.entry.item["messageId"] == item["messageId"]
+                })
+            {
+                return Ok(None);
+            }
+            previous = Some(row);
+        }
+        let mut projected = Self::new(provider);
+        for row in suffix {
+            projected.append(row)?;
+        }
+        projected
+            .select("tail", None, limit, false, head, budget)
+            .map(Some)
     }
 
     pub(crate) fn append(&mut self, row: &TimelineRow) -> Result<()> {
@@ -436,6 +481,121 @@ fn budget_error() -> DispatchError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn assistant_rows(count: u64) -> Vec<Arc<TimelineRow>> {
+        (1..=count).map(|seq| Arc::new(serde_json::from_value(json!({
+            "seq":seq,"timestamp":"2026-12-09T00:00:00Z","provider":"pi","turnId":"one-turn",
+            "item":{"type":"assistant_message","messageId":format!("m-{seq}"),"text":format!("part-{seq}")}
+        })).unwrap())).collect()
+    }
+
+    fn same_selection(actual: &Selection, expected: &Selection) {
+        assert_eq!(actual.entries, expected.entries);
+        assert_eq!(
+            (actual.start, actual.end, actual.has_older, actual.has_newer),
+            (
+                expected.start,
+                expected.end,
+                expected.has_older,
+                expected.has_newer
+            )
+        );
+    }
+
+    #[test]
+    fn assistant_tail_matches_complete_projection_after_hot_eviction() {
+        let mut rows = assistant_rows(650);
+        // A distant nonlocal identity update must still be kept out of the
+        // suffix: the helper proves the selected rows are disjoint from it.
+        for (index, version) in [(0, 1), (200, 2)] {
+            Arc::make_mut(&mut rows[index]).entry.item = json!({
+                "type":"plugin","pluginId":"p","id":"anchor","kind":"test","version":version,"data":version
+            });
+        }
+        let mut full = Projection::new("pi".into());
+        for row in &rows {
+            full.append(row).unwrap();
+        }
+        let hot = &rows[rows.len() - 512..];
+        for limit in [1, 2, 20, 200] {
+            let actual = Projection::assistant_tail("pi".into(), hot, limit, 650, MAX_BYTES)
+                .unwrap()
+                .unwrap();
+            same_selection(
+                &actual,
+                &full
+                    .select("tail", None, limit, false, 650, MAX_BYTES)
+                    .unwrap(),
+            );
+        }
+    }
+
+    #[test]
+    fn boundary_witness_may_merge_with_unseen_prefix() {
+        let mut rows = assistant_rows(100);
+        // The witness at 80 can merge through a user row with 78. It is never
+        // returned, so the last 20 entries must still exactly match Node's rules.
+        Arc::make_mut(&mut rows[77]).entry.item["messageId"] = json!("m-80");
+        Arc::make_mut(&mut rows[78]).entry.item = json!({"type":"user_message","text":"steer"});
+        let mut full = Projection::new("pi".into());
+        for row in &rows {
+            full.append(row).unwrap();
+        }
+        let actual = Projection::assistant_tail("pi".into(), &rows[79..], 20, 100, MAX_BYTES)
+            .unwrap()
+            .unwrap();
+        same_selection(
+            &actual,
+            &full
+                .select("tail", None, 20, false, 100, MAX_BYTES)
+                .unwrap(),
+        );
+    }
+
+    #[test]
+    fn uncertain_assistant_suffix_declines_and_page_budget_is_preserved() {
+        let rows = assistant_rows(30);
+        for limit in [0, 30, usize::MAX] {
+            assert!(
+                Projection::assistant_tail("pi".into(), &rows, limit, 30, MAX_BYTES)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert!(
+            Projection::assistant_tail("pi".into(), &rows, 20, 31, MAX_BYTES)
+                .unwrap()
+                .is_none()
+        );
+        for item in [
+            json!({"type":"reasoning","text":"r"}),
+            json!({"type":"assistant_message","text":"anonymous"}),
+            json!({"type":"assistant_message","messageId":"","text":"empty"}),
+            json!({"type":"assistant_message","messageId":"m-29","text":"continuation"}),
+            json!({"type":"user_message","text":"u"}),
+        ] {
+            let mut changed = rows.clone();
+            Arc::make_mut(&mut changed[29]).entry.item = item;
+            assert!(
+                Projection::assistant_tail("pi".into(), &changed, 20, 30, MAX_BYTES)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        let mut gap = rows.clone();
+        Arc::make_mut(&mut gap[28]).seq -= 1;
+        assert!(
+            Projection::assistant_tail("pi".into(), &gap, 20, 30, MAX_BYTES)
+                .unwrap()
+                .is_none()
+        );
+        let mut full = Projection::new("pi".into());
+        for row in &rows {
+            full.append(row).unwrap();
+        }
+        assert!(full.select("tail", None, 20, false, 30, 1).is_err());
+        assert!(Projection::assistant_tail("pi".into(), &rows, 20, 30, 1).is_err());
+    }
 
     #[test]
     fn selection_does_not_cap_large_limits_and_zero_selects_every_matching_row() {

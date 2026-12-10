@@ -152,3 +152,9 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 本轮先复核指定 target 的 release 构建、Provider 消息身份回归、真实双端冒烟及认证后帧 Oracle，再串行测量完整 300 秒负载。诊断窗口仍不具备正式验收资格。Node 的基线超时必须如实保留，不能放宽 deadline、减少 CLI 到达率或把失败从完整性判定中移除；若基线不完整，不输出可比性能倍率。
 
 比较摘要补齐 P50、各命令 P50/P99 和负载 VmHWM，避免仅展示合并请求的 P99。任何目标没有成功样本或缺少资源样本时，相应汇总指标为 null，不以零替代，也不让分位数汇总异常覆盖原始失败报告。三对正式报告与复现命令、构建指纹和阶段结果登记到 `docs/validation/rp-4b-high-concurrency-round11.json`；原始逐请求样本留在本 worktree 的 `target/bench-round11/`，不改写历史证据。
+
+### 13.1 有确定消息边界的投影尾页
+
+300 秒诊断发现持续增长的 CPU/RSS；当前 `fetch` 对每次投影请求都从首行重建，热缓存淘汰后扫描全文件。本范围增加 `crates/paseo-daemon/src/{durable_timeline,timeline_projection}.rs` 的保守尾页快捷路径：仅 `tail`、无有效 cursor、`wholeTurns=false`、正 limit 且热缓存至少包含 limit+1 行时考虑；最后 limit+1 行必须全是带非空显式 messageId 的 assistant_message，相邻 messageId 必须不同、序号必须连续并到达快照 head。额外第一行是边界哨兵，即使它与未知前缀的 assistant 合并，最后 limit 行仍与完整投影等价。工具/plugin/reasoning/user、匿名消息、重复 ID、整 turn、前后向游标或证据不足，一律回退现有完整投影，不截断或猜测历史。继续使用同一个 Projection::append/select 校验 schema、页预算、游标与覆盖元数据，不增常驻缓存、不放宽持久确认。工作集预算约束实际构建的投影，不因未读前缀的总长度而拒绝一个可证明安全的小尾页；原有超预算回归在独立 assistant 历史上因此不再适用于普通 tail，改为通过 wholeTurns 验证完整扫描仍严格拒绝，并另外断言该历史的小 tail 成功且内容完整。
+
+回归须覆盖与完整投影的差分、哨兵与前缀合并、工具/plugin 交错前缀、热缓存淘汰、所有拒绝条件及页预算；另外以只读 Node v0.18.2 TimelineProjection 对真实隔离 Rust WS 独立验证。尾页优化必须在基线诊断完成后构建，再做新二进制冒烟与完整窗口测量。新增本范围 Oracle：`scripts/bench_timeline_tail_oracle.mjs`。首次 lib test 构建发现继承的 `durable_timeline_tests.rs` 仍调用无参 `State::new()`，与已合入生命周期 owner 参数冲突；本轮同步将该测试调用改为 `State::new(None)`，不改变运行时 owner 语义。

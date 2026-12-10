@@ -387,6 +387,19 @@ impl DurableTimeline {
             let hot = state.rows.first().is_some_and(|row| row.seq == 1) || head == 0;
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
+                if direction == "tail"
+                    && cursor_seq.is_none()
+                    && !whole_turns
+                    && let Some(selected) = crate::timeline_projection::Projection::assistant_tail(
+                        provider.clone(),
+                        &state.rows,
+                        limit,
+                        head,
+                        PAGE_BYTES,
+                    )?
+                {
+                    return Ok(selected);
+                }
                 let mut projected = crate::timeline_projection::Projection::new(provider);
                 if hot {
                     for row in &state.rows {

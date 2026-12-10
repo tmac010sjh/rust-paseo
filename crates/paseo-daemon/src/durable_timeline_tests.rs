@@ -6,7 +6,7 @@ use tokio::time::timeout;
 #[tokio::test]
 async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() {
     let (_home, timeline) = fixture().await;
-    let mut state = State::new();
+    let mut state = State::new(None);
     state.load(&timeline.storage, AGENT).await.unwrap();
     state
         .publish(&timeline.storage, AGENT, event("no readers"), None)
