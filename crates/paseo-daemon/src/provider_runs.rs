@@ -1,7 +1,8 @@
 //! Real provider process ownership, bounded admission, queueing, permissions, and cancellation outside event queues.
 use std::{
     collections::{BTreeMap, VecDeque},
-    path::PathBuf,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -10,9 +11,9 @@ use std::{
 };
 
 use paseo_providers::{
-    AgentProvider, CodecEvent, Command, PermissionDecision, PiProvider, ProviderKind,
-    ProviderLimits, ProviderRegistry, ProviderSession, SessionConfig, SessionHandle, SessionSpec,
-    TurnOutcome,
+    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider,
+    ProviderKind, ProviderLimits, ProviderRegistry, ProviderSession, SessionConfig, SessionHandle,
+    SessionSpec, TurnOutcome,
 };
 use paseo_storage::{AgentRecord, Storage, request_fingerprint};
 use serde_json::{Value, json};
@@ -32,6 +33,197 @@ use crate::{
 
 const MAX_QUEUED_TURNS_PER_AGENT: usize = 16;
 const MAX_PENDING_PERMISSIONS: usize = 16;
+const MAX_IMAGES_PER_MESSAGE: usize = 8;
+const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
+
+pub(crate) struct DecodedImage {
+    pub(crate) mime_type: String,
+    pub(crate) ext: &'static str,
+    pub(crate) bytes: Vec<u8>,
+}
+
+pub(crate) fn parse_permission_mode(mode_id: &str) -> Result<PermissionMode> {
+    match mode_id {
+        "default" | "auto" => Ok(PermissionMode::Default),
+        "acceptEdits" | "accept-edits" | "accept_edits" => Ok(PermissionMode::AcceptEdits),
+        "plan" => Ok(PermissionMode::Plan),
+        "bypassPermissions" | "bypass" | "bypass_permissions" => Ok(PermissionMode::Bypass),
+        _ => Err(DispatchError::invalid("Unsupported agent mode")),
+    }
+}
+
+pub(crate) fn validate_images(value: Option<&Value>) -> Result<Vec<DecodedImage>> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let items = value
+        .as_array()
+        .ok_or_else(|| DispatchError::invalid("Invalid images list"))?;
+    if items.len() > MAX_IMAGES_PER_MESSAGE {
+        return Err(DispatchError::invalid("Too many images attached"));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let raw_data = item["data"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| DispatchError::invalid("Invalid image payload"))?;
+        let mut data = raw_data;
+        let mut mime = item["mimeType"]
+            .as_str()
+            .ok_or_else(|| DispatchError::invalid("Invalid image mimeType"))?;
+        if let Some(rest) = data.strip_prefix("data:")
+            && let Some((prefix_mime, encoded)) = rest.split_once(";base64,")
+            && prefix_mime.len() < 128
+        {
+            mime = prefix_mime;
+            data = encoded;
+        }
+        let ext = match mime {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/gif" => "gif",
+            "image/webp" => "webp",
+            _ => return Err(DispatchError::invalid("Unsupported image mimeType")),
+        };
+        if data.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 + 256 {
+            return Err(DispatchError::invalid("Image exceeds maximum size"));
+        }
+        let bytes = decode_base64(data)
+            .ok_or_else(|| DispatchError::invalid("Invalid base64 image data"))?;
+        if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+            return Err(DispatchError::invalid("Image exceeds maximum size"));
+        }
+        out.push(DecodedImage {
+            mime_type: mime.to_owned(),
+            ext,
+            bytes,
+        });
+    }
+    Ok(out)
+}
+
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    let mut vals = Vec::with_capacity(input.len());
+    let mut seen_pad = false;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            seen_pad = true;
+            continue;
+        }
+        if seen_pad {
+            return None;
+        }
+        let v = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        };
+        vals.push(v);
+    }
+    if vals.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity((vals.len() * 3) / 4);
+    let (chunks, remainder) = vals.as_chunks::<4>();
+    for c in chunks {
+        out.push((c[0] << 2) | (c[1] >> 4));
+        out.push((c[1] << 4) | (c[2] >> 2));
+        out.push((c[2] << 6) | c[3]);
+    }
+    match remainder {
+        [] => {}
+        [a, b] => out.push((a << 2) | (b >> 4)),
+        [a, b, c] => {
+            out.push((a << 2) | (b >> 4));
+            out.push((b << 4) | (c >> 2));
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+async fn materialize_images(
+    home: &Path,
+    agent_id: &str,
+    images: Vec<DecodedImage>,
+) -> Result<Vec<Value>> {
+    if images.is_empty() {
+        return Ok(Vec::new());
+    }
+    let dir = home.join("attachments").join(agent_id);
+    let dir_clone = dir.clone();
+    tokio::task::spawn_blocking(move || {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir_clone)
+    })
+    .await
+    .map_err(|_| DispatchError::internal("Image storage initialization failed"))?
+    .map_err(|_| DispatchError::internal("Image storage initialization failed"))?;
+
+    let mut uploaded = Vec::with_capacity(images.len());
+    for img in images {
+        let id = format!("img_{}", uuid::Uuid::new_v4().simple());
+        let file_name = format!("{id}.{}", img.ext);
+        let path = dir.join(&file_name);
+        let size = img.bytes.len() as i64;
+        tokio::fs::write(&path, &img.bytes)
+            .await
+            .map_err(|_| DispatchError::internal("Failed to persist image attachment"))?;
+        let _ = tokio::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).await;
+        uploaded.push(json!({
+            "id": id,
+            "fileName": file_name,
+            "mimeType": img.mime_type,
+            "size": size,
+            "path": path.to_string_lossy(),
+        }));
+    }
+    Ok(uploaded)
+}
+
+fn format_provider_prompt(text: &str, images: &[Value]) -> String {
+    if images.is_empty() {
+        return text.to_owned();
+    }
+    let mut prompt = String::from(text);
+    for img in images {
+        if let Some(path) = img["path"].as_str() {
+            let mime = img["mimeType"].as_str().unwrap_or("image/png");
+            prompt.push_str(&format!("\n\n[Attached image: {path} ({mime})]"));
+        }
+    }
+    prompt
+}
+
+fn check_executable(binary: &Path, path_env: Option<&str>) -> bool {
+    let is_exec = |p: &Path| {
+        std::fs::metadata(p)
+            .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+            .unwrap_or(false)
+    };
+    if binary.components().count() > 1 {
+        return is_exec(binary);
+    }
+    let search_path = path_env
+        .map(std::ffi::OsString::from)
+        .or_else(|| std::env::var_os("PATH"));
+    let Some(search_path) = search_path else {
+        return false;
+    };
+    std::env::split_paths(&search_path).any(|dir| is_exec(&dir.join(binary)))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SendOutcome {
@@ -49,6 +241,7 @@ enum TurnBehavior {
 struct QueuedTurn {
     text: String,
     message_id: Option<String>,
+    images: Vec<Value>,
     fingerprint: String,
 }
 
@@ -180,19 +373,18 @@ impl ProviderRuns {
             }
             Some(_) => return Err(DispatchError::invalid("Invalid active turn behavior")),
         };
-        if ["sourceAgentId", "sourceAgentServerId", "sessionMode"]
+        if ["sourceAgentServerId", "sessionMode"]
             .iter()
             .any(|key| request.get(key).is_some())
-            || ["images", "attachments"].iter().any(|key| {
-                request[*key]
-                    .as_array()
-                    .is_some_and(|items| !items.is_empty())
-            })
+            || request["attachments"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
         {
             return Err(DispatchError::unsupported(
                 "This message delivery option is not integrated yet",
             ));
         }
+        let decoded_images = validate_images(request.get("images"))?;
         let message_id = request["messageId"].as_str();
         if message_id.is_some_and(|id| id.is_empty() || id.len() > 512) {
             return Err(DispatchError::invalid("Invalid message ID"));
@@ -243,11 +435,19 @@ impl ProviderRuns {
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
+        let uploaded_images =
+            materialize_images(self.inner.storage.home.path(), id, decoded_images).await?;
         match behavior {
             TurnBehavior::Interrupt => {
                 self.cancel(id).await?;
-                self.start_turn_locked(id, text, message_id.map(str::to_owned), fingerprint)
-                    .await?;
+                self.start_turn_locked(
+                    id,
+                    text,
+                    message_id.map(str::to_owned),
+                    uploaded_images,
+                    fingerprint,
+                )
+                .await?;
                 Ok(SendOutcome::Started { behavior: None })
             }
             TurnBehavior::Queue => {
@@ -270,6 +470,7 @@ impl ProviderRuns {
                             queue.push_back(QueuedTurn {
                                 text: text.to_owned(),
                                 message_id: message_id.map(str::to_owned),
+                                images: uploaded_images,
                                 fingerprint,
                             });
                             true
@@ -289,8 +490,14 @@ impl ProviderRuns {
                 {
                     finished.close().await;
                 }
-                self.start_turn_locked(id, text, message_id.map(str::to_owned), fingerprint)
-                    .await?;
+                self.start_turn_locked(
+                    id,
+                    text,
+                    message_id.map(str::to_owned),
+                    uploaded_images,
+                    fingerprint,
+                )
+                .await?;
                 Ok(SendOutcome::Started {
                     behavior: Some("queue"),
                 })
@@ -298,11 +505,37 @@ impl ProviderRuns {
         }
     }
 
+    pub(crate) async fn availability(&self) -> Vec<Value> {
+        let cfg = self.inner.config.clone();
+        tokio::task::spawn_blocking(move || {
+            let path_env = cfg.env.get("PATH").map(String::as_str);
+            [
+                ("pi", cfg.pi.as_path()),
+                ("claude", cfg.claude.as_path()),
+                ("codex", cfg.codex.as_path()),
+                ("antigravity", cfg.antigravity.as_path()),
+            ]
+            .into_iter()
+            .map(|(provider, bin)| {
+                let available = check_executable(bin, path_env);
+                json!({
+                    "provider": provider,
+                    "available": available,
+                    "error": if available { Value::Null } else { json!("Executable not found") },
+                })
+            })
+            .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
     async fn start_turn_locked(
         &self,
         id: &str,
         text: &str,
         message_id: Option<String>,
+        images: Vec<Value>,
         fingerprint: String,
     ) -> Result<()> {
         let record = self
@@ -326,6 +559,9 @@ impl ProviderRuns {
             item["messageId"] = json!(key);
             item["clientMessageId"] = json!(key);
         }
+        if !images.is_empty() {
+            item["images"] = json!(images);
+        }
         let event =
             json!({"type":"timeline","provider":record.provider,"turnId":turn_id,"item":item});
         let token = self
@@ -333,8 +569,12 @@ impl ProviderRuns {
             .timeline
             .begin_run(id, event, fingerprint)
             .await?;
+        let provider_prompt = format_provider_prompt(text, &images);
         // User admission is durable before any prompt can reach a provider.
-        let provider = match self.launch(&record, text, &turn_id, token).await {
+        let provider = match self
+            .launch(&record, &provider_prompt, &turn_id, token)
+            .await
+        {
             Ok(provider) => provider,
             Err(_) => {
                 let _ = self
@@ -439,7 +679,13 @@ impl ProviderRuns {
                 return;
             };
             let _ = self
-                .start_turn_locked(&id, &next.text, next.message_id, next.fingerprint)
+                .start_turn_locked(
+                    &id,
+                    &next.text,
+                    next.message_id,
+                    next.images,
+                    next.fingerprint,
+                )
                 .await;
         })
     }
@@ -589,6 +835,11 @@ impl ProviderRuns {
         tokio::fs::create_dir_all(&provider_home)
             .await
             .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
+        let agent_env: BTreeMap<String, String> = record
+            .extra
+            .get("env")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
         if record.provider == "pi" {
             let sessions = self.inner.storage.home.path().join("provider-sessions");
             tokio::fs::create_dir_all(&sessions)
@@ -596,6 +847,11 @@ impl ProviderRuns {
                 .map_err(|_| DispatchError::internal("Provider session initialization failed"))?;
             let mut config = SessionConfig::new(&record.cwd, provider_home, text);
             config.env = self.inner.config.env.clone();
+            for (k, v) in agent_env {
+                if !matches!(k.as_str(), "HOME" | "PI_CODING_AGENT_DIR") {
+                    config.env.insert(k, v);
+                }
+            }
             config.model = record
                 .extra
                 .get("model")
@@ -636,6 +892,9 @@ impl ProviderRuns {
         // authentication and session files resolve under the explicit home.
         spec.clear_env = false;
         spec.env = self.inner.config.env.clone();
+        for (k, v) in agent_env {
+            spec.env.insert(k, v);
+        }
         for key in ["HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR"] {
             let path = match key {
                 "CODEX_HOME" => provider_home.join(".codex"),
@@ -644,6 +903,9 @@ impl ProviderRuns {
             };
             spec.env
                 .insert(key.into(), path.to_string_lossy().into_owned());
+        }
+        if let Some(mode_id) = record.extra.get("modeId").and_then(Value::as_str) {
+            spec.permission_mode = parse_permission_mode(mode_id)?;
         }
         spec.model = record
             .extra

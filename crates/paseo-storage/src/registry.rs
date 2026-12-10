@@ -287,6 +287,48 @@ pub struct RegistryCommit {
     pub sequence: u64,
     pub changes: Vec<RegistryChange>,
 }
+
+fn committed(inner: &Inner, changes: Vec<RegistryChange>) {
+    let sequence = inner.sequence.fetch_add(1, Ordering::AcqRel) + 1;
+    let _ = inner.commits.send(RegistryCommit { sequence, changes });
+}
+
+fn record_id<'a>(record: &'a Value, field: &str) -> Result<&'a str> {
+    record
+        .get(field)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or(StorageError::Invalid(
+            "registry record requires a nonempty string ID",
+        ))
+}
+
+fn validate_records(records: &[Value], field: &str) -> Result<()> {
+    let mut seen = HashSet::new();
+    for record in records {
+        if !seen.insert(record_id(record, field)?) {
+            return Err(StorageError::Invalid("duplicate registry ID"));
+        }
+    }
+    Ok(())
+}
+
+fn snapshot(inner: &Inner) -> Vec<Value> {
+    inner
+        .index
+        .values()
+        .into_iter()
+        .map(|record| (*record).clone())
+        .collect()
+}
+
+fn persist(inner: &Inner, records: &[Value]) -> Result<()> {
+    // Stable on-disk ordering reduces unnecessary churn in diagnostics/backups.
+    let mut records: Vec<&Value> = records.iter().collect();
+    records.sort_by_key(|record| record[inner.id_field].as_str().unwrap());
+    write_json_atomic(&inner.file, &records)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,45 +431,4 @@ mod tests {
         assert_eq!(patch.await.unwrap(), [BranchPatchResult::Conflict]);
         assert_eq!(registry.get("a").unwrap()["branch"], "old");
     }
-}
-
-fn committed(inner: &Inner, changes: Vec<RegistryChange>) {
-    let sequence = inner.sequence.fetch_add(1, Ordering::AcqRel) + 1;
-    let _ = inner.commits.send(RegistryCommit { sequence, changes });
-}
-
-fn record_id<'a>(record: &'a Value, field: &str) -> Result<&'a str> {
-    record
-        .get(field)
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .ok_or(StorageError::Invalid(
-            "registry record requires a nonempty string ID",
-        ))
-}
-
-fn validate_records(records: &[Value], field: &str) -> Result<()> {
-    let mut seen = HashSet::new();
-    for record in records {
-        if !seen.insert(record_id(record, field)?) {
-            return Err(StorageError::Invalid("duplicate registry ID"));
-        }
-    }
-    Ok(())
-}
-
-fn snapshot(inner: &Inner) -> Vec<Value> {
-    inner
-        .index
-        .values()
-        .into_iter()
-        .map(|record| (*record).clone())
-        .collect()
-}
-
-fn persist(inner: &Inner, records: &[Value]) -> Result<()> {
-    // Stable on-disk ordering reduces unnecessary churn in diagnostics/backups.
-    let mut records: Vec<&Value> = records.iter().collect();
-    records.sort_by_key(|record| record[inner.id_field].as_str().unwrap());
-    write_json_atomic(&inner.file, &records)
 }

@@ -31,7 +31,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         let status = client.next().await;
         assert_eq!(status["type"], "status");
         assert_eq!(status["payload"]["features"]["ownedSubscriptions"], false);
-        assert_ne!(status["payload"]["features"]["explicitEventSubscriptions"], true);
+        assert_ne!(
+            status["payload"]["features"]["explicitEventSubscriptions"],
+            true
+        );
         client
     }
     async fn send(&mut self, request: Value) {
@@ -84,7 +87,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             assert_eq!(message["type"], "checkout_status_update", "{message}");
             let payload = &message["payload"];
             assert_eq!(payload["currentBranch"], branch);
-            assert!(payload.get("subscriptionId").is_none(), "legacy delivery: {payload}");
+            assert!(
+                payload.get("subscriptionId").is_none(),
+                "legacy delivery: {payload}"
+            );
             assert_eq!(
                 payload["requestId"],
                 format!("subscription:{}", payload["cwd"].as_str().unwrap())
@@ -106,7 +112,10 @@ async fn git(cwd: &Path, args: &[&str]) {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .args([
-            "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
         ])
         .args(args)
         .output()
@@ -123,7 +132,9 @@ async fn fixture() -> (
     let home = tempfile::tempdir().unwrap();
     let repo = tempfile::tempdir().unwrap();
     git(repo.path(), &["init", "-q", "--initial-branch=main"]).await;
-    tokio::fs::write(repo.path().join("file"), "base\n").await.unwrap();
+    tokio::fs::write(repo.path().join("file"), "base\n")
+        .await
+        .unwrap();
     git(repo.path(), &["add", "."]).await;
     git(repo.path(), &["commit", "-qm", "base"]).await;
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
@@ -143,30 +154,42 @@ async fn tcp(server: &SessionServer, offered: Option<bool>) -> Client<TcpStream>
     stream.set_nodelay(true).unwrap();
     Client::hello(
         client_async(format!("ws://{}", server.local_addr()), stream)
-            .await.unwrap().0,
+            .await
+            .unwrap()
+            .0,
         offered,
-    ).await
+    )
+    .await
 }
 async fn unix(home: &Path, offered: Option<bool>) -> Client<UnixStream> {
     Client::hello(
         client_async(
             "ws://localhost/",
             UnixStream::connect(home.join("local.sock")).await.unwrap(),
-        ).await.unwrap().0,
+        )
+        .await
+        .unwrap()
+        .0,
         offered,
-    ).await
+    )
+    .await
 }
 async fn workspace(dispatcher: &SessionDispatcher, cwd: &Path) -> String {
     let response = dispatcher.dispatch(json!({"type":"workspace.create.request","requestId":"workspace","source":{"kind":"directory","path":cwd}})).await;
     assert_eq!(response["type"], "workspace.create.response", "{response}");
-    response["payload"]["workspace"]["id"].as_str().unwrap().to_owned()
+    response["payload"]["workspace"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 async fn until(mut predicate: impl FnMut() -> bool) {
     timeout(WAIT, async {
         while !predicate() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 async fn rename(dispatcher: &SessionDispatcher, cwd: &Path, branch: &str) {
     let response = dispatcher.dispatch(json!({"type":"checkout.rename_branch.request","requestId":"rename","cwd":cwd,"branch":branch})).await;
@@ -178,7 +201,10 @@ async fn tcp_unix_modern_client_offer_falls_back_to_implicit_events_and_reconnec
     let (home, repo, dispatcher, server) = fixture().await;
     let sub = repo.path().join("sub");
     tokio::fs::create_dir(&sub).await.unwrap();
-    let ids = [workspace(&dispatcher, repo.path()).await, workspace(&dispatcher, &sub).await];
+    let ids = [
+        workspace(&dispatcher, repo.path()).await,
+        workspace(&dispatcher, &sub).await,
+    ];
     // Mirrors default SDK hello; the server's offer still selects legacy.
     let mut a = tcp(&server, Some(true)).await;
     let mut b = unix(home.path(), Some(true)).await;
@@ -194,26 +220,44 @@ async fn tcp_unix_modern_client_offer_falls_back_to_implicit_events_and_reconnec
     rename(&dispatcher, &sub, "renamed").await;
     a.status_update("renamed", 2).await;
     b.status_update("renamed", 2).await;
-    until(|| ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "renamed")).await;
+    until(|| {
+        ids.iter()
+            .all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "renamed")
+    })
+    .await;
     a.release(&current).await;
     rename(&dispatcher, repo.path(), "released-listeners").await;
     a.status_update("released-listeners", 2).await;
     b.status_update("released-listeners", 2).await;
-    until(|| ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners")).await;
+    until(|| {
+        ids.iter().all(|id| {
+            dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners"
+        })
+    })
+    .await;
     a.close().await;
     b.close().await;
     // Close acknowledgement has no domain-cleanup ACK; allow session teardown.
     tokio::time::sleep(Duration::from_millis(150)).await;
     rename(&dispatcher, repo.path(), "offline").await;
     tokio::time::sleep(Duration::from_millis(650)).await;
-    assert!(ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners"));
+    assert!(ids.iter().all(
+        |id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners"
+    ));
     let mut b = unix(home.path(), Some(true)).await;
     b.status_update("offline", 2).await;
-    until(|| ids.iter().all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "offline")).await;
+    until(|| {
+        ids.iter()
+            .all(|id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "offline")
+    })
+    .await;
     b.close().await;
     server.shutdown().await.unwrap();
     let restarted = SessionDispatcher::open(home.path()).await.unwrap();
-    assert!(ids.iter().all(|id| restarted.storage().workspaces.get(id).unwrap()["branch"] == "offline"));
+    assert!(
+        ids.iter()
+            .all(|id| restarted.storage().workspaces.get(id).unwrap()["branch"] == "offline")
+    );
     restarted.shutdown().await;
 }
 
@@ -251,7 +295,14 @@ async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery()
         let response = client.next().await;
         assert_eq!(response["type"], "session.events.set_subscription.response");
         assert_eq!(response["payload"]["requestId"], format!("owner-{n}"));
-        assert!(ids.insert(response["payload"]["subscriptionId"].as_str().unwrap().to_owned()));
+        assert!(
+            ids.insert(
+                response["payload"]["subscriptionId"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            )
+        );
     }
     client.release(ids.iter().next().unwrap()).await;
     workspace(&dispatcher, repo.path()).await;
@@ -264,7 +315,11 @@ async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery()
     client.status_update("still-active", 1).await;
     let mut peer = unix(home.path(), Some(true)).await;
     peer.status_update("still-active", 1).await;
-    assert!(peer.call(json!({"type":"project.list.request","requestId":"healthy"})).await["projects"].is_array());
+    assert!(
+        peer.call(json!({"type":"project.list.request","requestId":"healthy"}))
+            .await["projects"]
+            .is_array()
+    );
     client.close().await;
     peer.close().await;
     server.shutdown().await.unwrap();
