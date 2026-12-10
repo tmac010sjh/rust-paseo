@@ -9,6 +9,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+bcrypt = "0.17"
 libc = "0.2"
 paseo-protocol = { workspace = true }
 paseo-relay = { workspace = true }

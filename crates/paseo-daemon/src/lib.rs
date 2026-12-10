@@ -3,6 +3,7 @@
 //! Local transport, sharded state and validated persistent session dispatch.
 
 pub mod auth;
+pub mod auth_admission;
 mod checkout_events;
 pub mod checkout_pipeline;
 mod diff_subscriptions;
