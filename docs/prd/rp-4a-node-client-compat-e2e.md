@@ -217,4 +217,5 @@
 - `node tests/e2e_node_compat.mjs --oracle --report target/node-compat/oracle-round7-report.json`：**37/37 通过**，20 条真实 Node CLI 基线保持不变。
 - 指定磁盘 target 构建 `paseo-daemon` 后，`--daemon-smoke`：**28/28 通过**；证据为 `tests/fixtures/node_compat/daemon-smoke-round7-report.json`。`fullInterop:false`，三条正式方向均 pending；所有本轮临时 home 已清理。
 - 默认 `node tests/e2e_node_compat.mjs --report target/node-compat/integration-round7-blocked.json`：按合同返回 **blocked / exit 2**。依赖字段列出尚未全部合入本 worktree 的 relay / CLI，不再把 relay 项目的 handoff 错写为 `done=false`。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e RUST_TEST_THREADS=1 cargo test --workspace -j 1`：退出 **0**，61 个测试/文档测试结果组，合计 **370 passed、0 failed、0 ignored**。新增 SDK/CLI status 验收提交为 `cb5080c`；预研交付验证完成，按本轮监督器合同交接 85% 并等待依赖合入。
 - 性能、P99、RSS 和相对 Node 提升均未测；本轮没有访问生产 home、6767 或生产 relay，没有运行 CLI run/agent 或启动 Provider/模型会话。
