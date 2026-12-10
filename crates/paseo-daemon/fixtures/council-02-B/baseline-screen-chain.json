@@ -1,0 +1,3973 @@
+{
+  "baseline": "0.18.2",
+  "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+  "daemon": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/swarm-target/rp-3a-daemon-ws-core__swarm_c02_B/baseline/paseo-daemon",
+  "mode": "chain",
+  "tracks": "compatibility",
+  "passed": false,
+  "results": [
+    {
+      "name": "overwrite-sgr",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 38,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 45,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 52,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 59,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 66,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 73,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "history-wide-combining",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 35,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 42,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 49,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 56,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 63,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 70,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "pending-wrap",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 8,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 15,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 22,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 29,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 36,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 43,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "wide-wrap",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 11,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 18,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 25,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 32,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 39,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 46,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "wide-wrap-styles",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 19,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 26,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 33,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 40,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 47,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 54,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "wide-wrap-overwrite",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 22,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 29,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 36,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 43,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 50,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 57,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "wide-wrap-history",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 34,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 41,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 48,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 55,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 62,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 69,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "wide-hard-break",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 13,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 20,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 27,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 34,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 41,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 48,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "wrap-clear-modes",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 63,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 70,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 77,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 84,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 91,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 98,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "alternate",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 46,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 61,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 68,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 75,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 82,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 89,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "styles",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 63,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 70,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 77,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 84,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 91,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 98,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "colored-scroll-save",
+      "status": "failed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 33,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 40,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "failed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "failed"
+            },
+            {
+              "name": "await-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 47,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": false,
+            "first_difference": {
+              "path": "rows.2.cells.4.4",
+              "actual": 0,
+              "expected": 16777216
+            },
+            "first_cell_difference": {
+              "buffer": "active",
+              "row": 2,
+              "col": 4,
+              "fields": [
+                "chars",
+                "width",
+                "fgMode",
+                "fg",
+                "bgMode",
+                "bg",
+                "bold",
+                "dim",
+                "italic",
+                "underline",
+                "inverse",
+                "blink",
+                "invisible",
+                "strikethrough",
+                "overline"
+              ],
+              "actual": [
+                "",
+                1,
+                0,
+                -1,
+                0,
+                -1,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "expected": [
+                "",
+                1,
+                0,
+                -1,
+                16777216,
+                4,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ]
+            },
+            "first_hidden_difference": null
+          },
+          "replay_hex": "1b631b5b303b313b333b33313b34346d411b5b306d1b5b31581b5b3143212b1b5b34581b5b33430d0a4c4956452b1b5b303b34346d1b5b33581b5b32430d0a1b5b306d4c4956451b5b34581b5b33431b5b3f3235681b5b323b35481b3e1b5b3f316c1b5b3f323030346c1b5b6d",
+          "expected_hex": "1b5b33313b34343b313b336d411b5b306d1b5b3143212b0d0a4c4956452b1b5b34346d1b5b33580d0a1b5b306d4c4956451b5b323b35481b5b3f323568",
+          "failure": {
+            "stage": "colored-scroll-save:visible-one-chunked:compare",
+            "kind": "assertion"
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "not-run",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "await-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            }
+          ],
+          "not_run_reason": "prior-vector-stage-failure"
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "not-run",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "await-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            }
+          ],
+          "not_run_reason": "prior-vector-stage-failure"
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "not-run",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "await-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            },
+            {
+              "name": "compare-live",
+              "status": "not-run",
+              "reason": "prior-vector-stage-failure"
+            }
+          ],
+          "not_run_reason": "prior-vector-stage-failure"
+        }
+      ],
+      "failure": {
+        "stage": "colored-scroll-save:visible-one-chunked:compare",
+        "kind": "assertion"
+      },
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "colored-wrap-scroll",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 29,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 36,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 43,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 50,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 57,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 64,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "erase-rgb",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 60,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 67,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 74,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 81,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 88,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 95,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "bounded-history",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 1574,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 1581,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 1588,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 1595,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 1602,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 1609,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "chunked-styles",
+      "status": "passed",
+      "captures": 5,
+      "cases": [
+        {
+          "name": "default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 1,
+            "input_bytes": 36958,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 2,
+            "input_bytes": 36965,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-one-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 3,
+            "input_bytes": 36972,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "visible-default-chunked",
+          "status": "passed",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "passed"
+            },
+            {
+              "name": "await-live",
+              "status": "passed"
+            },
+            {
+              "name": "compare-live",
+              "status": "passed"
+            }
+          ],
+          "cut": {
+            "restore_index": 4,
+            "input_bytes": 36979,
+            "mode": "chain"
+          },
+          "compatibility": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          },
+          "compatibility_live": {
+            "passed": true,
+            "first_difference": null,
+            "first_cell_difference": null,
+            "first_hidden_difference": null
+          }
+        },
+        {
+          "name": "full-zero-legacy",
+          "status": "expected-rejection",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "not-run",
+              "reason": "expected-rejection"
+            },
+            {
+              "name": "await-live",
+              "status": "not-run",
+              "reason": "expected-rejection"
+            },
+            {
+              "name": "compare-live",
+              "status": "not-run",
+              "reason": "expected-rejection"
+            }
+          ],
+          "cut": {
+            "restore_index": 5,
+            "input_bytes": 36986,
+            "mode": "chain"
+          }
+        },
+        {
+          "name": "visible-zero-legacy",
+          "status": "expected-rejection",
+          "stages": [
+            {
+              "name": "restore",
+              "status": "passed"
+            },
+            {
+              "name": "compare",
+              "status": "not-run",
+              "reason": "expected-rejection"
+            },
+            {
+              "name": "await-live",
+              "status": "not-run",
+              "reason": "expected-rejection"
+            },
+            {
+              "name": "compare-live",
+              "status": "not-run",
+              "reason": "expected-rejection"
+            }
+          ],
+          "cut": {
+            "restore_index": 6,
+            "input_bytes": 36986,
+            "mode": "chain"
+          }
+        }
+      ],
+      "cleanup": {
+        "passed": true,
+        "failures": []
+      }
+    }
+  ],
+  "shutdown_passed": true,
+  "selected_vectors": 16,
+  "attempted_vectors": 16,
+  "completed_vectors": 15,
+  "failed_vectors": 1,
+  "not_run_vectors": 0,
+  "selected_restore_cases": 96,
+  "attempted_restore_cases": 93,
+  "successful_restores": 90,
+  "expected_rejections": 2,
+  "failed_restore_cases": 1,
+  "not_run_restore_cases": 3,
+  "stages": {
+    "passed": 363,
+    "failed": 1,
+    "not-run": 20
+  },
+  "capture_pages": 81,
+  "restore_live_roundtrips": 90,
+  "schema_checked_json_frames": 226,
+  "node_decoded_binary_frames": 436,
+  "replay_data_chunks": 73,
+  "opcodes": {
+    "1": 209,
+    "5": 28,
+    "6": 63,
+    "7": 73,
+    "8": 63
+  },
+  "process_tree_members_reaped": 32,
+  "wire_failure": false,
+  "vectors": 16
+}

@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "baseline": "0.18.2",
+  "schema_checked_frames": 35,
+  "node_patch_comparisons": 4,
+  "concurrent_diff_calls": 24,
+  "healthy_peer_ms": 26.33,
+  "elapsed_ms": 33032,
+  "head_index_worktree_preserved": true,
+  "checks": [
+    "empty",
+    "staged",
+    "worktree",
+    "revision",
+    "commit-file",
+    "binary",
+    "non-utf8",
+    "untracked",
+    "quoted-path",
+    "invalid-path",
+    "missing-ref",
+    "structured-budget",
+    "healthy-peer"
+  ]
+}

@@ -1,0 +1,239 @@
+{
+  "fingerprint_vectors": [
+    {
+      "input": null,
+      "expected": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "input": [],
+      "expected": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "input": [
+        "agent",
+        "request"
+      ],
+      "expected": "ce5070e84484a9af8f2e1fd4d012893dc3bd77b7705f69b55f5391d7e14625c1"
+    },
+    {
+      "input": [
+        "workspace",
+        "ws_oracle"
+      ],
+      "expected": "9d72408453f4d9026c939aee11655cd54e074469b99a638991a4093003e9d0be"
+    },
+    {
+      "input": {
+        "cwd": "/tmp/oracle",
+        "title": "storage oracle",
+        "metadata": {
+          "2": 5,
+          "10": 4,
+          "Z": 1,
+          "a": 2,
+          "é": 3
+        },
+        "count": 1
+      },
+      "expected": "2e2ad7a340063ce29cc3252191b9be0674862a7deeba7f0bda69eaf469b66511"
+    },
+    {
+      "input": {
+        "2": "two",
+        "10": "ten",
+        "z": 1,
+        "a": [
+          {
+            "b": 1,
+            "A": 0
+          }
+        ],
+        "01": "one",
+        "4294967295": "not-index"
+      },
+      "expected": "8e2d8fa9a63bdb2c08874c38c34a0f123bd0979104b622e3e9d3a0fd05157545"
+    },
+    {
+      "input": {
+        "_": 1,
+        "-": 2,
+        ".": 3,
+        " ": 4,
+        "A": 5,
+        "a": 6,
+        "B": 7,
+        "é": 8,
+        "中": 9,
+        "🙂": 10
+      },
+      "expected": "e4c0481142648b78f0333ecb8bd3fa8812f25ff9050f2b819ab176ba080b24a5"
+    },
+    {
+      "input": {
+        "é": 1,
+        "é": 2,
+        "É": 3,
+        "É": 4,
+        "e": 5
+      },
+      "expected": "64fef31cb34bf1110d0cee2ee18beb99f23a367db82e864143b5ca5d21790b88"
+    },
+    {
+      "input": [
+        1e-7,
+        0.000001,
+        100000000000000000000,
+        1e+21,
+        1,
+        0,
+        9007199254740992,
+        1.2345678901234567
+      ],
+      "expected": "c35372f5bcd3883cfde34dbc24c18e2a1dd4c0aba0e6d459563a901d0589e276"
+    },
+    {
+      "input": {
+        "text": "中文🙂\n\t\r\u0000 /\\\"",
+        "nested": {
+          "z": true,
+          "a": false
+        }
+      },
+      "expected": "bdb16a943385cd103363b46df9b07cf323a9ea676b08d479313f2de82f883bf0"
+    }
+  ],
+  "cwd_vectors": [
+    {
+      "cwd": "/",
+      "expected": "root",
+      "unsafe": false
+    },
+    {
+      "cwd": "/tmp/project",
+      "expected": "tmp-project",
+      "unsafe": false
+    },
+    {
+      "cwd": "/tmp/project///",
+      "expected": "tmp-project",
+      "unsafe": false
+    },
+    {
+      "cwd": "relative/path",
+      "expected": "relative-path",
+      "unsafe": false
+    },
+    {
+      "cwd": "C:\\",
+      "expected": "C",
+      "unsafe": false
+    },
+    {
+      "cwd": "C:\\Users\\demo\\repo",
+      "expected": "C-Users-demo-repo",
+      "unsafe": false
+    },
+    {
+      "cwd": "C:/Users/demo/repo/",
+      "expected": "C-Users-demo-repo",
+      "unsafe": false
+    },
+    {
+      "cwd": "C:relative",
+      "expected": "C-relative",
+      "unsafe": false
+    },
+    {
+      "cwd": "\\\\server\\share\\folder",
+      "expected": "server-share-folder",
+      "unsafe": false
+    },
+    {
+      "cwd": "\\\\server\\share",
+      "expected": "server-share",
+      "unsafe": false
+    },
+    {
+      "cwd": "\\\\server",
+      "expected": "-server",
+      "unsafe": false
+    },
+    {
+      "cwd": "//",
+      "expected": "root",
+      "unsafe": false
+    },
+    {
+      "cwd": "//server/share/folder",
+      "expected": "server-share-folder",
+      "unsafe": false
+    },
+    {
+      "cwd": "//server/share",
+      "expected": "server-share",
+      "unsafe": false
+    },
+    {
+      "cwd": "\\project\\folder",
+      "expected": "project-folder",
+      "unsafe": false
+    },
+    {
+      "cwd": "/tmp/中文🙂",
+      "expected": "tmp-中文🙂",
+      "unsafe": false
+    },
+    {
+      "cwd": "a\\\\b//c/",
+      "expected": "a-b-c",
+      "unsafe": false
+    },
+    {
+      "cwd": "",
+      "expected": "root",
+      "unsafe": false
+    },
+    {
+      "cwd": ".",
+      "expected": "agents",
+      "unsafe": true
+    },
+    {
+      "cwd": "..",
+      "expected": "__isolated_oracle__",
+      "unsafe": true
+    },
+    {
+      "cwd": "/..",
+      "expected": "__isolated_oracle__",
+      "unsafe": true
+    },
+    {
+      "cwd": "///tmp/project",
+      "expected": "-tmp-project",
+      "unsafe": false
+    },
+    {
+      "cwd": "////",
+      "expected": "root",
+      "unsafe": false
+    },
+    {
+      "cwd": "\\\\server\\\\share\\folder",
+      "expected": "server-share-folder",
+      "unsafe": false
+    }
+  ],
+  "request": {
+    "cwd": "/tmp/oracle",
+    "title": "storage oracle",
+    "metadata": {
+      "2": 5,
+      "10": 4,
+      "Z": 1,
+      "a": 2,
+      "é": 3
+    },
+    "count": 1
+  }
+}

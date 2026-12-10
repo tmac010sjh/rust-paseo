@@ -1,0 +1,17 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "clients": 4,
+  "tcp_clients": 2,
+  "unix_clients": 2,
+  "schema_checked_json_frames": 54,
+  "collection_frames": 33,
+  "sdk_lifecycle_updates": 33,
+  "binary_output_frames": 1,
+  "node_controller_queries": 5,
+  "node_controller_final_live_snapshots": 3,
+  "rust_nested_filter_comparisons": 2,
+  "terminal_processes": 5,
+  "process_tree_members_reaped": 10,
+  "scope": "read-only Node TerminalSessionController + SessionDelivery memory-manager oracle for query slots, filtering and teardown; strict v0.18.2 DaemonClient over isolated TCP/Unix Rust daemon with real offline PTYs: global/cwd/workspace observe, create/rename/natural-exit/final-capture/kill/batch-close/project-archive, cancellation, reconnect and nested workspace metadata refresh; excludes Node PTY runtime, terminal activity/palette, ownedSubscriptions, full UI, load and performance"
+}
