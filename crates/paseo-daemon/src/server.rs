@@ -9,6 +9,10 @@ use tokio::{
 use crate::{
     auth::LocalCredential,
     dispatch::SessionDispatcher,
+    relay_bridge::{
+        RelayBridge, RelayConfig, RelayLimits, ResolvedRelayConfig, SecureRelayHandler,
+        ingress::{RequestIngress, schedule},
+    },
     transport::{LocalServer, LocalSession, LocalTransportConfig},
 };
 
@@ -34,6 +38,58 @@ impl Default for SessionServerConfig {
     }
 }
 
+/// Identity/configuration loaded only from the caller's explicit daemon home.
+pub struct RelaySessionConfig {
+    pub relay: ResolvedRelayConfig,
+    pub server_id: String,
+    pub keypair: paseo_relay::KeyPair,
+    pub limits: RelayLimits,
+}
+
+impl RelaySessionConfig {
+    pub async fn load(home: &paseo_storage::HomeStorage) -> io::Result<Option<Self>> {
+        let invalid = || io::Error::other("relay configuration or identity is invalid");
+        let document = home.read_config().await.map_err(|_| invalid())?;
+        let Some(document) = document else {
+            return Ok(None);
+        };
+        // A present legacy relay object defaults enabled, like Node. A missing
+        // relay section remains disabled for safe standalone local startup.
+        if !document["daemon"]["relay"].is_object() {
+            return Ok(None);
+        }
+        let mut relay =
+            RelayConfig::from_config_json(&serde_json::to_vec(&document).map_err(|_| invalid())?)
+                .map_err(|_| invalid())?;
+        relay.enabled.get_or_insert(true);
+        let relay = relay.resolve().map_err(|_| invalid())?;
+        if !relay.enabled {
+            return Ok(None);
+        }
+        let keypair =
+            if let Some(document) = home.read_daemon_keypair().await.map_err(|_| invalid())? {
+                let text = serde_json::to_string(&document).map_err(|_| invalid())?;
+                paseo_relay::KeyPair::from_daemon_json(&text).map_err(|_| invalid())?
+            } else {
+                let pair = paseo_relay::KeyPair::generate();
+                let document = pair.to_daemon_json().map_err(|_| invalid())?;
+                home.write_daemon_keypair(serde_json::from_str(&document).map_err(|_| invalid())?)
+                    .await
+                    .map_err(|_| invalid())?;
+                pair
+            };
+        Ok(Some(Self {
+            relay,
+            keypair,
+            server_id: home
+                .get_or_create_server_id()
+                .await
+                .map_err(|_| invalid())?,
+            limits: RelayLimits::default(),
+        }))
+    }
+}
+
 pub struct SessionServer {
     address: SocketAddr,
     stop: watch::Sender<bool>,
@@ -48,37 +104,111 @@ impl SessionServer {
         dispatcher: Arc<SessionDispatcher>,
         credential: LocalCredential,
     ) -> io::Result<Self> {
+        Self::bind_with_relay(config, dispatcher, credential, None).await
+    }
+
+    pub async fn bind_with_relay(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        credential: LocalCredential,
+        relay: Option<RelaySessionConfig>,
+    ) -> io::Result<Self> {
         if config.shutdown_timeout.is_zero() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "shutdown timeout must be positive",
             ));
         }
-        let mut transport = LocalServer::bind(config.transport.clone(), credential).await?;
+        let (ingress, admitted) = RequestIngress::channel(NonZeroUsize::new(256).unwrap());
+        let mut transport = LocalServer::bind_with_ingress(
+            config.transport.clone(),
+            credential.clone(),
+            Some(ingress.clone()),
+        )
+        .await?;
         let address = transport.local_addr();
+        let (remote_tx, mut remote_sessions) = mpsc::channel(
+            relay
+                .as_ref()
+                .map_or(config.transport.pending_sessions.get(), |r| {
+                    r.limits.max_sessions.get()
+                }),
+        );
+        let remote_limit = relay.as_ref().map_or(0, |r| r.limits.max_sessions.get());
+        let remote_protected = relay
+            .as_ref()
+            .is_some_and(|r| r.relay.require_protected_security);
+        let relay = if let Some(relay) = relay {
+            let handler = SecureRelayHandler {
+                keypair: Arc::new(relay.keypair),
+                credential: Arc::new(credential),
+                config: config.transport.clone(),
+                max_wire_bytes: relay.limits.max_wire_bytes.get(),
+                sessions: remote_tx,
+                ingress: ingress.remote(),
+            };
+            match RelayBridge::start(relay.relay, relay.server_id, relay.limits, handler) {
+                Ok(bridge) => bridge,
+                Err(_) => {
+                    transport.shutdown().await?;
+                    return Err(io::Error::other("relay startup failed"));
+                }
+            }
+        } else {
+            None
+        };
+        drop(ingress);
         let (stop, mut stopping) = watch::channel(false);
         let supervisor = tokio::spawn(async move {
-            let mut sessions = JoinSet::new();
+            // JoinSet aborts the admission task even if this owner is cancelled.
+            let mut scheduler = JoinSet::new();
+            scheduler.spawn(schedule(admitted));
+            let mut local_sessions = JoinSet::new();
+            let mut remote_tasks = JoinSet::new();
+            let mut remote_open = relay.is_some();
             loop {
                 tokio::select! {
                     biased;
                     _ = stopping.changed() => break,
-                    Some(_) = sessions.join_next(), if !sessions.is_empty() => {},
+                    Some(_) = remote_tasks.join_next(), if !remote_tasks.is_empty() => {},
+                    Some(_) = local_sessions.join_next(), if !local_sessions.is_empty() => {},
+                    session = remote_sessions.recv(), if remote_open => match session {
+                        Some(session) if remote_tasks.len() < remote_limit => {
+                            remote_tasks.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),remote_protected));
+                        }
+                        Some(_) => {},
+                        None => remote_open = false,
+                    },
                     session = transport.accept() => match session {
-                        Some(session) if sessions.len() < config.transport.max_connections.get() => {
-                            sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone()));
+                        Some(session) if local_sessions.len() < config.transport.max_connections.get() => {
+                            local_sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),false));
                         }
                         Some(_) => {},
                         None => break,
                     }
                 }
             }
-            let result = transport.shutdown().await;
-            let draining = async { while sessions.join_next().await.is_some() {} };
+            let relay_result = if let Some(bridge) = relay {
+                bridge
+                    .stop()
+                    .await
+                    .map_err(|_| io::Error::other("relay shutdown failed"))
+            } else {
+                Ok(())
+            };
+            let result = transport.shutdown().await.and(relay_result);
+            let draining = async {
+                while remote_tasks.join_next().await.is_some() {}
+                while local_sessions.join_next().await.is_some() {}
+            };
             if timeout(config.shutdown_timeout, draining).await.is_err() {
-                sessions.abort_all();
-                while sessions.join_next().await.is_some() {}
+                remote_tasks.abort_all();
+                local_sessions.abort_all();
+                while remote_tasks.join_next().await.is_some() {}
+                while local_sessions.join_next().await.is_some() {}
             }
+            scheduler.abort_all();
+            while scheduler.join_next().await.is_some() {}
             dispatcher.shutdown().await;
             result
         });
@@ -115,10 +245,11 @@ async fn serve_session(
     dispatcher: Arc<SessionDispatcher>,
     request_limit: usize,
     mut stopping: watch::Receiver<bool>,
+    relay_protected_security: bool,
 ) {
     if session
         .outbound
-        .try_send(dispatcher.initial_state())
+        .try_send(dispatcher.initial_state_with_relay(relay_protected_security))
         .is_err()
     {
         return;

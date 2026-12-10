@@ -1,12 +1,14 @@
-//! Dependency-independent relay bridge prototype; see the W3.2 PRD.
-//!
-//! There is deliberately no default data handler or daemon startup hook. A
-//! trusted adapter must secure each data socket before session admission.
+//! Outbound relay lifecycle, isolated E2EE sessions and priority admission.
 
 mod config;
 mod control;
+pub(crate) mod ingress;
 mod runtime;
 mod scheduler;
+mod secure;
+
+pub(crate) use secure::SecureRelayHandler;
+pub use secure::WebSocketTransport;
 
 pub use config::{RelayConfig, ResolvedRelayConfig};
 pub use control::{

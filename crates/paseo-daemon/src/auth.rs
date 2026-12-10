@@ -126,8 +126,28 @@ struct RawHello {
     auth: Option<HelloAuth>,
 }
 
+/// Validate the complete wire hello before applying the shared credential gate.
+/// An absent rejection means malformed input, which must fail closed silently.
+pub(crate) fn authenticate_hello(
+    bytes: &[u8],
+    credential: &LocalCredential,
+    protocol_version: i64,
+) -> Result<Hello, Option<HelloRejection>> {
+    if !matches!(
+        paseo_protocol::decode_client(bytes).map_err(|_| None)?,
+        paseo_protocol::ClientMessage::Hello(_)
+    ) {
+        return Err(None);
+    }
+    let value = serde_json::from_slice(bytes).map_err(|_| None)?;
+    HelloRequest::parse(value)
+        .map_err(|_| None)?
+        .authenticate(credential, protocol_version)
+        .map_err(Some)
+}
+
 /// Core hello fields only. The full capability/permission schema belongs to
-/// paseo-protocol; this prototype does not authorize routed or remote sessions.
+/// paseo-protocol; authorization policy is shared by local and secured relay ingress.
 pub struct HelloRequest {
     hello: Hello,
     auth: Option<HelloAuth>,

@@ -47,7 +47,8 @@ impl Default for RelayLimits {
     fn default() -> Self {
         Self {
             max_sessions: NonZeroUsize::new(128).unwrap(),
-            max_wire_bytes: NonZeroUsize::new(64 * 1024).unwrap(),
+            // Base64 plus protected/legacy record overhead for a 64 KiB app frame.
+            max_wire_bytes: NonZeroUsize::new(128 * 1024).unwrap(),
             max_control_ids: NonZeroUsize::new(256).unwrap(),
             connect_timeout: Duration::from_secs(10),
             data_connect_timeout: Duration::from_secs(15),
@@ -93,7 +94,7 @@ impl RelayLimits {
 /// must open a separate secure channel within handshake_timeout, enforce the
 /// required mode, then pass authenticated messages to shared session admission.
 /// The bridge owns/aborts this future on control disconnect, stop or Drop.
-/// No default implementation exists until the relay dependency is integrated.
+/// The daemon's implementation uses a distinct SecureChannel for each socket.
 pub trait RelayDataHandler: Send + Sync + 'static {
     fn serve(
         &self,
@@ -126,8 +127,8 @@ pub struct BridgeStatus {
     pub reconnect_attempt: u32,
 }
 
-/// A single control owner supervises independent, bounded data tasks. This is a
-/// prototype API, deliberately not wired to main or a production home.
+/// A single control owner supervises independent, bounded data tasks. The
+/// SessionServer owns this bridge alongside the local transport and dispatcher.
 pub struct RelayBridge {
     stop: watch::Sender<bool>,
     status: watch::Receiver<BridgeStatus>,

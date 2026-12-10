@@ -2,7 +2,7 @@
 
 - 子项目：`rp-3b-daemon-relay-bridge`，第 1–3 轮预研。
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §2–4。
-- 状态：独立原型，预研验收通过；等待 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 正式接口合入。未接入 daemon 启动入口，不能宣称远端 E2EE 已交付。
+- 状态：前置已同步，正式接入进行中；第 6 轮验收覆盖真实加密会话与 daemon 生命周期，最终状态以下文验证记录为准。
 - 协议基线：只读 `@getpaseo/{server,protocol,relay}` v0.18.2；本机实际位于 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/`，并非上位文档所写的平铺目录。
 
 ## 1. 目标与本轮边界
@@ -102,3 +102,46 @@
 - 离线 Node v0.18.2 / Rust Oracle 再次通过：**8 组 URL、14 组控制帧、5 个路由事件、4 组会话元数据**一致，Node stop 后假计时器为 0。Oracle 语料与历史结果无需修改。
 - 脱敏结果与精确复现命令见 `crates/paseo-daemon/fixtures/relay-bridge/round3-validation.json`；不覆盖第 2 轮历史验收记录。完整 E2EE、公共鉴权、业务分发、加密应用队列、正式启停、官方客户端与完整 daemon P99 / RSS 仍未验收。
 - 预研交付（PRD、原型、离线语料与 Oracle、loopback WS / TLS 测试）已齐备；`rp-3a` 仍未 done，且当前 worktree 尚未同步已完成 `rp-1b` 的实现，因此本轮交接 **55% / done=false / pre_research_done=true / blocked=true**。待监督器合入前置后优先连接 `Transport` / `SessionDispatcher`，不继续重复运行预研。
+
+## 11. 第 6 轮接入细则
+
+- `SessionServer::bind_with_relay` 统一拥有本地服务、relay supervisor、远端会话和调度器；原 `bind` 保持 relay 禁用的兼容入口。读取身份和配置发生在显式 home 的 CLI 层，非法身份拒绝启动，禁用 relay 时不读取或生成 E2EE 密钥。
+- 两类实际应用请求均先为自己的会话队列取得有界槽位，再进入 remote/local 独立全局准入队列；调度器只交付已预留的槽位，不等待慢会话或执行 RPC。远端 burst=8，队列满仅关闭发送方会话；业务请求仍由公共分域队列和独立任务执行。
+- 远端 hello 继续采用前置已实现的 localCredential 合同；仅有 pairing 公钥而未提供凭据的官方客户端会收到加密 `hello.rejected`。该前置鉴权能力与 Node 配对客户端的差异必须通过 Oracle 明确记录，不能将使用本地凭据的 SDK 探针宣称为完整官方配对兼容。
+- 每条数据连接单独持有 SecureChannel；WebSocket 和应用载荷分别限长，密文开销需要额外空间。传输 send、协议 Ping/Pong 和 close 有写入期限，握手和 hello 各有期限。关闭原因使用固定脱敏字符串。
+- 验证新增 `relay_bridge_e2ee` 集成测试与 TLS 单测；Oracle 和三轮性能测量只连接 loopback 临时端口、启动隔离 home 的 daemon，结果记录样本数、延迟分位数及 RSS 的具体口径。
+
+前置 `rp-1b-relay-noise-e2ee` 与 `rp-3a-daemon-ws-core` 已完成并已进入本 worktree。本轮不再把桥接视为只记录生命周期的原型，而是按以下合同接入正式 daemon：
+
+- daemon 启动从显式 `--home` 读取 `config.json`、`server-id`、`daemon-keypair.json` 与本地凭据；relay 未启用时不创建任何 relay 任务，启用时由同一停机信号统一回收本地服务、控制连接和数据连接。
+- 每个 relay 数据 WebSocket 使用独立 `paseo_relay::SecureChannel`，先完成有时限的 Noise/Legacy E2EE 握手，再使用与本地 WebSocket 相同的 hello/session 消息合同；TLS、Noise、应用鉴权是三层独立边界，不以任一层替代另一层。
+- 远端 hello 复用公共 `SessionDispatcher` 和本地凭据准入；成功后复用已有订阅恢复、请求分域有界队列和状态回放，失败只关闭当前远端，不影响控制心跳或其他远端会话。
+- 中继远端请求进入独立的 bounded remote-interactive admission lane；远端连续最多 8 项后让出一次本地槽位，不能通过一个慢远端阻塞其他会话。E2EE 明文帧、密文帧和待处理请求均受上限约束。
+- 新增 loopback mock relay 的 protected 与 legacy E2EE 闭环、错误握手、鉴权拒绝、重连后重新握手与订阅恢复测试；所有端口和 home 均为临时资源，不连接线上 server-id。
+- 正式实现阶段的验收命令固定为：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon`。未完成前不得把本 PRD 标为 done，也不得填报未经测量的 P99/RSS。
+
+## 13. 第 9 轮验收补充与差异
+
+- 对接线代码进行完整审查，先修复 `SessionServer` 未完成的 select 分支；本地、远端分别维护有界会话任务集合，远端不消耗本地连接限额，本地占满时仍可建立 relay 会话；关闭 remote receiver 后禁用该分支，防止始终 Ready 的 None 空转。
+- 第 8 轮的 malformed hello 测试实际只创建并断开 TCP，并未验证握手，不能算作安全证据；本轮替换为真实数据 WebSocket 上的坏握手、拒绝 legacy 降级、错误/缺少凭据、密文篡改、消息限长与会话隔离测试。继续覆盖控制断线后重新 Noise、重新 hello 和订阅恢复。
+- Node `session-admission-auth.js` 在没有 `passwordHash` 时允许无凭据 hello；当前前置公共鉴权仅支持 localCredential，且本 PRD §11 明确复用它。该差异意味着仅有配对公钥的官方客户端仍不能零改造连接。本轮离线 Oracle 必须显式比较该差异，不能直接放宽 relay 鉴权或宣称已完成官方配对兼容；密码/授权策略需作为公共鉴权能力的后续集成项。
+- 新增 TLS+Noise+公共 dispatcher 的完整内存 CA 单测；仍只在私有测试模块注入 CA，生产根证书校验路径不变。补充 explicit-home 配置/身份与进程 SIGTERM 的正式入口验收。
+- 独立 Oracle 使用本机只读 Node v0.18.2 relay 模块及官方 SDK，所有网络均绑定 loopback 临时端口、home 为临时目录。三轮串行比较必须标明基线（本地直连 / relay E2EE）、样本范围、RSS 是否包含 mock/client，不声称未经测量的 Node 或完整产品性能提升。
+- 严格 Clippy 首次被已同步的 vendor vt100 / workspace 元数据 lint 阻断；不为此改动其他模块。桥接检查与上游阻断分别记录，格式只定向处理本任务源码。
+
+## 14. 第 11 轮安全与独立验收合同
+
+- 继承超时轮次中未提交的接线实现，保持公共 localCredential 鉴权策略；不把其他模块遗留的 vendor 格式改动或 checkout 测试改动纳入本子项目提交。
+- 替换空洞的坏握手测试：真实 WebSocket 发送非法 protected hello、在强制 protected 时尝试 legacy、错误及缺失凭据、篡改已认证密文、超长应用帧，均验证只关闭该会话，健康会话业务与控制 Ping/Pong继续工作。覆盖握手期限释放名额、本地连接占满后远端独立准入、控制断线后的新 Noise/hello/订阅恢复。
+- 正向 TLS 单测必须同时使用真正的临时 CA 证书链、真实 Noise endpoint 和公共 dispatcher，验证加密请求、响应与停机 EOF；生产没有自定义根或跳过验证入口。
+- 独立 Node Oracle 使用真实 v0.18.2 E2EE 模块驱动 loopback mock，并通过正式 `paseo-daemon --home <temp> --listen 127.0.0.1:0` 验证配置/身份加载与 SIGTERM 回收。报告 protected/legacy、拒绝及重连的实际结果，并明确无凭据官方配对客户端尚未兼容。
+- 三轮串行测量使用同一 release daemon 的本地直连与 relay protected E2EE 为比较对象，记录每轮样本数、nearest-rank P50/P99/最大耗时、墙钟时间及 daemon 独立 `/proc/<pid>/status` RSS（不含 Node mock/client）。此比较衡量加密中继开销，不能称为相对 Node 的提速，也不替代 5 分钟混合 Provider/PTY 完整产品验收。
+
+## 12. 第 8 轮正式实现记录
+
+- 已同步 `paseo-relay` 的实际 `Transport` / `SecureChannel` 接口；daemon 每个 relay 数据 WebSocket 独立建立 protected 或 legacy channel，TLS、Noise 和 hello 凭据三层分别校验，应用帧经同一公共 `SessionDispatcher` 进入远端高优队列。
+- 已把正式 bridge 生命周期接入 `SessionServer` 和 `paseo-daemon` main：显式 home 读取 relay 配置、server-id、daemon keypair；relay 未启用时不创建 bridge 或 keypair，停机统一回收控制、数据和本地会话任务。
+- loopback E2EE 测试覆盖 protected / legacy 正向会话、公共 localCredential 鉴权、项目列表业务分发以及 malformed handshake 不进入 dispatcher；测试端口全部由 `127.0.0.1:0` 分配。
+- 与官方 v0.18.2 的已知兼容边界保持明确：仅有 pairing 公钥而没有 localCredential 的客户端会被公共 hello 鉴权拒绝；不能把 TLS 或 Noise 握手当作 daemon 业务授权。官方客户端使用 daemon localCredential 时，受保护 relay 通道的帧合同一致。
+- 本轮新增/修正测试时发现并修复 mock relay 角色错误：daemon 是出站 WebSocket client，loopback mock 必须以 WebSocket server 接受数据 socket，再作为 E2EE client 发起握手；此前错误使用 client upgrade 会得到 HTTP 版本错误，未代表产品实现缺陷。
+- 尚未填报官方 UI、线上中继、完整负载 P99/RSS；这些属于后续独立验收，不以当前 loopback 功能测试冒充。
