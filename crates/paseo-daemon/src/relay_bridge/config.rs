@@ -96,6 +96,12 @@ impl RelayConfig {
 }
 
 impl ResolvedRelayConfig {
+    #[cfg(test)]
+    pub(crate) fn with_test_tls_roots(mut self, roots: rustls::RootCertStore) -> Result<Self> {
+        self.tls = Some(tls_client_config(roots)?);
+        Ok(self)
+    }
+
     // Immutable roots/provider configuration is shared across this bridge's
     // control and data dials, without installing a process-global provider.
     pub(super) fn connector(&self) -> Option<Connector> {

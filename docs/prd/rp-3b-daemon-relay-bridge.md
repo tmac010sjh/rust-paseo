@@ -137,6 +137,14 @@
 - 独立 Node Oracle 使用真实 v0.18.2 E2EE 模块驱动 loopback mock，并通过正式 `paseo-daemon --home <temp> --listen 127.0.0.1:0` 验证配置/身份加载与 SIGTERM 回收。报告 protected/legacy、拒绝及重连的实际结果，并明确无凭据官方配对客户端尚未兼容。
 - 三轮串行测量使用同一 release daemon 的本地直连与 relay protected E2EE 为比较对象，记录每轮样本数、nearest-rank P50/P99/最大耗时、墙钟时间及 daemon 独立 `/proc/<pid>/status` RSS（不含 Node mock/client）。此比较衡量加密中继开销，不能称为相对 Node 的提速，也不替代 5 分钟混合 Provider/PTY 完整产品验收。
 
+## 15. 第 13 轮闭环验收范围
+
+- 接续现有未提交的 TLS 闭环测试，实际运行临时 CA → TLS WebSocket → protected Noise → 公共 localCredential hello → project.list → 控制心跳 → 统一停机；所有读取须有期限，防止测试挂起。
+- 新增可复现 Node 验收脚本，仅加载只读 v0.18.2 relay/client 模块、启动本 worktree 的正式二进制、隔离 home 和 loopback mock。以真实 Node 加密客户端分别验证 protected / legacy、凭据拒绝、控制断线后新握手、多个远端并行、SIGTERM 回收；SDK 路由与鉴权差异按实际结果记录。
+- 正式入口同时检查 relay 禁用不创建身份、旧配置默认启用、非法身份启动失败且错误输出脱敏。Oracle 必须失败即退出，不能把跳过的场景标成通过。
+- 三轮串行 release 基线为同一二进制的本地直连，实验为 protected relay；记录原始 RPC 耗时、nearest-rank P50/P99/最大值、独立 daemon RSS 与墙钟时间。此测量仅覆盖 loopback 的 relay 开销，不代表 Node 性能或全产品混合负载。
+- 保留进入本轮时已有的 checkout 与 vendor 未提交改动，提交只包含本子项目文件。构建统一使用磁盘专属 target，不再使用 `/dev/shm`。
+
 ## 12. 第 8 轮正式实现记录
 
 - 已同步 `paseo-relay` 的实际 `Transport` / `SecureChannel` 接口；daemon 每个 relay 数据 WebSocket 独立建立 protected 或 legacy channel，TLS、Noise 和 hello 凭据三层分别校验，应用帧经同一公共 `SessionDispatcher` 进入远端高优队列。

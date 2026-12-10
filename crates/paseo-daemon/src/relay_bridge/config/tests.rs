@@ -1,6 +1,7 @@
 //! Loopback TLS contract tests. Each fixture creates an ephemeral CA/key in
 //! memory; no trust bypass, persisted private key, DNS, home or external relay.
-//! The handler only observes task lifetimes and never sends application data.
+//! Lifecycle probes observe ownership only; the final test additionally runs
+//! real protected Noise, public admission, and application dispatch over TLS.
 use std::{collections::HashMap, num::NonZeroUsize, sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
@@ -28,8 +29,15 @@ use url::Url;
 use super::{RelayConfig, ResolvedRelayConfig, tls_client_config};
 use crate::relay_bridge::{
     BridgePhase, BridgeStatus, RelayBridge, RelayDataHandler, RelayLimits, RelaySessionContext,
-    RelayWebSocket, SessionToken,
+    RelayWebSocket, SessionToken, WebSocketTransport,
 };
+use crate::{
+    auth::LocalCredential,
+    dispatch::SessionDispatcher,
+    server::{RelaySessionConfig, SessionServer, SessionServerConfig},
+};
+use paseo_relay::{Frame, SecurityMode, crypto::export_public_key, open_client_secure_channel};
+use paseo_storage::HomeStorage;
 
 type MockSocket = WebSocketStream<TlsStream<TcpStream>>;
 const DEADLINE: Duration = Duration::from_secs(5);
@@ -445,4 +453,106 @@ async fn invalid_data_certificate_releases_only_its_slot_and_preserves_control()
         reclaimed.push(timeout(DEADLINE, drops.recv()).await.unwrap().unwrap());
     }
     assert!(reclaimed.contains(&healthy) && reclaimed.contains(&replacement));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tls_noise_and_public_dispatcher_form_one_trusted_loopback_path() {
+    let ca = TestCa::new();
+    let tls = ca.acceptor("127.0.0.1", false);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let home_dir = tempfile::tempdir().unwrap();
+    let home = HomeStorage::new(home_dir.path());
+    const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    home.write_config(json!({"daemon":{"relay":{
+        "enabled":true,
+        "endpoint":listener.local_addr().unwrap().to_string(),
+        "useTls":true,
+        "requireProtectedSecurity":true
+    }}}))
+    .await
+    .unwrap();
+    home.write_server_id("fixture-server".into()).await.unwrap();
+    home.write_local_credential(TOKEN.into()).await.unwrap();
+
+    let mut config = SessionServerConfig::default();
+    config.transport.listen = "127.0.0.1:0".parse().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let mut relay = RelaySessionConfig::load(&home).await.unwrap().unwrap();
+    let client_public = export_public_key(&relay.keypair.public_key);
+    relay.relay = relay.relay.with_test_tls_roots(ca.roots()).unwrap();
+    relay.limits = RelayLimits {
+        max_sessions: NonZeroUsize::new(2).unwrap(),
+        reconnect_initial: Duration::from_millis(10),
+        reconnect_max: Duration::from_millis(20),
+        ..RelayLimits::default()
+    };
+    let server = SessionServer::bind_with_relay(
+        config,
+        dispatcher,
+        LocalCredential::from_token(TOKEN).unwrap(),
+        Some(relay),
+    )
+    .await
+    .unwrap();
+
+    let (url, mut control) = accept(&listener, &tls).await;
+    assert_url(&url, None);
+    send(
+        &mut control,
+        json!({"type":"connected","connectionId":"tls-client"}),
+    )
+    .await;
+    let (url, socket) = accept(&listener, &tls).await;
+    assert_url(&url, Some("tls-client"));
+    let transport = WebSocketTransport::new(socket, 128 * 1024, Duration::from_secs(2));
+    let mut channel = timeout(
+        DEADLINE,
+        open_client_secure_channel(transport, &client_public, SecurityMode::Protected),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(channel.security_mode(), SecurityMode::Protected);
+    channel
+        .send(&Frame::text(
+            json!({
+                "type":"hello", "clientId":"tls-e2ee", "clientType":"cli",
+                "protocolVersion":1,
+                "auth":{"kind":"localCredential","token":TOKEN}
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let initial = timeout(DEADLINE, channel.receive())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let initial: Value = serde_json::from_slice(&initial.data).unwrap();
+    assert_eq!(initial["message"]["payload"]["status"], "server_info");
+    channel
+        .send(&Frame::text(
+            json!({"type":"session","message":{
+                "type":"project.list.request","requestId":"tls-projects"
+            }})
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let response = timeout(DEADLINE, channel.receive())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let response: Value = serde_json::from_slice(&response.data).unwrap();
+    assert_eq!(response["message"]["type"], "project.list.response");
+    assert_eq!(response["message"]["payload"]["requestId"], "tls-projects");
+
+    pong(&mut control).await;
+    timeout(DEADLINE, server.shutdown()).await.unwrap().unwrap();
+    assert!(matches!(
+        timeout(DEADLINE, channel.receive()).await,
+        Ok(Ok(None)) | Ok(Err(_))
+    ));
 }
