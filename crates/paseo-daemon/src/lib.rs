@@ -32,4 +32,6 @@ pub mod timeline;
 mod timeline_projection;
 pub mod transport;
 
+pub mod relay_bridge;
+
 pub const DAEMON_NAME: &str = "rust-paseo-daemon";

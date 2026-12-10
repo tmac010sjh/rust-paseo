@@ -186,13 +186,19 @@ impl SessionDispatcher {
         &self.manager
     }
 
-    /// This is the only unsolicited initialization message in the current profile.
+    /// Compatibility entry point for local-only callers.
     pub fn initial_state(&self) -> Value {
+        self.initial_state_with_relay(false)
+    }
+
+    /// The client uses this capability to reject a legacy downgrade when the
+    /// configured daemon policy requires protected relay endpoint security.
+    pub fn initial_state_with_relay(&self, relay_protected_security: bool) -> Value {
         json!({"type":"status", "payload": {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "directorySync":false, "terminalCollection":true, "creationLifecycle":false,
+            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":false,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
@@ -725,6 +731,9 @@ impl SessionDispatcher {
     }
 
     async fn create_workspace(&self, request: &Value) -> Result<(Value, Option<Value>)> {
+        if request["source"]["kind"] == "worktree" {
+            PersistentDirectory::validate_worktree_request(request)?;
+        }
         let lease = self.creation_lease("workspace", request).await?;
         if let Some(lease) = &lease {
             let record = lease.read().await?;

@@ -1,0 +1,1116 @@
+{
+  "passed": true,
+  "scope": "W3.2 round14 public admission wire and strict SDK compatibility",
+  "prd": "docs/prd/rp-3b-daemon-relay-bridge.md#17",
+  "baseline": "@getpaseo/{server,protocol,relay,client} v0.18.2 read only",
+  "command": "PASEO_RELAY_DAEMON=<task-target>/release/paseo-daemon node scripts/relay_bridge_admission_oracle.mjs",
+  "opt_in": "daemon.auth.mode=nodeCompatible; password hash uses Node daemon.auth.password; missing mode remains strict localCredential",
+  "network": "Only ephemeral loopback mock/listeners; private disposable homes; no production relay or 6767",
+  "wire_cases": [
+    {
+      "mode": "strict-default",
+      "transport": "local",
+      "case": "no-auth",
+      "result": "password_required"
+    },
+    {
+      "mode": "strict-default",
+      "transport": "local",
+      "case": "password",
+      "result": "incorrect_password"
+    },
+    {
+      "mode": "strict-default",
+      "transport": "protected",
+      "case": "no-auth",
+      "result": "password_required"
+    },
+    {
+      "mode": "strict-default",
+      "transport": "protected",
+      "case": "password",
+      "result": "incorrect_password"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "no-auth",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "local-wrong",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "local-empty",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "password-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "password-wrong",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "password-empty",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "local",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "no-auth",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "local-wrong",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "local-empty",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "password-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "password-wrong",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "password-empty",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "protected",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "no-auth",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "local-wrong",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "local-empty",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "password-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "password-wrong",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "password-empty",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-no-password",
+      "transport": "legacy",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "no-auth",
+      "node": "password_required",
+      "rust": "password_required",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "local-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "local-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "password-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "password-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "password-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "local",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "no-auth",
+      "node": "password_required",
+      "rust": "password_required",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "local-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "local-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "password-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "password-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "password-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "protected",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "no-auth",
+      "node": "password_required",
+      "rust": "password_required",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "local-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "local-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "password-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "password-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "password-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-with-password",
+      "transport": "legacy",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "no-auth",
+      "node": "password_required",
+      "rust": "password_required",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "local-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "local-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "password-correct",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "password-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "password-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "local",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "no-auth",
+      "node": "password_required",
+      "rust": "password_required",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "local-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "local-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "password-correct",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "password-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "password-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "protected",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "no-auth",
+      "node": "password_required",
+      "rust": "password_required",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "local-correct",
+      "node": "admitted",
+      "rust": "admitted",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "local-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "local-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": false
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "password-correct",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "password-wrong",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "password-empty",
+      "node": "incorrect_password",
+      "rust": "incorrect_password",
+      "node_resolver_exception_handled_by_websocket_admission": true
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "null-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "string-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "unknown-auth",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "null-password",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "null-token",
+      "node": "schema_rejected",
+      "rust": "closed_before_admission"
+    },
+    {
+      "mode": "node-invalid-cost",
+      "transport": "legacy",
+      "case": "wrong-version-before-admission",
+      "result": "incompatible_protocol"
+    }
+  ],
+  "sdk_cases": [
+    {
+      "case": "node-no-password-no-auth",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-wrong-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-wrong-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-empty-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-empty-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-local-no-auth",
+      "transport": "local",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-no-password-no-auth-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-with-password-no-auth",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-with-password-wrong-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-with-password-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
+      "case": "node-with-password-wrong-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-with-password-empty-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-empty-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-local-no-auth",
+      "transport": "local",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-no-auth-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-with-password-authenticated-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "admitted"
+    },
+    {
+      "case": "node-invalid-cost-no-auth",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-invalid-cost-wrong-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-invalid-cost-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    },
+    {
+      "case": "node-invalid-cost-wrong-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "incorrect_password"
+    },
+    {
+      "case": "node-invalid-cost-empty-password",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-empty-local-credential",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-local-no-auth",
+      "transport": "local",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-no-auth-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": false,
+      "result": "password_required"
+    },
+    {
+      "case": "node-invalid-cost-authenticated-after-control-reconnect",
+      "transport": "protected",
+      "local_credential_supplied": true,
+      "result": "admitted"
+    }
+  ],
+  "configuration_cases": [
+    {
+      "case": "null",
+      "node": "config_rejected",
+      "rust": "startup_rejected_redacted"
+    },
+    {
+      "case": "empty",
+      "node": "config_rejected",
+      "rust": "startup_rejected_redacted"
+    },
+    {
+      "case": "wrong-type",
+      "node": "config_rejected",
+      "rust": "startup_rejected_redacted"
+    },
+    {
+      "case": "bad-format",
+      "node": "config_rejected",
+      "rust": "startup_rejected_redacted"
+    }
+  ],
+  "elapsed_ms": 3626.299,
+  "isolation": "After each bad hello, a healthy encrypted project.list and control ping/pong still pass; middleware sees no credential/RPC plaintext; SIGTERM reclaims sockets",
+  "compatibility": "Actual strict browser SDK without password or localCredential connects over protected Noise in explicit no-password mode, lists projects, and reconnects after control loss. Raw real Node legacy channel also passes credential-free hello.",
+  "excluded": [
+    "official UI browser journey",
+    "production relay",
+    "full-product 5-minute Provider/PTY mixed load",
+    "environment password configuration",
+    "password rotation while running"
+  ]
+}

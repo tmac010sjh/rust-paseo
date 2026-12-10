@@ -215,6 +215,20 @@
       "extra_instructions": "严禁触碰真实 ~/.paseo/ 写入或停止生产 Paseo Daemon。"
     },
     {
+      "id": "rp-3f-pr-worktree-checkout",
+      "name": "PR worktree checkout后端兼容与CLI解阻",
+      "short_name": "PR checkout 后端",
+      "weight": 1.0,
+      "wave": 3,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "lock_model": true,
+      "depends_on": ["rp-1d-git-worktree-service", "rp-3a-daemon-ws-core"],
+      "goal": "基于 pi-dev/merge-integration-main，按 docs/prd/rp-3f-pr-worktree-checkout.md 补齐 workspace.create.request 的有界 PR 获取/检出公共后端，解阻 rp-3c 第16轮 checkout-pr。对照只读 Node v0.18.2 的 checkoutSource、缺省 forge、githubPrNumber/action 语义；复用有界异步 Git、仓库写锁与缓存失效，真实 fetch 合成 PR refs 后创建 Paseo-owned worktree、持久化 descriptor，严格校验输入、关闭交互、脱敏错误与失败回收。用临时 home/普通仓库/本地 bare remote 完成 Git、Daemon RPC 正向E2E、兼容/并发/失败/重开验证和整包门禁。仅修改必要 Git/Daemon 实现、专属 PRD/台账/测试/Oracle/本任务配置，不修改 CLI、Provider、lifecycle、生产资源或其他任务证据。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3f-pr-worktree-checkout RUST_TEST_THREADS=1 cargo test --locked -p paseo-git -p paseo-daemon -j 1",
+      "extra_instructions": "不得合入未done来源、调用真实forge API/读取真实凭据/派生模型会话；构建不得写入/dev/shm。每个可编译阶段提交并刷新handoff。交付固定SHA与脱敏证据；合入者先审阅包含本ID的显式配置执行integration_gate plan，保留done及独立验收门禁。后端独立验收并合入后，rp-3c才恢复CLI命令E2E，不宣称全CLI或官方UI验收完成。"
+    },
+    {
       "id": "merge-integration-main",
       "name": "常驻主干合入与全量 Cargo 集成门禁",
       "short_name": "常驻主干合入",

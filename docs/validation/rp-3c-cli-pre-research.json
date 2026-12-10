@@ -1,0 +1,57 @@
+{
+  "task": "rp-3c-rust-cli",
+  "stage": "pre-research",
+  "prd": "docs/prd/rp-3c-rust-cli.md",
+  "implementation_commit": "d319867",
+  "tests": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-3c-rust-cli cargo test -p paseo-cli --offline -j 2",
+    "result": "pass",
+    "rust_tests": 30,
+    "contract_tests": 16,
+    "golden_corpus_tests": 1,
+    "timeline_tests": 13,
+    "oracle_vectors_in_golden_test": 27,
+    "homes": "Temporary isolated HOME; no production home reads or writes",
+    "network": "No network requests, no provider sessions"
+  },
+  "independent_oracles": {
+    "baseline": "@getpaseo/cli@0.18.2",
+    "method": "Read-only original bundled source executed in VM with imports removed and in-memory clients; structural JSON comparison against compiled Rust examples",
+    "projection_script": "scripts/cli_offline_oracle.mjs",
+    "projection_cases": 27,
+    "projection_result": "pass",
+    "timeline_script": "scripts/cli_timeline_oracle.mjs",
+    "history_cases": 5,
+    "logs_filter_tail_follow_cases": 30,
+    "timeline_result": "pass",
+    "total_differential_cases": 62,
+    "golden_source_sha256": "Recorded in crates/paseo-cli/tests/fixtures/oracle_vectors.json and verified against installed original modules",
+    "timeline_source_sha256": "a8fb20b01b01f98c99064fc8627afdfb41bee7f82943e1f57413e3a0f5806312"
+  },
+  "startup_benchmark": {
+    "command": "python3 scripts/bench_cli_startup.py --binary /dev/shm/rust-paseo-wt-rp-3c-rust-cli/release/rust-paseo --original-cli /home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/bin/paseo --iterations 30 --output target/rp-3c/startup-release.json",
+    "profile": "Rust release, optimized; Node v26.13.1 original CLI v0.18.2",
+    "scope": "Fresh process per invocation + offline help/version + exit; warm filesystem cache, isolated temporary home; no daemon request",
+    "measurement": "Python perf_counter_ns; 3 warmups then 30 sequential samples per scenario; nearest-rank percentiles; shared host under parallel development load",
+    "results": {
+      "rust": {
+        "version": {"samples":30,"p50_ms":2.570,"p95_ms":3.594,"p99_ms":3.620,"min_ms":1.648,"max_ms":3.620,"mean_ms":2.649},
+        "help": {"samples":30,"p50_ms":2.859,"p95_ms":3.197,"p99_ms":3.253,"min_ms":2.593,"max_ms":3.253,"mean_ms":2.887}
+      },
+      "original": {
+        "version": {"samples":30,"p50_ms":95.792,"p95_ms":551.262,"p99_ms":580.799,"min_ms":65.281,"max_ms":580.799,"mean_ms":146.591},
+        "help": {"samples":30,"p50_ms":117.709,"p95_ms":351.918,"p99_ms":419.033,"min_ms":66.426,"max_ms":419.033,"mean_ms":154.581}
+      }
+    },
+    "help_p50_speedup": "41.2x (117.709 / 2.859 ms)",
+    "version_p50_speedup": "37.3x (95.792 / 2.570 ms)",
+    "request_latency": "not measured; daemon integration pending",
+    "memory": "not measured"
+  },
+  "known_limits": [
+    "Product binary parses and validates all scoped commands but returns TRANSPORT_UNAVAILABLE for daemon execution; no successful run/send/archive is claimed",
+    "No formal WS/Unix handshake, authentication, request dispatch, provider execution, wait/follow transport or daemon lifecycle integration yet",
+    "rp-1a protocol task handoff done but not integrated into this worktree; rp-3a daemon task remains in pre-research",
+    "62 offline differential cases verify presentation and timeline algorithms, not real daemon or official-client interoperability"
+  ]
+}
