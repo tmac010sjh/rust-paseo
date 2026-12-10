@@ -25,6 +25,20 @@ async fn credential_is_loaded_from_explicit_temporary_home_and_debug_is_redacted
 }
 
 #[test]
+fn sdk_owned_subscription_capability_uses_wire_snake_case() {
+    let credential = LocalCredential::from_token(TOKEN).unwrap();
+    for (capabilities, modern) in [
+        (json!({"owned_subscriptions":true}), true),
+        (json!({"owned_subscriptions":false}), false),
+        (json!({"ownedSubscriptions":true}), false),
+        (json!({}), false),
+    ] {
+        let hello = HelloRequest::parse(json!({"type":"hello","clientId":"fixture","clientType":"cli","protocolVersion":1,"auth":{"kind":"localCredential","token":TOKEN},"capabilities":capabilities})).unwrap().authenticate(&credential, 1).unwrap();
+        assert_eq!(hello.owned_subscriptions, modern);
+    }
+}
+
+#[test]
 fn hello_gate_rejects_missing_password_wrong_token_and_wrong_version() {
     let credential = LocalCredential::from_token(TOKEN).unwrap();
     let base = json!({"type":"hello","clientId":"fixture","clientType":"cli","protocolVersion":1});

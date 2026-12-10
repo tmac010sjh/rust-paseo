@@ -233,7 +233,15 @@ impl SessionDispatcher {
                         )
                     ) && let Some(context) = context
                     {
-                        Ok(context.checkout_events.control(&request))
+                        match context.checkout_events.control(
+                            &self.checkout_pipeline,
+                            &context.outbound,
+                            &context.stopping,
+                            &request,
+                        ) {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
                     } else if matches!(
                         request["type"].as_str(),
                         Some(

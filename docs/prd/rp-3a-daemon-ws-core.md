@@ -60,7 +60,7 @@
 | `crates/paseo-daemon/src/{terminal_collections,terminal_collection_tests}.rs`、`scripts/rp-3a-terminal-collection-oracle.mjs`、`crates/paseo-daemon/fixtures/terminal-collection-oracle-result.json` | per-connection legacy directory slots、完整过滤快照/失效扇出/活跃 PTY 退出与归档移除、strict SDK 与 Node controller lifecycle Oracle |
 | `crates/paseo-daemon/src/{diff_subscriptions,git_execution,git_routes}.rs`、`tests/diff_subscriptions.rs`、`scripts/rp-3a-diff-subscription-oracle.mjs`、`fixtures/{diff-subscription,git-diff-round37}-oracle-result.json` | 连接所属 legacy diff 槽位、独立有界顺序控制队列、共享 Git Singleflight、变化轮询/替换围栏/背压退出、TCP/Unix 与只读 Node checkout/SDK Oracle，以及本轮持续/一次性读取回归证据 |
 | `crates/paseo-daemon/src/{git_mutations,git_mutation_tests}.rs`、`tests/git_mutations.rs`、`scripts/rp-3a-git-mutation-oracle.mjs`、`fixtures/git-mutation-oracle-result.json` | 第 48–50 轮当前分支重命名/本地刷新、仓库级写入队列、断线后完成与读缓存失效、隔离 TCP/Unix 和只读 Node/SDK 验证 |
-| `crates/paseo-daemon/src/{checkout_pipeline,checkout_events}.rs`、`tests/checkout_pipeline.rs`、`tests/checkout_events.rs`、`crates/paseo-storage/src/registry.rs`、`crates/paseo-storage/tests/branch_batch.rs`、`scripts/rp-3a-checkout-status-oracle.mjs` | 第 53 轮共享事实需求/退休、checkout status 首帧与连接所有权、文件队列内事实围栏、条件批量分支补写及隔离网络/Node 验证 |
+| `crates/paseo-daemon/src/{checkout_pipeline,checkout_pipeline_tests,checkout_events,checkout_event_tests}.rs`、`crates/paseo-daemon/tests/{checkout_pipeline,checkout_subscriptions,auth}.rs`、`crates/paseo-storage/src/registry.rs`、`crates/paseo-storage/tests/branch_batch.rs`、`scripts/rp-3a-checkout-status-oracle.mjs` | 第 53–54 轮共享事实需求/退休、checkout status 首帧与连接所有权、文件队列内事实围栏、条件批量分支补写及隔离网络/Node 验证 |
 | `crates/paseo-daemon/tests/terminal_dispatch.rs` | 正式 Timeline 持久化/分页、真实 WebSocket 订阅切换与断线恢复 |
 | `crates/paseo-daemon/tests/timeline_projection.rs`、`scripts/rp-3a-projection-oracle.mjs`、`fixtures/projection-cases.json` | 合并/整轮/游标向量、只读 Node TimelineProjection 与 canonical 扩展差分；strict SDK 默认分页由 timeline-oracle 验证 |
 | `crates/paseo-daemon/tests/session_dispatch.rs` | 正式目录/Agent CRUD、重启恢复、创建去重和 50 客户端并发重连 |
@@ -481,6 +481,15 @@ node scripts/rp-3a-git-mutation-oracle.mjs /home/ubuntu/ws/project/rust-paseo/ta
 - owner generation、fact epoch、record identity 分别围栏释放/重入、Git 失效/旧结果、archive/换根/同 ID 重建；Git 使用共享配额，发布及 enqueue 都验证 epoch。目标和会话限额有界，退出移除观察需求。
 - 本轮验证入口：`crates/paseo-daemon/tests/checkout_pipeline.rs`、`crates/paseo-storage/tests/branch_batch.rs`。本候选未完成：owner 尚未参与 canonical producer 生命周期，epoch 失效与 sink 等待 CRUD 队列之间仍存在竞争，目录有序提交流尚未接入真实连接，Node/SDK Oracle 与 1/50 客户端三轮基准未执行。不得将此候选标为可合并或验收通过。
 - Release 预热构建耗时 13m41s，仅证明编辑前快照可构建。指定 checkout_pipeline 测试等待该构建锁后开始编译，因原 900s 时间盒将尽而终止，没有测试运行成功记录。后续 storage 定向运行结果以 `worker_C_result.json` 和实际日志为准；不宣称性能收益。
+
+## 第 54 轮 One-Pump 生命周期与围栏补齐合同
+
+- 继续第 53 轮合同。当前基线实际不能编译（branch sink 缺少 `fence`，测试引用不存在的 `observe()`），先恢复可编译状态，不沿用第 50 轮的 141 项通过统计作为当前结果。
+- 观察租约按连接需求计数；无需求时清空目标、撤销事实与排队 patch，归档/移除最后一个别名时退休 canonical root。发现及泵任务共用有界任务预算，旧任务退出前仍占预算；任何 await 前后均核对该轮需求和 root 身份。
+- mutation 的同步 `fact_epoch` 与每份事实的可撤销 fence 同时覆盖读取、latest、状态入队及 storage 原写队列内接纳。相同 root 的多个 workspace cwd 共享读取，但按各自 cwd 回显；分支批写通过别名找到 canonical fact，只修改 branch。
+- 状态事件用最新事实快照衔接首帧和实时流，按 owner/cwd 去重；modern 每个 owner 带各自 subscriptionId，legacy 隐式事件持续到断线且显式 events owner 只保留一个。ACK 与首帧共用连接短锁，控制帧按 socket 顺序排队，满队列只关闭对应连接。其他尚未支持的 session event 类型须明确拒绝，不能给出虚假成功。
+- 本轮保留 `directorySync=false`，不宣称目录 wire 增量、完整 modern subscription 家族、官方 UI/Relay、长负载与三轮耗时/RSS 已验收。测试/Oracle 结果在完成后补记。
+- 只读官方 `CLIENT_CAPS.ownedSubscriptions` 实际 wire key 为 `owned_subscriptions`；候选错误读取 camelCase 导致真实 SDK 被误判 legacy。本轮更正并新增握手/真实 SDK 回归，仍不宣告完整 `features.ownedSubscriptions`（diff/terminal 等家族未完成）。
 
 ## 第 53 轮 One-Pump 候选修复合同
 

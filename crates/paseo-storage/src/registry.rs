@@ -161,7 +161,10 @@ impl JsonRegistry {
                 let current = inner.index.get(&id);
                 let valid = current.as_ref().is_some_and(|current| {
                     Arc::ptr_eq(current, &patch.expected_record)
-                        && patch.fence.as_ref().is_none_or(BranchPatchFence::is_current)
+                        && patch
+                            .fence
+                            .as_ref()
+                            .is_none_or(BranchPatchFence::is_current)
                         && current["cwd"] == patch.cwd
                         && current["archivedAt"].is_null()
                         && matches!(
@@ -243,20 +246,29 @@ pub struct BranchPatchFence {
 }
 impl Default for BranchPatchFence {
     fn default() -> Self {
-        Self { active: Arc::new(AtomicBool::new(true)), source: None }
+        Self {
+            active: Arc::new(AtomicBool::new(true)),
+            source: None,
+        }
     }
 }
 impl BranchPatchFence {
     pub fn from_epoch(epoch: Arc<AtomicU64>) -> Self {
         let expected = epoch.load(Ordering::Acquire);
-        Self { source: Some((epoch, expected)), ..Self::default() }
+        Self {
+            source: Some((epoch, expected)),
+            ..Self::default()
+        }
     }
     pub fn invalidate(&self) {
         self.active.store(false, Ordering::Release);
     }
     pub fn is_current(&self) -> bool {
         self.active.load(Ordering::Acquire)
-            && self.source.as_ref().is_none_or(|(epoch, expected)| epoch.load(Ordering::Acquire) == *expected)
+            && self
+                .source
+                .as_ref()
+                .is_none_or(|(epoch, expected)| epoch.load(Ordering::Acquire) == *expected)
     }
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -275,6 +287,110 @@ pub struct RegistryCommit {
     pub sequence: u64,
     pub changes: Vec<RegistryChange>,
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::{sync::atomic::AtomicU64, time::Duration};
+    use tokio::time::timeout;
+
+    #[tokio::test]
+    async fn queued_branch_facts_recheck_epoch_and_revocation_after_crud_admission() {
+        let home = tempfile::tempdir().unwrap();
+        let registry = JsonRegistry::open(home.path().join("workspaces.json"), "workspaceId")
+            .await
+            .unwrap();
+        for id in ["epoch", "retired", "healthy"] {
+            registry.upsert(json!({"workspaceId":id,"cwd":id,"kind":"local_checkout","branch":"old","archivedAt":null})).await.unwrap();
+        }
+        let epoch = Arc::new(AtomicU64::new(7));
+        let epoch_fence = BranchPatchFence::from_epoch(epoch.clone());
+        let retired = BranchPatchFence::default();
+        let patches = [
+            ("epoch", epoch_fence),
+            ("retired", retired.clone()),
+            ("healthy", BranchPatchFence::default()),
+        ]
+        .into_iter()
+        .map(|(id, fence)| BranchPatch {
+            expected_record: registry.get(id).unwrap(),
+            cwd: id.into(),
+            branch: json!("new"),
+            fence: Some(fence),
+        })
+        .collect();
+        let mut events = registry.subscribe_commits();
+        let before = registry.commit_sequence();
+        let queue = registry.inner.writes.clone().lock_owned().await;
+        let pending = registry.patch_branches(patches);
+        tokio::pin!(pending);
+        // Poll the real operation until it is parked behind the CRUD queue.
+        assert!(
+            timeout(Duration::from_millis(20), &mut pending)
+                .await
+                .is_err()
+        );
+        epoch.fetch_add(1, Ordering::AcqRel);
+        retired.invalidate();
+        drop(queue);
+        assert_eq!(
+            pending.await.unwrap(),
+            [
+                BranchPatchResult::Conflict,
+                BranchPatchResult::Conflict,
+                BranchPatchResult::Updated
+            ]
+        );
+        assert_eq!(registry.get("epoch").unwrap()["branch"], "old");
+        assert_eq!(registry.get("retired").unwrap()["branch"], "old");
+        assert_eq!(registry.get("healthy").unwrap()["branch"], "new");
+        let event = events.recv().await.unwrap();
+        assert_eq!(event.sequence, before + 1);
+        assert_eq!(event.changes.len(), 1);
+        assert!(events.try_recv().is_err());
+        let reopened = JsonRegistry::open(home.path().join("workspaces.json"), "workspaceId")
+            .await
+            .unwrap();
+        assert_eq!(reopened.get("epoch").unwrap()["branch"], "old");
+        assert_eq!(reopened.get("healthy").unwrap()["branch"], "new");
+    }
+
+    #[tokio::test]
+    async fn queued_branch_cannot_resurrect_same_id_recreated_record() {
+        let home = tempfile::tempdir().unwrap();
+        let registry = JsonRegistry::open(home.path().join("workspaces.json"), "workspaceId")
+            .await
+            .unwrap();
+        let record = json!({"workspaceId":"a","cwd":"/repo","kind":"local_checkout","branch":"old","archivedAt":null});
+        registry.upsert(record.clone()).await.unwrap();
+        let expected_record = registry.get("a").unwrap();
+        let queue = registry.inner.writes.clone().lock_owned().await;
+        let replacement = registry.upsert(record);
+        tokio::pin!(replacement);
+        assert!(
+            timeout(Duration::from_millis(20), &mut replacement)
+                .await
+                .is_err()
+        );
+        let patch = registry.patch_branches(vec![BranchPatch {
+            expected_record,
+            cwd: "/repo".into(),
+            branch: json!("stale"),
+            fence: Some(BranchPatchFence::default()),
+        }]);
+        tokio::pin!(patch);
+        assert!(
+            timeout(Duration::from_millis(20), &mut patch)
+                .await
+                .is_err()
+        );
+        drop(queue);
+        replacement.await.unwrap();
+        assert_eq!(patch.await.unwrap(), [BranchPatchResult::Conflict]);
+        assert_eq!(registry.get("a").unwrap()["branch"], "old");
+    }
+}
+
 fn committed(inner: &Inner, changes: Vec<RegistryChange>) {
     let sequence = inner.sequence.fetch_add(1, Ordering::AcqRel) + 1;
     let _ = inner.commits.send(RegistryCommit { sequence, changes });

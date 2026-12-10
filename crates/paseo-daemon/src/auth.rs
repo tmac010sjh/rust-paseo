@@ -150,7 +150,7 @@ impl HelloRequest {
                 client_type: raw.client_type,
                 protocol_version: version as i64,
                 terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
-                owned_subscriptions: raw.capabilities["ownedSubscriptions"] == true,
+                owned_subscriptions: raw.capabilities["owned_subscriptions"] == true,
             },
             auth: raw.auth,
         })

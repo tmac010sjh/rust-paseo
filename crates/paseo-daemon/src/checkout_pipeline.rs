@@ -1,14 +1,17 @@
-//! Shared canonical-worktree facts and a separate conditional directory sink.
-//! Disk admission never lies on the status publication path.
+//! Demand-owned canonical-worktree facts and a conditional directory sink.
+//! Status publication never waits for the registry's disk queue.
 use crate::git_execution::GitExecution;
-use paseo_storage::{BranchPatch, JsonRegistry};
+use paseo_storage::{BranchPatch, BranchPatchFence, JsonRegistry};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::Duration,
 };
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, broadcast};
+
+const TARGET_LIMIT: usize = 256;
+const POLL: Duration = Duration::from_millis(500);
 
 #[derive(Clone)]
 pub struct CheckoutPipeline(Arc<Inner>);
@@ -16,68 +19,99 @@ struct Inner {
     execution: GitExecution,
     registry: JsonRegistry,
     state: Mutex<State>,
+    jobs: Arc<Semaphore>,
     wake: Notify,
-    changed: broadcast::Sender<(String, Value)>,
+    changed: broadcast::Sender<()>,
 }
 #[derive(Default)]
 struct State {
     stopped: bool,
-    roots: HashMap<String, Fact>,
-    discovering: HashSet<String>,
+    observers: usize,
+    generation: u64,
+    next_id: u64,
+    targets: HashMap<String, Option<String>>,
+    discovering: HashMap<String, u64>,
+    roots: HashMap<String, Root>,
 }
-#[derive(Default)]
+struct Root {
+    id: u64,
+    version: u64,
+    payload: Option<Fact>,
+}
 struct Fact {
-    epoch: u64,
-    payload: Option<Value>,
+    value: Value,
+    fence: BranchPatchFence,
 }
+impl Root {
+    fn revoke(&mut self) {
+        self.version = self.version.wrapping_add(1);
+        if let Some(fact) = self.payload.take() {
+            fact.fence.invalidate();
+        }
+    }
+}
+impl State {
+    fn retire(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.targets.clear();
+        // In-flight discovery keeps its job budget until Git has completed.
+        for root in self.roots.values_mut() {
+            root.revoke();
+        }
+        self.roots.clear();
+    }
+}
+
+/// Dropping the final lease retires all facts without waiting for disk or Git.
+/// Already admitted reads retain their execution/job permits until reaped.
+pub struct CheckoutObservation(Weak<Inner>);
+impl Drop for CheckoutObservation {
+    fn drop(&mut self) {
+        let Some(inner) = self.0.upgrade() else {
+            return;
+        };
+        let mut state = inner.state.lock().unwrap();
+        state.observers -= 1;
+        if state.observers == 0 {
+            state.retire();
+            inner.wake.notify_waiters();
+        }
+    }
+}
+
 impl CheckoutPipeline {
     pub fn new(execution: GitExecution, registry: JsonRegistry) -> Self {
         let pipeline = Self(Arc::new(Inner {
             execution,
             registry,
             state: Mutex::new(State::default()),
+            jobs: Arc::new(Semaphore::new(TARGET_LIMIT)),
             wake: Notify::new(),
             changed: broadcast::channel(256).0,
         }));
         let mut invalidations = pipeline.0.execution.subscribe_invalidations();
         let weak = Arc::downgrade(&pipeline.0);
         tokio::spawn(async move {
-            while invalidations.recv().await.is_ok() {
-                let Some(inner) = weak.upgrade() else { break };
-                CheckoutPipeline(inner).invalidate();
+            loop {
+                match invalidations.recv().await {
+                    Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                        let Some(inner) = weak.upgrade() else { break };
+                        CheckoutPipeline(inner).invalidate();
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
             }
         });
         let weak = Arc::downgrade(&pipeline.0);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_millis(500));
+            let mut tick = tokio::time::interval(Duration::from_millis(100));
             loop {
                 tick.tick().await;
                 let Some(inner) = weak.upgrade() else { break };
                 if inner.state.lock().unwrap().stopped {
                     break;
                 }
-                // Discovery is independent per target. A suspended Git operation
-                // cannot stop discovery/publication for a healthy worktree.
-                for record in inner.registry.list_active().into_iter().take(256) {
-                    if !matches!(record["kind"].as_str(), Some("local_checkout" | "worktree")) {
-                        continue;
-                    }
-                    let Some(cwd) = record["cwd"].as_str().map(str::to_owned) else {
-                        continue;
-                    };
-                    {
-                        let mut state = inner.state.lock().unwrap();
-                        if state.discovering.len() >= 256 || !state.discovering.insert(cwd.clone())
-                        {
-                            continue;
-                        }
-                    }
-                    let pipeline = CheckoutPipeline(inner.clone());
-                    tokio::spawn(async move {
-                        pipeline.discover(cwd.clone()).await;
-                        pipeline.0.state.lock().unwrap().discovering.remove(&cwd);
-                    });
-                }
+                CheckoutPipeline(inner).reconcile();
             }
         });
         let weak = Arc::downgrade(&pipeline.0);
@@ -88,112 +122,237 @@ impl CheckoutPipeline {
                 if inner.state.lock().unwrap().stopped {
                     break;
                 }
-                let mut patches = Vec::new();
-                {
-                    // The second epoch fence is the enqueue/snapshot fence.
-                    // No async I/O or queue wait occurs under this lock.
+                let records = inner.registry.list_active();
+                let patches = {
                     let state = inner.state.lock().unwrap();
-                    for record in inner.registry.list_active().into_iter().take(256) {
-                        let Some(cwd) = record["cwd"].as_str() else {
-                            continue;
-                        };
-                        let payload = state
-                            .roots
-                            .values()
-                            .filter_map(|f| f.payload.as_ref())
-                            .find(|p| p["repoRoot"] == cwd);
-                        let Some(payload) = payload else { continue };
-                        if record["branch"] != payload["currentBranch"] {
-                            patches.push(BranchPatch {
-                                expected_record: record.clone(),
+                    records
+                        .into_iter()
+                        .filter_map(|record| {
+                            let cwd = record["cwd"].as_str()?;
+                            let root = state.targets.get(cwd)?.as_ref()?;
+                            let fact = state.roots.get(root)?.payload.as_ref()?;
+                            if !fact.fence.is_current()
+                                || fact.value["isGit"] != true
+                                || record["branch"] == fact.value["currentBranch"]
+                            {
+                                return None;
+                            }
+                            Some(BranchPatch {
                                 cwd: cwd.to_owned(),
-                                branch: payload["currentBranch"].clone(),
-                            });
-                        }
-                    }
-                }
+                                branch: fact.value["currentBranch"].clone(),
+                                fence: Some(fact.fence.clone()),
+                                expected_record: record,
+                            })
+                        })
+                        .take(TARGET_LIMIT)
+                        .collect::<Vec<_>>()
+                };
                 if !patches.is_empty() && inner.registry.patch_branches(patches).await.is_err() {
-                    // One file error fails the complete batch. Re-read records
-                    // and latest facts after a shared backoff, never stale retry.
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    // Retry from fresh records/facts after a shared backoff.
+                    tokio::time::sleep(POLL).await;
                 }
             }
         });
         pipeline
     }
-    async fn discover(&self, cwd: String) {
+
+    pub fn observe(&self) -> CheckoutObservation {
+        self.0.state.lock().unwrap().observers += 1;
+        CheckoutObservation(Arc::downgrade(&self.0))
+    }
+
+    // Only memory snapshots and short critical sections; all path/Git work is
+    // performed by independently admitted jobs after releasing this lock.
+    fn reconcile(&self) {
+        let desired: HashSet<String> = self
+            .0
+            .registry
+            .list_active()
+            .into_iter()
+            .filter(|r| matches!(r["kind"].as_str(), Some("local_checkout" | "worktree")))
+            .filter_map(|r| r["cwd"].as_str().map(str::to_owned))
+            .take(TARGET_LIMIT)
+            .collect();
+        let mut state = self.0.state.lock().unwrap();
+        if state.stopped || state.observers == 0 {
+            return;
+        }
+        for (cwd, id) in &mut state.discovering {
+            if !desired.contains(cwd) {
+                // Keep the job admitted, but revoke its target identity even if
+                // the same cwd is reintroduced before discovery completes.
+                *id = 0;
+            }
+        }
+        state.targets.retain(|cwd, _| desired.contains(cwd));
+        for cwd in desired {
+            state.targets.entry(cwd).or_default();
+        }
+        let roots: HashSet<String> = state.targets.values().flatten().cloned().collect();
+        state.roots.retain(|root, fact| {
+            if roots.contains(root) {
+                true
+            } else {
+                fact.revoke();
+                false
+            }
+        });
+        let pending: Vec<String> = state
+            .targets
+            .iter()
+            .filter(|(cwd, root)| root.is_none() && !state.discovering.contains_key(*cwd))
+            .map(|(cwd, _)| cwd.clone())
+            .collect();
+        for cwd in pending {
+            let Ok(job) = self.0.jobs.clone().try_acquire_owned() else {
+                break;
+            };
+            state.next_id += 1;
+            let id = state.next_id;
+            let generation = state.generation;
+            state.discovering.insert(cwd.clone(), id);
+            let pipeline = self.clone();
+            tokio::spawn(async move {
+                pipeline.discover(cwd, id, generation, job).await;
+            });
+        }
+    }
+
+    async fn discover(&self, cwd: String, id: u64, generation: u64, job: OwnedSemaphorePermit) {
         let root = {
             let _permit = self.0.execution.permit().await;
-            let Ok(repo) = self.0.execution.service().probe(&cwd).await else {
-                return;
-            };
-            repo.root.to_string_lossy().into_owned()
+            self.0
+                .execution
+                .service()
+                .probe(&cwd)
+                .await
+                .ok()
+                .map(|repo| repo.root.to_string_lossy().into_owned())
         };
+        let mut state = self.0.state.lock().unwrap();
+        let current_discovery = state.discovering.remove(&cwd) == Some(id);
+        if !current_discovery
+            || state.stopped
+            || state.observers == 0
+            || state.generation != generation
         {
-            let mut state = self.0.state.lock().unwrap();
-            if state.stopped || state.roots.contains_key(&root) || state.roots.len() >= 256 {
-                return;
-            }
-            state.roots.insert(root.clone(), Fact::default());
+            return;
         }
+        let Some(target) = state.targets.get_mut(&cwd) else {
+            return;
+        };
+        let Some(root) = root else { return };
+        *target = Some(root.clone());
+        if state.roots.contains_key(&root) {
+            // A newly discovered alias can replay an existing canonical fact.
+            let _ = self.0.changed.send(());
+            return;
+        }
+        state.roots.insert(
+            root.clone(),
+            Root {
+                id,
+                version: 0,
+                payload: None,
+            },
+        );
         let weak = Arc::downgrade(&self.0);
         tokio::spawn(async move {
+            let _job = job;
             loop {
                 let Some(inner) = weak.upgrade() else { break };
-                let epoch = {
+                let (fence, version) = {
                     let state = inner.state.lock().unwrap();
+                    let Some(current) = state.roots.get(&root).filter(|r| r.id == id) else {
+                        break;
+                    };
                     if state.stopped {
                         break;
                     }
-                    state.roots[&root].epoch
+                    (
+                        BranchPatchFence::from_epoch(inner.execution.fact_epoch()),
+                        current.version,
+                    )
                 };
                 let request =
                     json!({"type":"checkout_status_request", "requestId":"pump", "cwd":root});
                 if let Ok(response) = crate::git_routes::route(&inner.execution, &request).await {
                     let payload = response["payload"].clone();
                     let mut state = inner.state.lock().unwrap();
-                    if state.stopped {
+                    let Some(current) = state.roots.get_mut(&root).filter(|r| r.id == id) else {
                         break;
-                    }
-                    let fact = state.roots.get_mut(&root).unwrap();
-                    // Reject a pre-mutation load before both publication and
-                    // making the payload eligible for the independent sink.
-                    if fact.epoch == epoch && payload["error"].is_null() {
-                        let changed = fact.payload.as_ref() != Some(&payload);
-                        fact.payload = Some(payload.clone());
+                    };
+                    // The execution epoch is advanced synchronously by mutation,
+                    // before its asynchronous invalidation notification arrives.
+                    if current.version == version
+                        && fence.is_current()
+                        && payload["error"].is_null()
+                    {
+                        let changed = current
+                            .payload
+                            .as_ref()
+                            .is_none_or(|old| !old.fence.is_current() || old.value != payload);
                         if changed {
-                            let _ = inner.changed.send((root.clone(), payload));
+                            current.revoke();
+                            current.payload = Some(Fact {
+                                value: payload,
+                                fence,
+                            });
+                            let _ = inner.changed.send(());
                         }
                     }
                 }
                 tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_millis(500)) => {},
+                    _ = tokio::time::sleep(POLL) => {},
                     _ = inner.wake.notified() => {},
                 }
             }
         });
     }
+
     pub fn latest(&self, cwd: &str) -> Option<Value> {
-        self.0
-            .state
-            .lock()
-            .unwrap()
-            .roots
-            .get(cwd)
-            .and_then(|f| f.payload.clone())
+        let state = self.0.state.lock().unwrap();
+        let root = state.targets.get(cwd)?.as_ref()?;
+        let fact = state.roots.get(root)?.payload.as_ref()?;
+        fact.fence.is_current().then(|| fact.value.clone())
     }
-    pub fn subscribe(&self) -> broadcast::Receiver<(String, Value)> {
+
+    /// Status is a replaceable snapshot, not the registry's durable event log.
+    /// Enqueue and initial replay use this same short memory fence; callbacks
+    /// must be synchronous and must never reenter the pipeline.
+    pub(crate) fn visit_latest(&self, mut visit: impl FnMut(&str, &Value)) {
+        let state = self.0.state.lock().unwrap();
+        for (cwd, root) in &state.targets {
+            let Some(fact) = root
+                .as_ref()
+                .and_then(|r| state.roots.get(r))
+                .and_then(|r| r.payload.as_ref())
+            else {
+                continue;
+            };
+            if fact.fence.is_current() {
+                visit(cwd, &fact.value);
+            }
+        }
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<()> {
         self.0.changed.subscribe()
     }
     pub fn invalidate(&self) {
-        for fact in self.0.state.lock().unwrap().roots.values_mut() {
-            fact.epoch = fact.epoch.wrapping_add(1);
-            fact.payload = None;
+        for root in self.0.state.lock().unwrap().roots.values_mut() {
+            root.revoke();
         }
         self.0.wake.notify_waiters();
     }
     pub fn shutdown(&self) {
-        self.0.state.lock().unwrap().stopped = true;
+        let mut state = self.0.state.lock().unwrap();
+        state.stopped = true;
+        state.retire();
         self.0.wake.notify_waiters();
     }
 }
+
+#[cfg(test)]
+#[path = "checkout_pipeline_tests.rs"]
+mod tests;

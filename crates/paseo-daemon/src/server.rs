@@ -136,6 +136,7 @@ async fn serve_session(
     // Legacy one-shot reads send all subscribe frames before their asynchronous
     // releases. Keep bounded headroom for both halves of a 24-read SDK burst.
     let (diff_input, diff_receiver) = mpsc::channel(request_limit.saturating_mul(4));
+    let (events_input, events_receiver) = mpsc::channel(request_limit.saturating_mul(4));
     let mut ordered_requests = JoinSet::new();
     ordered_requests.spawn(serve_ordered_requests(
         terminal_receiver,
@@ -148,6 +149,12 @@ async fn serve_session(
         dispatcher.clone(),
         context.clone(),
         Duration::from_secs(30),
+    ));
+    ordered_requests.spawn(serve_ordered_requests(
+        events_receiver,
+        dispatcher.clone(),
+        context.clone(),
+        Duration::from_secs(2),
     ));
     // One in-flight binary operation preserves Input/Resize order for this
     // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
@@ -187,6 +194,8 @@ async fn serve_session(
                         if terminal_input.try_send(request).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
                         if diff_input.try_send(request).is_err() { break; }
+                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request")) {
+                        if events_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
                         let context = context.clone();
@@ -202,6 +211,7 @@ async fn serve_session(
     context.shutdown();
     drop(terminal_input);
     drop(diff_input);
+    drop(events_input);
     ordered_requests.abort_all();
     binary_requests.abort_all();
     while ordered_requests.join_next().await.is_some() {}

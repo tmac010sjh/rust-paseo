@@ -1,6 +1,15 @@
-//! Connection-local owner generation fences. No Git/disk await in controls.
-use crate::{checkout_pipeline::CheckoutPipeline, dispatch::reply, transport::SessionOutput};
+//! Connection-owned event registrations. Controls, ACK/replay and publication
+//! share one short memory fence; none of them wait for Git or disk.
+use crate::{
+    checkout_pipeline::{CheckoutObservation, CheckoutPipeline},
+    dispatch::{DispatchError, Result, reply},
+    transport::SessionOutput,
+};
 use serde_json::{Value, json};
+
+#[cfg(test)]
+#[path = "checkout_event_tests.rs"]
+mod tests;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -8,11 +17,17 @@ use std::{
 use tokio::sync::watch;
 
 #[derive(Default)]
+struct Owner {
+    wanted: bool,
+    last: HashMap<String, Value>,
+}
+#[derive(Default)]
 struct Owners {
-    generation: u64,
     closed: bool,
     legacy: bool,
-    subscriptions: HashMap<String, bool>,
+    subscriptions: HashMap<String, Owner>,
+    legacy_last: HashMap<String, Value>,
+    demand: Option<CheckoutObservation>,
 }
 pub(crate) struct CheckoutEvents {
     owners: Arc<Mutex<Owners>>,
@@ -30,42 +45,55 @@ impl CheckoutEvents {
         stopping: watch::Sender<bool>,
         legacy: bool,
     ) {
-        self.owners.lock().unwrap().legacy = legacy;
-        let owners = self.owners.clone();
         let mut events = pipeline.subscribe();
+        {
+            let mut owners = self.owners.lock().unwrap();
+            owners.legacy = legacy;
+            if legacy {
+                owners.demand = Some(pipeline.observe());
+            }
+        }
+        let owners = self.owners.clone();
         let mut stop = stopping.subscribe();
         tokio::spawn(async move {
+            // Includes existing facts when a new legacy connection attaches.
             loop {
-                let event = tokio::select! {
+                {
+                    let mut owners = owners.lock().unwrap();
+                    if owners.closed || *stop.borrow() {
+                        break;
+                    }
+                    if emit_latest(&mut owners, &pipeline, &output).is_err() {
+                        stopping.send_replace(true);
+                        break;
+                    }
+                }
+                tokio::select! {
                     biased;
                     _ = stop.changed() => break,
-                    event = events.recv() => match event { Ok(event) => event, Err(_) => { stopping.send_replace(true); break } },
-                };
-                // Release and enqueue share this short synchronous fence.
-                let owners = owners.lock().unwrap();
-                if owners.closed {
-                    break;
-                }
-                if !owners.legacy && !owners.subscriptions.values().any(|wanted| *wanted) {
-                    continue;
-                }
-                let (cwd, mut payload) = event;
-                payload["cwd"] = json!(cwd);
-                payload["requestId"] = json!(format!("subscription:{cwd}"));
-                if output
-                    .try_send(reply("checkout_status_update", payload))
-                    .is_err()
-                {
-                    stopping.send_replace(true);
-                    break;
+                    event = events.recv() => match event {
+                        // A lagged status receiver can reconcile the full latest
+                        // snapshot. This is not used for durable directory logs.
+                        Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {},
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    },
                 }
             }
         });
     }
-    pub fn control(&self, request: &Value) -> Value {
+
+    pub fn control(
+        &self,
+        pipeline: &CheckoutPipeline,
+        output: &SessionOutput,
+        stopping: &watch::Sender<bool>,
+        request: &Value,
+    ) -> Result<()> {
         let mut owners = self.owners.lock().unwrap();
-        owners.generation += 1;
-        if request["type"] == "subscription.release.request" {
+        if owners.closed {
+            return Err(DispatchError::conflict("Session is closing"));
+        }
+        let response = if request["type"] == "subscription.release.request" {
             if let Some(id) = request["subscriptionId"].as_str() {
                 owners.subscriptions.remove(id);
             }
@@ -74,22 +102,103 @@ impl CheckoutEvents {
                 json!({"requestId":request["requestId"],"subscriptionId":request["subscriptionId"]}),
             )
         } else {
+            let events = request["events"].as_array().expect("validated event list");
+            if events.iter().any(|event| event != "checkout_status_update") {
+                return Err(DispatchError::unsupported(
+                    "Only checkout status events are integrated",
+                ));
+            }
+            if !owners.legacy && owners.subscriptions.len() >= 32 {
+                return Err(DispatchError::conflict("Too many event subscriptions"));
+            }
+            // Node legacy sources have a single events-family replacement slot.
+            // Their implicit status demand remains until the connection closes.
+            if owners.legacy {
+                owners.subscriptions.clear();
+            }
             let id = format!("checkout_{}", uuid::Uuid::new_v4().simple());
-            let wants = request["events"]
-                .as_array()
-                .is_some_and(|events| events.iter().any(|event| event == "checkout_status_update"));
-            owners.legacy = false;
-            owners.subscriptions.insert(id.clone(), wants);
+            // An empty registration still owns a releasable server-assigned ID.
+            owners.subscriptions.insert(
+                id.clone(),
+                Owner {
+                    wanted: !events.is_empty(),
+                    ..Owner::default()
+                },
+            );
             reply(
                 "session.events.set_subscription.response",
                 json!({"requestId":request["requestId"],"subscriptionId":id}),
             )
+        };
+        let wanted = owners.legacy || owners.subscriptions.values().any(|owner| owner.wanted);
+        if wanted && owners.demand.is_none() {
+            owners.demand = Some(pipeline.observe());
+        } else if !wanted {
+            owners.demand.take();
         }
+        // Do not return the ACK for a separately scheduled task to enqueue:
+        // publication must never overtake this ACK or a release response.
+        let result = output
+            .try_send(response)
+            .map_err(|_| DispatchError::conflict("Session output queue is full"))
+            .and_then(|()| emit_latest(&mut owners, pipeline, output));
+        if result.is_err() {
+            stopping.send_replace(true);
+        }
+        result
     }
+
     pub fn shutdown(&self) {
         let mut owners = self.owners.lock().unwrap();
         owners.closed = true;
         owners.subscriptions.clear();
-        owners.legacy = false;
+        owners.legacy_last.clear();
+        owners.demand.take();
+    }
+}
+
+fn emit_latest(
+    owners: &mut Owners,
+    pipeline: &CheckoutPipeline,
+    output: &SessionOutput,
+) -> Result<()> {
+    let mut failure = false;
+    let mut present = std::collections::HashSet::new();
+    pipeline.visit_latest(|cwd, fact| {
+        present.insert(cwd.to_owned());
+        let mut payload = fact.clone();
+        payload["cwd"] = json!(cwd);
+        payload["requestId"] = json!(format!("subscription:{cwd}"));
+        if owners.legacy {
+            if owners.legacy_last.get(cwd) != Some(&payload) {
+                failure |= output
+                    .try_send(reply("checkout_status_update", payload.clone()))
+                    .is_err();
+                owners.legacy_last.insert(cwd.to_owned(), payload);
+            }
+        } else {
+            for (id, owner) in &mut owners.subscriptions {
+                if !owner.wanted {
+                    continue;
+                }
+                if owner.last.get(cwd) != Some(&payload) {
+                    let mut tagged = payload.clone();
+                    tagged["subscriptionId"] = json!(id);
+                    failure |= output
+                        .try_send(reply("checkout_status_update", tagged))
+                        .is_err();
+                    owner.last.insert(cwd.to_owned(), payload.clone());
+                }
+            }
+        }
+    });
+    owners.legacy_last.retain(|cwd, _| present.contains(cwd));
+    for owner in owners.subscriptions.values_mut() {
+        owner.last.retain(|cwd, _| present.contains(cwd));
+    }
+    if failure {
+        Err(DispatchError::conflict("Session output queue is full"))
+    } else {
+        Ok(())
     }
 }
