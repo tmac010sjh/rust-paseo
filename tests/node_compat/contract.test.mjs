@@ -7,7 +7,7 @@ import {
   makeSandbox, newReport, normalize, normalizeCli, runProcess, withinDeadline, writeReport,
 } from './harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './oracle.mjs';
-import { cliVectors, exerciseClient, exerciseModernCreation, parseOptions } from '../e2e_node_compat.mjs';
+import { cliVectors, exerciseClient, exerciseModernCreation, finishIntegration, parseOptions } from '../e2e_node_compat.mjs';
 
 const reference = await loadReference();
 const boundedTest = (name, operation) => test(name, { timeout: 10000 }, operation);
@@ -325,18 +325,19 @@ boundedTest('option parsing cannot silently downgrade integration or record a Ru
   });
 });
 
-boundedTest('default integration entry exits blocked, never claiming Oracle as full interoperability', async () => {
-  const sandbox = await makeSandbox();
-  try {
-    const result = await runProcess(process.execPath, [path.join(ROOT, 'tests/e2e_node_compat.mjs')], { sandbox });
-    const report = JSON.parse(result.stdout);
-    assert.equal(result.code, 2);
-    assert.equal(report.mode, 'integration');
-    assert.equal(report.status, 'blocked');
-    assert.equal(report.fullInterop, false);
-    assert.deepEqual(report.dependencies, ['rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli']);
-    assert.equal(report.pending.length, 3);
-    assert.match(report.reason, /adapters are pending/);
-    assert.doesNotMatch(report.reason, /programs only print versions/);
-  } finally { await sandbox.cleanup(); }
+boundedTest('full interoperability requires every real direction, relay, no pending and no failures', () => {
+  const report = newReport('integration');
+  assert.throws(() => finishIntegration(report), { code: 'INCOMPLETE_INTEGRATION' });
+  report.summary.passed = 90;
+  report.pending = [];
+  report.directions = Object.fromEntries(['node-client-to-rust-daemon', 'node-cli-to-rust-daemon',
+    'rust-cli-to-node-daemon', 'node-client-protected-relay'].map(id => [id, 'passed']));
+  report.summary.failed = 1;
+  assert.throws(() => finishIntegration(report), { code: 'INCOMPLETE_INTEGRATION' });
+  report.summary.failed = 0;
+  report.mode = 'oracle';
+  assert.throws(() => finishIntegration(report), { code: 'INCOMPLETE_INTEGRATION' });
+  report.mode = 'integration';
+  finishIntegration(report);
+  assert.equal(report.fullInterop, true);
 });

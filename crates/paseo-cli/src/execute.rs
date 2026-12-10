@@ -317,10 +317,11 @@ async fn agent(client: &mut Client, id: &str) -> Result<AgentSnapshot, CliError>
         .into_iter().filter(|e| e["agent"]["id"].as_str().is_some_and(|s| s.starts_with(id))).collect();
     match matches.as_slice() {
         [entry] => decode_agent(entry["agent"].clone()),
-        [] => Err(CliError::new(
-            "AGENT_NOT_FOUND",
-            "Agent not found; use ls to list available agents",
-        )),
+        [] => {
+            let mut error = CliError::new("AGENT_NOT_FOUND", format!("Agent not found: {id}"));
+            error.details = Some("Use \"paseo ls\" to list available agents".into());
+            Err(error)
+        }
         _ => Err(CliError::new(
             "AMBIGUOUS_AGENT_ID",
             "Agent ID prefix matches more than one agent",
@@ -581,6 +582,27 @@ pub async fn execute(
                     ],
                     &global,
                 ),
+                ProjectCommand::Create { path } => {
+                    let cwd = user_path(&path)?;
+                    let payload = client
+                        .request(json!({"type":"project.add.request","cwd":cwd}), RPC_TIMEOUT)
+                        .await?;
+                    let project = &payload["project"];
+                    let id = project["projectId"].as_str().ok_or_else(|| {
+                        CliError::new("PROTOCOL_ERROR", "Created project has no ID")
+                    })?;
+                    data_output(
+                        model::project_summary(project),
+                        vec![id.to_owned()],
+                        &[
+                            ("PROJECT ID", "projectId"),
+                            ("NAME", "name"),
+                            ("KIND", "kind"),
+                            ("PATH", "path"),
+                        ],
+                        &global,
+                    )
+                }
                 ProjectCommand::Delete(a) => {
                     let project = unique_entry(projects, "projectId", &a.id, "PROJECT_NOT_FOUND")?;
                     let id = project["projectId"].as_str().unwrap();

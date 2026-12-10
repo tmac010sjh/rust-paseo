@@ -239,6 +239,12 @@ export async function check(report, id, operation) {
     report.checks.push({
       id, status: 'failed', durationMs: Math.round(performance.now() - start),
       code: error instanceof CompatFailure ? error.code : 'ASSERTION_FAILED',
+      ...(error?.code === 'ERR_ASSERTION' ? { assertion: {
+        operator: error.operator,
+        // Only field/key shape; never store assertion values or third-party error messages.
+        actualType: error.actual === null ? 'null' : typeof error.actual,
+        expectedType: error.expected === null ? 'null' : typeof error.expected,
+      } } : {}),
     });
     report.summary.failed++;
     report.status = 'failed';

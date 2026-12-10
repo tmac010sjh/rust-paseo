@@ -10,6 +10,8 @@ import {
 } from './node_compat/harness.mjs';
 import { assertOracleHealthy, connectClient, corpus, startOracle } from './node_compat/oracle.mjs';
 import { exerciseDaemonSmoke } from './node_compat/daemon.mjs';
+import { exerciseLiveSdk, exerciseLiveCli, resolveBinaries } from './node_compat/integration.mjs';
+import { exerciseProtectedRelay } from './node_compat/relay.mjs';
 
 const GOLDEN_PATH = 'tests/fixtures/node_compat/cli-golden.json';
 
@@ -226,6 +228,16 @@ export function parseOptions(argv) {
   return options;
 }
 
+export function finishIntegration(report) {
+  const directions = ['node-client-to-rust-daemon', 'node-cli-to-rust-daemon', 'rust-cli-to-node-daemon', 'node-client-protected-relay'];
+  if (report.mode !== 'integration' || report.status !== 'passed' || report.summary.failed !== 0
+    || report.summary.passed === 0 || report.pending.length !== 0
+    || directions.some(direction => report.directions?.[direction] !== 'passed')) {
+    throw new CompatFailure('INCOMPLETE_INTEGRATION', 'Every real direction and relay lifecycle must pass');
+  }
+  report.fullInterop = true;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   let report = newReport('integration');
   let options;
@@ -237,10 +249,37 @@ export async function main(argv = process.argv.slice(2)) {
       report.referenceVersions = reference.versions;
       await exerciseDaemonSmoke(reference, report, options.daemonSmoke);
     } else if (!options.oracle) {
-      report.status = 'blocked';
-      report.reason = 'Full interoperability adapters are pending: relay and Rust CLI implementations are not both integrated into this worktree. Use --oracle for protocol research or --daemon-smoke <absolute-binary> for limited real Daemon checks; neither establishes full interoperability.';
-      report.dependencies = ['rp-3b-daemon-relay-bridge', 'rp-3c-rust-cli'];
-      process.exitCode = 2;
+      report.scope = 'offline-provider-full-lifecycle';
+      report.pending.push('node-client-protected-relay');
+      report.directions = {};
+      report.adapters = [
+        'real installed 0.18.2 SDK, CLI and test Node daemon; packages remain read-only',
+        'offline Pi/Claude RPC executables explicitly injected into isolated Rust daemon',
+        'upstream in-memory deterministic providers in isolated Node daemon',
+        'test-only paseo.pid discovery in each private home',
+        'ephemeral loopback ciphertext router with real Node protected Noise transport',
+      ];
+      report.excluded = ['real models', 'official app UI', 'production relay', 'production home', 'full-product performance SLO'];
+      const reference = await check(report, 'reference.packages', loadReference);
+      report.referenceVersions = reference.versions;
+      const binaries = await check(report, 'rust-binaries.available', resolveBinaries);
+      // Independent fixed corpus first: never update the original Node golden here.
+      await exerciseClient(reference, report);
+      await exerciseModernCreation(reference, report);
+      const golden = JSON.parse(await readFile(path.join(ROOT, GOLDEN_PATH), 'utf8'));
+      assert.equal(golden.baselineVersion, BASELINE);
+      const transcript = await exerciseCli(reference, report, { expected: golden.vectors });
+      await exerciseCli(reference, report, { rustCli: binaries.cli, expected: transcript });
+      const direction = async (id, operation) => {
+        await operation();
+        report.directions[id] = 'passed';
+        report.pending = report.pending.filter(value => value !== id);
+      };
+      await direction('node-client-to-rust-daemon', () => exerciseLiveSdk(reference, report, binaries.daemon));
+      await direction('node-cli-to-rust-daemon', () => exerciseLiveCli(reference, report, binaries, 'rust'));
+      await direction('rust-cli-to-node-daemon', () => exerciseLiveCli(reference, report, binaries, 'node'));
+      await direction('node-client-protected-relay', () => exerciseProtectedRelay(reference, report, binaries.daemon));
+      finishIntegration(report);
     } else {
       const reference = await check(report, 'reference.packages', loadReference);
       report.referenceVersions = reference.versions;

@@ -110,11 +110,11 @@ export async function startManagedDaemon(command, args, {
   }
 }
 
-export async function startRustDaemon(binary, sandbox) {
+export async function startRustDaemon(binary, sandbox, extraArgs = []) {
   if (!path.isAbsolute(binary)) throw new CompatFailure('INVALID_DAEMON', 'Rust Daemon requires an absolute executable path');
   await access(binary, constants.X_OK);
   const daemon = await startManagedDaemon(binary, [
-    '--home', sandbox.env.PASEO_HOME, '--listen', '127.0.0.1:0', '--worker-threads', '2',
+    '--home', sandbox.env.PASEO_HOME, '--listen', '127.0.0.1:0', '--worker-threads', '2', ...extraArgs,
   ], { sandbox });
   try {
     const credentialPath = path.join(sandbox.env.PASEO_HOME, 'local-credential');

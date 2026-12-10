@@ -1,10 +1,10 @@
 # W4.1 原版 Node client / CLI 双向互通验收 PRD
 
-- 子项目：`rp-4a-node-client-compat-e2e`，第 7 轮预研收尾
+- 子项目：`rp-4a-node-client-compat-e2e`，第 8 轮正式互通验收
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前差异（第 7 轮核对）：本分支 Daemon 已合入随机回环监听、临时 home、本地凭据鉴权和 `daemonStatusRpc=true`；Rust CLI 仍为版本占位程序。监督器交接中 W3.2 relay bridge 已 `done=true`（`498327b`），但尚未合入本分支；W3.3 CLI 为 `95%, done=false`。真实双向全闭环适配器仍待接入。有限冒烟与预研夹具通过不代表完整互通通过。按本轮监督器约定，预研交付验证并提交后设 `pre_research_done=true, progress_pct=85` 进入等待，`done=false`；第 6 轮的 75% 是当轮口径。
+- 当前差异（第 8 轮核对）：W3.1 / W3.2 / W3.3 已合入本 worktree，开始正式验收。静态核对发现 Daemon 只路由现代 `agent.create.request`，却声明 `creationLifecycle=false`，使原版 SDK 选择不存在的 `create_agent_request`；`workspaceMultiplicity` 未声明还会触发空 workspace 的 legacy 合成。先记录并通过真实 SDK 复现，再作最小兼容修复；不改原版安装和 Oracle golden。历史预研结果保留于下文，不能用来替代正式验收。
 
 ## 1. 交付与路径台账
 
@@ -219,3 +219,22 @@
 - 默认 `node tests/e2e_node_compat.mjs --report target/node-compat/integration-round7-blocked.json`：按合同返回 **blocked / exit 2**。依赖字段列出尚未全部合入本 worktree 的 relay / CLI，不再把 relay 项目的 handoff 错写为 `done=false`。
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e RUST_TEST_THREADS=1 cargo test --workspace -j 1`：退出 **0**，61 个测试/文档测试结果组，合计 **370 passed、0 failed、0 ignored**。新增 SDK/CLI status 验收提交为 `cb5080c`；预研交付验证完成，按本轮监督器合同交接 85% 并等待依赖合入。
 - 性能、P99、RSS 和相对 Node 提升均未测；本轮没有访问生产 home、6767 或生产 relay，没有运行 CLI run/agent 或启动 Provider/模型会话。
+
+## 19. 第 8 轮正式验收合同（实现前冻结）
+
+- 默认入口现在必须构建/定位本 worktree 的 `paseo-daemon` 与 `rust-paseo`（仅指定磁盘 target），运行真实三方向、独立 Oracle 差分及隔离 relay/E2EE；缺少可执行产物或任一方向失败仍非零退出，不可降级成冒烟。
+- 新增 `tests/node_compat/{integration,node-daemon,node-daemon-worker,controlled-provider,benchmark}.mjs`（具体实现可合并模块）作为专属隔离适配器。真实 Node Daemon 用只读上游 `createTestPaseoDaemon` + 原版 deterministic providers，关闭 relay、MCP、插件、生产 discovery；独立子进程启动，临时 HOME / TMPDIR 在导入之前设置。
+- 本轮 `run` 仅指原版 CLI / Rust CLI 的产品命令兼容验收，全部连接本次随机端口，Rust Daemon 三类真实 Provider 路径显式替换成本套件离线协议进程，Node Daemon 使用原版内存 Provider。绝不调用流水线 `paseo agent`、创建执行 Agent 子会话或使用真实模型；原有通用 CLI guard 仍拒绝 run，新入口只在验证受控 Daemon 能力后允许专属固定 run 向量。
+- 按真实 SDK/CLI 观察验证项目、workspace、创建、初始 prompt、stream delta、timeline、send、正在运行时 stop、archive 和同 home 重启持久化；反向使用真正 Rust CLI 连原版 Node Daemon，并用原版 Node CLI 对同一稳定状态逐字段对拍。动态相对时间仅按既有显式规则归一化，不删除未知字段。
+- 原版 SDK modern creation 必须使用 Daemon 原生 feature 协商，不能修改 SDK 私有字段或伪造 server_info。修复若涉及服务端 feature 或 legacy 路由，须补直接协议回归，并验证 idempotency 和失败不误报成功。保留历史 smoke 的已披露限制，不回写旧报告。
+- 默认集成测试至少使用真实 SDK 经过临时 loopback relay 的 protected Noise 通道执行 RPC/生命周期，证明不是仅握手；不访问生产 relay 或官方 UI。只在三方向均完成、无 pending 且所有检查通过时 fullInterop=true。
+- 独立性能入口做 3 轮串行同构负载：Rust/Node Daemon 分别由同一个原版 SDK 执行 status/project/workspace/受控 Provider 生命周期，记录 wall time、/proc 的 RSS/HWM 和 RPC 样本；Rust 使用 release 构建。报告明确排除真实模型、生产 relay、全产品混合负载，3 个样本不能推导系统 P99 SLO。
+- 证据写入本任务 fixtures 的 round8 专属 JSON；保留可复现脚本，退出前确认临时进程和 home 已回收。交付引用本 PRD，并刷新监督器指定 handoff。
+
+### 第 8 轮首次真实复现与最小修复范围
+
+- `integration-round8-before-fix.json` 记录真实 SDK 在 agent-less workspace 列表失败；另一次隔离真实 SDK 创建返回 `UNSUPPORTED_REQUEST`，确认 feature 与路由矛盾。
+- 修复声明 `workspaceMultiplicity=true`，支持现有现代创建/终态 receipt 的 SDK 路由，并补 `creation.subscribe.request` 的连接范围终态观察和 legacy `create_agent_request` 路由；compound workspace agent 走同一受控创建路径。现代回调允许只收到已提交终态（不假设必须有夹具中的四段中间态）；重连观察不得漏掉最终 receipt。
+- 反向实测还发现 Rust CLI 缺少原版 `project create <path>`，原版 20 条 golden 早已包含该命令；本轮补这个小型解析/RPC/JSON 投影缺口，并用独立原版 Node Daemon 与原 golden 验证，不改其他 CLI 子项目历史文档。
+
+- 首次默认独立差分在第 56 项发现 Rust CLI 缺失 Agent 的错误 JSON 与原 golden 不同（缺少 identifier 与 `details`）；修复公开错误投影，保持 exit 1 / stderr 合同并直接对拍原版错误，不能只比较 error code。

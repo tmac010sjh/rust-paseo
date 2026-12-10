@@ -198,7 +198,7 @@ impl SessionDispatcher {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":false,
+            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
@@ -268,6 +268,16 @@ impl SessionDispatcher {
                             &context.stopping,
                             &request,
                         ) {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
+                    } else if request["type"] == "creation.subscribe.request"
+                        && let Some(context) = context
+                    {
+                        match context
+                            .subscribe_creation(self.storage().creations.clone(), &request)
+                            .await
+                        {
                             Ok(()) => return None,
                             Err(error) => Err(error),
                         }
@@ -471,6 +481,9 @@ impl SessionDispatcher {
             "workspace.create.request" => {
                 let (workspace, creation) = self.create_workspace(request).await?;
                 let mut payload = json!({"requestId":id,"workspace":workspace,"setupTerminalId":null,"error":null});
+                if let Some(agent) = creation.as_ref().and_then(|snapshot| snapshot.get("agent")) {
+                    payload["agent"] = agent.clone();
+                }
                 if let Some(creation) = creation {
                     payload["creation"] = creation;
                 }
@@ -485,6 +498,25 @@ impl SessionDispatcher {
                 Ok(reply(
                     "archive_workspace_response",
                     json!({"requestId":id,"workspaceId":ws_id,"archivedAt":timestamp,"error":null}),
+                ))
+            }
+            "creation.subscribe.request" => {
+                let snapshot = self
+                    .storage()
+                    .creations
+                    .read(text(request, "kind")?, text(request, "idempotencyKey")?)
+                    .await?
+                    .map(|record| record.snapshot);
+                Ok(reply(
+                    "creation.subscribe.response",
+                    json!({"requestId":id,"snapshot":snapshot,"error":null}),
+                ))
+            }
+            "create_agent_request" => {
+                let (agent, _) = self.create_agent(request).await?;
+                Ok(reply(
+                    "status",
+                    json!({"status":"agent_created","requestId":id,"agentId":agent["id"],"agent":agent}),
                 ))
             }
             "agent.create.request" => {
@@ -755,14 +787,45 @@ impl SessionDispatcher {
             record.in_flight = Some("workspace".into());
             lease.save(record).await?;
         }
-        let workspace = self.directory.create_workspace(&request).await?;
+        // The directory layer owns placement only. Compound modern creation
+        // sequences the agent through the same validated provider path.
+        let mut placement = request.clone();
+        placement.as_object_mut().unwrap().remove("agent");
+        let workspace = self.directory.create_workspace(&placement).await?;
         self.terminals.notify_changed();
+        let agent = if let Some(input) = request.get("agent") {
+            let mut create = input.clone();
+            create["type"] = json!("agent.create.request");
+            create["requestId"] = request["requestId"].clone();
+            create["workspaceId"] = workspace["id"].clone();
+            create["config"]["cwd"] = workspace["workspaceDirectory"].clone();
+            if let Some(key) = request["idempotencyKey"].as_str() {
+                create["idempotencyKey"] = json!(format!("{key}:agent"));
+            }
+            if let Some(lease) = &lease {
+                let mut record = lease.read().await?;
+                record.snapshot["workspaceId"] = workspace["id"].clone();
+                record.snapshot["workspace"] = workspace.clone();
+                record.in_flight = Some("agent".into());
+                lease.save(record).await?;
+            }
+            let create = serde_json::from_value::<ClientSessionMessage>(create)
+                .map_err(|_| DispatchError::invalid("Invalid workspace Agent"))?;
+            let create = serde_json::to_value(create).expect("validated agent request");
+            Some(self.create_agent(&create).await?.0)
+        } else {
+            None
+        };
         let creation = if let Some(lease) = lease {
             let mut record = lease.read().await?;
             record.snapshot["phase"] = json!("completed");
             record.snapshot["revision"] = json!(1);
             record.snapshot["workspaceId"] = workspace["id"].clone();
             record.snapshot["workspace"] = workspace.clone();
+            if let Some(agent) = agent {
+                record.snapshot["agentId"] = agent["id"].clone();
+                record.snapshot["agent"] = agent;
+            }
             record.in_flight = None;
             lease.save(record.clone()).await?;
             Some(record.snapshot)

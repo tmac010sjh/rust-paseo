@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "mode": "integration",
+  "status": "failed",
+  "fullInterop": false,
+  "checks": [
+    {
+      "id": "node-sdk-to-rust.start",
+      "status": "passed",
+      "durationMs": 61
+    },
+    {
+      "id": "node-sdk-to-rust.hello",
+      "status": "passed",
+      "durationMs": 94
+    },
+    {
+      "id": "node-sdk-to-rust.status",
+      "status": "passed",
+      "durationMs": 17
+    },
+    {
+      "id": "node-sdk-to-rust.project",
+      "status": "passed",
+      "durationMs": 34
+    },
+    {
+      "id": "node-sdk-to-rust.workspace",
+      "status": "failed",
+      "durationMs": 70,
+      "code": "ASSERTION_FAILED",
+      "assertion": {
+        "operator": "==",
+        "actualType": "boolean",
+        "expectedType": "boolean"
+      }
+    }
+  ],
+  "pending": [
+    "node-client-to-rust-daemon",
+    "node-cli-to-rust-daemon",
+    "rust-cli-to-node-daemon"
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1
+  },
+  "metrics": {
+    "performanceComparison": null,
+    "memoryComparison": null
+  }
+}

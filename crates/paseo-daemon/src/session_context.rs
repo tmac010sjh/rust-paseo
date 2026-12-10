@@ -26,6 +26,7 @@ pub(crate) struct SessionContext {
     pub diffs: Arc<crate::diff_subscriptions::DiffSubscriptions>,
     pub(crate) checkout_events: crate::checkout_events::CheckoutEvents,
     serial: tokio::sync::Mutex<()>,
+    creation_tasks: Mutex<Vec<JoinHandle<()>>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     closed: AtomicBool,
 }
@@ -48,6 +49,7 @@ impl SessionContext {
             stopping,
             checkout_events: crate::checkout_events::CheckoutEvents::new(),
             serial: tokio::sync::Mutex::new(()),
+            creation_tasks: Mutex::new(vec![]),
             tasks: Mutex::new(vec![]),
             closed: AtomicBool::new(false),
         })
@@ -144,6 +146,79 @@ impl SessionContext {
         Ok(())
     }
 
+    pub async fn subscribe_creation(
+        &self,
+        store: paseo_storage::CreationStore,
+        request: &Value,
+    ) -> Result<()> {
+        let kind = request["kind"]
+            .as_str()
+            .expect("validated creation kind")
+            .to_owned();
+        let key = request["idempotencyKey"]
+            .as_str()
+            .expect("validated creation key")
+            .to_owned();
+        let snapshot = store.read(&kind, &key).await?.map(|record| record.snapshot);
+        let mut tasks = self.creation_tasks.lock().unwrap();
+        tasks.retain(|task| !task.is_finished());
+        if self.closed.load(Ordering::Acquire) || tasks.len() >= 32 {
+            return Err(DispatchError::conflict("Too many creation observations"));
+        }
+        // Legacy connection-owned observation: no ownedSubscriptions offer. ACK
+        // is queued before any update and every task dies with this connection.
+        self.outbound
+            .try_send(reply(
+                "creation.subscribe.response",
+                json!({
+                    "requestId":request["requestId"],"snapshot":snapshot,"error":null,
+                }),
+            ))
+            .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+        if snapshot
+            .as_ref()
+            .is_some_and(|s| s["phase"] == "completed" || s["phase"] == "failed")
+        {
+            return Ok(());
+        }
+        let output = self.outbound.clone();
+        let stopping = self.stopping.clone();
+        let mut stop = stopping.subscribe();
+        tasks.push(tokio::spawn(async move {
+            let mut previous = snapshot;
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(50));
+            loop {
+                if *stop.borrow() {
+                    break;
+                }
+                tokio::select! { biased; _ = stop.changed() => break, _ = interval.tick() => {} }
+                let current = match store.read(&kind, &key).await {
+                    Ok(Some(record)) => record.snapshot,
+                    Ok(None) => continue,
+                    Err(_) => {
+                        stopping.send_replace(true);
+                        break;
+                    }
+                };
+                let done = current["phase"] == "completed" || current["phase"] == "failed";
+                if previous.as_ref() != Some(&current) {
+                    if output
+                        .try_send(reply(&format!("{kind}.create.update"), current.clone()))
+                        .is_err()
+                    {
+                        stopping.send_replace(true);
+                        break;
+                    }
+                    previous = Some(current);
+                }
+                if done {
+                    break;
+                }
+            }
+        }));
+        Ok(())
+    }
+
     pub fn shutdown(&self) {
         self.closed.store(true, Ordering::Release);
         self.stopping.send_replace(true);
@@ -151,6 +226,9 @@ impl SessionContext {
         self.terminal_collections.shutdown();
         self.diffs.shutdown();
         self.checkout_events.shutdown();
+        for task in self.creation_tasks.lock().unwrap().drain(..) {
+            task.abort();
+        }
         for task in self.tasks.lock().unwrap().drain(..) {
             task.abort();
         }
