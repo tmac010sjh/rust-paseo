@@ -97,6 +97,7 @@
 | `docs/validation/rp-4b-high-concurrency-bench.json` | 前轮预研验证的脱敏摘要，明确不等于性能达标 |
 | `docs/validation/rp-4b-high-concurrency-round4.json` | 第 4 轮 release 构建、30 项测试、真实协议差分及依赖阻塞证据 |
 | `docs/validation/rp-4b-high-concurrency-round8.json` | 第 8 轮 release 构建、48 项 Python 回归、fixture quick 与 Node/Rust 合同探针复核 |
+| `docs/validation/rp-4b-high-concurrency-round9.json` | 第 9 轮进程树清理故障复现/修复、50 项回归、release 构建与预研收尾验证 |
 
 ## 8. 本轮预研验证边界
 
@@ -119,3 +120,11 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 按指定独立 target 完成 release build，48 项 `test_bench*.py` 全部通过；`--quick` fixture 100/100 长连接请求、40/40 CLI 请求成功，并收到 2,000 次扇出投递，未发现流 gap/duplicate/order/payload/error。Node 与 Rust 的真实小探针均通过鉴权、双订阅、三条时间线事件、8 次 RPC、4 个 CLI JSON 命令和版本检查；两端自有 daemon 均已回收，临时目录均已删除。逐项命令和脱敏摘要见 `docs/validation/rp-4b-high-concurrency-round8.json`。
 
 以上 quick 仍是 fixture 自测，真实探针仍是 idle Agent + plugin 时间线注入；均没有 Provider 驱动的 10 路持续流，也没有正式窗口，因此 `acceptance.eligible=false`、`perf_gain=null`、`mem_reduction=null`。复核时 `rp-3c-rust-cli` 仍 `done=false` 且报告接口阻塞，`rp-3d-daemon-lifecycle-supervisor` 仍 `done=false`；预研交付保持上限 80%，不得接入正式 rust/node/compare 或宣称性能达标。
+
+## 11. 第 9 轮：进程树异常清理与预研收尾
+
+本轮检查发现 `stop_child` 只依据直接子进程的退出状态清理进程组：组长先退出时完全跳过 TERM/KILL，或组长响应 TERM 而后代忽略 TERM 时提前返回。两条独立 helper 回归均在旧实现上复现失败；按 §5 补充的合同修复后，50 项 `test_bench*.py` 全部通过，helper 验证后代已回收、自有进程组已消失及继承管道已关闭。实现、测试和合同变更提交为 `b145043`。
+
+指定 release 构建最终通过；首次单次工具调用到达 60 秒时限后中断编译，改为后台重试并取得退出码 0（214 秒），没有将中断当作通过。构建后 quick fixture 100/100 长连接请求、40/40 CLI 请求成功，2,000 次流投递无序号/内容错误。Node/Rust 真实小探针分别通过 3 个认证会话、2 个订阅、3 条 plugin 时间线行、8 次 RPC、4 个 CLI JSON 命令和版本检查，自有 daemon 均回收、临时目录均删除。脱敏命令和摘要见 `docs/validation/rp-4b-high-concurrency-round9.json`。
+
+第 9 轮核对的前置交接仍为 `done=false`：CLI 95%、生命周期监督器 85%。本轮用户规则明确已提交 PRD、原型和离线测试后应设置 `pre_research_done=true`、`progress_pct=85`，由监督器释放槽位置为 `waiting_deps`；该规则替代前轮 70%/80% 的阶段进度写法。等待属于外部依赖阻塞，`blocked=true` 并写明原因，不能设置 `done=true`。本轮没有正式 Provider 高负载或性能调优数据，`perf_gain`、`mem_reduction` 仍为待测；前置完成并同步后，先核对公共生命周期/CLI 合同，再接入两端一致的活跃 mock Provider 流与三轮 300 秒正式对比。
