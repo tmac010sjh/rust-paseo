@@ -183,6 +183,22 @@ export async function exerciseDaemonSmoke(reference, report, binary) {
     await check(report, 'node-client-to-rust.inspect-missing', async () => {
       assert.equal(await withinDeadline(client.fetchAgent('missing-compat-agent')), null);
     });
+    await check(report, 'node-client-to-rust.restart-persistence', async () => {
+      const originalServerId = client.getLastServerInfoMessage().serverId;
+      const originalPid = daemon.pid;
+      await client.close();
+      client = null;
+      await daemon.close();
+      daemon = null;
+      daemon = await startRustDaemon(binary, sandbox);
+      assert.notEqual(daemon.pid, originalPid);
+      client = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+      const info = client.getLastServerInfoMessage();
+      assert.equal(info.serverId, originalServerId);
+      const projects = (await withinDeadline(client.listProjects())).projects;
+      assert.deepEqual(projects, [project]);
+      daemon.assertHealthy();
+    });
     await check(report, 'rust-daemon.cli-discovery-adapter', async () => {
       const discoveryPath = path.join(sandbox.env.PASEO_HOME, 'paseo.pid');
       try {

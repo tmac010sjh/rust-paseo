@@ -106,7 +106,7 @@
 
 ## 7. 正式阶段待完成
 
-1. 待 W3 合入后确认 Daemon 前台启动 / 就绪合同与 Rust 二进制名称；建议 `--home <temporary> --listen 127.0.0.1:<random>`，此处为接入提案而非已实现事实。
+1. W3.1 的 `paseo-daemon --home <absolute-temporary> --listen 127.0.0.1:0 --worker-threads 2` 合同及有限 SDK/CLI 探针已在第 3 轮实测；复用适配器，待其余 W3 合入后核对最终二进制、relay 和 CLI 启动合同。
 2. 构建并启动 Rust Daemon，跑同一真实 client / CLI 全闭环；不允许只验证夹具。
 3. 独立启动原版 Node Daemon（关闭 relay、自动 provider 发现和任何生产入口），由 Rust CLI 对拍；覆盖新旧 creation feature、鉴权错误、断连、归档持久化。
 4. W3 relay 依赖就绪后按其接口接入隔离中继（本轮不访问生产中继）。
@@ -136,7 +136,7 @@
 
 ## 10. 第 3 轮有限真实 Daemon 探针合同（实现前冻结）
 
-- W3.1 已合入；W3.2 relay bridge、W3.3 CLI 的交接仍为 `done=false`。本轮独立验证已经可用的前台 Daemon，不实现或修改其他子项目的协议路由。默认正式入口仍退出 2，预研进度保持 30%，`pre_research_done=true`。
+- W3.1 已合入；W3.2 relay bridge、W3.3 CLI 的交接仍为 `done=false`。本轮独立验证已经可用的前台 Daemon，不代替前置子项目实现新功能；仅修复本套件实测发现、且已核对原版行为的最小兼容差异。默认正式入口仍退出 2，预研进度保持 30%，`pre_research_done=true`。
 - 可选 `--daemon-smoke <absolute-executable>` 与 `--oracle` / `--rust-cli` / `--record-golden` 互斥。报告使用 `mode:integration, scope:daemon-smoke, fullInterop:false`，保留三条正式方向为 pending；有限冒烟成功不能替代默认完整验收。`compatibilityGaps` 中的 feature 缺失表示正式场景覆盖/接入尚缺，不把所有可选 feature 的缺失都等同于线缆错误。
 - 启动仅使用当前 sandbox 的 `PASEO_HOME`、`--listen 127.0.0.1:0` 和两个 worker。临时 project 内先 `git init`，避免继承本 worktree 的 Git 根目录。以首行严格 `{event:"listening",address}` 确认可达 endpoint，先经过生产端口/远端拒绝器再建立任何连接；异常行、提前退出、就绪超时和输出上限必须终止本次进程组。
 - 只从该临时 home 私下读取凭据，为真实 SDK 提供 `localCredential` 回调；验证无凭据和错误凭据均拒绝。不在报告、命令行、错误消息或测试 stdout/stderr 中保存凭据。结束时关闭 SDK/WS，SIGTERM 并有界等待，必要时 SIGKILL；随后删除本次 sandbox。
@@ -145,3 +145,36 @@
 - 原版 Node CLI 的本地凭据自动发现要求 `PASEO_HOME/paseo.pid.listen` 匹配显式 `--host`。探针可在自己的临时 home 写入仅含本次子进程 PID 与 endpoint 的发现夹具，报告明确列出此适配，不声称测试了 Daemon 原生 PID/就绪文件。测试成功后删除该夹具；绝不伪造生产进程信息。
 - 真实冒烟覆盖未认证拒绝、原版严格 SDK 的 schema 校验、实际项目状态增删、副作用后的 CLI 读取、CLI 错误码与输出通道，以及退出后临时 home 清理。进程适配器另用无 Provider 的受控进程测试分块就绪、非法地址、提前退出、超时强杀、输出上限和就绪后崩溃。
 - 首次真实运行 11 项通过、1 项失败：Rust `fetch_agent_response` 对不存在 Agent 带 `error:"Agent not found"`，令真实 SDK 抛错；原版 Node `server/session.js:handleFetchAgent` 明确返回 `agent:null, project:null, error:null`，与本套件原始 Oracle 一致。实现前记录该差异：仅修复该缺失分支，并以 Rust dispatcher 回归及原版 SDK 重跑验证；保留修复前脱敏报告，不修改 Oracle 基线来掩盖差异。该修复不包含完整标识符/前缀/标题解析。
+
+## 11. 第 3 轮验证与交付
+
+- 已将上一轮留存的现代创建协议变更验证后提交为 `1de25f4`；本轮真实 Daemon 适配器、有限探针和不存在 Agent 的兼容修复提交为 `a6c7732`。证据汇总见 `tests/fixtures/node_compat/validation-round3.json`。
+- `node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs`：**41/41 通过**、0 skip，其中 30 项协议/SDK 合同、11 项真实进程适配器测试。公开权限凭据反例最初受宿主机 umask 影响，现已显式 chmod 并补充意外成功时的 finally 清理；该失败尝试留下的本次测试进程均已终止并确认消失，最终 tmp 目录为空。
+- `node tests/e2e_node_compat.mjs --oracle`：**37/37 通过**，20 条原版 CLI 输出仍与已提交基线完全一致，未改写 baseline。
+- `node tests/e2e_node_compat.mjs --daemon-smoke <task-target>/debug/paseo-daemon`：**19/19 通过**，原版 SDK 与 CLI 实际连接随机端口 Rust Daemon，无凭据/错误凭据拒绝、项目副作用、缺失实体读取、正常停机与临时目录删除均通过。保留三条完整方向 pending，`fullInterop=false`；报告明确标记本地发现夹具及缺失 feature。
+- `cargo test -j 2 -p paseo-daemon --test session_dispatch`：**8/8 通过**，包含新增缺失 Agent 的 null 回归、已有持久化和 50 WS 客户端测试；`cargo build -j 2 -p paseo-daemon` 通过。全部 Cargo 使用 §7 指定的磁盘 target 与 `CARGO_INCREMENTAL=0`。
+- 本轮改动的两个 Rust 文件 `rustfmt --check`、新增/修改 JS 的语法检查和 `git diff --check` 通过。`cargo fmt --all -- --check` 发现已有 `crates/paseo-daemon/tests/checkout_subscriptions.rs` / `vendor/vt100/` 格式差异；本任务不批量修改这些无关文件，不声称全工作区格式检查通过。
+- 默认正式入口重放仍为 `status:blocked`、退出 **2**，`fullInterop:false`。交接核对时 relay / Rust CLI 均为 **55%、done=false**；当前仍是预研阶段，本轮交付不触发 done。未执行 CLI run/agent 或真实模型调用，未接触生产 home/6767/生产中继，未测 P99/RSS/性能提升。
+
+## 12. 第 4 轮本地持久化重启探针
+
+- 在已有 `--daemon-smoke` 隔离项目创建完成后，先关闭原版 SDK 的 WS 会话并有界停掉 Rust Daemon；复用同一绝对临时 home 和本轮已经建立的 sandbox，重启同一 Daemon 二进制并重新用原版 SDK 建立认证连接。
+- 必须验证重启后 `serverId` 不变，原版 SDK 的项目列表仍含创建得到的相同 `projectId` / 路径；CLI 的 `paseo.pid` 测试发现记录应在重启之后才生成，内容只含新子进程 PID 和本轮 endpoint。
+- 报告用独立 check 明确证明的是同一临时 home 上的本机 Daemon 进程重启持久化与 SDK 重连；不推导 relay 重连、跨 home 迁移、凭据轮换、Agent/Provider 状态恢复或完整互通。
+- 仍不得创建/运行 Agent，不启动 Provider，不访问生产 home、6767 或生产中继。`rp-3b` relay 与 `rp-3c` Rust CLI 前置未 done 时，默认正式入口保持 blocked、`fullInterop=false`，进度不超过预研上限。
+
+## 13. 第 4 轮验证与交付
+
+- `tests/node_compat/daemon.mjs` 在项目创建后关闭原版 SDK 与 Daemon，复用同一 sandbox 重启真实 Daemon，再以原版 0.18.2 SDK 验证 `serverId` 和项目记录跨进程重启保持一致。随后 CLI 发现夹具使用的是新 Daemon PID。实现没有触发 Agent 或 Provider。
+- `node tests/e2e_node_compat.mjs --daemon-smoke <task-target>/debug/paseo-daemon`：**20/20 通过**；脱敏结构化证据为 `tests/fixtures/node_compat/daemon-smoke-round4-report.json`。报告明确保持 `fullInterop:false`，并记录 3 个缺失 feature 和本地 CLI discovery 适配，未冒称完整兼容。
+- `node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs`：**41/41 通过**；`node tests/e2e_node_compat.mjs --oracle`：**37/37 通过**，20 条 Node CLI golden 向量未变。重启场景仅加入真实 Daemon smoke，不改 Oracle 基线。
+- `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e RUST_TEST_THREADS=1 cargo test --workspace -j 1`：全工作区所有测试与 doctest 通过。首次并行执行有一项 fake-provider 启动测试偶发 `Text file busy`；单项重跑通过，限制测试并行后整工作区重跑通过。仅见既有 manifest unused-dependency 警告。
+- `node tests/e2e_node_compat.mjs` 仍如合同返回 `status:"blocked"` / 退出码 **2**；此处不是验收成功。最新 W3.2 relay 与 W3.3 Rust CLI handoff 仍 `done:false`，需要等待合入后才可完成 Node↔Rust 全闭环、relay 及反向 Rust CLI 对拍。
+- 未访问生产 `~/.paseo/`、6767 或生产 relay；未运行 `paseo run` / `paseo agent`、未调用真实模型；没有性能、P99 或 RSS 结论。
+
+## 14. 第 4 轮收尾检查
+
+- [ ] Node client/CLI → Rust Daemon 全生命周期，包括 modern creation、受控 run、流式日志、stop/archive。
+- [ ] 原版 Node Daemon 隔离启动，由真正 Rust CLI 完成反向差分。
+- [ ] relay/E2EE 的临时隔离端到端接入。
+- [ ] 依赖完成后默认 `node tests/e2e_node_compat.mjs` 返回 0，且三条方向无 pending，方可 done。
