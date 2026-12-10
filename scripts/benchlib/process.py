@@ -9,18 +9,32 @@ import time
 
 
 async def stop_child(process):
-    if process.returncode is None:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            await asyncio.wait_for(process.wait(), 1.0)
-        except asyncio.TimeoutError:
+    """Stop the owned group, even if its leader has already exited.
+
+    Only use with owned start_new_session=True processes, whose PID is also PGID.
+    A leader's returncode/wait() cannot tell whether its peers still run or hold
+    inherited pipes open. Give the whole group the grace period before SIGKILL.
+    """
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    else:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 1.0
+        while True:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
+                os.killpg(process.pid, 0)
             except ProcessLookupError:
-                pass
+                break
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                break
+            await asyncio.sleep(min(0.02, remaining))
     await process.wait()
 
 

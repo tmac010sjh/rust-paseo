@@ -1,7 +1,7 @@
 # W4.2：50 并发高负载基准与性能调优
 
 - 子项目：`rp-4b-high-concurrency-bench`
-- 状态：预研交付完成；`rp-3a-daemon-ws-core` 与真实 CLI 实现已合入本分支，前置 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 最新交接仍未 `done`。按第 7 轮流水线规则，预研交付提交后进度为 70%，进入 `waiting_deps`；禁止正式性能达标声明。
+- 状态：预研交付完成；`rp-3a-daemon-ws-core` 与真实 CLI 实现已合入本分支，前置 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 第 9 轮核对仍未 `done`。按本轮流水线规则，预研交付提交并验证后设置 `pre_research_done=true`、进度 85%，进入 `waiting_deps`；禁止正式性能达标声明。
 - 上位需求：[核心 PRD](rust-paseo-core.md) §3、§4。
 - 约束：仅本 worktree；不修改生产 `~/.paseo`、6767 端口、Node 安装目录、`AGENTS.md`、`docs/ROADMAP.md`；不派生 Agent。
 
@@ -61,6 +61,8 @@
 
 所有子进程使用新建临时目录，显式 `--home`，并将 HOME/PASEO_HOME/XDG_CONFIG_HOME 等重定向到临时目录。服务仅绑定 `127.0.0.1:0`，实际端口不得为 6767。不探测端口、不连接已存在服务。父进程仅清理自己启动的进程组；timeout、异常、SIGINT 都须 close/terminate/kill/wait，不留运行中的 fixture/CLI。
 
+第 9 轮补充进程树清理合同：组长提前退出或在 SIGTERM 后退出，不表示该组的 mock Provider/CLI 后代已经停止。`stop_child` 必须向自有进程组发送 SIGTERM，在最多 1 秒宽限内观察该组是否消失，仍存在则 SIGKILL，再等待自有直接子进程回收；不能仅依据组长 `returncode` 跳过清理。适用范围为 `spawn_owned` 创建、仍处于原进程组内的后代，不承诺回收自行脱离 session/进程组的外部进程。新增回归在独立测试子进程内开启 Linux subreaper、回收其自有后代；不改变基准主进程或宿主机的 reaper 行为。
+
 资源采样读取 `/proc/<owned-pid>/stat` 和 `statm`，使用实际 `SC_CLK_TCK`/page size 和 monotonic 时间差。CPU 使用采样点差值，退出后的进程不能用 0 RSS 冒充低内存。采样缺失使正式 gate 无效。
 
 ## 6. 正式验收与待解依赖
@@ -87,6 +89,7 @@
 | `scripts/bench_high_concurrency_probe.py` | 小规模真实 WS/CLI 连接合同探针，始终不具备性能验收资格 |
 | `scripts/bench_node_target.mjs` | 在受控临时目录启动只读 upstream v0.18.2 测试 daemon |
 | `scripts/tests/test_bench_real.py` | WS 帧、鉴权、关联、流和半途失败清理回归测试 |
+| `scripts/tests/test_bench_process.py` | 组长提前退出、取消 CLI 和拒绝 SIGTERM 后代的隔离进程树清理回归 |
 | `scripts/bench_oracle_node.mjs` | 只读调用真实 v0.18.2 协议校验器 |
 | `crates/paseo-protocol/examples/bench_schema_candidate.rs` | 调用 Rust 公开协议 API 的离线 JSONL 候选校验器 |
 | `scripts/fixtures/high_concurrency_requests.json` | 固定正反例协议语料 |
