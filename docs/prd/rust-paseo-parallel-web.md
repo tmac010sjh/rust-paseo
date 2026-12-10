@@ -44,3 +44,32 @@
 2. **取消蜂群次数上限与性能专项强化**：
    - 将 `scripts/pi_parallel_rust_paseo.json` 与 `/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`、`lock_model: true`）顶层 `swarm_max_cycles` 从 `3` 改为 `0`（不限次数，解除 `rp-3a-daemon-ws-core` 等高难任务达 3/3 上限无法再自动拉起蜂群的限制，遇瓶颈过冷却期随时自动触发）；
    - 为 50 并发压测与极限调优任务 `rp-4b-high-concurrency-bench` 开启 `swarm_perf_mode: true`、`swarm_always: true`、`swarm_max_cycles: 0`，确保进入性能调优阶段即直通多维算法/无锁/零拷贝 Battle 蜂群。
+
+## 8. 切换直连 `pi` 后端与全机全力冲刺模式（2026-12-10 用户授权）
+1. **背景**：生产 Node Paseo 在高并发场景下出现 `paseo run --no-wait` 120s 超时与 spawn 阻塞，已成为并行工厂核心瓶颈；用户指示暂停 `rust-atool` 与 `rdk-foundry`，集中全机算力与 XC 10 并发全力猛攻 `rust-paseo`。
+2. **改造内容**：
+   - 将 `scripts/pi_parallel_rust_paseo.json` 与 `/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`、`lock_model: true` 保持）的 `backend` 由 `"paseo"` 切换为直连 `"pi"`（秒级启动，彻底解耦 Node Paseo 守护进程瓶颈）；
+   - 独占冲刺期将 `max_parallel` 提升至 `8`、`swarm_max_concurrent_tasks` 提升至 `2`，并将 `ops-dispatch-guardian` 的 `ops_target_concurrency` 调整为 `6`、`ops_max_active_pool` 调整为 `10`、`periodic_interval_sec` 缩短为 `300`，在 4 核 23 GiB 零 Swap 安全边界内尽快收口 `rp-3a-daemon-ws-core`（93% → 100%）并解锁 Wave 3–4 全链路。
+   - 同步对齐 `rust-atool` 最新蜂群引擎配置：`swarm_strategy: "auto"`（自动切换 Battle / Search 策略）、`swarm_reuse_target_cache: true`（跨蜂群工人复用 Cargo 编译缓存）、`swarm_max_workers: 5`、`swarm_max_concurrent_tasks: 3`、`swarm_worker_timeout_sec: 1200`。
+
+## 9. 关键路径解阻：轮次超时、rp-3a 验收补录与下游预研提额（2026-12-10 用户授权）
+1. **阻塞诊断（11:45 实测）**：
+   - `rp-3b-daemon-relay-bridge` / `rp-3c-rust-cli` 已进入正式开发并持续提交真实代码（如 3c `15613c7`、`496cc1f`），但直连 `pi` 为 `--no-session` 冷启动，每轮需重新摸底，连续 4 轮均撞 `round_timeout_sec=1800` 被杀，未输出 `PROGRESS_JSON`/handoff，看板进度长期停在 55%；
+   - `rp-3a-daemon-ws-core` 于 09:07 被标记 `done` 但 `last_verify_status` 为“未运行”，`integration_gate.py` 以 “independent supervisor verification has not passed” 拒绝认可，合入主干静默待命；
+   - `rp-3d` / `rp-4a` / `rp-4b` 已达预研上限进入 `waiting_deps`，活跃槽位仅 3 个（3b、3c、巡检），`max_parallel=8` 大量空闲。
+2. **改造内容**：
+   - `scripts/pi_parallel_rust_paseo.json` 与 `/home/ubuntu/.config/rust-paseo/tasks.json` 顶层 `round_timeout_sec` 由 `1800` 提升至 `3600`；`global_instructions` 第 5 条追加“每完成一个可编译阶段或至少每 20 分钟即 commit 并刷新 handoff JSON”，确保即使被超时截断，监督器也能从本轮新鲜 handoff 记账；
+   - 由运维按原 `verify_cmd`（`cargo test -p paseo-daemon`，磁盘隔离 `target/wt-rp-3a-daemon-ws-core`，固定 SHA `6830aa2`）独立复跑验收，通过后在服务停机窗口补录 `last_verify_status=✅ 通过（时间）`，解锁合入门禁；
+   - 前置 `rp-3a` 已真实完成，下游可直接对接真实 Daemon 深化开发：`pre_research_cap_pct` 调整为 `rp-3d` `50→80`、`rp-4a` `30→75`、`rp-4b` `30→70`，重启后自动唤醒继续预研（仍不得在前置未完成时 `done`）。
+3. **验收**：服务 `--resume` 重启后 3b/3c/3d/4a/4b 与巡检、合入共同活跃；`integration_gate.py plan` 中 `rp-3a` 进入 `already_integrated`；3b/3c 后续轮次产出有效进度记账而非连续 `timeout_continue`。
+
+## 10. 公共鉴权子任务同步与 `rp-3b` / 主干合入门禁解阻（2026-12-10）
+1. **阻塞诊断（15:00 实测）**：
+   - `rp-3b-daemon-relay-bridge`（97%）因官方无凭据配对被公共 `authenticate_hello` 仅支持 `localCredential` 的策略阻断而自动暂停，且其 worktree 遗留 11 个纯格式化脏文件（`checkout_subscriptions.rs` + `vendor/vt100`）并落后 `pi-dev/merge-integration-main`（其中 `e053d8d` 已修复 `vendor/vt100` 与 workspace metadata Clippy lint）；
+   - `ops-dispatch-guardian` 第 190 轮已动态派生 `rp-3e-auth-admission-compat` 实现公共鉴权准入策略模块，但动态任务仅写入运行态 `/home/ubuntu/.config/rust-paseo/tasks.json` 与 `status.json`，未同步回版本化配置 `scripts/pi_parallel_rust_paseo.json`，导致 `merge-integration-main` 的 `scripts/integration_gate.py plan` 退出 1（`state contains projects absent from config: rp-3e-auth-admission-compat`），即将卡死主干合入与 `rp-3b` 解阻闭环。
+2. **改造内容**：
+   - 将运行态已生效的 `rp-3e-auth-admission-compat` 与已提额的 `pre_research_cap_pct` 同步回 `scripts/pi_parallel_rust_paseo.json`，保持与 `/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`、`lock_model: true`）一致；
+   - 在 `/home/ubuntu/ws/project/agent-swarm/presets/rust-paseo.ui.json` 的 Wave 3 套件补齐 `公共鉴权兼容`（`rp-3e-auth-admission-compat`），实现 18/18 归组；
+   - 清理 `rp-3b-daemon-relay-bridge` worktree 的 11 个无关格式化脏文件并合入最新 `pi-dev/merge-integration-main`，预先消除 `vendor/vt100` / workspace metadata Clippy 阻断，待 `rp-3e-auth-admission-compat` 独立验收合入后立即恢复 `rp-3b` 完成公共 `authenticate_hello` 接线与官方配对验收。
+3. **验收**：`integration_gate.py plan --config scripts/pi_parallel_rust_paseo.json --state target/experiments/pi-parallel-dev/live/status.json` 退出码 0；`rp-3b` worktree 干净且与最新集成主干对齐。
+4. **全盘磁盘巡逻解耦联动**：因单项目停机导致旧 `disk-space-guardian` 停摆，已同步在 `agent-swarm`（`docs/prd/agent-swarm-core.md` §4）上线独立宿主机守护进程 `host-disk-guardian.service`，跨项目自动回收已 `done` 任务编译缓存、非活跃 `swarm-target` 与过期 `/tmp`、`/dev/shm` 缓存。
