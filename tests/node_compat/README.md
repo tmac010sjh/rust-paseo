@@ -4,6 +4,8 @@ Requirement and file ledger: [W4.1 PRD](../../docs/prd/rp-4a-node-client-compat-
 
 The default entry runs the installed **0.18.2** SDK, CLI and original Node test Daemon against this worktree's Rust implementation. All model activity is replaced by explicitly injected offline providers. The fixed protocol Oracle and 20 original CLI golden vectors remain separate from the real Daemon scenarios.
 
+Round9 final acceptance passed the exact workspace-plus-default-Node command: **480 Cargo tests/doctests**, **97 default integration checks**, and **44 offline Node tests**, with no failures or skips. The [integration report](../fixtures/node_compat/integration-round9-report.json) has `fullInterop:true`, all four directions passed and no pending direction. The [validation record](../fixtures/node_compat/validation-round9.json) includes command scopes, counts, cleanup, log digest and earlier failed attempts. Final cleanup found no remaining suite process or sandbox.
+
 ## Run the acceptance gate
 
 ```sh
@@ -66,6 +68,18 @@ The benchmark performs three sequential pairs, alternating Rust/Node order. Each
 Reports preserve six samples, 90 status latencies per implementation, binary SHA-256, Node/reference versions, architecture/kernel/CPU count and before/after load averages. Wall time excludes startup/cleanup; startup is reported separately and includes adapter setup plus SDK handshake. Polling for completion contributes to workload time.
 
 Memory records Linux `/proc` Daemon VmRSS/VmHWM and a separately summed process-tree RSS at readiness, a held running turn and workload end. Shared pages can be counted more than once when summing RSS. Sampled peak is not lifetime peak; VmHWM is reported independently. Median per-run sampled peaks are used for comparisons. Rust includes an offline provider subprocess; the original Node provider runs in memory. These are controlled compatibility workloads, not real-model speedups. Nearest-rank P99 on 90 serial status requests is descriptive and does not establish the mixed-load P99 SLO.
+
+The [corrected round9 release report](../fixtures/node_compat/benchmark-round9-report.json) preserves three pairs with the complete PID record:
+
+| Measurement | Rust release | Original Node 0.18.2 |
+| --- | ---: | ---: |
+| Median controlled workload | 391.956 ms | 633.726 ms |
+| Median startup + SDK handshake | 64.244 ms | 2702.571 ms |
+| Median per-run sampled Daemon RSS peak | 20.148 MiB | 261.535 MiB |
+| Median per-run sampled process-tree RSS peak | 30.742 MiB | 261.535 MiB |
+| Status RPC nearest-rank P99 (90 serial samples each) | 13.431 ms | 22.764 ms |
+
+For this workload, the median time ratio is **1.617×** (38.151% lower time), Daemon RSS is 92.296% lower, and process-tree RSS is 88.246% lower. The scope and sampling limits above apply to all these figures.
 
 The [first round9 comparison](../fixtures/node_compat/benchmark-round9-before-discovery-fix.json) is marked `validity:invalid-comparison`: the initial incomplete PID fixture caused 10 × 50ms retries on each original Node status request. Its derived 61× speedup is withdrawn. Corrected measurements require a complete PID record and non-null status start timestamps on every timed request.
 

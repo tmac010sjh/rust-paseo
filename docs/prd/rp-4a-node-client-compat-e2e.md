@@ -4,7 +4,7 @@
 - 上位需求：[rust-paseo-core.md](rust-paseo-core.md) §3.4、§4.1–2
 - 基线：本机只读 `@getpaseo/{cli,client,protocol}` **0.18.2**
 - 前置依赖：`rp-3a-daemon-ws-core`、`rp-3b-daemon-relay-bridge`、`rp-3c-rust-cli`
-- 当前差异（第 8 轮核对）：W3.1 / W3.2 / W3.3 已合入本 worktree，开始正式验收。静态核对发现 Daemon 只路由现代 `agent.create.request`，却声明 `creationLifecycle=false`，使原版 SDK 选择不存在的 `create_agent_request`；`workspaceMultiplicity` 未声明还会触发空 workspace 的 legacy 合成。先记录并通过真实 SDK 复现，再作最小兼容修复；不改原版安装和 Oracle golden。历史预研结果保留于下文，不能用来替代正式验收。
+- 当前状态（第 9 轮）：**正式交付完成**。真实 SDK / 原版 CLI → Rust Daemon、Rust CLI → 原版 Node Daemon、protected Noise relay 生命周期全部通过；用户指定的 Cargo workspace + 默认 Node 连续命令退出 0（480 / 97 项通过）。三轮串行 release 对比已完成，证据与限制见 §21–22。此前预研和第 8 轮差异记录为历史；正式验收采用 §19–20 的离线受控 Provider 合同，不修改原版安装、golden 或生产 home。
 
 ## 1. 交付与路径台账
 
@@ -262,3 +262,12 @@
 - 修复完整 PID 记录后，三轮串行 release 实测证据为 `tests/fixtures/node_compat/benchmark-round9-report.json`。同 SDK 受控负载中位耗时 **391.956 ms（Rust）/ 633.726 ms（Node）**，比值 **1.617×**、耗时下降 **38.151%**；Daemon 采样峰值 RSS 的三轮中位数 **20.148 / 261.535 MiB**，下降 **92.296%**；含离线 Provider 的进程树为 **30.742 / 261.535 MiB**，下降 **88.246%**。原版内存 Provider 与 Rust 协议子进程存在实现差别，不能推导真实模型性能。
 - 每方向 90 个 status 串行样本的 nearest-rank P99 为 **13.431 / 22.764 ms**；startup 中位数 **64.244 / 2702.571 ms**，包括适配器/SDK 握手。小样本、串行控制负载、三次 RSS 快照均不能证明五分钟混合负载 SLO；保留原始延迟、各轮采样、主机 load 与二进制摘要。每个定时 status 都断言非退化的合法 `startedAt`，防止无效 PID 重试再次污染基准。
 - 首次完整 Cargo 命令在链接阶段因磁盘 `No space left on device` 退出 101，未运行 Node 后半段；仅从本任务 target 中超过十分钟的 ELF 可执行文件移除调试符号，回收约 **8.14 GiB**，不执行 cargo clean、不改 release 产物。保留失败日志 `target/node-compat/cargo-workspace-round9.log`，使用完全相同验收命令重试；只有重试完整通过才可 done。
+
+## 22. 第 9 轮最终验收与交付
+
+- 已按用户原命令完成：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs`，退出 **0**。Cargo **76 个结果组 / 480 passed / 0 failed / 0 ignored**（含 doctest）；默认 Node **97 passed / 0 failed**，`fullInterop:true`、`pending:[]`，SDK→Rust、原版 CLI→Rust、Rust CLI→原版 Node、protected relay 四项方向均 passed。
+- 默认 97 项包含独立包/二进制检查 2、Oracle SDK 16、Node / Rust 固定 CLI 各 20、真实 SDK→Rust 15、Node CLI→Rust 9、Rust CLI→Node 9、protected relay 6。原版 `@getpaseo/{cli,client,protocol,server}` 全部核对为 **0.18.2**，20 条原版 golden 内容未改。
+- 修正完整 PID 记录后的 Node 离线负例再次 **44/44**、0 skip；改动 Rust 的 rustfmt、JS 语法及 `git diff --check` 通过。用户自动门禁所需两套调试二进制由 Cargo 集成测试正常产出，不依赖更改 SDK 安装或生产环境。
+- 正式结构化报告：`tests/fixtures/node_compat/integration-round9-report.json`；门禁统计、命令、日志摘要、已披露失败尝试及回收证据：`tests/fixtures/node_compat/validation-round9.json`；可重放步骤：`tests/node_compat/README.md`。最终检查本套件 **0 个残留子进程 / 0 个临时 home**。
+- 一次补全 PID 后的独立反向 status 差分曾失败（仅记录结构差异代码）；即时隔离重放一致，随后反向 **9/9** 及最终完整 **97/97** 通过，未放宽断言、未改 golden。该尝试在 validation 中如实保留；不将先前失败算入最终通过数。
+- 本子项目 W4.1 的受控跨语言验收完成，交接 `done:true`、进度 **100%**。不代表官方 UI、真实模型、生产 relay 或五分钟混合负载 SLO 已完成；生产 home / 6767 / 外部入口全程未触碰。历史预研 pending 和 feature gap 报告保留原样，正式结果以本节为准。
