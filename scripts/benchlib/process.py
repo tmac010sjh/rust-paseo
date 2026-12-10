@@ -42,10 +42,10 @@ def isolated_env(root):
     return result
 
 
-async def spawn_owned(argv, root, env):
+async def spawn_owned(argv, root, env, *, stdin=asyncio.subprocess.DEVNULL):
     return await asyncio.create_subprocess_exec(
         *argv, cwd=root, env=env, start_new_session=True,
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+        stdin=stdin, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )
 

@@ -1,13 +1,13 @@
 # W4.2：50 并发高负载基准与性能调优
 
 - 子项目：`rp-4b-high-concurrency-bench`
-- 状态：预研；`rp-3a-daemon-ws-core` 已完成并合入，前置 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 仍未交付，本阶段上限 30%。
+- 状态：预研交付完成；`rp-3a-daemon-ws-core` 与真实 CLI 实现已合入本分支，前置 `rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 最新交接仍未 `done`。按第 7 轮流水线规则，预研交付提交后进度为 70%，进入 `waiting_deps`；禁止正式性能达标声明。
 - 上位需求：[核心 PRD](rust-paseo-core.md) §3、§4。
 - 约束：仅本 worktree；不修改生产 `~/.paseo`、6767 端口、Node 安装目录、`AGENTS.md`、`docs/ROADMAP.md`；不派生 Agent。
 
 ## 1. 当前事实与交付边界
 
-第 4 轮核对：本分支已合入真实协议库和 daemon WS 核心（`6830aa2`），CLI 入口仍为打印版本的骨架；两个剩余前置的接力文件均为 `done=false`，生命周期监督器尚未完成接入。不能把 daemon 局部可用当成正式压测前置齐备。预研交付固定速率负载引擎、可控故障夹具、统计与 Linux 进程资源采样、真实 Node/Rust 协议差分和离线测试。夹具是独立 Python TCP JSONL 服务，**不是 Paseo WS daemon、不是 Rust 性能结果**。报告必须标明 `measurement_kind=fixture_self_test`、`acceptance.eligible=false`，不得据此填写性能提升。
+第 4 轮核对时，CLI 入口仍为打印版本的骨架；第 7 轮已同步 `22f5145` 及其前序真实 CLI 提交，旧结论不再适用。两个剩余前置的最新接力文件均仍为 `done=false`，生命周期监督器尚未完成接入。不能把 daemon/CLI 局部可用当成正式压测前置齐备。预研交付固定速率负载引擎、可控故障夹具、统计与 Linux 进程资源采样、真实 Node/Rust 协议差分和离线测试。夹具是独立 Python TCP JSONL 服务，**不是 Paseo WS daemon、不是 Rust 性能结果**。报告必须标明 `measurement_kind=fixture_self_test`、`acceptance.eligible=false`，不得据此填写性能提升。
 
 正式阶段补齐真实 WS/CLI 适配器与 10 个 mock Provider Agent（不调用付费模型），再做 release 优化。预研仅新增调用已合入公开协议 API 的候选校验 example，不改变 crate 运行时实现，也不凭猜测给前置模块新增 CLI 参数。
 
@@ -84,6 +84,9 @@
 | `scripts/bench_high_concurrency.py` | 基准命令入口 |
 | `scripts/benchlib/` | 配置、统计、开放式调度、资源采样、隔离夹具 |
 | `scripts/bench_high_concurrency_oracle.py` | 独立 Node / candidate 差分工具 |
+| `scripts/bench_high_concurrency_probe.py` | 小规模真实 WS/CLI 连接合同探针，始终不具备性能验收资格 |
+| `scripts/bench_node_target.mjs` | 在受控临时目录启动只读 upstream v0.18.2 测试 daemon |
+| `scripts/tests/test_bench_real.py` | WS 帧、鉴权、关联、流和半途失败清理回归测试 |
 | `scripts/bench_oracle_node.mjs` | 只读调用真实 v0.18.2 协议校验器 |
 | `crates/paseo-protocol/examples/bench_schema_candidate.rs` | 调用 Rust 公开协议 API 的离线 JSONL 候选校验器 |
 | `scripts/fixtures/high_concurrency_requests.json` | 固定正反例协议语料 |
@@ -93,6 +96,16 @@
 
 ## 8. 本轮预研验证边界
 
-第 1 轮 release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。第 3 轮提交了基于公开协议 API 的 Rust 候选校验器（`519e521`），但运行超时前未提交验证摘要及更新交接。第 4 轮补齐其 release 构建和 3 项 Rust 单测、22 条 Node/Rust 差分（接受性与标准化均一致），27 项 Python 测试和指定 release 构建 + `--quick` 均通过；夹具 100 次长连接请求、40 次独立 CLI 请求全部成功，50 条连接合计收到 2,000 次流投递且无序号错误。可复现命令与结果见 §7 的第 4 轮验证摘要，旧验证文档保持原样。CLI 与生命周期前置的最新交接仍为 `done=false`，继续保持预研 30%；提交后设置 `pre_research_done=true`、`blocked=true`，交由监督器置为 `waiting_deps`，不再重复空转预研。所有本轮构建使用 `CARGO_INCREMENTAL=0` 和 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench`，不使用 `/dev/shm`。
+第 1 轮 release 构建 + `--quick` 与 27 项标准库测试通过；真实 Node 协议 Schema 对固定 22 条语料的参考检查通过（12 条接受、10 条拒绝）。第 3 轮提交了基于公开协议 API 的 Rust 候选校验器（`519e521`），但运行超时前未提交验证摘要及更新交接。第 4 轮补齐其 release 构建和 3 项 Rust 单测、22 条 Node/Rust 差分（接受性与标准化均一致），27 项 Python 测试和指定 release 构建 + `--quick` 均通过；夹具 100 次长连接请求、40 次独立 CLI 请求全部成功，50 条连接合计收到 2,000 次流投递且无序号错误。可复现命令与结果见 §7 的第 4 轮验证摘要，旧验证文档保持原样。CLI 与生命周期前置在第 4 轮的交接为 `done=false`，当时保持预研 30%；第 7 轮按新的预研收尾规则更新为 70%，交由监督器置为 `waiting_deps`。所有本轮构建使用 `CARGO_INCREMENTAL=0` 和 `/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench`，不使用 `/dev/shm`。
 
 完整负载冒烟通过实际命令入口运行，避免 unittest 的 asyncio debug 栈采集拖慢负载发生器；故障、deadline 和取消测试仍使用 debug event loop。该区别不会关闭 deadline 或放宽达标阈值。完整负载报告持续明确 `acceptance.eligible=false`、`acceptance.passed=false`；尚未测得真实 Rust/Node 延迟、吞吐或资源对比。
+
+## 9. 第 7 轮：真实连接合同探针（预研）
+
+前次超时留下的未提交 `real.py` / Node worker 草稿存在边界差异：通过 `agent.timeline.append.request` 写入 plugin 行只验证时间线存储与 WS 扇出，不能代表 10 个活跃 mock Provider 的模型流；草稿未校验响应类型/内容、握手及队列失败清理也不完整。本轮先记录此差异，再将其收敛为独立探针，不接入正式 `--backend rust|node|compare` 入口。
+
+探针合同：`python3 -B scripts/bench_high_concurrency_probe.py --backend rust|node|compare [--output PATH]`。顺序启动两个真实 daemon（compare 模式），每个仅创建 1 个 directory Workspace 和 1 个无 prompt 的 idle Agent、2 条订阅连接、3 条带连续序号的 128 字节 plugin 时间线行；验证 hello/auth、请求 ID 关联、四类 RPC、流扇出及四类真实 CLI JSON 结果和 `--version`。Node 使用 upstream 自带确定性测试 Provider。Node v0.18.2 仅允许内部 plugin session 追加 plugin 时间线，外部 WS 拒绝保留的 `plugin:` clientId；因此 Node worker 通过自有 stdin/stdout 受限通道调用 upstream 测试实例的 `agentManager.appendTimelineItem`，只接收同一 Agent 的连续三条固定行，绝不绕过外部 WS 授权。Rust 使用已合入的 `agent.timeline.append.request`。报告必须披露两端注入路径差异；此探针不证明 append 授权一致性或可比性能。Rust 仅创建 idle Agent，不启动 Provider 子进程、不派生编码会话、不调用模型。CLI 进程和 daemon 均在隔离环境运行。Rust 二进制来自指定 release target；记录版本/协议成功计数但不报告耗时倍率。
+
+探针结果固定 `measurement_kind=paseo_adapter_probe`、`acceptance.eligible=false`、`acceptance.passed=false`、`perf_gain=null`、`mem_reduction=null`。探针无持续高负载、无正式生命周期监督器验收、无 mock Provider 流；失败退出非零，不回退 fixture。它只用于提前确认已合入公开接口，前置完成后仍需实现真实 Provider 流适配及完整负载。
+
+WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非回环地址；限制帧/消息大小、鉴权/握手时间和 pending/event 队列。验证握手 Upgrade/Connection/Accept、服务器帧掩码/保留位/控制帧规则，支持文本分片和 ping/pong；超时、拒绝、EOF、事件队列满均唤醒等待者并清理连接。daemon 的 ready home 必须解析至本探针创建的临时根内，凭据不进入输出，发现记录以 0600 写入。所有异常路径终止并等待自有进程组，移除临时目录。
