@@ -1,3 +1,119 @@
-//! `~/.paseo`-compatible storage, sharded in-memory index, and bounded creations TTL cleanup.
+//! Explicit-home, Node Paseo v0.18.2 compatible storage.
+//!
+//! Open one [`Storage`] per daemon home and share its cheap clones. All disk work
+//! runs on Tokio's blocking pool. Reads use sharded memory indexes after open;
+//! external edits become visible on reopen. No API defaults to `~/.paseo`.
+
+mod agents;
+mod atomic;
+mod creations;
+mod home;
+mod index;
+mod registry;
+mod timeline;
+
+pub use agents::{AgentRecord, AgentStorage, LoadIssue};
+pub use atomic::{write_file_atomic, write_json_atomic};
+pub use creations::{
+    CleanupHandle, CleanupReport, CreationLease, CreationRecord, CreationStore, TtlPolicy,
+    creation_identity, request_fingerprint, resource_identity,
+};
+pub use home::{DaemonKeyPair, HomeStorage};
+pub use registry::{
+    BranchPatch, BranchPatchFence, BranchPatchResult, JsonRegistry, RegistryChange, RegistryCommit,
+};
+pub use timeline::{TailPage, TimelineEntry, TimelineRow, TimelineStore};
+
+use std::{io, path::Path};
 
 pub const STORAGE_MODULE: &str = "paseo-storage";
+pub type Result<T> = std::result::Result<T, StorageError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StorageError {
+    #[error("storage IO: {0}")]
+    Io(#[from] io::Error),
+    #[error("invalid storage JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("invalid storage value: {0}")]
+    Invalid(&'static str),
+    #[error("creation request key conflict")]
+    RequestConflict,
+    #[error("creation resource ID conflict")]
+    ResourceConflict,
+    #[error("storage worker failed: {0}")]
+    Worker(#[from] tokio::task::JoinError),
+}
+
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f).await?
+}
+
+pub(crate) fn component(value: &str) -> Result<()> {
+    if value.is_empty() || value == "." || value == ".." || value.contains(['/', '\\', '\0']) {
+        return Err(StorageError::Invalid("unsafe path component"));
+    }
+    Ok(())
+}
+
+pub(crate) fn no_reserved_fields(
+    extra: &std::collections::BTreeMap<String, serde_json::Value>,
+    reserved: &[&str],
+) -> Result<()> {
+    if reserved.iter().any(|key| extra.contains_key(*key)) {
+        return Err(StorageError::Invalid(
+            "extension fields cannot override stored fields",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(crate) fn remove_optional(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Complete storage facade. Construction performs the only Agent directory scan.
+#[derive(Clone)]
+pub struct Storage {
+    pub home: HomeStorage,
+    pub agents: AgentStorage,
+    pub projects: JsonRegistry,
+    pub workspaces: JsonRegistry,
+    pub timelines: TimelineStore,
+    pub creations: CreationStore,
+}
+
+impl Storage {
+    pub async fn open(home: impl AsRef<Path>) -> Result<Self> {
+        let path = home.as_ref().to_path_buf();
+        let (agents, projects, workspaces) = tokio::try_join!(
+            AgentStorage::open(path.join("agents")),
+            JsonRegistry::open(path.join("projects/projects.json"), "projectId"),
+            JsonRegistry::open(path.join("projects/workspaces.json"), "workspaceId"),
+        )?;
+        Ok(Self {
+            home: HomeStorage::new(&path),
+            agents,
+            projects,
+            workspaces,
+            timelines: TimelineStore::new(path.join("timelines")),
+            creations: CreationStore::new(path.join("creations")),
+        })
+    }
+}

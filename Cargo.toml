@@ -24,3 +24,6 @@ paseo-git = { path = "crates/paseo-git" }
 paseo-pty = { path = "crates/paseo-pty" }
 paseo-providers = { path = "crates/paseo-providers" }
 paseo-daemon = { path = "crates/paseo-daemon" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = { version = "1", default-features = false, features = ["std", "perf"] }

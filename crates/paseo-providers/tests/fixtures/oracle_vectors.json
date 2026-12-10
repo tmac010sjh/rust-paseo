@@ -1,0 +1,14 @@
+{
+  "launches": [
+    {"name":"qualified-model", "session":{"cwd":"/isolated/work", "model":"xc/gpt-6.1-sol", "thinkingOptionId":"max", "noSession":true}},
+    {"name":"explicit-provider", "session":{"cwd":"/isolated/work", "model":"gpt-6.1-sol", "thinkingOptionId":"max", "extraArgs":["--provider","xc"], "noSession":true}},
+    {"name":"resume", "session":{"cwd":"/isolated/work", "model":"xc/gpt-6.1-sol", "thinkingOptionId":"high", "session":"/isolated/home/a session.jsonl"}},
+    {"name":"json-core", "session":{"cwd":"/isolated/work", "protocolMode":"json", "model":"xc/gpt-6.1-sol", "thinkingOptionId":"max", "noSession":true}}
+  ],
+  "states": [
+    {"sessionId":"fake-session", "model":{"provider":"xc", "id":"gpt-6.1-sol"}, "thinkingLevel":"max"},
+    {"sessionId":"other-session", "model":{"provider":"anthropic", "id":"claude/fixture"}, "thinkingLevel":"xhigh"},
+    {"sessionId":"empty-session", "model":null, "thinkingLevel":"off"},
+    {"sessionId":"missing-model", "model":{"provider":"", "id":"empty"}, "thinkingLevel":"minimal"}
+  ]
+}

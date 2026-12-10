@@ -1,0 +1,13 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "providers": ["pi", "claude", "codex"],
+  "schema_checked_frames": 48,
+  "sdk_completed_turns": 3,
+  "sdk_canceled_turns": 3,
+  "persisted_rows": 12,
+  "provider_processes": 6,
+  "descendant_processes": 3,
+  "all_logged_processes_reaped": true,
+  "scope": "real v0.18.2 strict DaemonClient and Rust daemon binary; pi/claude/codex adapters using real offline protocol peer processes; no online model, official UI, Node daemon benchmark, or production home"
+}

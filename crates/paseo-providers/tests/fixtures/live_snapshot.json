@@ -1,0 +1,177 @@
+{
+  "baseline": "@getpaseo/server@0.18.2",
+  "scope": "official PiCliRuntime + PiRpcAgentSession to isolated fake Pi; two turns on one process; no model/daemon/network",
+  "inspect": {
+    "provider": "pi",
+    "sessionId": "fake-session",
+    "model": "xc/gpt-6.1-sol",
+    "thinkingOptionId": "max",
+    "modeId": null
+  },
+  "turns": [
+    {
+      "prompt": "live first",
+      "events": [
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "reasoning",
+            "text": "Check first."
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "assistant_message",
+            "text": "Hello live first"
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "tool_call",
+            "callId": "call-1",
+            "name": "bash",
+            "detail": {
+              "type": "shell",
+              "command": "printf fixture"
+            },
+            "status": "running",
+            "error": null
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "tool_call",
+            "callId": "call-1",
+            "name": "bash",
+            "detail": {
+              "type": "shell",
+              "command": "printf fixture",
+              "output": "fi",
+              "exitCode": null
+            },
+            "status": "running",
+            "error": null
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "tool_call",
+            "callId": "call-1",
+            "name": "bash",
+            "detail": {
+              "type": "shell",
+              "command": "printf fixture",
+              "output": "fixture",
+              "exitCode": 0
+            },
+            "status": "completed",
+            "error": null
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "assistant_message",
+            "text": "Done."
+          }
+        },
+        {
+          "type": "turn_completed",
+          "provider": "pi"
+        }
+      ]
+    },
+    {
+      "prompt": "live second",
+      "events": [
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "reasoning",
+            "text": "Check first."
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "assistant_message",
+            "text": "Hello live second"
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "tool_call",
+            "callId": "call-1",
+            "name": "bash",
+            "detail": {
+              "type": "shell",
+              "command": "printf fixture"
+            },
+            "status": "running",
+            "error": null
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "tool_call",
+            "callId": "call-1",
+            "name": "bash",
+            "detail": {
+              "type": "shell",
+              "command": "printf fixture",
+              "output": "fi",
+              "exitCode": null
+            },
+            "status": "running",
+            "error": null
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "tool_call",
+            "callId": "call-1",
+            "name": "bash",
+            "detail": {
+              "type": "shell",
+              "command": "printf fixture",
+              "output": "fixture",
+              "exitCode": 0
+            },
+            "status": "completed",
+            "error": null
+          }
+        },
+        {
+          "type": "timeline",
+          "provider": "pi",
+          "item": {
+            "type": "assistant_message",
+            "text": "Done."
+          }
+        },
+        {
+          "type": "turn_completed",
+          "provider": "pi"
+        }
+      ]
+    }
+  ]
+}

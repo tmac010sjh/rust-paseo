@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "local_execution": "Only read-only --help and acp --help; no models command, credentials, prompts or production storage accessed.",
+  "records": [
+    {
+      "argv": [
+        "agy",
+        "--help"
+      ],
+      "exit_code": 0,
+      "stdout_bytes": 0,
+      "stderr_bytes": 3565,
+      "help_sha256": "d091485983a058e251beb28f00abb001775e39d80e9fdba72ae243eb91c9e68d",
+      "verified_flags": [
+        "--print",
+        "--input-format",
+        "--output-format",
+        "--model",
+        "--effort",
+        "--mode",
+        "--conversation",
+        "--resume",
+        "--add-dir",
+        "--dangerously-skip-permissions"
+      ]
+    },
+    {
+      "argv": [
+        "agy",
+        "acp",
+        "--help"
+      ],
+      "exit_code": 0,
+      "stdout_bytes": 0,
+      "stderr_bytes": 2254,
+      "help_sha256": "08cedbbc6d63dc2dbd9f3c108d949e048ee3a6696c31e41914384c2057d27747",
+      "verified_flags": [
+        "--stdio",
+        "--add-dir",
+        "--dangerously-skip-permissions"
+      ]
+    }
+  ],
+  "documented_protocol": {
+    "source": "https://antigravity.google/docs/cli/headless/",
+    "input_discriminator": "event",
+    "output_events": [
+      "init",
+      "step_update",
+      "result"
+    ],
+    "unsupported_control_input": "control_request or control_response produces ERROR and ends session with exit 2",
+    "permission_policy": "Headless tools requiring unavailable approval are soft-denied; no interactive callbacks.",
+    "thinking": "thinking_tokens is usage; no guaranteed native thinking text."
+  },
+  "goldens": [
+    {
+      "file": "tests/fixtures/agy_headless_golden.jsonl",
+      "source": "https://antigravity.google/docs/cli/headless/",
+      "sha256": "38954efd1436e7cadfb22944b7a5a38d5463d3ae050c32b3602bd84f3118a0c8"
+    },
+    {
+      "file": "tests/fixtures/agy_models_golden.txt",
+      "source": "https://antigravity.google/docs/cli/headless/",
+      "sha256": "9c86ce6d545f0ef4e019da09e0e0975d8af7d3d2b5adb59a92b22b4a14bbfe75"
+    }
+  ]
+}

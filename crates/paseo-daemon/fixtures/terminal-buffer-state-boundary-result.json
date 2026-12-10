@@ -1,0 +1,133 @@
+{
+  "prd": "docs/prd/rp-3a-daemon-ws-core.md",
+  "round": 30,
+  "implementation_commit": "f3f7a3e",
+  "baseline": "Read-only @getpaseo/* 0.18.2 with its headless xterm and addon-serialize 0.14",
+  "scope": "Buffer-local DEC cursor saves, origin transitions, custom tab stops and styled null-cell replay. Source-state boundary only; full SDK replay compatibility remains false.",
+  "passed": false,
+  "source_boundary": {
+    "passed": true,
+    "mode": "independent, six original restore windows, each prefix emitted through a real PTY and authenticated WS",
+    "vectors": [
+      "alternate", "scroll-region", "origin-mode", "tab-stops",
+      "origin-pending-narrow", "origin-pending-wide", "saved-origin",
+      "saved-origin-clamp-top", "saved-origin-clamp-bottom",
+      "alternate-origin", "alternate-independent-save", "alternate-exited-save",
+      "alternate-tabs", "tab-controls", "alternate-origin-changed", "alternate-repeat",
+      "saved-pending-normal-glyph-narrow", "saved-pending-normal-glyph-wide",
+      "saved-pending-normal-erased-narrow", "saved-pending-normal-erased-wide",
+      "saved-pending-alternate-glyph-narrow", "saved-pending-alternate-glyph-wide",
+      "saved-pending-alternate-erased-narrow", "saved-pending-alternate-erased-wide",
+      "saved-pending-exited-alternate", "styled-null-left", "styled-null-left-history",
+      "styled-null-right", "styled-null-right-history", "styled-null-wide-neighbour",
+      "styled-null-wide-neighbour-history", "styled-null-soft-gap", "styled-null-soft-gap-history",
+      "saved-ansi", "saved-1048"
+    ],
+    "restore_windows": [
+      "default-chunked", "full-zero-chunked", "visible-one-chunked",
+      "visible-default-chunked", "full-zero-legacy", "visible-zero-legacy"
+    ],
+    "restore_cases": 210,
+    "rust_vs_source": { "attempted": 486, "passed": 486, "failed": 0 },
+    "node_vs_source": { "attempted": 486, "passed": 36, "failed": 450 },
+    "sdk_replay_compatibility_passed": false,
+    "sdk_snapshot_and_live_cases_passed": 114,
+    "sdk_snapshot_or_live_cases_failed": 96,
+    "capture_pages": 1056,
+    "schema_checked_json_frames": 1920,
+    "node_decoded_binary_frames": 976,
+    "process_tree_members_reaped": 420,
+    "all_daemons_shutdown_and_resources_reaped": true,
+    "wire_failures": 0,
+    "comparison": "Independent Node models consume the exact source prefix, unmodified Node replay or Rust replay, then identical suffixes. Compare raw null vs space, colors, widths, wrapping, both viewports, saved cursor/rendition, tabs, margins and DEC modes. Requested omitted history is checked separately by the original compatibility oracle.",
+    "reproduce": "node scripts/rp-3a-terminal-region-boundary.mjs --daemon /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon --output /tmp/rp-3a-round30-region.json"
+  },
+  "original_screen_chain": {
+    "passed": false,
+    "selected_vectors": 16,
+    "attempted_vectors": 16,
+    "completed_vectors": 14,
+    "failed_vectors": 2,
+    "selected_restore_cases": 96,
+    "attempted_restore_cases": 88,
+    "successful_restores_and_live_roundtrips": 84,
+    "expected_legacy_budget_rejections": 2,
+    "failed_restore_cases": 2,
+    "not_run_restore_cases": 8,
+    "failures": [
+      {
+        "stage": "alternate:default-chunked:compare-live",
+        "first_difference": { "path": "rows.1.cells.8.2", "rust_actual": 0, "node_replay_expected": 16777216 },
+        "cause": "Node serializer writes the active alternate rendition into the normal saved slot via 1049h. Normal return and live suffix stay green in Node replay; both source and Rust return to default rendition."
+      },
+      {
+        "stage": "colored-scroll-save:visible-one-chunked:compare",
+        "first_difference": { "path": "rows.2.cells.4.4", "rust_actual": 0, "node_replay_expected": 16777216 },
+        "cause": "Existing first-scroll BCE loss in addon-serialize; retained without comparator changes."
+      }
+    ],
+    "schema_checked_json_frames": 221,
+    "node_decoded_binary_frames": 415,
+    "process_tree_members_reaped": 32,
+    "wire_failure": false,
+    "shutdown_passed": true,
+    "reproduce": "node scripts/rp-3a-terminal-screen-oracle.mjs --daemon /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon --output /tmp/rp-3a-round30-chain.json"
+  },
+  "original_alternate_source_diagnosis": {
+    "passed": false,
+    "compatibility_passed": false,
+    "cases_evaluated": 1,
+    "rust_vs_source": { "attempted": 4, "passed": 4, "failed": 0 },
+    "node_vs_source": { "attempted": 4, "passed": 0, "failed": 4 },
+    "snapshot_first_node_difference": {
+      "path": "internal.buffers.normal.savedRendition.fg", "actual": 16777218, "expected": 0
+    },
+    "return_and_live_suffix_hex": "1b5b3f313034396c2b0d0a4c495645",
+    "after_suffix_first_node_difference": {
+      "path": "rows.1.cells.8.2", "actual": 16777216, "expected": 0
+    },
+    "classification": ["node-serializer-loss", "rust-node-state-difference"],
+    "reproduce": "node scripts/rp-3a-terminal-state-oracle.mjs --daemon /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core/debug/paseo-daemon --vectors alternate --output /tmp/rp-3a-round30-alternate.json"
+  },
+  "bce_witness": {
+    "reproduced": true,
+    "prefix_bytes": 19,
+    "prefix_hex": "0d0a1b5b34346d1b5b4b0d0a1b5b306d1b5b4b",
+    "node_replay_hex": "0d0a1b5b34346d1b5b38580d0a1b5b306d1b5b323b31481b5b3f323568",
+    "diagnostic_erase_restores_source": true,
+    "production_or_oracle_packages_modified": false
+  },
+  "rust_verification": {
+    "daemon_tests_passed": 116,
+    "daemon_tests_failed": 0,
+    "unit_tests_passed": 40,
+    "terminal_integration_tests_passed": 12,
+    "new_network_tests": [
+      "split_tab_and_saved_slot_controls_survive_alternate_reconnects",
+      "hidden_tabs_refuse_snapshot_without_replacing_live_owner_and_can_recover"
+    ],
+    "new_buffer_save_tab_reconnect_rounds": 4,
+    "hidden_tab_rejections_preserve_previous_live_slot": true,
+    "hidden_tab_clear_then_legacy_and_chunked_retry_passed": true,
+    "clippy_all_targets_exit_code": 0,
+    "clippy_warnings": "Existing unnested pattern, workspace metadata, unused subscribe_changes and paseo-relay warnings remain. New tab iterator/fallback and single-element-loop warnings were corrected.",
+    "changed_daemon_rustfmt_passed": true,
+    "whole_workspace_rustfmt_passed": false,
+    "whole_workspace_rustfmt_limit": "Pre-existing vendor/vt100 formatting differences remain; no unrelated vendor reformat was applied.",
+    "node_syntax_and_git_diff_check_passed": true,
+    "cargo_incremental": 0,
+    "cargo_target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core",
+    "target_reason": "Shared /dev/shm had only 32 MiB available at round start; used the task's authorized disk target without deleting others' files.",
+    "test_command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3a-daemon-ws-core cargo test -p paseo-daemon",
+    "home_and_ports": "All tests use temporary homes, loopback port 0 and temporary Unix sockets; no production or installed SDK mutations."
+  },
+  "limits": [
+    "Snapshots with hidden tab stops outside a narrowed viewport return recoverable CONFLICT. This includes shrinking a default-width terminal. Original reconnection tests now create PTYs at the same dimensions as their independent reference models; rejection and recovery have their own real WS test.",
+    "Active origin cursors copied outside current margins by buffer transitions, and erased active pending-wrap cells, still return CONFLICT. DECRC now correctly clamps to current margins while keeping the saved row unchanged.",
+    "A whole row of full-rendition null cells without a usable neighbouring cell remains a rejected cut. Styled null runs and wide-wrap gaps are independently covered.",
+    "Reflow, complex grapheme clusters, saved wraparound mode, palette, mouse and ownership are not fully covered.",
+    "The original SDK replay chain remains failed on two independently recorded Node serializer differences; source-boundary success is not full SDK replay compatibility.",
+    "Remaining daemon feature integration, official app/Relay/CLI, sustained load and performance/RSS acceptance are not complete.",
+    "No new performance or RSS measurements were made."
+  ]
+}

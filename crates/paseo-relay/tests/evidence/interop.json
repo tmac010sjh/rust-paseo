@@ -1,0 +1,36 @@
+{
+  "prd": "docs/prd/rust-paseo-core.md#4-验收标准",
+  "scope": "W1.2 Noise E2EE 与中继加密通道",
+  "validation_command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1b-relay-noise-e2ee cargo test -p paseo-relay",
+  "rust_tests": {
+    "passed": 27,
+    "failed": 0,
+    "symmetric_state_unit_tests": 2,
+    "channel_tests": 8,
+    "primitive_and_record_tests": 9,
+    "tokio_transport_tests": 7,
+    "node_differential_test": 1,
+    "independent_tokio_connections": 50
+  },
+  "node_oracle": {
+    "ok": true,
+    "reference": "@getpaseo/relay v0.18.2",
+    "cases": 7,
+    "application_frames": 110,
+    "byte_vectors": 15,
+    "sizing_cases": 17,
+    "base64_cases": 6,
+    "transport": "stdio only",
+    "production_access": false
+  },
+  "static_checks": {
+    "cargo_fmt": "passed",
+    "cargo_clippy_all_targets_deny_warnings": "passed",
+    "git_diff_check": "passed"
+  },
+  "performance": {
+    "latency_benchmark": "not measured",
+    "rss_benchmark": "not measured",
+    "note": "50 connections is a functional concurrency test, not a complete daemon performance benchmark. No speedup or RSS reduction is claimed."
+  }
+}
