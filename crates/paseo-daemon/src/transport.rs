@@ -2,7 +2,13 @@
 //!
 //! The session dispatcher supplies initial status and validates business messages.
 
-use crate::auth::{Hello, HelloRequest, LocalCredential};
+use crate::auth::{LocalCredential, SessionAdmission, authenticate_hello};
+use crate::relay_bridge::ingress::RequestIngress;
+
+struct ConnectionAdmission {
+    policy: Arc<SessionAdmission>,
+    ingress: Option<RequestIngress>,
+}
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::{
@@ -104,7 +110,7 @@ impl SessionOutput {
 /// `inbound` / `outbound` carry the inner session.message, not the WS envelope.
 /// The hello identity is sanitized; no credential is retained in the session.
 pub struct LocalSession {
-    pub hello: Hello,
+    pub hello: crate::auth::Hello,
     pub inbound: mpsc::Receiver<Value>,
     pub binary_inbound: mpsc::Receiver<Vec<u8>>,
     pub outbound: SessionOutput,
@@ -121,6 +127,19 @@ impl LocalServer {
     pub async fn bind(
         config: LocalTransportConfig,
         credential: LocalCredential,
+    ) -> io::Result<Self> {
+        Self::bind_with_ingress(
+            config,
+            Arc::new(SessionAdmission::LocalCredential(credential)),
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn bind_with_ingress(
+        config: LocalTransportConfig,
+        policy: Arc<SessionAdmission>,
+        ingress: Option<RequestIngress>,
     ) -> io::Result<Self> {
         if !config.listen.ip().is_loopback() {
             return Err(io::Error::new(
@@ -162,7 +181,7 @@ impl LocalServer {
             tcp,
             unix,
             config,
-            Arc::new(credential),
+            Arc::new(ConnectionAdmission { policy, ingress }),
             session_tx,
             stop,
             socket_identity,
@@ -204,7 +223,7 @@ async fn supervise(
     tcp: TcpListener,
     unix: Option<UnixListener>,
     config: LocalTransportConfig,
-    credential: Arc<LocalCredential>,
+    credential: Arc<ConnectionAdmission>,
     sessions: mpsc::Sender<LocalSession>,
     mut shutdown: watch::Receiver<bool>,
     socket_identity: Option<(u64, u64)>,
@@ -267,7 +286,7 @@ async fn supervise(
 async fn connection<S>(
     stream: S,
     config: Arc<LocalTransportConfig>,
-    credential: Arc<LocalCredential>,
+    credential: Arc<ConnectionAdmission>,
     sessions: mpsc::Sender<LocalSession>,
     mut shutdown: watch::Receiver<bool>,
 ) where
@@ -285,28 +304,20 @@ async fn connection<S>(
         let Some(Ok(Message::Text(text))) = socket.next().await else {
             return None;
         };
-        // Validate capability/permission extensions as well as the credential core.
-        // The decoded hello is deliberately dropped so no auth survives admission.
-        if !matches!(
-            paseo_protocol::decode_client(text.as_bytes()).ok()?,
-            paseo_protocol::ClientMessage::Hello(_)
-        ) {
-            return None;
-        }
-        let value: Value = serde_json::from_str(&text).ok()?;
-        let request = HelloRequest::parse(value).ok()?;
-        match request.authenticate(&credential, config.protocol_version) {
+        match authenticate_hello(text.as_bytes(), &credential.policy, config.protocol_version).await
+        {
             Ok(hello) => Some((socket, hello)),
-            Err(rejection) => {
+            Err(Some(rejection)) => {
                 let _ = socket
                     .send(Message::text(
-                        json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":[]})
+                        json!({"type":"hello.rejected","reason":rejection.reason(),"accepts":credential.policy.accepts()})
                             .to_string(),
                     ))
                     .await;
                 let _ = socket.close(None).await;
                 None
             }
+            Err(None) => None,
         }
     };
     let Ok(Some((mut socket, hello))) = timeout(config.handshake_timeout, handshake).await else {
@@ -356,7 +367,11 @@ async fn connection<S>(
                         Some("session") if value.get("message").is_some_and(Value::is_object) => {
                             // A busy dispatcher closes this connection instead of blocking a worker.
                             let message = value.get_mut("message").expect("checked above").take();
-                            if request_tx.try_send(message).is_err() { break; }
+                            let delivered = match &credential.ingress {
+                                Some(ingress) => ingress.deliver(&request_tx, message),
+                                None => request_tx.try_send(message).is_ok(),
+                            };
+                            if !delivered { break; }
                         },
                         _ => break,
                     }

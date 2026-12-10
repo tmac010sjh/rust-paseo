@@ -1,0 +1,135 @@
+{
+  "scope": "W3.2 daemon outbound relay bridge; round 14",
+  "prd": "docs/prd/rp-3b-daemon-relay-bridge.md",
+  "subproject_done": true,
+  "full_product_acceptance_claimed": false,
+  "verified_source_commit": "a42e4436468222a81b990e6a697ab949c6fb982a",
+  "implementation_commit": "ca1be7e",
+  "test_commit": "012b8da",
+  "release_binary_sha256": "5200f909366700e791dd7c557d1bdd763f6446341392e086fce847d71dd8921a",
+  "isolation": {
+    "worktree": "pi-dev/rp-3b-daemon-relay-bridge; clean on entry; integration 8818b7b already in history",
+    "network": "Only ephemeral loopback listeners and mock relay; no production relay or port 6767",
+    "home": "Private disposable homes and synthetic credentials only; no production ~/.paseo access",
+    "node_modules": "Installed @getpaseo/{server,protocol,relay,client} v0.18.2 read only; package versions checked",
+    "cargo_incremental": "0 for every build/test/check",
+    "cargo_target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge",
+    "unchanged_external_scope": "No main worktree, AGENTS.md, docs/ROADMAP.md, vendor, SDK, production daemon or external service changed"
+  },
+  "admission_contract": {
+    "shared_entry": "authenticate_hello validates complete protocol schema and version, then admits through one Arc<SessionAdmission> shared by local and relay",
+    "default": "strict localCredential; existing LocalServer::bind and SessionServer::bind/bind_with_relay remain strict",
+    "explicit_node_mode": "daemon.auth.mode=nodeCompatible; Node-native bcrypt field daemon.auth.password",
+    "no_password": "well-formed no-auth hello admitted only in explicit Node mode",
+    "configured_password": "missing auth rejected as password_required; valid password/localCredential admitted; incorrect/empty credentials rejected as incorrect_password",
+    "configuration_validation": "Node bcrypt format; null, empty, malformed or non-string password and invalid mode fail before readiness with fixed diagnostics",
+    "invalid_cost": "syntax-valid cost 99 rejected by password verification; Node websocket admission catches bcryptjs exception as incorrect_password; Rust returns same rejection",
+    "capacity": "same policy and maximum 2 blocking bcrypt checks across both ingress paths; timed-out callers retain a blocking permit until calculation ends",
+    "deadlines": "local and relay hello deadlines include receive, semaphore wait and bcrypt; bad/slow session does not affect healthy requests, control heartbeat or shutdown"
+  },
+  "verification": {
+    "daemon_tests": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon",
+      "build_jobs": 2,
+      "exit_code": 0,
+      "passed": 205,
+      "failed": 0,
+      "test_result_lines_including_two_zero_test_targets": 26,
+      "rust_changes_after_test": false
+    },
+    "targeted_relay_tests": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test --offline --locked -p paseo-daemon --test relay_bridge_e2ee --test relay_bridge_binary",
+      "exit_code": 0,
+      "passed": 11,
+      "new_regressions": [
+        "explicit Node policy identical across local, protected and legacy, including malformed schema and version rejection",
+        "password hashing and budget wait obey hello deadline on both ingress paths while healthy traffic survives",
+        "invalid auth config fails before readiness with fixed redacted errors and config preserved",
+        "formal executable requires explicit Node mode before credential-free hello is admitted"
+      ]
+    },
+    "tls_noise_dispatcher": {
+      "test": "relay_bridge::config::tests::tls_noise_and_public_dispatcher_form_one_trusted_loopback_path",
+      "passed": true,
+      "path": "in-memory CA -> validated TLS -> WebSocket -> protected Noise -> shared hello -> project.list -> heartbeat -> shutdown EOF",
+      "trust_injection": "cfg(test) only; production trust verification unchanged"
+    },
+    "standard_strict_clippy": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings",
+      "exit_code": 0,
+      "no_deps_workaround_used": false
+    },
+    "format": { "command": "cargo fmt --all -- --check", "exit_code": 0 },
+    "diff_check": { "command": "git diff --check", "exit_code": 0 },
+    "release_build": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo build --offline --locked --release -p paseo-daemon --bin paseo-daemon",
+      "build_jobs": 2,
+      "exit_code": 0
+    },
+    "node_admission_wire_sdk": {
+      "command": "PASEO_RELAY_DAEMON=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge/release/paseo-daemon node scripts/relay_bridge_admission_oracle.mjs",
+      "exit_code": 0,
+      "result": "round14-admission-oracle.json",
+      "wire_cases": 121,
+      "strict_sdk_cases": 29,
+      "configuration_cases": 4,
+      "elapsed_ms": 3626.299,
+      "credential_free_sdk_pairing_contract_verified": true,
+      "official_ui_tested": false,
+      "coverage": "strict default; explicit Node no hash/valid hash/invalid cost; local/protected/legacy; missing/correct/wrong/empty/null auth; schema before no-hash short-cut; SDK normalization; post-reconnect re-admission; rejection isolation; heartbeat; SIGTERM"
+    },
+    "node_e2ee_sdk": {
+      "command": "PASEO_RELAY_DAEMON=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge/release/paseo-daemon node scripts/relay_bridge_e2ee_oracle.mjs --output round14-e2ee-oracle.json",
+      "exit_code": 0,
+      "result": "round14-e2ee-oracle.json",
+      "elapsed_ms": 1894.798,
+      "coverage": "strict v0.18.2 SDK, protected/legacy five remotes each, rejection/downgrade/malformed Noise isolation, configured identity, reconnect, Timeline catch-up/live restore, relay disabled and SIGTERM"
+    },
+    "offline_contract_oracle": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs",
+      "exit_code": 0,
+      "url_cases": 8,
+      "control_cases": 14,
+      "routing_events": 5,
+      "metadata_cases": 4,
+      "timers_after_node_stop": 0
+    },
+    "node_resolver_only_oracle": {
+      "command": "node crates/paseo-daemon/scripts/auth_admission_oracle.mjs",
+      "exit_code": 0,
+      "cases": 12
+    }
+  },
+  "performance": {
+    "command": "PASEO_RELAY_DAEMON=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge/release/paseo-daemon node scripts/relay_bridge_bench.mjs --node-compatible --output round14-release-measurements.json",
+    "result": "round14-release-measurements.json",
+    "exit_code": 0,
+    "same_release_binary_local_vs_protected_relay": true,
+    "admission": "explicit nodeCompatible; no password hash; no hello credential on either ingress",
+    "serial_rounds": 3,
+    "raw_measured_rpc_count": 12000,
+    "method": "per mode/round: 100 warmups, 1000 sequential project.list RPCs, then 50 clients with 20 RPCs each; one in-flight RPC per client; nearest-rank P50/P99; handshake excluded from latency",
+    "rss_method": "/proc/<daemon-pid>/status; connected RSS, 10ms concurrent sampling and VmHWM; excludes Node/mock",
+    "task_builds_checks_or_oracles_overlapped_measurement": false,
+    "local_concurrent_p99_ms": [6.533851, 7.401333, 6.38037],
+    "relay_concurrent_p99_ms": [17.706189, 18.759952, 16.576508],
+    "relay_sequential_p99_ms": [0.805361, 0.629801, 0.545561],
+    "relay_sampled_peak_rss_kib": [25176, 25084, 25152],
+    "relay_max_sampled_peak_rss_mib": 24.5859375,
+    "local_total_wall_ms": [494.697106, 371.20038, 314.122564],
+    "relay_total_wall_ms": [1475.217423, 1330.337101, 1234.198301],
+    "all_relay_concurrent_p99_below_50ms": true,
+    "all_relay_sampled_peak_rss_below_35mib": true,
+    "speedup_claim": "none; this compares relay overhead to the same Rust daemon over local WS, not a Node daemon baseline",
+    "memory_reduction_claim": "none; no Node daemon baseline measured",
+    "historical_measurements_preserved": true
+  },
+  "remaining_blockers_for_authorized_w3_2_loopback_scope": [],
+  "unverified_product_scope": [
+    "official UI browser journey",
+    "production relay and production server-id cutover",
+    "five-minute mixed Provider/PTY workload and full-product performance",
+    "real model inference",
+    "runtime password rotation and environment password configuration"
+  ]
+}
