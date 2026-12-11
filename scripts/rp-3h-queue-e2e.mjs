@@ -14,7 +14,7 @@ assert.equal(path.basename(target??''),'wt-rp-3h-latest-v021-compat');
 const upstream='/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo';
 const req=createRequire(`${upstream}/cli/package.json`);
 const reference={client:await import(pathToFileURL(req.resolve('@getpaseo/client/node')))};
-const protocol=await import(pathToFileURL(req.resolve('@getpaseo/protocol')));
+const protocol=await import(pathToFileURL(req.resolve('@getpaseo/protocol/messages')));
 const {WebSocket}=req('ws');
 async function wire(daemon){
  const ws=new WebSocket(`ws://${daemon.endpoint}/ws`);const messages=[];const waiters=[];let seq=0;
@@ -47,10 +47,11 @@ for(const kind of ['node','rust']) {
   const initial=await sync({subscribe:{}});assert.equal(initial.sync.mode,'snapshot');assert.equal(initial.snapshot.items.length,0);
   await call(client.sendMessage(agent.id,'compat-hold',{messageId:'hold'}));
   await until(()=>client.fetchAgent(agent.id),r=>r.agent.status==='running');
-  for(const id of ['first','second','third'])await call(client.sendMessage(agent.id,id,{messageId:id,activeTurnBehavior:'queue'}));
+  const queued = (id) => socket.call('send_agent_message_request',{agentId:agent.id,text:id,messageId:id,activeTurnBehavior:'queue'});
+  for(const id of ['first','second','third'])assert.equal((await queued(id)).accepted,true);
   const list=await sync();assert.deepEqual(list.snapshot.items.map(i=>i.value.id),['first','second','third']);assert.equal(list.snapshot.meta.held,false);
   const cursor={epoch:list.sync.epoch,afterSeq:list.sync.headSeq};
-  const replay=await call(client.sendMessage(agent.id,'first',{messageId:'first',activeTurnBehavior:'queue'}));
+  const replay=await queued('first');assert.equal(replay.accepted,true);
   assert.equal((await sync()).snapshot.items.length,3);
   await until(async()=>socket.messages,rows=>rows.some(m=>m.type==='agent.queue.update'&&m.payload.event.upserts.some(i=>i.value.id==='third')));
   const updates=socket.messages.filter(m=>m.type==='agent.queue.update');let previous=initial.sync.headSeq;
@@ -66,7 +67,7 @@ for(const kind of ['node','rust']) {
   assert.equal((await socket.call('agent.queue.promote.request',{agentId:agent.id,messageId:'second',activeTurnBehavior:'interrupt'})).reason,'not_found');
   await socket.call('subscription.release.request',{subscriptionId:initial.subscriptionId});
   const before=socket.messages.filter(m=>m.type==='agent.queue.update').length;
-  await call(client.sendMessage(agent.id,'compat-hold',{messageId:'hold-again'}));await call(client.sendMessage(agent.id,'after-release',{messageId:'after-release',activeTurnBehavior:'queue'}));
+  await call(client.sendMessage(agent.id,'compat-hold',{messageId:'hold-again'}));await queued('after-release');
   await sync();await new Promise(r=>setTimeout(r,100));assert.equal(socket.messages.filter(m=>m.type==='agent.queue.update').length,before);
   await call(client.cancelAgent(agent.id));await socket.call('agent.queue.withdraw.request',{agentId:agent.id,messageId:'after-release'});
   summaries.push({ids:list.snapshot.items.map(i=>i.value.id),states:list.snapshot.items.map(i=>i.value.state),promoted:promoted.dispatchedIds,withdrawn:withdrawn.item.text,held:held.snapshot.meta.held});

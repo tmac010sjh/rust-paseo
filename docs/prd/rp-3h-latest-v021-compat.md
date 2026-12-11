@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 4 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 5 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -132,6 +132,12 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 第一可编译阶段实现目录 RPC：fetch_workspace 对缺失或已归档工作区返回 workspace=null；归档列表按 §8 的真实 helper 语义聚合、过滤、排序与裁剪，返回严格 v0.21.0 响应；Agent 列表落实 archivedOnly、excludeSubagents、workspaceId/cwd/query 与 archived_at 排序，过滤在分页之前执行。归档与恢复仍复用持久索引，不隐式启动 Provider 或读取生产目录。workspaceArchiveList / archivedAgentsFilter 在新增真实 SDK 测试通过后分别宣告；discoveryQuery 必须全部相关查询实现后单独放行。
 
 后续阶段继续遵守 §4/§8：队列、切换、rewind、密码、客户端追踪与配置策略各需完整生命周期和反例验收，不因 schema 生成新增 true。script tunnel、frame codec、routed tunnel 尚未实现时保留显式 unsupported / feature=false。测试入口与证据使用本任务独立文件，避免改动无关历史结果。
+
+## 12. 第 5 轮队列端到端与订阅所有权合同（实现前）
+
+队列变更广播改为每 Agent 独立有界通道：一个 Agent 的大量入队不能使另一个 Agent 的观察者丢失连续序列。真实 SDK 的发送还独立检查 `nonAgentMessageQueue`，不能把它误当 `agentMessageQueue`；验证阶段用严格公开 wire 验收未开放的能力，已有 SDK 流程不绕过 feature gate，只有真实通过后分别开放。订阅建立先接收变更再取快照，跳过快照已包含的事件，保持 ACK/连续 seq/释放栅栏。
+
+通用 `ownedSubscriptions` 必须逐个接通当前已实现的核心订阅族（timeline、creation、terminal/terminal collection、diff、checkout events、clients、queue）：现代连接按服务端 ID 支持同族多个独立订阅和单独释放，旧连接保留上游 family/slot 替换语义；跨连接释放不影响所有者，未知/重复释放幂等，释放 ACK 后不得再发送该 ID 的更新，断开取消全部任务。现代连接拒绝客户端指定订阅 ID。连接握手记录协商结果；不以某两个订阅可用代替全部已实现订阅的语义。完成严格单测及真实官方 SDK 多订阅/释放/重连后才开放 `ownedSubscriptions`，再补跑 queue/connectedClients 官方 SDK 观察放行门禁。未实现的同步/配置/工具族继续明确 unsupported，不宣告其独立 feature。
 
 ## 11. 第 4 轮队列实现前合同
 

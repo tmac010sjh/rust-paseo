@@ -156,27 +156,36 @@ impl Versions {
         }
     }
 }
-#[derive(Default)]
 struct Cell {
     loaded: bool,
     saved: Saved,
     versions: Option<Versions>,
+    changes: broadcast::Sender<Value>,
+}
+impl Default for Cell {
+    fn default() -> Self {
+        Self {
+            loaded: false,
+            saved: Saved::default(),
+            versions: None,
+            changes: broadcast::channel(64).0,
+        }
+    }
 }
 pub(crate) struct DurableQueue {
     root: PathBuf,
     cells: ShardedIndex<String, Arc<Mutex<Cell>>>,
-    changes: broadcast::Sender<(String, Value)>,
 }
 impl DurableQueue {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
             cells: ShardedIndex::new(32),
-            changes: broadcast::channel(128).0,
         }
     }
-    pub fn subscribe(&self) -> broadcast::Receiver<(String, Value)> {
-        self.changes.subscribe()
+    pub async fn subscribe(&self, id: &str) -> Result<broadcast::Receiver<Value>> {
+        let cell = self.cell(id).await?;
+        Ok(cell.lock().await.changes.subscribe())
     }
     fn path(&self, id: &str) -> PathBuf {
         self.root.join(format!(
@@ -229,8 +238,7 @@ impl DurableQueue {
     }
     async fn commit(&self, id: &str, mut cell: OwnedMutexGuard<Cell>, saved: Saved) -> Result<()> {
         let path = self.path(id);
-        let changes = self.changes.clone();
-        let id = id.to_owned();
+        let changes = cell.changes.clone();
         // This owner survives a cancelled RPC. Both the lock and publication
         // stay owned until the atomic write has completed.
         tokio::spawn(async move {
@@ -242,7 +250,7 @@ impl DurableQueue {
             let Cell {ref saved,ref mut versions,..}=*cell;
             if let Some(versions)=versions.as_mut() {
                 let prev=versions.head;versions.apply(saved);
-                if prev!=versions.head {let _=changes.send((id,json!({"epoch":versions.epoch,"prevSeq":prev,"seq":versions.head,"event":versions.delta(prev)})));}
+                if prev!=versions.head {let _=changes.send(json!({"epoch":versions.epoch,"prevSeq":prev,"seq":versions.head,"event":versions.delta(prev)}));}
             }
             Ok(())
         }).await.map_err(|_|DispatchError::internal("Queue commit owner stopped"))?

@@ -91,10 +91,10 @@ async fn persistence_failure_never_publishes_and_restart_retains_dispatching_and
     let queue = DurableQueue::new(root.clone());
     queue.enqueue("agent", turn("first")).await.unwrap();
     let snapshot = queue.sync("agent", &Value::Null).await.unwrap();
-    let mut changes = queue.subscribe();
+    let mut changes = queue.subscribe("agent").await.unwrap();
     let _ = queue.claim("agent").await.unwrap().unwrap();
     assert!(
-        changes.recv().await.unwrap().1["event"]["upserts"]
+        changes.recv().await.unwrap()["event"]["upserts"]
             .as_array()
             .unwrap()
             .iter()
@@ -166,6 +166,23 @@ async fn bounded_concurrent_admission_and_withdraw_claim_race() {
     if claimed.is_some() {
         assert_eq!(withdrawn["reason"], "already_dispatching");
     }
+}
+
+#[tokio::test]
+async fn unrelated_agent_traffic_cannot_lag_a_queue_observer() {
+    let home = tempfile::tempdir().unwrap();
+    let queue = DurableQueue::new(home.path().to_owned());
+    queue.sync("observed", &Value::Null).await.unwrap();
+    let mut events = queue.subscribe("observed").await.unwrap();
+    // More than a channel's capacity of unrelated committed changes.
+    for _ in 0..40 {
+        queue.enqueue("other", turn("other-message")).await.unwrap();
+        queue.withdraw("other", "other-message").await.unwrap();
+    }
+    queue.enqueue("observed", turn("visible")).await.unwrap();
+    let change = events.recv().await.unwrap();
+    assert_eq!(change["event"]["upserts"][0]["value"]["id"], "visible");
+    assert!(events.try_recv().is_err());
 }
 
 #[test]

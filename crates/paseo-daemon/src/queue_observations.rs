@@ -32,15 +32,15 @@ impl QueueObservations {
         request: &Value,
     ) -> Result<()> {
         let queue = providers.queue();
-        let changes = queue.subscribe();
-        let mut payload = providers.sync_queue(request).await?;
-        payload["requestId"] = request["requestId"].clone();
-        let observing = request.get("subscribe").is_some();
-        let id = format!("queue_{}", uuid::Uuid::new_v4().simple());
         let agent = request["args"]["agentId"]
             .as_str()
             .expect("validated queue args")
             .to_owned();
+        let changes = queue.subscribe(&agent).await?;
+        let mut payload = providers.sync_queue(request).await?;
+        payload["requestId"] = request["requestId"].clone();
+        let observing = request.get("subscribe").is_some();
+        let id = format!("queue_{}", uuid::Uuid::new_v4().simple());
         let mut owners = self.owners.lock().unwrap();
         if owners.closed {
             return Err(DispatchError::conflict("Session is closing"));
@@ -75,7 +75,6 @@ impl QueueObservations {
         }
         let weak = Arc::downgrade(&self.owners);
         let task_id = id.clone();
-        let task_agent = agent.clone();
         let output = output.clone();
         let stopping = stopping.clone();
         let mut stop = stopping.subscribe();
@@ -88,7 +87,7 @@ impl QueueObservations {
                 }
                 let event =
                     tokio::select! {biased; _=stop.changed()=>break, event=changes.recv()=>event};
-                let (agent, mut payload) = match event {
+                let mut payload = match event {
                     Ok(v) => v,
                     Err(broadcast::error::RecvError::Lagged(_)) => {
                         stopping.send_replace(true);
@@ -96,9 +95,6 @@ impl QueueObservations {
                     }
                     Err(_) => break,
                 };
-                if agent != task_agent {
-                    continue;
-                }
                 let seq = payload["seq"].as_u64().expect("queue sequence");
                 if seq <= head {
                     continue;
