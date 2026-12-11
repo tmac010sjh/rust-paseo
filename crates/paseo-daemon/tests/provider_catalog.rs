@@ -237,13 +237,11 @@ async fn missing_models_is_a_failure_and_failure_ttl_allows_retry() {
 #[tokio::test]
 async fn unknown_providers_bad_cwd_and_unimplemented_controls_have_no_side_effects() {
     let f = Fixture::new(Duration::from_secs(3)).await;
-    for provider in ["unknown", "claude", "codex"] {
-        let response = f
-            .query("list_provider_models_request", provider, &f.cwd)
-            .await;
-        assert!(response["error"].is_string());
-        assert!(response.get("models").is_none());
-    }
+    let response = f
+        .query("list_provider_models_request", "unknown", &f.cwd)
+        .await;
+    assert!(response["error"].is_string());
+    assert!(response.get("models").is_none());
     for cwd in [
         json!("relative"),
         json!(17),

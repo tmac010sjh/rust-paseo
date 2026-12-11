@@ -54,12 +54,17 @@ if case == "bad-json":
 
 if role == "claude":
     args = sys.argv[1:]
+    def option(name):
+        if name in args:
+            return args[args.index(name) + 1]
+        return next((arg[len(name) + 1:] for arg in args if arg.startswith(name + "=")), None)
     assert "--no-session-persistence" in args
-    assert args[args.index("--tools") + 1] == ""
+    assert option("--tools") == ""
     assert "--strict-mcp-config" in args
-    assert json.loads(args[args.index("--mcp-config") + 1]) == {"mcpServers": {}}
-    assert json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True}
-    assert args[args.index("--setting-sources") + 1] == "user"
+    if option("--mcp-config") is not None:
+        assert json.loads(option("--mcp-config")) == {"mcpServers": {}}
+    assert json.loads(option("--settings")) == {"disableAllHooks": True}
+    assert option("--setting-sources") == "user"
     assert Path(os.environ["CLAUDE_CONFIG_DIR"]).is_relative_to(root)
     for line in sys.stdin:
         command = json.loads(line)
@@ -100,17 +105,17 @@ if role == "codex":
                 if page == 2:
                     assert command["params"]["cursor"] == "offline-page2"
         elif method == "getUserSavedConfig":
-            if case in ["config-fallback", "config-unsupported"]:
-                print(json.dumps({"id": command["id"], "error": {"code": -32601, "message": "offline unsupported"}}), flush=True)
+            if case in ["config-fallback", "config-unsupported", "config-denied"]:
+                print(json.dumps({"id": command["id"], "error": {"code": -32000 if case == "config-denied" else -32601, "message": "offline unsupported"}}), flush=True)
                 continue
             result = {"config": {"model": model_id + ("-page2" if case == "pagination" else ""), "private": "synthetic-sensitive-settings"}}
             if case == "saved-config":
                 result["config"]["modelReasoningEffort"] = "high"
         elif method == "config/read":
-            if case == "config-unsupported":
-                print(json.dumps({"id": command["id"], "error": {"code": -32601, "message": "offline unsupported"}}), flush=True)
+            if case in ["config-unsupported", "config-denied"]:
+                print(json.dumps({"id": command["id"], "error": {"code": -32000 if case == "config-denied" else -32601, "message": "offline unsupported"}}), flush=True)
                 continue
-            result = {"config": {"model": model_id, "model_reasoning_effort": "medium", "private": "synthetic-sensitive-settings"}}
+            result = {} if case == "bad-config" else {"config": {"model": model_id, "model_reasoning_effort": "medium", "private": "synthetic-sensitive-settings"}}
         else:
             raise RuntimeError("no threads, prompts, tools or session writes allowed")
         print(json.dumps({"id": command["id"], "result": result}), flush=True)

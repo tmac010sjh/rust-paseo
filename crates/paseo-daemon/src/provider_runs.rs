@@ -361,8 +361,18 @@ impl ProviderRuns {
     }
 
     /// Trusted settings and the same process budget used by running agents.
-    pub(crate) fn catalog_launch(&self) -> (ProviderLaunchConfig, Arc<Semaphore>) {
-        (self.inner.config.clone(), self.inner.processes.clone())
+    pub(crate) fn catalog_launch(
+        &self,
+    ) -> (
+        ProviderLaunchConfig,
+        Arc<Semaphore>,
+        Option<paseo_providers::ProcessSupervisor>,
+    ) {
+        (
+            self.inner.config.clone(),
+            self.inner.processes.clone(),
+            self.inner.supervisor.clone(),
+        )
     }
 
     /// Caller holds only this agent's request lock through admission/launch.

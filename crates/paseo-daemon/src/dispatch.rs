@@ -179,11 +179,12 @@ impl SessionDispatcher {
             config,
             supervisor,
         )?;
-        let (catalog_config, process_budget) = providers.catalog_launch();
+        let (catalog_config, process_budget, catalog_supervisor) = providers.catalog_launch();
         let provider_catalog = crate::provider_catalog::ProviderCatalog::new(
             storage.home.path(),
             catalog_config,
             process_budget,
+            catalog_supervisor,
         )
         .await?;
         let terminals = TerminalService::new(storage.home.path());

@@ -23,7 +23,7 @@
 | `list_provider_features_request` | draftConfig(provider/cwd/model/modeId 等)；features/error/fetchedAt | 未实现的能力返回兼容错误；Pi 的 upstream listControls 为 controls:[]，可在无未支持选项时如实转换 features:[] |
 | `provider.controls.list.request` | 与 features 相同 draftConfig；仅对真实已实现 controls 返回成功 | 不发布未实现的 providerOptionControls 特性 |
 
-现有协议已包含上述消息及模型/模式类型，复用校验，不修改生成器。snapshot 的压缩、引用缓存、推送订阅与主动 refresh 必须按合同完整实现后才声明对应 server_info 特性；拉取完整快照可先提供，不发布不完整能力标志。SDK 观察器只要拉取返回全量已决 entries 就无需等待 loading 推送。
+现有协议已包含上述消息及模型/模式类型，复用校验，不修改生成器。snapshot 的压缩、引用缓存、推送订阅与主动 refresh 必须按合同完整实现后才声明对应 server_info 特性；拉取完整快照可先提供，不发布不完整能力标志。当前仅验证完整快照拉取；页面是否依赖初始推送/刷新仍需补齐合同审阅，不能据此声称选择器已解阻。
 
 Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_models/get_state；Antigravity 复用 `AntigravityCatalog` 的 models/help；Claude 应对照真实 SDK 初始化的模型发现，Codex 应对照 app-server model/list，不能替换为 Pi 或臆造静态模型。尚未实现的发现分支须报错并在交接中列出，不能声称整体 done。
 
@@ -53,10 +53,11 @@ Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_avai
 ## 第二阶段实现合同（先于代码）
 
 - 新增 `crates/paseo-providers/src/native_catalog.rs`，专用于 Claude / Codex 的无 prompt 目录初始化，复用现有 `spawn_session` / Codec 进程组运行时，不启用运行会话的 thread/start、Send、resume、MCP 或 hooks。上层仍复用同一个 ProviderCatalog Singleflight 和 Agent 共享预算。
-- Codex：显式 `app-server`，initialize → initialized → model/list → getUserSavedConfig → 必要时 config/read（两版 server 的配置偏好顺序）。仅从真实 data 数组提取模型，不把缺失 data 解释为成功空目录；处理分页 nextCursor、重复游标与模型去重，限制页数、模型数及累计 stdout 字节。配置读取的 method-not-found 可降级到另一个读取接口，目录发现本身的错误不得降为空。
+- Codex：显式 `app-server`，initialize → initialized → model/list → getUserSavedConfig → 必要时 config/read（两版 server 的配置偏好顺序）。仅从真实 data 数组提取模型，不把缺失 data 解释为成功空目录；处理分页 nextCursor、重复游标与模型去重，限制页数、模型数及累计 stdout 字节。配置读取的显式 RPC 错误与上游一致可降级到另一个读取接口或仅采用 model/list 的默认项（偏好并非模型证据），但缺失/损坏的成功配置帧必须失败；目录 model/list 本身的错误不得降为空。
 - Claude：stream-json initialize，显式 `--no-session-persistence`、空 tools、空 strict MCP 配置、禁用 hooks，initialize control_response 中读取 SDK supportedModels 同源的 models 数组。模型 ID 使用 CLI 可接受的 value，不搬 curated manifest 或本机 settings；这是与上游版本化精选目录的明确子集差异。
 - 输出只保留公共模型 ID、label、description、默认项等已校验字段，不缓存 account/settings/原始诊断。不公布 Claude/Codex thinkingOptions：现有执行器尚未兑现对应 effort，留给独立运行能力任务。
 - 模式子集：Claude 发布 plan/default/acceptEdits/bypassPermissions，排除 classifier auto；Codex 只发布 auto（现有 Default 的 on-request/workspace-write），排除尚不接受的 full-access 与 auto-review。不修改 provider_runs 执行/切换逻辑。
+- 环境与现有运行器保持一致：daemon 继承 host PATH/locale 等可信启动环境，再应用 ProviderLaunchConfig.env，强制 HOME/CODEX_HOME/CLAUDE_CONFIG_DIR 为当前 daemon 的 provider-home；测试进程只接收显式 allowlist 离线环境。原生探针复用 host supervisor（若已配置）以及相同回收路径。
 - 新增离线夹具验证初始化顺序、无 prompt/thread、Claude MCP/hooks/持久化隔离、Codex 配置优先级/分页、坏帧/缺失数据/进程失败/重试、跨 Provider/cwd 隔离、取消与回收。两版真实 SDK/server oracle 对照已兑现子集；完整 snapshot refresh/push 的结论另行记录后再实现。
 
 ## 当前阶段与未覆盖项
@@ -67,4 +68,18 @@ Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_avai
 
 首阶段全包门禁：`cargo test --locked -p paseo-daemon -p paseo-providers -j 1` 共 390 项通过、0 失败、0 忽略；`cargo clippy --locked -p paseo-daemon -p paseo-providers --all-targets -j 1 -- -D warnings` 与 `cargo fmt --all -- --check` 通过。Cargo 自身提示已有的 paseo-providers 未使用 paseo-storage manifest 依赖，未扩大范围修改。命令均采用上述固定环境。脱敏汇总 `docs/validation/rp-3i-rust-catalog-stage1.json`；所有旧任务配置逐项对比基线保持一致。
 
-其余 Provider 发现、缓存容量/关闭竞态补充检查与最终合同审阅完成前保持 done=false；完整页面验收仍归 rp-4c。后续验证写入本任务专属 `docs/validation/rp-3i-*`。
+## 第二阶段已验证范围
+
+Claude/Codex 无 prompt 发现已实现；当前执行器可兑现的模式子集如上，不再把这两种 Provider 当作不支持发现。15 个目录集成用例及 2 个容量/关闭竞态单元用例通过。`tests/rp-3i-native-oracle.mjs` 在真实两版 server 的 Codex model reader 与真实 Claude SDK 初始化中注入离线进程；`tests/rp-3i-node-catalog.mjs` 可用 `RP3I_NATIVE_CATALOG=1` 复现 direct / protected Noise Relay 四组合。阶段证据为 `docs/validation/rp-3i-node-catalog-stage2.json`，后续最终验证会覆盖本阶段。
+
+## 页面最小合同补充（先于实现）
+
+只读获取的官方静态包 SHA256 为 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`，与 rp-4c round8 完全一致。包内 `useProvidersSnapshot`（模块 2965）通过 `serverInfo.features.providersSnapshot === true` 才启用 query；模块 2188 的刷新流程为 refresh ACK 后重新 get，允许完整 entries，不要求 compact/hash。故此前仅拉取而不声明 feature 仍不能满足选择器最小入口合同。
+
+- 补 `refresh_providers_snapshot_request`：先校验 cwd/providers 全部合法，再按选定 Provider 失效并刷新；显式 cwd 仅刷新本 scope，未传 cwd 刷新 home 和已缓存且仍存在的 cwd。空 providers 按上游表示全部。未知 Provider、非法输入须零启动；失败以 snapshot error/unavailable 表示，刷新 ACK 表示有界刷新已结束，不代表模型可用。
+- Singleflight 支持按请求开始时间强制刷新：并发刷新加入同一个在途发现，旧缓存不被误当刷新成功；每个键仍最多一个进程。失败重试和常规成功 TTL 保持原有合同。
+- 新增独立 catalog 推送模块，连接仅订阅有界广播，不因鉴权连接自动启动探针；首次完整 get 和后续 refresh 发布本 scope 的完整 `providers_snapshot_update`。新连接拉取完整快照即可得到最新状态，推送不返回永久 loading。复用 SessionContext 的停止信号与同一个鉴权输出队列；慢连接或广播滞后只关闭该连接，不阻塞其他会话、不记录原始帧。
+- 当前统一 `ownedSubscriptions=false` 且不声明 explicitEventSubscriptions，真实两版 SDK 使用本地 legacy 监听接收推送，无须改 checkout/workspace/timeline 的订阅管理。仅在上述全量拉取/刷新/推送通过 SDK 后声明 `providersSnapshot=true`、`providersSnapshotCwd=true`；不声明 compact/reference、providerOptionControls、installation、diagnostics 或原生 effort 能力。
+- 增加刷新选择隔离、并发去重、失败恢复、非法输入、连接停止/慢读隔离测试；保留专属脱敏合同证据。完整 Playwright 生命周期仍由 rp-4c 恢复，不在本任务声称通过。
+
+其余缓存/关闭竞态、最终公共合同与门禁完成前保持 done=false；后续验证写入本任务专属 `docs/validation/rp-3i-*`。

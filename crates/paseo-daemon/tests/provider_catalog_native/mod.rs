@@ -125,6 +125,8 @@ async fn codex_pagination_and_config_precedence_do_not_publish_private_settings(
         "saved-config",
         "config-fallback",
         "config-unsupported",
+        "config-denied",
+        "bad-config",
         "cursor-loop",
     ] {
         let f = Fixture::native(Duration::from_secs(3)).await;
@@ -132,7 +134,7 @@ async fn codex_pagination_and_config_precedence_do_not_publish_private_settings(
         let result = f
             .query("list_provider_models_request", "codex", &f.cwd)
             .await;
-        if case == "cursor-loop" {
+        if matches!(case, "cursor-loop" | "bad-config") {
             assert!(result["error"].is_string());
             assert!(result.get("models").is_none());
         } else {

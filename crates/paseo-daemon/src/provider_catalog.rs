@@ -30,6 +30,10 @@ const SHARDS: usize = 16;
 const KEYS_PER_SHARD: usize = 16;
 const ERROR_TTL: Duration = Duration::from_millis(250);
 
+#[cfg(test)]
+#[path = "provider_catalog/tests.rs"]
+mod tests;
+
 #[derive(Clone, Hash, PartialEq, Eq)]
 struct Key {
     provider: String,
@@ -64,6 +68,7 @@ pub(crate) struct ProviderCatalog {
     home: PathBuf,
     config: ProviderLaunchConfig,
     processes: Arc<Semaphore>,
+    supervisor: Option<paseo_providers::ProcessSupervisor>,
     slots: ShardedIndex<Key, Arc<Slot>>,
     stopping: watch::Sender<bool>,
     activity: Arc<Activity>,
@@ -73,6 +78,7 @@ impl ProviderCatalog {
         home: &Path,
         config: ProviderLaunchConfig,
         processes: Arc<Semaphore>,
+        supervisor: Option<paseo_providers::ProcessSupervisor>,
     ) -> Result<Self> {
         let home = home.join("provider-home");
         tokio::fs::create_dir_all(&home)
@@ -85,6 +91,7 @@ impl ProviderCatalog {
             home,
             config,
             processes,
+            supervisor,
             slots: ShardedIndex::new(SHARDS),
             stopping: watch::channel(false).0,
             activity: Arc::new(Activity::default()),
@@ -176,6 +183,7 @@ impl ProviderCatalog {
         let config = self.config.clone();
         let home = self.home.clone();
         let processes = self.processes.clone();
+        let supervisor = self.supervisor.clone();
         let mut stopping = self.stopping.subscribe();
         let lease = slot.clone();
         let provider = provider.to_owned();
@@ -205,6 +213,8 @@ impl ProviderCatalog {
                 let kind = if provider == "claude" { ProviderKind::Claude } else { ProviderKind::Codex };
                 let binary = if provider == "claude" { config.claude } else { config.codex };
                 let mut spec = SessionSpec::new(kind, binary, cwd);
+                spec.clear_env = false;
+                spec.supervisor = supervisor;
                 spec.env = config.env;
                 for (key, path) in [("HOME", home.clone()), ("CODEX_HOME", home.join(".codex")), ("CLAUDE_CONFIG_DIR", home.join(".claude"))] {
                     spec.env.insert(key.into(), path.to_string_lossy().into_owned());

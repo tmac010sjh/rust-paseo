@@ -161,9 +161,11 @@ impl CatalogCodec {
         if frame["id"] != self.pending {
             return Err(invalid());
         }
-        let method_missing = frame["error"]["code"] == -32601;
-        if frame.get("error").is_some()
-            && !(method_missing && matches!(self.phase, Phase::SavedConfig | Phase::Config))
+        let rpc_error = frame.get("error").is_some();
+        if rpc_error
+            && !(frame["error"].is_object()
+                && frame["error"]["code"].is_number()
+                && matches!(self.phase, Phase::SavedConfig | Phase::Config))
         {
             return Err(invalid());
         }
@@ -216,10 +218,14 @@ impl CatalogCodec {
                 )])
             }
             Phase::SavedConfig => {
-                if !method_missing && !result["config"].is_object() {
+                if !rpc_error && !result["config"].is_object() {
                     return Err(invalid());
                 }
-                self.saved = result["config"].clone();
+                self.saved = if rpc_error {
+                    Value::Null
+                } else {
+                    result["config"].clone()
+                };
                 if self.saved["model"].is_string() && self.saved["modelReasoningEffort"].is_string()
                 {
                     self.finish_codex(Value::Null)
@@ -228,10 +234,14 @@ impl CatalogCodec {
                 }
             }
             Phase::Config => {
-                if !method_missing && !result["config"].is_object() {
+                if !rpc_error && !result["config"].is_object() {
                     return Err(invalid());
                 }
-                self.finish_codex(result["config"].clone())
+                self.finish_codex(if rpc_error {
+                    Value::Null
+                } else {
+                    result["config"].clone()
+                })
             }
             Phase::Complete => Err(invalid()),
         }

@@ -11,6 +11,10 @@ import { ROOT, makeSandbox, withinDeadline, assertEndpoint } from './node_compat
 import { startRustDaemon } from './node_compat/daemon.mjs';
 import { connectClient } from './node_compat/oracle.mjs';
 import { MockRelay, crypto, quiet } from '../scripts/relay_bridge_harness.mjs';
+import { nativeOracle, checkNative } from './rp-3i-native-oracle.mjs';
+
+const native = process.env.RP3I_NATIVE_CATALOG === '1';
+const stage = native ? 'stage2' : 'stage1';
 
 const target = process.env.CARGO_TARGET_DIR;
 assert(target && ['wt-rp-3i-provider-catalog-compat', 'wt-merge-integration-main'].includes(path.basename(target)), 'explicit task/integration target required');
@@ -21,9 +25,9 @@ const packages = [
   ['0.18.2', '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo'],
   ['0.21.0', '/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0/node_modules/@getpaseo'],
 ];
-const report = { schema_version: 1, scope: 'rp-3i-catalog-stage1', status: 'passed', ready_for_production: false,
+const report = { schema_version: 1, scope: `rp-3i-catalog-${stage}`, status: 'passed', ready_for_production: false,
   prd: 'docs/prd/rp-3i-provider-catalog-compat.md', baseline: 'c7ab283', source_evidence: 'ace0677 (read-only)',
-  versions: [], checks: [], uncovered: ['Claude/Codex model discovery', 'snapshot push/refresh/compact/reference capabilities', 'official page lifecycle (rp-4c)'], performance: null };
+  versions: [], checks: [], uncovered: [...(native ? ['native effort controls and upstream curated Claude manifest'] : ['Claude/Codex model discovery']), 'snapshot push/refresh/compact/reference capabilities', 'official page lifecycle (rp-4c)'], performance: null };
 
 async function load(version, root) {
   const require = createRequire(path.join(root, 'client/package.json'));
@@ -91,7 +95,7 @@ async function check(client, cwd, expected) {
   assert.equal(unsupported.features, undefined);
   const available = await client.listAvailableProviders();
   assert(available.providers.some(p => p.provider === 'pi' && p.available));
-  assert(available.providers.some(p => p.provider === 'codex' && !p.available));
+  assert(available.providers.some(p => p.provider === 'codex' && p.available === native));
   const snapshot = await client.getProvidersSnapshot({ cwd });
   assert(snapshot.entries.every(e => e.status !== 'loading'));
   assert(snapshot.entries.some(e => e.provider === 'pi' && e.status === 'ready' && e.models.length === 1));
@@ -120,6 +124,11 @@ try {
         const binary = path.join(sandbox.root, 'pi-catalog');
         await writeFile(binary, await readFile(new URL('./rp-3i-provider-fixture.py', import.meta.url)), { mode: 0o700 });
         const expected = await oracle(reference, cwd);
+        let nativeExpected;
+        if (native) {
+          for (const role of ['claude', 'codex']) await writeFile(path.join(sandbox.root, `${role}-catalog`), await readFile(new URL('./rp-3i-provider-fixture.py', import.meta.url)), { mode: 0o700 });
+          nativeExpected = await withinDeadline(nativeOracle(reference, sandbox, cwd), 10000);
+        }
         let publicKey;
         if (mode === 'relay') {
           relay = new MockRelay();
@@ -133,7 +142,7 @@ try {
         } else {
           await writeFile(path.join(sandbox.env.PASEO_HOME, 'config.json'), JSON.stringify({ daemon: { relay: { enabled: false } } }), { mode: 0o600 });
         }
-        daemon = await startRustDaemon(path.join(target, 'debug/paseo-daemon'), sandbox, ['--pi-binary', binary, '--claude-binary', path.join(sandbox.root, 'missing-claude'), '--codex-binary', path.join(sandbox.root, 'missing-codex')]);
+        daemon = await startRustDaemon(path.join(target, 'debug/paseo-daemon'), sandbox, ['--pi-binary', binary, '--claude-binary', path.join(sandbox.root, native ? 'claude-catalog' : 'missing-claude'), '--codex-binary', path.join(sandbox.root, native ? 'codex-catalog' : 'missing-codex')]);
         if (relay) {
           relay.token = daemon.clientOptions.localCredential();
           relay.secrets = ['list_provider_models_request', 'offline/fixture-project'];
@@ -153,10 +162,16 @@ try {
           client = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
         }
         await withinDeadline(check(client, cwd, expected), 15000);
+        if (native) await withinDeadline(checkNative(client, cwd, nativeExpected), 15000);
         const rows = (await readFile(path.join(sandbox.root, 'catalog.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-        assert.equal(rows.filter(r => r.kind === 'spawn').length, 1);
-        assert(rows.filter(r => r.kind === 'request').every(r => ['get_state', 'get_available_models'].includes(r.command)));
-        report.checks.push({ version, mode, status: 'passed', rpc: ['models', 'modes', 'features', 'available', 'snapshot'], same_key_requests: 12, pi_processes: 1, real_server_pi_mapping: true, unknown_provider_error: true, no_agents_created: true, ...(relay ? { security: 'protected', ciphertext_frames: relay.wireFrames } : { unauthenticated_rejected: true }) });
+        assert.equal(rows.filter(r => r.kind === 'spawn').length, native ? 3 : 1);
+        assert(rows.filter(r => r.kind === 'request' && r.role === 'pi').every(r => ['get_state', 'get_available_models'].includes(r.command)));
+        if (native) {
+          for (const role of ['claude', 'codex']) assert.equal(rows.filter(r => r.kind === 'spawn' && r.role === role).length, 1);
+          assert(rows.filter(r => r.kind === 'request' && r.role === 'codex').every(r => ['initialize', 'initialized', 'model/list', 'getUserSavedConfig', 'config/read'].includes(r.command)));
+          assert(rows.filter(r => r.kind === 'request' && r.role === 'claude').every(r => r.command === 'initialize'));
+        }
+        report.checks.push({ version, mode, status: 'passed', rpc: ['models', 'modes', 'features', 'available', 'snapshot'], same_key_requests: 12, pi_processes: 1, real_server_pi_mapping: true, ...(native ? { native_no_prompt_protocols: ['claude', 'codex'], native_same_key_requests_per_provider: 12, native_processes_per_provider: 1, real_server_codex_model_reader: true, real_claude_sdk_initialization: true, fulfilled_modes_only: true } : {}), unknown_provider_error: true, no_agents_created: true, ...(relay ? { security: 'protected', ciphertext_frames: relay.wireFrames } : { unauthenticated_rejected: true }) });
         daemon.assertHealthy();
       } finally {
         await client?.close();
@@ -169,6 +184,6 @@ try {
   // Assertion metadata is useful, but never serialize upstream messages, paths, frames or env.
   report.error = { code: /^[A-Z_]{1,80}$/.test(error.code ?? '') ? error.code : 'CATALOG_COMPAT_FAILED', operator: error.operator ?? null };
 }
-await writeFile(path.join(evidence, 'rp-3i-node-catalog-stage1.json'), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+await writeFile(path.join(evidence, `rp-3i-node-catalog-${stage}.json`), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
 console.log(JSON.stringify(report));
 if (report.status !== 'passed') process.exitCode = 1;
