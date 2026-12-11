@@ -209,6 +209,22 @@ control 读改写与普通 append/tail 共用 Agent keyed lock 与稳定 sidecar
 
 Daemon 开放服务及创建内存 Agent snapshot 之前逐 Agent 修复：preparing 只 abandon，源配置/历史不变；marker_committed 按 intent 的目标 provider/config/persistence 修复记录，去重保存来源 persistence，清除过时 controls/runtimeInfo/sessionMetrics，状态 closed，然后 complete。配置写失败必须保留 intent 并使启动失败，不能对外暴露源 provider 配目标 marker 的混合状态；修复不启动 Provider、不补发首 prompt、不消费模型额度。对照发现 Rust 原生运行时 resume 格式为 `{provider,native_id,cwd}`，而 Node intent 使用 provider/id 等 persistence handle；启动修复必须归一化为原生运行时格式并校验 cwd，不能原样保存后让下一次启动失败，旧 importedHandleId 也须清除，避免目标缺省 handle 时误用源身份。Pi 的独立 session 文件仍随其后续预启动阶段接通，本阶段验收的目标恢复为 Claude/Codex。公开 provider switch、Pi 预启动、handoff、首 turn、旧客户端 marker 和完整 rewind 仍待后续门禁，本阶段不新增 feature 宣告。
 
+## 24. 第 12 轮 Pi 目标准备与会话文件隔离（实现前）
+
+第 11 轮提交 `8f95540` 的完整 workspace 日志已收尾：98 个测试汇总全部通过，严格 Clippy/fmt 通过，当前二进制目录、队列、通用订阅、连接客户端及密码新旧 SDK/CLI 差分通过。本轮先将这些已完成的结果写入独立阶段证据，不重写历史验证文档。
+
+Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_state` 握手，只准备不投递；源 Agent 的配置、运行 token、history 与 session 文件保持原样。每次 fresh switch 分配本 home 下 `provider-sessions/<agent>-<uuid>.jsonl` 独立路径，不能复用旧 `<agent>.jsonl`，也不能在准备失败后回落到源路径。普通 Pi turn 沿用历史缺省文件；已有明确 Pi resume 时严格使用已持久化目标文件。准备得到真实 session identity 与显式文件路径后才能形成目标 persistence；未知 identity、错误 handle/provider/cwd/path 均按准备失败处理并回收进程。只持久化 provider/session ID/cwd/session 文件路径，不持久化 launch 环境或凭据。
+
+普通 Pi turn 也改为先完成无 prompt 的 RPC 准备，在其已持久 user receipt 的 run token 下记录目标 resume，再发送 prompt、消费该 actor 的独立 turn stream，结束/取消时关闭并回收整个 process group；保持既有单 turn Daemon 的进程预算和队列行为。Pi switch 的 committed 启动修复必须规范化该 persistence，并使 snapshot 与下一次普通 send 都使用同一目标文件；缺失、错 cwd、非本 home/非直接 session 文件的 handle 必须保留 intent 并拒绝服务，不能静默换成源会话。文件隔离与路径检验不是开放 import 任意本机文件的接口。
+
+验收覆盖 fresh 准备不投递/不改源文件、反复切入 Pi 的文件分离、准备失败/取消/丢弃后进程组回收、活跃源会话独立性、首 turn 失败后保留目标 resume、重启恢复与后续 turn 实际读取目标文件。公开 switch RPC、handoff 和 rewind 仍按各自完整生命周期门禁开放，不能由本阶段预启动通过就宣告 `providerSwitching`。
+
+## 25. 第 12 轮切换 handoff 文本边界（实现前）
+
+对照 v0.21 `provider-switch/handoff-context.js` 与 `activity-curator.js`，在公开切换接线前补齐独立、可差分的纯 Rust handoff 构造器。输入为已经完成投影的核心历史行，最多取尾部 80 行，默认总 UTF-16 预算 100000；只纳入 user/assistant/tool/provider_switch，排除 reasoning/error/todo 等类型，保留核心工具的显示摘要，外部工具未知 input 不得复制进上下文。标题/cwd trim 后各最多 1000 UTF-16 单元，最近消息优先保留；超出行窗或字符预算时分别写入 tail_window_limit / char_budget，空历史不制造附件，只有被截断的历史仍生成 omitted 附件。历史附件必须作为首个独立 chat_history block，与首条目标 prompt 分开；摘要计数用于 marker，不能把原始历史重复写入 timeline user receipt。
+
+独立 Node Oracle 直接调用发布版 helper，冻结空/过滤后空/多次切换/不同工具摘要/MCP 隐藏输入/80行边界/多种预算/超长单消息/元数据和 UTF-16 计数；Rust 对同一矩阵逐项验证 attachment 和 summary。此步骤是公开切换的内部依赖，尚未接通首 turn 时仍不放行 providerSwitching。核心边界内不新增工具执行、插件、语音或浏览器能力。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

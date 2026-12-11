@@ -565,3 +565,233 @@ async fn running_source_rejects_switch_before_creating_intent_or_changing_persis
         .await
         .unwrap();
 }
+
+async fn committed_pi_target(
+    home: &Path,
+    cwd: &Path,
+    storage: &Storage,
+) -> (Value, std::path::PathBuf) {
+    storage
+        .agents
+        .update(AGENT, |record| {
+            record.provider = "claude".into();
+            record.extra.insert(
+                "providerResume".into(),
+                json!({"provider":"claude","native_id":"source-claude","cwd":record.cwd}),
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let file = home
+        .join("provider-sessions")
+        .join(format!("{AGENT}-{}.jsonl", Uuid::new_v4()));
+    tokio::fs::create_dir_all(file.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(
+        &file,
+        format!(
+            "{}\n",
+            json!({"type":"session","version":3,"id":"pi-target-session","cwd":cwd})
+        ),
+    )
+    .await
+    .unwrap();
+    let handle = json!({"provider":"pi","sessionId":"pi-target-session","nativeHandle":file,"metadata":{"cwd":cwd}});
+    let mut target = input(cwd);
+    target.from_provider = "claude".into();
+    target.from_persistence = Some(json!({"provider":"claude","sessionId":"source-claude"}));
+    target.to_provider = "pi".into();
+    target.to_config = json!({"provider":"pi","cwd":cwd});
+    target.target_persistence = Some(handle.clone());
+    storage
+        .timelines
+        .begin_provider_switch(AGENT, "pi-committed", target)
+        .await
+        .unwrap();
+    let mut row = marker();
+    row.item["fromProvider"] = json!("claude");
+    row.item["toProvider"] = json!("pi");
+    row.item["fromSessionId"] = json!("source-claude");
+    row.item["toSessionId"] = json!("pi-target-session");
+    row.extra.insert("provider".into(), json!("pi"));
+    storage
+        .timelines
+        .commit_provider_switch(AGENT, "pi-committed", row, None)
+        .await
+        .unwrap();
+    (handle, file)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_committed_restart_preserves_target_file_snapshot_and_next_turn_identity() {
+    use std::os::unix::fs::PermissionsExt;
+    let (home, cwd, storage) = seed().await;
+    let (_, file) = committed_pi_target(home.path(), cwd.path(), &storage).await;
+    let old = crate::pi_sessions::default_file(home.path(), AGENT);
+    tokio::fs::write(&old, b"untouched old Pi segment\n")
+        .await
+        .unwrap();
+    let peer = home.path().join("pi-peer");
+    tokio::fs::write(&peer, include_str!("../tests/fixtures/provider_peer.py"))
+        .await
+        .unwrap();
+    tokio::fs::set_permissions(&peer, std::fs::Permissions::from_mode(0o700))
+        .await
+        .unwrap();
+    let config = crate::provider_runs::ProviderLaunchConfig {
+        pi: peer,
+        env: [(
+            "DAEMON_PEER_LOG".into(),
+            home.path()
+                .join("peer.jsonl")
+                .to_string_lossy()
+                .into_owned(),
+        )]
+        .into(),
+        shutdown_timeout: Duration::from_millis(100),
+        ..Default::default()
+    };
+    for round in 0..2 {
+        let dispatcher = SessionDispatcher::open_with_providers(home.path(), config.clone())
+            .await
+            .unwrap();
+        let record = dispatcher.storage().agents.get(AGENT).unwrap();
+        assert_eq!(record.provider, "pi");
+        assert_eq!(
+            record.extra["providerResume"],
+            json!({"provider":"pi","native_id":"pi-target-session","nativeHandle":file,"cwd":cwd.path()})
+        );
+        let fetched = dispatcher
+            .dispatch(json!({"type":"fetch_agent_request","requestId":"fetch","agentId":AGENT}))
+            .await;
+        assert_eq!(
+            fetched["payload"]["agent"]["persistence"]["sessionId"], "pi-target-session",
+            "{fetched}"
+        );
+        assert_eq!(
+            fetched["payload"]["agent"]["persistence"]["nativeHandle"],
+            json!(file)
+        );
+        let result = dispatcher.dispatch(json!({"type":"send_agent_message_request","requestId":"send","agentId":AGENT,"messageId":format!("target-turn-{round}"),"text":"target next turn"})).await;
+        assert_eq!(result["payload"]["accepted"], true, "{result}");
+        timeout(Duration::from_secs(5), async {
+            while dispatcher.manager().get(AGENT).await.unwrap().phase != AgentPhase::Idle {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            dispatcher.storage().agents.get(AGENT).unwrap().extra["providerResume"]["nativeHandle"],
+            json!(file)
+        );
+        dispatcher.shutdown().await;
+    }
+    assert_eq!(
+        tokio::fs::read(old).await.unwrap(),
+        b"untouched old Pi segment\n"
+    );
+    let rows = storage.timelines.tail(AGENT, 30).await.unwrap().rows;
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.entry.item["type"] == "provider_switch")
+            .count(),
+        1
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.entry.item["type"] == "user_message")
+            .count(),
+        3
+    );
+    assert!(
+        storage
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn pi_recovery_rejects_missing_foreign_empty_or_mismatched_files_without_clearing_intent() {
+    for fault in [
+        "missing",
+        "empty",
+        "identity",
+        "cwd",
+        "symlink",
+        "directory",
+        "fifo",
+        "foreign",
+        "relative",
+        "other-agent",
+    ] {
+        let (home, cwd, storage) = seed().await;
+        let (mut handle, file) = committed_pi_target(home.path(), cwd.path(), &storage).await;
+        match fault {
+            "missing" => tokio::fs::remove_file(&file).await.unwrap(),
+            "empty" => tokio::fs::write(&file, b"").await.unwrap(),
+            "identity" | "cwd" => {
+                let row = json!({"type":"session","id":if fault == "identity" {"wrong"} else {"pi-target-session"},"cwd":if fault == "cwd" {"/other-cwd"} else {cwd.path().to_str().unwrap()}});
+                tokio::fs::write(&file, format!("{row}\n")).await.unwrap();
+            }
+            "symlink" => {
+                tokio::fs::remove_file(&file).await.unwrap();
+                std::os::unix::fs::symlink(home.path().join("agents/agents.json"), &file).unwrap();
+            }
+            "directory" => {
+                tokio::fs::remove_file(&file).await.unwrap();
+                tokio::fs::create_dir(&file).await.unwrap();
+            }
+            "fifo" => {
+                tokio::fs::remove_file(&file).await.unwrap();
+                let path = std::ffi::CString::new(file.to_str().unwrap()).unwrap();
+                assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+            }
+            _ => {
+                handle["nativeHandle"] = match fault {
+                    "foreign" => json!(cwd.path().join(file.file_name().unwrap())),
+                    "relative" => json!("provider-sessions/relative.jsonl"),
+                    _ => json!(home.path().join("provider-sessions/other-agent.jsonl")),
+                };
+                // Simulate a persisted corrupted/foreign handle while retaining
+                // a structurally valid redo so startup must reject the file.
+                let control_path = home.path().join(format!("timelines/{AGENT}.control.json"));
+                let mut control: Value =
+                    serde_json::from_slice(&tokio::fs::read(&control_path).await.unwrap()).unwrap();
+                control["providerSwitch"]["targetPersistence"] = handle;
+                tokio::fs::write(control_path, serde_json::to_vec(&control).unwrap())
+                    .await
+                    .unwrap();
+            }
+        }
+        let error = timeout(Duration::from_secs(5), SessionDispatcher::open(home.path()))
+            .await
+            .unwrap()
+            .err()
+            .expect(fault);
+        assert_eq!(error.message, "Invalid Pi session persistence", "{fault}");
+        let reopened = Storage::open(home.path()).await.unwrap();
+        assert_eq!(
+            reopened.agents.get(AGENT).unwrap().provider,
+            "claude",
+            "{fault}"
+        );
+        assert_eq!(
+            reopened
+                .timelines
+                .control(AGENT)
+                .await
+                .unwrap()
+                .provider_switch
+                .unwrap()
+                .phase,
+            ProviderSwitchPhase::MarkerCommitted
+        );
+    }
+}

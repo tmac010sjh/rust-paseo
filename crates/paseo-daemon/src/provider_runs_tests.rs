@@ -21,8 +21,11 @@ impl Fixture {
         let peer = include_str!("../tests/fixtures/provider_peer.py").replace(
             "turn = None",
             "if provider == 'codex' and os.environ.get('PREPARE_FAULT'):\n    descendant()\n    if os.environ['PREPARE_FAULT'] == 'reject':\n        emit({'invalid': 'handshake'})\n        sys.exit(2)\n    while True:\n        time.sleep(0.01)\nturn = None",
+        ).replace(
+            "        if kind == \"get_state\":",
+            "        if kind == \"get_state\":\n            if os.environ.get('PI_PREPARE_FAULT'):\n                descendant()\n                if os.environ['PI_PREPARE_FAULT'] == 'reject':\n                    emit({'type':'response','id':message['id'],'success':False,'error':'private fault detail'})\n                    continue\n                if os.environ['PI_PREPARE_FAULT'] == 'identity':\n                    pi_reply(message, {})\n                    continue\n                while True:\n                    time.sleep(0.01)",
         );
-        for provider in ["claude", "codex"] {
+        for provider in ["pi", "claude", "codex"] {
             let binary = home.path().join(format!("{provider}-peer"));
             tokio::fs::write(&binary, &peer).await.unwrap();
             tokio::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))
@@ -30,6 +33,7 @@ impl Fixture {
                 .unwrap();
         }
         let mut config = ProviderLaunchConfig {
+            pi: home.path().join("pi-peer"),
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
             startup_timeout: Duration::from_secs(5),
@@ -44,7 +48,9 @@ impl Fixture {
             .into(),
             ..ProviderLaunchConfig::default()
         };
-        if !handshake.is_empty() {
+        if let Some(fault) = handshake.strip_prefix("pi-") {
+            config.env.insert("PI_PREPARE_FAULT".into(), fault.into());
+        } else if !handshake.is_empty() {
             config.env.insert("PREPARE_FAULT".into(), handshake.into());
         }
         let dispatcher = SessionDispatcher::open_with_providers(home.path(), config.clone())
@@ -90,6 +96,18 @@ impl Fixture {
                 BTreeMap::new(),
             )
             .await
+    }
+
+    async fn prepare_pi(&self) -> Result<PreparedPi> {
+        let mut target = (*self.dispatcher.storage().agents.get(&self.agent).unwrap()).clone();
+        target.provider = "pi".into();
+        // A source handle is intentionally present: fresh preparation must
+        // ignore it, even when the source has an old Pi file from another segment.
+        target.extra.insert(
+            "providerResume".into(),
+            json!({"provider":"claude","native_id":"source-session"}),
+        );
+        self.runs.prepare_pi(&target, true).await
     }
 
     async fn logs(&self, kind: &str) -> Vec<Value> {
@@ -294,5 +312,252 @@ async fn canceled_target_preparation_still_reaps_unregistered_process_group() {
     assert!(task.await.err().unwrap().is_cancelled());
     fixture.reaped().await;
     fixture.assert_source_unchanged(&before).await;
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_preparation_uses_independent_private_files_and_never_sends_a_prompt() {
+    let fixture = Fixture::new("").await;
+    let before = fixture
+        .dispatcher
+        .storage()
+        .agents
+        .get(&fixture.agent)
+        .unwrap();
+    let old_file = crate::pi_sessions::default_file(fixture.home.path(), &fixture.agent);
+    tokio::fs::create_dir_all(old_file.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(&old_file, b"old source history\n")
+        .await
+        .unwrap();
+    let mut first = fixture.prepare_pi().await.unwrap();
+    let second = fixture.prepare_pi().await.unwrap();
+    let a = Path::new(first.persistence["nativeHandle"].as_str().unwrap());
+    let b = Path::new(second.persistence["nativeHandle"].as_str().unwrap());
+    assert_ne!(a, b);
+    assert_ne!(a, old_file);
+    assert_ne!(
+        first.persistence["native_id"],
+        second.persistence["native_id"]
+    );
+    assert_eq!(first.persistence["provider"], "pi");
+    for file in [a, b] {
+        assert_eq!(
+            tokio::fs::metadata(file)
+                .await
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        assert_eq!(
+            tokio::fs::metadata(file.parent().unwrap())
+                .await
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
+    }
+    assert_eq!(
+        tokio::fs::read(&old_file).await.unwrap(),
+        b"old source history\n"
+    );
+    fixture.assert_source_unchanged(&before).await;
+    first.session.close().await.unwrap();
+    drop(second);
+    fixture.reaped().await;
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_preparation_failures_and_cancellation_reap_processes_and_preserve_source() {
+    for fault in ["pi-reject", "pi-identity", "pi-hold"] {
+        let fixture = Arc::new(Fixture::new(fault).await);
+        let before = fixture
+            .dispatcher
+            .storage()
+            .agents
+            .get(&fixture.agent)
+            .unwrap();
+        if fault == "pi-hold" {
+            let owner = fixture.clone();
+            let task = tokio::spawn(async move { owner.prepare_pi().await });
+            timeout(Duration::from_secs(5), async {
+                while fixture.logs("descendant").await.is_empty() {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            task.abort();
+            assert!(task.await.err().unwrap().is_cancelled());
+        } else {
+            assert_eq!(
+                fixture.prepare_pi().await.err().unwrap().message,
+                "Pi preparation failed"
+            );
+        }
+        assert_eq!(fixture.logs("spawn").await.len(), 1);
+        assert_eq!(fixture.logs("descendant").await.len(), 1);
+        fixture.reaped().await;
+        fixture.assert_source_unchanged(&before).await;
+        fixture.dispatcher.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_preparation_preserves_the_running_source_and_its_native_identity() {
+    let fixture = Fixture::new("").await;
+    fixture
+        .runs
+        .send(
+            &json!({"type":"send_agent_message_request","agentId":fixture.agent,
+        "messageId":"source-live","text":"hang"}),
+        )
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(5), async {
+        while fixture.logs("descendant").await.is_empty()
+            || !fixture
+                .dispatcher
+                .storage()
+                .agents
+                .get(&fixture.agent)
+                .unwrap()
+                .extra
+                .contains_key("providerResume")
+        {
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let before = fixture
+        .dispatcher
+        .storage()
+        .agents
+        .get(&fixture.agent)
+        .unwrap();
+    let mut target = fixture.prepare_pi().await.unwrap();
+    assert_eq!(
+        fixture
+            .dispatcher
+            .storage()
+            .agents
+            .get(&fixture.agent)
+            .unwrap(),
+        before
+    );
+    assert_eq!(
+        fixture
+            .dispatcher
+            .manager()
+            .get(&fixture.agent)
+            .await
+            .unwrap()
+            .phase,
+        AgentPhase::Running
+    );
+    assert_eq!(fixture.logs("prompt").await.len(), 1);
+    target.session.close().await.unwrap();
+    fixture.runs.shutdown().await;
+    fixture.reaped().await;
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_ordinary_turn_persists_actual_identity_and_resumes_the_prepared_file() {
+    let fixture = Fixture::new("").await;
+    let mut prepared = fixture.prepare_pi().await.unwrap();
+    let identity = prepared.persistence.clone();
+    prepared.session.close().await.unwrap();
+    let cwd = fixture._cwd.path().to_string_lossy().into_owned();
+    fixture
+        .dispatcher
+        .storage()
+        .agents
+        .update(&fixture.agent, move |record| {
+            record.provider = "pi".into();
+            record.extra.insert("providerResume".into(), identity);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    fixture
+        .dispatcher
+        .manager()
+        .restore_provider(&fixture.agent, "pi")
+        .await
+        .unwrap();
+    for (message, text) in [("first", "target-only-message"), ("second", "history")] {
+        fixture
+            .runs
+            .send(
+                &json!({"type":"send_agent_message_request","agentId":fixture.agent,
+            "messageId":message,"text":text}),
+            )
+            .await
+            .unwrap();
+        timeout(Duration::from_secs(5), async {
+            while fixture
+                .dispatcher
+                .manager()
+                .get(&fixture.agent)
+                .await
+                .unwrap()
+                .phase
+                != AgentPhase::Idle
+            {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+    let record = fixture
+        .dispatcher
+        .storage()
+        .agents
+        .get(&fixture.agent)
+        .unwrap();
+    assert_eq!(record.extra["providerResume"], prepared.persistence);
+    assert_eq!(record.extra["providerResume"]["cwd"], cwd);
+    let prompts = fixture.logs("prompt").await;
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts
+            .iter()
+            .all(|row| row["session_file"] == prepared.persistence["nativeHandle"])
+    );
+    let rows = fixture
+        .dispatcher
+        .storage()
+        .timelines
+        .tail(&fixture.agent, 20)
+        .await
+        .unwrap()
+        .rows;
+    assert!(rows.iter().any(|row| {
+        row.entry.item["type"] == "assistant_message"
+            && row.entry.item["text"].as_str().is_some_and(|text| {
+                text.contains("target-only-message") && text.contains("\"type\": \"session\"")
+            })
+    }));
+    assert!(!crate::pi_sessions::default_file(fixture.home.path(), &fixture.agent).exists());
+    let fetched = fixture
+        .dispatcher
+        .dispatch(json!({"type":"fetch_agent_request","requestId":"fetch","agentId":fixture.agent}))
+        .await;
+    assert_eq!(
+        fetched["payload"]["agent"]["persistence"]["nativeHandle"],
+        prepared.persistence["nativeHandle"],
+        "{fetched}"
+    );
+    fixture.runs.shutdown().await;
+    fixture.reaped().await;
     fixture.dispatcher.shutdown().await;
 }

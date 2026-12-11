@@ -11,8 +11,8 @@ use std::{
 };
 
 use paseo_providers::{
-    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider,
-    ProviderKind, ProviderLimits, ProviderRegistry, ProviderSession, SessionConfig, SessionHandle,
+    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider, PiSession,
+    PiTurn, ProviderKind, ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle,
     SessionSpec, TurnOutcome,
 };
 use paseo_storage::{AgentRecord, Storage, request_fingerprint};
@@ -1005,45 +1005,27 @@ impl ProviderRuns {
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
         if record.provider == "pi" {
-            let sessions = self.inner.storage.home.path().join("provider-sessions");
-            tokio::fs::create_dir_all(&sessions)
+            let mut prepared = self.prepare_pi(record, false).await?;
+            if let Err(error) = self
+                .inner
+                .timeline
+                .resume_run(&record.id, token, prepared.persistence)
                 .await
-                .map_err(|_| DispatchError::internal("Provider session initialization failed"))?;
-            let mut config = SessionConfig::new(&record.cwd, provider_home, text);
-            config.supervisor = self.inner.supervisor.clone();
-            config.env = self.inner.config.env.clone();
-            for (k, v) in agent_env {
-                if !matches!(k.as_str(), "HOME" | "PI_CODING_AGENT_DIR") {
-                    config.env.insert(k, v);
-                }
+            {
+                let _ = prepared.session.close().await;
+                return Err(error);
             }
-            config.model = record
-                .extra
-                .get("model")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            config.thinking = record
-                .extra
-                .get("thinkingOptionId")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            config.session_file = Some(sessions.join(format!("{}.jsonl", record.id)));
-            let limits = ProviderLimits {
-                request_timeout: self.inner.config.startup_timeout,
-                shutdown_grace: self
-                    .inner
-                    .config
-                    .shutdown_timeout
-                    .min(Duration::from_millis(500)),
-                ..ProviderLimits::default()
+            let turn = match prepared.session.send(text).await {
+                Ok(turn) => turn,
+                Err(_) => {
+                    let _ = prepared.session.close().await;
+                    return Err(DispatchError::internal("Pi send failed"));
+                }
             };
-            let provider = PiProvider::new(&self.inner.config.pi, config.clone(), limits)
-                .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
-            return provider
-                .start_session(config)
-                .await
-                .map(|session| RunningProvider::Pi(Box::new(session)))
-                .map_err(|_| DispatchError::internal("Pi startup failed"));
+            return Ok(RunningProvider::Pi {
+                session: Box::new(prepared.session),
+                turn: Box::new(turn),
+            });
         }
         let mut prepared = self.prepare_codec(record, provider_home, agent_env).await?;
         if let Some(handle) = prepared.persistence.take()
@@ -1069,6 +1051,109 @@ impl ProviderRuns {
             return Err(DispatchError::internal("Provider send failed"));
         }
         Ok(RunningProvider::Codec(prepared.handle))
+    }
+
+    /// Pi preparation uses the persistent RPC actor, never the single-prompt
+    /// adapter. A fresh target owns a different file even when returning to Pi.
+    async fn prepare_pi(&self, record: &AgentRecord, fresh: bool) -> Result<PreparedPi> {
+        let home = self.inner.storage.home.path();
+        let file = if fresh {
+            home.join("provider-sessions").join(format!(
+                "{}-{}.jsonl",
+                record.id,
+                uuid::Uuid::new_v4()
+            ))
+        } else {
+            crate::pi_sessions::session_file(home, record)?
+        };
+        if !fresh && let Some(resume) = record.extra.get("providerResume") {
+            let handle =
+                crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, resume)?;
+            crate::pi_sessions::validate_resume_file(&handle).await?;
+        }
+        crate::pi_sessions::prepare_file(
+            file.clone(),
+            fresh,
+            !fresh && record.extra.contains_key("providerResume"),
+        )
+        .await?;
+        let provider_home = home.join("provider-home");
+        tokio::fs::create_dir_all(&provider_home)
+            .await
+            .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
+        let mut config = SessionConfig::new(&record.cwd, provider_home, "");
+        config.supervisor = self.inner.supervisor.clone();
+        config.env = self.inner.config.env.clone();
+        let agent_env: BTreeMap<String, String> = record
+            .extra
+            .get("env")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default();
+        for (key, value) in agent_env {
+            if !matches!(key.as_str(), "HOME" | "PI_CODING_AGENT_DIR") {
+                config.env.insert(key, value);
+            }
+        }
+        config.model = record
+            .extra
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        config.thinking = record
+            .extra
+            .get("thinkingOptionId")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        config.session_file = Some(file);
+        let limits = ProviderLimits {
+            request_timeout: self.inner.config.startup_timeout,
+            shutdown_grace: self
+                .inner
+                .config
+                .shutdown_timeout
+                .min(Duration::from_millis(500)),
+            ..ProviderLimits::default()
+        };
+        let provider = PiProvider::new(&self.inner.config.pi, config.clone(), limits)
+            .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
+        let mut session = provider
+            .open_session(config)
+            .await
+            .map_err(|_| DispatchError::internal("Pi preparation failed"))?;
+        let persistence = session
+            .describe_persistence()
+            .ok()
+            .and_then(|handle| serde_json::to_value(handle).ok())
+            .ok_or_else(|| DispatchError::internal("Pi preparation failed"))
+            .and_then(|handle| {
+                crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, &handle)
+            });
+        let persistence = match persistence {
+            Ok(handle)
+                if fresh
+                    || record.extra.get("providerResume").is_none_or(|previous| {
+                        previous["native_id"] == handle["native_id"]
+                            || previous["sessionId"] == handle["native_id"]
+                    }) =>
+            {
+                handle
+            }
+            _ => {
+                let _ = session.close().await;
+                return Err(DispatchError::internal("Pi preparation failed"));
+            }
+        };
+        if crate::pi_sessions::validate_resume_file(&persistence)
+            .await
+            .is_err()
+        {
+            let _ = session.close().await;
+            return Err(DispatchError::internal("Pi preparation failed"));
+        }
+        Ok(PreparedPi {
+            session,
+            persistence,
+        })
     }
 
     /// Preparation owns a fresh or resumed native session, but cannot send a
@@ -1165,8 +1250,16 @@ struct PreparedCodec {
     persistence: Option<Value>,
 }
 
+struct PreparedPi {
+    session: PiSession,
+    persistence: Value,
+}
+
 enum RunningProvider {
-    Pi(Box<ProviderSession>),
+    Pi {
+        session: Box<PiSession>,
+        turn: Box<PiTurn>,
+    },
     Codec(SessionHandle),
 }
 
@@ -1207,7 +1300,7 @@ async fn handle_permission_reply(
             .map_err(|_| {
                 DispatchError::conflict("Provider closed before receiving permission reply")
             }),
-        RunningProvider::Pi(_) => Err(DispatchError::unsupported(
+        RunningProvider::Pi { .. } => Err(DispatchError::unsupported(
             "Pi provider does not support interactive permission prompts",
         )),
     };
@@ -1276,10 +1369,9 @@ async fn drive(
     }
     run.pending_permissions.lock().await.clear();
     match &mut provider {
-        RunningProvider::Pi(session) => {
+        RunningProvider::Pi { session, .. } => {
             let pgid = session.pid() as i32;
-            session.cancel();
-            let _ = session.wait().await;
+            let _ = session.close().await;
             reap_pi_group(pgid).await;
         }
         RunningProvider::Codec(session) => {
@@ -1329,15 +1421,24 @@ async fn reap_pi_group(pgid: i32) {
 
 async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<Value>> {
     match provider {
-        RunningProvider::Pi(session) => Ok(session
-            .recv_protocol_event()
-            .await
-            .map_err(|_| DispatchError::internal("Invalid Pi stream"))?
-            .map(|event| {
-                let mut event = serde_json::to_value(event).expect("protocol event");
-                event["turnId"] = json!(run.turn_id);
-                event
-            })),
+        RunningProvider::Pi { turn, .. } => loop {
+            let Some(event) = turn
+                .recv_protocol_event()
+                .await
+                .map_err(|_| DispatchError::internal("Invalid Pi stream"))?
+            else {
+                return Ok(None);
+            };
+            let mut event = serde_json::to_value(event).expect("protocol event");
+            // The durable writer already published turn_started at receipt
+            // admission. PiTurn also serves standalone callers and owns its
+            // own start event; only one may cross the Daemon wire boundary.
+            if event["type"] == "turn_started" {
+                continue;
+            }
+            event["turnId"] = json!(run.turn_id);
+            return Ok(Some(event));
+        },
         RunningProvider::Codec(session) => loop {
             let Some(event) = session.events.recv().await else {
                 return Ok(None);

@@ -116,30 +116,38 @@ impl PiSession {
                 "persistent sessions require RPC mode".into(),
             ));
         }
-        let mut process = PiProcess::spawn(&PiLaunch::build(executable, &config)?, &limits)?;
-        let state = match process
-            .request("open-state", "get_state", limits.request_timeout)
-            .await
-        {
-            Ok(state) => state,
-            Err(error) => {
-                process.shutdown(false, limits.shutdown_grace).await;
-                return Err(error);
-            }
-        };
-        let (info_tx, info) = watch::channel(RuntimeInfo::from_state(&state));
+        let process = PiProcess::spawn(&PiLaunch::build(executable, &config)?, &limits)?;
+        let (info_tx, info) = watch::channel(RuntimeInfo::default());
         let (commands, rx) = mpsc::channel(limits.event_capacity);
-        let (stop, stopped) = watch::channel(false);
+        let (stop, mut stopped) = watch::channel(false);
+        let (ready, initialized) = oneshot::channel();
         let pid = process.pid();
-        let task = tokio::spawn(run(
-            process,
-            config.home.join(".paseo/paseo-attachments"),
-            limits,
-            rx,
-            stopped,
-            info_tx,
-        ));
-        Ok(Self {
+        let attachment_dir = config.home.join(".paseo/paseo-attachments");
+        // The actor owns the process before the first await. Dropping/canceling
+        // open sends stop through the temporary owner below and still joins
+        // bounded teardown, including adopted descendants during a handshake.
+        let task = tokio::spawn(async move {
+            let mut process = process;
+            let state = tokio::select! {
+                biased;
+                _ = stop_signal(&mut stopped) => Err(ProviderError::TaskStopped),
+                result = process.request("open-state", "get_state", limits.request_timeout) => result,
+            };
+            match state {
+                Ok(state) => {
+                    info_tx.send_replace(RuntimeInfo::from_state(&state));
+                    if ready.send(Ok(())).is_ok() {
+                        return run(process, attachment_dir, limits, rx, stopped, info_tx).await;
+                    }
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
+            }
+            process.shutdown(false, limits.shutdown_grace).await;
+            Err(ProviderError::TaskStopped)
+        });
+        let mut session = Self {
             control: PiSessionControl {
                 commands,
                 stop,
@@ -149,7 +157,12 @@ impl PiSession {
             result: None,
             pid,
             config,
-        })
+        };
+        if let Err(error) = initialized.await.unwrap_or(Err(ProviderError::TaskStopped)) {
+            let _ = session.close().await;
+            return Err(error);
+        }
+        Ok(session)
     }
 
     pub fn pid(&self) -> u32 {

@@ -22,6 +22,7 @@ mod hosts;
 pub mod manager;
 mod password_management;
 mod persistent_directory;
+mod pi_sessions;
 mod provider_catalog;
 pub mod provider_runs;
 mod queue_observations;

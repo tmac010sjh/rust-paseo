@@ -1513,6 +1513,13 @@ impl SessionDispatcher {
     }
 
     fn persistence_handle(&self, record: &AgentRecord) -> Value {
+        if record.provider == "pi"
+            && let Some(resume) = record.extra.get("providerResume")
+        {
+            return crate::pi_sessions::normalize_resume(self.storage().home.path(), &record.id, &record.cwd, resume)
+                .map(|handle| json!({"provider":"pi","sessionId":handle["native_id"],"nativeHandle":handle["nativeHandle"]}))
+                .unwrap_or(Value::Null);
+        }
         if let Some(resume) = record.extra.get("providerResume")
             && let Some(native_id) = resume["native_id"].as_str()
             && !native_id.is_empty()
@@ -1524,12 +1531,8 @@ impl SessionDispatcher {
             });
         }
         if record.provider == "pi" {
-            let session_file = self
-                .storage()
-                .home
-                .path()
-                .join("provider-sessions")
-                .join(format!("{}.jsonl", record.id));
+            let session_file =
+                crate::pi_sessions::default_file(self.storage().home.path(), &record.id);
             if session_file.exists() {
                 return json!({
                     "provider": "pi",

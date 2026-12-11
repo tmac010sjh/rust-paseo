@@ -40,10 +40,9 @@ fn persistence_id(handle: &Value) -> Option<&str> {
 
 fn target_resume(provider: &str, cwd: &str, handle: Option<&Value>) -> Result<Option<Value>> {
     if provider == "pi" {
-        // Pi needs an independent prepared session file before a switch can be
-        // recovered safely; never fall back to the source Agent's session file.
-        return Err(DispatchError::unsupported(
-            "Pi switch recovery is not implemented",
+        // Pi is normalized with the home/Agent path boundary by the caller.
+        return Err(DispatchError::internal(
+            "Invalid provider switch persistence",
         ));
     }
     let Some(handle) = handle else {
@@ -201,11 +200,25 @@ impl State {
                             ));
                         }
                         let to_provider = input.to_provider.clone();
-                        let target_resume = target_resume(
-                            &input.to_provider,
-                            &current.cwd,
-                            input.target_persistence.as_ref(),
-                        )?;
+                        let target_resume = if input.to_provider == "pi" {
+                            let handle = input.target_persistence.as_ref().ok_or_else(|| {
+                                DispatchError::internal("Invalid Pi session persistence")
+                            })?;
+                            let handle = crate::pi_sessions::normalize_resume(
+                                storage.home.path(),
+                                id,
+                                &current.cwd,
+                                handle,
+                            )?;
+                            crate::pi_sessions::validate_resume_file(&handle).await?;
+                            Some(handle)
+                        } else {
+                            target_resume(
+                                &input.to_provider,
+                                &current.cwd,
+                                input.target_persistence.as_ref(),
+                            )?
+                        };
                         storage
                             .agents
                             .update(id, move |record| {
