@@ -1,7 +1,7 @@
 // Real cutover rehearsal worker. All data arguments are inside the Python-owned
 // temporary sandbox; this program never accepts an arbitrary daemon home.
 import assert from 'node:assert/strict';
-import { access, readFile, stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReference, isolatedEnv, makeSandbox, withinDeadline, runProcess, runCli } from './node_compat/harness.mjs';

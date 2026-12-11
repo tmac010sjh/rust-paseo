@@ -34,6 +34,28 @@ class LiveBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(VerificationError, "production_home_forbidden"):
             attach(Path.home() / ".paseo")
 
+    def test_redirected_tmpdir_cannot_move_controller_root_boundary(self):
+        with Sandbox() as sandbox:
+            sandbox.new_file(sandbox.root / ".cutover-live", MARKER)
+            redirected = sandbox.root / "tmp"
+            redirected.mkdir(mode=0o700)
+            environment = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "TMPDIR": str(redirected)}
+            command = [sys.executable, "-B", str(ROOT / "scripts/cutover_route.py"), "init", "--root"]
+            result = subprocess.run(command + [str(sandbox.root), "--node", "127.0.0.1:12345",
+                                               "--rust", "127.0.0.1:12346"],
+                                    env=environment, capture_output=True, timeout=3)
+            self.assertEqual(result.returncode, 0, "child TMPDIR must not reject the parent-owned root")
+            nested = redirected / "paseo-cutover-nested"
+            nested.mkdir(mode=0o700)
+            sandbox.new_file(nested / ".cutover-live", MARKER)
+            before = sandbox.inventory(nested)
+            result = subprocess.run(command + [str(nested), "--node", "127.0.0.1:12345",
+                                               "--rust", "127.0.0.1:12346"],
+                                    env=environment, capture_output=True, timeout=3)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stdout)["error_code"], "unowned_live_sandbox")
+            self.assertEqual(before, sandbox.inventory(nested))
+
     def test_live_binary_and_network_boundaries_fail_before_execution(self):
         for value in ["127.0.0.1:6767", "localhost:1234", "0.0.0.0:1234", "127.0.0.1:65536",
                       "127.0.0.1:0", "127.0.0.1:0123", "example.invalid:9999"]:

@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import stat
-import tempfile
 
 from cutover_verify import (RoutingDrill, SafeArgumentParser, Sandbox, VerificationError,
                             canonical, no_link_path, read_regular, require)

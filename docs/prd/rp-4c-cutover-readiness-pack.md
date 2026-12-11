@@ -3,7 +3,7 @@
 - 子项目：`rp-4c-cutover-readiness-pack`
 - 版本：v0.7（第七轮：真实服务、官方页面及 release 对比验收）
 - 上位需求：[核心 PRD](rust-paseo-core.md) §1.2.3、§3.4、§4、§5。
-- 状态：前置 W4.1 / W4.2 已完成并合入，进入真实隔离验证。生产切换始终不在授权范围；是否完成以本轮实际执行的门禁为准。此前 85% 为预研完成口径。
+- 状态：前置 W4.1 / W4.2 已完成并合入；第七轮真实迁移/回滚、Node 复读、protected Noise SDK 和三轮 release 对比通过，官方页面因项目能力合同及 direct 子协议缺口阻塞，`done=false`。生产切换始终不在授权范围；此前 85% 为预研完成口径。
 
 ## 1. 目标与边界
 
@@ -96,7 +96,9 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 9. 持久化失败重试：切换四个 fsync 阶段失败时，活动路由只可能为完整原始/候选状态；候选出现前必须已有完整日志，不残留临时文件。回滚 rename 后目录 fsync 连续失败不能被幂等分支掩盖；同步恢复后可重试通过，幂等确认不改 route/日志及其 stat。
 10. 并发读取口径：快照读取器刻意拒绝读取期间 inode/stat 变化，不能据此判定原子文件替换失败。路由旧/新完整值测试直接打开并解析独立文件描述符，并增加确定性交错：持有旧 fd 后执行 rename，确认旧 fd 的 nlink=0 时仍读出完整原始 JSON、新路径读出完整候选 JSON。真实切换/回滚的检查仍在文件锁下使用严格读取器；不放宽快照、硬链接或源变化检查。
 
-## 5. 正式阶段门禁与未决差异
+## 5. 正式阶段门禁与未决差异（第五轮历史）
+
+以下是前置合入前的历史记录，保留用于解释离线报告的 pending 范围；不代表第七轮当前状态。第七轮执行结果及未解除阻塞见 §7。
 
 - `paseo-storage` 已有真实 facade，已用合成快照执行独立读取/写回/重开探针。第三轮静态核对发现 `paseo-daemon` 已实现必须指定绝对 `--home`、默认 `--listen 127.0.0.1:0` 及 `event=listening` 就绪输出，CLI 仍只打印版本。W4.1/W4.2 交接仍为 `done=false`：**尚不能证明真实 Daemon 加载及灰度写入零损坏**。本轮不启动 Daemon；等待前置最终合同与报告后再适配。
 - 接入 W4.1 的真实 Node/CLI 兼容报告，W4.2 的同口径负载报告，P99 < 50ms、RSS < 35 MiB 等阈值由其真实测量决定。
@@ -112,7 +114,7 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 - 灰度写入策略：两端 home 分离，Rust 灰度写入不回灌、不覆盖 Node。回滚后保留 Rust home，客户端通过隔离 Rust 直连仍可读出灰度写入；恢复 Node 服务不能声称该写入已在 Node 上可见。演练只修改既有合成 Agent 标题/labels 或新建受控离线记录，禁止真实模型调用及 `paseo run/agent`。
 - 复用 W4.1 的官方 v0.18.2 SDK、Node Daemon 适配器、保护模式 Noise Relay 全生命周期（含断线重连），不得将 SDK 测试称为官方页面验收。官方页面另用 Playwright 独立上下文和隔离新身份，证据仅保留脱敏 JSON / WebP；无法完成时明确 blocked，不借 checklist 报 done。
 - 三轮串行 release SDK 耗时/RSS 对比使用 W4.1 的 workload，显式指定本项目专用 target，记录二进制 SHA256、测量口径与所有样本。它与 W4.2 的 300 秒混合负载门禁分别报告。W4.2 原固定版本三轮 Rust 每命令 P99<50ms、空闲 RSS<35MiB；Node 基线有失败，不计算该负载的收益。合入后运行时代码已有变更，其旧指纹及数据不能当成本候选的新测量。
-- 本轮证据新增 `docs/validation/rp-4c-live-round6.json`、`docs/validation/rp-4c-benchmark-round6.json`；不改写历史预研证据、依赖报告或其他项目文档。
+- 第六轮原计划使用 `docs/validation/rp-4c-live-round6.json`、`docs/validation/rp-4c-benchmark-round6.json`，但该轮超时未形成最终证据；第七轮以独立 round7 文件交付，不改写历史预研证据、依赖报告或其他项目文档。
 
 ## 7. 第七轮执行补充（验证前更新）
 
@@ -122,6 +124,17 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 - 页面准入修订：官方浏览器的 Password 走 `auth.kind=password`，本地 credential 不是密码。页面实例必须使用临时随机密码及只读 Node bcryptjs 生成的 hash，显式 `daemon.auth.mode=nodeCompatible`；不将凭据填入密码字段，也不降为无鉴权。Relay 链接首次拒绝后从页面输入测试密码。direct 若 HTTP Upgrade 未回显客户端要求的 `paseo.bearer.*` 子协议，浏览器会在 hello 前关闭；需以脱敏握手形状和参考实例区分接线与 runtime 缺口，不打印 bearer 值。
 - 页面兼容问题先区分环境、传输与版本合同，不修改只读 SDK 或官方站点。若可在本任务适配器内修复则继续验证；如最终是本范围外实现/线上协议阻塞，明确 `blocked=true`，保留未完成检查且不报 done。
 - 本轮只更新本子项目脚本、测试、PRD、`docs/CUTOVER.md` 及专属 round7 证据；依赖报告和历史预研证据只读引用。
+
+### 7.1 实测结果与阻塞
+
+- 56 项 Python 测试、3 项 release Rust 探针边界测试、6 种真实存储场景及 3 种 Node Oracle 场景全部通过。新增跨进程 TMPDIR 反例，确认子进程环境既不拒绝已拥有的 `/tmp` 根，也不能把允许根扩大到嵌套临时目录。
+- 17 项真实服务检查通过；API 只变更一个 Agent 的标题/labels/updatedAt，所有未知字段、身份、timeline、不透明文件及其他记录保全，Node 复读摘要一致。跨进程回滚至新 SDK 鉴权/status 为 **83.959 ms**；独立 Node home 无灰度写入，Rust 重启仍可读取已应答写入。
+- protected Noise SDK 6/6 生命周期通过。官方页面 v0.21.0 通过 protected Relay 的密码拒绝/正确密码配对，进入 New workspace；Add project 弹窗明确显示 `Update the host to add projects`。读取本次官方公开 bundle（SHA256 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`）确认门槛为 `projectAdd && stableProjectIdentity`；本次 server_info 两项均未宣告。不能仅加 flags 绕过完整稳定项目身份合同，也不能注入改写官方 JS。页面创建/消息/终端/停止归档/重连未执行，不报 passed。
+- direct 页面到达本次隔离端口但在 hello 前 1006 关闭。新增独立 Upgrade Oracle：请求同形 `paseo.bearer.*` 子协议，两端均 HTTP101；原版 Node 回显所请求协议并打开，Rust 未选择子协议，严格客户端拒绝打开。只记录是否匹配，不记录协议值；不把此诊断当密码准入测试。现有 `transport_http.rs` 直接 `create_response` 未选择子协议，属于核心服务实现缺口，超出本包修改范围。
+- 页面默认探测的 6767 被 Playwright routeWebSocket 拦截，实际只放行本次隔离端口。无生产 Relay、实体设备或真实模型操作。官方错误页截图遮蔽输入、仅保留 WebP；没有配对链接、密码、Cookie、私钥或原始帧证据。
+- 三对串行 release 控制负载中位耗时 **278.140 / 402.452 ms**（Rust/Node，1.447×，下降30.889%）；Daemon 采样峰值 RSS 的三轮中位数 **20.652 / 260.145 MiB**（下降92.061%），含离线 Provider 的进程树 **35.703 / 260.145 MiB**（下降86.276%）。每端90条 status 的描述性 P99 为 **7.057 / 22.724 ms**。原始六样本、三次内存采样、二进制摘要和负载口径均保留；不等于混合负载SLO或真实模型收益。
+- W4.2 第15轮固定版本的三轮 300秒 Rust 门禁通过、Node 比较失败，旧 Daemon SHA256 为 `c8e653d9e057ffccd65006f6264f0aef729d25b79067da392531decd32629724`；本候选为 `08dd032d93e1cab94a0556594d86123fc3983fbd712a5037616ccaf4d5f1ae2b`。本包只读引用其适用边界，不转授旧成绩或从失败 Node 负载计算收益。
+- 当前 `blocked=true`：需核心服务补齐浏览器 Upgrade 子协议及官方页面项目能力合同，或提供可验证的固定 v0.18.2 官方页面基线；后续还需补齐门槛解除后的 UI 驱动并完成剩余生命周期。所有本范围可完成的主机验证和文档先交付，避免续轮空转。生产仍不在授权范围。
 
 ## 8. 文件路径台账（本子项目）
 
@@ -140,7 +153,10 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 | `scripts/cutover_live.py`、`tests/cutover_live.mjs` | 合成快照至真实 API、隔离路由与跨进程回滚验收 |
 | `scripts/cutover_route.py`、`scripts/cutover_proxy.py` | 私有临时目录限定的路由控制与 TCP 消费者 |
 | `docs/validation/rp-4c-live-round7.json`、`docs/validation/rp-4c-benchmark-round7.json` | 第七轮真实服务、页面/Relay、Oracle、耗时与 RSS 脱敏证据 |
-| `tests/cutover_official_page.mjs` | Playwright 官方线上页面 direct / protected Relay 隔离验收 |
+| `tests/cutover_official_page.mjs` | Playwright 官方线上页面 direct / protected Relay 隔离验收与明确阻塞 |
+| `tests/cutover_relay.mjs`、`tests/cutover_browser_upgrade.mjs` | protected Noise SDK 生命周期与严格浏览器 Upgrade 独立 Oracle |
+| `docs/validation/rp-4c-{daemon,relay,official-direct,official-relay,browser-upgrade}-round7.json` | 第七轮分项原始脱敏报告 |
+| `docs/validation/rp-4c-official-relay-round7.webp` | 遮蔽输入的官方页面能力阻塞截图 |
 | `docs/validation/rp-4c-pre-research.json` | 第五轮脱敏验收证据（历史保留） |
 
 按用户范围约束不修改 `AGENTS.md` 或 `docs/ROADMAP.md`，台账维护在本 PRD。

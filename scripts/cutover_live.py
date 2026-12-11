@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Explicit opt-in real Daemon rehearsal on generated data; no production mode."""
 from __future__ import annotations
-import copy
 import os
 from pathlib import Path
 import signal
 import subprocess
-import time
 
 from cutover_oracle import DEFAULT_BASELINE, node_projection
 from cutover_route import MARKER
