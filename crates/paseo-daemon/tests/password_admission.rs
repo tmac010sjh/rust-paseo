@@ -9,6 +9,74 @@ use paseo_daemon::{
 use paseo_storage::HomeStorage;
 
 #[tokio::test]
+async fn environment_override_is_trimmed_never_persisted_and_does_not_enable_strict_mode() {
+    let temporary = tempfile::tempdir().unwrap();
+    let home = HomeStorage::new(temporary.path());
+    home.write_config(serde_json::json!({"daemon":{"auth":{"mode":"nodeCompatible"}}}))
+        .await
+        .unwrap();
+    let original = tokio::fs::read(temporary.path().join("config.json"))
+        .await
+        .unwrap();
+    let credential =
+        LocalCredential::from_token("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap();
+    let node = SessionAdmission::load(&home, credential.clone())
+        .await
+        .unwrap();
+    let strict = SessionAdmission::LocalCredential(credential);
+    assert!(
+        strict
+            .with_environment_password(Some("synthetic-ignored".into()))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        node.with_environment_password(Some("\u{feff}\t ".into()))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let environment = node
+        .with_environment_password(Some("\u{feff}  synthetic-environment \n".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    let SessionAdmission::NodeCompatible(policy) = environment else {
+        panic!("expected Node mode");
+    };
+    assert!(policy.password_store().status().managed_by_env);
+    assert!(
+        policy
+            .authenticate(Some(AdmissionCredential::Password("synthetic-environment")))
+            .await
+            .is_ok()
+    );
+    assert!(
+        policy
+            .authenticate(Some(AdmissionCredential::LocalCredential(
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            )))
+            .await
+            .is_ok()
+    );
+    assert_eq!(
+        policy
+            .password_store()
+            .set_password(None, None, true)
+            .await
+            .unwrap_err(),
+        paseo_daemon::daemon_password::PasswordError::ManagedByEnv
+    );
+    assert!(
+        original
+            == tokio::fs::read(temporary.path().join("config.json"))
+                .await
+                .unwrap()
+    );
+}
+
+#[tokio::test]
 async fn shared_ingress_policies_observe_committed_password_changes_and_restart() {
     let temporary = tempfile::tempdir().unwrap();
     let home = HomeStorage::new(temporary.path());

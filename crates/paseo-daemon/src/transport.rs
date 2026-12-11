@@ -125,6 +125,8 @@ pub struct LocalSession {
     pub inbound: mpsc::Receiver<Value>,
     pub binary_inbound: mpsc::Receiver<Vec<u8>>,
     pub outbound: SessionOutput,
+    pub(crate) password_store: Option<crate::daemon_password::DaemonPasswordStore>,
+    pub(crate) revocation: watch::Sender<Option<&'static str>>,
 }
 
 pub struct LocalServer {
@@ -350,11 +352,25 @@ async fn connection<S>(
         )
         .await?;
         peer.user_agent = user_agent;
-        let Some(Ok(Message::Text(text))) = socket.next().await else {
-            return None;
+        let mut changes = credential
+            .policy
+            .password_store()
+            .map(|store| store.changes());
+        let authentication = async {
+            let Some(Ok(Message::Text(text))) = socket.next().await else {
+                return Err(None);
+            };
+            authenticate_hello(text.as_bytes(), &credential.policy, config.protocol_version).await
         };
-        match authenticate_hello(text.as_bytes(), &credential.policy, config.protocol_version).await
-        {
+        let result = tokio::select! {
+            biased;
+            reason = crate::auth::wait_for_password_rotation(&mut changes) => {
+                close_auth(&mut socket, reason, config.write_timeout).await;
+                return None;
+            }
+            result = authentication => result,
+        };
+        match result {
             Ok(hello) => Some((socket, hello)),
             Err(Some(rejection)) => {
                 let _ = socket
@@ -375,6 +391,7 @@ async fn connection<S>(
     let (request_tx, inbound) = mpsc::channel(config.channel_capacity.get());
     let (binary_tx, binary_inbound) = mpsc::channel(config.channel_capacity.get());
     let (outbound, mut response_rx) = SessionOutput::channel(config.channel_capacity.get());
+    let (revocation, mut revoked) = watch::channel(None);
     if sessions
         .try_send(LocalSession {
             peer,
@@ -382,6 +399,8 @@ async fn connection<S>(
             inbound,
             binary_inbound,
             outbound,
+            password_store: credential.policy.password_store().cloned(),
+            revocation,
         })
         .is_err()
     {
@@ -389,7 +408,14 @@ async fn connection<S>(
         return;
     }
     loop {
+        let reason = *revoked.borrow_and_update();
+        if let Some(reason) = reason {
+            close_auth(&mut socket, reason, config.write_timeout).await;
+            return;
+        }
         tokio::select! {
+            biased;
+            changed = revoked.changed() => if changed.is_err() { break; },
             _ = shutdown.changed() => break,
             _ = request_tx.closed() => break,
             message = response_rx.recv() => {
@@ -445,6 +471,21 @@ async fn connection<S>(
         }
     }
     let _ = timeout(config.write_timeout, socket.close(None)).await;
+}
+
+async fn close_auth<S>(socket: &mut WebSocketStream<S>, reason: &'static str, deadline: Duration)
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    use tokio_tungstenite::tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+    let _ = timeout(
+        deadline,
+        socket.close(Some(CloseFrame {
+            code: CloseCode::Library(4401),
+            reason: reason.into(),
+        })),
+    )
+    .await;
 }
 
 async fn send_json<S>(

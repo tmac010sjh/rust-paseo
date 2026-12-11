@@ -151,7 +151,17 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 
 上轮未提交的密码核心已通过完整 workspace tests（92 个测试/文档测试汇总全部通过）、workspace all-targets 严格 Clippy（退出成功，Cargo 另报告既有 providers manifest unused dependency 提示）及 fmt；第 7 轮再次执行真实 Node 状态 helper 的 23 项语义与 3 项版本竞态 `--check`，结果一致。状态、存储事务及共享 admission 先单独提交；这些结果仍不代表已具备会话撤销。随后合入最新集成主干的 Provider catalog RPC 与快照生命周期，保留本任务有界密码预算和订阅语义。
 
-密码接线必须在准入验证前捕获版本，并在注册为活跃会话时再次验证，确保换密与延迟移交不会放进旧会话。撤销以 connectedClients 的逻辑 session 为计数单位，同时关闭该 session 所有 local/relay sockets，删除重连宽限记录；请求 session 的全部 sockets 和 localCredential session 保留。会话撤销与状态发布之间不得留下可以执行 RPC 的旧准入窗口；密码请求一经受理，即使请求者断线仍要完成撤销。显式 localCredential-only 模式保持原安全边界，未接通热更新时不宣告密码 feature。环境托管状态只发布布尔值，禁止传播原值或哈希。
+密码接线必须在准入验证前捕获版本，并在注册为活跃会话时再次验证，确保换密与延迟移交不会放进旧会话。撤销以 connectedClients 的逻辑 session 为计数单位，同时关闭该 session 所有 local/relay sockets，删除重连宽限记录；请求 session 的全部 sockets 和 localCredential session 保留。会话撤销与状态发布之间不得留下可以执行 RPC 的旧准入窗口；密码请求一经受理，即使请求者断线仍要完成撤销。显式 localCredential-only 模式保持原安全边界，未接通热更新时不宣告密码 feature。环境托管状态只发布布尔值，禁止传播原值或哈希。密码配置改变后，保留会话通过 `status.server_info` 事件获得新布尔状态；该事件复用现有连接级订阅所有权与释放栅栏，不为只订阅状态的客户端启动 Git 观察。显式 nodeCompatible 模式启动时按 Node `resolveAuthConfig` 的优先级读取非空 `PASEO_PASSWORD`（ECMAScript trim），在 blocking pool 生成内存 hash 并标记 managedByEnv；不得把环境密码或其 hash 落盘。严格 localCredential 模式不受此环境变量改变，避免隐式扩大访问边界。
+
+真实 v0.21 `session-admission-auth.js` 还新增 `allowLocalCredential`：NodeCompatible 模式的 Relay hello 即使尚无密码也须拒绝 localCredential（仅直接 loopback/IPC 可用）。既有 v0.18 对照夹具将三种传输的此分支视为完全一致，本阶段修正为最新规则，同时保留两版客户端通过 Relay 的 password / 无密码准入兼容。独立显式 localCredential-only 模式仍维持其原有安全边界，且不开放密码管理；不能把 Relay 的 Noise 信任误当本地凭据来源。
+
+## 15. 第 8 轮密码能力放行与后续范围（实现前）
+
+已核对第 7 轮遗留结果：密码接线的 112 项 Daemon 单测、2 项 Relay 集成、3 项密码 RPC 集成全部通过；独立 Node/Rust wire 对拍结果相等，覆盖逻辑 session 计数 `[2,1,0]`、请求者全部 sockets / localCredential 保留、待 hello socket 撤销、错误 currentPassword、配置热状态订阅及释放、重启持久化与清除不踢会话。密码能力仅在 dispatcher 绑定了持久状态、且该状态与准入/撤销注册共享时开放；显式 localCredential-only 或仅内存状态不开放。真实 SDK/CLI 最后门禁必须直接读取 feature 并调用正常 SDK，禁止绕过 gate。放行前补验 v0.21 SDK set/remove、v0.18 SDK 密码连接和状态、官方 v0.21 CLI 在线 `set-password --remove`，并保留不含凭据的阶段证据与完整 workspace/Clippy/fmt 结果。
+
+后续只读实跑发现一个上游公开入口差异：v0.21 CLI `daemon set-password` 内部虽有远程 endpoint 分支，命令注册仍带 local-operation gate，直接 `--host` 实际返回 `LOCAL_OPERATION`。因此本阶段按发布版真实合同用临时 `--home` 与活跃 discovery 验证在线 remove；不修改上游或绕过它的入口限制，不宣称官方 CLI 已支持远程此命令。SDK 的远程 set/remove 另行验收。
+
+后续 Provider 切换及 rewind 继续遵循 §8 的两阶段提交合同；每阶段单独提交和测试，不因密码放行提前宣告其他 features。尚未实现的脚本隧道和 OOS 工具保持 unsupported。性能/RSS 必须经三个串行隔离样本实测后报告，不能使用测试耗时代替业务请求延迟。
 
 ## 11. 第 4 轮队列实现前合同
 

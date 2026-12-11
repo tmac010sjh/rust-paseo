@@ -19,6 +19,7 @@ use tokio::sync::watch;
 #[derive(Default)]
 struct Owner {
     wanted: bool,
+    server_info: bool,
     last: HashMap<String, Value>,
 }
 #[derive(Default)]
@@ -103,9 +104,12 @@ impl CheckoutEvents {
             )
         } else {
             let events = request["events"].as_array().expect("validated event list");
-            if events.iter().any(|event| event != "checkout_status_update") {
+            if events
+                .iter()
+                .any(|event| event != "checkout_status_update" && event != "status.server_info")
+            {
                 return Err(DispatchError::unsupported(
-                    "Only checkout status events are integrated",
+                    "Only checkout status and server info events are integrated",
                 ));
             }
             if !owners.legacy && owners.subscriptions.len() >= 32 {
@@ -121,7 +125,8 @@ impl CheckoutEvents {
             owners.subscriptions.insert(
                 id.clone(),
                 Owner {
-                    wanted: !events.is_empty(),
+                    wanted: events.iter().any(|event| event == "checkout_status_update"),
+                    server_info: events.iter().any(|event| event == "status.server_info"),
                     ..Owner::default()
                 },
             );
@@ -146,6 +151,29 @@ impl CheckoutEvents {
             stopping.send_replace(true);
         }
         result
+    }
+
+    pub fn emit_server_info(&self, output: &SessionOutput, message: Value) -> Result<()> {
+        let owners = self.owners.lock().unwrap();
+        if owners.closed {
+            return Ok(());
+        }
+        if owners.legacy {
+            output
+                .try_send(message)
+                .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+        } else {
+            for (id, owner) in &owners.subscriptions {
+                if owner.server_info {
+                    let mut tagged = message.clone();
+                    tagged["payload"]["subscriptionId"] = json!(id);
+                    output
+                        .try_send(tagged)
+                        .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn shutdown(&self) {

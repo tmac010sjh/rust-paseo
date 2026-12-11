@@ -112,6 +112,10 @@ impl AdmissionPolicy {
         }
     }
 
+    pub(crate) fn local_credential(&self) -> Option<&LocalCredential> {
+        self.local_credential.as_ref()
+    }
+
     pub fn password_store(&self) -> &DaemonPasswordStore {
         &self.password_store
     }

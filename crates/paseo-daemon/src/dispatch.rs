@@ -98,6 +98,7 @@ pub struct SessionDispatcher {
     server_id: String,
     started_at: String,
     pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
+    password_store: std::sync::OnceLock<crate::daemon_password::DaemonPasswordStore>,
 }
 
 impl SessionDispatcher {
@@ -213,9 +214,42 @@ impl SessionDispatcher {
                 server_id,
                 started_at,
                 connected_clients,
+                password_store: std::sync::OnceLock::new(),
             }),
             recovered,
         ))
+    }
+
+    pub(crate) fn bind_password_store(
+        &self,
+        store: crate::daemon_password::DaemonPasswordStore,
+    ) -> std::io::Result<()> {
+        if !store.bind_sessions(&self.connected_clients) {
+            return Err(std::io::Error::other(
+                "Password state already belongs to another session registry",
+            ));
+        }
+        if self.password_store.set(store.clone()).is_err()
+            && !self
+                .password_store
+                .get()
+                .is_some_and(|bound| bound.same_store(&store))
+        {
+            return Err(std::io::Error::other(
+                "Session registry already has another password state",
+            ));
+        }
+        Ok(())
+    }
+
+    fn password_status(&self) -> crate::daemon_password::PasswordStatus {
+        self.password_store.get().map_or(
+            crate::daemon_password::PasswordStatus {
+                configured: false,
+                managed_by_env: false,
+            },
+            |store| store.status(),
+        )
     }
 
     pub async fn shutdown(&self) {
@@ -243,11 +277,13 @@ impl SessionDispatcher {
     /// The client uses this capability to reject a legacy downgrade when the
     /// configured daemon policy requires protected relay endpoint security.
     pub fn initial_state_with_relay(&self, relay_protected_security: bool) -> Value {
+        let password = self.password_status();
         json!({"type":"status", "payload": {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
+            "passwordConfigured":password.configured, "passwordManagedByEnv":password.managed_by_env,
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+            "features": {"daemonPasswordManagement":self.password_store.get().is_some_and(|store| store.persistent()), "agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
@@ -295,6 +331,14 @@ impl SessionDispatcher {
         request: Value,
         context: Option<&crate::session_context::SessionContext>,
     ) -> Option<Value> {
+        if context.is_some_and(|context| {
+            context
+                .revoked
+                .get()
+                .is_some_and(|signal| signal.borrow().is_some())
+        }) {
+            return None;
+        }
         let request_id = request
             .get("requestId")
             .and_then(Value::as_str)
@@ -324,6 +368,13 @@ impl SessionDispatcher {
                         Err(DispatchError::invalid(
                             "Release subscriptions using the server-assigned subscription ID",
                         ))
+                    } else if request["type"] == "daemon.auth.password.set.request" {
+                        crate::password_management::set(
+                            self.password_store.get(),
+                            context,
+                            &request,
+                        )
+                        .await
                     } else if request["type"] == "agent.queue.sync.request"
                         && let Some(context) = context
                     {
@@ -1750,6 +1801,7 @@ impl SessionDispatcher {
             .ok()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|| "rust-paseo-daemon".into());
+        let password = self.password_status();
         Ok(reply(
             "daemon.get_status.response",
             json!({
@@ -1762,6 +1814,8 @@ impl SessionDispatcher {
                 "listen": listen,
                 "relay": relay,
                 "providers": providers,
+                "passwordConfigured":password.configured,
+                "passwordManagedByEnv":password.managed_by_env,
                 "terminalCleanupUnconfirmed": [],
             }),
         ))

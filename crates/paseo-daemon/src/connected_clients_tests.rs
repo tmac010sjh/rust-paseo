@@ -15,6 +15,7 @@ fn hello(id: &str, kind: &str) -> Hello {
         client_info: json!({"name":"  test\n\u{202e}device\u{0000}  ","platform":"linux"}),
         app_version: Some("0.21.0".to_owned()),
         auth_method: "unprotected",
+        auth_version: 0,
         host_link: false,
     }
 }
@@ -212,6 +213,120 @@ async fn hello_metadata_is_strict_and_auth_classification_uses_the_admission_res
                 .is_err()
         );
     }
+}
+
+#[tokio::test]
+async fn latest_node_oracle_covers_local_credential_transport_boundary_and_auth_methods() {
+    use crate::{
+        auth::{LocalCredential, SessionAdmission, authenticate_hello, authenticate_relay_hello},
+        auth_admission::AdmissionPolicy,
+    };
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/admission-oracle.json"
+    ))
+    .unwrap();
+    let hash = bcrypt::hash("synthetic-admission-latest", 4).unwrap();
+    for row in fixture["rows"].as_array().unwrap() {
+        let policy = SessionAdmission::NodeCompatible(AdmissionPolicy::new(
+            row["configured"].as_bool().unwrap().then(|| hash.clone()),
+            Some(LocalCredential::from_token(&"A".repeat(43)).unwrap()),
+            std::num::NonZeroUsize::new(1).unwrap(),
+        ));
+        let mut request =
+            json!({"type":"hello","clientId":"oracle","clientType":"browser","protocolVersion":1});
+        request["auth"] = match row["credential"].as_str().unwrap() {
+            "none" => Value::Null,
+            "local_valid" => json!({"kind":"localCredential","token":"A".repeat(43)}),
+            "local_invalid" => json!({"kind":"localCredential","token":"invalid"}),
+            "password_valid" => json!({"kind":"password","password":"synthetic-admission-latest"}),
+            "password_invalid" => json!({"kind":"password","password":"invalid"}),
+            _ => unreachable!(),
+        };
+        if request["auth"].is_null() {
+            request.as_object_mut().unwrap().remove("auth");
+        }
+        let bytes = serde_json::to_vec(&request).unwrap();
+        let result = if row["local"] == true {
+            authenticate_hello(&bytes, &policy, 1).await
+        } else {
+            authenticate_relay_hello(&bytes, &policy, 1).await
+        };
+        let actual = match result {
+            Ok(hello) => json!({"auth_method":hello.auth_method}),
+            Err(Some(rejection)) => json!({"rejection":rejection.reason()}),
+            Err(None) => panic!("synthetic schema should be valid"),
+        };
+        assert_eq!(actual, row["result"]);
+    }
+}
+
+#[tokio::test]
+async fn password_publication_fences_delayed_registration_and_old_raii_cannot_remove_recreated_session()
+ {
+    use crate::daemon_password::DaemonPasswordStore;
+    let registry = Arc::new(ConnectedClients::default());
+    let store = DaemonPasswordStore::with_budget(None, false, None, 4, 1);
+    assert!(store.bind_sessions(&registry));
+    let (control, revoked) = watch::channel(None);
+    let identity = hello("reused", "browser");
+    let old = store
+        .admit_current(0, false, || {
+            registry.register_session(&identity, peer("local"), control)
+        })
+        .unwrap();
+    let old_id = old.id.clone();
+    let changed = store
+        .set_password(Some("synthetic-fenced".into()), None, true)
+        .await
+        .unwrap();
+    assert_eq!(changed.disconnected_session_count, 1);
+    assert_eq!(*revoked.borrow(), Some("Password required"));
+    assert!(
+        store
+            .admit_current(0, false, || registry.register(&identity, peer("local")))
+            .is_none()
+    );
+    let new = store
+        .admit_current(1, false, || registry.register(&identity, peer("local")))
+        .unwrap();
+    assert_ne!(new.id, old_id);
+    drop(old);
+    assert_eq!(registry.snapshot(&new.id, true)[0]["socketCount"], 1);
+    // Retained trustworthy sessions bypass the epoch gate, never the credential gate.
+    assert!(store.admit_current(0, true, || ()).is_some());
+    let cleared = store.set_password(None, None, true).await.unwrap();
+    assert_eq!(cleared.disconnected_session_count, 0);
+    assert!(store.admit_current(0, false, || ()).is_some());
+}
+
+#[tokio::test]
+async fn pending_rotation_notice_survives_a_subsequent_clear_and_noop_clear_does_not_wake_it() {
+    use crate::daemon_password::DaemonPasswordStore;
+    let store = DaemonPasswordStore::with_budget(None, false, None, 4, 1);
+    let mut changes = Some(store.changes());
+    store.set_password(None, None, true).await.unwrap();
+    assert!(
+        timeout(
+            Duration::from_millis(20),
+            crate::auth::wait_for_password_rotation(&mut changes)
+        )
+        .await
+        .is_err()
+    );
+    store
+        .set_password(Some("synthetic-rotate-clear".into()), None, true)
+        .await
+        .unwrap();
+    store.set_password(None, None, true).await.unwrap();
+    assert_eq!(
+        timeout(
+            Duration::from_secs(1),
+            crate::auth::wait_for_password_rotation(&mut changes)
+        )
+        .await
+        .unwrap(),
+        "Password required"
+    );
 }
 
 #[test]

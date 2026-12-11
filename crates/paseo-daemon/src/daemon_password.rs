@@ -4,13 +4,13 @@
 use std::{
     collections::VecDeque,
     fmt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock, Weak},
     time::Duration,
 };
 
 use paseo_storage::HomeStorage;
 use tokio::{
-    sync::{OwnedSemaphorePermit, Semaphore, oneshot},
+    sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch},
     time::Instant,
 };
 
@@ -34,6 +34,15 @@ pub struct PasswordMutation {
     pub password_configured: bool,
     pub previous_configured: bool,
     pub changed: bool,
+    pub disconnected_session_count: usize,
+}
+
+/// Public state only; safe for the handshake invalidation watch.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PasswordEpoch {
+    pub version: u64,
+    pub configured: bool,
+    pub close_reason: &'static str,
 }
 
 /// Fixed, non-secret diagnostics; suitable for the public rpc_error contract.
@@ -124,6 +133,7 @@ struct MutationRequest {
     password: Option<String>,
     current_password: Option<String>,
     local: bool,
+    except_session: Option<String>,
     _capacity: OwnedSemaphorePermit,
     reply: oneshot::Sender<Result<PasswordMutation, PasswordError>>,
 }
@@ -143,6 +153,9 @@ struct Inner {
     check_capacity: Arc<Semaphore>,
     pacing: Mutex<Pacing>,
     cost: u32,
+    sessions: OnceLock<Weak<crate::connected_clients::ConnectedClients>>,
+    changes: watch::Sender<PasswordEpoch>,
+    status_changes: watch::Sender<u64>,
 }
 
 /// Cheap clones share one version, mutation lane, and bounded bcrypt budget.
@@ -185,6 +198,7 @@ impl DaemonPasswordStore {
             .map(|hash| hash.trim().to_owned())
             .filter(|hash| !hash.is_empty())
             .map(Arc::from);
+        let configured = hash.is_some();
         Self(Arc::new(Inner {
             state: Mutex::new(State { hash, version: 0 }),
             managed_by_env,
@@ -195,6 +209,14 @@ impl DaemonPasswordStore {
             check_capacity: Arc::new(Semaphore::new(max_checks + MAX_CHECK_QUEUE)),
             pacing: Mutex::new(Pacing::default()),
             cost,
+            sessions: OnceLock::new(),
+            status_changes: watch::channel(0).0,
+            changes: watch::channel(PasswordEpoch {
+                version: 0,
+                configured,
+                close_reason: "Password required",
+            })
+            .0,
         }))
     }
 
@@ -206,6 +228,54 @@ impl DaemonPasswordStore {
     }
     pub fn version(&self) -> u64 {
         self.0.state.lock().unwrap().version
+    }
+
+    pub(crate) fn environment_store(&self, hash: String) -> Self {
+        Self::new(Some(hash), true, self.0.home.clone())
+    }
+
+    pub(crate) fn bind_sessions(
+        &self,
+        sessions: &Arc<crate::connected_clients::ConnectedClients>,
+    ) -> bool {
+        let sessions = Arc::downgrade(sessions);
+        self.0.sessions.set(sessions.clone()).is_ok()
+            || self
+                .0
+                .sessions
+                .get()
+                .is_some_and(|bound| bound.ptr_eq(&sessions))
+    }
+
+    pub(crate) fn same_store(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    pub(crate) fn persistent(&self) -> bool {
+        self.0.home.is_some()
+    }
+
+    pub(crate) fn status_changes(&self) -> watch::Receiver<u64> {
+        self.0.status_changes.subscribe()
+    }
+
+    pub(crate) fn changes(&self) -> watch::Receiver<PasswordEpoch> {
+        self.0.changes.subscribe()
+    }
+
+    /// A short state fence spans validation and session registration. Publication
+    /// revokes the registered sockets under this same fence; no I/O runs here.
+    pub(crate) fn admit_current<T>(
+        &self,
+        version: u64,
+        local: bool,
+        register: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let state = self.0.state.lock().unwrap();
+        if !local && state.hash.is_some() && state.version != version {
+            return None;
+        }
+        Some(register())
     }
 
     #[cfg(test)]
@@ -278,6 +348,17 @@ impl DaemonPasswordStore {
         current_password: Option<String>,
         is_local_credential: bool,
     ) -> Result<PasswordMutation, PasswordError> {
+        self.set_password_for_session(password, current_password, is_local_credential, None)
+            .await
+    }
+
+    pub(crate) async fn set_password_for_session(
+        &self,
+        password: Option<String>,
+        current_password: Option<String>,
+        is_local_credential: bool,
+        except_session: Option<String>,
+    ) -> Result<PasswordMutation, PasswordError> {
         let capacity = self
             .0
             .mutations
@@ -291,6 +372,7 @@ impl DaemonPasswordStore {
                 password,
                 current_password,
                 local: is_local_credential,
+                except_session,
                 _capacity: capacity,
                 reply,
             });
@@ -310,7 +392,12 @@ impl DaemonPasswordStore {
                             }
                         };
                         let applied = store
-                            .apply(next.password, next.current_password, next.local)
+                            .apply(
+                                next.password,
+                                next.current_password,
+                                next.local,
+                                next.except_session.as_deref(),
+                            )
                             .await;
                         let _ = next.reply.send(applied);
                     }
@@ -325,6 +412,7 @@ impl DaemonPasswordStore {
         password: Option<String>,
         current_password: Option<String>,
         local: bool,
+        except_session: Option<&str>,
     ) -> Result<PasswordMutation, PasswordError> {
         if self.0.managed_by_env {
             return Err(PasswordError::ManagedByEnv);
@@ -352,6 +440,7 @@ impl DaemonPasswordStore {
                 password_configured: false,
                 previous_configured: false,
                 changed: false,
+                disconnected_session_count: 0,
             });
         }
         let hash = match password {
@@ -412,10 +501,36 @@ impl DaemonPasswordStore {
         state.hash = hash.map(Arc::from);
         state.version += 1;
         *self.0.pacing.lock().unwrap() = Pacing::default();
+        let configured = state.hash.is_some();
+        let close_reason = if previous {
+            "Incorrect password"
+        } else {
+            "Password required"
+        };
+        let disconnected_session_count = if configured {
+            self.0
+                .sessions
+                .get()
+                .and_then(Weak::upgrade)
+                .map_or(0, |sessions| {
+                    sessions.revoke_remote(except_session, close_reason)
+                })
+        } else {
+            0
+        };
+        if configured {
+            self.0.changes.send_replace(PasswordEpoch {
+                version: state.version,
+                configured,
+                close_reason,
+            });
+        }
+        self.0.status_changes.send_replace(state.version);
         Ok(PasswordMutation {
-            password_configured: state.hash.is_some(),
+            password_configured: configured,
             previous_configured: previous,
             changed: true,
+            disconnected_session_count,
         })
     }
 }

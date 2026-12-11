@@ -20,6 +20,7 @@ mod git_mutations;
 mod git_routes;
 mod hosts;
 pub mod manager;
+mod password_management;
 mod persistent_directory;
 mod provider_catalog;
 pub mod provider_runs;

@@ -25,6 +25,7 @@ struct Entry {
     id: String,
     summary: Value,
     sockets: BTreeMap<u64, PeerIdentity>,
+    revocations: BTreeMap<u64, watch::Sender<Option<&'static str>>>,
     next_socket: u64,
     last_peer: PeerIdentity,
     expires: Option<Instant>,
@@ -59,7 +60,17 @@ impl ConnectedClients {
         &self.shards[hasher.finish() as usize % self.shards.len()]
     }
 
+    #[cfg(test)]
     pub fn register(self: &Arc<Self>, hello: &Hello, peer: PeerIdentity) -> Registration {
+        self.register_session(hello, peer, watch::channel(None).0)
+    }
+
+    pub fn register_session(
+        self: &Arc<Self>,
+        hello: &Hello,
+        peer: PeerIdentity,
+        revocation: watch::Sender<Option<&'static str>>,
+    ) -> Registration {
         let scope = if hello.auth_method == "local_credential" {
             "local_credential"
         } else {
@@ -73,7 +84,7 @@ impl ConnectedClients {
             id: uuid::Uuid::new_v4().to_string(),
             summary: json!({"principalId":"owner","deviceKey":format!("client:owner:{}",hello.client_id),
                 "permissions":OWNER_PERMISSIONS,"connectedAt":crate::dispatch::now()}),
-            sockets: BTreeMap::new(), next_socket: 0, last_peer: peer.clone(), expires: None,
+            sockets: BTreeMap::new(), revocations: BTreeMap::new(), next_socket: 0, last_peer: peer.clone(), expires: None,
         });
         let kind = match hello.client_type {
             crate::auth::ClientType::Browser => "browser",
@@ -104,6 +115,7 @@ impl ConnectedClients {
         entry.next_socket += 1;
         entry.last_peer = peer.clone();
         entry.sockets.insert(socket, peer);
+        entry.revocations.insert(socket, revocation);
         let id = entry.id.clone();
         drop(shard);
         self.notify();
@@ -113,6 +125,34 @@ impl ConnectedClients {
             socket,
             id,
         }
+    }
+
+    /// Called only inside the password publication fence. Each shard is held
+    /// briefly; signalling a watch and removing metadata performs no I/O.
+    pub fn revoke_remote(&self, except_session: Option<&str>, reason: &'static str) -> usize {
+        let mut count = 0;
+        let now = Instant::now();
+        for shard in &self.shards {
+            shard.lock().unwrap().retain(|_, entry| {
+                if entry.expires.is_some_and(|expiry| expiry <= now) {
+                    return false;
+                }
+                if except_session == Some(entry.id.as_str())
+                    || entry.summary["authMethod"] == "local_credential"
+                {
+                    return true;
+                }
+                count += 1;
+                for signal in entry.revocations.values() {
+                    signal.send_replace(Some(reason));
+                }
+                false
+            });
+        }
+        if count > 0 {
+            self.notify();
+        }
+        count
     }
 
     fn notify(&self) {
@@ -214,8 +254,11 @@ impl Drop for Registration {
             return;
         };
         let mut shard = registry.shard(&self.key).lock().unwrap();
-        if let Some(entry) = shard.get_mut(&self.key) {
+        if let Some(entry) = shard.get_mut(&self.key)
+            && entry.id == self.id
+        {
             entry.sockets.remove(&self.socket);
+            entry.revocations.remove(&self.socket);
             if entry.sockets.is_empty() {
                 entry.expires = Some(Instant::now() + RECONNECT_GRACE);
             }
