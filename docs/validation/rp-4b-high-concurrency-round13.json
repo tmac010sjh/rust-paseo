@@ -2888,5 +2888,333 @@
     "wall_median_seconds": 1.3668979140929878,
     "peak_vmhwm_kib": 25080,
     "limitations": "Three repeats on the same candidate, 200 requests each; no baseline replay comparison yet. Not the high-concurrency formal workload."
+  },
+  "current_smoke": {
+    "raw_path": "target/bench-round13/smoke.json",
+    "raw_sha256": "d82eb9a4ed4b7d03a716ba8312a474d0dc53ebbb9e503c632e0d4863071e4439",
+    "complete": true,
+    "rounds": [
+      {
+        "round": 1,
+        "backend": "node",
+        "self_test_passed": false,
+        "acceptance": {
+          "eligible": false,
+          "passed": false,
+          "checks": {
+            "no_request_failures": false,
+            "all_connections_streaming": true,
+            "streams_intact": true,
+            "daemon_alive": true,
+            "resource_samples_complete": true,
+            "release_artifacts_unchanged": true
+          },
+          "threshold_checks": {
+            "persistent_each_operation_p99_lt_50ms": false,
+            "idle_rss_lt_35mib": false,
+            "cli_cold_p99_lt_15ms": false
+          },
+          "reasons": [
+            "fixture_or_incomplete_workload"
+          ]
+        },
+        "request_counts": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 29,
+            "errors": 0,
+            "timeouts": 11,
+            "overload": 0
+          }
+        },
+        "lifecycle": {
+          "startup_seconds": 4.125417995965108,
+          "shutdown_seconds": 0.1160893829073757,
+          "total_wall_seconds": 8.562091562896967,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        }
+      },
+      {
+        "round": 1,
+        "backend": "rust",
+        "self_test_passed": true,
+        "acceptance": {
+          "eligible": false,
+          "passed": false,
+          "checks": {
+            "no_request_failures": true,
+            "all_connections_streaming": true,
+            "streams_intact": true,
+            "daemon_alive": true,
+            "resource_samples_complete": true,
+            "release_artifacts_unchanged": true
+          },
+          "threshold_checks": {
+            "persistent_each_operation_p99_lt_50ms": true,
+            "idle_rss_lt_35mib": true,
+            "cli_cold_p99_lt_15ms": true
+          },
+          "reasons": [
+            "fixture_or_incomplete_workload"
+          ]
+        },
+        "request_counts": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 40,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          }
+        },
+        "lifecycle": {
+          "startup_seconds": 0.4985425469931215,
+          "shutdown_seconds": 0.5449989798944443,
+          "total_wall_seconds": 3.690622947877273,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        }
+      },
+      {
+        "round": 2,
+        "backend": "node",
+        "self_test_passed": false,
+        "acceptance": {
+          "eligible": false,
+          "passed": false,
+          "checks": {
+            "no_request_failures": false,
+            "all_connections_streaming": true,
+            "streams_intact": true,
+            "daemon_alive": true,
+            "resource_samples_complete": true,
+            "release_artifacts_unchanged": true
+          },
+          "threshold_checks": {
+            "persistent_each_operation_p99_lt_50ms": false,
+            "idle_rss_lt_35mib": false,
+            "cli_cold_p99_lt_15ms": false
+          },
+          "reasons": [
+            "fixture_or_incomplete_workload"
+          ]
+        },
+        "request_counts": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 33,
+            "errors": 0,
+            "timeouts": 7,
+            "overload": 0
+          }
+        },
+        "lifecycle": {
+          "startup_seconds": 4.129778481088579,
+          "shutdown_seconds": 0.14757467294111848,
+          "total_wall_seconds": 8.572176777059212,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        }
+      },
+      {
+        "round": 2,
+        "backend": "rust",
+        "self_test_passed": true,
+        "acceptance": {
+          "eligible": false,
+          "passed": false,
+          "checks": {
+            "no_request_failures": true,
+            "all_connections_streaming": true,
+            "streams_intact": true,
+            "daemon_alive": true,
+            "resource_samples_complete": true,
+            "release_artifacts_unchanged": true
+          },
+          "threshold_checks": {
+            "persistent_each_operation_p99_lt_50ms": true,
+            "idle_rss_lt_35mib": true,
+            "cli_cold_p99_lt_15ms": true
+          },
+          "reasons": [
+            "fixture_or_incomplete_workload"
+          ]
+        },
+        "request_counts": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 40,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          }
+        },
+        "lifecycle": {
+          "startup_seconds": 0.4936451001558453,
+          "shutdown_seconds": 0.549448108067736,
+          "total_wall_seconds": 3.6795392110943794,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        }
+      },
+      {
+        "round": 3,
+        "backend": "node",
+        "self_test_passed": false,
+        "acceptance": {
+          "eligible": false,
+          "passed": false,
+          "checks": {
+            "no_request_failures": false,
+            "all_connections_streaming": true,
+            "streams_intact": true,
+            "daemon_alive": true,
+            "resource_samples_complete": true,
+            "release_artifacts_unchanged": true
+          },
+          "threshold_checks": {
+            "persistent_each_operation_p99_lt_50ms": false,
+            "idle_rss_lt_35mib": false,
+            "cli_cold_p99_lt_15ms": false
+          },
+          "reasons": [
+            "fixture_or_incomplete_workload"
+          ]
+        },
+        "request_counts": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 24,
+            "errors": 0,
+            "timeouts": 16,
+            "overload": 0
+          }
+        },
+        "lifecycle": {
+          "startup_seconds": 5.008682148996741,
+          "shutdown_seconds": 0.14432234806008637,
+          "total_wall_seconds": 9.773933353135362,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        }
+      },
+      {
+        "round": 3,
+        "backend": "rust",
+        "self_test_passed": true,
+        "acceptance": {
+          "eligible": false,
+          "passed": false,
+          "checks": {
+            "no_request_failures": true,
+            "all_connections_streaming": true,
+            "streams_intact": true,
+            "daemon_alive": true,
+            "resource_samples_complete": true,
+            "release_artifacts_unchanged": true
+          },
+          "threshold_checks": {
+            "persistent_each_operation_p99_lt_50ms": true,
+            "idle_rss_lt_35mib": true,
+            "cli_cold_p99_lt_15ms": true
+          },
+          "reasons": [
+            "fixture_or_incomplete_workload"
+          ]
+        },
+        "request_counts": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 40,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0
+          }
+        },
+        "lifecycle": {
+          "startup_seconds": 0.5135678108781576,
+          "shutdown_seconds": 0.5608029258437455,
+          "total_wall_seconds": 3.692446589935571,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        }
+      }
+    ],
+    "limitations": "2s windows, no formal acceptance; Node CLI timed out, Rust passed all request/stream checks."
+  },
+  "formal_command": "python3 -B scripts/bench_high_concurrency.py --backend compare --rounds 3 --output target/bench-round13/formal.json",
+  "formal_in_progress": {
+    "raw_path": "target/bench-round13/formal.json",
+    "runner_pid": 1440103,
+    "progress_path": "target/bench-round13/formal.stderr",
+    "exit_path": "target/bench-round13/formal.exit",
+    "do_not_compile_during_measurement": true
+  },
+  "host": {
+    "time_utc": "2026-12-11T02:50:17Z",
+    "host": "instance-20261129-0114",
+    "platform": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.39",
+    "logical_cpus": 4,
+    "start_loadavg": [
+      11.68408203125,
+      5.73583984375,
+      3.52294921875
+    ],
+    "git_head": "c744eaec2a34a8d5d031a3d73d9899ca01b0ce20",
+    "harness_sha256": {
+      "scripts/bench_high_concurrency.py": "ec5493c7ae33c6ae34985191c27fe5b82d60cb9fed44378f363561fabdc7b68f",
+      "scripts/benchlib/load.py": "7d7ca249e1bd37ef16837c9a32ba307dadce0f41b8ed37cb2095ba0b0a04793d",
+      "scripts/benchlib/release.py": "e6586a504de082d747d51ad0948a56a9bbf7946b34e105134d0d8eff7e64e45f",
+      "scripts/benchlib/real.py": "0a8c024288039014546509e8eb15acddefbcc57cd9a54b7d226794b97bca5f0c",
+      "scripts/bench_node_target.mjs": "07d8c8085fdaa598fb606a8eba741f3db7b36c3b0912604419a7e7284e2764f4",
+      "scripts/fixtures/bench_pi_peer.py": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e"
+    },
+    "node_version": "v26.13.1",
+    "build_mode": "cargo build --release; CARGO_INCREMENTAL=0; dedicated disk CARGO_TARGET_DIR",
+    "cpu_scope": "daemon only, one core = 100%; CLI and Provider children excluded",
+    "no_compilation_during_formal": true
   }
 }
