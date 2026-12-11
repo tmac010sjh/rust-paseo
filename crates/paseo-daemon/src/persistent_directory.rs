@@ -82,21 +82,45 @@ impl PersistentDirectory {
     }
 
     pub async fn add_project(&self, cwd: &str) -> Result<Value> {
-        let cwd = Self::canonical_directory(cwd).await?;
-        let (root, is_git, _, _) = self.placement(&cwd).await?;
-        let _guard = self.locks.lock(root.clone()).await;
-        self.ensure_project(&root, is_git).await
+        let this = self.clone();
+        let cwd = cwd.to_owned();
+        // Keep allocation ownership through the atomic disk commit if the caller
+        // disconnects. Otherwise a second request could allocate a second ID.
+        tokio::spawn(async move {
+            let cwd = Self::canonical_directory(&cwd).await?;
+            let (_, is_git, _, _) = this.placement(&cwd).await?;
+            let root = cwd.to_string_lossy().into_owned();
+            let _guard = this.locks.lock(root.clone()).await;
+            this.ensure_project(&root, is_git).await
+        })
+        .await
+        .map_err(|_| DispatchError::internal("Project allocation worker stopped"))?
     }
 
     async fn ensure_project(&self, root: &str, is_git: bool) -> Result<Value> {
-        if let Some(project) = self
+        let mut matches: Vec<_> = self
             .storage
             .projects
             .list_active()
             .into_iter()
-            .find(|p| p["rootPath"] == root)
-        {
-            return Ok((*project).clone());
+            .filter(|p| p["rootPath"] == root)
+            .collect();
+        // Deterministic selection if an older registry already contains aliases.
+        matches.sort_by(|a, b| {
+            a["createdAt"]
+                .as_str()
+                .cmp(&b["createdAt"].as_str())
+                .then_with(|| a["projectId"].as_str().cmp(&b["projectId"].as_str()))
+        });
+        let kind = if is_git { "git" } else { "non_git" };
+        if let Some(project) = matches.first() {
+            let mut project = (**project).clone();
+            if project["kind"] != kind {
+                project["kind"] = json!(kind);
+                project["updatedAt"] = json!(now());
+                self.storage.projects.upsert(project.clone()).await?;
+            }
+            return Ok(project);
         }
         let timestamp = now();
         let project = json!({
@@ -183,29 +207,56 @@ impl PersistentDirectory {
     }
 
     async fn create_directory_workspace(&self, request: &Value) -> Result<Value> {
+        let this = self.clone();
+        let request = request.clone();
+        tokio::spawn(async move { this.create_directory_workspace_inner(&request).await })
+            .await
+            .map_err(|_| DispatchError::internal("Workspace allocation worker stopped"))?
+    }
+
+    async fn create_directory_workspace_inner(&self, request: &Value) -> Result<Value> {
         let cwd = Self::canonical_directory(text(&request["source"], "path")?).await?;
-        let (root, is_git, branch, main_repo) = self.placement(&cwd).await?;
-        let _guard = self.locks.lock(root.clone()).await;
-        let project = if let Some(id) = request["source"]["projectId"].as_str() {
-            let project = self.project(id)?;
-            if project["rootPath"] != root {
-                return Err(DispatchError::invalid(
-                    "Directory belongs to a different project",
-                ));
-            }
-            (*project).clone()
-        } else {
-            self.ensure_project(&root, is_git).await?
-        };
-        let cwd = cwd.to_string_lossy().into_owned();
-        // Directory creation reuses the existing active placement, as Node does.
+        let (_, is_git, branch, main_repo) = self.placement(&cwd).await?;
+        let root = cwd.to_string_lossy().into_owned();
+        // Legacy implicit requests may already have a workspace whose project
+        // root predates exact-directory identity. Reuse that FK without migration.
+        let existing = self
+            .storage
+            .workspaces
+            .list_active()
+            .into_iter()
+            .find(|ws| ws["cwd"] == root);
+        let requested_project = request["source"]["projectId"].as_str();
+        let project_id =
+            requested_project.or_else(|| existing.as_ref().and_then(|ws| ws["projectId"].as_str()));
+        let known_project = project_id.map(|id| self.project(id)).transpose()?;
+        let lock_root = known_project
+            .as_ref()
+            .and_then(|p| p["rootPath"].as_str())
+            .unwrap_or(&root);
+        let _guard = self.locks.lock(lock_root.to_owned()).await;
+        let known_project = project_id.map(|id| self.project(id)).transpose()?;
+        if let Some(project) = &known_project
+            && requested_project.is_some()
+            && project["rootPath"] != root
+        {
+            return Err(DispatchError::invalid(
+                "Directory belongs to a different project",
+            ));
+        }
+        // Re-read after the queue: a concurrent create or archive may have won.
         if let Some(existing) = self
             .storage
             .workspaces
             .list_active()
             .into_iter()
-            .find(|ws| ws["cwd"] == cwd)
+            .find(|ws| ws["cwd"] == root)
         {
+            if requested_project.is_some_and(|id| existing["projectId"] != id) {
+                return Err(DispatchError::conflict(
+                    "Directory already belongs to a different project",
+                ));
+            }
             if request["workspaceId"]
                 .as_str()
                 .is_some_and(|id| existing["workspaceId"] != id)
@@ -216,6 +267,7 @@ impl PersistentDirectory {
             }
             return self.workspace_descriptor(&existing);
         }
+        let cwd = root.clone();
         let id = request["workspaceId"]
             .as_str()
             .map(str::to_owned)
@@ -225,6 +277,10 @@ impl PersistentDirectory {
         if self.storage.workspaces.get(&id).is_some() {
             return Err(DispatchError::conflict("Workspace ID already exists"));
         }
+        let project = match known_project {
+            Some(project) => (*project).clone(),
+            None => self.ensure_project(&root, is_git).await?,
+        };
         let timestamp = now();
         let ws = json!({
             "workspaceId": id, "projectId": project["projectId"], "cwd": cwd,
@@ -300,7 +356,17 @@ impl PersistentDirectory {
             repo.root.clone()
         };
         let root_str = main_root.to_string_lossy().into_owned();
-        let _guard = self.locks.lock(root_str.clone()).await;
+        let selected = source["projectId"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|id| self.project(id))
+            .transpose()?;
+        let allocation_root = selected
+            .as_ref()
+            .and_then(|p| p["rootPath"].as_str())
+            .unwrap_or(&root_str);
+        let _guard = self.locks.lock(allocation_root.to_owned()).await;
+        let mut selected_subdir = PathBuf::new();
         let existing_project = self
             .storage
             .projects
@@ -314,11 +380,21 @@ impl PersistentDirectory {
                 .is_none();
         let project = if let Some(pid) = source["projectId"].as_str().filter(|s| !s.is_empty()) {
             let project = self.project(pid)?;
-            if project["rootPath"] != root_str {
+            let selected_root = Self::canonical_directory(text(&project, "rootPath")?).await?;
+            let selected_repo = self
+                .git
+                .probe(&selected_root)
+                .await
+                .map_err(|_| DispatchError::invalid("Project is not in this repository"))?;
+            if selected_repo.common_dir != repo.common_dir {
                 return Err(DispatchError::invalid(
                     "Directory belongs to a different project",
                 ));
             }
+            selected_subdir = selected_root
+                .strip_prefix(&selected_repo.root)
+                .map_err(|_| DispatchError::invalid("Invalid project directory"))?
+                .to_path_buf();
             (*project).clone()
         } else if let Some(project) = existing_project {
             (*project).clone()
@@ -381,7 +457,28 @@ impl PersistentDirectory {
             }
         };
 
-        let wt_cwd = created.path.to_string_lossy().into_owned();
+        let workspace_cwd = if selected_subdir.as_os_str().is_empty() {
+            created.path.clone()
+        } else {
+            created.path.join(&selected_subdir)
+        };
+        if !tokio::fs::metadata(&workspace_cwd)
+            .await
+            .is_ok_and(|meta| meta.is_dir())
+        {
+            let rollback = self
+                .git
+                .rollback_worktree(&repo_input, created, delete_branch_on_rollback)
+                .await;
+            let _ = tokio::fs::remove_dir(&parent_dir).await;
+            return Err(if rollback.is_ok() {
+                DispatchError::invalid("Selected project directory is absent from checkout")
+            } else {
+                DispatchError::internal("Workspace rollback failed; reconciliation required")
+            });
+        }
+        let wt_root = created.path.to_string_lossy().into_owned();
+        let wt_cwd = workspace_cwd.to_string_lossy().into_owned();
         let branch = created
             .branch
             .as_deref()
@@ -392,7 +489,7 @@ impl PersistentDirectory {
             "kind": "worktree",
             "displayName": branch.as_deref().unwrap_or(&slug),
             "title": request.get("title").cloned().unwrap_or(Value::Null),
-            "branch": branch, "worktreeRoot": wt_cwd,
+            "branch": branch, "worktreeRoot": wt_root,
             "baseBranch": base_branch, "isPaseoOwnedWorktree": true, "mainRepoRoot": root_str,
             "createdAt": timestamp, "updatedAt": timestamp, "archivedAt": null, "pinnedAt": null,
             "labels": [], "metadata": request.get("metadata").cloned().unwrap_or(json!({})),
@@ -493,7 +590,7 @@ impl PersistentDirectory {
             .as_ref()
             .is_some_and(|ws| ws["kind"] != "directory");
         json!({
-            "projectKey": project.as_ref().and_then(|p| p["projectKey"].as_str().or(p["rootPath"].as_str())).unwrap_or(cwd),
+            "projectKey": project.as_ref().and_then(|p| p["projectId"].as_str()).unwrap_or(cwd),
             "projectName": project.as_ref().and_then(|p| p["displayName"].as_str()).unwrap_or_else(|| display_name(cwd)),
             "workspaceName": workspace.as_ref().map(|ws| ws["displayName"].clone()).unwrap_or(Value::Null),
             "checkout": { "cwd": cwd, "isGit": is_git,

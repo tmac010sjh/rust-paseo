@@ -234,6 +234,7 @@ impl SessionDispatcher {
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
             "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
+                "projectAdd":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }
