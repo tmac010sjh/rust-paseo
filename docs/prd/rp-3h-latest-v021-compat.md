@@ -193,7 +193,7 @@ Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以
 
 真实切换前必须将原生 codec 的握手/会话创建从发送 prompt 拆开：准备阶段只启动目标进程、收集 Ready 前已有的 persistence handle 并等待 Ready（Claude 的 native identity 可能在 Ready/首 prompt 后才出现，允许为空，不虚构或提前覆盖源 handle），不持有当前 Agent 的 run token、不覆盖源 persistence、不写 prompt/marker；失败与取消必须回收进程。普通 send 仍先提交持久 user receipt 再准备/发送，保持现有防重投合同，预启动 refactor 不能提前开放 providerSwitching。第一阶段覆盖 Claude/Codex 的只准备不发 prompt、握手失败/关闭回收、取消回收，以及普通运行已有 12 项集成回归。Pi 目前单 turn 启动不具备同样的准备边界，公开切换仍保持关闭，后续须接通持久 Pi RPC 与独立目标 session 文件。
 
-完整切换还须以 timeline 单 writer 所拥有的持久 intent 划分 preparing/committed；preparing 重启放弃，committed 重启按 target config/persistence 修复 registry，保持同一个 Agent 与历史、不重复 marker/首 prompt。持久 intent、切换 handoff、旧客户端 marker 可见性及首 turn 失败等未接通前不开放 feature。本阶段的只准备测试和 Node 生命周期结果只证明各自边界，不宣称 Rust 已通过全部公开 switch RPC。
+完整切换还须以 timeline 单 writer 所拥有的持久 intent 划分 preparing/committed；preparing 重启放弃，committed 重启按 target config/persistence 修复 registry，保持同一个 Agent 与历史、不重复 marker/首 prompt。持久 intent、切换 handoff、旧客户端 marker 可见性及首 turn 失败等未接通前不开放 feature。独立 `scripts/rp-3h-switch-intent-oracle.mjs` 直接驱动真实 `AgentTimeline` 与内存 backend，冻结 preparing/commit/complete/abandon、错误 intent ID、事件发布失败、模拟 backend 提交失败与切换/rewind 互斥的操作序列；结果保存为 `tests/fixtures/rp-3h-v021/switch-intent-oracle.json`。这些是上游状态语义向量，不是 Node 磁盘恢复或 Rust 切换完成的证明。本阶段的只准备测试和 Node 生命周期结果只证明各自边界，不宣称 Rust 已通过全部公开 switch RPC。
 
 ## 11. 第 4 轮队列实现前合同
 
