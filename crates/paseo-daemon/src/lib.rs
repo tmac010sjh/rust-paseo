@@ -24,6 +24,7 @@ mod password_management;
 mod persistent_directory;
 mod pi_sessions;
 mod provider_catalog;
+mod provider_handoff;
 pub mod provider_runs;
 mod queue_observations;
 mod resource_locks;

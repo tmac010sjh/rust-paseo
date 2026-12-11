@@ -225,6 +225,12 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 独立 Node Oracle 直接调用发布版 helper，冻结空/过滤后空/多次切换/不同工具摘要/MCP 隐藏输入/80行边界/多种预算/超长单消息/元数据和 UTF-16 计数；Rust 对同一矩阵逐项验证 attachment 和 summary。此步骤是公开切换的内部依赖，尚未接通首 turn 时仍不放行 providerSwitching。核心边界内不新增工具执行、插件、语音或浏览器能力。
 
+## 26. 第 13 轮 handoff 验收与内部首 turn 接线（实现前）
+
+在 §25 的 45 项矩阵上增加核心工具目录全部显示标签、通知兼容元数据、空白/缺省输入、多个命名空间和 UTF-16 摘要截断。与 Node 一致的 UTF-16 计数保持独立于 UTF-8 字节；Rust 文本始终保持合法 Unicode，若上游 metadata/message 的 `.slice()` 恰好产生孤立代理单元，则替换为 U+FFFD，明确该合法字符串边界差异，不以此宣称任意 JS 字符串字节级等价。工具摘要的上游 `dropTrailingHighSurrogate` 必须复现（不能额外制造替换字符）。历史排除范围只保留未知工具名称，不新增这些工具的执行或 feature。
+
+首 turn 阶段先接通内部、受每 Agent 生命周期锁保护的切换操作，不开放公共 RPC/feature，直至队列和旧客户端合同完整通过。目标准备与 handoff 构造完成前不修改源 Agent；marker 提交后复用单 writer 的配置修复逻辑，更新内存 provider，再为首条真实用户文本写 receipt（不把合并 handoff 当用户文本保存）。目标准备得到的同一进程必须承接首 turn，不能重启另一个目标会话；prompt 为独立 chat_history block 加原始文本在原生 codec 的文本边界渲染。准备/提交前失败回收目标并保留源；提交后失败保留目标配置/marker，不能回滚源。marker redo 已提交但 JSONL 尚待修复也必须按已提交处理，不误作 preparing abandon。测试用私有 home 下的离线 process peer 注入准备失败、首 turn 失败并验证实际 prompt、持久记录、receipt、身份和进程回收。尚未接入的公开队列、同 provider 空分段重试和旧客户端 marker/游标继续明确列为剩余事项。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

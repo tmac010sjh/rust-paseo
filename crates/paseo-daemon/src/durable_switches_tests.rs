@@ -730,6 +730,7 @@ async fn pi_recovery_rejects_missing_foreign_empty_or_mismatched_files_without_c
         "foreign",
         "relative",
         "other-agent",
+        "legacy-source-file",
     ] {
         let (home, cwd, storage) = seed().await;
         let (mut handle, file) = committed_pi_target(home.path(), cwd.path(), &storage).await;
@@ -757,6 +758,11 @@ async fn pi_recovery_rejects_missing_foreign_empty_or_mismatched_files_without_c
                 handle["nativeHandle"] = match fault {
                     "foreign" => json!(cwd.path().join(file.file_name().unwrap())),
                     "relative" => json!("provider-sessions/relative.jsonl"),
+                    "legacy-source-file" => {
+                        let source = crate::pi_sessions::default_file(home.path(), AGENT);
+                        tokio::fs::copy(&file, &source).await.unwrap();
+                        json!(source)
+                    }
                     _ => json!(home.path().join("provider-sessions/other-agent.jsonl")),
                 };
                 // Simulate a persisted corrupted/foreign handle while retaining

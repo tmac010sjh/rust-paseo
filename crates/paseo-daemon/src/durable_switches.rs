@@ -210,6 +210,13 @@ impl State {
                                 &current.cwd,
                                 handle,
                             )?;
+                            if handle["nativeHandle"]
+                                == json!(crate::pi_sessions::default_file(storage.home.path(), id))
+                            {
+                                return Err(DispatchError::internal(
+                                    "Invalid Pi session persistence",
+                                ));
+                            }
                             crate::pi_sessions::validate_resume_file(&handle).await?;
                             Some(handle)
                         } else {
