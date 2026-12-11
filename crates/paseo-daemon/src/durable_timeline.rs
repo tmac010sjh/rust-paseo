@@ -56,6 +56,7 @@ enum Command {
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
+    ProviderSwitch(switches::SwitchCommand, oneshot::Sender<Result<Value>>),
 }
 
 struct State {
@@ -71,6 +72,7 @@ struct State {
     encoded_capsules: usize,
     turn_id: Option<String>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    control: paseo_storage::TimelineControl,
 }
 
 impl State {
@@ -88,6 +90,7 @@ impl State {
             encoded_capsules: 0,
             turn_id: None,
             owner,
+            control: paseo_storage::TimelineControl::default(),
         }
     }
 
@@ -135,6 +138,7 @@ impl State {
         if self.loaded {
             return Ok(());
         }
+        let control = storage.timelines.control(id).await?;
         // Read one storage-bounded footer to establish the committed head. Older
         // histories may contain 4 MiB rows: never ask storage to allocate N of them.
         let tail = storage.timelines.tail(id, 1).await?;
@@ -152,11 +156,26 @@ impl State {
         })
         .await
         .map_err(|_| DispatchError::internal("Timeline reader failed"))??;
+        let previous_head = self.head;
+        self.head = 0;
+        self.bytes = 0;
+        self.rows.clear();
+        self.typed_tail.clear();
+        let mut recovered_markers = Vec::new();
         for row in rows {
+            if row.seq > previous_head && row.entry.item["type"] == "provider_switch" {
+                recovered_markers.push(row.clone());
+            }
             self.retain(row)?;
         }
         self.head = head;
+        self.control = control;
         self.loaded = true;
+        // A failed post-commit JSONL fsync can be repaired by the next command.
+        // Existing observers then see the recovered marker once, after durability.
+        for row in recovered_markers {
+            self.fanout(&self.marker_wire(id, &row));
+        }
         Ok(())
     }
 
@@ -205,6 +224,11 @@ impl State {
             self.retain(row)?;
         }
         let wire = reply("agent_stream", payload);
+        self.fanout(&wire);
+        Ok(wire)
+    }
+
+    fn fanout(&mut self, wire: &Value) {
         // Subscribe commands and publish commands are serialized by this writer.
         // A concurrent drop can make this encoding unnecessary, but no new reader
         // can attach between the zero-reader decision and this send.
@@ -213,9 +237,8 @@ impl State {
             {
                 self.encoded_capsules += 1;
             }
-            let _ = self.sender.send(Arc::new(StreamCapsule::from_wire(&wire)));
+            let _ = self.sender.send(Arc::new(StreamCapsule::from_wire(wire)));
         }
-        Ok(wire)
     }
 }
 
@@ -320,6 +343,14 @@ impl DurableTimeline {
         // The writer owns accepted commands even when this caller disconnects.
         rx.await
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
+    }
+
+    pub(crate) async fn reconcile_provider_switch(&self, id: &str) -> Result<()> {
+        self.request(id, |reply| {
+            Command::ProviderSwitch(switches::SwitchCommand::Recover, reply)
+        })
+        .await?;
+        Ok(())
     }
 
     fn validate_event(event: Value) -> Result<Value> {
@@ -577,6 +608,8 @@ impl DurableTimeline {
 
 #[path = "durable_runs.rs"]
 mod runs;
+#[path = "durable_switches.rs"]
+mod switches;
 
 async fn run_writer(
     storage: Storage,
@@ -590,7 +623,7 @@ async fn run_writer(
         // Failure never latches an empty history. Subsequent commands may retry.
         if let Err(error) = state.load(&storage, &id).await {
             match command {
-                Command::Publish(_, _, tx) => {
+                Command::Publish(_, _, tx) | Command::ProviderSwitch(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Receipt(_, _, tx) => {
@@ -612,6 +645,9 @@ async fn run_writer(
             continue;
         }
         match command {
+            Command::ProviderSwitch(operation, tx) => {
+                let _ = tx.send(state.switch(&storage, &manager, &id, operation).await);
+            }
             Command::Publish(run, event, tx) => {
                 let result = async {
                     if let Some(token) = run {
@@ -814,6 +850,10 @@ fn scan_history(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "durable_switches_tests.rs"]
+mod switch_tests;
 
 #[cfg(test)]
 #[path = "durable_timeline_tests.rs"]

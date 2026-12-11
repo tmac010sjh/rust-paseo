@@ -255,8 +255,15 @@ impl TimelineStore {
     }
 
     pub async fn control(&self, agent_id: &str) -> Result<TimelineControl> {
-        self.control_operation(agent_id, |_, control| Ok(control.head))
-            .await
+        component(agent_id)?;
+        let guard = self.locks.get(agent_id).lock_owned().await;
+        let path = self.directory.join(format!("{agent_id}.jsonl"));
+        blocking(move || {
+            let _guard = guard;
+            let _transaction = transaction_lock(&path, false)?;
+            recover(&path)
+        })
+        .await
     }
 
     pub async fn begin_provider_switch(

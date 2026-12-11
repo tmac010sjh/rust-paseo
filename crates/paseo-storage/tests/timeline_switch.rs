@@ -431,6 +431,16 @@ async fn begin_and_commit_are_private_bounded_and_do_not_allow_invalid_marker_or
         std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
     );
+    let missing = home.path().join("missing-home");
+    assert!(
+        TimelineStore::new(&missing)
+            .control("missing-agent")
+            .await
+            .unwrap()
+            .provider_switch
+            .is_none()
+    );
+    assert!(!missing.exists());
     let mut wrong = marker();
     wrong.item["fromProvider"] = json!("pi");
     assert!(
@@ -478,9 +488,10 @@ async fn different_agents_are_independent_and_concurrent_switches_reserve_once()
     let home = tempfile::tempdir().unwrap();
     let store = TimelineStore::new(home.path());
     source(&store).await;
+    let independent = TimelineStore::new(home.path());
     let (a, b) = tokio::join!(
         store.begin_provider_switch(AGENT, "a", input()),
-        store.begin_provider_switch(AGENT, "b", input())
+        independent.begin_provider_switch(AGENT, "b", input())
     );
     assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
     store

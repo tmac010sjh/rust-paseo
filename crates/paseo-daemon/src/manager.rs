@@ -236,6 +236,29 @@ impl AgentManager {
         Ok(cell.snapshot.clone())
     }
 
+    /// Restore the provider after durable switch registry repair. A running
+    /// generation must be canceled by the lifecycle owner before repair.
+    pub(crate) async fn restore_provider(
+        &self,
+        id: &str,
+        provider: &str,
+    ) -> Result<(), ManagerError> {
+        let cell = self.cell(id).await?;
+        let mut cell = cell.lock().await;
+        if cell.snapshot.phase == AgentPhase::Running {
+            return Err(ManagerError::Busy);
+        }
+        if cell.snapshot.provider != provider {
+            cell.generation = cell
+                .generation
+                .checked_add(1)
+                .ok_or(ManagerError::GenerationExhausted)?;
+            cell.snapshot.provider = provider.into();
+            cell.snapshot.revision += 1;
+        }
+        Ok(())
+    }
+
     pub async fn remove(&self, id: &str) {
         self.agents
             .write(&id.to_owned(), |shard| {

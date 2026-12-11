@@ -53,6 +53,11 @@ impl State {
         id: &str,
         events: Vec<(Value, String)>,
     ) -> Result<RunToken> {
+        if self.control.provider_switch.is_some() || self.control.rewind.is_some() {
+            return Err(DispatchError::conflict(
+                "Agent history operation is pending",
+            ));
+        }
         let token = manager.begin_run(id).await.map_err(manager_error)?;
         let turn_id = events[0].0["turnId"].as_str().map(str::to_owned);
         for (event, fingerprint) in events {

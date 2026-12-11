@@ -1,0 +1,567 @@
+//! Switch writer and startup recovery without model/network use.
+use super::{switches::SwitchCommand, *};
+use crate::dispatch::SessionDispatcher;
+use paseo_storage::{AgentRecord, ProviderSwitchInput, ProviderSwitchPhase};
+use std::{path::Path, time::Duration};
+use tokio::time::timeout;
+
+const AGENT: &str = "00000000-0000-4000-8000-000000000911";
+
+fn input(cwd: &Path) -> ProviderSwitchInput {
+    serde_json::from_value(json!({"messageId":"switch-message","fromProvider":"pi",
+        "fromPersistence":{"provider":"pi","id":"old-session"},"fromModel":"old-model",
+        "toProvider":"codex","toConfig":{"provider":"codex","cwd":cwd,"model":"new-model","modeId":"bypassPermissions","thinkingOptionId":"high"},
+        "targetPersistence":{"provider":"codex","id":"target-session"},
+        "context":{"includedItems":1,"truncated":false,"charCount":100,"budgetChars":18000}})).unwrap()
+}
+fn marker_event() -> Value {
+    json!({"type":"timeline","provider":"codex","item":{"type":"provider_switch",
+        "fromProvider":"pi","toProvider":"codex","fromModel":"old-model","toModel":"new-model",
+        "fromSessionId":"old-session","toSessionId":"target-session",
+        "context":{"includedItems":1,"truncated":false,"charCount":100,"budgetChars":18000}}})
+}
+fn marker() -> TimelineEntry {
+    TimelineEntry {
+        timestamp: now(),
+        item: marker_event()["item"].clone(),
+        extra: BTreeMap::from([("provider".into(), json!("codex"))]),
+    }
+}
+async fn seed() -> (tempfile::TempDir, tempfile::TempDir, Storage) {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let storage = Storage::open(home.path()).await.unwrap();
+    storage
+        .agents
+        .upsert(AgentRecord {
+            id: AGENT.into(),
+            provider: "pi".into(),
+            cwd: cwd.path().to_string_lossy().into_owned(),
+            created_at: now(),
+            updated_at: now(),
+            workspace_id: None,
+            archived_at: None,
+            last_status: "idle".into(),
+            labels: BTreeMap::from([("keep".into(), "label".into())]),
+            metadata: BTreeMap::from([("keep".into(), json!(true))]),
+            extra: BTreeMap::from([
+                ("title".into(), json!("retained title")),
+                ("model".into(), json!("old-model")),
+                ("modeId".into(), json!("default")),
+                ("thinkingOptionId".into(), json!("low")),
+                (
+                    "providerResume".into(),
+                    json!({"provider":"pi","id":"old-session"}),
+                ),
+                ("controls".into(), json!({"old":true})),
+                ("runtimeInfo".into(), json!({"old":true})),
+                ("sessionMetrics".into(), json!({"old":true})),
+            ]),
+        })
+        .await
+        .unwrap();
+    storage.timelines.append(AGENT,TimelineEntry {timestamp:now(),
+        item:json!({"type":"user_message","text":"source prompt","clientMessageId":"source-message"}),
+        extra:BTreeMap::from([("provider".into(),json!("pi"))])}).await.unwrap();
+    (home, cwd, storage)
+}
+async fn writer(home: &Path) -> (Arc<SessionDispatcher>, DurableTimeline) {
+    let dispatcher = SessionDispatcher::open(home).await.unwrap();
+    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    (dispatcher, timeline)
+}
+async fn switch(timeline: &DurableTimeline, command: SwitchCommand) -> Result<Value> {
+    timeline
+        .request(AGENT, |tx| Command::ProviderSwitch(command, tx))
+        .await
+}
+
+#[tokio::test]
+async fn switch_writer_commits_marker_before_fanout_blocks_new_run_and_retries_idempotently() {
+    let (home, cwd, _) = seed().await;
+    let (dispatcher, timeline) = writer(home.path()).await;
+    let mut live = timeline.subscribe(AGENT, None).await.unwrap();
+    let intent = switch(&timeline, SwitchCommand::Begin(Box::new(input(cwd.path()))))
+        .await
+        .unwrap();
+    assert_eq!(
+        timeline
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap()
+            .head,
+        1
+    );
+    let user = json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"blocked","clientMessageId":"blocked"}});
+    assert_eq!(
+        timeline
+            .begin_run(AGENT, user, "blocked".into())
+            .await
+            .unwrap_err()
+            .code,
+        "CONFLICT"
+    );
+    switch(&timeline, SwitchCommand::Complete("wrong-id".into()))
+        .await
+        .unwrap();
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .is_some()
+    );
+    let commit = || SwitchCommand::Commit {
+        intent_id: intent["id"].as_str().unwrap().into(),
+        event: marker_event(),
+        target_persistence: None,
+    };
+    let wire = switch(&timeline, commit()).await.unwrap();
+    assert_eq!(wire["payload"]["seq"], 2);
+    assert_eq!(*live.recv().await.unwrap(), wire);
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .tail(AGENT, 1)
+            .await
+            .unwrap()
+            .rows[0]
+            .seq,
+        2
+    );
+    let control = timeline.storage.timelines.control(AGENT).await.unwrap();
+    assert_eq!(control.active_segment_start_seq, 2);
+    assert_eq!(
+        control.provider_switch.unwrap().phase,
+        ProviderSwitchPhase::MarkerCommitted
+    );
+    switch(
+        &timeline,
+        SwitchCommand::Abandon(intent["id"].as_str().unwrap().into()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(switch(&timeline, commit()).await.unwrap(), wire);
+    assert!(
+        timeout(Duration::from_millis(30), live.recv())
+            .await
+            .is_err()
+    );
+    timeline.reconcile_provider_switch(AGENT).await.unwrap();
+    assert_eq!(
+        dispatcher.manager().get(AGENT).await.unwrap().provider,
+        "codex"
+    );
+    let record = dispatcher.storage().agents.get(AGENT).unwrap();
+    assert_eq!(record.provider, "codex");
+    assert_eq!(
+        record.extra["providerResume"],
+        json!({"provider":"codex","native_id":"target-session","cwd":cwd.path()})
+    );
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .is_none()
+    );
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .tail(AGENT, 10)
+            .await
+            .unwrap()
+            .rows
+            .len(),
+        2
+    );
+    assert_eq!(record.last_status, "closed");
+    let fresh = timeline.begin_run(AGENT,json!({"type":"timeline","provider":"codex","item":{"type":"user_message","text":"fresh","clientMessageId":"fresh"}}),"fresh".into()).await.unwrap();
+    timeline
+        .finish_run(
+            AGENT,
+            fresh,
+            json!({"type":"turn_completed","provider":"codex"}),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dropped_commit_response_does_not_cancel_the_owned_transaction() {
+    let (home, cwd, _) = seed().await;
+    let (_, timeline) = writer(home.path()).await;
+    let intent = switch(&timeline, SwitchCommand::Begin(Box::new(input(cwd.path()))))
+        .await
+        .unwrap();
+    let mut live = timeline.subscribe(AGENT, None).await.unwrap();
+    let cell = timeline.cell(AGENT).await.unwrap();
+    let (tx, rx) = oneshot::channel();
+    cell.try_send(Command::ProviderSwitch(
+        SwitchCommand::Commit {
+            intent_id: intent["id"].as_str().unwrap().into(),
+            event: marker_event(),
+            target_persistence: None,
+        },
+        tx,
+    ))
+    .unwrap();
+    drop(rx);
+    assert_eq!(
+        timeout(Duration::from_secs(5), live.recv())
+            .await
+            .unwrap()
+            .unwrap()["payload"]["seq"],
+        2
+    );
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .unwrap()
+            .phase,
+        ProviderSwitchPhase::MarkerCommitted
+    );
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .tail(AGENT, 1)
+            .await
+            .unwrap()
+            .rows[0]
+            .entry
+            .item["type"],
+        "provider_switch"
+    );
+}
+
+#[tokio::test]
+async fn preparing_restart_only_abandons_intent_and_preserves_source_config_and_history() {
+    let (home, cwd, storage) = seed().await;
+    let record = storage.agents.get(AGENT).unwrap();
+    let source = std::fs::read(home.path().join(format!("timelines/{AGENT}.jsonl"))).unwrap();
+    storage
+        .timelines
+        .begin_provider_switch(AGENT, "preparing", input(cwd.path()))
+        .await
+        .unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    assert_eq!(*dispatcher.storage().agents.get(AGENT).unwrap(), *record);
+    assert_eq!(
+        dispatcher.manager().get(AGENT).await.unwrap().provider,
+        "pi"
+    );
+    assert!(
+        dispatcher
+            .storage()
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .is_none()
+    );
+    assert_eq!(
+        std::fs::read(home.path().join(format!("timelines/{AGENT}.jsonl"))).unwrap(),
+        source
+    );
+}
+
+#[tokio::test]
+async fn committed_restart_repairs_config_previous_sessions_and_partial_marker_without_replaying_prompt()
+ {
+    let (home, cwd, storage) = seed().await;
+    let path = home.path().join(format!("timelines/{AGENT}.jsonl"));
+    let before = std::fs::read(&path).unwrap();
+    storage
+        .timelines
+        .begin_provider_switch(AGENT, "committed", input(cwd.path()))
+        .await
+        .unwrap();
+    storage
+        .timelines
+        .commit_provider_switch(AGENT, "committed", marker(), None)
+        .await
+        .unwrap();
+    let mut partial = before;
+    partial.extend_from_slice(b"{\"seq\":2,");
+    std::fs::write(&path, partial).unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let record = dispatcher.storage().agents.get(AGENT).unwrap();
+    assert_eq!(record.provider, "codex");
+    assert_eq!(record.extra["model"], "new-model");
+    assert_eq!(record.extra["thinkingOptionId"], "high");
+    assert_eq!(record.extra["modeId"], "bypassPermissions");
+    assert_eq!(
+        record.extra["previousSessions"],
+        json!([{"provider":"pi","id":"old-session"}])
+    );
+    assert_eq!(
+        record.extra["providerResume"],
+        json!({"provider":"codex","native_id":"target-session","cwd":cwd.path()})
+    );
+    assert_eq!(record.extra["title"], "retained title");
+    assert_eq!(record.labels["keep"], "label");
+    assert_eq!(record.metadata["keep"], true);
+    for key in ["controls", "runtimeInfo", "sessionMetrics"] {
+        assert!(!record.extra.contains_key(key));
+    }
+    assert_eq!(record.last_status, "closed");
+    assert_eq!(
+        dispatcher.manager().get(AGENT).await.unwrap().provider,
+        "codex"
+    );
+    let control = dispatcher.storage().timelines.control(AGENT).await.unwrap();
+    assert!(control.provider_switch.is_none());
+    assert_eq!(control.active_segment_start_seq, 2);
+    let after = std::fs::read(&path).unwrap();
+    for _ in 0..2 {
+        let restarted = SessionDispatcher::open(home.path()).await.unwrap();
+        assert_eq!(
+            restarted.storage().agents.get(AGENT).unwrap().extra["previousSessions"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            restarted
+                .storage()
+                .timelines
+                .tail(AGENT, 10)
+                .await
+                .unwrap()
+                .rows
+                .len(),
+            2
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), after);
+    }
+}
+
+#[tokio::test]
+async fn failed_registry_repair_keeps_committed_intent_and_restart_retries_without_duplicates() {
+    let (home, cwd, storage) = seed().await;
+    storage
+        .timelines
+        .begin_provider_switch(AGENT, "repair-failure", input(cwd.path()))
+        .await
+        .unwrap();
+    storage
+        .timelines
+        .commit_provider_switch(AGENT, "repair-failure", marker(), None)
+        .await
+        .unwrap();
+    let record_path = home
+        .path()
+        .join("agents")
+        .join(AgentRecord::project_directory(
+            &cwd.path().to_string_lossy(),
+        ))
+        .join(format!("{AGENT}.json"));
+    // Keep the existing index loaded while replacing the persistence target by
+    // a directory. This injects registry commit failure at the writer boundary.
+    let (dispatcher, timeline) = {
+        let manager = Arc::new(AgentManager::default());
+        manager
+            .create(crate::manager::NewAgent {
+                id: AGENT.into(),
+                provider: "pi".into(),
+                cwd: cwd.path().to_string_lossy().into_owned(),
+                workspace_id: None,
+                title: None,
+            })
+            .await
+            .unwrap();
+        (
+            storage.clone(),
+            DurableTimeline::new(storage.clone(), manager),
+        )
+    };
+    let original = std::fs::read(&record_path).unwrap();
+    std::fs::remove_file(&record_path).unwrap();
+    std::fs::create_dir(&record_path).unwrap();
+    assert!(timeline.reconcile_provider_switch(AGENT).await.is_err());
+    assert_eq!(dispatcher.agents.get(AGENT).unwrap().provider, "pi");
+    assert_eq!(
+        dispatcher
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .unwrap()
+            .phase,
+        ProviderSwitchPhase::MarkerCommitted
+    );
+    std::fs::remove_dir(&record_path).unwrap();
+    std::fs::write(&record_path, original).unwrap();
+    let restarted = SessionDispatcher::open(home.path()).await.unwrap();
+    assert_eq!(
+        restarted.storage().agents.get(AGENT).unwrap().provider,
+        "codex"
+    );
+    assert!(
+        restarted
+            .storage()
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .is_none()
+    );
+    assert_eq!(
+        restarted
+            .storage()
+            .timelines
+            .tail(AGENT, 10)
+            .await
+            .unwrap()
+            .rows
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn native_target_resume_roundtrips_and_null_target_clears_source_identity_and_settings() {
+    for (target, config, expected) in [
+        (
+            Some(json!({"provider":"codex","native_id":"prepared-native","cwd":"$cwd"})),
+            json!({"provider":"codex","cwd":"$cwd"}),
+            Some("prepared-native"),
+        ),
+        (None, json!({"provider":"claude","cwd":"$cwd"}), None),
+    ] {
+        let (home, cwd, storage) = seed().await;
+        storage
+            .agents
+            .update(AGENT, |record| {
+                record
+                    .extra
+                    .insert("importedHandleId".into(), json!("stale-source-import"));
+                record.extra.insert(
+                    "previousSessions".into(),
+                    json!([{"provider":"pi","native_id":"old-session","cwd":record.cwd}]),
+                );
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let mut intent = input(cwd.path());
+        intent.to_config = config;
+        intent.to_config["cwd"] = json!(cwd.path());
+        intent.to_provider = intent.to_config["provider"].as_str().unwrap().into();
+        intent.target_persistence = target.map(|mut value| {
+            value["cwd"] = json!(cwd.path());
+            value
+        });
+        storage
+            .timelines
+            .begin_provider_switch(AGENT, "native-or-null", intent.clone())
+            .await
+            .unwrap();
+        let mut marker = marker();
+        marker.item["toProvider"] = json!(intent.to_provider);
+        marker
+            .extra
+            .insert("provider".into(), json!(intent.to_provider));
+        storage
+            .timelines
+            .commit_provider_switch(AGENT, "native-or-null", marker, None)
+            .await
+            .unwrap();
+        let restarted = SessionDispatcher::open(home.path()).await.unwrap();
+        let record = restarted.storage().agents.get(AGENT).unwrap();
+        assert_eq!(
+            record.extra["previousSessions"].as_array().unwrap().len(),
+            1
+        );
+        assert!(!record.extra.contains_key("importedHandleId"));
+        for key in ["model", "modeId", "thinkingOptionId"] {
+            assert!(!record.extra.contains_key(key));
+        }
+        if let Some(id) = expected {
+            let resume: paseo_providers::ResumeHandle =
+                serde_json::from_value(record.extra["providerResume"].clone()).unwrap();
+            assert_eq!(resume.native_id, id);
+            assert_eq!(resume.cwd, cwd.path());
+        } else {
+            assert!(!record.extra.contains_key("providerResume"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn invalid_target_persistence_refuses_startup_and_keeps_committed_repair_intent() {
+    let (home, cwd, storage) = seed().await;
+    let mut intent = input(cwd.path());
+    intent.target_persistence =
+        Some(json!({"provider":"codex","native_id":"wrong-cwd","cwd":"/not-the-agent"}));
+    storage
+        .timelines
+        .begin_provider_switch(AGENT, "wrong-cwd", intent)
+        .await
+        .unwrap();
+    storage
+        .timelines
+        .commit_provider_switch(AGENT, "wrong-cwd", marker(), None)
+        .await
+        .unwrap();
+    assert!(SessionDispatcher::open(home.path()).await.is_err());
+    let reopened = Storage::open(home.path()).await.unwrap();
+    assert_eq!(reopened.agents.get(AGENT).unwrap().provider, "pi");
+    assert_eq!(
+        reopened
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .unwrap()
+            .phase,
+        ProviderSwitchPhase::MarkerCommitted
+    );
+}
+
+#[tokio::test]
+async fn running_source_rejects_switch_before_creating_intent_or_changing_persistence() {
+    let (home, cwd, _) = seed().await;
+    let (dispatcher, timeline) = writer(home.path()).await;
+    let token = dispatcher.manager().begin_run(AGENT).await.unwrap();
+    assert!(
+        switch(&timeline, SwitchCommand::Begin(Box::new(input(cwd.path()))))
+            .await
+            .is_err()
+    );
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .provider_switch
+            .is_none()
+    );
+    assert_eq!(timeline.storage.agents.get(AGENT).unwrap().provider, "pi");
+    dispatcher
+        .manager()
+        .validate_run(AGENT, token)
+        .await
+        .unwrap();
+}

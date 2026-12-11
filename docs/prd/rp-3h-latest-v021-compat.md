@@ -205,9 +205,9 @@ Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以
 
 沿用 §21 的单 writer 所有权，新增每 Agent 私有、有界的 Timeline control 文件，保存 preparing / marker_committed intent、activeSegmentStartSeq 和未完成的 marker redo。begin 不消耗 seq；commit 先以同目录原子替换写入包含完整 marker 行及文件偏移的 redo，再确保 JSONL 行持久化，之后才更新 writer head、投影分段及广播。持久 redo 是提交点；提交点之前失败保留 preparing 且不发布，提交点之后 I/O 失败属于已提交待恢复，后续命令/重启必须先重放，不能作为未提交回滚。redo 校验已有行的 seq、偏移与完整内容，重放幂等、修复未换行尾部，拒绝覆盖不相符的完整历史。成功后保留 redo 直至 intent complete，避免两个文件之间的崩溃窗口；complete 只清 intent/redo，保留分段边界。该 Rust 文件事务方案不冒称与 Node 的数据库文件格式相同。
 
-control 读改写与普通 append/tail 共用 Agent keyed lock，阻塞工作全部在 blocking pool；接受后的 writer 命令不随调用者断线取消。切换 preparing/committed 期间禁止通过 writer 启动另一个普通 run；旧 run token 输出仍服从 generation fence。rewind 仅补持久预约与互斥/segment-boundary 基础，不实现或宣告 retirement 功能。对现有 17 项真实 Node intent 序列逐项对拍，另测提交点前后磁盘故障、部分 marker、重复恢复、取消响应与文件权限。
+control 读改写与普通 append/tail 共用 Agent keyed lock 与稳定 sidecar 文件锁（保护独立 store 实例），阻塞工作全部在 blocking pool；接受后的 writer 命令不随调用者断线取消。切换 preparing/committed 期间禁止通过 writer 启动另一个普通 run；旧 run token 输出仍服从 generation fence。rewind 仅补持久预约与互斥/segment-boundary 基础，不实现或宣告 retirement 功能。对现有 17 项真实 Node intent 序列逐项对拍，另测提交点前后磁盘故障、部分 marker、重复恢复、取消响应与文件权限。
 
-Daemon 开放服务及创建内存 Agent snapshot 之前逐 Agent 修复：preparing 只 abandon，源配置/历史不变；marker_committed 按 intent 的目标 provider/config/persistence 修复记录，去重保存来源 persistence，清除过时 controls/runtimeInfo/sessionMetrics，状态 closed，然后 complete。配置写失败必须保留 intent 并使启动失败，不能对外暴露源 provider 配目标 marker 的混合状态；修复不启动 Provider、不补发首 prompt、不消费模型额度。公开 provider switch、Pi 预启动、handoff、首 turn、旧客户端 marker 和完整 rewind 仍待后续门禁，本阶段不新增 feature 宣告。
+Daemon 开放服务及创建内存 Agent snapshot 之前逐 Agent 修复：preparing 只 abandon，源配置/历史不变；marker_committed 按 intent 的目标 provider/config/persistence 修复记录，去重保存来源 persistence，清除过时 controls/runtimeInfo/sessionMetrics，状态 closed，然后 complete。配置写失败必须保留 intent 并使启动失败，不能对外暴露源 provider 配目标 marker 的混合状态；修复不启动 Provider、不补发首 prompt、不消费模型额度。对照发现 Rust 原生运行时 resume 格式为 `{provider,native_id,cwd}`，而 Node intent 使用 provider/id 等 persistence handle；启动修复必须归一化为原生运行时格式并校验 cwd，不能原样保存后让下一次启动失败，旧 importedHandleId 也须清除，避免目标缺省 handle 时误用源身份。Pi 的独立 session 文件仍随其后续预启动阶段接通，本阶段验收的目标恢复为 Claude/Codex。公开 provider switch、Pi 预启动、handoff、首 turn、旧客户端 marker 和完整 rewind 仍待后续门禁，本阶段不新增 feature 宣告。
 
 ## 11. 第 4 轮队列实现前合同
 

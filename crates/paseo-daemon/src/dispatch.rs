@@ -76,6 +76,12 @@ impl From<StorageError> for DispatchError {
                 Self::conflict("Idempotency key was used with different input")
             }
             StorageError::ResourceConflict => Self::conflict("Resource ID is already claimed"),
+            StorageError::TimelineSwitchPending | StorageError::TimelineRewindPending => {
+                Self::conflict("Agent history operation is pending")
+            }
+            StorageError::TimelineRewindTarget | StorageError::TimelineRewindSegmentBoundary => {
+                Self::conflict("Invalid timeline rewind target")
+            }
             StorageError::Invalid(_) => Self::invalid("Invalid persisted resource"),
             // Never expose stored JSON, credentials, subprocess diagnostics or paths.
             _ => Self::internal("Persistent storage operation failed"),
@@ -141,7 +147,24 @@ impl SessionDispatcher {
             .map_err(|_| DispatchError::internal("Git service initialization failed"))?;
         let server_id = storage.home.get_or_create_server_id().await?;
         let manager = Arc::new(AgentManager::default());
+        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
+            storage.clone(),
+            manager.clone(),
+            owner.clone(),
+        ));
         for record in storage.agents.list_all() {
+            // Restore committed target config before exposing snapshots or
+            // starting any Provider. No first prompt is replayed during repair.
+            let control = storage.timelines.control(&record.id).await?;
+            let record = if control.provider_switch.is_some() {
+                timeline.reconcile_provider_switch(&record.id).await?;
+                storage
+                    .agents
+                    .get(&record.id)
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?
+            } else {
+                record
+            };
             manager
                 .create(NewAgent {
                     id: record.id.clone(),
@@ -168,11 +191,6 @@ impl SessionDispatcher {
             .clone()
             .zip(owner.as_ref())
             .map(|(binary, owner)| crate::lifecycle::supervisor::launcher(binary, home, owner));
-        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
-            storage.clone(),
-            manager.clone(),
-            owner,
-        ));
         let agent_locks = Arc::new(ResourceLocks::default());
         let providers = ProviderRuns::new(
             storage.clone(),
