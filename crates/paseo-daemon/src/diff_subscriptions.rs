@@ -38,14 +38,25 @@ pub(crate) struct DiffSubscriptions {
     stopping: watch::Sender<bool>,
     serial: tokio::sync::Mutex<()>,
     state: Mutex<State>,
+    owned: bool,
 }
 impl DiffSubscriptions {
+    #[cfg(test)]
     pub fn new(output: SessionOutput, stopping: watch::Sender<bool>) -> Arc<Self> {
+        Self::with_ownership(output, stopping, false)
+    }
+
+    pub fn with_ownership(
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+        owned: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             output,
             stopping,
             serial: tokio::sync::Mutex::new(()),
             state: Mutex::new(State::default()),
+            owned,
         })
     }
 
@@ -55,8 +66,17 @@ impl DiffSubscriptions {
         request: &Value,
     ) -> Result<()> {
         let _serial = self.serial.lock().await;
-        let slot = request["subscriptionId"].as_str().map(str::to_owned);
         let owner = uuid::Uuid::new_v4();
+        if self.owned && request.get("subscriptionId").is_some() {
+            return Err(DispatchError::invalid(
+                "Subscription IDs are assigned by the host",
+            ));
+        }
+        let slot = if self.owned {
+            Some(owner.to_string())
+        } else {
+            request["subscriptionId"].as_str().map(str::to_owned)
+        };
         let response_id = slot
             .as_deref()
             .map(str::trim)
@@ -151,6 +171,20 @@ impl DiffSubscriptions {
             },
         );
         Ok(())
+    }
+
+    pub fn release(&self, id: &str) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let slot = state
+            .slots
+            .iter()
+            .find_map(|(slot, entry)| (entry.response_id == id).then_some(slot.clone()));
+        if let Some(entry) = slot.and_then(|slot| state.slots.remove(&slot)) {
+            entry.task.abort();
+            true
+        } else {
+            false
+        }
     }
 
     pub async fn unsubscribe(&self, request: &Value) -> Result<()> {

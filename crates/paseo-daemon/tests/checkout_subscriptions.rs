@@ -30,7 +30,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         let mut client = Self(socket);
         let status = client.next().await;
         assert_eq!(status["type"], "status");
-        assert_eq!(status["payload"]["features"]["ownedSubscriptions"], false);
+        assert_eq!(status["payload"]["features"]["ownedSubscriptions"], true);
         assert_ne!(
             status["payload"]["features"]["explicitEventSubscriptions"],
             true
@@ -197,7 +197,52 @@ async fn rename(dispatcher: &SessionDispatcher, cwd: &Path, branch: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn tcp_unix_modern_client_offer_falls_back_to_implicit_events_and_reconnects() {
+async fn negotiated_owned_events_have_two_ids_source_isolation_and_release_fences() {
+    let (home, repo, dispatcher, server) = fixture().await;
+    workspace(&dispatcher, repo.path()).await;
+    let mut client = tcp(&server, Some(true)).await;
+    let mut peer = unix(home.path(), Some(true)).await;
+    client.quiet().await;
+    peer.quiet().await;
+    for id in ["a", "b"] {
+        client.send(json!({"type":"session.events.set_subscription.request","requestId":id,"events":["checkout_status_update"]})).await;
+    }
+    let mut ids = std::collections::BTreeMap::new();
+    let mut snapshots = std::collections::BTreeSet::new();
+    while ids.len() < 2 || snapshots.len() < 2 {
+        let message = client.next().await;
+        let payload = &message["payload"];
+        if message["type"] == "session.events.set_subscription.response" {
+            ids.insert(
+                payload["requestId"].as_str().unwrap().to_owned(),
+                payload["subscriptionId"].as_str().unwrap().to_owned(),
+            );
+        } else {
+            assert_eq!(message["type"], "checkout_status_update");
+            assert_eq!(payload["currentBranch"], "main");
+            snapshots.insert(payload["subscriptionId"].as_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(snapshots, ids.values().cloned().collect());
+    peer.release(&ids["a"]).await;
+    client.release(&ids["a"]).await;
+    client.release(&ids["a"]).await;
+    rename(&dispatcher, repo.path(), "owned").await;
+    let message = client.next().await;
+    assert_eq!(message["type"], "checkout_status_update");
+    assert_eq!(message["payload"]["subscriptionId"], ids["b"]);
+    assert_eq!(message["payload"]["currentBranch"], "owned");
+    client.release(&ids["b"]).await;
+    rename(&dispatcher, repo.path(), "no-subscribers").await;
+    client.quiet().await;
+    peer.quiet().await;
+    client.close().await;
+    peer.close().await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tcp_unix_explicit_legacy_capability_keeps_implicit_events_and_reconnects() {
     let (home, repo, dispatcher, server) = fixture().await;
     let sub = repo.path().join("sub");
     tokio::fs::create_dir(&sub).await.unwrap();
@@ -205,9 +250,9 @@ async fn tcp_unix_modern_client_offer_falls_back_to_implicit_events_and_reconnec
         workspace(&dispatcher, repo.path()).await,
         workspace(&dispatcher, &sub).await,
     ];
-    // Mirrors default SDK hello; the server's offer still selects legacy.
-    let mut a = tcp(&server, Some(true)).await;
-    let mut b = unix(home.path(), Some(true)).await;
+    // Explicit legacy negotiation keeps the broadcast-era replacement contract.
+    let mut a = tcp(&server, Some(false)).await;
+    let mut b = unix(home.path(), Some(false)).await;
     let initial = a.status_update("main", 2).await;
     assert_ne!(initial[0]["cwd"], initial[1]["cwd"]);
     b.status_update("main", 2).await;
@@ -244,7 +289,7 @@ async fn tcp_unix_modern_client_offer_falls_back_to_implicit_events_and_reconnec
     assert!(ids.iter().all(
         |id| dispatcher.storage().workspaces.get(id).unwrap()["branch"] == "released-listeners"
     ));
-    let mut b = unix(home.path(), Some(true)).await;
+    let mut b = unix(home.path(), Some(false)).await;
     b.status_update("offline", 2).await;
     until(|| {
         ids.iter()
@@ -284,7 +329,7 @@ async fn legacy_and_missing_client_capability_keep_implicit_demand_after_release
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery() {
     let (home, repo, dispatcher, server) = fixture().await;
-    let mut client = tcp(&server, Some(true)).await;
+    let mut client = tcp(&server, Some(false)).await;
     // No workspaces yet: check exact socket ACK order without status traffic.
     // More than 32 registrations must still fit the legacy replacement slot.
     for n in 0..40 {
@@ -313,7 +358,7 @@ async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery()
     assert_eq!(error["payload"]["code"], "UNSUPPORTED_REQUEST");
     rename(&dispatcher, repo.path(), "still-active").await;
     client.status_update("still-active", 1).await;
-    let mut peer = unix(home.path(), Some(true)).await;
+    let mut peer = unix(home.path(), Some(false)).await;
     peer.status_update("still-active", 1).await;
     assert!(
         peer.call(json!({"type":"project.list.request","requestId":"healthy"}))

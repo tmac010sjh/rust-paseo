@@ -22,8 +22,15 @@ struct Owners {
 #[derive(Default)]
 pub(crate) struct QueueObservations {
     owners: Arc<Mutex<Owners>>,
+    owned: bool,
 }
 impl QueueObservations {
+    pub fn with_ownership(owned: bool) -> Self {
+        Self {
+            owners: Arc::new(Mutex::new(Owners::default())),
+            owned,
+        }
+    }
     pub async fn sync(
         &self,
         providers: &ProviderRuns,
@@ -47,7 +54,7 @@ impl QueueObservations {
         }
         if observing
             && owners.tasks.len() >= 32
-            && !owners.tasks.values().any(|(key, _)| key == &agent)
+            && (self.owned || !owners.tasks.values().any(|(key, _)| key == &agent))
         {
             return Err(DispatchError::conflict("Too many queue subscriptions"));
         }
@@ -70,7 +77,9 @@ impl QueueObservations {
             .iter()
             .find(|(_, (key, _))| key == &agent)
             .map(|(id, _)| id.clone());
-        if let Some(old) = old {
+        if !self.owned
+            && let Some(old) = old
+        {
             owners.tasks.remove(&old).unwrap().1.abort();
         }
         let weak = Arc::downgrade(&self.owners);

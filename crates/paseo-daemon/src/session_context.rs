@@ -19,6 +19,8 @@ use crate::{
     transport::SessionOutput,
 };
 
+type TaskMap = BTreeMap<String, Vec<JoinHandle<()>>>;
+
 pub(crate) struct SessionContext {
     pub outbound: SessionOutput,
     pub stopping: watch::Sender<bool>,
@@ -29,35 +31,52 @@ pub(crate) struct SessionContext {
     pub(crate) clients: crate::client_observations::ClientObservations,
     pub(crate) queues: crate::queue_observations::QueueObservations,
     pub(crate) client_id: std::sync::OnceLock<String>,
+    pub(crate) owned: bool,
     serial: tokio::sync::Mutex<()>,
-    creation_tasks: Mutex<Vec<JoinHandle<()>>>,
-    tasks: Mutex<Vec<JoinHandle<()>>>,
+    creation_tasks: Arc<Mutex<TaskMap>>,
+    tasks: Arc<Mutex<TaskMap>>,
     closed: AtomicBool,
 }
 
 impl SessionContext {
+    #[cfg(test)]
     pub fn new(outbound: SessionOutput, terminal_chunked_replay: bool) -> Arc<Self> {
+        Self::with_ownership(outbound, terminal_chunked_replay, false)
+    }
+
+    pub fn with_ownership(
+        outbound: SessionOutput,
+        terminal_chunked_replay: bool,
+        owned: bool,
+    ) -> Arc<Self> {
         let stopping = watch::channel(false).0;
         Arc::new(Self {
-            terminals: TerminalStreams::new(
+            terminals: TerminalStreams::with_ownership(
                 outbound.clone(),
                 stopping.clone(),
                 terminal_chunked_replay,
+                owned,
             ),
-            terminal_collections: TerminalCollections::new(outbound.clone(), stopping.clone()),
-            diffs: crate::diff_subscriptions::DiffSubscriptions::new(
+            terminal_collections: TerminalCollections::with_ownership(
                 outbound.clone(),
                 stopping.clone(),
+                owned,
+            ),
+            diffs: crate::diff_subscriptions::DiffSubscriptions::with_ownership(
+                outbound.clone(),
+                stopping.clone(),
+                owned,
             ),
             outbound,
             stopping,
             checkout_events: crate::checkout_events::CheckoutEvents::new(),
-            clients: crate::client_observations::ClientObservations::default(),
-            queues: crate::queue_observations::QueueObservations::default(),
+            clients: crate::client_observations::ClientObservations::with_ownership(owned),
+            queues: crate::queue_observations::QueueObservations::with_ownership(owned),
             client_id: std::sync::OnceLock::new(),
+            owned,
             serial: tokio::sync::Mutex::new(()),
-            creation_tasks: Mutex::new(vec![]),
-            tasks: Mutex::new(vec![]),
+            creation_tasks: Arc::new(Mutex::new(BTreeMap::new())),
+            tasks: Arc::new(Mutex::new(BTreeMap::new())),
             closed: AtomicBool::new(false),
         })
     }
@@ -111,13 +130,22 @@ impl SessionContext {
         if self.closed.load(Ordering::Acquire) {
             return Err(DispatchError::conflict("Session is closing"));
         }
-        for task in tasks.drain(..) {
-            task.abort();
+        tasks.retain(|_, tasks| tasks.iter().any(|task| !task.is_finished()));
+        if self.owned && tasks.len() >= 32 {
+            return Err(DispatchError::conflict("Too many timeline subscriptions"));
+        }
+        if !self.owned {
+            for (_, tasks) in std::mem::take(&mut *tasks) {
+                for task in tasks {
+                    task.abort();
+                }
+            }
         }
         self.outbound.try_send(response).map_err(|_| {
             self.stopping.send_replace(true);
             DispatchError::conflict("Session output queue is full")
         })?;
+        let group = tasks.entry(subscription_id.clone()).or_default();
         let encoded_subscription = Arc::new(SubscriptionId::new(&subscription_id));
         for (id, mut live) in streams {
             let output = self.outbound.clone();
@@ -125,7 +153,8 @@ impl SessionContext {
             let mut stop = stopped.subscribe();
             let subscription_id = subscription_id.clone();
             let encoded_subscription = encoded_subscription.clone();
-            tasks.push(tokio::spawn(async move {
+            let owners = Arc::downgrade(&self.tasks);
+            group.push(tokio::spawn(async move {
                 loop {
                     if *stop.borrow() { break; }
                     let event = tokio::select! {
@@ -134,6 +163,9 @@ impl SessionContext {
                         event = live.recv_prepared() => match event {
                             Ok(event) => event,
                             Err(_) => {
+                                let Some(owners) = owners.upgrade() else { break; };
+                                let owners = owners.lock().unwrap();
+                                if !owners.contains_key(&subscription_id) { break; }
                                 let replacement = reply("agent.timeline.replacement", json!({"agentId":id,"epoch":live.epoch,"subscriptionId":subscription_id}));
                                 let _ = output.try_send(replacement);
                                 // A disconnected/lagged receiver must not resume
@@ -143,6 +175,9 @@ impl SessionContext {
                             }
                         }
                     };
+                    let Some(owners) = owners.upgrade() else { break; };
+                    let owners = owners.lock().unwrap();
+                    if !owners.contains_key(&subscription_id) { break; }
                     if output.try_send_prepared(PreparedStream {
                         capsule: event,
                         subscription: encoded_subscription.clone(),
@@ -170,31 +205,46 @@ impl SessionContext {
             .expect("validated creation key")
             .to_owned();
         let snapshot = store.read(&kind, &key).await?.map(|record| record.snapshot);
+        let observing = request["subscribe"] != false;
+        let id = if self.owned {
+            format!("creation_{}", uuid::Uuid::new_v4().simple())
+        } else {
+            format!("legacy_creation:{kind}:{key}")
+        };
         let mut tasks = self.creation_tasks.lock().unwrap();
-        tasks.retain(|task| !task.is_finished());
-        if self.closed.load(Ordering::Acquire) || tasks.len() >= 32 {
+        tasks.retain(|_, tasks| tasks.iter().any(|task| !task.is_finished()));
+        if self.closed.load(Ordering::Acquire)
+            || (observing && tasks.len() >= 32 && !tasks.contains_key(&id))
+        {
             return Err(DispatchError::conflict("Too many creation observations"));
         }
-        // Legacy connection-owned observation: no ownedSubscriptions offer. ACK
-        // is queued before any update and every task dies with this connection.
+        let mut payload =
+            json!({"requestId":request["requestId"],"snapshot":snapshot,"error":null});
+        if self.owned && observing {
+            payload["subscriptionId"] = json!(id);
+        }
+        if observing && let Some(previous) = tasks.remove(&id) {
+            for task in previous {
+                task.abort();
+            }
+        }
         self.outbound
-            .try_send(reply(
-                "creation.subscribe.response",
-                json!({
-                    "requestId":request["requestId"],"snapshot":snapshot,"error":null,
-                }),
-            ))
+            .try_send(reply("creation.subscribe.response", payload))
             .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
-        if snapshot
-            .as_ref()
-            .is_some_and(|s| s["phase"] == "completed" || s["phase"] == "failed")
+        if !observing
+            || snapshot
+                .as_ref()
+                .is_some_and(|s| s["phase"] == "completed" || s["phase"] == "failed")
         {
             return Ok(());
         }
         let output = self.outbound.clone();
         let stopping = self.stopping.clone();
         let mut stop = stopping.subscribe();
-        tasks.push(tokio::spawn(async move {
+        let owned = self.owned;
+        let owners = Arc::downgrade(&self.creation_tasks);
+        let group = tasks.entry(id.clone()).or_default();
+        group.push(tokio::spawn(async move {
             let mut previous = snapshot;
             let mut interval = tokio::time::interval(std::time::Duration::from_millis(50));
             loop {
@@ -212,8 +262,19 @@ impl SessionContext {
                 };
                 let done = current["phase"] == "completed" || current["phase"] == "failed";
                 if previous.as_ref() != Some(&current) {
+                    let Some(owners) = owners.upgrade() else {
+                        break;
+                    };
+                    let owners = owners.lock().unwrap();
+                    if !owners.contains_key(&id) {
+                        break;
+                    }
+                    let mut payload = current.clone();
+                    if owned {
+                        payload["subscriptionId"] = json!(id);
+                    }
                     if output
-                        .try_send(reply(&format!("{kind}.create.update"), current.clone()))
+                        .try_send(reply(&format!("{kind}.create.update"), payload))
                         .is_err()
                     {
                         stopping.send_replace(true);
@@ -229,6 +290,44 @@ impl SessionContext {
         Ok(())
     }
 
+    pub fn release(&self, request: &Value) -> Result<bool> {
+        let id = request["subscriptionId"]
+            .as_str()
+            .expect("validated subscription ID");
+        for owners in [&self.tasks, &self.creation_tasks] {
+            let mut owners = owners.lock().unwrap();
+            if let Some(tasks) = owners.remove(id) {
+                for task in tasks {
+                    task.abort();
+                }
+                self.release_ack(request)?;
+                return Ok(true);
+            }
+        }
+        if self.terminals.release(id)
+            || self.terminal_collections.release(id)
+            || self.diffs.release(id)
+        {
+            self.release_ack(request)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn release_ack(&self, request: &Value) -> Result<()> {
+        self.outbound
+            .try_send(reply(
+                "subscription.release.response",
+                json!({
+                    "requestId":request["requestId"], "subscriptionId":request["subscriptionId"]
+                }),
+            ))
+            .map_err(|_| {
+                self.stopping.send_replace(true);
+                DispatchError::conflict("Session output queue is full")
+            })
+    }
+
     pub fn shutdown(&self) {
         self.closed.store(true, Ordering::Release);
         self.stopping.send_replace(true);
@@ -238,11 +337,12 @@ impl SessionContext {
         self.checkout_events.shutdown();
         self.clients.shutdown();
         self.queues.shutdown();
-        for task in self.creation_tasks.lock().unwrap().drain(..) {
-            task.abort();
-        }
-        for task in self.tasks.lock().unwrap().drain(..) {
-            task.abort();
+        for owners in [&self.creation_tasks, &self.tasks] {
+            for (_, tasks) in std::mem::take(&mut *owners.lock().unwrap()) {
+                for task in tasks {
+                    task.abort();
+                }
+            }
         }
     }
 }
@@ -256,3 +356,7 @@ impl Drop for SessionContext {
 #[cfg(test)]
 #[path = "session_context_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "owned_subscription_tests.rs"]
+mod ownership_tests;

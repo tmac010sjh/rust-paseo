@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "results": [
+    {
+      "kind": "node",
+      "sdk": "0.21.0",
+      "passed": true,
+      "timeline": true,
+      "diff": true,
+      "terminal_collection": true,
+      "terminal_binary": true,
+      "independent_release": true,
+      "connected_clients": true,
+      "creation": true,
+      "queue": true,
+      "reconnect": true
+    },
+    {
+      "kind": "node",
+      "sdk": "0.18.2",
+      "passed": true,
+      "timeline": true,
+      "diff": true,
+      "terminal_collection": true,
+      "terminal_binary": true,
+      "independent_release": true
+    },
+    {
+      "kind": "rust",
+      "sdk": "0.21.0",
+      "passed": true,
+      "timeline": true,
+      "diff": true,
+      "terminal_collection": true,
+      "terminal_binary": true,
+      "independent_release": true,
+      "connected_clients": true,
+      "creation": true,
+      "queue": true,
+      "reconnect": true
+    },
+    {
+      "kind": "rust",
+      "sdk": "0.18.2",
+      "passed": true,
+      "timeline": true,
+      "diff": true,
+      "terminal_collection": true,
+      "terminal_binary": true,
+      "independent_release": true
+    }
+  ],
+  "differential_equal": true,
+  "home": "temporary",
+  "network": "random loopback",
+  "production_access": false,
+  "external_models": false
+}

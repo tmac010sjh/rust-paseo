@@ -24,7 +24,7 @@ pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
 
 // One profile flag drives both the server_info offer and connection negotiation.
 // Enable only once every owned subscription family is integrated.
-pub(crate) const OWNED_SUBSCRIPTIONS: bool = false;
+pub(crate) const OWNED_SUBSCRIPTIONS: bool = true;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
@@ -236,7 +236,7 @@ impl SessionDispatcher {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+            "features": {"agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
@@ -293,7 +293,20 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(request) => {
-                    if request["type"] == "agent.queue.sync.request"
+                    if context.is_some_and(|context| context.owned)
+                        && matches!(
+                            request["type"].as_str(),
+                            Some(
+                                "unsubscribe_terminal_request"
+                                    | "unsubscribe_terminals_request"
+                                    | "unsubscribe_checkout_diff_request"
+                            )
+                        )
+                    {
+                        Err(DispatchError::invalid(
+                            "Release subscriptions using the server-assigned subscription ID",
+                        ))
+                    } else if request["type"] == "agent.queue.sync.request"
                         && let Some(context) = context
                     {
                         let id = request["args"]["agentId"]
@@ -332,11 +345,17 @@ impl SessionDispatcher {
                     } else if request["type"] == "subscription.release.request"
                         && let Some(context) = context
                     {
-                        match context.clients.release(
-                            &context.outbound,
-                            &context.stopping,
-                            &request,
-                        ) {
+                        match context.release(&request).and_then(|released| {
+                            if released {
+                                Ok(true)
+                            } else {
+                                context.clients.release(
+                                    &context.outbound,
+                                    &context.stopping,
+                                    &request,
+                                )
+                            }
+                        }) {
                             Ok(true) => return None,
                             Err(error) => Err(error),
                             Ok(false) => match context.queues.release(

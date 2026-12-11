@@ -19,9 +19,16 @@ struct Owners {
 #[derive(Default)]
 pub(crate) struct ClientObservations {
     owners: Arc<Mutex<Owners>>,
+    owned: bool,
 }
 
 impl ClientObservations {
+    pub fn with_ownership(owned: bool) -> Self {
+        Self {
+            owners: Arc::new(Mutex::new(Owners::default())),
+            owned,
+        }
+    }
     pub fn list(
         &self,
         registry: Arc<ConnectedClients>,
@@ -40,6 +47,9 @@ impl ClientObservations {
             json!({"requestId":request["requestId"],"sessions":registry.snapshot(current,include)});
         let observing = request["observe"] == true;
         let id = format!("clients_{}", uuid::Uuid::new_v4().simple());
+        if observing && self.owned && owners.tasks.len() >= 32 {
+            return Err(DispatchError::conflict("Too many client subscriptions"));
+        }
         if observing {
             payload["subscriptionId"] = json!(id);
         }
@@ -53,9 +63,10 @@ impl ClientObservations {
         if !observing {
             return Ok(());
         }
-        // ownedSubscriptions is not offered: Node uses one legacy family slot.
-        for (_, task) in std::mem::take(&mut owners.tasks) {
-            task.abort();
+        if !self.owned {
+            for (_, task) in std::mem::take(&mut owners.tasks) {
+                task.abort();
+            }
         }
         let weak = Arc::downgrade(&self.owners);
         let current = current.to_owned();

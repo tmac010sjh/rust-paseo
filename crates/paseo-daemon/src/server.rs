@@ -318,9 +318,11 @@ async fn serve_session(
     {
         return;
     }
-    let context = crate::session_context::SessionContext::new(
+    let owned = crate::dispatch::OWNED_SUBSCRIPTIONS && session.hello.owned_subscriptions;
+    let context = crate::session_context::SessionContext::with_ownership(
         session.outbound.clone(),
         session.hello.terminal_chunked_replay,
+        owned,
     );
     let registration = dispatcher
         .connected_clients
@@ -328,7 +330,6 @@ async fn serve_session(
     let _ = context.client_id.set(registration.id.clone());
     // Match the SDK's ConnectionSubscriptions.restore(): the client's default
     // hello is modern even when it falls back to a broadcast-era server profile.
-    let owned = crate::dispatch::OWNED_SUBSCRIPTIONS && session.hello.owned_subscriptions;
     dispatcher.attach_checkout(&context, !owned);
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();

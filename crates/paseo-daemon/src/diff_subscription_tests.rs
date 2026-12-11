@@ -56,6 +56,48 @@ async fn idle(execution: &GitExecution) {
     .unwrap();
 }
 
+#[tokio::test]
+async fn owned_diffs_assign_host_ids_keep_multiple_streams_and_reject_client_ids() {
+    let repo = repo().await;
+    let execution = GitExecution::new(service().await);
+    let (output, mut rx) = SessionOutput::channel(8);
+    let subscriptions = DiffSubscriptions::with_ownership(output, watch::channel(false).0, true);
+    let mut request = request(repo.path());
+    assert_eq!(
+        subscriptions
+            .subscribe(execution.clone(), &request)
+            .await
+            .unwrap_err()
+            .code,
+        "INVALID_REQUEST"
+    );
+    request.as_object_mut().unwrap().remove("subscriptionId");
+    subscriptions
+        .subscribe(execution.clone(), &request)
+        .await
+        .unwrap();
+    let a = receive(&mut rx).await["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    subscriptions.subscribe(execution, &request).await.unwrap();
+    let b = receive(&mut rx).await["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(a, b);
+    assert_eq!(subscriptions.state.lock().unwrap().slots.len(), 2);
+    assert!(subscriptions.release(&a));
+    assert!(!subscriptions.release(&a));
+    tokio::fs::write(repo.path().join("owned.txt"), "owned\n")
+        .await
+        .unwrap();
+    let update = receive(&mut rx).await;
+    assert_eq!(update["payload"]["subscriptionId"], b);
+    assert_eq!(update["payload"]["files"][0]["path"], "owned.txt");
+    subscriptions.shutdown();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn saturated_diff_output_stops_only_its_owner_and_shutdown_stops_polling() {
     let repo = repo().await;

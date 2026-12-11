@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 5 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 6 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -138,6 +138,14 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 队列变更广播改为每 Agent 独立有界通道：一个 Agent 的大量入队不能使另一个 Agent 的观察者丢失连续序列。真实 SDK 的发送还独立检查 `nonAgentMessageQueue`，不能把它误当 `agentMessageQueue`；验证阶段用严格公开 wire 验收未开放的能力，已有 SDK 流程不绕过 feature gate，只有真实通过后分别开放。订阅建立先接收变更再取快照，跳过快照已包含的事件，保持 ACK/连续 seq/释放栅栏。
 
 通用 `ownedSubscriptions` 必须逐个接通当前已实现的核心订阅族（timeline、creation、terminal/terminal collection、diff、checkout events、clients、queue）：现代连接按服务端 ID 支持同族多个独立订阅和单独释放，旧连接保留上游 family/slot 替换语义；跨连接释放不影响所有者，未知/重复释放幂等，释放 ACK 后不得再发送该 ID 的更新，断开取消全部任务。现代连接拒绝客户端指定订阅 ID。连接握手记录协商结果；不以某两个订阅可用代替全部已实现订阅的语义。完成严格单测及真实官方 SDK 多订阅/释放/重连后才开放 `ownedSubscriptions`，再补跑 queue/connectedClients 官方 SDK 观察放行门禁。未实现的同步/配置/工具族继续明确 unsupported，不宣告其独立 feature。
+
+## 13. 第 6 轮阶段验收与密码状态合同（密码实现前）
+
+通用订阅阶段覆盖 §12 的全部已实现核心订阅族。`scripts/rp-3h-owned-e2e.mjs` 用未修改的 v0.21.0/v0.18.2 SDK 分别连接真实 Node/Rust，验证 timeline、diff、终端目录及 binary terminal 的多订阅、独立释放；v0.21.0 另验客户端观察、创建观察、队列 SDK collection 及断线后新订阅 ID 恢复。两端结果相等。checkout events 的多订阅、跨连接释放隔离、缺省/显式 legacy 回退由真实 WebSocket 集成测试覆盖。依据这些独立门禁开放 `ownedSubscriptions`、`connectedClients`、`agentMessageQueue` 和 SDK 实际发送队列所需的 `nonAgentMessageQueue`。证据见 `docs/validation/rp-3h-owned-e2e.json`。这些门禁不涵盖尚未完成的 provider switch、rewind 或密码管理，不开放相应 feature。
+
+密码阶段先完成可复用的状态核心：对照 `auth/daemon-password-store.js` 实现串行有界修改、UTF-8 1..72 字节限制、currentPassword 检查、环境托管拒绝、清除空状态幂等及单调版本；verify 捕获版本，旧密码校验不得在换密后成功。bcrypt 与配置文件读改写均在 blocking pool 内，有界执行，任务取消仍持有修改/计算容量直至实际操作结束。配置更新在同一配置锁内读改写并原子私有落盘，保留未知字段；落盘失败不发布新状态，错误文本固定脱敏。可复用此状态于共享 local/relay admission，保留显式 localCredential-only 模式的既有安全边界。单独完成状态核心不代表 RPC/会话撤销已实现。
+
+密码 RPC 放行还需将同一状态接入运行中的 admission、session authMethod 和有界撤销注册：保留请求 session 和 localCredential，撤销其他远程 session 与等待中的旧版本准入，清除时不撤销；准确返回被撤销的逻辑 session 数。还需新旧 SDK/官方 CLI 热更新、重启持久化和换密/握手竞态差分；全部通过前不宣告 `daemonPasswordManagement`。
 
 ## 11. 第 4 轮队列实现前合同
 

@@ -32,6 +32,52 @@ async fn fixture() -> (tempfile::TempDir, Arc<TerminalService>, Storage, String)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owned_identical_queries_keep_two_streams_and_release_only_one() {
+    let (_home, service, storage, terminal) = fixture().await;
+    let (output, mut rx) = SessionOutput::channel(16);
+    let collection = TerminalCollections::with_ownership(output, watch::channel(false).0, true);
+    collection
+        .subscribe(service.clone(), storage.clone(), &json!({"requestId":"a"}))
+        .await
+        .unwrap();
+    let a = json(rx.recv().await.unwrap())["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    collection
+        .subscribe(service.clone(), storage, &json!({"requestId":"b"}))
+        .await
+        .unwrap();
+    let b = json(rx.recv().await.unwrap())["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(a, b);
+    assert_eq!(collection.state.lock().unwrap().queries.len(), 2);
+    assert!(collection.release(&a));
+    assert!(!collection.release(&a));
+    service
+        .rename(&json!({"terminalId":terminal,"title":"owned"}))
+        .await
+        .unwrap();
+    let update = json(
+        timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(update["payload"]["subscriptionId"], b);
+    assert_eq!(update["payload"]["terminals"][0]["title"], "owned");
+    assert!(
+        timeout(Duration::from_millis(100), rx.recv())
+            .await
+            .is_err()
+    );
+    collection.shutdown();
+    service.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn saturated_collection_stops_only_its_owner_and_does_not_wait_for_output() {
     let (_home, service, storage, terminal) = fixture().await;
     let (slow_output, _slow_rx) = SessionOutput::channel(1);
