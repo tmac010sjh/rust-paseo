@@ -35,6 +35,7 @@ pub(crate) struct SessionContext {
     pub(crate) revoked: std::sync::OnceLock<watch::Receiver<Option<&'static str>>>,
     pub(crate) owned: bool,
     pub(crate) timeline_provider_switches: std::sync::OnceLock<bool>,
+    pub(crate) workspace_waiting_status: std::sync::OnceLock<bool>,
     serial: tokio::sync::Mutex<()>,
     creation_tasks: Arc<Mutex<TaskMap>>,
     tasks: Arc<Mutex<TaskMap>>,
@@ -80,11 +81,36 @@ impl SessionContext {
             revoked: std::sync::OnceLock::new(),
             owned,
             timeline_provider_switches: std::sync::OnceLock::new(),
+            workspace_waiting_status: std::sync::OnceLock::new(),
             serial: tokio::sync::Mutex::new(()),
             creation_tasks: Arc::new(Mutex::new(BTreeMap::new())),
             tasks: Arc::new(Mutex::new(BTreeMap::new())),
             closed: AtomicBool::new(false),
         })
+    }
+
+    pub(crate) fn filter_workspace_status(&self, response: &mut Value) {
+        if self.workspace_waiting_status.get() == Some(&true) {
+            return;
+        }
+        let map = |workspace: &mut Value| {
+            if workspace["status"] == "waiting" {
+                workspace["status"] = json!("running");
+            }
+        };
+        match response["type"].as_str() {
+            Some("fetch_workspaces_response") => {
+                if let Some(entries) = response["payload"]["entries"].as_array_mut() {
+                    for workspace in entries {
+                        map(workspace);
+                    }
+                }
+            }
+            Some("fetch_workspace_response" | "workspace.create.response") => {
+                map(&mut response["payload"]["workspace"])
+            }
+            _ => {}
+        }
     }
 
     pub(crate) fn filter_timeline_page(&self, response: &mut Value) {

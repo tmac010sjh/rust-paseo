@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 17 轮正式迭代；`58db3cd` 已通过真实发布 SDK/CLI 切换差分并开放 providerSwitching。上一轮完整 workspace 在 checkout 订阅突发测试失败（223 项通过、1 项失败），不记为通过；继续 discovery 分级/排序/游标实现和最终全树门禁，完整 rewind 与配置/工具合同仍待完成。
+- 状态：第 18 轮正式迭代；`58db3cd` 已通过真实发布 SDK/CLI 切换差分并开放 providerSwitching。`2516b33` 修正切换选项入队和 checkout 突发测试；discovery 公开持久化 RPC 测试已通过，正在补真实 SDK 差分与完整门禁，完整 rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -281,7 +281,19 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 补齐快照中已有持久 runtimeInfo / attention 状态的投影，使过滤和排序使用实际持久值；不凭空新增运行时状态。按 Node 的有效 thinkingOptionId 规则优先 runtimeInfo 的显式值（含 null），再使用配置并 trim。internal Agent 不得因 discovery filter 进入公开目录；背景 Agent 与背景 Workspace 沿已有 capability 的可见边界处理。
 
+快照投影与 placement 还须保留持久 projectKey、项目 customName 和 Workspace title，使 projectKeys 过滤以及 Agent query 中的项目/工作区字段与实际显示一致。没有真实关联 Workspace/Project 的孤立记录不得捏造 placement 加入公开发现。Workspace 活动排序使用持久创建/更新和可见 Agent 的最后人工消息时间，不将归档/内部 Agent 的排序修改误算为新 prompt。
+
 上轮 providerOptions guard 草稿在 queue admission 之前拒绝非空未实现选项，防止把无法执行的切换先接纳进持久队列；单独测试 idle/busy × direct/queue，验证零目标启动/marker/队列副作用。checkout 的 40 次 legacy replacement 测试将请求分批排空（总计仍 40 次、没有释放当前 owner），区分 32 帧传输背压与 32 个 owned subscription 限额；不改生产传输容量或 fail-closed 规则。
+
+## 32. 第 18 轮发现公开入口验收（实现前）
+
+继承 §30–31 草稿，先验证持久目录公开响应，再用两版发布 SDK 分别连接独立 Node/Rust Daemon，运行相同的分页、过滤、排序和错误游标请求。不修改上游，也不向 SDK 注入虚假 feature。差分比较只保留隔离资源的逻辑名称、页长/总数/hasMore、游标结构和固定错误码；真实 timestamps/UUID 不作跨进程相等断言。若失败必须保留脱敏两端结果以定位具体项，不能只记录最后一次 phase。对时间相近的记录，先核对是实际排序语义差异还是夹具时间平局，再修复；不为取得一致而放松真实顺序断言。补验完整 Workspace recency/状态排序、Agent active scope 与 projectKeys/thinking/labels 组合，所有受门控核心入口通过后才开放 discoveryQuery。
+
+实际发布 Daemon 的公开差分发现 §31 将 placement.projectKey 等同于持久 projectKey 的假设不符上游：`Session.buildProjectPlacementForWorkspace` / `listWorkspaceProjectKeys` 明确使用 projectId；Workspace descriptor 另可带可选 projectKey。Agent placement 和 projectKeys 过滤应使用 projectId，不可拿根路径或 Workspace descriptor.projectKey 替代。覆盖两者不相同的持久夹具和真实 SDK 正反例，同时保留项目 customName / Workspace title 的动态显示。
+
+Workspace 显式 status_priority 排序还依赖真实活动聚合；原 descriptor 固定 done 不能满足该合同。先冻结发布版 WorkspaceDirectory 的 Agent root/descendant、同 cwd 不同 workspace、父链循环、background/archived 隐藏、waitingOn/permission/error/attention 优先级和状态进入时间向量。Rust 应基于当前 snapshot 按 workspaceId 聚合一次，分页前计算排序值；不能按路径扩散状态。lastUserMessageAt 取非 internal/background Agent 的最大持久人工消息时间（归档 Agent 仍参与），descriptor 与 direct fetch 返回一致。历史桶按 workspace 分片保存，短锁不跨 await；相同桶保留 enteredAt、桶改变取当前时间，初次从贡献者/创建时间推断。未实现的 terminal 活动探测与 Provider 原生 subagent 活动来源不伪造。旧连接不支持 workspace_waiting_status 时仅在线缆输出把 waiting 映射为 running，排序仍按真实 waiting 优先级，保持分页游标稳定。
+
+阶段实测：discovery 纯 Oracle 105 组文本分级、6 组 metadata、42 组 Workspace 过滤、24 组 Agent query / 24 组显式排序、80 页 Workspace 及 3 个错误游标冻结通过；Rust 4 项纯匹配/分页回归与 4 项公开目录集成通过。Workspace 活动 Oracle 22 组/27 步及 Rust 对拍、真实 dispatcher 的现代/legacy waiting 降级均通过。真实 Node/Rust 新旧 SDK 各 40 用例/75 页结果一致，包含运行中离线 turn、项目 ID vs 路径、active scope、labels/status/thinking 组合、目录及查询分页；构建和 fmt 通过。未完成全树门禁前不据此开放 discoveryQuery；这些结果不代表终端活动探测、attention 完整生命周期或原生 subagent 活动已实现。
 
 ## 11. 第 4 轮队列实现前合同
 

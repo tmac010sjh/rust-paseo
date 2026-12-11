@@ -1,0 +1,5090 @@
+{
+  "reference": "@getpaseo/server,protocol@0.21.0",
+  "classifications": [
+    {
+      "query": "",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "nede",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": "inside-word"
+    },
+    {
+      "query": "beta",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "café",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "café",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "café",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "café",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "café",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "café",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "café",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "strasse",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "İ",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "a.b",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": "inside-word"
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": "inside-word"
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "inside-word"
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "a b",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": "inside-word"
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": "inside-word"
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": "word"
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": "scattered"
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "ab",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "beta",
+        "fixture"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "alphabet",
+        "arbitrary"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "a.b",
+        "a b",
+        "ab"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "😀 配置 café",
+        "STRASSE",
+        "İSTANBUL"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "someBetaThing",
+        "b e t a"
+      ],
+      "output": null
+    },
+    {
+      "query": "ABC",
+      "fields": [
+        "new-beta-release",
+        "NEEDLEWORK"
+      ],
+      "output": null
+    }
+  ],
+  "metadata": [
+    {
+      "input": null,
+      "output": []
+    },
+    {
+      "input": {},
+      "output": []
+    },
+    {
+      "input": {
+        "ignoredKey": "value",
+        "empty": " ",
+        "nil": null,
+        "number": 12,
+        "bool": false
+      },
+      "output": [
+        "value",
+        "12",
+        "false"
+      ]
+    },
+    {
+      "input": {
+        "nested": {
+          "a": {
+            "value": "depth2",
+            "deep": {
+              "value": "hidden"
+            }
+          }
+        },
+        "array": [
+          "a",
+          {
+            "b": "b"
+          },
+          [
+            "c",
+            [
+              "hidden"
+            ]
+          ]
+        ]
+      },
+      "output": [
+        "depth2",
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "input": {
+        "last": "last",
+        "issues": [
+          {
+            "title": "issue title",
+            "number": 23
+          },
+          {
+            "labels": [
+              "too deep"
+            ]
+          }
+        ],
+        "first": "first"
+      },
+      "output": [
+        "issue title",
+        "23",
+        "last",
+        "first"
+      ]
+    },
+    {
+      "input": {
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45",
+          "46",
+          "47",
+          "48",
+          "49",
+          "50",
+          "51",
+          "52",
+          "53",
+          "54",
+          "55",
+          "56",
+          "57",
+          "58",
+          "59",
+          "60",
+          "61",
+          "62",
+          "63",
+          "64",
+          "65",
+          "66",
+          "67",
+          "68",
+          "69"
+        ]
+      },
+      "output": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "30",
+        "31",
+        "32",
+        "33",
+        "34",
+        "35",
+        "36",
+        "37",
+        "38",
+        "39",
+        "40",
+        "41",
+        "42",
+        "43",
+        "44",
+        "45",
+        "46",
+        "47",
+        "48",
+        "49",
+        "50",
+        "51",
+        "52",
+        "53",
+        "54",
+        "55",
+        "56",
+        "57",
+        "58",
+        "59",
+        "60",
+        "61",
+        "62",
+        "63"
+      ]
+    }
+  ],
+  "workspaceFilters": [
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {}
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "fixture Alpha"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "feature/search"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "urgent"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "metadata-value"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "p-1"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "workspace-full-id"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "nothing else matches"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "apl"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "idPrefix": "does-not-match"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "projectId": " p-1 "
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "projectId": "  "
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "projectId": "p-2"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": " /tmp/fixture "
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "/tmp/fix"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "/tmp/fixture/one/../one/"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "/tmp/fixture/other/.."
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "  "
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "includeBackground": true
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "workspace-full"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": false,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": " workspace-full-id "
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {}
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "fixture Alpha"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "feature/search"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "urgent"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "metadata-value"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "p-1"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "workspace-full-id"
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "nothing else matches"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "apl"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "idPrefix": "does-not-match"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "projectId": " p-1 "
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "projectId": "  "
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "projectId": "p-2"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": " /tmp/fixture "
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "/tmp/fix"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "/tmp/fixture/one/../one/"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "/tmp/fixture/other/.."
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "cwd": "  "
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "includeBackground": true
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": "workspace-full"
+        }
+      },
+      "output": {
+        "matched": false,
+        "matchClass": null
+      }
+    },
+    {
+      "input": {
+        "id": "workspace-full-id",
+        "projectId": "p-1",
+        "cwd": "/tmp/fixture/one",
+        "background": true,
+        "fields": [
+          "Alpha",
+          "Renamed workspace",
+          "feature/search",
+          "Fixture project",
+          "p-1",
+          "/tmp/fixture/one",
+          "workspace-full-id",
+          "urgent",
+          "metadata-value"
+        ],
+        "filter": {
+          "query": " workspace-full-id "
+        }
+      },
+      "output": {
+        "matched": true,
+        "matchClass": "word"
+      }
+    }
+  ],
+  "agents": [
+    {
+      "id": "a",
+      "title": "Beta task",
+      "status": "idle",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z",
+      "labels": {}
+    },
+    {
+      "id": "b",
+      "title": "alphabet",
+      "status": "running",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-09T00:00:00.000Z",
+      "labels": {}
+    },
+    {
+      "id": "c",
+      "title": "B xx T xx A",
+      "status": "closed",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-15T00:00:00.000Z",
+      "labels": {}
+    },
+    {
+      "id": "d",
+      "title": "beta task",
+      "status": "error",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-04T00:00:00.000Z",
+      "labels": {},
+      "requiresAttention": true,
+      "attentionTimestamp": "2026-01-19T00:00:00.000Z"
+    },
+    {
+      "id": "e",
+      "title": "Beta archived",
+      "status": "closed",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-07T00:00:00.000Z",
+      "labels": {},
+      "archivedAt": "2026-01-20T00:00:00.000Z"
+    },
+    {
+      "id": "f",
+      "title": "Background task",
+      "status": "idle",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-21T00:00:00.000Z",
+      "labels": {},
+      "background": true
+    },
+    {
+      "id": "g",
+      "title": "Child",
+      "status": "idle",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-13T00:00:00.000Z",
+      "labels": {
+        "paseo.parent-agent-id": "a"
+      }
+    },
+    {
+      "id": "h",
+      "title": "Runtime model",
+      "status": "idle",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-05T00:00:00.000Z",
+      "labels": {},
+      "runtimeInfo": {
+        "provider": "claude",
+        "sessionId": "offline-session",
+        "model": "native-model",
+        "thinkingOptionId": "high"
+      }
+    },
+    {
+      "id": "i",
+      "title": "elsewhere",
+      "status": "closed",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/other",
+      "workspaceId": "other-workspace",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-12T00:00:00.000Z",
+      "labels": {}
+    },
+    {
+      "id": "j",
+      "title": "Internal",
+      "status": "idle",
+      "provider": "claude",
+      "model": "configured",
+      "cwd": "/tmp/fixture/one",
+      "workspaceId": "workspace-full-id",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-25T00:00:00.000Z",
+      "labels": {},
+      "internal": true
+    }
+  ],
+  "projects": {
+    "workspace-full-id": {
+      "projectKey": "project-key",
+      "projectName": "Fixture project",
+      "workspaceName": "Alpha",
+      "checkout": {
+        "currentBranch": "feature/search"
+      }
+    },
+    "other-workspace": {
+      "projectKey": "other-key",
+      "projectName": "Other",
+      "workspaceName": "Other",
+      "checkout": {
+        "currentBranch": "main"
+      }
+    }
+  },
+  "queryCases": [
+    {
+      "input": {},
+      "pages": [
+        {
+          "ids": [
+            "c",
+            "g",
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjgxNzYwMDAwMDB9LCJpZCI6ImkifQ"
+        },
+        {
+          "ids": [
+            "b",
+            "h",
+            "d"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3Njc0ODQ4MDAwMDB9LCJpZCI6ImQifQ"
+        },
+        {
+          "ids": [
+            "a"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "order": "attention"
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "b",
+            "g"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfYXR0ZW50aW9uIiwicmVxdWlyZXNBdHRlbnRpb24iOmZhbHNlLCJzdGF0dXNSYW5rIjoyLCJyZWNlbmN5TXMiOjE3NjgyNjI0MDAwMDAsImlkIjoiZyJ9"
+        },
+        {
+          "ids": [
+            "h",
+            "a",
+            "c"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfYXR0ZW50aW9uIiwicmVxdWlyZXNBdHRlbnRpb24iOmZhbHNlLCJzdGF0dXNSYW5rIjo0LCJyZWNlbmN5TXMiOjE3Njg0MzUyMDAwMDAsImlkIjoiYyJ9"
+        },
+        {
+          "ids": [
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "beta",
+        "limit": 1
+      },
+      "pages": [
+        {
+          "ids": [
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImJldGEiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY4NzgwODAwMDAwLCJpZCI6ImQifQ"
+        },
+        {
+          "ids": [
+            "a"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "bta"
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "  beta  ",
+        "order": "attention"
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "claude/native-model"
+      },
+      "pages": [
+        {
+          "ids": [
+            "h"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "configured"
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "c",
+            "g"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImNvbmZpZ3VyZWQiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY4MjYyNDAwMDAwLCJpZCI6ImcifQ"
+        },
+        {
+          "ids": [
+            "i",
+            "b",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "feature/search"
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "c",
+            "g"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImZlYXR1cmUvc2VhcmNoIiwibWF0Y2hDbGFzc1JhbmsiOjAsInJlY2VuY3lNcyI6MTc2ODI2MjQwMDAwMCwiaWQiOiJnIn0"
+        },
+        {
+          "ids": [
+            "b",
+            "h",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "workspaceId": " workspace-full-id "
+      },
+      "pages": [
+        {
+          "ids": [
+            "c",
+            "g",
+            "b"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3Njc5MTY4MDAwMDB9LCJpZCI6ImIifQ"
+        },
+        {
+          "ids": [
+            "h",
+            "d",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "cwd": "/tmp/fixture/one/../one/"
+      },
+      "pages": [
+        {
+          "ids": [
+            "c",
+            "g",
+            "b"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3Njc5MTY4MDAwMDB9LCJpZCI6ImIifQ"
+        },
+        {
+          "ids": [
+            "h",
+            "d",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "cwd": "/tmp/fix"
+      },
+      "pages": [
+        {
+          "ids": [],
+          "totalCount": 0,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "includeArchived": true,
+        "archivedOnly": true
+      },
+      "pages": [
+        {
+          "ids": [
+            "e"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "excludeSubagents": true
+      },
+      "pages": [
+        {
+          "ids": [
+            "c",
+            "i",
+            "b"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3Njc5MTY4MDAwMDB9LCJpZCI6ImIifQ"
+        },
+        {
+          "ids": [
+            "h",
+            "d",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "includeBackground": true
+      },
+      "pages": [
+        {
+          "ids": [
+            "f",
+            "c",
+            "g"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjgyNjI0MDAwMDB9LCJpZCI6ImcifQ"
+        },
+        {
+          "ids": [
+            "i",
+            "b",
+            "h"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3Njc1NzEyMDAwMDB9LCJpZCI6ImgifQ"
+        },
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 8,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "statuses": [
+          "idle"
+        ]
+      },
+      "pages": [
+        {
+          "ids": [
+            "g",
+            "h",
+            "a"
+          ],
+          "totalCount": 3,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "requiresAttention": true
+      },
+      "pages": [
+        {
+          "ids": [
+            "d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "thinkingOptionId": "high"
+      },
+      "pages": [
+        {
+          "ids": [
+            "h"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "thinkingOptionId": null
+      },
+      "pages": [
+        {
+          "ids": [
+            "c",
+            "g",
+            "i"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjgxNzYwMDAwMDB9LCJpZCI6ImkifQ"
+        },
+        {
+          "ids": [
+            "b",
+            "d",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "labels": {
+          "paseo.parent-agent-id": "a"
+        }
+      },
+      "pages": [
+        {
+          "ids": [
+            "g"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "projectKeys": [
+          "other-key"
+        ]
+      },
+      "pages": [
+        {
+          "ids": [
+            "i"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "projectKeys": [
+          "not-a-key"
+        ]
+      },
+      "pages": [
+        {
+          "ids": [],
+          "totalCount": 0,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "nothing-matches"
+      },
+      "pages": [
+        {
+          "ids": [],
+          "totalCount": 0,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "fixture",
+        "limit": 2
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "c"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImZpeHR1cmUiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY4NDM1MjAwMDAwLCJpZCI6ImMifQ"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImZpeHR1cmUiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY4MTc2MDAwMDAwLCJpZCI6ImkifQ"
+        },
+        {
+          "ids": [
+            "b",
+            "h"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImZpeHR1cmUiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY3NTcxMjAwMDAwLCJpZCI6ImgifQ"
+        },
+        {
+          "ids": [
+            "a"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "order": "attention",
+        "limit": 2
+      },
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "b"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfYXR0ZW50aW9uIiwicmVxdWlyZXNBdHRlbnRpb24iOmZhbHNlLCJzdGF0dXNSYW5rIjowLCJyZWNlbmN5TXMiOjE3Njc5MTY4MDAwMDAsImlkIjoiYiJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "h"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfYXR0ZW50aW9uIiwicmVxdWlyZXNBdHRlbnRpb24iOmZhbHNlLCJzdGF0dXNSYW5rIjoyLCJyZWNlbmN5TXMiOjE3Njc1NzEyMDAwMDAsImlkIjoiaCJ9"
+        },
+        {
+          "ids": [
+            "a",
+            "c"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoiYWdlbnRfYXR0ZW50aW9uIiwicmVxdWlyZXNBdHRlbnRpb24iOmZhbHNlLCJzdGF0dXNSYW5rIjo0LCJyZWNlbmN5TXMiOjE3Njg0MzUyMDAwMDAsImlkIjoiYyJ9"
+        },
+        {
+          "ids": [
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    }
+  ],
+  "agentSortCases": [
+    {
+      "input": {},
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYiB4eCB0IHh4IGEifSwiaWQiOiJjIn0"
+        },
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYmV0YSB0YXNrIn0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiZWxzZXdoZXJlIn0sImlkIjoiaSJ9"
+        },
+        {
+          "ids": [
+            "h"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {},
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "updated_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY4NDM1MjAwMDAwfSwiaWQiOiJjIn0"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY4MTc2MDAwMDAwfSwiaWQiOiJpIn0"
+        },
+        {
+          "ids": [
+            "h",
+            "d"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY3NDg0ODAwMDAwfSwiaWQiOiJkIn0"
+        },
+        {
+          "ids": [
+            "a"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {},
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "b"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiYiJ9"
+        },
+        {
+          "ids": [
+            "c",
+            "d"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "h"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiaCJ9"
+        },
+        {
+          "ids": [
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {},
+      "sort": [
+        {
+          "key": "created_at",
+          "direction": "asc"
+        },
+        {
+          "key": "created_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "b"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiYiJ9"
+        },
+        {
+          "ids": [
+            "c",
+            "d"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "h"
+          ],
+          "totalCount": 7,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiaCJ9"
+        },
+        {
+          "ids": [
+            "i"
+          ],
+          "totalCount": 7,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "updated_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "direction": "asc"
+        },
+        {
+          "key": "created_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "updated_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "direction": "asc"
+        },
+        {
+          "key": "created_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 2,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "includeArchived": true
+      },
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYiB4eCB0IHh4IGEifSwiaWQiOiJjIn0"
+        },
+        {
+          "ids": [
+            "e",
+            "a"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYmV0YSB0YXNrIn0sImlkIjoiYSJ9"
+        },
+        {
+          "ids": [
+            "d",
+            "g"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiY2hpbGQifSwiaWQiOiJnIn0"
+        },
+        {
+          "ids": [
+            "i",
+            "h"
+          ],
+          "totalCount": 8,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "includeArchived": true
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "updated_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY4NDM1MjAwMDAwfSwiaWQiOiJjIn0"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY4MTc2MDAwMDAwfSwiaWQiOiJpIn0"
+        },
+        {
+          "ids": [
+            "e",
+            "h"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY3NTcxMjAwMDAwfSwiaWQiOiJoIn0"
+        },
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 8,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "includeArchived": true
+      },
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "e",
+            "a"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiYSJ9"
+        },
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiYyJ9"
+        },
+        {
+          "ids": [
+            "d",
+            "g"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiZyJ9"
+        },
+        {
+          "ids": [
+            "h",
+            "i"
+          ],
+          "totalCount": 8,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "includeArchived": true
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "direction": "asc"
+        },
+        {
+          "key": "created_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "b"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiYiJ9"
+        },
+        {
+          "ids": [
+            "c",
+            "d"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "e",
+            "g"
+          ],
+          "totalCount": 8,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiZyJ9"
+        },
+        {
+          "ids": [
+            "h",
+            "i"
+          ],
+          "totalCount": 8,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "requiresAttention": true
+      },
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "requiresAttention": true
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "updated_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "requiresAttention": true
+      },
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "requiresAttention": true
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "direction": "asc"
+        },
+        {
+          "key": "created_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "thinkingOptionId": null
+      },
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYiB4eCB0IHh4IGEifSwiaWQiOiJjIn0"
+        },
+        {
+          "ids": [
+            "a",
+            "d"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYmV0YSB0YXNrIn0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "thinkingOptionId": null
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "updated_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "b",
+            "c"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY4NDM1MjAwMDAwfSwiaWQiOiJjIn0"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6InVwZGF0ZWRfYXQiLCJkaXJlY3Rpb24iOiJkZXNjIn1dLCJ2YWx1ZXMiOnsic3RhdHVzX3ByaW9yaXR5Ijo0LCJ1cGRhdGVkX2F0IjoxNzY4MTc2MDAwMDAwfSwiaWQiOiJpIn0"
+        },
+        {
+          "ids": [
+            "d",
+            "a"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "thinkingOptionId": null
+      },
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "b"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiYiJ9"
+        },
+        {
+          "ids": [
+            "c",
+            "d"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJhcmNoaXZlZF9hdCIsImRpcmVjdGlvbiI6ImRlc2MifV0sInZhbHVlcyI6eyJhcmNoaXZlZF9hdCI6MH0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "input": {
+        "thinkingOptionId": null
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "direction": "asc"
+        },
+        {
+          "key": "created_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "a",
+            "b"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiYiJ9"
+        },
+        {
+          "ids": [
+            "c",
+            "d"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJjcmVhdGVkX2F0IiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsiY3JlYXRlZF9hdCI6MTc2NzIyNTYwMDAwMH0sImlkIjoiZCJ9"
+        },
+        {
+          "ids": [
+            "g",
+            "i"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    }
+  ],
+  "workspaces": [
+    {
+      "workspaceId": "w-a",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-a",
+      "kind": "directory",
+      "displayName": "Beta task",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z",
+      "archivedAt": null,
+      "background": false
+    },
+    {
+      "workspaceId": "w-b",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-b",
+      "kind": "directory",
+      "displayName": "alphabet",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-09T00:00:00.000Z",
+      "archivedAt": null,
+      "background": false
+    },
+    {
+      "workspaceId": "w-c",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-c",
+      "kind": "directory",
+      "displayName": "BxxTxxA",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-15T00:00:00.000Z",
+      "archivedAt": null,
+      "background": false
+    },
+    {
+      "workspaceId": "w-d",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-d",
+      "kind": "directory",
+      "displayName": "beta task",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-04T00:00:00.000Z",
+      "archivedAt": null,
+      "background": false,
+      "metadata": {
+        "issues": [
+          {
+            "title": "issue-needle"
+          }
+        ]
+      }
+    },
+    {
+      "workspaceId": "w-e",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-e",
+      "kind": "directory",
+      "displayName": "Archived",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-20T00:00:00.000Z",
+      "archivedAt": "2026-01-20T00:00:00.000Z",
+      "background": false
+    },
+    {
+      "workspaceId": "w-f",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-f",
+      "kind": "directory",
+      "displayName": "Background",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-21T00:00:00.000Z",
+      "archivedAt": null,
+      "background": true
+    },
+    {
+      "workspaceId": "w-g",
+      "projectId": "p-archived",
+      "cwd": "/tmp/fixture/w-g",
+      "kind": "directory",
+      "displayName": "other workspace",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-11T00:00:00.000Z",
+      "archivedAt": null,
+      "background": false
+    },
+    {
+      "workspaceId": "w-h",
+      "projectId": "p-1",
+      "cwd": "/tmp/fixture/w-h",
+      "kind": "directory",
+      "displayName": "Beta",
+      "title": null,
+      "branch": "feature/search",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-03T00:00:00.000Z",
+      "archivedAt": null,
+      "background": false,
+      "labels": [
+        "urgent"
+      ]
+    }
+  ],
+  "workspaceProjects": [
+    {
+      "projectId": "p-1",
+      "displayName": "Fixture project",
+      "rootPath": "/tmp/fixture",
+      "archivedAt": null
+    },
+    {
+      "projectId": "p-archived",
+      "displayName": "Archived project",
+      "rootPath": "/tmp/archived",
+      "archivedAt": "2026-01-20T00:00:00.000Z"
+    }
+  ],
+  "promptTimes": {
+    "w-a": "2026-01-18T00:00:00.000Z",
+    "w-d": "2026-01-19T00:00:00.000Z"
+  },
+  "workspaceCases": [
+    {
+      "filter": {},
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2ODY5NDQwMDAwMCwiaWQiOiJ3LWEifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-b"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzkxNjgwMDAwMCwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {},
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEifSwiaWQiOiJ3LWgifQ"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEgdGFzayJ9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-c"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {},
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NCwiYWN0aXZpdHlfYXQiOjE3Njg3ODA4MDAwMDB9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-c"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NSwiYWN0aXZpdHlfYXQiOjE3Njg0MzUyMDAwMDB9LCJpZCI6InctYyJ9"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {},
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a",
+            "w-b"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWQifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "beta"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 3,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5Ijp0cnVlLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY4Njk0NDAwMDAwLCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 3,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-h",
+            "w-a"
+          ],
+          "totalCount": 3,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEgdGFzayJ9LCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-d"
+          ],
+          "totalCount": 3,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 3,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NSwiYWN0aXZpdHlfYXQiOjE3Njg2OTQ0MDAwMDB9LCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 3,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "beta"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a",
+            "w-d"
+          ],
+          "totalCount": 3,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWQifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 3,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "bta"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 4,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5Ijp0cnVlLCJtYXRjaENsYXNzUmFuayI6MiwicmVjZW5jeU1zIjoxNzY4Njk0NDAwMDAwLCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-h"
+          ],
+          "totalCount": 4,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-h",
+            "w-a"
+          ],
+          "totalCount": 4,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEgdGFzayJ9LCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-d",
+            "w-c"
+          ],
+          "totalCount": 4,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 4,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NSwiYWN0aXZpdHlfYXQiOjE3Njg2OTQ0MDAwMDB9LCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-h"
+          ],
+          "totalCount": 4,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "bta"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a",
+            "w-c"
+          ],
+          "totalCount": 4,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWMifQ"
+        },
+        {
+          "ids": [
+            "w-d",
+            "w-h"
+          ],
+          "totalCount": 4,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "urgent"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "urgent"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "urgent"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "urgent"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "issue-needle"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "issue-needle"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "issue-needle"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "issue-needle"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-d"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "w-f"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-f"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "w-f"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-f"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "w-f"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-f"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "query": "w-f"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-f"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "includeBackground": true
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-f",
+            "w-d"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2ODc4MDgwMDAwMCwiaWQiOiJ3LWQifQ"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-c"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2ODQzNTIwMDAwMCwiaWQiOiJ3LWMifQ"
+        },
+        {
+          "ids": [
+            "w-b",
+            "w-h"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "includeBackground": true
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-f"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJhY2tncm91bmQifSwiaWQiOiJ3LWYifQ"
+        },
+        {
+          "ids": [
+            "w-h",
+            "w-a"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEgdGFzayJ9LCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-d",
+            "w-c"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "includeBackground": true
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-d"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NCwiYWN0aXZpdHlfYXQiOjE3Njg3ODA4MDAwMDB9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-f",
+            "w-a"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NSwiYWN0aXZpdHlfYXQiOjE3Njg2OTQ0MDAwMDB9LCJpZCI6InctYSJ9"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-h"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "includeBackground": true
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a",
+            "w-b"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-d"
+          ],
+          "totalCount": 6,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWQifQ"
+        },
+        {
+          "ids": [
+            "w-f",
+            "w-h"
+          ],
+          "totalCount": 6,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "projectId": " p-1 "
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2ODY5NDQwMDAwMCwiaWQiOiJ3LWEifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-b"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzkxNjgwMDAwMCwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "projectId": " p-1 "
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEifSwiaWQiOiJ3LWgifQ"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEgdGFzayJ9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-c"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "projectId": " p-1 "
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NCwiYWN0aXZpdHlfYXQiOjE3Njg3ODA4MDAwMDB9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-c"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NSwiYWN0aXZpdHlfYXQiOjE3Njg0MzUyMDAwMDB9LCJpZCI6InctYyJ9"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "projectId": " p-1 "
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a",
+            "w-b"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWQifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "idPrefix": "ignored"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-d",
+            "w-a"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2ODY5NDQwMDAwMCwiaWQiOiJ3LWEifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-b"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzkxNjgwMDAwMCwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "idPrefix": "ignored"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEifSwiaWQiOiJ3LWgifQ"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJldGEgdGFzayJ9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-c"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "idPrefix": "ignored"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-b",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NCwiYWN0aXZpdHlfYXQiOjE3Njg3ODA4MDAwMDB9LCJpZCI6InctZCJ9"
+        },
+        {
+          "ids": [
+            "w-a",
+            "w-c"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJzdGF0dXNfcHJpb3JpdHkiLCJkaXJlY3Rpb24iOiJhc2MifSx7ImtleSI6ImFjdGl2aXR5X2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InN0YXR1c19wcmlvcml0eSI6NSwiYWN0aXZpdHlfYXQiOjE3Njg0MzUyMDAwMDB9LCJpZCI6InctYyJ9"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "idPrefix": "ignored"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a",
+            "w-b"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWIifQ"
+        },
+        {
+          "ids": [
+            "w-c",
+            "w-d"
+          ],
+          "totalCount": 5,
+          "hasMore": true,
+          "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJwcm9qZWN0X2lkIiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InByb2plY3RfaWQiOiJwLTEifSwiaWQiOiJ3LWQifQ"
+        },
+        {
+          "ids": [
+            "w-h"
+          ],
+          "totalCount": 5,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "cwd": "/tmp/fixture/w-a"
+      },
+      "pages": [
+        {
+          "ids": [
+            "w-a"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "cwd": "/tmp/fixture/w-a"
+      },
+      "sort": [
+        {
+          "key": "name",
+          "direction": "asc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "cwd": "/tmp/fixture/w-a"
+      },
+      "sort": [
+        {
+          "key": "status_priority",
+          "direction": "asc"
+        },
+        {
+          "key": "activity_at",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    },
+    {
+      "filter": {
+        "cwd": "/tmp/fixture/w-a"
+      },
+      "sort": [
+        {
+          "key": "project_id",
+          "direction": "desc"
+        }
+      ],
+      "pages": [
+        {
+          "ids": [
+            "w-a"
+          ],
+          "totalCount": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      ]
+    }
+  ],
+  "cursorErrors": [
+    {
+      "input": {},
+      "cursor": "invalid",
+      "error": "Invalid fetch_agents cursor"
+    },
+    {
+      "input": {
+        "order": "attention"
+      },
+      "cursor": "invalid",
+      "error": "Invalid fetch_agents cursor"
+    },
+    {
+      "input": {
+        "query": "changed"
+      },
+      "cursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6ImJldGEiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY4NzgwODAwMDAwLCJpZCI6ImQifQ",
+      "error": "fetch_agents cursor does not match current query"
+    }
+  ]
+}

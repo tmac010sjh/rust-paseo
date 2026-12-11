@@ -12,6 +12,11 @@ pub mod daemon_password;
 mod diff_subscriptions;
 pub mod directory;
 mod directory_v021;
+mod discovery_page;
+#[cfg(test)]
+#[path = "discovery_page_tests.rs"]
+mod discovery_page_tests;
+mod discovery_query;
 pub mod dispatch;
 mod durable_queue;
 mod durable_timeline;
@@ -43,6 +48,7 @@ pub mod timeline;
 mod timeline_projection;
 pub mod transport;
 mod transport_http;
+mod workspace_activity;
 
 pub mod relay_bridge;
 

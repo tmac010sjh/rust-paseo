@@ -1154,9 +1154,11 @@ dependencies = [
 name = "paseo-daemon"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bcrypt",
  "chrono",
  "futures-util",
+ "icu_collator",
  "libc",
  "paseo-git",
  "paseo-protocol",
@@ -1166,6 +1168,7 @@ dependencies = [
  "paseo-storage",
  "rcgen",
  "rustls",
+ "ryu-js",
  "serde",
  "serde_json",
  "subtle",

@@ -104,6 +104,7 @@ pub struct SessionDispatcher {
     server_id: String,
     started_at: String,
     pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
+    workspace_history: crate::workspace_activity::History,
     password_store: std::sync::OnceLock<crate::daemon_password::DaemonPasswordStore>,
 }
 
@@ -237,6 +238,7 @@ impl SessionDispatcher {
                 server_id,
                 started_at,
                 connected_clients,
+                workspace_history: crate::workspace_activity::History::new(16),
                 password_store: std::sync::OnceLock::new(),
             }),
             recovered,
@@ -576,6 +578,7 @@ impl SessionDispatcher {
         };
         if let Some(context) = context {
             context.filter_timeline_page(&mut response);
+            context.filter_workspace_status(&mut response);
         }
         Some(
             match serde_json::from_value::<DaemonSessionMessage>(response) {
@@ -721,7 +724,7 @@ impl SessionDispatcher {
                 }
                 Ok(reply("workspace.create.response", payload))
             }
-            "fetch_workspaces_request" => self.list_workspaces(request),
+            "fetch_workspaces_request" => self.list_workspaces(request).await,
             "fetch_workspace_request" => {
                 let workspace_id = text(request, "workspaceId")?.trim();
                 let workspace = self
@@ -736,6 +739,20 @@ impl SessionDispatcher {
                     })
                     .map(|ws| self.directory.workspace_descriptor(&ws))
                     .transpose()?;
+                let workspace = if let Some(mut descriptor) = workspace {
+                    let activity = self.workspace_activity().await?;
+                    let ws = self
+                        .storage()
+                        .workspaces
+                        .get(workspace_id)
+                        .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                    activity
+                        .apply(&ws, &mut descriptor, &self.workspace_history, &now())
+                        .await;
+                    Some(descriptor)
+                } else {
+                    None
+                };
                 Ok(reply(
                     "fetch_workspace_response",
                     json!({"requestId":id,"workspace":workspace,
@@ -1360,7 +1377,7 @@ impl SessionDispatcher {
                 .map_err(|_| DispatchError::invalid("Invalid labels"))?;
         if let Some(caller) = request["callerAgentId"].as_str().filter(|s| !s.is_empty()) {
             labels
-                .entry("paseo.parentAgentId".into())
+                .entry("paseo.parent-agent-id".into())
                 .or_insert_with(|| caller.to_owned());
         }
         let record = AgentRecord {
@@ -1534,11 +1551,24 @@ impl SessionDispatcher {
         if let Some(ws_id) = &record.workspace_id {
             snapshot["workspaceId"] = json!(ws_id);
         }
-        for key in ["thinkingOptionId", "internal", "background", "lastError"] {
+        for key in [
+            "thinkingOptionId",
+            "internal",
+            "background",
+            "lastError",
+            "runtimeInfo",
+            "requiresAttention",
+            "attentionReason",
+            "attentionTimestamp",
+            "backgroundWork",
+            "waitingOn",
+        ] {
             if let Some(value) = record.extra.get(key) {
                 snapshot[key] = value.clone();
             }
         }
+        snapshot["effectiveThinkingOptionId"] =
+            json!(crate::discovery_query::effective_thinking(&snapshot));
         Ok(snapshot)
     }
 
@@ -2350,50 +2380,71 @@ impl SessionDispatcher {
         ))
     }
 
-    fn list_workspaces(&self, request: &Value) -> Result<Value> {
-        reject_subscriptions(request)?;
-        let filter = &request["filter"];
-        let mut entries = Vec::new();
-        for ws in self.storage().workspaces.list_active() {
-            if !visible(&ws, request)
-                || filter["projectId"]
-                    .as_str()
-                    .is_some_and(|id| ws["projectId"] != id)
-                || filter["idPrefix"].as_str().is_some_and(|prefix| {
-                    !ws["workspaceId"].as_str().unwrap_or("").starts_with(prefix)
-                })
-            {
-                continue;
-            }
-            let descriptor = self.directory.workspace_descriptor(&ws)?;
-            if filter["query"].as_str().is_some_and(|q| {
-                !descriptor["name"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_lowercase()
-                    .contains(&q.to_lowercase())
-            }) {
-                continue;
-            }
-            entries.push(descriptor);
+    async fn workspace_activity(&self) -> Result<crate::workspace_activity::WorkspaceActivity> {
+        let mut snapshots = Vec::new();
+        for record in self.storage().agents.list_all() {
+            snapshots.push(self.agent_snapshot(&record).await?);
         }
-        sort_entries(&mut entries, request, "id", false);
-        let (entries, page) = paginate(entries, request, "id")?;
+        Ok(crate::workspace_activity::WorkspaceActivity::new(snapshots))
+    }
+
+    async fn list_workspaces(&self, request: &Value) -> Result<Value> {
+        reject_subscriptions(request)?;
+        let mut filter = request["filter"].clone();
+        if request["includeBackground"] == true {
+            if !filter.is_object() {
+                filter = json!({});
+            }
+            filter["includeBackground"] = json!(true);
+        }
+        let active_workspaces = self.storage().workspaces.list_active();
+        let activity = self.workspace_activity().await?;
+        let timestamp = now();
+        let mut entries = Vec::new();
+        for ws in &active_workspaces {
+            let Some(project) = ws["projectId"]
+                .as_str()
+                .and_then(|id| self.storage().projects.get(id))
+                .filter(|project| project["archivedAt"].is_null())
+            else {
+                continue;
+            };
+            let (matched, class) =
+                crate::discovery_query::workspace_record_match(ws, &project, &filter);
+            if (ws["internal"] == true && filter["includeInternal"] != true) || !matched {
+                continue;
+            }
+            let recency = activity.recency(ws);
+            let mut descriptor = self.directory.workspace_descriptor(ws)?;
+            activity
+                .apply(ws, &mut descriptor, &self.workspace_history, &timestamp)
+                .await;
+            entries.push(crate::discovery_page::Candidate {
+                entry: descriptor,
+                class,
+                recency,
+            });
+        }
+        let (entries, page) = crate::discovery_page::page(
+            entries,
+            request,
+            crate::discovery_page::Family::Workspace,
+        )?;
         let empty: Vec<_> = self
             .storage()
             .projects
             .list_active()
             .into_iter()
             .filter(|project| {
-                !self
-                    .storage()
-                    .workspaces
-                    .list_active()
-                    .iter()
-                    .any(|ws| ws["projectId"] == project["projectId"])
-                    && !filter["projectId"]
-                        .as_str()
-                        .is_some_and(|id| project["projectId"] != id)
+                request["page"]["cursor"].is_null()
+                    && !active_workspaces.iter().any(|ws| {
+                        ws["projectId"] == project["projectId"]
+                            && (filter["includeBackground"] == true || ws["background"] != true)
+                    })
+                    && !filter["projectId"].as_str().is_some_and(|id| {
+                        let id = id.trim();
+                        !id.is_empty() && project["projectId"] != id
+                    })
             })
             .map(|p| PersistentDirectory::project_descriptor(&p))
             .collect();
@@ -2421,15 +2472,36 @@ impl SessionDispatcher {
                     .as_str()
                     .filter(|id| !id.trim().is_empty())
                     .is_some_and(|id| record.workspace_id.as_deref() != Some(id.trim()))
-                || filter["cwd"]
-                    .as_str()
-                    .filter(|cwd| !cwd.trim().is_empty())
-                    .is_some_and(|cwd| !std::path::Path::new(&record.cwd).starts_with(cwd.trim()))
+                || !crate::discovery_query::cwd_matches(filter["cwd"].as_str(), &record.cwd)
             {
                 continue;
             }
             let agent = self.agent_snapshot(&record).await?;
-            if !visible(&agent, request) {
+            let workspace = record
+                .workspace_id
+                .as_deref()
+                .and_then(|id| self.storage().workspaces.get(id))
+                .unwrap_or_else(|| Arc::new(Value::Null));
+            let project_record = workspace["projectId"]
+                .as_str()
+                .and_then(|id| self.storage().projects.get(id));
+            if workspace.is_null() || project_record.is_none() {
+                continue;
+            }
+            if agent["internal"] == true
+                || !visible(&agent, request)
+                || (workspace["background"] == true
+                    && filter["includeBackground"] != true
+                    && request["includeBackground"] != true)
+                || (request["scope"] == "active"
+                    && (record.archived_at.is_some()
+                        || workspace.is_null()
+                        || !workspace["archivedAt"].is_null()
+                        || workspace["projectId"]
+                            .as_str()
+                            .and_then(|id| self.storage().projects.get(id))
+                            .is_none_or(|project| !project["archivedAt"].is_null())))
+            {
                 continue;
             }
             if filter["labels"]
@@ -2452,39 +2524,37 @@ impl SessionDispatcher {
                 continue;
             }
             if let Some(thinking) = filter.get("thinkingOptionId")
-                && agent.get("thinkingOptionId").unwrap_or(&Value::Null) != thinking
+                && crate::discovery_query::effective_thinking(&agent)
+                    != thinking
+                        .as_str()
+                        .map(crate::discovery_query::trim)
+                        .filter(|value| !value.is_empty())
             {
                 continue;
             }
             let project = self.directory.placement_for_agent(&record);
-            if filter["projectKeys"]
-                .as_array()
-                .is_some_and(|keys| !keys.is_empty() && !keys.contains(&project["projectKey"]))
-            {
-                continue;
-            }
-            if filter["query"].as_str().is_some_and(|query| {
-                !crate::directory_v021::text_matches(
-                    query,
-                    &[
-                        agent["title"].as_str().unwrap_or(""),
-                        &record.id,
-                        &record.cwd,
-                        project["workspaceName"].as_str().unwrap_or(""),
-                        project["checkout"]["currentBranch"].as_str().unwrap_or(""),
-                        project["projectName"].as_str().unwrap_or(""),
-                        &record.provider,
-                        agent["model"].as_str().unwrap_or(""),
-                    ],
-                    false,
-                )
+            if filter["projectKeys"].as_array().is_some_and(|keys| {
+                keys.iter()
+                    .any(|key| key.as_str().is_some_and(|key| !key.trim().is_empty()))
+                    && !keys.contains(&project["projectKey"])
             }) {
                 continue;
             }
-            entries.push(json!({"agent":agent,"project":project}));
+            let query = crate::discovery_query::trim(filter["query"].as_str().unwrap_or(""));
+            let class =
+                crate::discovery_query::agent_match_class(query, &agent, &project, &workspace);
+            if class.is_none() {
+                continue;
+            }
+            let recency = crate::discovery_page::agent_recency(&agent);
+            entries.push(crate::discovery_page::Candidate {
+                entry: json!({"agent":agent,"project":project}),
+                class,
+                recency,
+            });
         }
-        sort_entries(&mut entries, request, "id", true);
-        let (entries, page) = paginate(entries, request, "agent.id")?;
+        let (entries, page) =
+            crate::discovery_page::page(entries, request, crate::discovery_page::Family::Agent)?;
         Ok(reply(
             "fetch_agents_response",
             json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page}),
@@ -2522,84 +2592,6 @@ fn reject_subscriptions(request: &Value) -> Result<()> {
     } else {
         Ok(())
     }
-}
-
-fn sort_entries(entries: &mut [Value], request: &Value, id: &str, agents: bool) {
-    let record = |v: &Value| {
-        if agents {
-            v["agent"].clone()
-        } else {
-            v.clone()
-        }
-    };
-    entries.sort_by(|a, b| {
-        let (a, b) = (record(a), record(b));
-        if let Some(sort) = request["sort"].as_array() {
-            for sort in sort {
-                let key = match sort["key"].as_str().unwrap_or("") {
-                    "created_at" => "createdAt",
-                    "updated_at" => "updatedAt",
-                    "activity_at" => "activityAt",
-                    "archived_at" => "archivedAt",
-                    "project_id" => "projectId",
-                    "title" => "title",
-                    "name" => "name",
-                    _ => "status",
-                };
-                let cmp = a[key]
-                    .as_str()
-                    .unwrap_or("")
-                    .cmp(b[key].as_str().unwrap_or(""));
-                let cmp = if sort["direction"] == "desc" {
-                    cmp.reverse()
-                } else {
-                    cmp
-                };
-                if !cmp.is_eq() {
-                    return cmp;
-                }
-            }
-        }
-        a[id]
-            .as_str()
-            .unwrap_or("")
-            .cmp(b[id].as_str().unwrap_or(""))
-    });
-}
-
-fn paginate(entries: Vec<Value>, request: &Value, id_path: &str) -> Result<(Vec<Value>, Value)> {
-    let identity = |v: &Value| {
-        if id_path == "agent.id" {
-            v["agent"]["id"].as_str().unwrap_or("").to_owned()
-        } else {
-            v[id_path].as_str().unwrap_or("").to_owned()
-        }
-    };
-    let start = if let Some(cursor) = request["page"]["cursor"].as_str() {
-        let cursor = cursor
-            .strip_prefix("after:")
-            .ok_or_else(|| DispatchError::invalid("Invalid page cursor"))?;
-        entries
-            .iter()
-            .position(|entry| identity(entry) == cursor)
-            .ok_or_else(|| DispatchError::invalid("Stale page cursor"))?
-            + 1
-    } else {
-        0
-    };
-    let total_count = entries.len();
-    let limit = request["page"]["limit"].as_u64().unwrap_or(100) as usize;
-    let has_more = entries.len().saturating_sub(start) > limit;
-    let page: Vec<_> = entries.into_iter().skip(start).take(limit).collect();
-    let next = if has_more {
-        page.last().map(|v| format!("after:{}", identity(v)))
-    } else {
-        None
-    };
-    Ok((
-        page,
-        json!({"nextCursor":next,"prevCursor":request["page"]["cursor"],"hasMore":has_more,"totalCount":total_count}),
-    ))
 }
 
 pub(crate) fn reply(kind: &str, payload: Value) -> Value {
