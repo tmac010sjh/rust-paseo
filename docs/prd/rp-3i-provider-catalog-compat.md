@@ -19,17 +19,19 @@
 | `list_provider_models_request` | provider、可选 cwd、requestId；response 含 provider/models/error:null/fetchedAt/requestId。模型 id 是 Provider 的运行时可接受 ID，Pi 为 upstream/id，外层 provider 为 pi | 对应 response 含 error，不附伪造 models |
 | `list_provider_modes_request` | 同上；modes 包含实际支持的 id/label；Pi 上游明确 modes:[] | 对应 response 含 error，不伪造模式 |
 | `list_available_providers_request` | providers:[{provider,available,error?}]、fetchedAt、requestId | 单 Provider 失败不伪装 available；结果不等价于已认证或模型可用 |
-| `get_providers_snapshot_request` | 可选 cwd/ifNoneMatch；完整 entries、generatedAt、requestId；每项 ready/error/unavailable 有明确含义 | 禁止永远 loading、禁止将发现失败包装为 ready 空目录 |
+| `get_providers_snapshot_request` | 可选 cwd/ifNoneMatch；本实现返回完整 entries、generatedAt、requestId，无 loading 占位 | 发现失败明确标 error/unavailable，不包装为空目录的成功 |
+| `refresh_providers_snapshot_request` | 可选 cwd/providers；刷新后 ACK，完整 entries 随后可 get 并推送 | 全部输入先校验；错误 cwd/provider 零启动；单 Provider 失败记录在 snapshot entry |
+| `providers_snapshot_update` | 连接内完整 entries 与 generatedAt；仅目录改变时推送 | 慢读者/广播滞后关闭单连接，不阻塞其他会话 |
 | `list_provider_features_request` | draftConfig(provider/cwd/model/modeId 等)；features/error/fetchedAt | 未实现的能力返回兼容错误；Pi 的 upstream listControls 为 controls:[]，可在无未支持选项时如实转换 features:[] |
 | `provider.controls.list.request` | 与 features 相同 draftConfig；仅对真实已实现 controls 返回成功 | 不发布未实现的 providerOptionControls 特性 |
 
-现有协议已包含上述消息及模型/模式类型，复用校验，不修改生成器。snapshot 的压缩、引用缓存、推送订阅与主动 refresh 必须按合同完整实现后才声明对应 server_info 特性；拉取完整快照可先提供，不发布不完整能力标志。当前仅验证完整快照拉取；页面是否依赖初始推送/刷新仍需补齐合同审阅，不能据此声称选择器已解阻。
+现有协议已包含上述消息及模型/模式类型，复用校验，不修改生成器。官方静态包 hash 对照表明选择器由 `server_info.features.providersSnapshot` 门控，且打开时触发 get snapshot。当前已实现全量快照 pull、refresh ACK/re-fetch 与连接内完整推送，可兑现 `providersSnapshot` / `providersSnapshotCwd`；不声明 compact/hash/reference、providerOptionControls 等未实现能力。
 
-Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_models/get_state；Antigravity 复用 `AntigravityCatalog` 的 models/help；Claude 应对照真实 SDK 初始化的模型发现，Codex 应对照 app-server model/list，不能替换为 Pi 或臆造静态模型。尚未实现的发现分支须报错并在交接中列出，不能声称整体 done。
+Provider 发现分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_models/get_state；Antigravity 复用 `AntigravityCatalog` 的 models/help；Claude 调用原生 SDK initialize 模型枚举，Codex 使用 app-server 无 thread 的 initialize/model-list/config-read。Claude/Codex 仅公布执行器能兑现的 modes 子集，不公布原生 effort controls；上游 curated Claude manifest/settings 不是本任务承诺的一部分，不伪造静态模型。尚未实现的接口须报兼容错误，并在交接中列出。
 
-补充只读对照发现（待后续实现解决）：
+只读对照发现与已处理差异：
 
-- Claude `providers/claude/model-discovery.js` 在无 prompt 的 SDK 初始化上调用 `supportedModels()`，禁用持久化、tools、MCP 和 hooks；当前 native codec 尚无目录结果接口。真实 server 的 `fetchCatalog` 另有版本化 curated manifest 与隔离 settings 合并，不能直接搬静态模型或把探测失败当成功。
+- Claude `providers/claude/model-discovery.js` 在无 prompt 的 SDK 初始化上调用 `supportedModels()`，禁用持久化、tools、MCP 和 hooks；既有 native 运行 codec 尚无目录结果接口，本任务以独立 native_catalog codec 补齐。真实 server 的 `fetchCatalog` 另有版本化 curated manifest 与隔离 settings 合并，不能直接搬静态模型或把探测失败当成功。
 - Codex `providers/codex-app-server-agent.js::fetchModelsFromAppServer` 依次 app-server 初始化、`model/list`、`config/read`，关闭连接，不创建 thread。真实 server modes 为 `auto`、`full-access`，版本允许时另有 `auto-review`；当前 `parse_permission_mode` 只兑现部分旧别名，`full-access` 尚不被接受。Claude `auto` 也不能等同 default。必须在目录中只公布可兑现的真实模式，不能绕过本任务禁止修改切换/运行逻辑的边界。这些属于现有执行器与上游合同差异，后续轮次先评估发现子集，不擅改 provider_runs 执行路径。
 
 ## 实现边界与生命周期
@@ -62,7 +64,7 @@ Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_avai
 
 ## 当前阶段与未覆盖项
 
-需求记录先于实现。首阶段已接入 Pi / Antigravity 发现和六个公共目录 RPC（models、modes、available、snapshot、features、controls）；Claude/Codex models/modes 与非 Pi controls 明确错误，无伪造空成功。成功快照完整已决，未发布 snapshot 推送/压缩/引用或 providerOptionControls 能力。
+基于离线 Provider 子集完成 models/modes、available、snapshot 全量拉取、features/controls、刷新与完整 snapshot 推送。四个 Provider 目录均按各自真实协议取得；未知/不可兑现项明确错误，不制造模型。`providersSnapshot` 和 `providersSnapshotCwd` 只在完整 entries 拉取/刷新/推送通过双 SDK 后声明；不声明压缩/hash/reference、providerOptionControls、诊断/安装及原生 effort 能力。
 
 首阶段实测：9 个专属 Rust 用例通过（24 同键请求只启动 1 次 Pi，cwd/config 隔离，错误输入零启动，失败 TTL 重试，超时/超大输出/取消和后代回收，取消单个等待者保留共享成功，以及运行中的 Agent 占满唯一预算时目录零启动、取消后目录恢复）；真实 v0.18.2/v0.21.0 SDK 在 direct 与本地 protected Noise Relay 的四个组合均通过。Node server 真实 PiRpcAgentClient 与 ProviderCatalogSession 配合注入离线运行时对照模型映射/模式/features/available/snapshot/未知项；未调用真实模型或真实 server 生产实例。证据 `docs/validation/rp-3i-node-catalog-stage1.json`，脚本 `tests/rp-3i-node-catalog.mjs`。
 
@@ -70,7 +72,7 @@ Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_avai
 
 ## 第二阶段已验证范围
 
-Claude/Codex 无 prompt 发现已实现；当前执行器可兑现的模式子集如上，不再把这两种 Provider 当作不支持发现。15 个目录集成用例及 2 个容量/关闭竞态单元用例通过。`tests/rp-3i-native-oracle.mjs` 在真实两版 server 的 Codex model reader 与真实 Claude SDK 初始化中注入离线进程；`tests/rp-3i-node-catalog.mjs` 可用 `RP3I_NATIVE_CATALOG=1` 复现 direct / protected Noise Relay 四组合。阶段证据为 `docs/validation/rp-3i-node-catalog-stage2.json`，后续最终验证会覆盖本阶段。
+Claude/Codex 无 prompt 发现与执行器兑现的模式子集已实现。19 个目录集成用例、3 个缓存/关闭/推送单元用例及 1 个强制刷新 Singleflight 用例通过。真实两版 SDK/server 的 Codex model reader 与 Claude SDK 初始化注入离线进程；两版 SDK 在 direct / protected Noise Relay 四组合覆盖 models/modes/features/available/snapshot/controls、snapshot feature gates、refresh ACK 后 re-fetch、选中 Provider/cwd 刷新、成功/失败恢复、cwd 隔离、完整推送与 SDK listener release。脚本 `tests/rp-3i-node-catalog.mjs`（`RP3I_NATIVE_CATALOG=1 RP3I_SNAPSHOT_CATALOG=1`），专属记录 `docs/validation/rp-3i-node-catalog-final.json`。只对照真实 Node server 目录读者与适配合同，不连接其生产运行时、不访问真实模型或凭据。官方页面完整 Playwright 生命周期仍归 rp-4c，不据此宣称页面/生产验收。
 
 ## 页面最小合同补充（先于实现）
 
@@ -80,6 +82,6 @@ Claude/Codex 无 prompt 发现已实现；当前执行器可兑现的模式子�
 - Singleflight 支持按请求开始时间强制刷新：并发刷新加入同一个在途发现，旧缓存不被误当刷新成功；每个键仍最多一个进程。失败重试和常规成功 TTL 保持原有合同。
 - 新增独立 catalog 推送模块，连接仅订阅有界广播，不因鉴权连接自动启动探针；首次完整 get 和后续 refresh 发布本 scope 的完整 `providers_snapshot_update`。新连接拉取完整快照即可得到最新状态，推送不返回永久 loading。复用 SessionContext 的停止信号与同一个鉴权输出队列；慢连接或广播滞后只关闭该连接，不阻塞其他会话、不记录原始帧。
 - 当前统一 `ownedSubscriptions=false` 且不声明 explicitEventSubscriptions，真实两版 SDK 使用本地 legacy 监听接收推送，无须改 checkout/workspace/timeline 的订阅管理。仅在上述全量拉取/刷新/推送通过 SDK 后声明 `providersSnapshot=true`、`providersSnapshotCwd=true`；不声明 compact/reference、providerOptionControls、installation、diagnostics 或原生 effort 能力。
-- 增加刷新选择隔离、并发去重、失败恢复、非法输入、连接停止/慢读隔离测试；保留专属脱敏合同证据。完整 Playwright 生命周期仍由 rp-4c 恢复，不在本任务声称通过。
+- 增加刷新选择隔离、并发去重、失败恢复、非法输入、连接停止/慢读隔离测试；保留专属脱敏合同证据。SDK 四组合额外验证 12 个并发手动刷新只启动一个选中 Provider 探针，以及监听 release 后不再回调。首次读取冷 scope 的完整快照仍需发现其中尚未缓存的 Provider；providers 参数只控制主动强制刷新的键，不将其他 Provider 已有缓存失效。完整 Playwright 生命周期仍由 rp-4c 恢复，不在本任务声称通过。
 
-其余缓存/关闭竞态、最终公共合同与门禁完成前保持 done=false；后续验证写入本任务专属 `docs/validation/rp-3i-*`。
+最终门禁/固定提交状态见 `docs/validation/rp-3i-rust-catalog-final.json`。已验证主机工作之外，官方页面完整 Playwright 生命周期、压缩/hash/reference、诊断/安装/native effort 与生产割接均未覆盖；监督器仍须独立验收和集成。

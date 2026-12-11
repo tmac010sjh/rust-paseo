@@ -6,7 +6,7 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use paseo_protocol::{
@@ -17,7 +17,7 @@ use paseo_providers::{
     ProviderLimits, SessionConfig, SessionSpec, Singleflight, discover_native_catalog,
 };
 use serde_json::{Value, json};
-use tokio::sync::{Notify, Semaphore, watch};
+use tokio::sync::{Notify, Semaphore, broadcast, watch};
 
 use crate::{
     dispatch::{DispatchError, Result, now, reply, text},
@@ -30,6 +30,8 @@ const SHARDS: usize = 16;
 const KEYS_PER_SHARD: usize = 16;
 const ERROR_TTL: Duration = Duration::from_millis(250);
 
+#[path = "provider_catalog/events.rs"]
+mod events;
 #[cfg(test)]
 #[path = "provider_catalog/tests.rs"]
 mod tests;
@@ -44,7 +46,7 @@ struct Discovery {
     modes: Vec<Mode>,
     fetched_at: String,
 }
-struct Slot(Singleflight<Discovery>);
+struct Slot(Singleflight<Discovery>, Key);
 #[derive(Default)]
 struct Activity {
     count: AtomicUsize,
@@ -72,6 +74,8 @@ pub(crate) struct ProviderCatalog {
     slots: ShardedIndex<Key, Arc<Slot>>,
     stopping: watch::Sender<bool>,
     activity: Arc<Activity>,
+    events: broadcast::Sender<Arc<Value>>,
+    published: ShardedIndex<(PathBuf, bool), u64>,
 }
 impl ProviderCatalog {
     pub(crate) async fn new(
@@ -95,6 +99,8 @@ impl ProviderCatalog {
             slots: ShardedIndex::new(SHARDS),
             stopping: watch::channel(false).0,
             activity: Arc::new(Activity::default()),
+            events: broadcast::channel(16).0,
+            published: ShardedIndex::new(SHARDS),
         })
     }
 
@@ -144,6 +150,15 @@ impl ProviderCatalog {
         provider: &str,
         cwd: PathBuf,
     ) -> std::result::Result<Arc<Discovery>, ProviderError> {
+        self.discover_since(provider, cwd, None).await
+    }
+
+    async fn discover_since(
+        &self,
+        provider: &str,
+        cwd: PathBuf,
+        since: Option<Instant>,
+    ) -> std::result::Result<Arc<Discovery>, ProviderError> {
         let active = Active::new(self.activity.clone());
         if *self.stopping.borrow() {
             return Err(ProviderError::TaskStopped);
@@ -175,7 +190,10 @@ impl ProviderCatalog {
                         ));
                     }
                 }
-                let slot = Arc::new(Slot(Singleflight::new(Duration::from_secs(300), ERROR_TTL)));
+                let slot = Arc::new(Slot(
+                    Singleflight::new(Duration::from_secs(300), ERROR_TTL),
+                    key.clone(),
+                ));
                 entries.insert(key.clone(), slot.clone());
                 Ok(slot)
             })
@@ -187,7 +205,7 @@ impl ProviderCatalog {
         let mut stopping = self.stopping.subscribe();
         let lease = slot.clone();
         let provider = provider.to_owned();
-        slot.0.get_or_refresh(move || async move {
+        slot.0.get_or_refresh_since(since, move || async move {
             let (_active, _lease) = (active, lease);
             if *stopping.borrow() { return Err(ProviderError::TaskStopped); }
             let _permit = tokio::select! {
@@ -337,23 +355,132 @@ impl ProviderCatalog {
             }
             "get_providers_snapshot_request" => {
                 let cwd = self.cwd(request).await?;
-                let (pi, claude, codex, agy) = tokio::join!(
-                    self.entry("pi", cwd.clone()),
-                    self.entry("claude", cwd.clone()),
-                    self.entry("codex", cwd.clone()),
-                    self.entry("antigravity", cwd.clone())
-                );
-                let mut payload =
-                    json!({"entries":[pi,claude,codex,agy],"generatedAt":now(),"requestId":id});
-                if request.get("cwd").is_some() {
-                    payload["cwd"] = json!(cwd);
-                }
+                let mut payload = self.snapshot(&cwd, request.get("cwd").is_some()).await;
+                payload["requestId"] = json!(id);
                 Ok(reply("get_providers_snapshot_response", payload))
+            }
+            "refresh_providers_snapshot_request" => {
+                let since = Instant::now();
+                let cwd = self.cwd(request).await?;
+                let providers = match request.get("providers") {
+                    None => PROVIDERS.to_vec(),
+                    Some(Value::Array(values)) if values.len() <= PROVIDERS.len() => {
+                        let mut selected = Vec::new();
+                        for value in values {
+                            let provider = value
+                                .as_str()
+                                .filter(|p| PROVIDERS.contains(p))
+                                .ok_or_else(|| {
+                                    DispatchError::invalid("Invalid catalog refresh providers")
+                                })?;
+                            if !selected.contains(&provider) {
+                                selected.push(provider);
+                            }
+                        }
+                        if selected.is_empty() {
+                            PROVIDERS.to_vec()
+                        } else {
+                            selected
+                        }
+                    }
+                    _ => return Err(DispatchError::invalid("Invalid catalog refresh providers")),
+                };
+                let scoped = request.get("cwd").is_some();
+                let mut scopes = if scoped {
+                    vec![]
+                } else {
+                    self.slots.collect(|slot| slot.1.cwd.clone()).await
+                };
+                scopes.sort();
+                scopes.dedup();
+                scopes.retain(|path| path != &cwd);
+                scopes.insert(0, cwd);
+                // Limit the whole manual RPC as well as each individual process.
+                // Dropping a waiter leaves only already-admitted Singleflight work,
+                // which remains tracked and bounded by its process deadline.
+                tokio::time::timeout(
+                    self.config
+                        .startup_timeout
+                        .saturating_add(self.config.shutdown_timeout)
+                        .saturating_mul(4),
+                    async {
+                        for cwd in scopes {
+                            if !tokio::fs::metadata(&cwd).await.is_ok_and(|m| m.is_dir()) {
+                                continue;
+                            }
+                            let refresh = async |provider: &str| {
+                                if providers.contains(&provider) {
+                                    let _ = self
+                                        .discover_since(provider, cwd.clone(), Some(since))
+                                        .await;
+                                }
+                            };
+                            tokio::join!(
+                                refresh("pi"),
+                                refresh("claude"),
+                                refresh("codex"),
+                                refresh("antigravity")
+                            );
+                            // Full settled entries for every changed scope. No loading placeholders,
+                            // fabricated success or compact/reference capability is required.
+                            self.snapshot(&cwd, scoped || cwd != self.home).await;
+                        }
+                    },
+                )
+                .await
+                .map_err(|_| {
+                    DispatchError::coded(
+                        "PROVIDER_CATALOG_TIMEOUT",
+                        "Provider catalog refresh timed out",
+                    )
+                })?;
+                Ok(reply(
+                    "refresh_providers_snapshot_response",
+                    json!({"acknowledged":true,"requestId":id}),
+                ))
             }
             _ => Err(DispatchError::unsupported(
                 "Provider catalog request is not supported",
             )),
         }
+    }
+
+    async fn snapshot(&self, cwd: &Path, scoped: bool) -> Value {
+        let (pi, claude, codex, agy) = tokio::join!(
+            self.entry("pi", cwd.into()),
+            self.entry("claude", cwd.into()),
+            self.entry("codex", cwd.into()),
+            self.entry("antigravity", cwd.into())
+        );
+        let mut payload = json!({"entries":[pi,claude,codex,agy],"generatedAt":now()});
+        if scoped {
+            payload["cwd"] = json!(cwd);
+        }
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        payload["entries"].to_string().hash(&mut hasher);
+        let hash = hasher.finish();
+        let key = (cwd.to_path_buf(), scoped);
+        self.published
+            .write(&key, |entries| {
+                if entries.get(&key) == Some(&hash) {
+                    return;
+                }
+                if entries.len() >= KEYS_PER_SHARD
+                    && let Some(old) = entries.keys().next().cloned()
+                {
+                    entries.remove(&old);
+                }
+                entries.insert(key.clone(), hash);
+                // Publish under the short scope metadata guard so another concurrent
+                // reader cannot publish an older decision after this one. No I/O/await.
+                let _ = self.events.send(Arc::new(reply(
+                    "providers_snapshot_update",
+                    payload.clone(),
+                )));
+            })
+            .await;
+        payload
     }
 
     async fn available(&self, provider: &str) -> Value {

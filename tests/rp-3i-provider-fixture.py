@@ -11,7 +11,9 @@ import time
 root = Path(os.environ["RP3I_FIXTURE_ROOT"])
 assert root.is_absolute() and root.is_dir()
 role = Path(sys.argv[0]).name.split("-")[0]
-case_file = Path.cwd() / ".catalog-case"
+case_file = Path.cwd() / (".catalog-case-" + role)
+if not case_file.exists():
+    case_file = Path.cwd() / ".catalog-case"
 case = case_file.read_text().strip() if case_file.exists() else "ok"
 
 

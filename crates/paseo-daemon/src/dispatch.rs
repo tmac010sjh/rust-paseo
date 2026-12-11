@@ -244,6 +244,7 @@ impl SessionDispatcher {
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
             "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+                "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
@@ -263,6 +264,12 @@ impl SessionDispatcher {
         context: &crate::session_context::SessionContext,
         legacy: bool,
     ) {
+        // Both event families use the authenticated session output and stop signal.
+        // Catalog pushes follow the same broadcast-era profile (OWNED=false).
+        if legacy {
+            self.provider_catalog
+                .attach(context.outbound.clone(), context.stopping.clone());
+        }
         context.checkout_events.start(
             self.checkout_pipeline.clone(),
             context.outbound.clone(),
@@ -483,6 +490,7 @@ impl SessionDispatcher {
             | "list_provider_modes_request"
             | "list_available_providers_request"
             | "get_providers_snapshot_request"
+            | "refresh_providers_snapshot_request"
             | "list_provider_features_request"
             | "provider.controls.list.request" => self.provider_catalog.route(request).await,
             "ping" => {

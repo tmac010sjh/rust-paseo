@@ -14,7 +14,9 @@ import { MockRelay, crypto, quiet } from '../scripts/relay_bridge_harness.mjs';
 import { nativeOracle, checkNative } from './rp-3i-native-oracle.mjs';
 
 const native = process.env.RP3I_NATIVE_CATALOG === '1';
-const stage = native ? 'stage2' : 'stage1';
+const snapshots = process.env.RP3I_SNAPSHOT_CATALOG === '1';
+assert(!snapshots || native, 'snapshot gate requires all native discovery fixtures');
+const stage = snapshots ? 'final' : native ? 'stage2' : 'stage1';
 
 const target = process.env.CARGO_TARGET_DIR;
 assert(target && ['wt-rp-3i-provider-catalog-compat', 'wt-merge-integration-main'].includes(path.basename(target)), 'explicit task/integration target required');
@@ -27,7 +29,7 @@ const packages = [
 ];
 const report = { schema_version: 1, scope: `rp-3i-catalog-${stage}`, status: 'passed', ready_for_production: false,
   prd: 'docs/prd/rp-3i-provider-catalog-compat.md', baseline: 'c7ab283', source_evidence: 'ace0677 (read-only)',
-  versions: [], checks: [], uncovered: [...(native ? ['native effort controls and upstream curated Claude manifest'] : ['Claude/Codex model discovery']), 'snapshot push/refresh/compact/reference capabilities', 'official page lifecycle (rp-4c)'], performance: null };
+  versions: [], checks: [], uncovered: [...(native ? ['native effort controls and upstream curated Claude manifest'] : ['Claude/Codex model discovery']), ...(snapshots ? ['snapshot compact/reference capabilities', 'provider diagnostics and installation'] : ['snapshot push/refresh/compact/reference capabilities']), 'official page lifecycle (rp-4c)'], performance: null };
 
 async function load(version, root) {
   const require = createRequire(path.join(root, 'client/package.json'));
@@ -105,6 +107,62 @@ async function check(client, cwd, expected) {
   assert.equal((await client.fetchAgents()).entries.length, 0);
 }
 
+async function checkSnapshots(client, cwd, expected, sandbox) {
+  const features = client.getLastServerInfoMessage().features;
+  assert.equal(features.providersSnapshot, true);
+  assert.equal(features.providersSnapshotCwd, true);
+  assert.notEqual(features.providerOptionControls, true);
+  assert.notEqual(features.explicitEventSubscriptions, true);
+  assert.equal(features.ownedSubscriptions, false);
+  const subscription = client.observeEvents(['providers_snapshot_update']);
+  const updates = [];
+  const unlisten = subscription.subscribe({ snapshot() {}, update(message) { updates.push(message.payload); } });
+  try {
+    await subscription.ready;
+    const other = path.join(sandbox.root, 'second-project');
+    await mkdir(other);
+    const second = await client.getProvidersSnapshot({ cwd: other });
+    assert.equal(second.entries.find(e => e.provider === 'codex').models[0].id, 'fixture-second-project');
+    const count = async () => (await readFile(path.join(sandbox.root, 'catalog.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(r => r.kind === 'spawn').length;
+    const before = await count();
+    await assert.rejects(client.refreshProvidersSnapshot({ cwd, providers: ['codex', 'unknown'] }));
+    assert.equal(await count(), before);
+    const controls = await client.listProviderControls({ provider: 'pi', cwd });
+    assert.equal(controls.error, null);
+    assert.deepEqual(controls.controls, []);
+    // SDK may translate controls to legacy features when the server does not
+    // advertise providerOptionControls. Both calls use the authenticated boundary.
+    await writeFile(path.join(cwd, '.catalog-case-codex'), 'missing-models');
+    assert.equal((await client.refreshProvidersSnapshot({ cwd, providers: ['codex'] })).acknowledged, true);
+    const failed = await client.getProvidersSnapshot({ cwd });
+    assert.equal(failed.entries.find(e => e.provider === 'codex').status, 'error');
+    await writeFile(path.join(cwd, '.catalog-case-codex'), 'ok');
+    assert.equal((await client.refreshProvidersSnapshot({ cwd, providers: ['codex'] })).acknowledged, true);
+    const restored = await client.getProvidersSnapshot({ cwd });
+    assert.equal(restored.entries.find(e => e.provider === 'codex').models[0].id, expected.codex.id);
+    assert.equal(restored.snapshotHash, undefined);
+    assert.equal(restored.compactSnapshot, undefined);
+    assert.equal(await count(), before + 2, 'only selected provider/cwd restarts for each refresh');
+    const concurrent = await Promise.all(Array.from({ length: 12 }, () => client.refreshProvidersSnapshot({ cwd, providers: ['codex'] })));
+    assert(concurrent.every(result => result.acknowledged === true));
+    assert.equal(await count(), before + 3, '12 overlapping manual refreshes join one provider probe');
+    await client.getProvidersSnapshot({ cwd });
+    // A re-fetch roundtrip lets the SDK drain the previously published pushes.
+    assert(updates.some(p => p.cwd === cwd && p.entries.find(e => e.provider === 'codex')?.status === 'error'));
+    assert(updates.some(p => p.cwd === cwd && p.entries.find(e => e.provider === 'codex')?.status === 'ready'));
+    assert(updates.some(p => p.cwd === other));
+    assert((await client.getProvidersSnapshot({ cwd: other })).entries.some(e => e.provider === 'codex' && e.models[0].id === 'fixture-second-project'));
+    assert.equal((await client.fetchAgents()).entries.length, 0);
+  } finally {
+    unlisten();
+    await subscription.release();
+  }
+  const releasedCount = updates.length;
+  await client.refreshProvidersSnapshot({ cwd, providers: ['codex'] });
+  await client.getProvidersSnapshot({ cwd });
+  assert.equal(updates.length, releasedCount, 'released SDK listeners must not receive later catalog pushes');
+}
+
 try {
   for (const [version, root] of packages) {
     const reference = await load(version, root);
@@ -171,7 +229,8 @@ try {
           assert(rows.filter(r => r.kind === 'request' && r.role === 'codex').every(r => ['initialize', 'initialized', 'model/list', 'getUserSavedConfig', 'config/read'].includes(r.command)));
           assert(rows.filter(r => r.kind === 'request' && r.role === 'claude').every(r => r.command === 'initialize'));
         }
-        report.checks.push({ version, mode, status: 'passed', rpc: ['models', 'modes', 'features', 'available', 'snapshot'], same_key_requests: 12, pi_processes: 1, real_server_pi_mapping: true, ...(native ? { native_no_prompt_protocols: ['claude', 'codex'], native_same_key_requests_per_provider: 12, native_processes_per_provider: 1, real_server_codex_model_reader: true, real_claude_sdk_initialization: true, fulfilled_modes_only: true } : {}), unknown_provider_error: true, no_agents_created: true, ...(relay ? { security: 'protected', ciphertext_frames: relay.wireFrames } : { unauthenticated_rejected: true }) });
+        if (snapshots) await withinDeadline(checkSnapshots(client, cwd, nativeExpected, sandbox), 15000);
+        report.checks.push({ version, mode, status: 'passed', rpc: ['models', 'modes', 'features', 'available', 'snapshot', ...(snapshots ? ['refresh', 'snapshot_push', 'controls'] : [])], ...(snapshots ? { snapshot_features: true, selected_refresh_processes: 1, same_key_concurrent_refreshes: 12, concurrent_refresh_processes: 1, cwd_isolation: true, legacy_sdk_push_and_release: true, refresh_recovery: true, invalid_refresh_zero_spawn: true } : {}), same_key_requests: 12, pi_processes: 1, real_server_pi_mapping: true, ...(native ? { native_no_prompt_protocols: ['claude', 'codex'], native_same_key_requests_per_provider: 12, native_processes_per_provider: 1, real_server_codex_model_reader: true, real_claude_sdk_initialization: true, fulfilled_modes_only: true } : {}), unknown_provider_error: true, no_agents_created: true, ...(relay ? { security: 'protected', ciphertext_frames: relay.wireFrames } : { unauthenticated_rejected: true }) });
         daemon.assertHealthy();
       } finally {
         await client?.close();

@@ -8,6 +8,8 @@ use tokio::time::{sleep, timeout};
 
 #[path = "provider_catalog_native/mod.rs"]
 mod native;
+#[path = "provider_catalog_native/refresh.rs"]
+mod refresh;
 
 struct Fixture {
     root: TempDir,
@@ -269,11 +271,11 @@ async fn unknown_providers_bad_cwd_and_unimplemented_controls_have_no_side_effec
     assert!(f.logs().await.is_empty());
     assert!(f.dispatcher.storage().agents.list_all().is_empty());
     assert!(f.dispatcher.storage().workspaces.list_active().is_empty());
-    assert!(
-        f.dispatcher.initial_state()["payload"]["features"]
-            .get("providersSnapshot")
-            .is_none()
-    );
+    let features = &f.dispatcher.initial_state()["payload"]["features"];
+    assert_eq!(features["providersSnapshot"], true);
+    assert_eq!(features["providersSnapshotCwd"], true);
+    assert!(features.get("providerOptionControls").is_none());
+    assert!(features.get("explicitEventSubscriptions").is_none());
     f.dispatcher.shutdown().await;
 }
 
