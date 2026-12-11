@@ -97,3 +97,18 @@
 3. **验收**：
    - `target/upstream-ref/latest/node_modules/@getpaseo/{cli,client,protocol,relay,server}/package.json` 版本均为 `0.21.0` 且宿主机生产 v0.18.2 与 `~/.paseo/` 零改动；
    - `rp-3h-latest-v021-compat` 已热注册到运行中的 `rust-paseo-control.service`（不中断 `rp-3g`），版本化 `scripts/pi_parallel_rust_paseo.json`、运行态 `/home/ubuntu/.config/rust-paseo/tasks.json` 与 `agent-swarm/presets/rust-paseo.ui.json` 三方任务 ID 100% 一致（21/21 归组）。
+
+## 13. 根盘告警抢救、`rp-3i` 同步、`rp-4c` 依赖收口与巡检防空转（2026-12-11 用户指示“又阻塞了，解决下”）
+1. **阻塞诊断（08:35 实测）**：
+   - **`rp-4c-cutover-readiness-pack`（98%）反复显示阻塞并触发 90 秒巡检风暴**：第 8 轮已通过官方 `app.paseo.sh` v0.21.0 direct/Relay 鉴权与 `project-add`，因隔离 Daemon 缺少 Provider catalog RPC（`listProviderModels`）正确置为 `blocked=true`；巡检第 421 轮已动态派生 `rp-3i-provider-catalog-compat`（当前 75% 正在收尾）且 `rp-3h-latest-v021-compat`（当前 55%+）仍在推进，但 `rp-4c` 的 `depends_on` 仅含已完成依赖 `rp-4a`/`rp-4b`，未声明依赖 `rp-3h`/`rp-3i`，导致看板持续挂红 `paused/blocked`；同时 `ops-dispatch-guardian` 每 90 秒被 `_auto_paused_subprojects` 与 `ops_target_concurrency=6`（收口期仅余 2 个开发任务）双重提前唤醒，50 分钟内连续空转 13 轮（#422–#434）；
+   - **`integration_gate.py plan` 再次失配**：动态派生的 `rp-3i-provider-catalog-compat` 仅存在于运行态 `/home/ubuntu/.config/rust-paseo/tasks.json`，未同步至版本化 `scripts/pi_parallel_rust_paseo.json` 与 `agent-swarm/presets/rust-paseo.ui.json`，`integration_gate.py plan` 已直接退出 1（`state contains projects absent from config: rp-3i-provider-catalog-compat`），即将卡死 `rp-3i` 合入闭环；
+   - **根盘 `/` 迫近 100%（实测 99%，仅剩 2.2 GiB）**：常驻休眠任务 `merge-integration-main` 永不进入 `done`（不被 `host-disk-guardian` 回收），其 `target/wt-merge-integration-main/debug/build/paseo-*` 经 24 轮合入累积 648 个历史哈希目录达 46 GB，即将导致 `rp-3h`/`rp-3i` 编译 `ENOSPC` 崩溃。
+2. **改造内容**：
+   - **根盘无损瘦身**：确认无进程占用 `wt-merge-integration-main` 后，仅清理 `target/wt-merge-integration-main/debug/build/paseo-*` 中早于 3 小时的历史过期哈希目录（保留全部第三方依赖缓存与 round-24 最新产物，不执行 `cargo clean`），立即释放 40 GB（`/` 回落至 79%、可用 41 GiB）；
+   - **三方配置与看板 22/22 同步**：将 `rp-3i-provider-catalog-compat` 同步至版本化 `scripts/pi_parallel_rust_paseo.json` 与 `/home/ubuntu/ws/project/agent-swarm/presets/rust-paseo.ui.json`（Wave 3 新增 `Provider 目录解阻`，22/22 全量归组）；
+   - **`rp-4c` 依赖收口为 `waiting_deps`**：在版本化与运行态配置中将 `rp-4c` 的 `depends_on` 补齐为 `["rp-4a-node-client-compat-e2e", "rp-4b-high-concurrency-bench", "rp-3h-latest-v021-compat", "rp-3i-provider-catalog-compat"]`，并在停机窗口将 `rp-4c` 由 `paused/blocked` 平滑转入 `waiting_deps`，待 `rp-3h` 与 `rp-3i` 独立验收并合入 `pi-dev/merge-integration-main` 后自动唤醒执行最终一轮官方页面全生命周期验收；
+   - **收口期巡检防空转调优**：将 `ops-dispatch-guardian` 调整为 `ops_target_concurrency: 2`、`periodic_interval_sec: 600`、`ops_wake_min_interval_sec: 300`，消除收口期仅剩 2 个开发任务时的 90 秒空转唤醒风暴（遇真实阻塞或活跃开发跌至 0 仍立即提前唤醒）。
+3. **验收**：
+   - `df -h /` 可用空间充足（>= 35 GiB）；
+   - `integration_gate.py plan --config scripts/pi_parallel_rust_paseo.json --state target/experiments/pi-parallel-dev/live/status.json` 退出码 0；
+   - 服务重启并恢复运行后：`rp-3h` 与 `rp-3i` 正常继续开发，`rp-4c` 处于 `waiting_deps`（0 个 `paused/blocked` 阻塞任务），三方任务清单 22/22 一致且 `lock_model: true` 保持。

@@ -16,9 +16,9 @@
 
 | 范围 | PRD | 相关路径 | 备注 |
 | --- | --- | --- | --- |
-| 详细模块与演进台账（按需阅读） | — | `docs/LEDGER.md` | 收录 Wave 1–4、Wave 10 补齐任务与控制面 §1–§12 演进台账，按需检索。 |
+| 详细模块与演进台账（按需阅读） | — | `docs/LEDGER.md` | 收录 Wave 1–4、Wave 10 补齐任务与控制面 §1–§13 演进台账，按需检索。 |
 | 纯 Rust Paseo 核心兼容版 | `docs/prd/rust-paseo-core.md` | `docs/ROADMAP.md`、`Cargo.toml`、`crates/paseo-{protocol,relay,storage,git,pty,providers,daemon,cli}/` | 跟随最新 `@getpaseo/*` 核心协议（当前 **v0.21.0**，独立只读对照副本 `target/upstream-ref/latest`）、Noise E2EE 中继、核心 CLI 与 `pi`/`claude`/`codex`/`antigravity`（`agy`）四大 Provider；砍掉语音/浏览器/插件市场/冷门 Provider。 |
-| 并行开发控制台、Battle 蜂群 v2 与 ONE 门户接入 | `docs/prd/rust-paseo-parallel-web.md` | `one-app.json`、`scripts/pi_parallel_rust_paseo.json`、`scripts/run_parallel_web.py`、`/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`）、`/etc/systemd/system/rust-paseo-control.service` | 复用 `agent-swarm` 并行与 Battle 蜂群 v2 引擎（`swarm_max_cycles=0` 不限次数、`21/21` 看板归组），监听 `127.0.0.1:8812`，入口 `https://one.culab.top/app/rust-paseo/`，默认 `--no-auto-start`。 |
+| 并行开发控制台、Battle 蜂群 v2 与 ONE 门户接入 | `docs/prd/rust-paseo-parallel-web.md` | `one-app.json`、`scripts/pi_parallel_rust_paseo.json`、`scripts/run_parallel_web.py`、`/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`）、`/etc/systemd/system/rust-paseo-control.service` | 复用 `agent-swarm` 并行与 Battle 蜂群 v2 引擎（`swarm_max_cycles=0` 不限次数、`22/22` 看板归组），监听 `127.0.0.1:8812`，入口 `https://one.culab.top/app/rust-paseo/`，默认 `--no-auto-start`。 |
 
 ## ONE 统一门户约束
 

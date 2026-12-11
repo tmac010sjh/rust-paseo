@@ -23,11 +23,12 @@
 | W3.4 Daemon 托管恢复 | `rp-3d-daemon-lifecycle-supervisor` | `crates/paseo-daemon/`、`crates/paseo-cli/` | PID 锁、10MiB JSON 日志轮转、优雅停机、断电孤儿清理与 `creations/` 定时 GC（等 `rp-3a`/`3c`） |
 | W4.1 Node 客户端互通 | `rp-4a-node-client-compat-e2e` | `tests/e2e_node_compat.mjs` | 真实 `@getpaseo/client` + Node CLI 双向互通自动化验收（等 `3a/3b/3c`） |
 | W4.2 50 并发压测调优 | `rp-4b-high-concurrency-bench` | `scripts/bench_high_concurrency.py` | 50 并发压测 + `swarm_perf_mode`/`swarm_always` 极限调优（P99 < 50ms、RSS < 35MiB、CLI < 15ms；等 `3a/3c/3d`） |
-| W4.3 灰度割接预案 | `rp-4c-cutover-readiness-pack` | `scripts/cutover_verify.py`、`docs/CUTOVER.md` | 脱敏只读快照演练、最新 `app.paseo.sh`（v0.21.0）隔离验证与 10 秒回滚预案，严禁触碰生产（等 `3g`/`3h` 兼容修复合入后复测收口） |
+| W4.3 灰度割接预案 | `rp-4c-cutover-readiness-pack` | `scripts/cutover_verify.py`、`docs/CUTOVER.md` | 脱敏只读快照演练、最新 `app.paseo.sh`（v0.21.0）隔离验证与 10 秒回滚预案，严禁触碰生产（显式 `depends_on` 等 `rp-3h`/`rp-3i` 合入后自动唤醒复测收口） |
 | W10 公共鉴权兼容 | `rp-3e-auth-admission-compat` | `crates/paseo-daemon/src/auth_admission.rs` | 公共鉴权准入策略与 Node 配对兼容模块（已 `done` 合入） |
 | W10 PR 检出后端 | `rp-3f-pr-worktree-checkout` | `crates/paseo-daemon/src/persistent_directory.rs`、`crates/paseo-git/` | `workspace.create.request` 有界 PR fetch/checkout 后端（已 `done` 合入） |
-| W10 托管客户端兼容 | `rp-3g-hosted-client-compat` | `crates/paseo-daemon/`、`tests/rp-3g-*.mjs` | `paseo.bearer` 子协议回选、`projectAdd` 与 `stableProjectIdentity` 修复及 `app.paseo.sh` v0.21.0 页面验收 |
+| W10 托管客户端兼容 | `rp-3g-hosted-client-compat` | `crates/paseo-daemon/`、`tests/rp-3g-*.mjs` | `paseo.bearer` 子协议回选、`projectAdd` 与 `stableProjectIdentity` 修复及 `app.paseo.sh` v0.21.0 页面验收（已 `done` 合入） |
 | W10 最新版 v0.21.0 对齐 | `rp-3h-latest-v021-compat` | `crates/paseo-{protocol,relay,daemon,cli}/`、`target/upstream-ref/latest` | 跟随最新 `@getpaseo/*` v0.21.0：Relay `binaryCiphertext` 二进制帧、v0.21.0 核心协议/RPC/能力标志与跨版本 Oracle 验证 |
+| W10 Provider 目录解阻 | `rp-3i-provider-catalog-compat` | `crates/paseo-daemon/src/provider_catalog.rs`、`crates/paseo-providers/` | 补齐 `listProviderModels`/`listProviderModes`/available/snapshot 公共目录 RPC 与四 Provider 真实无 prompt 发现，解阻官方页面 Provider 选择器 |
 
 ---
 
@@ -42,3 +43,4 @@
 | §7 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §7 | 共用 `rust-atool` 多主理人 4 回合来回 Battle 蜂群引擎 v2，取消蜂群次数硬上限（`swarm_max_cycles=0`），为 `rp-4b` 开启 `swarm_perf_mode`/`swarm_always`。 |
 | §11 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §11 | `rp-4b` 关闭 `swarm_always`（冷却 `1→4` 轮），保护正式 300 秒三对照不被蜂群编译污染；正式压测进程迁入独立 scope 后重启控制台。 |
 | §12 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §12 | 跟随最新 `@getpaseo/*` v0.21.0 基线（隔离只读副本 `target/upstream-ref/latest`），同步 `rp-3f`/`rp-3g` 至版本化配置与 UI 预设，新增 `rp-3h-latest-v021-compat` 并解阻 `rp-4c` 版本口径。 |
+| §13 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §13 | 清理 `wt-merge-integration-main` 过期哈希释放 40 GB 解除 99% 根盘危机；同步 `rp-3i` 至版本化配置与 22/22 看板修复 `integration_gate`；将 `rp-4c` 依赖收口为 `waiting_deps`（等 `rp-3h`+`rp-3i`）并调优收口期巡检参数消除 90s 空转风暴。 |
