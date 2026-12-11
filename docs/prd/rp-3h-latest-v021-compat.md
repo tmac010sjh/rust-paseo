@@ -317,6 +317,8 @@ rewind 先对照发布版 `AgentTimeline` / `MemoryTimelineBackend` 冻结真实
 
 本阶段先完成可复用的存储预约、cut 持久化、边界解析与恢复判断，对同一真实 Node 向量逐项比较；独立临时 home 验证重启、失败不改原文、旧 control 兼容、取消后已受理修改继续完成、分片/跨 store 串行所有权。完整 retirement 提交、分页覆盖、迟到输出抑制、子 Agent 退休、Provider 实际 rewind 及新旧客户端事件/epoch 验收仍独立推进；这些基础 API 不开放 RPC 或 feature，不能把记录 cut 当作已完成 rewind。新增证据、脚本与实现均记入 `docs/LEDGER.md`。
 
+阶段实测：`scripts/rp-3h-rewind-oracle.mjs --check` 复跑真实 Node，冻结 42 组/150 步预约、159 项恢复判断、198 项 cut 边界，Rust 三项矩阵测试逐项相等；另有三项持久/私有/预算/坏 control、单 worker 取消、独立 store 竞争回归，以及原 17 步切换事务等 5 项测试全部通过。存储 all-targets 严格 Clippy 通过。Oracle 另外冻结 3 项 Node 真实退休及 27 页供后续实现对照；Rust 当前没有通过这部分提交/分页，不将它们计入互通成功数。新增 cut 的 at_target 使用空 struct variant，严格拒绝持久控制文件的未知字段，避免 serde unit variant 静默丢弃字段。此阶段没有修改或开放公开 rewind 路由。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

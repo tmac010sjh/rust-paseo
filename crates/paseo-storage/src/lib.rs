@@ -12,6 +12,7 @@ mod index;
 mod registry;
 mod timeline;
 mod timeline_control;
+mod timeline_rewind;
 
 pub use agents::{AgentRecord, AgentStorage, LoadIssue};
 pub use atomic::{write_file_atomic, write_json_atomic};
@@ -28,6 +29,8 @@ pub use timeline_control::{
     ProviderSwitchInput, ProviderSwitchIntent, ProviderSwitchPhase, TimelineControl,
     TimelineRewindIntent,
 };
+
+pub use timeline_rewind::{TimelineRewindCut, TimelineRewindVerdict};
 
 use std::{io, path::Path};
 
@@ -50,6 +53,8 @@ pub enum StorageError {
     TimelineRewindTarget,
     #[error("timeline rewind target belongs to a previous provider segment")]
     TimelineRewindSegmentBoundary,
+    #[error("provider rewind boundary does not match the conversation")]
+    TimelineRewindBoundary,
     #[error("creation request key conflict")]
     RequestConflict,
     #[error("creation resource ID conflict")]

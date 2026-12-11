@@ -5,7 +5,7 @@
 //! completion so a crash between the rename and JSONL fsync is recoverable.
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom},
     path::Path,
 };
 
@@ -58,6 +58,8 @@ pub struct TimelineRewindIntent {
     pub id: String,
     pub message_id: String,
     pub target_seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<crate::TimelineRewindCut>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -70,9 +72,9 @@ pub struct TimelineControl {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ControlFile {
+pub(super) struct ControlFile {
     #[serde(flatten)]
-    head: TimelineControl,
+    pub(super) head: TimelineControl,
     #[serde(skip_serializing_if = "Option::is_none")]
     marker_redo: Option<MarkerRedo>,
 }
@@ -137,6 +139,15 @@ fn load(path: &Path) -> Result<ControlFile> {
             return Err(StorageError::Invalid("overlapping timeline operations"));
         }
     }
+    if let Some(intent) = &control.head.rewind
+        && (intent.id.is_empty()
+            || intent.message_id.is_empty()
+            || intent.target_seq == 0
+            || intent.target_seq > MAX_SAFE_SEQUENCE
+            || intent.target_seq <= control.head.active_segment_start_seq)
+    {
+        return Err(StorageError::Invalid("invalid timeline rewind intent"));
+    }
     if control.marker_redo.is_some()
         && !control
             .head
@@ -149,7 +160,7 @@ fn load(path: &Path) -> Result<ControlFile> {
     Ok(control)
 }
 
-fn save(path: &Path, control: &ControlFile) -> Result<()> {
+pub(super) fn save(path: &Path, control: &ControlFile) -> Result<()> {
     let mut bytes = serde_json::to_vec_pretty(control)?;
     bytes.push(b'\n');
     if bytes.len() as u64 > MAX_CONTROL {
@@ -236,7 +247,7 @@ fn apply_redo(path: &Path, control: &ControlFile) -> Result<()> {
 }
 
 impl TimelineStore {
-    async fn control_operation<T, F>(&self, agent_id: &str, operation: F) -> Result<T>
+    pub(super) async fn control_operation<T, F>(&self, agent_id: &str, operation: F) -> Result<T>
     where
         T: Send + 'static,
         F: FnOnce(&Path, ControlFile) -> Result<T> + Send + 'static,
@@ -375,76 +386,6 @@ impl TimelineStore {
             }) {
                 control.head.provider_switch = None;
                 control.marker_redo = None;
-                save(path, &control)?;
-            }
-            Ok(())
-        })
-        .await
-    }
-
-    /// Reservation only. No retirement/rewind feature is implied by this API.
-    pub async fn begin_rewind(
-        &self,
-        agent_id: &str,
-        intent_id: &str,
-        message_id: &str,
-    ) -> Result<TimelineRewindIntent> {
-        let (intent_id, message_id) = (intent_id.to_owned(), message_id.to_owned());
-        self.control_operation(agent_id, move |path, mut control| {
-            if control.head.rewind.is_some() {
-                return Err(StorageError::TimelineRewindPending);
-            }
-            if control.head.provider_switch.is_some() {
-                return Err(StorageError::TimelineSwitchPending);
-            }
-            let mut reader = BufReader::new(File::open(path)?);
-            let mut target = None;
-            loop {
-                let mut line = Vec::new();
-                let n = reader
-                    .by_ref()
-                    .take(4 * 1024 * 1024 + 2)
-                    .read_until(b'\n', &mut line)?;
-                if n == 0 || line.last() != Some(&b'\n') {
-                    break;
-                }
-                if n > 4 * 1024 * 1024 + 1 {
-                    return Err(StorageError::Invalid("timeline row exceeds 4 MiB"));
-                }
-                let row: TimelineRow = serde_json::from_slice(&line)?;
-                if row.entry.item["type"] == "user_message"
-                    && row.entry.item["clientMessageId"] == message_id
-                {
-                    target = Some(row.seq);
-                    break;
-                }
-            }
-            let target_seq = target.ok_or(StorageError::TimelineRewindTarget)?;
-            if target_seq <= control.head.active_segment_start_seq {
-                return Err(StorageError::TimelineRewindSegmentBoundary);
-            }
-            let intent = TimelineRewindIntent {
-                id: intent_id,
-                message_id,
-                target_seq,
-            };
-            control.head.rewind = Some(intent.clone());
-            save(path, &control)?;
-            Ok(intent)
-        })
-        .await
-    }
-
-    pub async fn abandon_rewind(&self, agent_id: &str, intent_id: &str) -> Result<()> {
-        let intent_id = intent_id.to_owned();
-        self.control_operation(agent_id, move |path, mut control| {
-            if control
-                .head
-                .rewind
-                .as_ref()
-                .is_some_and(|intent| intent.id == intent_id)
-            {
-                control.head.rewind = None;
                 save(path, &control)?;
             }
             Ok(())
