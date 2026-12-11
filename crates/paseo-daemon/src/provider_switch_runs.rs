@@ -1,5 +1,5 @@
-//! Internal first-turn switch transaction. Public admission remains gated until
-//! queue/retry and legacy-client history contracts have passed their own gates.
+//! First-turn switch transactions and queued delivery. Public admission remains
+//! gated until legacy-client history contracts have passed their own gates.
 use super::*;
 use crate::provider_handoff::{self, HandoffInput};
 use paseo_storage::ProviderSwitchInput;
@@ -69,10 +69,6 @@ fn target_record(source: &AgentRecord, settings: &Value) -> Result<AgentRecord> 
 impl ProviderRuns {
     /// Caller holds this Agent's request lock, including preparation, commit and
     /// first-turn admission. No prompt can reach the target before its receipt.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "public switch lifecycle is gated")
-    )]
     pub(super) async fn switch_first_turn(&self, id: &str, turn: &QueuedTurn) -> Result<()> {
         let settings = turn
             .provider_switch
@@ -94,13 +90,25 @@ impl ProviderRuns {
             .agents
             .get(id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
-        let target = target_record(
-            &source,
-            &serde_json::to_value(settings).expect("switch settings"),
-        )?;
-        if source.provider == target.provider {
-            return Err(DispatchError::conflict("Agent is already on provider"));
-        }
+        let retry = if source.provider == settings.provider.as_str() {
+            Some(
+                self.inner
+                    .timeline
+                    .empty_provider_switch_segment(id)
+                    .await?
+                    .ok_or_else(|| DispatchError::conflict("Agent is already on provider"))?,
+            )
+        } else {
+            None
+        };
+        let target = if retry.is_some() {
+            (*source).clone()
+        } else {
+            target_record(
+                &source,
+                &serde_json::to_value(settings).expect("switch settings"),
+            )?
+        };
         let permit = self
             .inner
             .processes
@@ -108,7 +116,7 @@ impl ProviderRuns {
             .try_acquire_owned()
             .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
         let prepared = if target.provider == "pi" {
-            PreparedTarget::Pi(Box::new(self.prepare_pi(&target, true).await?))
+            PreparedTarget::Pi(Box::new(self.prepare_pi(&target, retry.is_none()).await?))
         } else {
             let env = source
                 .extra
@@ -124,9 +132,13 @@ impl ProviderRuns {
                 .await?,
             )
         };
-        let committed = self
-            .commit_prepared_switch(&source, &target, turn, &prepared)
-            .await;
+        let committed = if let Some(marker) = retry {
+            self.switch_handoff(&source, &target.provider, Some(&marker))
+                .await
+        } else {
+            self.commit_prepared_switch(&source, &target, turn, &prepared)
+                .await
+        };
         let handoff = match committed {
             Ok(handoff) => handoff,
             Err(error) => {
@@ -168,12 +180,75 @@ impl ProviderRuns {
         Ok(())
     }
 
-    async fn commit_prepared_switch(
+    pub(super) async fn run_queued_switch(&self, id: &str, turn: &QueuedTurn) -> Result<()> {
+        self.inner.timeline.reconcile_provider_switch(id).await?;
+        let source = self
+            .inner
+            .storage
+            .agents
+            .get(id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        let settings = turn.provider_switch.as_ref().expect("queued switch");
+        if source.provider != settings.provider.as_str()
+            || self
+                .inner
+                .timeline
+                .empty_provider_switch_segment(id)
+                .await?
+                .is_some()
+        {
+            return self.switch_first_turn(id, turn).await;
+        }
+        // The queue can contain several switches to the same target. Once its
+        // first prompt is admitted, subsequent ones apply settings and send an
+        // ordinary prompt; they neither create another marker nor repeat history.
+        let settings = serde_json::to_value(settings).expect("switch settings");
+        if settings["providerOptions"]
+            .as_object()
+            .is_some_and(|options| !options.is_empty())
+        {
+            return Err(DispatchError::unsupported(
+                "Provider options are not integrated yet",
+            ));
+        }
+        if let Some(mode) = settings["modeId"].as_str().filter(|mode| !mode.is_empty()) {
+            parse_permission_mode(mode)?;
+        }
+        let mut changes = BTreeMap::new();
+        for key in ["model", "modeId", "thinkingOptionId"] {
+            if let Some(value) = settings[key].as_str().filter(|value| !value.is_empty()) {
+                changes.insert(key.to_owned(), json!(value));
+            }
+        }
+        if !changes.is_empty() {
+            self.inner
+                .storage
+                .agents
+                .update(id, move |record| {
+                    for (key, value) in changes {
+                        record.extra.insert(key.clone(), value.clone());
+                        if let Some(config) = record
+                            .extra
+                            .get_mut("config")
+                            .and_then(Value::as_object_mut)
+                        {
+                            config.insert(key, value);
+                        }
+                    }
+                    record.updated_at = crate::dispatch::now();
+                    Ok(())
+                })
+                .await?;
+        }
+        self.start_plain_batch_locked(id, std::slice::from_ref(turn))
+            .await
+    }
+
+    async fn switch_handoff(
         &self,
         source: &AgentRecord,
-        target: &AgentRecord,
-        turn: &QueuedTurn,
-        prepared: &PreparedTarget,
+        to_provider: &str,
+        marker: Option<&Value>,
     ) -> Result<Value> {
         let id = &source.id;
         let page = self
@@ -184,14 +259,21 @@ impl ProviderRuns {
                 json!({"provider":source.provider}),
             )
             .await?;
-        let handoff = provider_handoff::build(&HandoffInput {
-            rows: page["payload"]["entries"]
-                .as_array()
-                .cloned()
-                .ok_or_else(|| DispatchError::internal("Invalid switch history"))?,
+        let mut rows = page["payload"]["entries"]
+            .as_array()
+            .cloned()
+            .ok_or_else(|| DispatchError::internal("Invalid switch history"))?;
+        if let Some(marker) = marker {
+            rows.retain(|row| row["seqEnd"].as_u64() < marker["seq"].as_u64());
+        }
+        Ok(provider_handoff::build(&HandoffInput {
+            rows,
             has_older: page["payload"]["hasOlder"] == true,
-            from_provider: source.provider.clone(),
-            to_provider: target.provider.clone(),
+            from_provider: marker
+                .and_then(|marker| marker["fromProvider"].as_str())
+                .unwrap_or(&source.provider)
+                .to_owned(),
+            to_provider: to_provider.to_owned(),
             agent_title: source
                 .extra
                 .get("title")
@@ -199,7 +281,18 @@ impl ProviderRuns {
                 .map(str::to_owned),
             cwd: Some(source.cwd.clone()),
             budget_chars: None,
-        });
+        }))
+    }
+
+    async fn commit_prepared_switch(
+        &self,
+        source: &AgentRecord,
+        target: &AgentRecord,
+        turn: &QueuedTurn,
+        prepared: &PreparedTarget,
+    ) -> Result<Value> {
+        let id = &source.id;
+        let handoff = self.switch_handoff(source, &target.provider, None).await?;
         let persistence = prepared.persistence();
         let from_model = source
             .extra

@@ -5,15 +5,7 @@ use paseo_storage::{ProviderSwitchInput, ProviderSwitchPhase};
 pub(super) enum SwitchCommand {
     // These typed commands are wired here before the public lifecycle calls them.
     // Keeping the public feature closed is intentional until queue/legacy passes.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "public switch lifecycle is gated")
-    )]
     Begin(Box<ProviderSwitchInput>),
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "public switch lifecycle is gated")
-    )]
     Commit {
         intent_id: String,
         event: Value,
@@ -30,6 +22,7 @@ pub(super) enum SwitchCommand {
     )]
     Abandon(String),
     Recover,
+    EmptySegment,
 }
 
 fn persistence_id(handle: &Value) -> Option<&str> {
@@ -99,6 +92,42 @@ impl State {
         operation: SwitchCommand,
     ) -> Result<Value> {
         match operation {
+            SwitchCommand::EmptySegment => {
+                if manager.get(id).await.map_err(runs::manager_error)?.phase != AgentPhase::Idle {
+                    return Err(DispatchError::conflict("Agent is already running"));
+                }
+                if self.control.provider_switch.is_some()
+                    || self.control.active_segment_start_seq == 0
+                {
+                    return Ok(Value::Null);
+                }
+                let start = self.control.active_segment_start_seq;
+                let head = self.head;
+                let path = storage
+                    .home
+                    .path()
+                    .join("timelines")
+                    .join(format!("{id}.jsonl"));
+                // Scan the committed history with bounded memory. An evicted user
+                // receipt must still make the segment ineligible for retry.
+                tokio::task::spawn_blocking(move || {
+                    let mut marker = Value::Null;
+                    scan_history(&path, head, |row| {
+                        if row.seq == start && row.entry.item["type"] == "provider_switch" {
+                            marker =
+                                json!({"seq":start,"fromProvider":row.entry.item["fromProvider"]});
+                        }
+                        if row.seq > start && row.entry.item["type"] == "user_message" {
+                            marker = Value::Null;
+                            return Ok(false);
+                        }
+                        Ok(true)
+                    })?;
+                    Ok(marker)
+                })
+                .await
+                .map_err(|_| DispatchError::internal("Timeline reader failed"))?
+            }
             SwitchCommand::Begin(input) => {
                 let record = storage
                     .agents

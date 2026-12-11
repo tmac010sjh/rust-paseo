@@ -8,10 +8,6 @@ const OMITTED: &str = "[Earlier chat history omitted]\n";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "public switch lifecycle is gated")
-)]
 pub(crate) struct HandoffInput {
     pub(crate) rows: Vec<Value>,
     pub(crate) has_older: bool,
@@ -371,10 +367,6 @@ fn wrap(input: &HandoffInput, body: &str) -> String {
     format!("<chat-history-summary>\n{header}\n\n{body}\n</chat-history-summary>")
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "public switch lifecycle is gated")
-)]
 pub(crate) fn build(input: &HandoffInput) -> Value {
     let budget = input.budget_chars.unwrap_or(DEFAULT_BUDGET);
     let has_older = input.has_older || input.rows.len() > TAIL_LIMIT;

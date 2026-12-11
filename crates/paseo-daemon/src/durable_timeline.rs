@@ -388,6 +388,16 @@ impl DurableTimeline {
         Ok(())
     }
 
+    /// Caller also holds the Agent lifecycle lock until retry admission.
+    pub(crate) async fn empty_provider_switch_segment(&self, id: &str) -> Result<Option<Value>> {
+        let marker = self
+            .request(id, |reply| {
+                Command::ProviderSwitch(switches::SwitchCommand::EmptySegment, reply)
+            })
+            .await?;
+        Ok((!marker.is_null()).then_some(marker))
+    }
+
     fn validate_event(event: Value) -> Result<Value> {
         let event: paseo_protocol::AgentStreamEvent = serde_json::from_value(event)
             .map_err(|_| DispatchError::invalid("Invalid stream event"))?;

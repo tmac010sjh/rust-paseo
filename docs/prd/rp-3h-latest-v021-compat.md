@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 13 轮正式迭代；`f98cf68` 已提交 103 项发布版 Node handoff 对拍和 Pi 源文件恢复边界；正在完成内部首 turn 事务与离线 process peer 故障回归，公开 switch/rewind feature 仍关闭。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。前轮完整门禁见 §22–24 及 `docs/validation/rp-3h-round11.json`；本轮结果将写入独立 round13 证据，不把内部阶段当公开 RPC 验收。
+- 状态：第 14 轮正式迭代；当前 `15b88d2` 已修正旧 Pi peer 的持久身份与 Clippy 测试写法，正在复核第13轮失败门禁，并接通持久队列的内部切换投递、同 Provider 空分段恢复与重复目标的排队 fallback。公开 switch/rewind feature 仍关闭。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。前轮完整门禁见 §22–24 及 `docs/validation/rp-3h-round11.json`；本轮结果写入独立 round14 证据，不把内部阶段当公开 RPC 验收。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -236,6 +236,16 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 已通过首 turn 故障向量确认目标 turn_failed 应以 error 状态持久化；普通 turn 的同一 writer 终结路径同步修正为 error（使用固定脱敏 lastError），不能成功/失败均写 idle。后续新 receipt 清除旧错误，cancel 仍为 idle。
 
 完整 workspace 首次实跑发现第12轮 Pi 持久化校验与三个旧离线 peer 不一致：CLI 生命周期内联 peer、CLI structured peer、Daemon cli_rpcs env probe 仅伪造 get_state sessionId、未建立 `--session` 文件。按 §24 的真实身份合同修正这些测试夹具：在显式 session 路径读取/写入与 get_state 相同的 session header，记录真实 cwd；不放松运行时路径/身份校验，不修改生产 Pi 或历史验证结果。随后按最新提交重跑完整门禁。
+
+## 27. 第 14 轮队列切换与空分段恢复（实现前）
+
+第13轮失败日志仅证明旧快照的 workspace/Clippy 尚未通过；先在 `15b88d2` 重跑 CLI 生命周期，再按本轮最终树跑 workspace、严格 Clippy/fmt。任何尚未收尾的日志不写作通过。
+
+持久队列 claim 的 switch 分组必须且只能有一项，接通 §26 的内部首 turn 操作；前缀仍在源 Provider，切换 marker/首 receipt 后后缀在目标 Provider。拒绝准备/提交前失败时保留切换项并 hold 整个剩余队列；已有 receipt 的项按防重投合同移出，失败不能把 switch 原文送进源会话。恢复先修复 durable intent，再判断 provider。若队列目标已是当前 Provider，按发布版 `runQueuedProviderSwitch` 先尝试空分段恢复；若该分段已经有 user receipt，则只应用非空的 model/mode/thinking 设置后当普通 prompt 投递，不增加 marker、不再次附 handoff。providerOptions 非空仍明确 unsupported，不虚报配置能力。
+
+同 Provider 的直接重试仅允许 committed marker 之后从未接纳过 user receipt 的空分段。由 Timeline 单 writer 检查当前分段与真实持久历史，不能仅因内存尾窗未见 user 就放行；非空分段直接切换仍拒绝。恢复复用已提交目标 persistence，重新准备相同原生会话，不新增 marker/previousSessions/目标 Pi 文件；handoff 只取 marker 以前的历史，使用原 marker 的 fromProvider。配置修复后的重试参数不能覆盖已经提交的目标配置。真实离线 process peer 覆盖重启后的空分段首 turn、已接受 prompt 后拒绝、队列重复目标 fallback、多个切换分组/前后缀、失败 hold 与撤回；独立 Node Oracle 对空分段和重复目标 fallback 的相同边界逐项冻结。本阶段继续关闭公开 switch RPC/feature，待旧客户端 marker/游标和公开 SDK 差分通过后统一放行。
+
+本轮阶段结果：当前 CLI lifecycle 3 项通过；新增及既有内部 switch 测试共 12 项全部通过，Daemon lib/tests 严格 Clippy 通过。包括真实三个进程适配器的队列分段、拒绝 hold/withdraw、same-target 配置 fallback、Codex/Pi 重启空分段复用，以及 marker/receipt 被 520 行历史淘汰后的拒绝。该结果不替代完整 workspace 或公开 SDK 门禁；Node retry Oracle 正在独立实跑。
 
 ## 11. 第 4 轮队列实现前合同
 

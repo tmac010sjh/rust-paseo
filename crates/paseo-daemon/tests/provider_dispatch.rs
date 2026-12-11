@@ -183,7 +183,7 @@ async fn reaped(logs: Vec<Value>) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn restored_provider_switch_is_held_without_sending_source_prompt_or_suffix() {
+async fn restored_unsupported_provider_options_are_held_without_sending_source_prompt_or_suffix() {
     let fixture = Fixture::new(1).await;
     let agent = fixture.create("claude").await;
     fixture.dispatcher.shutdown().await;
@@ -200,7 +200,8 @@ async fn restored_provider_switch_is_held_without_sending_source_prompt_or_suffi
         })
     };
     let mut switched = item("switch", 1);
-    switched["provider_switch"] = json!({"provider":"pi","model":null});
+    switched["provider_switch"] =
+        json!({"provider":"pi","model":null,"providerOptions":{"unsupported":true}});
     paseo_storage::write_json_atomic(
         &queue_path,
         &json!({
@@ -235,7 +236,7 @@ async fn restored_provider_switch_is_held_without_sending_source_prompt_or_suffi
     }
     assert_eq!(
         entries[0]["value"]["providerSwitch"],
-        json!({"provider":"pi","model":null})
+        json!({"provider":"pi","model":null,"providerOptions":{"unsupported":true}})
     );
     assert_eq!(queue["payload"]["snapshot"]["meta"]["held"], true);
     assert!(fixture.logs("prompt").await.is_empty());

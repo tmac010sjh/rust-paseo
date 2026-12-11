@@ -566,16 +566,21 @@ impl ProviderRuns {
     }
 
     async fn start_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
-        // Until their lifecycle is wired, retain restored switch/mode messages
-        // as held queue entries. Never send them as ordinary source prompts.
-        if batch
-            .iter()
-            .any(|turn| turn.provider_switch.is_some() || turn.session_mode.is_some())
-        {
+        if batch.iter().any(|turn| turn.session_mode.is_some()) {
             return Err(DispatchError::unsupported(
-                "Queued provider changes are not integrated yet",
+                "Queued session modes are not integrated yet",
             ));
         }
+        if batch.iter().any(|turn| turn.provider_switch.is_some()) {
+            if batch.len() != 1 {
+                return Err(DispatchError::internal("Invalid provider switch batch"));
+            }
+            return self.run_queued_switch(id, &batch[0]).await;
+        }
+        self.start_plain_batch_locked(id, batch).await
+    }
+
+    async fn start_plain_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
         let record = self
             .inner
             .storage

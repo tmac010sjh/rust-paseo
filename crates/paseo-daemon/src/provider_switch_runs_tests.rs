@@ -3,6 +3,10 @@ use super::*;
 
 #[path = "provider_switch_fault_tests.rs"]
 mod fault_tests;
+#[path = "provider_switch_queue_tests.rs"]
+mod queue_tests;
+#[path = "provider_switch_retry_tests.rs"]
+mod retry_tests;
 
 fn turn(provider: &str, message: &str, text: &str) -> QueuedTurn {
     QueuedTurn {
