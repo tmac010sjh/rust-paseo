@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 19 轮正式迭代；`58db3cd` 已通过真实发布 SDK/CLI 切换差分并开放 providerSwitching。`9997779` 发现公开 RPC 与核心 Workspace 活动差分已通过；全树门禁发现旧目录测试仍假定创建顺序及 includeInternal 可见性，按下述 §33 修复后重跑。完整 attention、rewind 与配置/工具合同仍待完成。
+- 状态：第 20 轮正式迭代；`e6b26f7` 持久 attention、公开清除/标未读及归档修复已通过固定 SHA 的完整门禁（99 组/693 项 workspace、严格 Clippy/fmt、8 组 SDK/CLI 回归）。`providerSwitching` 已开放；完整 discovery、rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -308,6 +308,14 @@ attention 阶段已接入真实持久生命周期：前台 prompt 接纳时清�
 真实 Node/Rust SDK 首次完整对拍仅在归档 Agent 的未读字段上发现差异：发布版 `agent/agent-archive.js::buildArchivedAgentRecord` 在归档时清空 requiresAttention/reason/timestamp，并保持 updatedAt 不倒退、仅把 running/initializing 的持久 lastStatus 归一为 idle；归档后的 snapshot 仍为 closed。本轮按该真实 helper 补归档原子事务，并增加独立向量；保留既有 cancel fence，归档提交使用取消前的 lastStatus 归一化，不把取消的临时 idle 状态写成原始状态。清除接口对历史已归档记录继续 no-op，不以清除动作修复旧归档数据。复测通过前不宣称 SDK 差分通过。
 
 上述阶段暂不宣告 discoveryQuery 或 workspaceMarkUnread；仍需公开 SDK/重启对拍及整包门禁。permission 通知投递、终端活动、原生 subagent 活动来源仍未验收，不将返回的纯 attention edge 冒称完整通知系统。用户清除与 turn 终结按同一个有界 writer 串行执行，已受理的修改不随 RPC 响应取消；新增 Rust 竞态测试验证读后迟到的旧 token completion 不重新置位、后台与内部 turn 无人工未读。`scripts/rp-3h-attention-e2e.mjs` 用未经改动的新旧 SDK/隔离真实 Node/Rust 和离线 Provider 跑正常完成、旧 SDK 清除、Workspace 清除、root 标未读、拒绝重标、批量、运行中清除/拒绝、cancel、重复刷新及重启持久化；最终回归入口为 `scripts/rp-3h-round19-verify.py`，未通过前不宣称本轮全树通过。
+
+## 34. 第 20 轮 attention 门禁归档与 rewind 恢复合同（实现前）
+
+`e6b26f7d1c98744e612aa4867807167c267b3426` 固定提交的完整 workspace 99 组/693 项、严格 all-targets Clippy、fmt、Daemon/CLI build、8 个 Oracle 与 8 组真实 SDK/CLI 回归全部通过；验证期间源码未变，脱敏结果见 `docs/validation/rp-3h-round19-attention.json`。attention SDK 覆盖新旧客户端、隔离 Node/Rust、归档清理及重启。`0806364` 集成主干仍为本分支祖先，无新增待合入提交。未完成通知/终端/原生 subagent 与其他受门控语义，继续关闭 discoveryQuery / timelineRewindOperations / workspaceMarkUnread，不以阶段回归代替最终验收。
+
+rewind 先对照发布版 `AgentTimeline` / `MemoryTimelineBackend` 冻结真实操作序列、恢复判断与分页向量，再实现。`beginRewind` 只接受活动投影 prompt 的 `item.messageId`，不是单凭 clientMessageId 或 providerMessageId 查找；源分段 prompt 不得越过最近 marker。持久 cut 为 `{kind:at_target}` 或 `{kind:after,retainedMessageId:string|null}`；记录 cut 不提前删除历史、不消费 seq，错误 intent ID 幂等 no-op。恢复判断只比较当前 provider 分段中 provider 已确认的 prompt：省略 clientMessageId 的导入历史视为已确认，submitted prompt 必须有 providerMessageId；空历史为 unknown，完整前缀为 unchanged，结束于目标前的真前缀为 applied，其余不擅自提交或回滚。cut 的退休起点可早于 target（provider 粗粒度回退、夹带未确认 prompt），但不能晚于 target、落在 marker 或找不到保留锚点。
+
+本阶段先完成可复用的存储预约、cut 持久化、边界解析与恢复判断，对同一真实 Node 向量逐项比较；独立临时 home 验证重启、失败不改原文、旧 control 兼容、取消后已受理修改继续完成、分片/跨 store 串行所有权。完整 retirement 提交、分页覆盖、迟到输出抑制、子 Agent 退休、Provider 实际 rewind 及新旧客户端事件/epoch 验收仍独立推进；这些基础 API 不开放 RPC 或 feature，不能把记录 cut 当作已完成 rewind。新增证据、脚本与实现均记入 `docs/LEDGER.md`。
 
 ## 11. 第 4 轮队列实现前合同
 
