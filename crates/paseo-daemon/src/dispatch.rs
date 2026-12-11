@@ -1723,16 +1723,20 @@ impl SessionDispatcher {
         let req_id = text(request, "requestId")?;
         let agent_id = text(request, "agentId")?;
         let mode_id = text(request, "modeId")?;
-        let _ = parse_permission_mode(mode_id)?;
         let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
         let record = self
             .storage()
             .agents
             .get(agent_id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(rejected) = stale_provider_response(request, &record, "set_agent_mode_response")
+        {
+            return Ok(rejected);
+        }
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
+        let _ = parse_permission_mode(mode_id)?;
         let mode_owned = mode_id.to_owned();
         let ts = now();
         self.storage()
@@ -2086,6 +2090,11 @@ impl SessionDispatcher {
             .agents
             .get(agent_id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(rejected) =
+            stale_provider_response(request, &record, "set_agent_model_response")
+        {
+            return Ok(rejected);
+        }
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
@@ -2118,6 +2127,11 @@ impl SessionDispatcher {
             .agents
             .get(agent_id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(rejected) =
+            stale_provider_response(request, &record, "set_agent_thinking_response")
+        {
+            return Ok(rejected);
+        }
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
@@ -2425,6 +2439,21 @@ impl SessionDispatcher {
             json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page}),
         ))
     }
+}
+
+/// Caller holds the Agent's lifecycle lock across this guard and the mutation.
+fn stale_provider_response(request: &Value, record: &AgentRecord, kind: &str) -> Option<Value> {
+    let expected = request["expectedProvider"].as_str()?;
+    if expected == record.provider {
+        return None;
+    }
+    Some(reply(
+        kind,
+        json!({
+            "requestId":request["requestId"], "agentId":record.id, "accepted":false,
+            "error":format!("Cannot update settings for provider '{expected}' because agent {} is now using '{}'", record.id, record.provider),
+        }),
+    ))
 }
 
 fn visible(record: &Value, request: &Value) -> bool {

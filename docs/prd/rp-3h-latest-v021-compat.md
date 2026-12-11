@@ -171,6 +171,10 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 
 现有 mode/model/thinking setter 必须在持有同一 Agent 生命周期锁并读取最新持久记录后，检查 v0.21 的 `expectedProvider`。不匹配时按官方 `AgentConfigSession` 返回该 setter 的 `accepted=false` 响应，不写配置、不更改 updatedAt；匹配或省略时保留旧客户端合同。检查先于 mode/model/thinking 值的 provider 语义校验，防止陈旧页面的值用于新 provider。`agent.config.apply` 和 options 尚未完整支持时继续 unsupported，不因本小阶段开放 `providerSwitching`。测试覆盖三个 setter 的陈旧拒绝、匹配成功、旧版省略行为与重启后的配置不变。
 
+## 18. 三轮串行实测合同（实现前）
+
+`scripts/rp-3h-perf.mjs` 在每一轮依次启动真实 Node v0.21 / Rust Daemon（共 6 个隔离 home 与随机回环端口），全程使用离线 provider。两版官方 SDK 各执行 100 个串行 `getDaemonStatus(includeProviders=false)` 请求，另跑相同的 workspace / Agent 创建、离线单 turn 完成、官方 CLI status。记录启动、资源/turn/CLI 路径总耗时、两版 SDK 的本地状态 RPC P50/P95/P99 和采样 daemon 进程 RSS 峰值。RSS 不含 provider 与测试驱动进程，两端口径一致；不将离线 stub turn 的耗时声称为真实模型速度，不将小样本状态 RPC P99 外推到全部业务。每个样本带 SDK、基线版本、源码 revision、采样数与限制；只从三轮中位数计算本矩阵提速/内存比例，后续 provider 生命周期变更后应重跑最终样本。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
