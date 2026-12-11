@@ -213,15 +213,14 @@ async fn target_preparation_does_not_interrupt_running_source_or_rebind_its_iden
         .unwrap();
     timeout(Duration::from_secs(5), async {
         while fixture.logs("descendant").await.is_empty()
-            || fixture
+            || !fixture
                 .dispatcher
                 .storage()
                 .agents
                 .get(&fixture.agent)
                 .unwrap()
                 .extra
-                .get("providerResume")
-                .is_none()
+                .contains_key("providerResume")
         {
             sleep(Duration::from_millis(10)).await;
         }

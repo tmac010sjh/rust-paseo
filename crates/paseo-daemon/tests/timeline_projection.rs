@@ -270,9 +270,24 @@ async fn projected_and_canonical_retain_source_provider_with_agent_fallback() {
     let rows = vec![
         json!({"provider":"plugin","item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":1,"data":0}}),
         json!({"provider":"codex","item":{"type":"assistant_message","text":"imported"}}),
-        json!({"provider":null,"item":{"type":"user_message","text":"source unspecified"}}),
     ];
     let fixture = Fixture::seed(&rows).await;
+    // Seed normally fills in "pi". Append through storage to exercise a truly
+    // missing source, rather than an invalid explicit null provider on wire.
+    fixture
+        .dispatcher
+        .storage()
+        .timelines
+        .append(
+            AGENT,
+            paseo_storage::TimelineEntry {
+                timestamp: TIMESTAMP.into(),
+                item: json!({"type":"user_message","text":"source unspecified"}),
+                extra: Default::default(),
+            },
+        )
+        .await
+        .unwrap();
     let projected = fixture.page(json!({})).await;
     assert_eq!(projected["entries"][0]["provider"], "plugin");
     assert_eq!(projected["entries"][1]["provider"], "codex");
@@ -280,6 +295,7 @@ async fn projected_and_canonical_retain_source_provider_with_agent_fallback() {
     let canonical = fixture.page(json!({"projection":"canonical"})).await;
     assert_eq!(canonical["entries"][0]["provider"], "plugin");
     assert_eq!(canonical["entries"][1]["provider"], "codex");
+    assert_eq!(canonical["entries"][2]["provider"], "unknown");
 }
 
 #[tokio::test]
