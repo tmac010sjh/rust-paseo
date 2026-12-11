@@ -2,14 +2,12 @@
 //! Source rows are consumed, never retained; callers run this work off Tokio workers.
 use std::{collections::HashMap, sync::Arc};
 
+use paseo_protocol::{AgentMetric, AgentTimelineItem};
 use paseo_storage::TimelineRow;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{
-    dispatch::{DispatchError, Result},
-    durable_timeline::canonical,
-};
+use crate::dispatch::{DispatchError, Result};
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 8192;
@@ -39,6 +37,55 @@ struct Entry {
 }
 
 impl Entry {
+    /// Fuse canonical-to-projection conversion at the decoded row boundary.
+    fn from_row(row: &TimelineRow, provider: &str) -> Result<Self> {
+        let invalid = || DispatchError::internal("Invalid persisted timeline event");
+        if row.seq == 0
+            || row.seq > crate::timeline::MAX_SAFE_SEQUENCE
+            || row
+                .entry
+                .extra
+                .get("provider")
+                .is_some_and(|value| !value.is_string())
+        {
+            return Err(invalid());
+        }
+        let turn_id = row
+            .entry
+            .extra
+            .get("turnId")
+            .map(|value| value.as_str().ok_or_else(invalid))
+            .transpose()?
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
+        let item: AgentTimelineItem =
+            serde_json::from_value(row.entry.item.clone()).map_err(|_| invalid())?;
+        let turn_metrics = row
+            .entry
+            .extra
+            .get("turnMetrics")
+            .map(|value| {
+                serde_json::from_value::<Vec<AgentMetric>>(value.clone())
+                    .map(|metrics| serde_json::to_value(metrics).expect("protocol metrics"))
+                    .map_err(|_| invalid())
+            })
+            .transpose()?;
+        Ok(Self {
+            provider: provider.to_owned(),
+            item: serde_json::to_value(item).expect("protocol item"),
+            timestamp: row.entry.timestamp.clone(),
+            turn_id,
+            turn_metrics,
+            seq_start: row.seq,
+            seq_end: row.seq,
+            source_seq_ranges: vec![Range {
+                start_seq: row.seq,
+                end_seq: row.seq,
+            }],
+            collapsed: vec![],
+        })
+    }
+
     fn kind(&self) -> &str {
         self.item["type"].as_str().unwrap_or("")
     }
@@ -169,13 +216,10 @@ impl Projection {
     }
 
     pub(crate) fn append(&mut self, row: &TimelineRow) -> Result<()> {
-        let mut entry: Entry = serde_json::from_value(canonical(row)?)
-            .map_err(|_| DispatchError::internal("Invalid timeline entry"))?;
-        // Node session emits the Agent snapshot's provider for every projected
-        // entry, even when the canonical source came from a plugin.
-        entry.provider.clone_from(&self.provider);
-        // Node makeCanonicalEntries omits an empty turnId as well as a missing one.
-        entry.turn_id = entry.turn_id.filter(|id| !id.is_empty());
+        self.append_entry(Entry::from_row(row, &self.provider)?)
+    }
+
+    fn append_entry(&mut self, entry: Entry) -> Result<()> {
         let identity = entry.identity();
         let same_identity = identity
             .as_ref()
@@ -481,6 +525,209 @@ fn budget_error() -> DispatchError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::durable_timeline::canonical;
+
+    fn reference_entry(row: &TimelineRow, provider: &str) -> Result<Entry> {
+        let mut entry: Entry = serde_json::from_value(canonical(row)?)
+            .map_err(|_| DispatchError::internal("Invalid timeline entry"))?;
+        entry.provider = provider.into();
+        entry.turn_id = entry.turn_id.filter(|id| !id.is_empty());
+        Ok(entry)
+    }
+
+    fn row_with(item: Value) -> TimelineRow {
+        serde_json::from_value(json!({"seq":1,"timestamp":"not-a-date","item":item})).unwrap()
+    }
+
+    fn equal_adapter(row: &TimelineRow) {
+        let expected = reference_entry(row, "session-provider");
+        let actual = Entry::from_row(row, "session-provider");
+        match (actual, expected) {
+            (Ok(actual), Ok(expected)) => assert_eq!(
+                serde_json::to_value(actual).unwrap(),
+                serde_json::to_value(expected).unwrap(),
+                "{row:?}"
+            ),
+            (Err(actual), Err(expected)) => assert_eq!(
+                (actual.code, actual.message),
+                (expected.code, expected.message),
+                "{row:?}"
+            ),
+            (actual, expected) => panic!(
+                "acceptance differs: actual={} expected={} row={row:?}",
+                actual.is_ok(),
+                expected.is_ok()
+            ),
+        }
+    }
+
+    #[test]
+    fn typed_adapter_matches_canonical_fields_defaults_and_rejections() {
+        let fixtures: Vec<Value> =
+            serde_json::from_str(include_str!("../fixtures/projection-cases.json")).unwrap();
+        let mut items: Vec<Value> = fixtures
+            .iter()
+            .flat_map(|fixture| {
+                fixture["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|row| row["item"].clone())
+            })
+            .collect();
+        items.extend([
+            json!({"type":"error","message":"bad"}),
+            json!({"type":"notification","level":"warning","message":"notice"}),
+            json!({"type":"compaction","status":"completed","preTokens":1}),
+            json!({"type":"todo","items":[]}),
+            json!({"type":"user_message","text":"image","images":[{"id":"i","fileName":"f","mimeType":"image/png","size":1.0,"path":"p","unknown":true}]}),
+            json!({"type":"tool_call","callId":"default-error","name":"shell","detail":{"type":"unknown","input":null,"output":null},"status":"running"}),
+            json!({"type":"plugin","id":"x","pluginId":"p","kind":"k","version":1,"data":{"__proto__":1,"nested":[null,1,true]}}),
+        ]);
+        for item in items {
+            let mut row = row_with(item.clone());
+            equal_adapter(&row);
+            row.entry.extra.insert("provider".into(), json!("plugin"));
+            row.entry.extra.insert("turnId".into(), json!(""));
+            row.entry.extra.insert(
+                "turnMetrics".into(),
+                json!([
+                    {"label":"tokens","value":"42","tone":"ok","unknown":true}
+                ]),
+            );
+            equal_adapter(&row);
+            row.entry.extra.insert("turnMetrics".into(), json!([]));
+            equal_adapter(&row);
+            // Test every field missing, null or ill-typed; optional fields may
+            // be accepted but must normalize identically to the old adapter.
+            for key in item.as_object().unwrap().keys() {
+                for replacement in [None, Some(Value::Null), Some(json!([1, 2]))] {
+                    let mut changed = row_with(item.clone());
+                    match replacement {
+                        None => {
+                            changed.entry.item.as_object_mut().unwrap().remove(key);
+                        }
+                        Some(value) => {
+                            changed.entry.item[key] = value;
+                        }
+                    }
+                    equal_adapter(&changed);
+                }
+            }
+            row.entry.item["unknown"] = json!({"extra":true});
+            row.entry.extra.insert("unknown".into(), json!(true));
+            equal_adapter(&row);
+        }
+        let item = json!({"type":"assistant_message","messageId":"","text":"hello"});
+        for field in ["provider", "turnId", "turnMetrics"] {
+            for value in [
+                Value::Null,
+                json!(false),
+                json!(42),
+                json!({}),
+                json!([]),
+                json!(""),
+                json!("source"),
+                json!([{"label":"L","value":1}]),
+                json!([{"label":"L","value":"1","tone":"unknown"}]),
+            ] {
+                let mut row = row_with(item.clone());
+                row.entry.extra.insert(field.into(), value);
+                equal_adapter(&row);
+            }
+        }
+        for seq in [
+            0,
+            1,
+            crate::timeline::MAX_SAFE_SEQUENCE,
+            crate::timeline::MAX_SAFE_SEQUENCE + 1,
+            u64::MAX,
+        ] {
+            let mut row = row_with(item.clone());
+            row.seq = seq;
+            equal_adapter(&row);
+        }
+    }
+
+    #[test]
+    fn typed_adapter_matches_complete_reference_projection_and_selection_errors() {
+        let fixtures: Vec<Value> =
+            serde_json::from_str(include_str!("../fixtures/projection-cases.json")).unwrap();
+        for fixture in fixtures {
+            let rows: Vec<TimelineRow> = fixture["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(index, row)| {
+                    let mut row = row.clone();
+                    row["seq"] = json!(index + 1);
+                    row["timestamp"] = json!("2026-12-09T00:00:00Z");
+                    serde_json::from_value(row).unwrap()
+                })
+                .collect();
+            let mut actual = Projection::new("pi".into());
+            let mut expected = Projection::new("pi".into());
+            for row in &rows {
+                actual.append(row).unwrap();
+                expected
+                    .append_entry(reference_entry(row, "pi").unwrap())
+                    .unwrap();
+                assert_eq!(
+                    serde_json::to_value(&actual.rows).unwrap(),
+                    serde_json::to_value(&expected.rows).unwrap()
+                );
+                assert_eq!(actual.sizes, expected.sizes);
+                assert_eq!(
+                    (actual.bytes, actual.ranges),
+                    (expected.bytes, expected.ranges)
+                );
+                assert_eq!(actual.identities, expected.identities);
+            }
+            for direction in ["tail", "after", "before"] {
+                for cursor in [
+                    None,
+                    Some(0),
+                    Some(1),
+                    Some(4),
+                    Some(rows.len() as u64),
+                    Some(rows.len() as u64 + 1),
+                ] {
+                    for limit in [0, 1, 2, 20] {
+                        for whole in [false, true] {
+                            for budget in [1, 512, MAX_BYTES] {
+                                let a = actual.select(
+                                    direction,
+                                    cursor,
+                                    limit,
+                                    whole,
+                                    rows.len() as u64,
+                                    budget,
+                                );
+                                let b = expected.select(
+                                    direction,
+                                    cursor,
+                                    limit,
+                                    whole,
+                                    rows.len() as u64,
+                                    budget,
+                                );
+                                match (a, b) {
+                                    (Ok(a), Ok(b)) => same_selection(&a, &b),
+                                    (Err(a), Err(b)) => {
+                                        assert_eq!((a.code, a.message), (b.code, b.message))
+                                    }
+                                    _ => {
+                                        panic!("selection acceptance differs: {}", fixture["name"])
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     fn assistant_rows(count: u64) -> Vec<Arc<TimelineRow>> {
         (1..=count).map(|seq| Arc::new(serde_json::from_value(json!({

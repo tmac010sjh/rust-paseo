@@ -104,42 +104,85 @@ try {
   ]) {
     const rows = base(); rows[649].item = replacement; cases.push({ name, rows });
   }
+  const corpus = JSON.parse(await readFile(new URL('../crates/paseo-daemon/fixtures/projection-cases.json', import.meta.url), 'utf8'));
+  cases.push(...corpus);
+  cases.push({ name: 'typed-fields-and-normalization', rows: [
+    { provider: 'plugin', turnId: '', ignored: true, item: { type: 'assistant_message', messageId: '', text: 'first', ignored: true }, turnMetrics: [{ label: 'tokens', value: '42', tone: 'ok', ignored: true }] },
+    { provider: 'codex', item: { type: 'assistant_message', text: 'second' } },
+    { item: { type: 'tool_call', callId: 'defaults', name: 'shell', status: 'running', detail: { type: 'shell', command: 'true', ignored: true } } },
+    { item: { type: 'plugin', pluginId: 'p', id: 'x', kind: 'test', version: 1, data: { nested: [null, 2, true] }, ignored: true }, turnMetrics: [] },
+    { item: { type: 'plugin', pluginId: 'p', id: 'x', kind: 'test', version: 2, data: { n: 2 } } },
+  ] });
   for (const [index, fixture] of cases.entries()) {
     stage = `seed-${fixture.name}`;
     const agentId = `00000000-0000-4000-8000-${String(index + 4200).padStart(12, '0')}`;
     assert.equal((await call({ type: 'agent.create.request', agentId, config: { provider: 'pi', cwd: home } })).type, 'agent.create.response');
     const rows = fixture.rows.map((row, index) => ({ provider: 'pi', ...row, seq: index + 1, timestamp: '2026-12-09T00:00:00Z' }));
-    for (const row of rows) schemas.AgentTimelineItemPayloadSchema.parse(row.item);
+    const normalized = rows.map(row => ({ ...row,
+      item: schemas.AgentTimelineItemPayloadSchema.parse(row.item),
+      ...(row.turnMetrics === undefined ? {} : { turnMetrics: row.turnMetrics.map(metric => schemas.AgentMetricSchema.parse(metric)) }),
+    }));
     await mkdir(join(home, 'timelines'), { recursive: true });
     await writeFile(join(home, 'timelines', `${agentId}.jsonl`), rows.map(row => JSON.stringify(row) + '\n').join(''));
-    const projection = new TimelineProjection(rows);
-    const bounds = { minSeq: 1, maxSeq: rows.length, nextSeq: rows.length + 1 };
+    const projection = new TimelineProjection(normalized);
+    const bounds = { minSeq: rows.length ? 1 : 0, maxSeq: rows.length, nextSeq: rows.length + 1 };
+    const boot = await call({ type: 'fetch_agent_timeline_request', agentId, limit: 1 });
+    assert.equal(boot.type, 'fetch_agent_timeline_response');
+    const { agent, epoch } = boot.payload;
+    for (const direction of ['tail', 'after', 'before'])
     for (const limit of [1, 20, 200, 0]) for (const wholeTurns of [false, true]) {
-      stage = `${fixture.name}/${limit}/${wholeTurns}`;
-      const expected = projection.selectPage({ bounds, direction: 'tail', limit, wholeTurns });
+      stage = `${fixture.name}/${direction}/${limit}/${wholeTurns}`;
+      const cursor = direction === 'tail' ? undefined : { epoch, seq: Math.floor(rows.length / 2) };
+      const expected = projection.selectPage({ bounds, direction, cursorSeq: cursor?.seq, limit, wholeTurns });
       const entries = JSON.parse(JSON.stringify(expected.entries.map(({ seq, providerMessageId, ...entry }) => ({ provider: 'pi', ...entry }))));
-      const actual = await call({ type: 'fetch_agent_timeline_request', agentId, direction: 'tail', limit, wholeTurns });
+      const actual = await call({ type: 'fetch_agent_timeline_request', agentId, direction, cursor, limit, wholeTurns });
+      const id = actual.payload.requestId;
       if (entries.reduce((sum, entry) => sum + Buffer.byteLength(JSON.stringify(entry)), 0) > 40 * 1024) {
-        assert.equal(actual.type, 'rpc_error'); assert.equal(actual.payload.code, 'INTERNAL_ERROR');
+        assert.deepEqual(actual, { type: 'rpc_error', payload: { requestId: id, code: 'INTERNAL_ERROR', error: 'Projected timeline page exceeds response budget' } });
         budgetRejections++;
         continue;
       }
-      assert.equal(actual.type, 'fetch_agent_timeline_response');
-      assert.deepEqual(actual.payload.entries, entries);
-      assert.deepEqual(actual.payload.window, bounds);
-      assert.equal(actual.payload.startCursor?.seq ?? null, expected.startSeq);
-      assert.equal(actual.payload.endCursor?.seq ?? null, expected.endSeq);
-      assert.equal(actual.payload.hasOlder, expected.hasOlder);
-      assert.equal(actual.payload.hasNewer, expected.hasNewer);
-      assert.equal(actual.payload.reset, false);
+      const selectedCursor = seq => seq === null ? null : { epoch, seq };
+      assert.deepEqual(actual, { type: 'fetch_agent_timeline_response', payload: {
+        requestId: id, agentId, agent, direction, projection: 'projected', epoch,
+        reset: false, staleCursor: false, gap: false, window: bounds,
+        startCursor: selectedCursor(expected.startSeq), endCursor: selectedCursor(expected.endSeq),
+        hasOlder: expected.hasOlder, hasNewer: expected.hasNewer, entries, error: null,
+      } });
       pages++;
     }
+  }
+  const rejectedRows = [
+    { provider: null }, { provider: 1 }, { turnId: null }, { turnId: 42 },
+    { turnMetrics: null }, { turnMetrics: {} },
+    { turnMetrics: [{ label: 'L', value: 1 }] },
+    { turnMetrics: [{ label: 'L', value: 'v', tone: 'bad' }] },
+    { item: { type: 'assistant_message', text: null } },
+    { item: { type: 'assistant_message', text: 'x', messageId: null } },
+    { item: { type: 'tool_call', callId: 'c', name: 'shell', status: 'running', error: 'bad', detail: { type: 'shell', command: 'true' } } },
+    { item: { type: 'plugin', id: 'x', kind: 'k', version: 1, data: null } },
+    { item: { type: 'compaction', status: 'bad' } },
+    { item: { type: 'unknown' } },
+  ];
+  let schemaRejections = 0;
+  for (const [index, change] of rejectedRows.entries()) {
+    stage = `schema-rejection-${index}`;
+    const row = { seqStart: 1, seqEnd: 1, sourceSeqRanges: [{ startSeq: 1, endSeq: 1 }], collapsed: [],
+      timestamp: '2026-12-09T00:00:00Z', provider: 'pi', item: { type: 'assistant_message', text: 'x' }, ...change };
+    assert.equal(schemas.AgentTimelineEntryPayloadSchema.safeParse(row).success, false);
+    const agentId = `00000000-0000-4000-8000-${String(4900 + index).padStart(12, '0')}`;
+    await call({ type: 'agent.create.request', agentId, config: { provider: 'pi', cwd: home } });
+    await writeFile(join(home, 'timelines', `${agentId}.jsonl`), JSON.stringify({ ...row, seq: 1 }) + '\n');
+    const actual = await call({ type: 'fetch_agent_timeline_request', agentId, limit: 20 });
+    assert.deepEqual(actual, { type: 'rpc_error', payload: { requestId: actual.payload.requestId,
+      code: 'INTERNAL_ERROR', error: 'Invalid persisted timeline event' } });
+    schemaRejections++;
   }
   stage = 'shutdown';
   socket.close(); child.kill('SIGTERM');
   const [code, signal] = await deadline(exited);
   assert.equal(code, 0); assert.equal(signal, null);
-  console.log(JSON.stringify({ passed: true, baseline: '@getpaseo/server@0.18.2', cases: cases.length, pages, budget_rejections: budgetRejections, schema_checked_frames: frames, scope: 'Node full-history TimelineProjection versus isolated release Rust WS; cold tail, boundary merges, fallback and response budget; no performance claim' }, null, 2));
+  console.log(JSON.stringify({ passed: true, baseline: '@getpaseo/server@0.18.2', cases: cases.length, pages, budget_rejections: budgetRejections, schema_checked_frames: frames, schema_rejections: schemaRejections, scope: 'Node full-history TimelineProjection versus isolated release Rust WS; complete tail/after/before responses, identity and turn merges, normalization, schema and budget rejection' }, null, 2));
 } catch {
   console.error(JSON.stringify({ passed: false, error: 'tail_oracle_failed', stage }));
   process.exitCode = 1;

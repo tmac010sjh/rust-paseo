@@ -466,6 +466,8 @@ impl DurableTimeline {
                 }
                 let mut projected = crate::timeline_projection::Projection::new(provider);
                 if hot {
+                    // Frozen hot rows and disk rows intentionally converge on
+                    // Projection::append's single typed-entry adapter.
                     for row in &frozen {
                         let decoded = row.decode(&decoded_rows)?;
                         projected.append(&decoded)?;
