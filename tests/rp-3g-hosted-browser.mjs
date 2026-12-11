@@ -14,7 +14,7 @@ const ORIGIN = 'https://app.paseo.sh';
 const target = process.env.CARGO_TARGET_DIR;
 assert(target && ['wt-rp-3g-hosted-client-compat', 'wt-merge-integration-main'].includes(path.basename(target)), 'explicit task or integration target required');
 const outputRoot = path.resolve(process.env.RP3G_EVIDENCE_DIR ?? path.join(ROOT, 'docs/validation'));
-assert(outputRoot.startsWith(`${ROOT}${path.sep}`), 'evidence must stay inside the current worktree');
+assert(outputRoot.startsWith(`${path.resolve(ROOT)}${path.sep}`), 'evidence must stay inside the current worktree');
 await mkdir(outputRoot, { recursive: true });
 const output = path.join(outputRoot, 'rp-3g-browser-round1.json');
 const evidenceDir = path.join(outputRoot, 'rp-3g-browser');
