@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 10 轮正式集成；切换 Timeline 分段 `a9cd079` 已提交，8 组 / 552 页真实 Node 对拍通过；已冻结 6 项真实 SDK 切换生命周期 Oracle，正在拆分目标会话准备与首 turn 准入。真实切换/rewind 生命周期尚未完成。已通过 `d2fbd7f` 合入当前最新集成主干 `0806364`（包含 rp-3g 的双父合并 `70d43b3` 与完整 Provider catalog 接线），本轮祖先检查确认无需重复 merge，前置限制解除。
+- 状态：第 10 轮正式集成；切换 Timeline 分段 `a9cd079` 已提交，8 组 / 552 页真实 Node 对拍通过；原生目标预启动 `36652d2`、17 项切换 intent Oracle `c207a8f`、有效缺省来源回归 `0420a6b` 均已提交。完整 workspace 97 个汇总 / 641 项通过，严格 Clippy 与 fmt 通过；真实切换/rewind 生命周期尚未完成。已通过 `d2fbd7f` 合入当前最新集成主干 `0806364`（包含 rp-3g 的双父合并 `70d43b3` 与完整 Provider catalog 接线），本轮祖先检查确认无需重复 merge，前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -194,6 +194,12 @@ Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以
 真实切换前必须将原生 codec 的握手/会话创建从发送 prompt 拆开：准备阶段只启动目标进程、收集 Ready 前已有的 persistence handle 并等待 Ready（Claude 的 native identity 可能在 Ready/首 prompt 后才出现，允许为空，不虚构或提前覆盖源 handle），不持有当前 Agent 的 run token、不覆盖源 persistence、不写 prompt/marker；失败与取消必须回收进程。普通 send 仍先提交持久 user receipt 再准备/发送，保持现有防重投合同，预启动 refactor 不能提前开放 providerSwitching。第一阶段覆盖 Claude/Codex 的只准备不发 prompt、握手失败/关闭回收、取消回收，以及普通运行已有 12 项集成回归。Pi 目前单 turn 启动不具备同样的准备边界，公开切换仍保持关闭，后续须接通持久 Pi RPC 与独立目标 session 文件。
 
 完整切换还须以 timeline 单 writer 所拥有的持久 intent 划分 preparing/committed；preparing 重启放弃，committed 重启按 target config/persistence 修复 registry，保持同一个 Agent 与历史、不重复 marker/首 prompt。持久 intent、切换 handoff、旧客户端 marker 可见性及首 turn 失败等未接通前不开放 feature。独立 `scripts/rp-3h-switch-intent-oracle.mjs` 直接驱动真实 `AgentTimeline` 与内存 backend，冻结 preparing/commit/complete/abandon、错误 intent ID、事件发布失败、模拟 backend 提交失败与切换/rewind 互斥的操作序列；结果保存为 `tests/fixtures/rp-3h-v021/switch-intent-oracle.json`。这些是上游状态语义向量，不是 Node 磁盘恢复或 Rust 切换完成的证明。本阶段的只准备测试和 Node 生命周期结果只证明各自边界，不宣称 Rust 已通过全部公开 switch RPC。
+
+## 22. 第 10 轮预启动阶段验收
+
+按 §20/§21 修正历史来源集成断言后，`cargo test --locked --workspace -j 1`（`CARGO_INCREMENTAL=0`、任务专用 target、`RUST_TEST_THREADS=1`）全部通过：97 个测试/文档测试汇总、641 项、0 ignored。新增 4 项原生目标准备测试验证只握手不投递/不写 receipt、不改源记录、Claude 迟到 identity、握手失败及取消后回收进程组、运行中源会话与 persistence 不受目标准备影响。12 项既有 Provider 集成与 14 项 Timeline 集成也通过。严格 `cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings` 和 fmt 退出 0；Cargo 单独保留上游集成已有 `paseo-providers` manifest 的 unused `paseo-storage` 提示，不把这条提示说成已清理。
+
+已重建当前 Daemon/CLI 并重新执行两版真实 SDK 对 Node/Rust 的目录（含官方 v0.21 CLI）、队列、通用订阅（含重连/独立释放）、连接客户端、密码 wire 以及密码 `--sdk`（含两版 SDK 和官方 v0.21 CLI 在线 remove）差分，均通过。独立 Oracle 包含协议盘点、两版各 65 项 CLI help、目录/search、queue、switch grouping、switch Timeline、设置 guard、密码状态/竞态、准入、真实 SDK switch 生命周期与 17 项 intent 语义。脱敏汇总和各次日志摘要见 `docs/validation/rp-3h-round10.json`；结果只证明本节阶段，不宣称 Rust 的公开 provider switch/rewind 已实现。没有在本轮重新采样性能；`rp-3h-perf-stage.json` 对应旧 revision `70df8ba`，不能用于证明当前 revision 的性能。
 
 ## 11. 第 4 轮队列实现前合同
 
