@@ -89,6 +89,9 @@ impl From<StorageError> for DispatchError {
     }
 }
 
+#[path = "attention_routes.rs"]
+mod attention_routes;
+
 /// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
@@ -376,6 +379,8 @@ impl SessionDispatcher {
             .filter(|kind| kind.len() <= 128)
             .unwrap_or("invalid")
             .to_owned();
+        let untracked_attention =
+            request_type == "clear_agent_attention" && request.get("requestId").is_none();
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
@@ -576,6 +581,9 @@ impl SessionDispatcher {
             Ok(response) => response,
             Err(error) => rpc_error(&request_id, &request_type, error),
         };
+        if untracked_attention && response["type"] != "rpc_error" {
+            return None;
+        }
         if let Some(context) = context {
             context.filter_timeline_page(&mut response);
             context.filter_workspace_status(&mut response);
@@ -1034,6 +1042,9 @@ impl SessionDispatcher {
                 let _ = &mut payload;
                 Ok(reply("send_agent_message_response", payload))
             }
+            "clear_agent_attention" => self.clear_agent_attention(request).await,
+            "workspace.clear_attention.request" => self.clear_workspace_attention(request).await,
+            "workspace.mark_unread.request" => self.mark_workspace_unread(request).await,
             "agent_permission_response" => {
                 let agent_id = text(request, "agentId")?;
                 let perm_request_id = text(request, "requestId")?;
@@ -1469,12 +1480,16 @@ impl SessionDispatcher {
         // Persistent marker is written after provider cleanup and before publishing
         // the in-memory archive state. No old run can commit past cancellation.
         let archived_at = timestamp.to_owned();
+        let previous_status = record.last_status.clone();
+        let previous_updated_at = record.updated_at.clone();
         self.storage()
             .agents
             .update(id, move |record| {
-                record.archived_at = Some(archived_at.clone());
-                record.updated_at = archived_at;
-                record.last_status = "closed".into();
+                // Cancellation is a run fence; its temporary idle snapshot must
+                // not replace the settled status or move a future update back.
+                record.last_status = previous_status;
+                record.updated_at = previous_updated_at;
+                crate::agent_attention::archive(record, &archived_at);
                 Ok(())
             })
             .await?;

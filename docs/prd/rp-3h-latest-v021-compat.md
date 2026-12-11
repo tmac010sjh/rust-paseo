@@ -301,6 +301,14 @@ Workspace 显式 status_priority 排序还依赖真实活动聚合；原 descrip
 
 下一阶段先对照发布版 AgentManager 的 attention 状态转换与 Session workspace clear/mark_unread：finished/error 为边沿触发的未读状态，清除后不能被普通快照/重复状态更新重新置位；新运行清除旧 attention；pending permission、内部/背景/归档 Agent 的规则独立验证。持久字段、运行时状态、发现 requiresAttention 过滤与 Workspace 聚合必须一致，修改走每 Agent 生命周期/单 writer 所有权且阻塞 I/O 离开 worker。先以独立只读 Node Oracle 冻结状态转换、冷记录和 Workspace 身份边界，再接线 Rust 并验公开 SDK/重启；完成前不开放 discoveryQuery，不将通知推送/OOS 功能混入本阶段。
 
+`7f79263` 阶段重新通过完整 workspace（98 组、687 项、0 ignored）、严格 all-targets Clippy、fmt、Daemon/CLI build、7 个 Oracle 与目录/发现/切换/队列/订阅/客户端/密码新旧 SDK/CLI 门禁；固定 revision 与日志摘要见 `docs/validation/rp-3h-round19-baseline.json`。此二进制在 attention 模块接线前完成构建；该报告只证明目录修复后的基线，不能替代本轮 attention 改动的验收。
+
+attention 阶段已接入真实持久生命周期：前台 prompt 接纳时清除旧提示；running→idle 生成 finished，进入 error 生成/升级 error，已有其他未读原因不被覆盖，背景/内部 Agent 不触发人工未读。`scripts/rp-3h-attention-oracle.mjs` 冻结并复跑 112 项边沿、12 项重复错误、120 项冷记录 clear/mark 和 60 项归档向量。Rust `agent_attention.rs` 对同一矩阵验证，普通状态持久化与单 writer 的 clear/mark 共用 storage keyed transaction。时间只在实际更改时更新，重复 clear 幂等；标未读拒绝 running/initializing、已有未读、internal/archived。已接通 `clear_agent_attention`（单 ID/批量、缺省 requestId 不产生成功响应）、`workspace.clear_attention.request` 与 `workspace.mark_unread.request`：Workspace clear 按身份清除、保留 pending permission/permission 原因、归档/internal 和同 cwd 的其他 workspace；mark 选择最近的已读 settled root，排除子 Agent、背景/内部/归档和父链循环。批量 workspace 操作独立返回每项结果，Agent batch 先验证全部 ID。
+
+真实 Node/Rust SDK 首次完整对拍仅在归档 Agent 的未读字段上发现差异：发布版 `agent/agent-archive.js::buildArchivedAgentRecord` 在归档时清空 requiresAttention/reason/timestamp，并保持 updatedAt 不倒退、仅把 running/initializing 的持久 lastStatus 归一为 idle；归档后的 snapshot 仍为 closed。本轮按该真实 helper 补归档原子事务，并增加独立向量；保留既有 cancel fence，归档提交使用取消前的 lastStatus 归一化，不把取消的临时 idle 状态写成原始状态。清除接口对历史已归档记录继续 no-op，不以清除动作修复旧归档数据。复测通过前不宣称 SDK 差分通过。
+
+上述阶段暂不宣告 discoveryQuery 或 workspaceMarkUnread；仍需公开 SDK/重启对拍及整包门禁。permission 通知投递、终端活动、原生 subagent 活动来源仍未验收，不将返回的纯 attention edge 冒称完整通知系统。用户清除与 turn 终结按同一个有界 writer 串行执行，已受理的修改不随 RPC 响应取消；新增 Rust 竞态测试验证读后迟到的旧 token completion 不重新置位、后台与内部 turn 无人工未读。`scripts/rp-3h-attention-e2e.mjs` 用未经改动的新旧 SDK/隔离真实 Node/Rust 和离线 Provider 跑正常完成、旧 SDK 清除、Workspace 清除、root 标未读、拒绝重标、批量、运行中清除/拒绝、cancel、重复刷新及重启持久化；最终回归入口为 `scripts/rp-3h-round19-verify.py`，未通过前不宣称本轮全树通过。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

@@ -53,6 +53,10 @@ enum Command {
     Begin(Vec<(Value, String)>, oneshot::Sender<Result<RunToken>>),
     Finish(RunToken, Value, oneshot::Sender<Result<()>>),
     Cancel(oneshot::Sender<Result<()>>),
+    Attention(
+        crate::agent_attention::Mutation,
+        oneshot::Sender<Result<bool>>,
+    ),
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
@@ -481,6 +485,15 @@ impl DurableTimeline {
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
     }
 
+    pub(crate) async fn attention(
+        &self,
+        id: &str,
+        operation: crate::agent_attention::Mutation,
+    ) -> Result<bool> {
+        self.request(id, |reply| Command::Attention(operation, reply))
+            .await
+    }
+
     pub(crate) async fn resume_run(&self, id: &str, token: RunToken, handle: Value) -> Result<()> {
         self.request(id, |reply| Command::Resume(token, handle, reply))
             .await
@@ -674,7 +687,7 @@ async fn run_writer(
                 Command::Publish(_, _, tx) | Command::ProviderSwitch(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Receipt(_, _, tx) => {
+                Command::Receipt(_, _, tx) | Command::Attention(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Begin(_, tx) => {
@@ -693,6 +706,9 @@ async fn run_writer(
             continue;
         }
         match command {
+            Command::Attention(operation, tx) => {
+                let _ = tx.send(crate::agent_attention::mutate(&storage, &id, operation).await);
+            }
             Command::ProviderSwitch(operation, tx) => {
                 let _ = tx.send(state.switch(&storage, &manager, &id, operation).await);
             }

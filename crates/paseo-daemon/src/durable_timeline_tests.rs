@@ -54,6 +54,130 @@ fn event(text: &str) -> Value {
     json!({"type":"timeline","provider":"pi","item":{"type":"assistant_message","text":text}})
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn attention_edges_are_durable_and_abandoned_clear_cannot_be_overwritten_by_stale_finish() {
+    use crate::agent_attention::Mutation;
+    let (home, timeline) = fixture().await;
+    let user = |turn: &str| json!({"type":"timeline","provider":"pi","turnId":turn,"item":{"type":"user_message","text":turn,"clientMessageId":turn}});
+    let first = timeline
+        .begin_run(AGENT, user("first"), "first".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        timeline.storage.agents.get(AGENT).unwrap().extra["requiresAttention"],
+        false
+    );
+    timeline
+        .finish_run(
+            AGENT,
+            first,
+            json!({"type":"turn_completed","provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    let record = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(record.extra["requiresAttention"], true);
+    assert_eq!(record.extra["attentionReason"], "finished");
+    assert!(record.extra["attentionTimestamp"].is_string());
+    // Once accepted, a caller losing its response must not cancel the read.
+    let (tx, rx) = oneshot::channel();
+    timeline
+        .cell(AGENT)
+        .await
+        .unwrap()
+        .send(Command::Attention(Mutation::Clear, tx))
+        .await
+        .unwrap();
+    drop(rx);
+    timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(
+        timeline.storage.agents.get(AGENT).unwrap().extra["requiresAttention"],
+        false
+    );
+    assert_eq!(
+        timeline
+            .finish_run(
+                AGENT,
+                first,
+                json!({"type":"turn_completed","provider":"pi"})
+            )
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert_eq!(
+        timeline.storage.agents.get(AGENT).unwrap().extra["requiresAttention"],
+        false
+    );
+    assert!(
+        timeline
+            .attention(AGENT, Mutation::MarkUnread)
+            .await
+            .unwrap()
+    );
+    let second = timeline
+        .begin_run(AGENT, user("second"), "second".into())
+        .await
+        .unwrap();
+    let before = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(before.extra["requiresAttention"], false);
+    assert!(
+        timeline
+            .attention(AGENT, Mutation::MarkUnread)
+            .await
+            .is_err()
+    );
+    assert_eq!(timeline.storage.agents.get(AGENT).unwrap(), before);
+    timeline
+        .finish_run(
+            AGENT,
+            second,
+            json!({"type":"turn_failed","provider":"pi","error":"redacted"}),
+        )
+        .await
+        .unwrap();
+    let failed = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(failed.last_status, "error");
+    assert_eq!(failed.extra["attentionReason"], "error");
+    assert_eq!(failed.extra["requiresAttention"], true);
+    let reopened = Storage::open(home.path()).await.unwrap();
+    assert_eq!(reopened.agents.get(AGENT).unwrap(), failed);
+}
+
+#[tokio::test]
+async fn background_and_internal_turns_never_raise_user_attention() {
+    for visibility in ["background", "internal"] {
+        let (_home, timeline) = fixture().await;
+        timeline
+            .storage
+            .agents
+            .update(AGENT, move |record| {
+                record.extra.insert(visibility.into(), json!(true));
+                Ok(())
+            })
+            .await
+            .unwrap();
+        for outcome in ["turn_completed", "turn_failed"] {
+            let user = json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":outcome,"clientMessageId":outcome}});
+            let token = timeline
+                .begin_run(AGENT, user, outcome.into())
+                .await
+                .unwrap();
+            let mut event = json!({"type":outcome,"provider":"pi"});
+            if outcome == "turn_failed" {
+                event["error"] = json!("redacted");
+            }
+            timeline.finish_run(AGENT, token, event).await.unwrap();
+            let record = timeline.storage.agents.get(AGENT).unwrap();
+            assert_eq!(
+                record.extra["requiresAttention"], false,
+                "{visibility} {outcome}"
+            );
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn accepted_append_survives_dropped_response_and_commits_before_broadcast() {
     let (_home, timeline) = fixture().await;

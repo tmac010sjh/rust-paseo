@@ -42,7 +42,7 @@ fn bucket(agent: &Value) -> &'static str {
         "done"
     }
 }
-fn root<'a>(agent: &'a Value, by_id: &HashMap<&str, &'a Value>) -> Option<&'a Value> {
+pub(crate) fn root<'a>(agent: &'a Value, by_id: &HashMap<&str, &'a Value>) -> Option<&'a Value> {
     let mut current = agent;
     let mut seen = HashSet::from([agent["id"].as_str()?]);
     loop {

@@ -163,7 +163,14 @@ async fn status(
     storage
         .agents
         .update(id, move |record| {
+            let previous_status = record.last_status.clone();
             record.last_status = status.into();
+            if user_message {
+                crate::agent_attention::foreground_start(record);
+            } else {
+                let _ =
+                    crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
+            }
             if status == "error" {
                 record
                     .extra

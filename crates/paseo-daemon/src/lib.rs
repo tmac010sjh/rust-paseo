@@ -2,6 +2,7 @@
 //!
 //! Local transport, sharded state and validated persistent session dispatch.
 
+mod agent_attention;
 pub mod auth;
 pub mod auth_admission;
 mod checkout_events;
