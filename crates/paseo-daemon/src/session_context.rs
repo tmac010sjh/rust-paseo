@@ -34,6 +34,7 @@ pub(crate) struct SessionContext {
     pub(crate) auth_method: std::sync::OnceLock<&'static str>,
     pub(crate) revoked: std::sync::OnceLock<watch::Receiver<Option<&'static str>>>,
     pub(crate) owned: bool,
+    pub(crate) timeline_provider_switches: std::sync::OnceLock<bool>,
     serial: tokio::sync::Mutex<()>,
     creation_tasks: Arc<Mutex<TaskMap>>,
     tasks: Arc<Mutex<TaskMap>>,
@@ -78,11 +79,23 @@ impl SessionContext {
             auth_method: std::sync::OnceLock::new(),
             revoked: std::sync::OnceLock::new(),
             owned,
+            timeline_provider_switches: std::sync::OnceLock::new(),
             serial: tokio::sync::Mutex::new(()),
             creation_tasks: Arc::new(Mutex::new(BTreeMap::new())),
             tasks: Arc::new(Mutex::new(BTreeMap::new())),
             closed: AtomicBool::new(false),
         })
+    }
+
+    pub(crate) fn filter_timeline_page(&self, response: &mut Value) {
+        if response["type"] == "fetch_agent_timeline_response"
+            && self.timeline_provider_switches.get() != Some(&true)
+            && let Some(entries) = response["payload"]["entries"].as_array_mut()
+        {
+            // Selection and cursor calculation precede capability filtering.
+            // Even a marker-only page must advance the client's original cursor.
+            entries.retain(|row| row["item"]["type"] != "provider_switch");
+        }
     }
 
     pub async fn subscribe(&self, timeline: &DurableTimeline, request: &Value) -> Result<()> {
@@ -158,6 +171,7 @@ impl SessionContext {
             let subscription_id = subscription_id.clone();
             let encoded_subscription = encoded_subscription.clone();
             let owners = Arc::downgrade(&self.tasks);
+            let provider_switches = self.timeline_provider_switches.get() == Some(&true);
             group.push(tokio::spawn(async move {
                 loop {
                     if *stop.borrow() { break; }
@@ -179,6 +193,7 @@ impl SessionContext {
                             }
                         }
                     };
+                    if event.provider_switch && !provider_switches { continue; }
                     let Some(owners) = owners.upgrade() else { break; };
                     let owners = owners.lock().unwrap();
                     if !owners.contains_key(&subscription_id) { break; }

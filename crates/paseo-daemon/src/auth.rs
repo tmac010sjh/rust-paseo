@@ -214,6 +214,7 @@ pub struct Hello {
     pub protocol_version: i64,
     pub terminal_chunked_replay: bool,
     pub owned_subscriptions: bool,
+    pub timeline_provider_switches: bool,
     pub client_info: Value,
     pub app_version: Option<String>,
     pub auth_method: &'static str,
@@ -367,6 +368,7 @@ impl HelloRequest {
                 protocol_version: version as i64,
                 terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
                 owned_subscriptions: raw.capabilities["owned_subscriptions"] == true,
+                timeline_provider_switches: raw.capabilities["timeline_provider_switches"] == true,
             },
             auth: raw.auth,
         })

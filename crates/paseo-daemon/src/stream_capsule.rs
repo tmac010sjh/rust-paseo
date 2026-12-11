@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 pub struct StreamCapsule {
     text: String,
     slot: Range<usize>,
+    pub(crate) provider_switch: bool,
 }
 
 /// Encoded once when a subscription is installed, shared by all its agents.
@@ -68,6 +69,8 @@ impl StreamCapsule {
         Self {
             text,
             slot: start..end,
+            provider_switch: payload["event"]["type"] == "timeline"
+                && payload["event"]["item"]["type"] == "provider_switch",
         }
     }
 

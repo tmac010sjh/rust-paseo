@@ -245,6 +245,7 @@ impl State {
 struct Snapshot {
     epoch: String,
     head: u64,
+    active_segment_start_seq: u64,
     rows: Vec<FrozenRow>,
     typed_tail: Vec<Arc<TimelineRow>>,
     decoded_rows: Arc<AtomicUsize>,
@@ -504,6 +505,7 @@ impl DurableTimeline {
         let Snapshot {
             epoch,
             head,
+            active_segment_start_seq,
             rows,
             typed_tail,
             decoded_rows,
@@ -641,6 +643,7 @@ impl DurableTimeline {
                 "window":{"minSeq":if head==0 {0}else{1},"maxSeq":head,"nextSeq":head+1},
                 "startCursor":start.map(cursor_value),"endCursor":end.map(cursor_value),
                 "hasOlder":has_older,"hasNewer":has_newer,
+                "activeSegmentStartSeq":active_segment_start_seq,
                 "entries":entries,"error":null
             }),
         );
@@ -755,6 +758,7 @@ async fn run_writer(
                 let _ = tx.send(Ok(Snapshot {
                     epoch: state.epoch.clone(),
                     head: state.head,
+                    active_segment_start_seq: state.control.active_segment_start_seq,
                     rows: state.rows.iter().cloned().collect(),
                     typed_tail: state.typed_tail.iter().cloned().collect(),
                     decoded_rows: state.decoded_rows.clone(),

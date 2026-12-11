@@ -257,6 +257,8 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 连接握手单独记录 `timeline_provider_switches`，与 subscription ownership、rewind capability 相互独立。无此能力的连接在 page 选择之后隐藏 provider_switch，只过滤 entries，保留 start/end cursor、window、hasOlder/hasNewer、activeSegmentStartSeq；marker-only 页允许 entries 为空但游标必须前进。stream 过滤在共享 capsule 上用编码时记录的类型判定，不反序列化每条普通事件、不更改下条 seq；现代连接保留共享编码与独立释放栅栏。独立发布版 handler Oracle 的 8 项向量先冻结并复跑，然后用真实 WebSocket 新旧 hello 验证分页与实时 marker。退休日志/rewind 另有完整门禁，本阶段不开放 timelineRewindOperations。
 
+第一阶段实测：启动失败旧断言修正后通过；Node retry 2 项与 legacy handler 8 项 --check 通过。Rust 新增真实 WebSocket 门禁已通过，覆盖 marker capability × ownedSubscriptions 四种组合、真实内部切换的 live 流、canonical/projected marker-only 分页及下一页继续推进；Daemon lib/tests 严格 Clippy 通过。本阶段公开切换尚未接线，feature 仍未开放。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

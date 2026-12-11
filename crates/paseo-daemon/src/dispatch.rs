@@ -108,6 +108,11 @@ pub struct SessionDispatcher {
 }
 
 impl SessionDispatcher {
+    #[cfg(test)]
+    pub(crate) fn provider_runs(&self) -> ProviderRuns {
+        self.providers.clone()
+    }
+
     pub async fn open(home: impl AsRef<Path>) -> Result<Arc<Self>> {
         Self::open_with_providers(home, ProviderLaunchConfig::default()).await
     }
@@ -565,10 +570,13 @@ impl SessionDispatcher {
             },
             Err(_) => Err(DispatchError::invalid("Invalid session request")),
         };
-        let response = match result {
+        let mut response = match result {
             Ok(response) => response,
             Err(error) => rpc_error(&request_id, &request_type, error),
         };
+        if let Some(context) = context {
+            context.filter_timeline_page(&mut response);
+        }
         Some(
             match serde_json::from_value::<DaemonSessionMessage>(response) {
                 Ok(response) => serde_json::to_value(response).expect("protocol model serializes"),

@@ -363,6 +363,9 @@ async fn serve_session(
         session.hello.terminal_chunked_replay,
         owned,
     );
+    let _ = context
+        .timeline_provider_switches
+        .set(session.hello.timeline_provider_switches);
     let _ = context.client_id.set(registration.id.clone());
     let _ = context.auth_method.set(session.hello.auth_method);
     let _ = context.revoked.set(revoked.clone());

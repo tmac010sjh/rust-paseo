@@ -3,6 +3,8 @@ use super::*;
 
 #[path = "provider_switch_fault_tests.rs"]
 mod fault_tests;
+#[path = "provider_switch_legacy_tests.rs"]
+mod legacy_tests;
 #[path = "provider_switch_queue_tests.rs"]
 mod queue_tests;
 #[path = "provider_switch_retry_tests.rs"]
