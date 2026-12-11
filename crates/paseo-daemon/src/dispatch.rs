@@ -306,7 +306,7 @@ impl SessionDispatcher {
             "version":env!("CARGO_PKG_VERSION"),
             "passwordConfigured":password.configured, "passwordManagedByEnv":password.managed_by_env,
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"daemonPasswordManagement":self.password_store.get().is_some_and(|store| store.persistent()), "agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+            "features": {"providerSwitching":true, "daemonPasswordManagement":self.password_store.get().is_some_and(|store| store.persistent()), "agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,

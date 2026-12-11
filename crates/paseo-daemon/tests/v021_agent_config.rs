@@ -35,8 +35,12 @@ async fn expected_provider_guards_match_real_node_without_persisting_stale_setti
     let rejected = dispatcher.dispatch(json!({"type":"set_agent_mode_request","requestId":"stale-mode","agentId":id,"expectedProvider":"claude","modeId":"provider-specific-old-mode"})).await;
     assert_eq!(rejected["type"], "set_agent_mode_response");
     assert_eq!(rejected["payload"]["accepted"], false);
-    assert_ne!(
+    assert_eq!(
         dispatcher.initial_state()["payload"]["features"]["providerSwitching"],
+        true
+    );
+    assert_ne!(
+        dispatcher.initial_state()["payload"]["features"]["timelineRewindOperations"],
         true
     );
     let before =

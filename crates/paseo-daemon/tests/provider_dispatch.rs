@@ -214,7 +214,7 @@ async fn restored_unsupported_provider_options_are_held_without_sending_source_p
             .await
             .unwrap();
     let features = reopened.initial_state();
-    assert_ne!(features["payload"]["features"]["providerSwitching"], true);
+    assert_eq!(features["payload"]["features"]["providerSwitching"], true);
     let response = reopened
         .dispatch(json!({
             "type":"agent.queue.promote.request","requestId":"promote-switch",

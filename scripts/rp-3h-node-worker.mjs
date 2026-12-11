@@ -9,7 +9,7 @@ try {
  assert(process.env.HOME===`${root}/home`);
  const load=name=>import(pathToFileURL(`${upstream}/server/dist/server/server/${name}`));
  const {createTestPaseoDaemon}=await load('test-utils/paseo-daemon.js');
- const {createTestAgentClients}=await load('test-utils/fake-agent-client.js');
+ const {createTestAgentClients,createTestAgentClient}=await load('test-utils/fake-agent-client.js');
  // Optional offline queue fixture. Hold only an explicit test prompt, then let
  // the fake provider's interrupt release it. Nothing invokes an external model.
  // Explicit switch fixture uses only the upstream in-memory fake clients.
@@ -18,15 +18,19 @@ try {
  const switchFixture=process.argv[4]==='switch-fixture';
  const queueFixture=process.argv[4]==='queue-fixture'||switchFixture;
  let release;
- const agentClients=createTestAgentClients(queueFixture?{
+ const fakeOptions=queueFixture?{
   ...(switchFixture?{
    beforeCreateSession:async config=>{if(config.model==='compat-reject-create')throw new Error('offline target creation rejected');},
-   onStartTurn:prompt=>{const text=typeof prompt==='string'?prompt:prompt.filter(block=>block.type==='text').at(-1)?.text;if(text==='compat-reject-first-turn')throw new Error('offline target first turn rejected');},
+   onStartTurn:prompt=>{const text=typeof prompt==='string'?prompt:prompt.filter(block=>block.type==='text').at(-1)?.text;if(text?.endsWith('compat-reject-first-turn'))throw new Error('offline target first turn rejected');},
   }:{}),
   beforeTurnComplete:async prompt=>{if(prompt==='compat-hold')await new Promise(resolve=>{release=resolve;});},
   onInterrupt:()=>{release?.();release=undefined;},
   closeSession:()=>{release?.();release=undefined;},
- }:{});
+ }:{};
+ const agentClients=createTestAgentClients(fakeOptions);
+ // The released default factory supplies only claude/codex/opencode. Bind Pi
+ // explicitly too so a switch can never fall through to a real executable.
+ if(switchFixture)agentClients.pi=createTestAgentClient('pi',fakeOptions);
  let auth={};
  if(process.argv[4]==='password-fixture') {
   try {const document=JSON.parse(await readFile(`${root}/node/.paseo/config.json`,'utf8'));auth={password:document.daemon?.auth?.password};}

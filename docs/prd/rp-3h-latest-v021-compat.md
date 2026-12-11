@@ -265,6 +265,14 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 接续上一轮未提交的 §28 实现：公开 RPC 的直接/排队入口与 timeline/queue fingerprint 去重；首 turn 等待原生确认，迟到 Claude 身份仍可落盘；提交前失败不返回伪造 Agent，提交后失败返回真实目标/error Agent。26 项 Rust 切换阶段测试复跑通过，含新公开 dispatcher 测试的三 Provider 循环、并发重试、准备与首 turn 故障、忙碌时隐式/显式排队、撤回与 promote；此结果不替代真实发布 SDK 差分。`scripts/rp-3h-switch-e2e.mjs` 直接运行未经改动的两版 SDK/CLI，对真实隔离 v0.21 Node Daemon fake clients 与 Rust 离线进程比较公开切换、history provider 来源、旧客户端 marker-only 页游标/live 流、去重、故障、排队撤回/promote 与 CLI 历史；仅完整差分通过后才能提交 providerSwitching=true。测试只占用临时 home、随机回环端口和任务 target，不消费真实模型。
 
+本阶段真实差分已通过：9 组场景 × Node/Rust 两端结果完全相等，三 Provider 循环切换和重试不重复 marker/receipt，三 Provider 的首 turn 拒绝均保留目标/error 状态；新旧 SDK 分页/live 和两版官方 CLI logs 通过。依据这些门禁开放 providerSwitching，timelineRewindOperations/discoveryQuery/未实现工具与隧道能力仍关闭。Pi oracle 显式使用发布版 createTestAgentClient('pi')（默认工厂只提供 Claude/Codex/OpenCode），避免测试目标落到真实可执行程序；注入首 turn 拒绝时按最终文本尾部匹配，以兼容包含 handoff 的 prompt。阶段脱敏证据为 `docs/validation/rp-3h-round16-switch.json`；当前完整 workspace/Clippy/fmt 与旧功能回归由 `scripts/rp-3h-round16-verify.py` 串行执行，最终结果另记，不将阶段结果替代整包验收。
+
+## 30. 第 16 轮发现查询增量合同（实现前）
+
+只读核对发布版 `workspace-directory.js`、`agent/directory.js` 与 `protocol/search/text-match.js`：workspace query 不是名称 substring，而是跨名称/title/branch/project 显示名/projectId/cwd/workspaceId/labels/metadata 的逐 token 匹配；metadata 最多 64 个原始值、深度 2，issues 优先，key 不参与。projectId/cwd 过滤先 trim，空值不限制，cwd 词法归一化并按目录边界匹配；idPrefix 字段保留解析但不再过滤。背景 workspace 仅在 includeBackground 或 query 精确等于完整 ID 时可见。匹配分 word/inside-word/scattered 三级，取所有 token 中最松级，不能用累加 fuzzy score 排序；默认发现顺序为匹配级、最大最近时间、ID，显式 sort 仍按发布版 SortablePager。Agent query 还查 runtimeInfo.model 优先的 provider/model 组合；无 query 的 attention 顺序按 requiresAttention/status/最大活动时间/ID，query 优先于显式排序。
+
+先以独立 `scripts/rp-3h-discovery-oracle.mjs` 调用真实上游 helper 冻结文本分级、metadata、workspace 过滤与 Agent query/attention/游标向量，再修改 Rust；不以通过部分纯 helper 向量就宣告 discoveryQuery。完整分页、排序、公开 SDK 对拍与旧客户端回归完成前该 feature 仍关闭。路径加入 `docs/LEDGER.md`，本轮独立证据保留旧报告不改写。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
