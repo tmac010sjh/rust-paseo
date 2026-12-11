@@ -1,0 +1,537 @@
+{
+  "reference": "@getpaseo/server@0.21.0",
+  "scope": "real pure-helper outputs only; Rust RPC implementation remains pending",
+  "cases": [
+    {
+      "name": "limit before agent reads; ties by workspace id",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 2
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "z",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Zeta",
+            "branch": null,
+            "archivedAt": "2026-01-04",
+            "agents": []
+          },
+          {
+            "workspaceId": "a",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Alpha",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": []
+          }
+        ],
+        "hasMore": true
+      },
+      "workspace_agent_reads": [
+        "z",
+        "a"
+      ]
+    },
+    {
+      "name": "all visible archives; active and missing projects excluded",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 200
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "z",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Zeta",
+            "branch": null,
+            "archivedAt": "2026-01-04",
+            "agents": []
+          },
+          {
+            "workspaceId": "a",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Alpha",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": []
+          },
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              }
+            ]
+          },
+          {
+            "workspaceId": "old",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "old",
+            "branch": "ancient-branch",
+            "archivedAt": "2026-01-01",
+            "agents": []
+          }
+        ],
+        "hasMore": false
+      },
+      "workspace_agent_reads": [
+        "z",
+        "a",
+        "b",
+        "old"
+      ]
+    },
+    {
+      "name": "background workspace opt-in",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "includeBackground": true
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "background",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "background",
+            "branch": null,
+            "archivedAt": "2026-01-05",
+            "agents": [
+              {
+                "id": "bg-agent",
+                "title": "background conversation",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": true
+      },
+      "workspace_agent_reads": [
+        "background"
+      ]
+    },
+    {
+      "name": "exact old workspace survives recency cutoff",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "workspaceId": "old"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "old",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "old",
+            "branch": "ancient-branch",
+            "archivedAt": "2026-01-01",
+            "agents": []
+          }
+        ],
+        "hasMore": false
+      },
+      "workspace_agent_reads": [
+        "old"
+      ]
+    },
+    {
+      "name": "agent query includes latest plus at most four matches",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "query": "needle"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              },
+              {
+                "id": "b-6",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-5",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-4",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-3",
+                "title": "needle",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      },
+      "workspace_agent_reads": [
+        "z",
+        "a",
+        "b",
+        "old"
+      ]
+    },
+    {
+      "name": "workspace query includes only latest agent",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "query": "Beta"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      },
+      "workspace_agent_reads": [
+        "z",
+        "a",
+        "b",
+        "old"
+      ]
+    },
+    {
+      "name": "branch query",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "query": "ancient-branch"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "old",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "old",
+            "branch": "ancient-branch",
+            "archivedAt": "2026-01-01",
+            "agents": []
+          }
+        ],
+        "hasMore": false
+      },
+      "workspace_agent_reads": [
+        "z",
+        "a",
+        "b",
+        "old"
+      ]
+    },
+    {
+      "name": "query matching happens before hasMore",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "query": "not-present-unique-value"
+      },
+      "output": {
+        "workspaces": [],
+        "hasMore": false
+      },
+      "workspace_agent_reads": [
+        "z",
+        "a",
+        "b",
+        "old"
+      ]
+    },
+    {
+      "name": "removed project cannot be restored",
+      "kind": "archived_workspaces",
+      "request": {
+        "limit": 1,
+        "workspaceId": "orphan"
+      },
+      "output": {
+        "workspaces": [],
+        "hasMore": false
+      },
+      "workspace_agent_reads": []
+    },
+    {
+      "name": "no policy asks a person",
+      "kind": "tool_policy",
+      "config": null,
+      "request": {
+        "name": "read"
+      },
+      "output": null
+    },
+    {
+      "name": "native exact identity",
+      "kind": "tool_policy",
+      "config": {
+        "preapproved": [
+          {
+            "kind": "tool",
+            "name": "read"
+          }
+        ]
+      },
+      "request": {
+        "name": "read"
+      },
+      "output": {
+        "behavior": "allow"
+      }
+    },
+    {
+      "name": "native name never matches MCP",
+      "kind": "tool_policy",
+      "config": {
+        "preapproved": [
+          {
+            "kind": "tool",
+            "name": "read"
+          }
+        ]
+      },
+      "request": {
+        "name": "read",
+        "mcp": {
+          "server": "s1",
+          "tool": "read"
+        }
+      },
+      "output": null
+    },
+    {
+      "name": "MCP exact identity",
+      "kind": "tool_policy",
+      "config": {
+        "preapproved": [
+          {
+            "kind": "mcp",
+            "server": "s1",
+            "tool": "read"
+          }
+        ]
+      },
+      "request": {
+        "name": "display name",
+        "mcp": {
+          "server": "s1",
+          "tool": "read"
+        }
+      },
+      "output": {
+        "behavior": "allow"
+      }
+    },
+    {
+      "name": "same MCP tool on another server requires approval",
+      "kind": "tool_policy",
+      "config": {
+        "preapproved": [
+          {
+            "kind": "mcp",
+            "server": "s1",
+            "tool": "read"
+          }
+        ]
+      },
+      "request": {
+        "name": "read",
+        "mcp": {
+          "server": "s2",
+          "tool": "read"
+        }
+      },
+      "output": null
+    },
+    {
+      "name": "allow wins over unmatched deny",
+      "kind": "tool_policy",
+      "config": {
+        "preapproved": [
+          {
+            "kind": "tool",
+            "name": "read"
+          }
+        ],
+        "unmatched": "deny"
+      },
+      "request": {
+        "name": "read"
+      },
+      "output": {
+        "behavior": "allow"
+      }
+    },
+    {
+      "name": "unmatched deny trims the message",
+      "kind": "tool_policy",
+      "config": {
+        "preapproved": [],
+        "unmatched": "deny",
+        "denyMessage": "  fixture refusal  "
+      },
+      "request": {
+        "name": "write"
+      },
+      "output": {
+        "behavior": "deny",
+        "message": "fixture refusal"
+      }
+    },
+    {
+      "name": "deny always carries nonempty provider-safe message",
+      "kind": "tool_policy",
+      "output": {
+        "behavior": "deny",
+        "message": "This request was refused automatically: no person is available to approve tools or answer questions. Do not ask. Continue without this tool call, or do the work another way that needs no approval."
+      }
+    },
+    {
+      "name": "child inherits refusal but never parent approvals",
+      "kind": "tool_policy_inheritance",
+      "output": {
+        "preapproved": [
+          {
+            "kind": "tool",
+            "name": "read"
+          }
+        ],
+        "unmatched": "deny",
+        "denyMessage": "parent refusal"
+      }
+    },
+    {
+      "name": "legacy epoch emission",
+      "kind": "legacy_rewind",
+      "epoch": "fixture-e",
+      "count": 0,
+      "output": "fixture-e"
+    },
+    {
+      "name": "legacy epoch emission",
+      "kind": "legacy_rewind",
+      "epoch": "fixture-e",
+      "count": 1,
+      "output": "fixture-e.r1"
+    },
+    {
+      "name": "legacy epoch emission",
+      "kind": "legacy_rewind",
+      "epoch": "fixture-e.r2",
+      "count": 3,
+      "output": "fixture-e.r2.r3"
+    },
+    {
+      "name": "legacy cursor retirement count",
+      "kind": "legacy_rewind",
+      "input": {
+        "epoch": "fixture-e",
+        "seq": 17
+      },
+      "output": {
+        "epoch": "fixture-e",
+        "seq": 17,
+        "retirementCount": 0
+      }
+    },
+    {
+      "name": "legacy cursor retirement count",
+      "kind": "legacy_rewind",
+      "input": {
+        "epoch": "fixture-e.r12",
+        "seq": 17
+      },
+      "output": {
+        "epoch": "fixture-e",
+        "seq": 17,
+        "retirementCount": 12
+      }
+    },
+    {
+      "name": "legacy cursor retirement count",
+      "kind": "legacy_rewind",
+      "input": {
+        "epoch": "fixture-e.r0",
+        "seq": 17
+      },
+      "output": {
+        "epoch": "fixture-e.r0",
+        "seq": 17,
+        "retirementCount": 0
+      }
+    },
+    {
+      "name": "legacy cursor retirement count",
+      "kind": "legacy_rewind",
+      "input": {
+        "epoch": "fixture-e.r01",
+        "seq": 17
+      },
+      "output": {
+        "epoch": "fixture-e.r01",
+        "seq": 17,
+        "retirementCount": 0
+      }
+    },
+    {
+      "name": "legacy cursor retirement count",
+      "kind": "legacy_rewind",
+      "input": {
+        "epoch": "fixture-e.r2.r3",
+        "seq": 17
+      },
+      "output": {
+        "epoch": "fixture-e.r2",
+        "seq": 17,
+        "retirementCount": 3
+      }
+    }
+  ]
+}

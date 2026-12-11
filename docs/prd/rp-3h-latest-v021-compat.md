@@ -40,10 +40,10 @@ protected 应用 kind 从认证头恢复，与物理 WS opcode 无关；接收�
 
 | 核心范围 | 请求/事件及约束 | feature 放行条件 |
 | --- | --- | --- |
-| 单 Workspace 获取 | `fetch_workspace_request` → `fetch_workspace_response`；ID 与 forceRefresh，不触发隐式创建 | 按 SDK 语义返回不存在/刷新/关联数据 |
+| 单 Workspace 获取 | `fetch_workspace_request` → `fetch_workspace_response`；只有 requestId/workspaceId（forceRefresh 属于 daemon status，不在此请求），不触发隐式创建 | 按 SDK 语义返回不存在/刷新/关联数据 |
 | 归档查询 | `workspace.archive.list.request/response`；`fetch_agents_request` 的 archivedOnly/excludeSubagents 及发现分页过滤/排序 | `workspaceArchiveList`、`archivedAgentsFilter` 各自独立验收 |
 | 消息队列 | `agent.queue.sync.*`、`agent.queue.promote.*`、`agent.queue.withdraw.*`，provider switch 可排队；队列项有稳定 ID，already_dispatching 不得撤回/重复投递 | `agentMessageQueue` 要求真实有界队列、同步更新与竞态测试 |
-| Provider 切换 | `agent.provider.switch.request/response`、`provider_switch` timeline marker；expectedProvider 防陈旧写、队列语义与失败回滚 | `providerSwitching` 只在真实离线会话转换与历史正确时开放 |
+| Provider 切换 | `agent.provider.switch.request/response`、`provider_switch` timeline marker；切换请求含非空 messageId 与 text，设置 RPC 新增 expectedProvider 防陈旧写；队列语义与失败回滚 | `providerSwitching` 只在真实离线会话转换与历史正确时开放 |
 | Timeline rewind | `agent.timeline.rewind` 为服务端增量事件；retirements、游标和 provider switch seq 不能当整页替换 | `timelineRewindOperations` 需真实 rewind/退休行语义与旧客户端兼容 |
 | 密码管理 | `daemon.auth.password.set.request/response`；currentPassword、环境托管拒绝、密码清除/替换、认证热更新 | `daemonPasswordManagement`；bcrypt 与文件 I/O 离开 Tokio worker；明文/哈希/凭据均不进日志与证据 |
 | 已连接客户端 | `daemon.clients.list.*`、`daemon.clients.changed`、hello clientInfo；准确的本连接身份与可见性 | `connectedClients` 需连接/断开/重连的真实状态 |
@@ -58,7 +58,8 @@ CLI 合同：保留旧 `--home`、`--host`、JSON 输出与错误码；核对 v0
 - 实现：`crates/paseo-relay/src/channel.rs`（仅模式/opcode/预算判定）；`src/lib.rs` 与 README 更新覆盖说明。
 - 离线 Rust 回归：`crates/paseo-relay/tests/channels.rs`，验证两模式/两种 kind/协商关闭、旧新帧混合、空/UTF-8/分片边界和预估预算。
 - 真实 Node Oracle：扩展 `crates/paseo-relay/tests/node_interop.{mjs,rs}`，保持历史测试，新增 v0.21.0 与 v0.18.2 独立运行；assert Node 自身 opcode、Rust 最新发送 opcode、两者接收结果与精确预算。
-- 规划：`scripts/rp-3h-upstream-inventory.mjs`、`tests/fixtures/rp-3h-v021/`，独立只读公开合同盘点及 Zod 正/反例夹具，不改现有 Protocol 生成器或生产 feature 声明。
+- `scripts/rp-3h-upstream-inventory.mjs`、`scripts/rp-3h-cli-help-oracle.mjs`、`tests/fixtures/rp-3h-v021/`：独立只读公开合同盘点、真实 CLI 帮助树与 Zod 正/反例夹具，不改现有 Protocol 生成器或生产 feature 声明。
+- `scripts/rp-3h-behavior-oracle.mjs`：直接调用上游纯 helper，使用内存依赖核对归档查询/排序/结果裁剪、工具身份/拒绝继承和旧客户端 rewind epoch；只冻结语义向量，不声明 Rust 已实现这些 RPC。
 - 规划：`docs/validation/rp-3h-round1.json`，只记录版本/摘要/计数/命令/退出码，不记录握手密钥、应用明文或认证材料。
 - 路径台账：[../LEDGER.md](../LEDGER.md)。
 
@@ -67,3 +68,55 @@ CLI 合同：保留旧 `--home`、`--host`、JSON 输出与错误码；核对 v0
 所有 Cargo 命令使用 `CARGO_INCREMENTAL=0`，`CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat`，`-j 1`，不使用 /dev/shm，不 clean。Node Relay 仅用 stdio；其他测试均 tempfile home/cwd 与随机回环端口。不读生产凭据、不连接 6767、不调用真实模型、不写上游安装目录。
 
 预研交付需要专属 PRD、台账、可编译 Relay 实现、离线回归与两版 Node 证据，并完成 git commit；在前置尚未合入时进度最多 45%、done=false。最终集成另需 `cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check` 和真实 SDK/CLI 全链路差分。未测试性能与 RSS，不填写收益；有限用例 100% 通过只能描述该矩阵，不等同全部客户端功能完成。
+
+## 7. 两版完整公开入口盘点（本轮已冻结）
+
+可重跑入口为上述三个 `scripts/rp-3h-*.mjs`，各有 `--write` / `--check`；常规复测只用 `--check`，上游变化时失败而非自动更新预期。`inventory.json` 记录整个五包 dist 的 JS 文件增删改清单及两版 manifest SHA-256，全部公开 messages/hosts schema 指纹、全部 Session 消息、SDK 方法和 CLI 字符串；函数源码指纹只是变更提示，不作为语义等价证明。`contracts.json` 冻结 38 个核心根 schema 及其依赖 DAG，`cases.json` / `oracle-results.json` 冻结 46 组真实 Zod 正反例和两版解析输出。未运行模型和 Daemon。
+
+| 上游包 | v0.18.2 / v0.21.0 JS 文件数 | 新增 / 删除 / 内容变更 | 后续重点 |
+| --- | --- | --- | --- |
+| protocol | 91 / 105 | 14 / 0 / 29 | frame transport/codecs、daemon-clients、sync collection、搜索与协议增量 |
+| relay | 13 / 13 | 0 / 0 / 1 | 唯一变动 secure-channel.js 的两个发送/预算条件；本轮已实现 |
+| client | 33 / 38 | 5 / 0 / 13 | Sync API、连接重试/codec 协商、归档/队列/密码/连接客户端新方法 |
+| server | 675 / 750 | 90 / 15 / 261 | 会话分发、密码存储/踢出、归档查询、持久 timeline/切换/队列、工具策略；清单包括上游 OOS 文件但不实现 |
+| cli | 85 / 93 | 77 / 69 / 2 | bundle chunk 哈希改名不能当功能新增；真实帮助树对拍见下文 |
+
+公开 messages/hosts schema 从 656 增至 699；Session 消息从 510 增至 535：新增 25、内容变更 128、删除 0。新增的 23 个核心待核对消息全部对应 §4 的 workspace 获取（2）、归档列表（2）、消息队列（7）、provider 切换（2）、rewind 事件（1）、密码管理（2）、客户端列表/事件（3）、script tunnel（4）；其余 `plugin.set_required.request/response` 两种明确 OOS。全部新增和 128 项变更（包括 OOS）逐项列在 `inventory.json`，每项含方向、scope、两版 schema 指纹和字段指纹。
+
+既有核心消息的增量分组如下；这是实现检查单，不是已支持声明：
+
+| 分组 | 发现的合同变化 |
+| --- | --- |
+| 握手/传输 | hello 增 hostLink/clientInfo 和新 capability；hello.rejected 的 reason/accepts 改为非空开放字符串、accepts 可缺省、可带 message，旧客户端仍需降级到旧封闭拒绝合同。frameCodecs 为字符串数组，不是 bool；`deflate-raw` 和 opcode `0x31` 的应用分片压缩位于加密上层，不能因 Relay 支持 Binary 就宣告 |
+| Agent 生命周期/发现 | snapshot/list 增 waitingOn、nextTurnPending；background work 增 heartbeatCount；目录 query/workspaceId/cwd/archivedOnly/excludeSubagents、attention order、archived_at sort、history search；workspace filter 增 query/cwd，idPrefix 接受但官方不再过滤；workspace status `waiting` 对旧客户端必须映射 `running` |
+| 创建/恢复/发送 | import newWorkspace；创建 receipts/descriptor 受共享 schema 增量影响；mode/model/thinking/feature/config.apply 增 expectedProvider；send 响应增 activeTurnBehavior/guidance。CLI Agent 来源默认 steer 与 wire schema 的旧 queue 注释不一致，须以客户端调用行为和 capability gate 对拍，不能只照注释实现 |
+| Timeline | provider_switch marker 与上下文预算；stream 增 nextTurnPending/turnMetrics；分页增 retirements/activeSegmentStartSeq；新 rewind 事件必须按 capability 分发，不支持客户端用 `.rN` 派生 epoch 失效，且 marker 对无 `timeline_provider_switches` 客户端隐藏 |
+| 工具/配置 | native `{kind:tool,name}` 与 MCP `{kind:mcp,server,tool}` 身份严格区分；policy 增 unmatched ask/deny、denyMessage；权限请求和 tool call 增 mcp 身份；mutable config tools.enabled/groups 与旧 mcp/browser 配置并存；mode 增 isUnattended |
+| Git/Workspace/PTY | archive/discard 增 force，archive 响应增 removedDirectory/directoryLeftBehind；checkout PR/status、baseRefBranch/defaultBaseRef 和 workspace branch/baseBranch 等描述符变化；script status 增 tunnel；共享 agent schema 变化传递到 terminal、workspace creation 与 project 返回，需整包 codec 对拍 |
+| Host 路由/状态 | host 关联与 route frame 等公开 schema/SDK 变化；daemon status forceRefresh、passwordConfigured/passwordManagedByEnv/localCredentialAuth 等字段须脱敏；routed network tunnel 先保持未宣告，不能把宿主路由字节转发等同隧道功能 |
+| 排除范围 | 插件 required/scorecards、通知开放 target、usage manual/retryAt、speech/browser/chat/schedule/loop 等变更仅盘点，继续排除；既有核心 profile 的额外排除项由 inventory scope 明示 |
+
+server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgentsFilter`、`connectedClients`、`daemonPasswordManagement`、`daemonToolsConfig`、`discoveryQuery`、`frameCodecs`、`pluginRegistryScorecards`、`pluginRequired`、`providerSwitching`、`routedNetworkTunnel`、`timelineRewindOperations`、`toolPolicyEvaluation`、`workspaceArchiveList`、`workspaceScriptTunnels`。本轮一个也未新增宣告；两个 plugin feature 永不纳入本核心任务，frame codec/route tunnel/script tunnel 只有真实完整实现后才能开放。其余各按 §4 独立放行。
+
+客户端新 capability 的实际 wire 名为 `evolvable_hello_rejection`、`frame_codecs`、`timeline_provider_switches`、`timeline_rewind_operations`、`workspace_waiting_status`，与 server_info 的 camelCase feature 名不同，不能混用。两版完整 CLIENT_CAPS 映射已冻结。
+
+## 8. 核心 RPC 语义与 CLI 合同核查
+
+`behavior-results.json` 是真实 v0.21.0 helper 的 26 组离线结果（9 归档、9 工具策略、8 旧 epoch/cursor）；依赖全部内存模拟，不访问 FS、网络和模型，不代表 Rust RPC 已完成。
+
+- 归档：只返回项目仍存在的 archived workspace，默认隐藏 background；archivedAt 降序、workspaceId 升序打破平局；query 搜 workspace/project/branch/agent title，过滤后再判断 hasMore；按 workspaceId 可找很老的归档。Agent 排序依据 lastUserMessageAt 或 createdAt，不能用归档改写的 updatedAt；不含 internal，非 background workspace 隐藏 background agent；最多“最新一个 + 另外四个命中项”。无 query 达 limit 后不得继续读取剩余 Agent，保留有界 I/O。
+- 队列：sync 使用 `{args:{agentId},subscribe,sync,page}`，不是平铺 agentId；withdraw 成功必须返回 item，失败 reason 为 not_found/already_dispatching；promote 的 activeTurnBehavior 必填且不能再是 queue，成功可返回 dispatchedIds。snapshot/update 服从 epoch/seq/prevSeq 和版本化 upserts/removals 合同。
+- 切换：请求的 text/messageId 必须存在，messageId 不可空；provider/model/mode/thinking 允许的 optional/null 按 frozen schema；只有 queue 可作 activeTurnBehavior。队列成功只是 accepted + deliveryStatus=queued，不能提前修改当前 provider 或伪造切换 marker。
+- 密码：wire 的 password=null 表示删除，缺省不是删除；server helper 验证非空且 UTF-8 不超过 72 字节，官方 UI 的最短 8 字符是 UI 限制，不能冒充 server 限制。环境托管先拒绝；非 localCredential 且已有密码时必须验证 currentPassword；串行 mutation、版本变化检查、先持久化成功后发布、失败不替换状态。设置/修改后保留请求会话和 localCredential 等受信会话，撤销其他远程会话/待准入连接，响应是被断开的会话数；删除时不踢会话。Rust 需用有界异步/阻塞池执行昂贵 bcrypt 与磁盘操作，凭据不可进入日志。
+- 工具：本地工具名绝不匹配同名 MCP；MCP 必须 server/tool 均相等，允许项先于 unmatched deny；空白拒绝文案用非空默认值；子 Agent 继承父的无人批准拒绝策略但不继承父允许项。OOS tools 不因此被启动。
+
+`cli-help.json` 由真实两版 CLI 在临时显式 `--home` 下递归执行 **各 65 项核心命令的 --help**，无操作 action。核心命令层级无新增/删除，9 项帮助内容变更：`agent run`、`agent send`、`daemon`、`daemon set-password`、`run`、`send`、`workspace`、`workspace archive`、`workspace create`。
+
+| 命令 | v0.21.0 变化及接线要求 |
+| --- | --- |
+| daemon set-password | 新 `--remove`；旧版仅本地保存 hash，新版优先有 feature 的在线 setDaemonPassword；远程旧 daemon 明确要求更新，不能写本机配置假装远程成功 |
+| workspace archive | 新 `--force`；默认保留有未提交修改的 worktree，响应的 retained path/reason 与 removedDirectory 必须真实 |
+| send / agent send | Agent 来源默认 steer（Provider 不支持则等 turn 结束），人的默认仍 interrupt；queue/steer/interrupt 需与旧客户端 capability 语义共存 |
+| run / agent run / workspace create | bare branch base 优先 remote；显式 refs/heads/name 才选 local commits，不能只改变帮助文案 |
+
+官方 CLI 并没有新 queue/promote/switch 专用子命令，本任务不能发明命令；这些能力通过 SDK/RPC 验收。全包静态 CLI 字符串新增 require/unrequire 属于插件 OOS，不改变核心 CLI 合同。新增参数 actor/delivery-key/offline 等也仅列入静态盘点，不据此扩张核心范围。
