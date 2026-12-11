@@ -249,17 +249,21 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
             .await
             .unwrap();
     }
-    assert!(
-        timeline
-            .request(AGENT, Command::Snapshot)
-            .await
-            .unwrap()
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert!(snapshot.rows.first().unwrap().seq > 1);
+    assert!(snapshot.rows.len() <= HISTORY);
+    assert!(snapshot.retained_bytes <= HISTORY_BYTES);
+    assert_eq!(
+        snapshot.retained_bytes,
+        snapshot
             .rows
-            .first()
-            .unwrap()
-            .seq
-            > 1
+            .iter()
+            .map(FrozenRow::encoded_len)
+            .sum::<usize>()
     );
+    assert!(snapshot.retained_capacity <= HISTORY * 2);
+    assert!(snapshot.shadow_rows <= TAIL_SHADOW);
+    assert!(snapshot.shadow_capacity <= TAIL_SHADOW * 2);
     assert!(
         timeline
             .receipt(AGENT, "durable-message", "same-input")
@@ -287,6 +291,87 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
             .await
             .unwrap()
     );
+}
+
+#[tokio::test]
+async fn frozen_window_bounds_capacity_and_projected_tail_avoids_row_decode() {
+    let (_home, timeline) = fixture().await;
+    let mut content = String::new();
+    for seq in 1..=600 {
+        content.push_str(
+            &serde_json::to_string(&json!({
+                "seq": seq,
+                "timestamp": "2026-12-09T00:00:00Z",
+                "provider": "pi",
+                "turnId": "one-turn",
+                "item": {
+                    "type": "assistant_message",
+                    "messageId": format!("message-{seq}"),
+                    "text": format!("part-{seq}")
+                }
+            }))
+            .unwrap(),
+        );
+        content.push('\n');
+    }
+    let path = timeline
+        .storage
+        .home
+        .path()
+        .join("timelines")
+        .join(format!("{AGENT}.jsonl"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, content).unwrap();
+
+    let projected = timeline
+        .fetch(
+            &json!({"agentId":AGENT,"direction":"tail","limit":20}),
+            json!({"provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    let entries = projected["payload"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 20);
+    assert_eq!(entries.first().unwrap()["seqStart"], 581);
+    assert_eq!(entries.last().unwrap()["seqEnd"], 600);
+
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(snapshot.rows.len(), HISTORY);
+    assert_eq!(snapshot.rows.first().unwrap().seq, 89);
+    assert!(snapshot.retained_bytes <= HISTORY_BYTES);
+    assert_eq!(
+        snapshot.retained_bytes,
+        snapshot
+            .rows
+            .iter()
+            .map(FrozenRow::encoded_len)
+            .sum::<usize>()
+    );
+    assert!(snapshot.retained_capacity <= HISTORY * 2);
+    assert_eq!(snapshot.shadow_rows, TAIL_SHADOW);
+    assert!(snapshot.shadow_capacity <= TAIL_SHADOW * 2);
+    assert_eq!(snapshot.typed_tail.first().unwrap().seq, 580);
+    assert_eq!(snapshot.typed_tail.last().unwrap().seq, 600);
+    assert_eq!(
+        snapshot.decoded_rows.load(Ordering::Relaxed),
+        0,
+        "the proven projected tail must use the typed shadow without thawing FrozenRows"
+    );
+
+    let canonical = timeline
+        .fetch(
+            &json!({"agentId":AGENT,"projection":"canonical","direction":"tail","limit":20}),
+            json!({"provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        canonical["payload"]["entries"].as_array().unwrap().len(),
+        20
+    );
+    assert_eq!(canonical["payload"]["entries"][0]["seqStart"], 581);
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(snapshot.decoded_rows.load(Ordering::Relaxed), HISTORY);
 }
 
 #[test]

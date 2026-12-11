@@ -225,7 +225,13 @@ struct Snapshot {
     rows: Vec<FrozenRow>,
     typed_tail: Vec<Arc<TimelineRow>>,
     decoded_rows: Arc<AtomicUsize>,
+    #[cfg(test)]
     retained_capacity: usize,
+    #[cfg(test)]
+    retained_bytes: usize,
+    #[cfg(test)]
+    shadow_rows: usize,
+    #[cfg(test)]
     shadow_capacity: usize,
 }
 
@@ -411,8 +417,14 @@ impl DurableTimeline {
             rows,
             typed_tail,
             decoded_rows,
-            retained_capacity: _,
-            shadow_capacity: _,
+            #[cfg(test)]
+                retained_capacity: _,
+            #[cfg(test)]
+                retained_bytes: _,
+            #[cfg(test)]
+                shadow_rows: _,
+            #[cfg(test)]
+                shadow_capacity: _,
         } = self.request(id, Command::Snapshot).await?;
         let cursor = request.get("cursor");
         let direction = request["direction"]
@@ -657,7 +669,13 @@ async fn run_writer(
                     rows: state.rows.iter().cloned().collect(),
                     typed_tail: state.typed_tail.iter().cloned().collect(),
                     decoded_rows: state.decoded_rows.clone(),
+                    #[cfg(test)]
                     retained_capacity: state.rows.capacity(),
+                    #[cfg(test)]
+                    retained_bytes: state.bytes,
+                    #[cfg(test)]
+                    shadow_rows: state.typed_tail.len(),
+                    #[cfg(test)]
                     shadow_capacity: state.typed_tail.capacity(),
                 }));
             }

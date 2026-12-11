@@ -227,7 +227,6 @@ fn inspect_serializes_to_official_snapshot_schema() {
     RuntimeInfo::default().as_protocol().unwrap();
 }
 
-
 #[test]
 fn explicit_pi_message_boundaries_survive_translation_and_anonymous_messages_clear_identity() {
     let mut translator = PiEventTranslator::default();
@@ -249,7 +248,11 @@ fn explicit_pi_message_boundaries_survive_translation_and_anonymous_messages_cle
             }
         }
     }
-    assert_eq!(output.len(), 3, "identity metadata must not create timeline rows");
+    assert_eq!(
+        output.len(),
+        3,
+        "identity metadata must not create timeline rows"
+    );
     assert_eq!(output[0]["item"]["messageId"], "first");
     assert_eq!(output[1]["item"]["messageId"], "second");
     assert!(output[2]["item"].get("messageId").is_none());

@@ -109,7 +109,7 @@ try {
   cases.push({ name: 'typed-fields-and-normalization', rows: [
     { provider: 'plugin', turnId: '', ignored: true, item: { type: 'assistant_message', messageId: '', text: 'first', ignored: true }, turnMetrics: [{ label: 'tokens', value: '42', tone: 'ok', ignored: true }] },
     { provider: 'codex', item: { type: 'assistant_message', text: 'second' } },
-    { item: { type: 'tool_call', callId: 'defaults', name: 'shell', status: 'running', detail: { type: 'shell', command: 'true', ignored: true } } },
+    { item: { type: 'tool_call', callId: 'defaults', name: 'shell', status: 'running', error: null, detail: { type: 'shell', command: 'true', ignored: true } } },
     { item: { type: 'plugin', pluginId: 'p', id: 'x', kind: 'test', version: 1, data: { nested: [null, 2, true] }, ignored: true }, turnMetrics: [] },
     { item: { type: 'plugin', pluginId: 'p', id: 'x', kind: 'test', version: 2, data: { n: 2 } } },
   ] });
@@ -138,7 +138,7 @@ try {
       const actual = await call({ type: 'fetch_agent_timeline_request', agentId, direction, cursor, limit, wholeTurns });
       const id = actual.payload.requestId;
       if (entries.reduce((sum, entry) => sum + Buffer.byteLength(JSON.stringify(entry)), 0) > 40 * 1024) {
-        assert.deepEqual(actual, { type: 'rpc_error', payload: { requestId: id, code: 'INTERNAL_ERROR', error: 'Projected timeline page exceeds response budget' } });
+        assert.deepEqual(actual, { type: 'rpc_error', payload: { requestId: id, requestType: 'fetch_agent_timeline_request', code: 'INTERNAL_ERROR', error: 'Projected timeline page exceeds response budget' } });
         budgetRejections++;
         continue;
       }
@@ -175,6 +175,7 @@ try {
     await writeFile(join(home, 'timelines', `${agentId}.jsonl`), JSON.stringify({ ...row, seq: 1 }) + '\n');
     const actual = await call({ type: 'fetch_agent_timeline_request', agentId, limit: 20 });
     assert.deepEqual(actual, { type: 'rpc_error', payload: { requestId: actual.payload.requestId,
+      requestType: 'fetch_agent_timeline_request',
       code: 'INTERNAL_ERROR', error: 'Invalid persisted timeline event' } });
     schemaRejections++;
   }
@@ -183,8 +184,9 @@ try {
   const [code, signal] = await deadline(exited);
   assert.equal(code, 0); assert.equal(signal, null);
   console.log(JSON.stringify({ passed: true, baseline: '@getpaseo/server@0.18.2', cases: cases.length, pages, budget_rejections: budgetRejections, schema_checked_frames: frames, schema_rejections: schemaRejections, scope: 'Node full-history TimelineProjection versus isolated release Rust WS; complete tail/after/before responses, identity and turn merges, normalization, schema and budget rejection' }, null, 2));
-} catch {
-  console.error(JSON.stringify({ passed: false, error: 'tail_oracle_failed', stage }));
+} catch (error) {
+  const detail = error instanceof Error ? error.message.slice(0, 4000) : 'unknown_error';
+  console.error(JSON.stringify({ passed: false, error: 'tail_oracle_failed', stage, detail }));
   process.exitCode = 1;
 } finally {
   socket?.terminate();

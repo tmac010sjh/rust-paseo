@@ -40,8 +40,7 @@ impl Entry {
     /// Fuse canonical-to-projection conversion at the decoded row boundary.
     fn from_row(row: &TimelineRow, provider: &str) -> Result<Self> {
         let invalid = || DispatchError::internal("Invalid persisted timeline event");
-        if row.seq == 0
-            || row.seq > crate::timeline::MAX_SAFE_SEQUENCE
+        if row.seq > crate::timeline::MAX_SAFE_SEQUENCE
             || row
                 .entry
                 .extra

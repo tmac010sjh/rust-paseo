@@ -158,3 +158,7 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 300 秒诊断发现持续增长的 CPU/RSS；当前 `fetch` 对每次投影请求都从首行重建，热缓存淘汰后扫描全文件。本范围增加 `crates/paseo-daemon/src/{durable_timeline,timeline_projection}.rs` 的保守尾页快捷路径：仅 `tail`、无有效 cursor、`wholeTurns=false`、正 limit 且热缓存至少包含 limit+1 行时考虑；最后 limit+1 行必须全是带非空显式 messageId 的 assistant_message，相邻 messageId 必须不同、序号必须连续并到达快照 head。额外第一行是边界哨兵，即使它与未知前缀的 assistant 合并，最后 limit 行仍与完整投影等价。工具/plugin/reasoning/user、匿名消息、重复 ID、整 turn、前后向游标或证据不足，一律回退现有完整投影，不截断或猜测历史。继续使用同一个 Projection::append/select 校验 schema、页预算、游标与覆盖元数据，不增常驻缓存、不放宽持久确认。工作集预算约束实际构建的投影，不因未读前缀的总长度而拒绝一个可证明安全的小尾页；原有超预算回归在独立 assistant 历史上因此不再适用于普通 tail，改为通过 wholeTurns 验证完整扫描仍严格拒绝，并另外断言该历史的小 tail 成功且内容完整。
 
 回归须覆盖与完整投影的差分、哨兵与前缀合并、工具/plugin 交错前缀、热缓存淘汰、所有拒绝条件及页预算；另外以只读 Node v0.18.2 TimelineProjection 对真实隔离 Rust WS 独立验证。尾页优化必须在基线诊断完成后构建，再做新二进制冒烟与完整窗口测量。新增本范围 Oracle：`scripts/bench_timeline_tail_oracle.mjs`。首次 lib test 构建发现继承的 `durable_timeline_tests.rs` 仍调用无参 `State::new()`，与已合入生命周期 owner 参数冲突；本轮同步将该测试调用改为 `State::new(None)`，不改变运行时 owner 语义。
+
+### 13.2 FrozenRow 保留容量与尾页解码回归
+
+W4.2 的热历史预算不仅核对逻辑行数与编码字节数，也要显式采集 `VecDeque` 实际 capacity、typed shadow 的实际长度/capacity，以及 FrozenRow 解码计数。`durable_timeline_tests.rs` 应证明：600 个连续且互异 assistant message ID 在 512 行上限内保留；超过 1 MiB 的写入按字节上限淘汰；21 行 shadow 与当前冻结尾部一致；可证明安全的 projected tail 返回正确页且不解码冻结行；canonical/fallback 热页仍按需解码并返回正确结果。容量上限需按容器实际 capacity 检查，不能把 `len()` 或 JSON 序列化长度假称为 RSS。 typed adapter 只执行原 `canonical` 所执行的 schema normalization 与安全整数校验，不额外拒绝原实现可接受的 seq=0；序号从 1 开始及连续性由存储写入/历史扫描边界验证。该测试是内存表示与快捷路径的回归，不替代 RSS/VmHWM 实测。
