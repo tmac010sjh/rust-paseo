@@ -73,3 +73,13 @@
    - 清理 `rp-3b-daemon-relay-bridge` worktree 的 11 个无关格式化脏文件并合入最新 `pi-dev/merge-integration-main`，预先消除 `vendor/vt100` / workspace metadata Clippy 阻断，待 `rp-3e-auth-admission-compat` 独立验收合入后立即恢复 `rp-3b` 完成公共 `authenticate_hello` 接线与官方配对验收。
 3. **验收**：`integration_gate.py plan --config scripts/pi_parallel_rust_paseo.json --state target/experiments/pi-parallel-dev/live/status.json` 退出码 0；`rp-3b` worktree 干净且与最新集成主干对齐。
 4. **全盘磁盘巡逻解耦联动**：因单项目停机导致旧 `disk-space-guardian` 停摆，已同步在 `agent-swarm`（`docs/prd/agent-swarm-core.md` §4）上线独立宿主机守护进程 `host-disk-guardian.service`，跨项目自动回收已 `done` 任务编译缓存、非活跃 `swarm-target` 与过期 `/tmp`、`/dev/shm` 缓存。
+
+## 11. `rp-4b` 关闭强制蜂群、保护正式压测窗口（2026-12-11，用户指示"往前推进"）
+1. **阻塞诊断（02:50 实测）**：
+   - `rp-4b-high-concurrency-bench`（93%）首个正式 300 秒窗口 Rust 已全面达标（15000 次长连接 + 6000 次 CLI 零错误，各命令 P99 最高 10.42ms，空闲 RSS 20.54MiB），剩余工作仅为完成三对串行正式对照并记账；
+   - 但 §7 的 `swarm_always: true` + `swarm_cooldown_rounds: 1` 使其**每轮结束必进约 1 小时 Battle 蜂群**：圆桌 #3、#4 共耗时约 2 小时、均 `hybrid_plan` 零合入；第 13 轮已在独立会话启动 `--backend compare --rounds 3` 正式对照（约 35 分钟），而第 13 轮将于 02:59:36 撞 3600s 轮次上限，随即触发圆桌 #5，其 4–5 路工人 `cargo` 编译将与正式压测同时抢占 4 核，污染 Node/Rust 正式数据（违背 `no_compilation_during_formal`）。
+2. **改造内容**：
+   - `scripts/pi_parallel_rust_paseo.json` 与 `/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`、`lock_model: true` 保持）中 `rp-4b` 改为 `swarm_always: false`、`swarm_cooldown_rounds: 4`；保留 `swarm_enabled`/`swarm_perf_mode`，停滞（≥2 轮）或连续异常（≥3 次）时仍自动拉起蜂群；
+   - 重启前用 systemd `StartTransientUnit` 将正式压测进程树（`target/bench-round13/run_formal.py` 会话）迁入独立 scope `rp4b-formal-bench.scope`，避免控制台重启（`KillMode=control-group`）杀掉正式对照；
+   - 重启后按 `--no-auto-start` 契约处于 `global_paused=true`，需在控制台点击「全部继续」恢复。
+3. **验收**：重启后正式对照进程仍存活并写出 `formal.json`/`formal.exit`；`rp-4b` 恢复后不再先进蜂群，直接进入第 14 轮分析正式对照并按 `verify_cmd` 收口。

@@ -36,3 +36,4 @@
 | §5 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §5 | 全部 14+ 任务 `CARGO_TARGET_DIR` 与 `global_instructions` 从 `/dev/shm/rust-paseo-wt-*` 迁至磁盘 `target/wt-<id>`，禁止写入 `/dev/shm`。 |
 | §6 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §6 | 新增 Wave 2 任务 `rp-2c-provider-antigravity`（适配 `agy` CLI），看板扩展至 17/17 归组。 |
 | §7 | 2026-12-09 | `docs/prd/rust-paseo-parallel-web.md` §7 | 共用 `rust-atool` 多主理人 4 回合来回 Battle 蜂群引擎 v2，取消蜂群次数硬上限（`swarm_max_cycles=0`），为 `rp-4b` 开启 `swarm_perf_mode`/`swarm_always`。 |
+| §11 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §11 | `rp-4b` 关闭 `swarm_always`（冷却 `1→4` 轮），保护正式 300 秒三对照不被蜂群编译污染；正式压测进程迁入独立 scope 后重启控制台。 |

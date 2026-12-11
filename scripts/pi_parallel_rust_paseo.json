@@ -249,10 +249,10 @@
       "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo build --release && python3 -B scripts/bench_high_concurrency.py --quick",
       "extra_instructions": "隔离端口与临时目录跑压测，绝不影响宿主机生产 Paseo。",
       "swarm_enabled": true,
-      "swarm_always": true,
+      "swarm_always": false,
       "swarm_perf_mode": true,
       "swarm_max_cycles": 0,
-      "swarm_cooldown_rounds": 1
+      "swarm_cooldown_rounds": 4
     },
     {
       "id": "rp-4c-cutover-readiness-pack",
