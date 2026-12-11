@@ -91,7 +91,7 @@ node tests/cutover_browser_upgrade.mjs
 
 使用当前 release Daemon 与 Chromium 159，direct 和 protected Noise Relay 两种官方 `app.paseo.sh` v0.21.0 页面都完成隔离密码鉴权、进入工作区并由页面添加真实临时项目。两条路径都通过 SDK 只读复核：项目记录已落盘、根路径匹配、无隐式 workspace。Direct 的浏览器子协议严格握手对 Node 与 Rust 都返回 HTTP 101、选择请求协议并打开。页面 `server_info` 报告 `projectAdd` 与 `stableProjectIdentity` 均为 true；Bundle SHA-256 为 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`。
 
-添加项目后官方 composer 的 Provider 状态仍为 `Loading...`。用真实 v0.18.2 SDK 对同一隔离 daemon 发只读 `listProviderModels('claude')` 请求，收到 RPC 拒绝；源码没有对应 Provider catalog handler。故无法通过官方 UI 选择离线 Provider，不能继续创建 Agent 或启动受控消息；没有用 SDK 替代 UI，更没有尝试真实模型。Agent 创建、消息流、终端输入/resize、停止归档与页面重连均列为未执行。此项需要核心 Daemon 兼容实现（参见 [rp-3h v0.21 合同 PRD](../../target/experiments/pi-parallel-dev/live/worktrees/rp-3h-latest-v021-compat/docs/prd/rp-3h-latest-v021-compat.md) §4），不能在 W4.3 伪造 feature/mock RPC。
+添加项目后官方 composer 的 Provider 状态仍为 `Loading...`。用真实 v0.18.2 SDK 对同一隔离 daemon 发只读 `listProviderModels('claude')` 请求，收到 RPC 拒绝；源码没有对应 Provider catalog handler。故无法通过官方 UI 选择离线 Provider，不能继续创建 Agent 或启动受控消息；没有用 SDK 替代 UI，更没有尝试真实模型。Agent 创建、消息流、终端输入/resize、停止归档与页面重连均列为未执行。此项需要核心 Daemon 兼容实现（参见 [rp-3h v0.21 合同 PRD](../../rp-3h-latest-v021-compat/docs/prd/rp-3h-latest-v021-compat.md) §4），不能在 W4.3 伪造 feature/mock RPC。
 
 | 检查 | 第八轮结果 | 脱敏证据 |
 | --- | --- | --- |
