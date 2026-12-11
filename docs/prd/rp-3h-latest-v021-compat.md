@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 14 轮正式迭代；当前 `15b88d2` 已修正旧 Pi peer 的持久身份与 Clippy 测试写法，正在复核第13轮失败门禁，并接通持久队列的内部切换投递、同 Provider 空分段恢复与重复目标的排队 fallback。公开 switch/rewind feature 仍关闭。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。前轮完整门禁见 §22–24 及 `docs/validation/rp-3h-round11.json`；本轮结果写入独立 round14 证据，不把内部阶段当公开 RPC 验收。
+- 状态：第 15 轮正式迭代；`aa12842` 已冻结 Node 空分段重试与队列重复目标合同。本轮先修正完整门禁中与 §26 error 状态冲突的旧测试断言，再完成 §28 的公开切换、旧客户端 marker 门控与独立 SDK 差分。公开 switch/rewind feature 在各自验收前仍关闭。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -246,6 +246,16 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 同 Provider 的直接重试仅允许 committed marker 之后从未接纳过 user receipt 的空分段。由 Timeline 单 writer 检查当前分段与真实持久历史，不能仅因内存尾窗未见 user 就放行；非空分段直接切换仍拒绝。恢复复用已提交目标 persistence，重新准备相同原生会话，不新增 marker/previousSessions/目标 Pi 文件；handoff 只取 marker 以前的历史，使用原 marker 的 fromProvider。配置修复后的重试参数不能覆盖已经提交的目标配置。真实离线 process peer 覆盖重启后的空分段首 turn、已接受 prompt 后拒绝、队列重复目标 fallback、多个切换分组/前后缀、失败 hold 与撤回；独立 Node Oracle 对空分段和重复目标 fallback 的相同边界逐项冻结。本阶段继续关闭公开 switch RPC/feature，待旧客户端 marker/游标和公开 SDK 差分通过后统一放行。
 
 本轮阶段结果：当前 CLI lifecycle 3 项通过；新增及既有内部 switch 测试共 12 项全部通过，Daemon lib/tests 严格 Clippy 通过。包括真实三个进程适配器的队列分段、拒绝 hold/withdraw、same-target 配置 fallback、Codex/Pi 重启空分段复用，以及 marker/receipt 被 520 行历史淘汰后的拒绝。独立 Node retry Oracle 已通过两项发布版 Daemon/SDK 实跑：空分段不改已提交配置、不重写 marker，重复目标队列应用设置并使用普通 prompt。队列自然完成后检查最终状态；未将 promote 返回时的异步 `dispatchedIds` 当作已投递证据。该结果不替代完整 workspace 或公开 SDK 门禁。可复现本轮串行门禁入口为 `scripts/rp-3h-round14-verify.py`，脱敏状态写 `/tmp/rp-3h-round14-status.json`，完成后归档到本轮独立证据。
+
+为下一阶段公开接线冻结发布版 `Session.handleFetchAgentTimelineRequest/forwardAgentStream` 的无网络向量：分页完成后才按 `timeline_provider_switches` 隐藏 marker，保留未过滤页的 start/end cursor、window、hasOlder/hasNewer 和 activeSegmentStartSeq；无 marker 能力的 marker-only 页可以是空 entries 但必须有推进游标。rewind capability 独立决定 retirements 字段与 `.rN` epoch，不得把两种 capability 合并。live marker 隐藏不重编号下一事件。该 Oracle 只证明上游 handler，当前 Rust 尚未接通此能力门控，不据此开放 feature。
+
+## 28. 第 15 轮公开切换与旧客户端门控（实现前）
+
+上轮 workspace 在 43 组/359 项通过后失败于 `provider_dispatch::failed_startup_is_idle_and_its_uncertain_durable_admission_never_reexecutes`：该用例仍等 idle，与 §26 已实现的失败持久化 error 冲突。本轮改为等待并断言 error 与固定脱敏 lastError，保留防重复投递和后续新消息可运行的原验证。没有把该失败日志宣称为完整通过。
+
+公开 `agent.provider.switch.request` 在每 Agent 生命周期锁下复用 §26–27 的事务与队列。idle 直接准备、提交、接纳首 turn；running 或已有排队消息时进入相同持久队列，显式 queue 始终返回 queued，不提前更换 provider。messageId 的 timeline/queue receipt 在任何副作用前检查，同 ID 不同输入拒绝，同输入重试不重复 marker/turn；首次准备失败保留源且响应不含伪造目标，提交后首 turn 失败响应包含真实目标 Agent。mode/model/thinking 与 providerOptions 沿核心运行时边界校验，不支持的非空 options/attachments 明确拒绝；inline images 复用隔离附件与首 turn 投递。公开 SDK 的直接/排队/撤回/promote/失败边界、真实离线三种进程和新旧客户端分页/订阅全部通过后才开放 providerSwitching。
+
+连接握手单独记录 `timeline_provider_switches`，与 subscription ownership、rewind capability 相互独立。无此能力的连接在 page 选择之后隐藏 provider_switch，只过滤 entries，保留 start/end cursor、window、hasOlder/hasNewer、activeSegmentStartSeq；marker-only 页允许 entries 为空但游标必须前进。stream 过滤在共享 capsule 上用编码时记录的类型判定，不反序列化每条普通事件、不更改下条 seq；现代连接保留共享编码与独立释放栅栏。独立发布版 handler Oracle 的 8 项向量先冻结并复跑，然后用真实 WebSocket 新旧 hello 验证分页与实时 marker。退休日志/rewind 另有完整门禁，本阶段不开放 timelineRewindOperations。
 
 ## 11. 第 4 轮队列实现前合同
 

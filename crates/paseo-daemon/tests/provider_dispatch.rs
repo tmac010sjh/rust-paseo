@@ -536,7 +536,7 @@ async fn default_interrupt_waits_for_old_group_cleanup_before_starting_replaceme
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn failed_startup_is_idle_and_its_uncertain_durable_admission_never_reexecutes() {
+async fn failed_startup_is_error_and_its_uncertain_durable_admission_never_reexecutes() {
     let mut fixture = Fixture::new(1).await;
     fixture.config.pi = fixture.home.path().join("pi-missing");
     fixture.dispatcher =
@@ -550,7 +550,9 @@ async fn failed_startup_is_idle_and_its_uncertain_durable_admission_never_reexec
         .await;
     assert_eq!(failed["type"], "send_agent_message_response");
     assert_eq!(failed["payload"]["accepted"], false);
-    fixture.wait_idle(&agent).await;
+    let failed_record = fixture.dispatcher.storage().agents.get(&agent).unwrap();
+    assert_eq!(failed_record.last_status, "error");
+    assert_eq!(failed_record.extra["lastError"], "Provider turn failed");
     assert_eq!(fixture.logs("spawn").await.len(), 0);
     assert_eq!(
         fixture
