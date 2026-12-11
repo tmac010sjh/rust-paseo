@@ -30,6 +30,19 @@ const SHARDS: usize = 16;
 const KEYS_PER_SHARD: usize = 16;
 const ERROR_TTL: Duration = Duration::from_millis(250);
 
+pub(crate) fn is_request(kind: &str) -> bool {
+    matches!(
+        kind,
+        "list_provider_models_request"
+            | "list_provider_modes_request"
+            | "list_available_providers_request"
+            | "get_providers_snapshot_request"
+            | "refresh_providers_snapshot_request"
+            | "list_provider_features_request"
+            | "provider.controls.list.request"
+    )
+}
+
 #[path = "provider_catalog/events.rs"]
 mod events;
 #[cfg(test)]
@@ -75,7 +88,7 @@ pub(crate) struct ProviderCatalog {
     stopping: watch::Sender<bool>,
     activity: Arc<Activity>,
     events: broadcast::Sender<Arc<Value>>,
-    published: ShardedIndex<(PathBuf, bool), u64>,
+    published: ShardedIndex<(PathBuf, bool), (Instant, u64)>,
 }
 impl ProviderCatalog {
     pub(crate) async fn new(
@@ -446,6 +459,7 @@ impl ProviderCatalog {
     }
 
     async fn snapshot(&self, cwd: &Path, scoped: bool) -> Value {
+        let started = Instant::now();
         let (pi, claude, codex, agy) = tokio::join!(
             self.entry("pi", cwd.into()),
             self.entry("claude", cwd.into()),
@@ -456,29 +470,7 @@ impl ProviderCatalog {
         if scoped {
             payload["cwd"] = json!(cwd);
         }
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        payload["entries"].to_string().hash(&mut hasher);
-        let hash = hasher.finish();
-        let key = (cwd.to_path_buf(), scoped);
-        self.published
-            .write(&key, |entries| {
-                if entries.get(&key) == Some(&hash) {
-                    return;
-                }
-                if entries.len() >= KEYS_PER_SHARD
-                    && let Some(old) = entries.keys().next().cloned()
-                {
-                    entries.remove(&old);
-                }
-                entries.insert(key.clone(), hash);
-                // Publish under the short scope metadata guard so another concurrent
-                // reader cannot publish an older decision after this one. No I/O/await.
-                let _ = self.events.send(Arc::new(reply(
-                    "providers_snapshot_update",
-                    payload.clone(),
-                )));
-            })
+        self.publish((cwd.to_path_buf(), scoped), started, &payload)
             .await;
         payload
     }

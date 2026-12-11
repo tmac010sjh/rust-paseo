@@ -5,6 +5,41 @@ use crate::transport::SessionOutput;
 use tokio::sync::{broadcast, watch};
 
 impl ProviderCatalog {
+    pub(super) async fn publish(
+        &self,
+        key: (std::path::PathBuf, bool),
+        started: std::time::Instant,
+        payload: &serde_json::Value,
+    ) {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        payload["entries"].to_string().hash(&mut hasher);
+        let hash = hasher.finish();
+        self.published
+            .write(&key, |entries| {
+                if let Some((previous_start, previous_hash)) = entries.get_mut(&key) {
+                    if started < *previous_start {
+                        return;
+                    }
+                    *previous_start = started;
+                    if *previous_hash == hash {
+                        return;
+                    }
+                } else if entries.len() >= super::KEYS_PER_SHARD
+                    && let Some(old) = entries.keys().next().cloned()
+                {
+                    entries.remove(&old);
+                }
+                entries.insert(key.clone(), (started, hash));
+                // The scope guard fences nonblocking publication only, never I/O.
+                let _ = self.events.send(std::sync::Arc::new(crate::dispatch::reply(
+                    "providers_snapshot_update",
+                    payload.clone(),
+                )));
+            })
+            .await;
+    }
+
     pub(crate) fn attach(&self, output: SessionOutput, stopping: watch::Sender<bool>) {
         let events = self.events.subscribe();
         tokio::spawn(forward(events, output, stopping));
@@ -50,6 +85,44 @@ mod tests {
     use crate::{dispatch::reply, transport::SessionFrame};
     use serde_json::json;
     use std::{sync::Arc, time::Duration};
+
+    #[tokio::test]
+    async fn older_snapshot_completion_cannot_reverse_a_newer_publication() {
+        use crate::provider_runs::ProviderLaunchConfig;
+        use std::time::Instant;
+        use tokio::sync::Semaphore;
+
+        let root = tempfile::tempdir().unwrap();
+        let catalog = ProviderCatalog::new(
+            root.path(),
+            ProviderLaunchConfig::default(),
+            Arc::new(Semaphore::new(1)),
+            None,
+        )
+        .await
+        .unwrap();
+        let key = (root.path().to_path_buf(), true);
+        let base = Instant::now();
+        let old = json!({"entries":[{"provider":"pi","status":"error"}]});
+        let new = json!({"entries":[{"provider":"pi","status":"ready"}]});
+        let mut rx = catalog.events.subscribe();
+        catalog.publish(key.clone(), base, &old).await;
+        catalog
+            .publish(key.clone(), base + Duration::from_millis(2), &new)
+            .await;
+        // An unchanged read must advance the fence too; otherwise this delayed
+        // failure could overwrite the already-published ready catalogue.
+        catalog
+            .publish(key.clone(), base + Duration::from_millis(4), &new)
+            .await;
+        catalog
+            .publish(key, base + Duration::from_millis(3), &old)
+            .await;
+        assert_eq!(rx.try_recv().unwrap()["payload"], old);
+        assert_eq!(rx.try_recv().unwrap()["payload"], new);
+        assert!(rx.try_recv().is_err());
+        catalog.shutdown().await;
+    }
 
     #[tokio::test]
     async fn slow_and_stopped_connections_do_not_hold_other_catalog_readers() {

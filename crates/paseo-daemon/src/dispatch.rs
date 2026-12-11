@@ -389,6 +389,21 @@ impl SessionDispatcher {
                                 "Terminal streams and input require a live session",
                             ))
                         }
+                    } else if crate::provider_catalog::is_request(&request_type)
+                        && let Some(context) = context
+                    {
+                        // A disconnected catalog reader must not hold session drain
+                        // ahead of catalog.shutdown. Only this waiter is cancelled;
+                        // the bounded Singleflight loader remains cache-owned.
+                        let mut stopping = context.stopping.subscribe();
+                        if *stopping.borrow() {
+                            return None;
+                        }
+                        tokio::select! {
+                            biased;
+                            _ = stopping.changed() => return None,
+                            result = self.provider_catalog.route(&request) => result,
+                        }
                     } else {
                         self.route(&request).await
                     }
@@ -486,13 +501,9 @@ impl SessionDispatcher {
         let id = text(request, "requestId").unwrap_or("untracked");
         let kind = text(request, "type")?;
         match kind {
-            "list_provider_models_request"
-            | "list_provider_modes_request"
-            | "list_available_providers_request"
-            | "get_providers_snapshot_request"
-            | "refresh_providers_snapshot_request"
-            | "list_provider_features_request"
-            | "provider.controls.list.request" => self.provider_catalog.route(request).await,
+            kind if crate::provider_catalog::is_request(kind) => {
+                self.provider_catalog.route(request).await
+            }
             "ping" => {
                 let timestamp = time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
                 let mut payload = json!({"requestId":id,"serverReceivedAt":timestamp as i64,"serverSentAt":timestamp as i64});

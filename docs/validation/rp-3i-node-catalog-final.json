@@ -47,7 +47,9 @@
       "fulfilled_modes_only": true,
       "unknown_provider_error": true,
       "no_agents_created": true,
-      "unauthenticated_rejected": true
+      "unauthenticated_rejected": true,
+      "disconnect_rejects_pending_sdk_query": true,
+      "shutdown_reaps_probe_and_descendants": true
     },
     {
       "version": "0.18.2",
@@ -86,7 +88,9 @@
       "unknown_provider_error": true,
       "no_agents_created": true,
       "security": "protected",
-      "ciphertext_frames": 146
+      "ciphertext_frames": 146,
+      "disconnect_rejects_pending_sdk_query": true,
+      "shutdown_reaps_probe_and_descendants": true
     },
     {
       "version": "0.21.0",
@@ -124,7 +128,9 @@
       "fulfilled_modes_only": true,
       "unknown_provider_error": true,
       "no_agents_created": true,
-      "unauthenticated_rejected": true
+      "unauthenticated_rejected": true,
+      "disconnect_rejects_pending_sdk_query": true,
+      "shutdown_reaps_probe_and_descendants": true
     },
     {
       "version": "0.21.0",
@@ -163,7 +169,9 @@
       "unknown_provider_error": true,
       "no_agents_created": true,
       "security": "protected",
-      "ciphertext_frames": 146
+      "ciphertext_frames": 146,
+      "disconnect_rejects_pending_sdk_query": true,
+      "shutdown_reaps_probe_and_descendants": true
     }
   ],
   "uncovered": [

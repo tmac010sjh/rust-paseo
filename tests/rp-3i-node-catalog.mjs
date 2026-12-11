@@ -7,6 +7,7 @@ import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { ROOT, makeSandbox, withinDeadline, assertEndpoint } from './node_compat/harness.mjs';
 import { startRustDaemon } from './node_compat/daemon.mjs';
 import { connectClient } from './node_compat/oracle.mjs';
@@ -163,6 +164,31 @@ async function checkSnapshots(client, cwd, expected, sandbox) {
   assert.equal(updates.length, releasedCount, 'released SDK listeners must not receive later catalog pushes');
 }
 
+async function checkDisconnectedDiscovery(client, daemon, sandbox) {
+  const cwd = path.join(sandbox.root, 'cancelled-project');
+  await mkdir(cwd);
+  await writeFile(path.join(cwd, '.catalog-case-codex'), 'hang');
+  const rows = async () => (await readFile(path.join(sandbox.root, 'catalog.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  const pending = client.listProviderModels('codex', { cwd }).then(() => false, () => true);
+  const deadline = Date.now() + 5000;
+  let childStarted = false;
+  while (Date.now() < deadline && !childStarted) {
+    childStarted = (await rows()).some(row => row.kind === 'child' && row.role === 'codex');
+    if (!childStarted) await delay(10);
+  }
+  assert(childStarted, 'offline hanging probe must start its descendant');
+  await withinDeadline(client.close(), 3000);
+  assert.equal(await withinDeadline(pending, 3000), true, 'disconnect rejects the pending SDK query');
+  daemon.assertHealthy();
+  await withinDeadline(daemon.close(), 5000);
+  for (const row of await rows()) {
+    for (const pid of row.kind === 'spawn' ? [row.pid] : row.kind === 'child' ? [row.child_pid] : []) {
+      assert(Number.isSafeInteger(pid) && pid > 1);
+      assert.equal(await access(`/proc/${pid}`).then(() => true, () => false), false, 'daemon shutdown reaps the admitted probe and descendants');
+    }
+  }
+}
+
 try {
   for (const [version, root] of packages) {
     const reference = await load(version, root);
@@ -232,6 +258,12 @@ try {
         if (snapshots) await withinDeadline(checkSnapshots(client, cwd, nativeExpected, sandbox), 15000);
         report.checks.push({ version, mode, status: 'passed', rpc: ['models', 'modes', 'features', 'available', 'snapshot', ...(snapshots ? ['refresh', 'snapshot_push', 'controls'] : [])], ...(snapshots ? { snapshot_features: true, selected_refresh_processes: 1, same_key_concurrent_refreshes: 12, concurrent_refresh_processes: 1, cwd_isolation: true, legacy_sdk_push_and_release: true, refresh_recovery: true, invalid_refresh_zero_spawn: true } : {}), same_key_requests: 12, pi_processes: 1, real_server_pi_mapping: true, ...(native ? { native_no_prompt_protocols: ['claude', 'codex'], native_same_key_requests_per_provider: 12, native_processes_per_provider: 1, real_server_codex_model_reader: true, real_claude_sdk_initialization: true, fulfilled_modes_only: true } : {}), unknown_provider_error: true, no_agents_created: true, ...(relay ? { security: 'protected', ciphertext_frames: relay.wireFrames } : { unauthenticated_rejected: true }) });
         daemon.assertHealthy();
+        if (snapshots) {
+          await checkDisconnectedDiscovery(client, daemon, sandbox);
+          client = daemon = undefined;
+          report.checks.at(-1).disconnect_rejects_pending_sdk_query = true;
+          report.checks.at(-1).shutdown_reaps_probe_and_descendants = true;
+        }
       } finally {
         await client?.close();
         try { await daemon?.close(); } finally { try { if (relay?.wss) await relay.stop(); } finally { await sandbox.cleanup(); } }

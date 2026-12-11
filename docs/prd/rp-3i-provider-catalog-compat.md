@@ -11,7 +11,7 @@
 对照只读安装：
 
 - v0.18.2：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{client,server,protocol}`。
-- v0.21.0：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0/node_modules/@getpaseo/{client,server,protocol}`。
+- v0.21.0：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0/node_modules/@getpaseo/{client,server,protocol}`（与只读 `target/upstream-ref/latest` realpath 一致）。
 - 两版 `client/dist/daemon-client-core.js` 和 `server/dist/server/server/session/provider/provider-catalog-session.js` 的以下请求/响应合同相同。v0.21 在 refresh snapshot / installation refresh 前额外失效 availability；不因此整体升级协议。
 
 | RPC | 输入 / 成功合同 | 错误合同 |
@@ -32,7 +32,7 @@ Provider 发现分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_
 只读对照发现与已处理差异：
 
 - Claude `providers/claude/model-discovery.js` 在无 prompt 的 SDK 初始化上调用 `supportedModels()`，禁用持久化、tools、MCP 和 hooks；既有 native 运行 codec 尚无目录结果接口，本任务以独立 native_catalog codec 补齐。真实 server 的 `fetchCatalog` 另有版本化 curated manifest 与隔离 settings 合并，不能直接搬静态模型或把探测失败当成功。
-- Codex `providers/codex-app-server-agent.js::fetchModelsFromAppServer` 依次 app-server 初始化、`model/list`、`config/read`，关闭连接，不创建 thread。真实 server modes 为 `auto`、`full-access`，版本允许时另有 `auto-review`；当前 `parse_permission_mode` 只兑现部分旧别名，`full-access` 尚不被接受。Claude `auto` 也不能等同 default。必须在目录中只公布可兑现的真实模式，不能绕过本任务禁止修改切换/运行逻辑的边界。这些属于现有执行器与上游合同差异，后续轮次先评估发现子集，不擅改 provider_runs 执行路径。
+- Codex `providers/codex-app-server-agent.js::fetchModelsFromAppServer` 依次 app-server 初始化、`model/list`、`config/read`，关闭连接，不创建 thread。真实 server modes 为 `auto`、`full-access`，版本允许时另有 `auto-review`；当前 `parse_permission_mode` 只兑现部分旧别名，`full-access` 尚不被接受。Claude `auto` 也不能等同 default。必须在目录中只公布可兑现的真实模式，不能绕过本任务禁止修改切换/运行逻辑的边界。这些属于现有执行器与上游合同差异，本任务只实现可兑现子集，不擅改 provider_runs 执行路径。
 
 ## 实现边界与生命周期
 
@@ -72,7 +72,7 @@ Provider 发现分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_
 
 ## 第二阶段已验证范围
 
-Claude/Codex 无 prompt 发现与执行器兑现的模式子集已实现。19 个目录集成用例、3 个缓存/关闭/推送单元用例及 1 个强制刷新 Singleflight 用例通过。真实两版 SDK/server 的 Codex model reader 与 Claude SDK 初始化注入离线进程；两版 SDK 在 direct / protected Noise Relay 四组合覆盖 models/modes/features/available/snapshot/controls、snapshot feature gates、refresh ACK 后 re-fetch、选中 Provider/cwd 刷新、成功/失败恢复、cwd 隔离、完整推送与 SDK listener release。脚本 `tests/rp-3i-node-catalog.mjs`（`RP3I_NATIVE_CATALOG=1 RP3I_SNAPSHOT_CATALOG=1`），专属记录 `docs/validation/rp-3i-node-catalog-final.json`。只对照真实 Node server 目录读者与适配合同，不连接其生产运行时、不访问真实模型或凭据。官方页面完整 Playwright 生命周期仍归 rp-4c，不据此宣称页面/生产验收。
+Claude/Codex 无 prompt 发现与执行器兑现的模式子集已实现。19 个目录集成用例、4 个缓存/关闭/推送单元用例及 1 个强制刷新 Singleflight 用例通过。真实两版 SDK/server 的 Codex model reader 与 Claude SDK 初始化注入离线进程；两版 SDK 在 direct / protected Noise Relay 四组合覆盖 models/modes/features/available/snapshot/controls、snapshot feature gates、refresh ACK 后 re-fetch、选中 Provider/cwd 刷新、成功/失败恢复、cwd 隔离、完整推送与 SDK listener release。脚本 `tests/rp-3i-node-catalog.mjs`（`RP3I_NATIVE_CATALOG=1 RP3I_SNAPSHOT_CATALOG=1`），专属记录 `docs/validation/rp-3i-node-catalog-final.json`。只对照真实 Node server 目录读者与适配合同，不连接其生产运行时、不访问真实模型或凭据。官方页面完整 Playwright 生命周期仍归 rp-4c，不据此宣称页面/生产验收。
 
 ## 页面最小合同补充（先于实现）
 
@@ -81,6 +81,9 @@ Claude/Codex 无 prompt 发现与执行器兑现的模式子集已实现。19 �
 - 补 `refresh_providers_snapshot_request`：先校验 cwd/providers 全部合法，再按选定 Provider 失效并刷新；显式 cwd 仅刷新本 scope，未传 cwd 刷新 home 和已缓存且仍存在的 cwd。空 providers 按上游表示全部。未知 Provider、非法输入须零启动；失败以 snapshot error/unavailable 表示，刷新 ACK 表示有界刷新已结束，不代表模型可用。
 - Singleflight 支持按请求开始时间强制刷新：并发刷新加入同一个在途发现，旧缓存不被误当刷新成功；每个键仍最多一个进程。失败重试和常规成功 TTL 保持原有合同。
 - 新增独立 catalog 推送模块，连接仅订阅有界广播，不因鉴权连接自动启动探针；首次完整 get 和后续 refresh 发布本 scope 的完整 `providers_snapshot_update`。新连接拉取完整快照即可得到最新状态，推送不返回永久 loading。复用 SessionContext 的停止信号与同一个鉴权输出队列；慢连接或广播滞后只关闭该连接，不阻塞其他会话、不记录原始帧。
+- SDK 断连反例首次在 v0.18.2 direct 暴露 `DAEMON_SHUTDOWN_FAILED`：`serve_session` 在连接结束后等待已接受请求，而 catalog 的停止通知要到这批请求排空后才发送，挂起探针使外部 2 秒清理期限先耗尽。差异证据 `docs/validation/rp-3i-node-catalog-disconnect-before-fix.json`。只在 dispatch 的已鉴权目录请求中监听当前 SessionContext.stopping：断连仅丢弃这一等待者，让公共 server 排空后进入已有 catalog.shutdown，其他等待者/共享探针不受单连接取消影响。不得把此取消包装扩展到其他 mutation/订阅域，不修改 server/lifecycle/Provider 运行逻辑。
+- SDK 四组合还需在隔离的新 cwd 中启动一个会挂起并派生子进程的 Codex 探针：关闭发起请求的 SDK 连接后，未完成请求应失败；daemon shutdown 取消并等待进程组回收，断言夹具 leader/child 的 `/proc` 条目均消失。此验证不触发真实 Provider，也不改变默认启动参数。
+- 同一个规范 cwd 的快照发布记录请求开始时间：较早开始、较晚完成的读取不得在新快照之后反向推送旧目录；内容相同的较新读取也推进发布顺序，锁只覆盖分片元数据与非阻塞广播。增加确定性乱序完成用例，避免依赖进程调度碰运气。
 - 当前统一 `ownedSubscriptions=false` 且不声明 explicitEventSubscriptions，真实两版 SDK 使用本地 legacy 监听接收推送，无须改 checkout/workspace/timeline 的订阅管理。仅在上述全量拉取/刷新/推送通过 SDK 后声明 `providersSnapshot=true`、`providersSnapshotCwd=true`；不声明 compact/reference、providerOptionControls、installation、diagnostics 或原生 effort 能力。
 - 增加刷新选择隔离、并发去重、失败恢复、非法输入、连接停止/慢读隔离测试；保留专属脱敏合同证据。SDK 四组合额外验证 12 个并发手动刷新只启动一个选中 Provider 探针，以及监听 release 后不再回调。首次读取冷 scope 的完整快照仍需发现其中尚未缓存的 Provider；providers 参数只控制主动强制刷新的键，不将其他 Provider 已有缓存失效。完整 Playwright 生命周期仍由 rp-4c 恢复，不在本任务声称通过。
 
