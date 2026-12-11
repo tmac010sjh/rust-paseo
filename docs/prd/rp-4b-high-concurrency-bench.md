@@ -1,7 +1,7 @@
 # W4.2：50 并发高负载基准与性能调优
 
 - 子项目：`rp-4b-high-concurrency-bench`
-- 状态：第 10 轮进入正式迭代；用户确认 `rp-3a-daemon-ws-core`、`rp-3c-rust-cli`、`rp-3d-daemon-lifecycle-supervisor` 已全部完成，已同步集成分支 `92dbf6d`。此前 waiting_deps 是历史阶段记录，正式性能验收仍须真实 Provider 流、独立 Oracle 与三轮完整对照通过。
+- 状态：第 15 轮完成真实负载、独立 Oracle、三对串行 300 秒 release 对照与本子项目验收。Rust 三轮目标均通过；Node 三轮基线均有失败，compare 如实退出 1，`perf_gain` / `mem_reduction` 保持 null。最终证据见 `docs/validation/rp-4b-high-concurrency-round15.json`；历史各阶段记录保留其原有边界。
 - 上位需求：[核心 PRD](rust-paseo-core.md) §3、§4。
 - 约束：仅本 worktree；不修改生产 `~/.paseo`、6767 端口、Node 安装目录、`AGENTS.md`、`docs/ROADMAP.md`；不派生 Agent。
 
@@ -174,3 +174,25 @@ W4.2 的热历史预算不仅核对逻辑行数与编码字节数，也要显式
 §12.1 引入了 `ProviderEvent::MessageStart`，但旧 `pi_integration.rs` 仍期待 8 个事件，live Oracle 的 canonical 函数又主动删掉上游 `messageId`。这两处验证与现有消息身份合同冲突。本轮范围补充 `crates/paseo-providers/tests/{pi_integration,session}.rs`、`tools/pi_live_oracle.mjs` 与 `tests/fixtures/live_snapshot.json`：集成测试断言两个有序 MessageStart 及原内容事件；独立 Node live Oracle 保留官方真实 messageId，assistant 合并必须同时匹配消息身份，Rust 比较器遵循相同条件。快照只能由只读 Node v0.18.2 与隔离 fake Pi 实际运行生成，再运行不带 `--write` 的复核和完整 Provider release 测试，不手填期望或忽略身份差异。
 
 最终脱敏证据登记 `docs/validation/rp-4b-high-concurrency-round15.json`：保留逐轮、分命令 P50/P99、吞吐、CPU、RSS、VmHWM、失败计数、流完整性、生命周期清理、构建/脚本指纹与原始报告 SHA256。Rust 三轮目标验收与 compare 完整性分别披露：Node 有失败时 compare 继续退出非零且 `perf_gain`/`mem_reduction` 为 null，不放宽 gate、不减少负载。主机是共享环境，绝对耗时只代表该主机该窗口；正式测量不得与本任务编译交叠。自动验收仍为指定 target 的 `cargo build --release && python3 -B scripts/bench_high_concurrency.py --quick`；fixture quick 只证明引擎自测。
+
+### 14.1 实测交付结果
+
+默认 release 构建后，daemon SHA256 `c8e653d9e057ffccd65006f6264f0aef729d25b79067da392531decd32629724`、CLI SHA256 `1e69413ce784948ed4b07613d73c73a89c20afb216843535ff0f7a27ec4f9887` 与三轮正式结果完全一致；六份负载脚本和 peer 也逐文件核对一致。测试构建曾覆盖 daemon 为不同构建产物，默认 `cargo build --release` 已恢复上述正式指纹；本轮仅更改测试与 Oracle，不改运行时代码。
+
+| Rust 正式结果 | 第 1 轮 | 第 2 轮 | 第 3 轮 |
+| --- | --- | --- | --- |
+| 长连接成功 / CLI 成功 | 15000 / 6000 | 15000 / 6000 | 15000 / 6000 |
+| 请求错误 / 超时 / 过载 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 长连接总体 P50 / P99（ms） | 1.81 / 7.87 | 1.83 / 8.16 | 2.13 / 18.79 |
+| 长连接最慢命令 P99（ms） | 9.37 | 9.29 | 27.90 |
+| CLI 网络轮询总体 P50 / P99（ms） | 10.67 / 16.47 | 10.94 / 16.62 | 12.16 / 54.90 |
+| CLI `--version` 冷启动 P99（ms） | 3.02 | 3.02 | 4.55 |
+| 空闲 RSS / 负载 VmHWM（MiB） | 20.62 / 32.18 | 20.82 / 31.70 | 20.77 / 31.70 |
+| daemon CPU（单核=100%） | 17.54% | 18.11% | 17.98% |
+| 完成吞吐（请求/秒） | 70.00 | 70.00 | 70.00 |
+
+Rust 三轮所有连接持续收流，业务 payload / gap / duplicate / 顺序 / 错误检查通过；自有 daemon 已回收、临时目录已删除。第三轮 CLI `logs` P99 为 83.68ms，仍明确单列；§6 的 `<50ms` 是长连接每个命令的门槛，不能宣称所有网络 CLI 或所有请求均小于 50ms。
+
+同口径 Node 第 1/2/3 轮 CLI 超时分别 463/434/2066，长连接超时 5/0/553；第三轮另有 3372 次长连接错误和 50 路流错误。Node 三轮中位长连接 P50/P99 为 4.91/803.35ms，CLI 为 161.98/1908.81ms，冷启动 P99 为 58.65ms；空闲 RSS 261.66MiB、负载 VmHWM 334.68MiB、daemon CPU 17.93%、成功吞吐 68.42 请求/秒。这些是失败基线的观测值，成功延迟分位数不含超时，不能据此计算无条件提速或内存收益。
+
+本轮 85 项 Provider release、83 项 daemon 单测、14 项投影集成与 62 项 Python 回归通过；Node live Provider Oracle 保留真实身份并通过两轮会话；协议差分 22 条一致；全历史投影 Oracle 16 组 / 272 页 / 112 次预算拒绝 / 14 次坏 schema 拒绝通过，双端真实冒烟各 100 长连接 + 40 CLI 全成功且各 200 帧通过独立 Node wire Schema。指定 release build 和 fixture quick 均退出 0。固定工作量候选回放 3×200 次请求通过且响应 digest 一致，只证明候选正确性及实测墙钟/VmHWM，不作为相对旧实现的速度结论。
