@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 1 轮预研；仅文档、只读合同研究、Relay 实现与离线验证。Daemon / Protocol / CLI 集成等待 rp-3g 合入集成主干。
+- 状态：第 2 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -11,7 +11,7 @@
 
 当前工作树的总 PRD 仍以 v0.18.2 为基线，用户所引核心 §5.2 实际为 Antigravity Provider，parallel-web PRD 仅有 §1–3，没有所引 §12。本文件记录并承接用户本次明确的新要求，不修改历史验收文档、AGENTS.md 或 ROADMAP.md；后续集成时重新核对主干新版总 PRD。实现不能仅因上游提供 schema 就宣告相应功能。
 
-前置 rp-3g 的交接文件已报告完成，固定 SHA `2364389f5e301ec9d38da1b7118b48530a30db29`，但本轮开始时尚未成为 `pi-dev/merge-integration-main` 的祖先。须待其合入后再 merge 最新集成主干并接线核心 RPC；预研不触碰相关实现。
+前置 rp-3g 已成为集成主干祖先，第 2 轮以 merge `c707841` 接入。保留原预研的时间点记录：第 1 轮开始时尚未合入，故当时未接线 Daemon。
 
 ## 2. 目标和阶段
 
@@ -124,3 +124,11 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 ## 9. 预研整包回归发现的历史测试合同差异
 
 只读检查发现 `crates/paseo-daemon/tests/relay_bridge_e2ee.rs` 的 tampered-record 场景硬编码 protected 文本一定是 `WireFrame::Text` 并先 Base64 解码。§3 的 v0.21.0 发送合同已改为 binary，因此该测试会在产生篡改帧前 panic；这不是 Daemon RPC 接线变更。本轮仅修正这一个 Relay 桥接回归夹具，断言新 Binary opcode 后直接翻转末字节，继续验证真实 loopback WebSocket 的鉴权失败隔离、其他会话 RPC 和控制心跳不受影响；Daemon 实现/feature 与 Protocol/CLI 实现均不改。其余历史证据保持原样。
+
+## 10. 第 2 轮实现合同（先于实现）
+
+协议生成器升级到 v0.21.0 的同一核心 profile，所有新增核心 Session 标签均生成严格类型与真实 Zod fixtures；保留独立 v0.18.2 golden 文件验证历史输入，输出中缺省/新增字段的兼容差异以真实两版 Zod 为准，不将支持解析等同于已实现 RPC。生成源码不手工改写。协议常量更新为新主基线，同时公开最低兼容版本。旧 golden 不覆盖或修改，新的独立兼容测试只要求历史有效核心输入仍可解析；少数上游收紧的输入需明确记录，不通过放宽 schema 掩盖。
+
+第一可编译阶段实现目录 RPC：fetch_workspace 对缺失或已归档工作区返回 workspace=null；归档列表按 §8 的真实 helper 语义聚合、过滤、排序与裁剪，返回严格 v0.21.0 响应；Agent 列表落实 archivedOnly、excludeSubagents、workspaceId/cwd/query 与 archived_at 排序，过滤在分页之前执行。归档与恢复仍复用持久索引，不隐式启动 Provider 或读取生产目录。workspaceArchiveList / archivedAgentsFilter 在新增真实 SDK 测试通过后分别宣告；discoveryQuery 必须全部相关查询实现后单独放行。
+
+后续阶段继续遵守 §4/§8：队列、切换、rewind、密码、客户端追踪与配置策略各需完整生命周期和反例验收，不因 schema 生成新增 true。script tunnel、frame codec、routed tunnel 尚未实现时保留显式 unsupported / feature=false。测试入口与证据使用本任务独立文件，避免改动无关历史结果。

@@ -8,6 +8,7 @@ mod checkout_events;
 pub mod checkout_pipeline;
 mod diff_subscriptions;
 pub mod directory;
+mod directory_v021;
 pub mod dispatch;
 mod durable_timeline;
 pub mod git_execution;

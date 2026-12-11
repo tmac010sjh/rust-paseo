@@ -1,4 +1,4 @@
-//! Core wire protocol compatible with `@getpaseo/protocol` v0.18.2.
+//! Core wire protocol compatible with `@getpaseo/protocol` v0.21.0.
 //!
 //! [`ClientMessage`] / [`DaemonMessage`] are WebSocket frames. Requests and events
 //! live inside their `Session` variants. JSON names, defaults and compatibility
@@ -15,7 +15,8 @@ pub use generated::*;
 pub use presence::{False, Nullable, Optional, True};
 pub use schema::ValidationError;
 
-pub const PROTOCOL_BASELINE_VERSION: &str = "0.18.2";
+pub const PROTOCOL_BASELINE_VERSION: &str = "0.21.0";
+pub const PROTOCOL_LEGACY_VERSION: &str = "0.18.2";
 
 /// Decode a complete inbound WebSocket frame, including Hello/Auth and session envelopes.
 pub fn decode_client(bytes: &[u8]) -> Result<ClientMessage, serde_json::Error> {

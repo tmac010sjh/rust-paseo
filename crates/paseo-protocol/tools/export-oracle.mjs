@@ -14,9 +14,9 @@ const positional = args.filter(arg => arg !== '--check');
 if (positional.length > 1 || positional.some(arg => arg.startsWith('--'))) {
   throw new Error('Usage: export-oracle.mjs [--check] [protocol-dist-directory]');
 }
-const dist = resolve(positional[0] ?? '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/protocol/dist');
+const dist = resolve(positional[0] ?? '/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/protocol/dist');
 const pkg = JSON.parse(await readFile(resolve(dist, '../package.json'), 'utf8'));
-if (pkg.version !== '0.18.2') throw new Error(`Expected protocol 0.18.2, got ${pkg.version}`);
+if (pkg.version !== '0.21.0') throw new Error(`Expected protocol 0.21.0, got ${pkg.version}`);
 const m = await import(pathToFileURL(resolve(dist, 'messages.js')));
 const hosts = await import(pathToFileURL(resolve(dist, 'hosts.js')));
 const browser = await import(pathToFileURL(resolve(dist, 'browser-automation/rpc-schemas.js')));

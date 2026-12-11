@@ -85,6 +85,41 @@ fn original_zod_golden_values_round_trip() {
 }
 
 #[test]
+fn legacy_v018_envelopes_decode_except_documented_upstream_string_tightening() {
+    let legacy: Golden =
+        serde_json::from_str(include_str!("../tests/fixtures/legacy-v018.json")).unwrap();
+    assert_eq!(legacy.manifest["baseline"], PROTOCOL_LEGACY_VERSION);
+    let mut failures = Vec::new();
+    for fixture in legacy.fixtures {
+        let result = match fixture.schema.as_str() {
+            "ClientMessage" => serde_json::from_value::<ClientMessage>(fixture.input).map(|_| ()),
+            "DaemonMessage" => serde_json::from_value::<DaemonMessage>(fixture.input).map(|_| ()),
+            "ClientSessionMessage" => {
+                serde_json::from_value::<ClientSessionMessage>(fixture.input).map(|_| ())
+            }
+            "DaemonSessionMessage" => {
+                serde_json::from_value::<DaemonSessionMessage>(fixture.input).map(|_| ())
+            }
+            _ => continue,
+        };
+        if let Err(error) = result {
+            failures.push(format!("{}/{}: {error}", fixture.schema, fixture.case));
+        }
+    }
+    // Zod changed string units from code points (0.18) to UTF-16 (0.21).
+    // These two synthetic host-label boundaries are rejected by the real new
+    // oracle too; record the upstream tightening instead of silently weakening
+    // the current wire validator. Runtime version adaptation remains separate.
+    assert_eq!(
+        failures.len(),
+        2,
+        "unexpected legacy incompatibilities: {failures:?}"
+    );
+    assert!(failures[0].starts_with("ClientSessionMessage/unicode-label-129:"));
+    assert!(failures[1].starts_with("ClientSessionMessage/unicode-label-256:"));
+}
+
+#[test]
 fn original_zod_negative_values_are_rejected() {
     let oracle = golden();
     assert_eq!(oracle.manifest["negative_fixtures"], oracle.negatives.len());

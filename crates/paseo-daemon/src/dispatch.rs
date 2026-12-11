@@ -525,6 +525,31 @@ impl SessionDispatcher {
                 Ok(reply("workspace.create.response", payload))
             }
             "fetch_workspaces_request" => self.list_workspaces(request),
+            "fetch_workspace_request" => {
+                let workspace_id = text(request, "workspaceId")?.trim();
+                let workspace = self
+                    .storage()
+                    .workspaces
+                    .get(workspace_id)
+                    .filter(|ws| ws["archivedAt"].is_null())
+                    .filter(|ws| {
+                        self.directory
+                            .project(ws["projectId"].as_str().unwrap_or(""))
+                            .is_ok()
+                    })
+                    .map(|ws| self.directory.workspace_descriptor(&ws))
+                    .transpose()?;
+                Ok(reply(
+                    "fetch_workspace_response",
+                    json!({"requestId":id,"workspace":workspace,
+                    "error":if workspace_id.is_empty() { json!("workspaceId is required") } else { Value::Null }}),
+                ))
+            }
+            "workspace.archive.list.request" => {
+                let mut payload = crate::directory_v021::list_archived(self.storage(), request);
+                payload["requestId"] = json!(id);
+                Ok(reply("workspace.archive.list.response", payload))
+            }
             "archive_workspace_request" => {
                 let ws_id = text(request, "workspaceId")?;
                 let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
@@ -2101,7 +2126,24 @@ impl SessionDispatcher {
         let filter = &request["filter"];
         let mut entries = Vec::new();
         for record in self.storage().agents.list_all() {
-            if record.archived_at.is_some() && filter["includeArchived"] != true {
+            if (record.archived_at.is_some()
+                && filter["includeArchived"] != true
+                && filter["archivedOnly"] != true)
+                || (filter["archivedOnly"] == true && record.archived_at.is_none())
+                || (filter["excludeSubagents"] == true
+                    && record
+                        .labels
+                        .get("paseo.parent-agent-id")
+                        .is_some_and(|id| !id.trim().is_empty()))
+                || filter["workspaceId"]
+                    .as_str()
+                    .filter(|id| !id.trim().is_empty())
+                    .is_some_and(|id| record.workspace_id.as_deref() != Some(id.trim()))
+                || filter["cwd"]
+                    .as_str()
+                    .filter(|cwd| !cwd.trim().is_empty())
+                    .is_some_and(|cwd| !std::path::Path::new(&record.cwd).starts_with(cwd.trim()))
+            {
                 continue;
             }
             let agent = self.agent_snapshot(&record).await?;
@@ -2114,13 +2156,17 @@ impl SessionDispatcher {
             {
                 continue;
             }
-            if filter["statuses"]
-                .as_array()
-                .is_some_and(|statuses| !statuses.contains(&agent["status"]))
-            {
+            if filter["statuses"].as_array().is_some_and(|statuses| {
+                !statuses.is_empty() && !statuses.contains(&agent["status"])
+            }) {
                 continue;
             }
-            if filter["requiresAttention"] == true {
+            if filter["requiresAttention"]
+                .as_bool()
+                .is_some_and(|expected| {
+                    agent["requiresAttention"].as_bool().unwrap_or(false) != expected
+                })
+            {
                 continue;
             }
             if let Some(thinking) = filter.get("thinkingOptionId")
@@ -2131,8 +2177,26 @@ impl SessionDispatcher {
             let project = self.directory.placement_for_agent(&record);
             if filter["projectKeys"]
                 .as_array()
-                .is_some_and(|keys| !keys.contains(&project["projectKey"]))
+                .is_some_and(|keys| !keys.is_empty() && !keys.contains(&project["projectKey"]))
             {
+                continue;
+            }
+            if filter["query"].as_str().is_some_and(|query| {
+                !crate::directory_v021::text_matches(
+                    query,
+                    &[
+                        agent["title"].as_str().unwrap_or(""),
+                        &record.id,
+                        &record.cwd,
+                        project["workspaceName"].as_str().unwrap_or(""),
+                        project["checkout"]["currentBranch"].as_str().unwrap_or(""),
+                        project["projectName"].as_str().unwrap_or(""),
+                        &record.provider,
+                        agent["model"].as_str().unwrap_or(""),
+                    ],
+                    false,
+                )
+            }) {
                 continue;
             }
             entries.push(json!({"agent":agent,"project":project}));
@@ -2179,6 +2243,7 @@ fn sort_entries(entries: &mut [Value], request: &Value, id: &str, agents: bool) 
                     "created_at" => "createdAt",
                     "updated_at" => "updatedAt",
                     "activity_at" => "activityAt",
+                    "archived_at" => "archivedAt",
                     "project_id" => "projectId",
                     "title" => "title",
                     "name" => "name",
@@ -2225,6 +2290,7 @@ fn paginate(entries: Vec<Value>, request: &Value, id_path: &str) -> Result<(Vec<
     } else {
         0
     };
+    let total_count = entries.len();
     let limit = request["page"]["limit"].as_u64().unwrap_or(100) as usize;
     let has_more = entries.len().saturating_sub(start) > limit;
     let page: Vec<_> = entries.into_iter().skip(start).take(limit).collect();
@@ -2235,7 +2301,7 @@ fn paginate(entries: Vec<Value>, request: &Value, id_path: &str) -> Result<(Vec<
     };
     Ok((
         page,
-        json!({"nextCursor":next,"prevCursor":null,"hasMore":has_more}),
+        json!({"nextCursor":next,"prevCursor":request["page"]["cursor"],"hasMore":has_more,"totalCount":total_count}),
     ))
 }
 
