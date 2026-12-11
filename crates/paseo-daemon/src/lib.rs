@@ -8,6 +8,7 @@ mod checkout_events;
 pub mod checkout_pipeline;
 mod client_observations;
 mod connected_clients;
+pub mod daemon_password;
 mod diff_subscriptions;
 pub mod directory;
 mod directory_v021;

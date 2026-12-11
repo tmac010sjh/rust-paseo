@@ -43,7 +43,7 @@ protected 应用 kind 从认证头恢复，与物理 WS opcode 无关；接收�
 | 单 Workspace 获取 | `fetch_workspace_request` → `fetch_workspace_response`；只有 requestId/workspaceId（forceRefresh 属于 daemon status，不在此请求），不触发隐式创建 | 按 SDK 语义返回不存在/刷新/关联数据 |
 | 归档查询 | `workspace.archive.list.request/response`；`fetch_agents_request` 的 archivedOnly/excludeSubagents 及发现分页过滤/排序 | `workspaceArchiveList`、`archivedAgentsFilter` 各自独立验收 |
 | 消息队列 | `agent.queue.sync.*`、`agent.queue.promote.*`、`agent.queue.withdraw.*`，provider switch 可排队；队列项有稳定 ID，already_dispatching 不得撤回/重复投递 | `agentMessageQueue` 要求真实有界队列、同步更新与竞态测试 |
-| Provider 切换 | `agent.provider.switch.request/response`、`provider_switch` timeline marker；切换请求含非空 messageId 与 text，设置 RPC 新增 expectedProvider 防陈旧写；队列语义与失败回滚 | `providerSwitching` 只在真实离线会话转换与历史正确时开放 |
+| Provider 切换 | `agent.provider.switch.request/response`、`provider_switch` timeline marker；切换请求含非空 messageId 与 text，设置 RPC 新增 expectedProvider 防陈旧写；队列语义与分阶段失败边界 | `providerSwitching` 只在真实离线会话转换与历史正确时开放 |
 | Timeline rewind | `agent.timeline.rewind` 为服务端增量事件；retirements、游标和 provider switch seq 不能当整页替换 | `timelineRewindOperations` 需真实 rewind/退休行语义与旧客户端兼容 |
 | 密码管理 | `daemon.auth.password.set.request/response`；currentPassword、环境托管拒绝、密码清除/替换、认证热更新 | `daemonPasswordManagement`；bcrypt 与文件 I/O 离开 Tokio worker；明文/哈希/凭据均不进日志与证据 |
 | 已连接客户端 | `daemon.clients.list.*`、`daemon.clients.changed`、hello clientInfo；准确的本连接身份与可见性 | `connectedClients` 需连接/断开/重连的真实状态 |
@@ -106,7 +106,7 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 
 - 归档：只返回项目仍存在的 archived workspace，默认隐藏 background；archivedAt 降序、workspaceId 升序打破平局；query 搜 workspace/project/branch/agent title，过滤后再判断 hasMore；按 workspaceId 可找很老的归档。Agent 排序依据 lastUserMessageAt 或 createdAt，不能用归档改写的 updatedAt；不含 internal，非 background workspace 隐藏 background agent；最多“最新一个 + 另外四个命中项”。无 query 达 limit 后不得继续读取剩余 Agent，保留有界 I/O。
 - 队列：sync 使用 `{args:{agentId},subscribe,sync,page}`，不是平铺 agentId；withdraw 成功必须返回 item，失败 reason 为 not_found/already_dispatching；promote 的 activeTurnBehavior 必填且不能再是 queue，成功可返回 dispatchedIds。snapshot/update 服从 epoch/seq/prevSeq 和版本化 upserts/removals 合同。
-- 切换：请求的 text/messageId 必须存在，messageId 不可空；provider/model/mode/thinking 允许的 optional/null 按 frozen schema；只有 queue 可作 activeTurnBehavior。队列成功只是 accepted + deliveryStatus=queued，不能提前修改当前 provider 或伪造切换 marker。
+- 切换：请求的 text/messageId 必须存在，messageId 不可空；provider/model/mode/thinking 允许的 optional/null 按 frozen schema；只有 queue 可作 activeTurnBehavior。队列成功只是 accepted + deliveryStatus=queued，不能提前修改当前 provider 或伪造切换 marker。第 6 轮进一步核对 `agent-manager.js` 的 `switchAgentProviderUnlocked` 和 `provider-switch-turn.js`：提交 marker 前启动失败须放弃 intent/关闭未注册目标；marker 已提交后首 turn 失败仍停留目标 provider，不能一律回滚；queued switch 遇到已在目标 provider 时应用设置后发送普通 prompt，拒绝启动则保留并 hold 队列。后续实现须据此分阶段恢复并做故障注入。
 - 密码：wire 的 password=null 表示删除，缺省不是删除；server helper 验证非空且 UTF-8 不超过 72 字节，官方 UI 的最短 8 字符是 UI 限制，不能冒充 server 限制。环境托管先拒绝；非 localCredential 且已有密码时必须验证 currentPassword；串行 mutation、版本变化检查、先持久化成功后发布、失败不替换状态。设置/修改后保留请求会话和 localCredential 等受信会话，撤销其他远程会话/待准入连接，响应是被断开的会话数；删除时不踢会话。Rust 需用有界异步/阻塞池执行昂贵 bcrypt 与磁盘操作，凭据不可进入日志。
 - 工具：本地工具名绝不匹配同名 MCP；MCP 必须 server/tool 均相等，允许项先于 unmatched deny；空白拒绝文案用非空默认值；子 Agent 继承父的无人批准拒绝策略但不继承父允许项。OOS tools 不因此被启动。
 
@@ -145,7 +145,13 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 
 密码阶段先完成可复用的状态核心：对照 `auth/daemon-password-store.js` 实现串行有界修改、UTF-8 1..72 字节限制、currentPassword 检查、环境托管拒绝、清除空状态幂等及单调版本；verify 捕获版本，旧密码校验不得在换密后成功。bcrypt 与配置文件读改写均在 blocking pool 内，有界执行，任务取消仍持有修改/计算容量直至实际操作结束。配置更新在同一配置锁内读改写并原子私有落盘，保留未知字段；落盘失败不发布新状态，错误文本固定脱敏。可复用此状态于共享 local/relay admission，保留显式 localCredential-only 模式的既有安全边界。单独完成状态核心不代表 RPC/会话撤销已实现。
 
-密码 RPC 放行还需将同一状态接入运行中的 admission、session authMethod 和有界撤销注册：保留请求 session 和 localCredential，撤销其他远程 session 与等待中的旧版本准入，清除时不撤销；准确返回被撤销的逻辑 session 数。还需新旧 SDK/官方 CLI 热更新、重启持久化和换密/握手竞态差分；全部通过前不宣告 `daemonPasswordManagement`。
+密码 RPC 放行还需将同一状态接入运行中的 admission、session authMethod 和有界撤销注册：保留请求 session 和 localCredential，撤销其他远程 session 与等待中的旧版本准入，清除时不撤销；准确返回被撤销的逻辑 session 数。还需新旧 SDK/官方 CLI 热更新、重启持久化和换密/握手竞态差分；全部通过前不宣告 `daemonPasswordManagement`。状态阶段的只读真实 helper 对拍入口为 `scripts/rp-3h-password-oracle.mjs`（`--write`/`--check`），23 组语义结果及 3 组换密/删密验证竞态存于 `tests/fixtures/rp-3h-v021/password-oracle.json`，不含密码或哈希。Rust 另测取消后的容量/提交、排队上限、版本失效和单 worker 心跳；`crates/paseo-storage/tests/config_transactions.rs` 验证同一配置锁下的并发读改写与失败保留原文。
+
+## 14. 第 7 轮密码状态门禁与集成（接线前）
+
+上轮未提交的密码核心已通过完整 workspace tests（92 个测试/文档测试汇总全部通过）、workspace all-targets 严格 Clippy（退出成功，Cargo 另报告既有 providers manifest unused dependency 提示）及 fmt；第 7 轮再次执行真实 Node 状态 helper 的 23 项语义与 3 项版本竞态 `--check`，结果一致。状态、存储事务及共享 admission 先单独提交；这些结果仍不代表已具备会话撤销。随后合入最新集成主干的 Provider catalog RPC 与快照生命周期，保留本任务有界密码预算和订阅语义。
+
+密码接线必须在准入验证前捕获版本，并在注册为活跃会话时再次验证，确保换密与延迟移交不会放进旧会话。撤销以 connectedClients 的逻辑 session 为计数单位，同时关闭该 session 所有 local/relay sockets，删除重连宽限记录；请求 session 的全部 sockets 和 localCredential session 保留。会话撤销与状态发布之间不得留下可以执行 RPC 的旧准入窗口；密码请求一经受理，即使请求者断线仍要完成撤销。显式 localCredential-only 模式保持原安全边界，未接通热更新时不宣告密码 feature。环境托管状态只发布布尔值，禁止传播原值或哈希。
 
 ## 11. 第 4 轮队列实现前合同
 

@@ -4,7 +4,7 @@
 use crate::auth_admission::{AdmissionCredential, AdmissionPolicy, AdmissionRejection};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
-use std::{fmt, io, num::NonZeroUsize, path::Path};
+use std::{fmt, io, path::Path};
 use subtle::ConstantTimeEq;
 
 #[derive(Clone)]
@@ -75,10 +75,18 @@ impl SessionAdmission {
             .read_config()
             .await
             .map_err(|_| io::Error::other("invalid session admission configuration"))?;
-        Self::from_config(document.as_ref(), credential)
+        Self::from_config_with_home(document.as_ref(), credential, Some(home.clone()))
     }
 
     pub fn from_config(document: Option<&Value>, credential: LocalCredential) -> io::Result<Self> {
+        Self::from_config_with_home(document, credential, None)
+    }
+
+    fn from_config_with_home(
+        document: Option<&Value>,
+        credential: LocalCredential,
+        home: Option<paseo_storage::HomeStorage>,
+    ) -> io::Result<Self> {
         let invalid = || io::Error::other("invalid session admission configuration");
         let Some(auth) = document
             .and_then(|doc| doc.get("daemon"))
@@ -102,10 +110,13 @@ impl SessionAdmission {
             .transpose()?;
         match mode {
             "localCredential" => Ok(Self::LocalCredential(credential)),
-            "nodeCompatible" => Ok(Self::NodeCompatible(AdmissionPolicy::new(
-                hash.map(str::to_owned),
+            "nodeCompatible" => Ok(Self::NodeCompatible(AdmissionPolicy::with_password_store(
+                crate::daemon_password::DaemonPasswordStore::new(
+                    hash.map(str::to_owned),
+                    false,
+                    home,
+                ),
                 Some(credential),
-                NonZeroUsize::new(2).unwrap(),
             ))),
             _ => Err(invalid()),
         }
