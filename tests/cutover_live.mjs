@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { access, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadReference, isolatedEnv, makeSandbox, withinDeadline, runProcess } from './node_compat/harness.mjs';
+import { loadReference, isolatedEnv, makeSandbox, withinDeadline, runProcess, runCli } from './node_compat/harness.mjs';
 import { startRustDaemon, startManagedDaemon } from './node_compat/daemon.mjs';
 import { startNodeDaemon, prepareProject, until } from './node_compat/integration.mjs';
 import { connectClient } from './node_compat/oracle.mjs';
@@ -90,12 +90,30 @@ export async function live(root, binary) {
       return c;
     });
     await check('migrated-api.all-ids-archives-and-associations', () => inspectMigration(client));
+    await check('migrated-cli.original-node-cli-to-rust-direct-endpoint', async () => {
+      assert.equal((await runCli(reference, rust.endpoint, ['status'], sandbox)).data.connectedDaemon, 'reachable');
+      assert.deepEqual((await runCli(reference, rust.endpoint, ['project', 'ls'], sandbox)).data.map(p => p.projectId), ['project-synthetic']);
+      assert.deepEqual((await runCli(reference, rust.endpoint, ['workspace', 'ls'], sandbox)).data.map(w => w.workspaceId), ['workspace-synthetic']);
+      for (const id of ['agent-active', 'agent-archived'])
+        assert.equal((await runCli(reference, rust.endpoint, ['inspect', id], sandbox)).data.Id, id);
+    });
+    await check('migrated-cli.rust-cli-to-original-node-daemon', async () => {
+      const binaryCli = path.join(path.dirname(binary), 'rust-paseo');
+      assert.equal((await runCli(reference, node.endpoint, ['status'], nodeSandbox, binaryCli)).data.connectedDaemon, 'reachable');
+      assert.deepEqual((await runCli(reference, node.endpoint, ['project', 'ls'], nodeSandbox, binaryCli)).data, []);
+      assert.deepEqual((await runCli(reference, node.endpoint, ['workspace', 'ls'], nodeSandbox, binaryCli)).data, []);
+      assert.equal((await runCli(reference, node.endpoint, ['inspect', 'missing-cutover-agent'], nodeSandbox, binaryCli)).code, 1);
+    });
     await check('grey-write.real-api-acknowledgement', async () => {
-      const response = await client.updateAgent('agent-active', { name: GREY_TITLE, labels: GREY_LABELS });
-      assert.equal(response.accepted, true);
+      await withinDeadline(client.updateAgent('agent-active', { name: GREY_TITLE, labels: GREY_LABELS }), 5000);
       const observed = (await client.fetchAgent('agent-active')).agent;
       assert.equal(observed.title, GREY_TITLE);
       assert.deepEqual(observed.labels, GREY_LABELS);
+    });
+    await check('candidate-fault.stop-only-isolated-rust-process', async () => {
+      await rust.close();
+      rust = null;
+      await until(async () => client.isConnected, v => v === false, 3000);
     });
     await check('rollback.cross-process-to-reauthenticated-status-under-10s', async () => {
       const started = performance.now();
@@ -133,7 +151,6 @@ export async function live(root, binary) {
     });
     await client.close(); client = null;
     await check('grey-write.rust-restart-preserves-acknowledged-write', async () => {
-      await rust.close(); rust = null;
       rust = await startRustDaemon(binary, sandbox, ['--pi-binary', path.join(root, 'unavailable-pi'),
         '--claude-binary', path.join(root, 'unavailable-claude'), '--codex-binary', path.join(root, 'unavailable-codex')]);
       client = await connectClient(reference, rust.endpoint, rust.clientOptions);

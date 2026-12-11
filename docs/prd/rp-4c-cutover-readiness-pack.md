@@ -1,7 +1,7 @@
 # W4.3 隔离迁移演练、灰度切流与回滚验证包 PRD
 
 - 子项目：`rp-4c-cutover-readiness-pack`
-- 版本：v0.6（第六轮：真实隔离服务接线合同）
+- 版本：v0.7（第七轮：真实服务、官方页面及 release 对比验收）
 - 上位需求：[核心 PRD](rust-paseo-core.md) §1.2.3、§3.4、§4、§5。
 - 状态：前置 W4.1 / W4.2 已完成并合入，进入真实隔离验证。生产切换始终不在授权范围；是否完成以本轮实际执行的门禁为准。此前 85% 为预研完成口径。
 
@@ -107,14 +107,23 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 ## 6. 第六轮真实隔离验证合同（实现前更新）
 
 - 保留纯 Python `--dry-run` 的离线合同与 pending 列表；新增显式 `scripts/cutover_live.py --daemon <专用 target/release/paseo-daemon>`。只接受本子项目 target 中的 release 二进制，不增加任意 home、生产快照或生产执行参数。
-- 合成源/快照保持只读及原始 stat/摘要；仅可写加载副本启动真实 Daemon，API 列表及逐 ID inspect 验证原始 Agent、Project、Workspace、归档和关联。实际 updateAgent 写入后关机重开，逐字段检查标题、labels、updatedAt 及既有 serde 默认值/路径迁移白名单；timeline/未知字段/身份/不透明文件保持原样。生命周期生成的 PID、日志等必须单独列出路径白名单，不能忽略整个 home 的差异。
+- 合成源/快照保持只读及原始 stat/摘要；仅可写加载副本启动真实 Daemon，API 列表及逐 ID inspect 验证原始 Agent、Project、Workspace、归档和关联。实际 updateAgent 写入后关机重开，逐字段检查标题、labels、updatedAt 及既有 serde 默认值/路径迁移白名单；timeline/未知字段/身份/不透明文件保持原样。生命周期生成的文件白名单为 `daemon-execution.json`、`daemon.log`、`daemon.log.lock`、`paseo.pid.lock`，CLI 首次访问另外生成 `cli-client-id`；可选空目录仅 `daemon-processes`。PID 发布文件停机后应移除，其余新增路径一律失败，不能忽略整个 home 的差异。
 - 新增只用于本次私有临时目录的跨进程 route 控制和 TCP 路由消费者。每个新连接读取完整 route，generation 变化排空旧连接；原有文件日志/fsync/精确类型/争锁合同继续适用。控制进程退出后，新进程从磁盘恢复并 rollback，重复 rollback 继续确认持久化。真实服务恢复计时从启动 rollback 子进程前开始，包含换路由、排空、重新 SDK 鉴权及成功 status RPC，要求 <10秒。
 - 灰度写入策略：两端 home 分离，Rust 灰度写入不回灌、不覆盖 Node。回滚后保留 Rust home，客户端通过隔离 Rust 直连仍可读出灰度写入；恢复 Node 服务不能声称该写入已在 Node 上可见。演练只修改既有合成 Agent 标题/labels 或新建受控离线记录，禁止真实模型调用及 `paseo run/agent`。
 - 复用 W4.1 的官方 v0.18.2 SDK、Node Daemon 适配器、保护模式 Noise Relay 全生命周期（含断线重连），不得将 SDK 测试称为官方页面验收。官方页面另用 Playwright 独立上下文和隔离新身份，证据仅保留脱敏 JSON / WebP；无法完成时明确 blocked，不借 checklist 报 done。
 - 三轮串行 release SDK 耗时/RSS 对比使用 W4.1 的 workload，显式指定本项目专用 target，记录二进制 SHA256、测量口径与所有样本。它与 W4.2 的 300 秒混合负载门禁分别报告。W4.2 原固定版本三轮 Rust 每命令 P99<50ms、空闲 RSS<35MiB；Node 基线有失败，不计算该负载的收益。合入后运行时代码已有变更，其旧指纹及数据不能当成本候选的新测量。
 - 本轮证据新增 `docs/validation/rp-4c-live-round6.json`、`docs/validation/rp-4c-benchmark-round6.json`；不改写历史预研证据、依赖报告或其他项目文档。
 
-## 7. 文件路径台账（本子项目）
+## 7. 第七轮执行补充（验证前更新）
+
+- 沿用第六轮冻结合同，本轮完成真实服务接线、白名单写回及独立 Node 复读，并保存 `docs/validation/rp-4c-live-round7.json`。真实恢复计时包含控制器进程启动、文件锁/fsync、TCP 消费者换路由及全新 SDK 鉴权/status；不以单个 rename 替代。
+- 三轮对比直接复用 `tests/node_compat/benchmark.mjs`，显式指定本子项目 target/release；保存六份原始样本及摘要至 `docs/validation/rp-4c-benchmark-round7.json`。基准运行期间不并行编译或执行本任务其他负载。
+- 官方页面使用 `tests/cutover_official_page.mjs` 与独立浏览器上下文；浏览器版本/运行路径显式配置。仅允许本次隔离 Daemon / mock Relay 的 loopback WebSocket，页面静态请求限 `app.paseo.sh`。失败保留阶段、稳定错误码、消息类型及公开 UI 状态；不留密钥/配对链接/输入值/原始帧。direct 与 protected Relay 分别报告；仅页面打开或 UI 配对成功不算完整生命周期通过。
+- 页面准入修订：官方浏览器的 Password 走 `auth.kind=password`，本地 credential 不是密码。页面实例必须使用临时随机密码及只读 Node bcryptjs 生成的 hash，显式 `daemon.auth.mode=nodeCompatible`；不将凭据填入密码字段，也不降为无鉴权。Relay 链接首次拒绝后从页面输入测试密码。direct 若 HTTP Upgrade 未回显客户端要求的 `paseo.bearer.*` 子协议，浏览器会在 hello 前关闭；需以脱敏握手形状和参考实例区分接线与 runtime 缺口，不打印 bearer 值。
+- 页面兼容问题先区分环境、传输与版本合同，不修改只读 SDK 或官方站点。若可在本任务适配器内修复则继续验证；如最终是本范围外实现/线上协议阻塞，明确 `blocked=true`，保留未完成检查且不报 done。
+- 本轮只更新本子项目脚本、测试、PRD、`docs/CUTOVER.md` 及专属 round7 证据；依赖报告和历史预研证据只读引用。
+
+## 8. 文件路径台账（本子项目）
 
 | 路径 | 职责 |
 | --- | --- |
@@ -130,7 +139,8 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 | `docs/CUTOVER.md` | 操作流程、报告口径、官方客户端/Relay 门禁 |
 | `scripts/cutover_live.py`、`tests/cutover_live.mjs` | 合成快照至真实 API、隔离路由与跨进程回滚验收 |
 | `scripts/cutover_route.py`、`scripts/cutover_proxy.py` | 私有临时目录限定的路由控制与 TCP 消费者 |
-| `docs/validation/rp-4c-live-round6.json`、`docs/validation/rp-4c-benchmark-round6.json` | 本轮真实服务、Oracle、耗时与 RSS 脱敏证据 |
+| `docs/validation/rp-4c-live-round7.json`、`docs/validation/rp-4c-benchmark-round7.json` | 第七轮真实服务、页面/Relay、Oracle、耗时与 RSS 脱敏证据 |
+| `tests/cutover_official_page.mjs` | Playwright 官方线上页面 direct / protected Relay 隔离验收 |
 | `docs/validation/rp-4c-pre-research.json` | 第五轮脱敏验收证据（历史保留） |
 
 按用户范围约束不修改 `AGENTS.md` 或 `docs/ROADMAP.md`，台账维护在本 PRD。

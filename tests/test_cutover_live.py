@@ -8,13 +8,14 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from cutover_verify import ROOT, Sandbox, VerificationError, canonical
 from cutover_route import MARKER, LiveRoute, attach, endpoint
-from cutover_live import checked_daemon
+from cutover_live import checked_daemon, verify_daemon_writeback, LIFECYCLE_FILES, TITLE, LABELS
+from cutover_verify import load_corpus
+from cutover_storage import normalized_agent
 
 
 class LiveBoundaryTests(unittest.TestCase):
@@ -83,7 +84,10 @@ class LiveBoundaryTests(unittest.TestCase):
                             try:
                                 connection, _ = listener.accept()
                                 with connection:
+                                    connection.settimeout(2)
                                     connection.sendall(value)
+                                    while data := connection.recv(16):
+                                        connection.sendall(data)
                             except socket.timeout:
                                 continue
                             except OSError:
@@ -101,11 +105,18 @@ class LiveBoundaryTests(unittest.TestCase):
                     self.assertTrue(selector.select(3), "proxy readiness must be bounded")
                 ready = json.loads(proxy.stdout.readline())
                 host, port = endpoint(ready["address"]).split(":")
-                for action, expected in [(None, b"node"), (live.switch, b"rust"), (live.rollback, b"node")]:
-                    if action:
-                        action()
-                    with socket.create_connection((host, int(port)), timeout=2) as client:
-                        self.assertEqual(client.recv(16), expected)
+                with socket.create_connection((host, int(port)), timeout=2) as old:
+                    self.assertEqual(old.recv(16), b"node")
+                    old.sendall(b"held")
+                    self.assertEqual(old.recv(16), b"held")
+                    live.switch()
+                    self.assertEqual(old.recv(16), b"", "route monitor must drain an established old socket")
+                with socket.create_connection((host, int(port)), timeout=2) as client:
+                    self.assertEqual(client.recv(16), b"rust")
+                    live.rollback()
+                    self.assertEqual(client.recv(16), b"")
+                with socket.create_connection((host, int(port)), timeout=2) as client:
+                    self.assertEqual(client.recv(16), b"node")
                 proxy.terminate()
                 self.assertEqual(proxy.wait(timeout=3), 0)
             finally:
@@ -119,6 +130,34 @@ class LiveBoundaryTests(unittest.TestCase):
                     peer.close()
                 for worker in threads:
                     worker.join(timeout=1)
+
+    def test_daemon_writeback_rejects_hidden_field_loss_and_extra_files(self):
+        with Sandbox() as sandbox:
+            corpus = load_corpus()
+            source = sandbox.materialize(corpus)
+            home = sandbox.root / "load-home"
+            sandbox.clone(source, home)
+            name = "agents/synthetic-project/agent-active.json"
+            destination = corpus["rust_writeback_paths"][name]
+            row = normalized_agent(sandbox.read_json(source / name))
+            row.update(title=TITLE, labels=LABELS, updatedAt="2026-06-01T00:00:00.000Z")
+            (home / destination).parent.mkdir(mode=0o700)
+            (home / name).unlink()
+            sandbox.new_file(home / destination, canonical(row))
+            for name in LIFECYCLE_FILES:
+                sandbox.new_file(home / name, b"{}\n")
+            self.assertTrue(verify_daemon_writeback(sandbox, source, home, corpus)["exact_allowlist_matched"])
+            for field, value in [("futureTopLevelField", None), ("workspaceId", "different"),
+                                 ("metadata", {}), ("id", "different"), ("createdAt", "different")]:
+                damaged = copy.deepcopy(row)
+                damaged[field] = value
+                sandbox.atomic_json(home / destination, damaged)
+                with self.subTest(field=field), self.assertRaises(VerificationError):
+                    verify_daemon_writeback(sandbox, source, home, corpus)
+            sandbox.atomic_json(home / destination, row)
+            sandbox.new_file(home / "unapproved.tmp", b"x")
+            with self.assertRaisesRegex(VerificationError, "unexpected_daemon_writeback_paths"):
+                verify_daemon_writeback(sandbox, source, home, corpus)
 
     def test_plan_type_alias_and_extra_field_rejected_without_mutation(self):
         with Sandbox() as sandbox:

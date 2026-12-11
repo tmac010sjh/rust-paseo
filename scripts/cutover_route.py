@@ -23,7 +23,9 @@ def endpoint(value: str) -> str:
 
 def attach(root: Path) -> Sandbox:
     root = no_link_path(root)
-    require(root.parent == Path(tempfile.gettempdir()).resolve()
+    # TMPDIR is redirected inside the sandbox for children; it is not the
+    # authority for the parent-owned root (and must never widen this boundary).
+    require(root.parent == Path("/tmp").resolve()
             and root.name.startswith("paseo-cutover-"), "unowned_live_sandbox")
     info = root.stat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()

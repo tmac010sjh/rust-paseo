@@ -8,14 +8,15 @@ import signal
 import subprocess
 import time
 
+from cutover_oracle import DEFAULT_BASELINE, node_projection
 from cutover_route import MARKER
 from cutover_storage import PROBE_TARGET, normalized_agent
 from cutover_verify import (ROOT, SafeArgumentParser, Sandbox, VerificationError, canonical,
-                            load_corpus, no_link_path, parse_json, require, write_report)
+                            load_corpus, no_link_path, parse_json, require, write_report, digest, preview_home)
 
 TITLE = "isolated grey write retained after rollback"
 LABELS = {"purpose": "offline-rehearsal", "cutover": "retained-on-rust"}
-LIFECYCLE_FILES = {"daemon-execution.json", "paseo.pid.lock", "daemon.log", "daemon.log.lock"}
+LIFECYCLE_FILES = {"daemon-execution.json", "paseo.pid.lock", "daemon.log", "daemon.log.lock", "cli-client-id"}
 LIFECYCLE_DIRS = {"daemon-processes"}
 
 
@@ -139,6 +140,14 @@ def run_live(binary: Path) -> dict:
         require(returncode == 0, "live_worker_failed")
         require(original == sandbox.inventory(source) and frozen == sandbox.inventory(snapshot), "source_or_snapshot_changed")
         report["writeback"] = verify_daemon_writeback(sandbox, source, home, corpus)
+        expected_projection = digest(preview_home(sandbox, home))
+        sandbox.seal(home)
+        before_node = sandbox.inventory(home)
+        node = node_projection(sandbox, home, DEFAULT_BASELINE)
+        require(node.get("load_errors") == 0 and node.get("counts") == {"agents": 2, "projects": 1, "workspaces": 1}
+                and node.get("projection_sha256") == expected_projection, "daemon_writeback_node_oracle_mismatch")
+        require(before_node == sandbox.inventory(home), "node_reopen_modified_home")
+        report["node_oracle_reopened_daemon_writeback"] = True
         report["snapshot"] = original.summary()
         report["source_and_snapshot_unchanged"] = True
         report["pending_gates"] = ["official_app_page", "protected_relay_lifecycle", "release_comparison_and_load_evidence"]
