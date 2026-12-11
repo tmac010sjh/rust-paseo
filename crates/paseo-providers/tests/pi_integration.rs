@@ -162,9 +162,19 @@ async fn rpc_stream_tools_inspect_and_launch_environment() {
     let mut session = provider.start_session(h.config.clone()).await.unwrap();
     let events = collect(&mut session).await;
     terminal(&events, TurnStatus::Completed);
-    assert_eq!(events.len(), 8);
+    assert_eq!(events.len(), 10);
+    let message_ids: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ProviderEvent::MessageStart { message_id } => Some(message_id.as_deref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(message_ids, vec![Some("reply-1"), Some("reply-2")]);
+    assert!(matches!(events[0], ProviderEvent::MessageStart { .. }));
+    assert!(matches!(events[7], ProviderEvent::MessageStart { .. }));
     assert_eq!(
-        events[0],
+        events[1],
         ProviderEvent::Thinking {
             content_index: 0,
             text: "Check first.".into()
@@ -175,13 +185,13 @@ async fn rpc_stream_tools_inspect_and_launch_environment() {
         text: h.config.prompt.clone()
     }));
     assert!(
-        matches!(&events[3], ProviderEvent::ToolCall { call_id, name, .. } if call_id == "call-1" && name == "bash")
+        matches!(&events[4], ProviderEvent::ToolCall { call_id, name, .. } if call_id == "call-1" && name == "bash")
     );
     assert!(
-        matches!(&events[4], ProviderEvent::ToolUpdate { call_id, result } if call_id == "call-1" && result["content"][0]["text"] == "fi")
+        matches!(&events[5], ProviderEvent::ToolUpdate { call_id, result } if call_id == "call-1" && result["content"][0]["text"] == "fi")
     );
     assert!(
-        matches!(&events[5], ProviderEvent::ToolResult { result, is_error: false, .. } if result["content"][0]["text"] == "fixture")
+        matches!(&events[6], ProviderEvent::ToolResult { result, is_error: false, .. } if result["content"][0]["text"] == "fixture")
     );
     let info = session.runtime_info();
     assert_eq!(info.provider, "pi");

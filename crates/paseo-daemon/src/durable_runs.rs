@@ -9,21 +9,22 @@ impl State {
         key: String,
         fingerprint: String,
     ) -> Result<bool> {
-        let found = self
-            .rows
-            .iter()
-            .rev()
-            .find(|(row, _)| {
-                row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key
-            })
-            .map(|(row, _)| {
-                row.entry
-                    .extra
-                    .get("messageFingerprint")
-                    .cloned()
-                    .unwrap_or(Value::Null)
-            });
-        let found = if found.is_some() || self.rows.front().is_none_or(|(row, _)| row.seq == 1) {
+        let mut found = None;
+        for frozen in self.rows.iter().rev() {
+            let row = frozen.decode(&self.decoded_rows)?;
+            if row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key
+            {
+                found = Some(
+                    row.entry
+                        .extra
+                        .get("messageFingerprint")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                break;
+            }
+        }
+        let found = if found.is_some() || self.rows.front().is_none_or(|row| row.seq == 1) {
             found
         } else {
             let path = storage

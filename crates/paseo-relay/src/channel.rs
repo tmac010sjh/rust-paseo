@@ -124,12 +124,16 @@ impl EncryptedChannel {
         }
     }
     pub fn outbound_wire_byte_length(&self, frame: &Frame) -> u64 {
-        let plain = frame.data.len() as u64;
+        self.outbound_wire_byte_length_for(frame.kind, frame.data.len())
+    }
+    /// Apply the exact existing mode/opcode budget before materializing plaintext.
+    pub fn outbound_wire_byte_length_for(&self, kind: FrameKind, plain_bytes: usize) -> u64 {
+        let plain = plain_bytes as u64;
         let encrypted = match self.protection {
             Protection::Protected(_) => protected_records::protected_record_byte_length(plain),
-            Protection::Legacy(_) => plain + 40,
+            Protection::Legacy(_) => plain.saturating_add(40),
         };
-        if self.binary_ciphertext && frame.kind == FrameKind::Binary {
+        if self.binary_ciphertext && kind == FrameKind::Binary {
             encrypted
         } else {
             base64_byte_length(encrypted)
@@ -145,23 +149,35 @@ impl EncryptedChannel {
         }
         result
     }
+    /// A typed string carries Rust's UTF-8 invariant; skip rescanning its body.
+    pub fn encode_text(&mut self, text: &str) -> Result<WireFrame> {
+        if !self.is_open() {
+            return Err(Error::Closed);
+        }
+        let result = self.encode_validated(FrameKind::Text, text.as_bytes());
+        if let Err(error) = &result {
+            self.close(self.failure_code(), error.to_string());
+        }
+        result
+    }
     fn encode_inner(&mut self, frame: &Frame) -> Result<WireFrame> {
         if frame.kind == FrameKind::Text {
             frame.as_text()?;
         }
+        self.encode_validated(frame.kind, &frame.data)
+    }
+    fn encode_validated(&mut self, kind: FrameKind, data: &[u8]) -> Result<WireFrame> {
         let encrypted = match &mut self.protection {
             Protection::Protected(keys) => {
-                protected_records::encode_protected_record(frame.kind, &frame.data, &mut keys.send)?
+                protected_records::encode_protected_record(kind, data, &mut keys.send)?
             }
-            Protection::Legacy(shared) => crypto::encrypt(shared, &frame.data)?,
+            Protection::Legacy(shared) => crypto::encrypt(shared, data)?,
         };
-        Ok(
-            if self.binary_ciphertext && frame.kind == FrameKind::Binary {
-                WireFrame::Binary(encrypted)
-            } else {
-                WireFrame::Text(base64::encode(&encrypted))
-            },
-        )
+        Ok(if self.binary_ciphertext && kind == FrameKind::Binary {
+            WireFrame::Binary(encrypted)
+        } else {
+            WireFrame::Text(base64::encode(&encrypted))
+        })
     }
     pub fn receive(&mut self, wire: &WireFrame) -> Result<ChannelEvent> {
         if !self.is_open() {

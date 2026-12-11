@@ -65,7 +65,16 @@ impl<T: Transport> SecureChannel<T> {
         &self.endpoint
     }
     pub async fn send(&mut self, frame: &Frame) -> Result<()> {
-        let wire = match self.endpoint.encode(frame) {
+        let wire = self.endpoint.encode(frame);
+        self.send_encoded(wire).await
+    }
+    /// Send a typed UTF-8 plaintext without revalidating or copying it into a Frame.
+    pub async fn send_text(&mut self, text: &str) -> Result<()> {
+        let wire = self.endpoint.encode_text(text);
+        self.send_encoded(wire).await
+    }
+    async fn send_encoded(&mut self, wire: Result<WireFrame>) -> Result<()> {
+        let wire = match wire {
             Ok(wire) => wire,
             Err(error) => {
                 self.propagate_close().await;

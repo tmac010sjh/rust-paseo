@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "subproject": "rp-4b-high-concurrency-bench",
+  "round": 4,
+  "stage": "pre_research",
+  "prd": "docs/prd/rp-4b-high-concurrency-bench.md",
+  "validated_implementation_commit": "519e521940bd51e116b4fa0b3aeda365a7a3b8c1",
+  "measurement_kind": "fixture_self_test_and_protocol_schema_oracle",
+  "environment": {
+    "platform": "Linux",
+    "machine": "aarch64",
+    "logical_cpus": 4,
+    "python": "3.12.3"
+  },
+  "build_environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench"
+  },
+  "commands": [
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo build --release && python3 -B scripts/bench_high_concurrency.py --quick --output target/bench-high-concurrency/round4/quick.json",
+      "exit_code": 0,
+      "scope": "Release workspace builds; quick runs the isolated Python fixture, not the Rust binary.",
+      "raw_log": "target/bench-high-concurrency/round4/release-build.log",
+      "raw_report": "target/bench-high-concurrency/round4/quick.json",
+      "warnings": "Existing unused-dependency manifest warnings in paseo-cli, paseo-daemon and paseo-providers; no build errors."
+    },
+    {
+      "command": "python3 -B -m unittest discover -s scripts/tests -p 'test_bench*.py' -v",
+      "exit_code": 0,
+      "tests": 27,
+      "raw_log": "target/bench-high-concurrency/round4/unittest.log"
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo test --release -p paseo-protocol --example bench_schema_candidate",
+      "exit_code": 0,
+      "tests": 3,
+      "scope": "Public protocol normalization, invalid messages versus invalid wrappers, ordered JSONL results and rejection ids.",
+      "raw_log": "target/bench-high-concurrency/round4/candidate-test.log"
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo build --release -p paseo-protocol --example bench_schema_candidate",
+      "exit_code": 0,
+      "raw_log": "target/bench-high-concurrency/round4/candidate-build.log"
+    },
+    {
+      "command": "python3 -B scripts/bench_high_concurrency_oracle.py --output target/bench-high-concurrency/round4/schema-differential.json --candidate /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench/release/examples/bench_schema_candidate",
+      "exit_code": 0,
+      "baseline": "@getpaseo/protocol@0.18.2",
+      "mode": "differential",
+      "candidate_checked": true,
+      "cases": 22,
+      "accepted": 12,
+      "rejected": 10,
+      "differences": [],
+      "scope": "Acceptance and normalized-message equality for the fixed corpus, not complete wire or daemon compatibility.",
+      "raw_report": "target/bench-high-concurrency/round4/schema-differential.json"
+    }
+  ],
+  "fixture_observation": {
+    "measurement_window_seconds": 2.0,
+    "elapsed_with_drain_seconds": 2.0027016840176657,
+    "persistent_connections": 50,
+    "logical_stream_agents": 10,
+    "persistent_requests": {"offered": 100, "succeeded": 100, "errors": 0, "timeouts": 0, "overload": 0},
+    "cli_requests": {"offered": 40, "succeeded": 40, "errors": 0, "timeouts": 0, "overload": 0},
+    "each_cli_operation_successes": 10,
+    "cold_start_runs": 5,
+    "stream_deliveries_including_drain": 2000,
+    "events_per_connection": 40,
+    "stream_gaps": 0,
+    "stream_duplicates": 0,
+    "stream_out_of_order": 0,
+    "stream_invalid": 0,
+    "stream_errors": 0,
+    "resource_samples_complete": true,
+    "self_test_passed": true,
+    "acceptance_eligible": false,
+    "acceptance_passed": false
+  },
+  "prerequisites": {
+    "rp-3a-daemon-ws-core": {
+      "state": "completed and core merged at 6830aa2",
+      "formal_benchmark_ready": false
+    },
+    "rp-3c-rust-cli": {
+      "handoff_done": false,
+      "handoff_pre_research_done": true,
+      "worktree_entrypoint": "crates/paseo-cli/src/main.rs still only prints the version"
+    },
+    "rp-3d-daemon-lifecycle-supervisor": {
+      "handoff_done": false,
+      "handoff_pre_research_done": true,
+      "state": "offline prototypes; lifecycle entrypoint integration pending CLI"
+    }
+  },
+  "scheduling": {
+    "progress_pct": 30,
+    "done": false,
+    "pre_research_done": true,
+    "blocked": true,
+    "requested_state": "waiting_deps",
+    "resume_condition": "Both CLI and lifecycle prerequisites done and their real public interfaces integrated in this worktree."
+  },
+  "perf_gain": null,
+  "mem_reduction": null,
+  "metrics_note": "No real Rust/Node daemon comparison has been measured. This round verifies the load harness and the committed Rust schema candidate only: 27 Python tests, 3 Rust example tests and 22 differential corpus cases passed. Fixture counters do not establish P99, RSS, cold-start or performance targets. No 300-second formal run or optimization claim. Processes use isolated temporary homes and random loopback fixture ports; no production service is contacted. Raw reports under target are local and ignored by git; this sanitized evidence is committed."
+}

@@ -18,6 +18,7 @@ pub struct PiProtocolAdapter {
     pending_error: Option<String>,
     attachment_dir: Option<PathBuf>,
     turn_id: Option<String>,
+    message_id: Option<String>,
 }
 
 impl PiProtocolAdapter {
@@ -74,9 +75,17 @@ impl PiProtocolAdapter {
         event: ProviderEvent,
     ) -> Result<Option<AgentStreamEvent>, ProviderError> {
         let value = match event {
-            ProviderEvent::Text { text, .. } if !text.is_empty() => Some(json!({
-                "type":"timeline", "provider":"pi", "item":{"type":"assistant_message", "text":text}
-            })),
+            ProviderEvent::MessageStart { message_id } => {
+                self.message_id = message_id;
+                None
+            }
+            ProviderEvent::Text { text, .. } if !text.is_empty() => {
+                let mut item = json!({"type":"assistant_message", "text":text});
+                if let Some(id) = &self.message_id {
+                    item["messageId"] = json!(id);
+                }
+                Some(json!({"type":"timeline", "provider":"pi", "item":item}))
+            }
             ProviderEvent::Thinking { text, .. } if !text.is_empty() => Some(json!({
                 "type":"timeline", "provider":"pi", "item":{"type":"reasoning", "text":text}
             })),

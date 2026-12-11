@@ -173,6 +173,15 @@ impl RelayDataHandler for SecureRelayHandler {
                             if serde_json::to_writer(&mut bytes, &value).is_err() { break; }
                             Frame { kind: FrameKind::Text, data: bytes }
                         }
+                        SessionFrame::Stream(stream) => {
+                            let Some(size) = stream.capsule.encoded_len(&stream.subscription) else { break; };
+                            // Keep mode, opcode and base64 expansion identical to
+                            // the old budget, but reject before allocating a body.
+                            if size > maximum || channel.endpoint().outbound_wire_byte_length_for(FrameKind::Text, size) > self.max_wire_bytes as u64 { break; }
+                            let Some(text) = stream.render(maximum) else { break; };
+                            if channel.send_text(&text).await.is_err() { break; }
+                            continue;
+                        }
                         SessionFrame::Binary(bytes) => Frame::binary(bytes),
                     };
                     if frame.data.len() > maximum || channel.outbound_wire_byte_length(&frame) > self.max_wire_bytes as u64 {

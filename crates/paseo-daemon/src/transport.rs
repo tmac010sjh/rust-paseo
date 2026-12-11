@@ -67,6 +67,7 @@ impl Default for LocalTransportConfig {
 #[derive(Debug)]
 pub enum SessionFrame {
     Json(Value),
+    Stream(crate::stream_capsule::PreparedStream),
     Binary(Vec<u8>),
 }
 
@@ -85,6 +86,13 @@ impl SessionOutput {
 
     pub fn try_send(&self, message: Value) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
         self.0.try_send(SessionFrame::Json(message))
+    }
+
+    pub fn try_send_prepared(
+        &self,
+        stream: crate::stream_capsule::PreparedStream,
+    ) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
+        self.0.try_send(SessionFrame::Stream(stream))
     }
 
     pub(crate) fn try_send_binary(
@@ -385,6 +393,13 @@ async fn connection<S>(
                     SessionFrame::Json(message) => {
                         let wrapped = json!({"type":"session","message":message});
                         if !send_json(&mut socket, wrapped, &config).await { break; }
+                    }
+                    SessionFrame::Stream(stream) => {
+                        let Some(text) = stream.render(config.message_bytes.get()) else { break; };
+                        if !matches!(
+                            timeout(config.write_timeout, socket.send(Message::text(text))).await,
+                            Ok(Ok(()))
+                        ) { break; }
                     }
                     SessionFrame::Binary(bytes) => {
                         if bytes.len() > config.message_bytes.get() || !matches!(

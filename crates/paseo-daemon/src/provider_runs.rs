@@ -884,7 +884,7 @@ impl ProviderRuns {
             return provider
                 .start_session(config)
                 .await
-                .map(RunningProvider::Pi)
+                .map(|session| RunningProvider::Pi(Box::new(session)))
                 .map_err(|_| DispatchError::internal("Pi startup failed"));
         }
         let kind = ProviderKind::try_from(record.provider.as_str())
@@ -980,7 +980,7 @@ impl ProviderRuns {
 }
 
 enum RunningProvider {
-    Pi(ProviderSession),
+    Pi(Box<ProviderSession>),
     Codec(SessionHandle),
 }
 

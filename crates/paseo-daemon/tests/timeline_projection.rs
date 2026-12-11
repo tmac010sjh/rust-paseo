@@ -88,6 +88,42 @@ fn source_seqs(page: &Value) -> BTreeSet<u64> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn explicit_assistant_tail_crosses_hot_eviction_and_keeps_cursor_and_fallback_semantics() {
+    let mut rows: Vec<_> = (1..=650).map(|seq| json!({
+        "item":{"type":"assistant_message","messageId":format!("m-{seq}"),"text":format!("piece-{seq}")},
+        "turnId":"one-active-turn"
+    })).collect();
+    let fixture = Fixture::seed(&rows).await;
+    for limit in [1, 20, 50] {
+        let page = fixture
+            .page(json!({"direction":"tail","limit":limit}))
+            .await;
+        assert_eq!(starts(&page), (651 - limit..=650).collect::<Vec<_>>());
+        assert_eq!(page["entries"][0]["collapsed"], json!([]));
+        assert_eq!(page["hasOlder"], true);
+        assert_eq!(page["hasNewer"], false);
+        assert_eq!(page["startCursor"]["seq"], 651 - limit);
+        assert_eq!(page["endCursor"]["seq"], 650);
+        let prior = fixture
+            .page(json!({"direction":"before","limit":limit,
+            "cursor":{"epoch":page["epoch"],"seq":630}}))
+            .await;
+        assert_eq!(starts(&prior), (630 - limit..630).collect::<Vec<_>>());
+    }
+    let whole = fixture.fetch(json!({"limit":20,"wholeTurns":true})).await;
+    assert_eq!(
+        whole["type"], "rpc_error",
+        "whole turn must not be silently truncated"
+    );
+    rows[649]["item"]["messageId"] = json!("m-649");
+    let merged_fixture = Fixture::seed(&rows).await;
+    let merged = merged_fixture.page(json!({"limit":20})).await;
+    assert_eq!(starts(&merged), (630..=649).collect::<Vec<_>>());
+    assert_eq!(merged["entries"][19]["item"]["text"], "piece-649piece-650");
+    assert_eq!(merged["entries"][19]["seqEnd"], 650);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn incremental_identity_projection_preserves_interleaving_and_never_skips_sources() {
     let rows = cases()[0]["rows"].as_array().unwrap().clone();
     let fixture = Fixture::seed(&rows).await;
@@ -295,12 +331,20 @@ async fn projection_working_set_limits_fail_explicitly_and_keep_canonical_histor
     ];
     for rows in histories {
         let fixture = Fixture::seed(&rows).await;
-        let response = fixture.fetch(json!({"limit":1})).await;
+        // A complete turn still needs the complete projection and must honor
+        // its working-set budget. An independent assistant tail can now avoid
+        // that allocation; total source-file bytes are not a memory budget.
+        let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
         assert_eq!(response["payload"]["code"], "INTERNAL_ERROR");
         assert_eq!(
             response["payload"]["error"],
             "Timeline projection exceeds working-set budget"
         );
+        if rows.last().unwrap()["item"]["type"] == "assistant_message" {
+            let tail = fixture.page(json!({"limit":1})).await;
+            assert_eq!(starts(&tail), vec![rows.len() as u64]);
+            assert_eq!(tail["entries"][0]["item"], rows.last().unwrap()["item"]);
+        }
         let canonical = fixture
             .page(json!({"projection":"canonical","limit":1}))
             .await;

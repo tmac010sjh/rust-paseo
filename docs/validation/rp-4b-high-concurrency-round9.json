@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "round": 9,
+  "prd": "docs/prd/rp-4b-high-concurrency-bench.md",
+  "scope": "pre-research process-tree cleanup hardening; no formal load test or performance tuning",
+  "implementation_commit": "b145043",
+  "environment": {
+    "worktree": "rp-4b-high-concurrency-bench",
+    "integration_base": "0584aad",
+    "target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench",
+    "production_endpoint_touched": false,
+    "production_home_touched": false,
+    "production_node_install_modified": false,
+    "temporary_loopback_only": true
+  },
+  "change": {
+    "problem": "stop_child previously skipped process-group cleanup after the leader exited, or returned early when the leader stopped but a peer ignored SIGTERM",
+    "behavior": "SIGTERM the owned process group, observe it for up to one second, SIGKILL remaining members, and wait for the directly owned child",
+    "boundary": "only owned start_new_session process groups; no guarantee for descendants that detach into a different group/session",
+    "regression_isolation": "subreaper enabled only in isolated Python test helpers; each helper reaps its own grandchild and confirms its owned group is gone"
+  },
+  "checks": {
+    "process_tree_regression_before_fix": {
+      "command": "python3 -B -m unittest discover -s scripts/tests -p 'test_bench_process.py' -v",
+      "expected_failures_reproduced": 2,
+      "cases": ["CLI cancellation after leader exit while a peer holds inherited stdout", "leader exits on SIGTERM while a peer ignores it and has no inherited stdout"]
+    },
+    "python_bench_tests": {
+      "command": "python3 -B -m unittest discover -s scripts/tests -p 'test_bench*.py' -v",
+      "passed": 50,
+      "failed": 0,
+      "new_process_tree_regressions_passed": 2
+    },
+    "release_build": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo build --release",
+      "passed": true,
+      "elapsed_seconds": 214,
+      "warnings": ["unused paseo-storage dependency in paseo-providers"],
+      "first_attempt": "tool call interrupted compilation at its 60 second limit; background retry exited 0 with Finished release profile; quick and Rust probe were then verified against the rebuilt binaries"
+    },
+    "fixture_quick": {
+      "command": "python3 -B scripts/bench_high_concurrency.py --quick",
+      "measurement_kind": "fixture_self_test",
+      "self_test_passed": true,
+      "persistent_offered": 100,
+      "persistent_succeeded": 100,
+      "cli_offered": 40,
+      "cli_succeeded": 40,
+      "stream_deliveries": 2000,
+      "stream_gaps": 0,
+      "stream_duplicates": 0,
+      "stream_out_of_order": 0,
+      "stream_invalid": 0,
+      "stream_errors": 0,
+      "acceptance_eligible": false,
+      "acceptance_passed": false
+    },
+    "real_contract_probes": {
+      "node": {
+        "command": "python3 -B scripts/bench_high_concurrency_probe.py --backend node",
+        "passed": true,
+        "authenticated_sessions": 3,
+        "idle_agents": 1,
+        "subscriptions": 2,
+        "timeline_appends": 3,
+        "stream_deliveries": 6,
+        "validated_rpcs": 8,
+        "validated_cli_commands": 4,
+        "version_checked": true,
+        "daemon_reaped": true,
+        "temporary_root_removed": true
+      },
+      "rust": {
+        "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench python3 -B scripts/bench_high_concurrency_probe.py --backend rust",
+        "passed": true,
+        "authenticated_sessions": 3,
+        "idle_agents": 1,
+        "subscriptions": 2,
+        "timeline_appends": 3,
+        "stream_deliveries": 6,
+        "validated_rpcs": 8,
+        "validated_cli_commands": 4,
+        "version_checked": true,
+        "daemon_reaped": true,
+        "temporary_root_removed": true
+      },
+      "measurement_kind": "paseo_adapter_probe",
+      "acceptance_eligible": false,
+      "acceptance_passed": false,
+      "provider_streaming_measured": false
+    }
+  },
+  "dependencies": {
+    "rp-3c-rust-cli": {"progress_pct": 95, "done": false},
+    "rp-3d-daemon-lifecycle-supervisor": {"progress_pct": 85, "done": false},
+    "pre_research_done": true,
+    "handoff_progress_pct": 85,
+    "next_state": "waiting_deps"
+  },
+  "performance_comparison": {
+    "perf_gain": null,
+    "mem_reduction": null,
+    "metrics_note": "No active mock Provider workload or three-round 300-second Node/Rust comparison measured. Fixture and idle-agent/plugin probes verify harness and API correctness only; they cannot prove performance acceptance."
+  }
+}

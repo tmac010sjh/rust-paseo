@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "measurement_kind": "protocol_schema_oracle",
+  "baseline": "@getpaseo/protocol@0.18.2",
+  "mode": "outbound_wire_capture",
+  "sources": [
+    "local",
+    "relay"
+  ],
+  "cases": 68,
+  "accepted": 68,
+  "rejected": 0,
+  "candidate_checked": false,
+  "passed": true,
+  "differences": [],
+  "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+}
