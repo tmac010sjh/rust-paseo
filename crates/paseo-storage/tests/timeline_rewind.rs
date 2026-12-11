@@ -281,6 +281,7 @@ async fn durable_cuts_are_private_bounded_and_failures_preserve_the_open_intent(
         json!({"id":"current","messageId":"b","targetSeq":0}),
         json!({"id":"current","messageId":"b","targetSeq":3,"cut":{"kind":"invented"}}),
         json!({"id":"current","messageId":"b","targetSeq":3,"cut":{"kind":"at_target","extra":true}}),
+        json!({"id":"current","messageId":"b","targetSeq":3,"cut":{"kind":"after"}}),
     ] {
         let mut corrupt: Value = serde_json::from_slice(&expected).unwrap();
         corrupt["rewind"] = bad;
@@ -292,6 +293,16 @@ async fn durable_cuts_are_private_bounded_and_failures_preserve_the_open_intent(
                 .is_err()
         );
     }
+    assert!(serde_json::from_value::<TimelineRewindCut>(json!({"kind":"after"})).is_err());
+    assert_eq!(
+        serde_json::from_value::<TimelineRewindCut>(
+            json!({"kind":"after","retainedMessageId":null})
+        )
+        .unwrap(),
+        TimelineRewindCut::After {
+            retained_message_id: None
+        }
+    );
     std::fs::write(&path, &expected).unwrap();
     assert_eq!(
         TimelineStore::new(home.path())
@@ -365,4 +376,82 @@ async fn independent_stores_reserve_once_and_stale_cuts_cannot_touch_new_intents
     let intent = b.control(AGENT).await.unwrap().rewind.unwrap();
     assert_eq!(intent.id, "replacement");
     assert!(intent.cut.is_none());
+}
+
+#[tokio::test]
+async fn cut_write_failure_preserves_exact_control_and_history_then_allows_retry() {
+    use std::os::unix::fs::PermissionsExt;
+    let oracle = oracle();
+    let home = tempfile::tempdir().unwrap();
+    let store = seed(home.path(), &oracle["setups"][0]).await;
+    store.begin_rewind(AGENT, "current", "b").await.unwrap();
+    let path = home.path().join(format!("{AGENT}.control.json"));
+    let history_path = home.path().join(format!("{AGENT}.jsonl"));
+    let before = std::fs::read(&path).unwrap();
+    let history = std::fs::read(&history_path).unwrap();
+    // Keep reads and stable lock working; only atomic temporary creation fails.
+    // Restore permissions before assertions and temporary-directory cleanup.
+    std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let result = store
+        .record_rewind_cut(AGENT, "current", TimelineRewindCut::AtTarget {})
+        .await;
+    std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert_eq!(std::fs::read(&history_path).unwrap(), history);
+    assert!(
+        store
+            .control(AGENT)
+            .await
+            .unwrap()
+            .rewind
+            .unwrap()
+            .cut
+            .is_none()
+    );
+    store
+        .record_rewind_cut(AGENT, "current", TimelineRewindCut::AtTarget {})
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .rewind_retire_from_seq(AGENT, "current")
+            .await
+            .unwrap(),
+        Some(3)
+    );
+}
+
+#[tokio::test]
+async fn oversized_prompt_index_and_source_row_fail_without_an_open_rewind_or_history_change() {
+    use std::io::Write;
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let path = home.path().join(format!("{AGENT}.jsonl"));
+    let mut file = std::fs::File::create(&path).unwrap();
+    for seq in 1..=8193 {
+        writeln!(
+            file,
+            "{}",
+            json!({"seq":seq,"timestamp":"offline", "item":{
+            "type":"user_message","messageId":format!("m-{seq}"),"text":"offline"}})
+        )
+        .unwrap();
+    }
+    drop(file);
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(
+        store.begin_rewind(AGENT, "too-large", "m-1").await,
+        Err(StorageError::Invalid("rewind prompt index exceeds budget"))
+    ));
+    assert!(store.control(AGENT).await.unwrap().rewind.is_none());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    // Long unfinished rows hit the bound even without a trailing newline;
+    // normal short unfinished suffixes remain uncommitted and can be ignored.
+    std::fs::write(&path, vec![b'x'; 4 * 1024 * 1024 + 2]).unwrap();
+    assert!(matches!(
+        store.begin_rewind(AGENT, "long-row", "m-1").await,
+        Err(StorageError::Invalid("timeline row exceeds 4 MiB"))
+    ));
+    assert!(store.control(AGENT).await.unwrap().rewind.is_none());
 }

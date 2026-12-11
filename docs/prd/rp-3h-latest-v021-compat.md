@@ -319,6 +319,14 @@ rewind 先对照发布版 `AgentTimeline` / `MemoryTimelineBackend` 冻结真实
 
 阶段实测：`scripts/rp-3h-rewind-oracle.mjs --check` 复跑真实 Node，冻结 42 组/150 步预约、159 项恢复判断、198 项 cut 边界，Rust 三项矩阵测试逐项相等；另有三项持久/私有/预算/坏 control、单 worker 取消、独立 store 竞争回归，以及原 17 步切换事务等 5 项测试全部通过。存储 all-targets 严格 Clippy 通过。Oracle 另外冻结 3 项 Node 真实退休及 27 页供后续实现对照；Rust 当前没有通过这部分提交/分页，不将它们计入互通成功数。新增 cut 的 at_target 使用空 struct variant，严格拒绝持久控制文件的未知字段，避免 serde unit variant 静默丢弃字段。此阶段没有修改或开放公开 rewind 路由。
 
+## 35. 第 20 轮退休投影参考与 cut 严格解码（实现前）
+
+`47d1a33296c44b71c4d7762c7dedc6bebe469c7d` 已通过 100 组/699 项完整 workspace、严格 Clippy/fmt、build、10 个 Oracle 和 8 组 SDK/CLI，期间源码未变；补跑 9 个原有盘点/CLI/help/配置等 Oracle 全部通过。脱敏证据为 `docs/validation/rp-3h-round20-recovery.json`，仅证明 §34 的预约/cut/恢复阶段。
+
+只读补验发现 after cut 若省略 retainedMessageId，上游不能解析有效 retirement 起点、返回 TimelineRewindBoundaryError；Rust 的 Option 缺省回退不能把它等同显式 null。为私有持久 cut 使用必填 nullable 解码，缺省/错类型/未知字段拒绝，显式 null 仍合法；坏 control 回归覆盖两者差异。追加真实原子临时文件创建失败（只读隔离目录）验证失败保留原 control/history 且恢复后可重试；8193 prompt 索引及超长未换行行验证有界拒绝、不写 intent。13 项存储 rewind/switch 回归与存储严格 Clippy 全部通过。此加固先于任何退休消费，避免损坏数据被误解释为清空当前分段。
+
+下一阶段以独立 `scripts/rp-3h-retirement-oracle.mjs` 冻结真实 Node `AgentTimeline`/`MemoryTimelineBackend` 的 10 个退休/投影场景、39 状态/2874 页（去除重复 cursor 采样）：全退休空页、后缀与尾页覆盖、退休 turn/工具迟到更新丢弃、共用 active turn、prefix tool 被目标之后更新仍保持旧锚点、多次 retirement 合并、active anchor 隔开的 retirement、marker 清空 retired turn/tool keys，以及最近同名工具退休时 prefix 旧 identity 不重新成为 live。每个退休后的 stale/重复 completion 均 absent，不重复消耗 seq。保留 rows/退休锚点、tail/before/after、limit 0/1/2、wholeTurns 结果；冻结文件压为单行 JSON 以控制体积。该 Oracle 当前只验证 Node，不计入 Rust 实现通过数。它不覆盖 Provider 调用或 child 退休，后续须另加相应合同与端到端门禁，timelineRewindOperations 继续关闭。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

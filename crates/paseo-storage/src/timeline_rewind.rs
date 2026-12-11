@@ -21,9 +21,21 @@ const MAX_PROMPT_BYTES: usize = 4 * 1024 * 1024;
 pub enum TimelineRewindCut {
     AtTarget {},
     After {
-        #[serde(rename = "retainedMessageId")]
+        #[serde(
+            rename = "retainedMessageId",
+            deserialize_with = "required_nullable_id"
+        )]
         retained_message_id: Option<String>,
     },
+}
+
+// A custom field deserializer prevents serde's Option missing-field fallback:
+// null is a known empty prefix; omission is malformed and must never clear one.
+fn required_nullable_id<'de, D>(deserializer: D) -> std::result::Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer)
 }
 
 /// A recovery verdict is evidence, never permission to guess a missing outcome.
