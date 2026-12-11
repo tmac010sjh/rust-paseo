@@ -1,0 +1,114 @@
+{
+  "reference": "0.21.0",
+  "scope": "real published SDK and daemon provider switch fault boundaries and queue lifecycle; Rust still gated",
+  "home": "temporary",
+  "network": "random loopback",
+  "external_models": false,
+  "cases": [
+    {
+      "name": "idle-switch",
+      "returnedProvider": "codex",
+      "state": {
+        "provider": "codex",
+        "status": "idle"
+      },
+      "markers": [
+        {
+          "from": "claude",
+          "to": "codex"
+        }
+      ],
+      "promptIds": [
+        "source",
+        "switch"
+      ],
+      "sources": [
+        "claude",
+        "codex"
+      ]
+    },
+    {
+      "name": "same-provider-rejected",
+      "rejected": true,
+      "hasAgent": false,
+      "state": {
+        "provider": "codex",
+        "status": "idle"
+      },
+      "markers": [
+        {
+          "from": "claude",
+          "to": "codex"
+        }
+      ],
+      "promptIds": [
+        "source",
+        "switch"
+      ]
+    },
+    {
+      "name": "before-marker-target-creation-failure",
+      "rejected": true,
+      "hasAgent": false,
+      "state": {
+        "provider": "claude",
+        "status": "idle"
+      },
+      "markers": [],
+      "promptIds": []
+    },
+    {
+      "name": "after-marker-first-turn-failure",
+      "rejected": true,
+      "hasAgent": true,
+      "agentProvider": "codex",
+      "state": {
+        "provider": "codex",
+        "status": "error"
+      },
+      "markers": [
+        {
+          "from": "claude",
+          "to": "codex"
+        }
+      ],
+      "promptIds": [
+        "post-marker"
+      ]
+    },
+    {
+      "name": "queue-switch-waits-and-withdraws",
+      "deliveryStatus": "queued",
+      "state": {
+        "provider": "claude",
+        "status": "running"
+      },
+      "queuedSwitch": {
+        "provider": "codex",
+        "modeId": "bypassPermissions"
+      },
+      "withdrawn": true
+    },
+    {
+      "name": "queued-switch-promote",
+      "promoted": true,
+      "dispatchedIds": [
+        "promote-switch"
+      ],
+      "state": {
+        "provider": "codex",
+        "status": "idle"
+      },
+      "markers": [
+        {
+          "from": "claude",
+          "to": "codex"
+        }
+      ],
+      "promptIds": [
+        "held-promote",
+        "promote-switch"
+      ]
+    }
+  ]
+}

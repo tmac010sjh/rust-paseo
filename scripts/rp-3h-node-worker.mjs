@@ -12,9 +12,17 @@ try {
  const {createTestAgentClients}=await load('test-utils/fake-agent-client.js');
  // Optional offline queue fixture. Hold only an explicit test prompt, then let
  // the fake provider's interrupt release it. Nothing invokes an external model.
- const queueFixture=process.argv[4]==='queue-fixture';
+ // Explicit switch fixture uses only the upstream in-memory fake clients.
+ // Faults occur at session preparation and first-turn admission, on opposite
+ // sides of the committed provider marker. No real provider is invoked.
+ const switchFixture=process.argv[4]==='switch-fixture';
+ const queueFixture=process.argv[4]==='queue-fixture'||switchFixture;
  let release;
  const agentClients=createTestAgentClients(queueFixture?{
+  ...(switchFixture?{
+   beforeCreateSession:async config=>{if(config.model==='compat-reject-create')throw new Error('offline target creation rejected');},
+   onStartTurn:prompt=>{const text=typeof prompt==='string'?prompt:prompt.filter(block=>block.type==='text').at(-1)?.text;if(text==='compat-reject-first-turn')throw new Error('offline target first turn rejected');},
+  }:{}),
   beforeTurnComplete:async prompt=>{if(prompt==='compat-hold')await new Promise(resolve=>{release=resolve;});},
   onInterrupt:()=>{release?.();release=undefined;},
   closeSession:()=>{release?.();release=undefined;},

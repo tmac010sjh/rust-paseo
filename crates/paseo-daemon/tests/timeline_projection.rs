@@ -266,20 +266,17 @@ async fn oversized_whole_turn_fails_without_truncating_or_poisoning_other_reads(
 }
 
 #[tokio::test]
-async fn projected_provider_comes_from_agent_while_canonical_retains_source_provenance() {
+async fn projected_and_canonical_retain_source_provider_with_agent_fallback() {
     let rows = vec![
         json!({"provider":"plugin","item":{"type":"plugin","pluginId":"p","id":"x","kind":"test","version":1,"data":0}}),
         json!({"provider":"codex","item":{"type":"assistant_message","text":"imported"}}),
+        json!({"provider":null,"item":{"type":"user_message","text":"source unspecified"}}),
     ];
     let fixture = Fixture::seed(&rows).await;
     let projected = fixture.page(json!({})).await;
-    assert!(
-        projected["entries"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|entry| entry["provider"] == "pi")
-    );
+    assert_eq!(projected["entries"][0]["provider"], "plugin");
+    assert_eq!(projected["entries"][1]["provider"], "codex");
+    assert_eq!(projected["entries"][2]["provider"], "pi");
     let canonical = fixture.page(json!({"projection":"canonical"})).await;
     assert_eq!(canonical["entries"][0]["provider"], "plugin");
     assert_eq!(canonical["entries"][1]["provider"], "codex");

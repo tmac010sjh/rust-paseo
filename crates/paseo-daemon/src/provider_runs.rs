@@ -32,6 +32,10 @@ use crate::{
     sharded::ShardedIndex,
 };
 
+#[cfg(test)]
+#[path = "provider_runs_tests.rs"]
+mod tests;
+
 const MAX_PENDING_PERMISSIONS: usize = 16;
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -1041,6 +1045,41 @@ impl ProviderRuns {
                 .map(|session| RunningProvider::Pi(Box::new(session)))
                 .map_err(|_| DispatchError::internal("Pi startup failed"));
         }
+        let mut prepared = self.prepare_codec(record, provider_home, agent_env).await?;
+        if let Some(handle) = prepared.persistence.take()
+            && let Err(error) = self
+                .inner
+                .timeline
+                .resume_run(&record.id, token, handle)
+                .await
+        {
+            let _ = prepared.handle.close().await;
+            return Err(error);
+        }
+        if prepared
+            .handle
+            .send(Command::Send {
+                turn_id: turn_id.into(),
+                text: text.into(),
+            })
+            .await
+            .is_err()
+        {
+            let _ = prepared.handle.close().await;
+            return Err(DispatchError::internal("Provider send failed"));
+        }
+        Ok(RunningProvider::Codec(prepared.handle))
+    }
+
+    /// Preparation owns a fresh or resumed native session, but cannot send a
+    /// prompt or mutate the source Agent. A switch can commit its marker only
+    /// after this boundary; ordinary sends persist their receipt before it.
+    async fn prepare_codec(
+        &self,
+        record: &AgentRecord,
+        provider_home: PathBuf,
+        agent_env: BTreeMap<String, String>,
+    ) -> Result<PreparedCodec> {
         let kind = ProviderKind::try_from(record.provider.as_str())
             .map_err(|_| DispatchError::invalid("Unsupported provider"))?;
         let binary = match kind {
@@ -1095,19 +1134,13 @@ impl ProviderRuns {
         // These codecs reject Send until their actual handshake has completed.
         // Keep ownership of the handle outside timeout so every failure joins
         // process cleanup instead of leaving a detached startup task behind.
+        let mut persistence = None;
         let ready = timeout(self.inner.config.startup_timeout, async {
             loop {
                 match handle.events.recv().await {
                     Some(CodecEvent::Ready) => return Ok(()),
                     Some(CodecEvent::PersistenceUpdated(resume)) => {
-                        self.inner
-                            .timeline
-                            .resume_run(
-                                &record.id,
-                                token,
-                                serde_json::to_value(resume).expect("resume handle"),
-                            )
-                            .await?;
+                        persistence = Some(serde_json::to_value(resume).expect("resume handle"));
                     }
                     _ => return Err(DispatchError::internal("Provider handshake failed")),
                 }
@@ -1118,19 +1151,18 @@ impl ProviderRuns {
             let _ = handle.close().await;
             return Err(DispatchError::internal("Provider handshake failed"));
         }
-        if handle
-            .send(Command::Send {
-                turn_id: turn_id.into(),
-                text: text.into(),
-            })
-            .await
-            .is_err()
-        {
-            let _ = handle.close().await;
-            return Err(DispatchError::internal("Provider send failed"));
-        }
-        Ok(RunningProvider::Codec(handle))
+        Ok(PreparedCodec {
+            handle,
+            persistence,
+        })
     }
+}
+
+/// Dropping an unregistered target signals its native runtime to tear down the
+/// whole process group. Explicit failure paths also join cleanup before return.
+struct PreparedCodec {
+    handle: SessionHandle,
+    persistence: Option<Value>,
 }
 
 enum RunningProvider {

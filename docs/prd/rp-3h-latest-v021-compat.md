@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 9 轮正式集成；第 8 轮完整 workspace / 严格 Clippy / fmt 已重跑成功，切换队列阶段 `16368a6` 已提交；正在补齐切换 Timeline 分段，真实切换/rewind 生命周期尚未完成。已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 10 轮正式集成；切换 Timeline 分段 `a9cd079` 已提交，8 组 / 552 页真实 Node 对拍通过；已冻结 6 项真实 SDK 切换生命周期 Oracle，正在拆分目标会话准备与首 turn 准入。真实切换/rewind 生命周期尚未完成。已通过 `d2fbd7f` 合入当前最新集成主干 `0806364`（包含 rp-3g 的双父合并 `70d43b3` 与完整 Provider catalog 接线），本轮祖先检查确认无需重复 merge，前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -185,7 +185,15 @@ Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以
 
 ## 20. 第 9 轮切换 Timeline 分段合同（实现前）
 
-只读核对 v0.21 `TimelineProjection.appendProjected/resetProviderSegment`：`provider_switch` marker 开启新分段并清除 tool_call 的旧 identity 映射，避免新 Provider 复用 callId 时覆盖历史；plugin stable identity 按上游保留（仅历史投影合同，不新增插件能力）。同一个 Provider 内继续遵守既有同 turn 生命周期合并。历史每行已有 provider 时保留来源，不可全部改标为 Agent 当前 provider；缺省行沿用既有 fallback。marker 作为普通可分页行，前后 assistant/reasoning 不跨 marker 合并。先用真实 v0.21 投影 helper 冻结多次切换、相同 callId/turnId、工具生命周期、混合来源与全部 tail/before/after 页结果，再接入 Rust 投影。此阶段仍不开放 `providerSwitching` 或 `timelineRewindOperations`，不宣称已有 marker 生命周期或 retirement；旧客户端 marker 可见性在公开切换 RPC 接通前另验。
+只读核对 v0.21 `TimelineProjection.appendProjected/resetProviderSegment`：`provider_switch` marker 开启新分段并清除 tool_call 的旧 identity 映射，避免新 Provider 复用 callId 时覆盖历史；plugin stable identity 按上游保留（仅历史投影合同，不新增插件能力）。同一个 Provider 内继续遵守既有同 turn 生命周期合并。历史每行已有 provider 时保留来源，不可全部改标为 Agent 当前 provider；缺省行沿用既有 fallback。marker 作为普通可分页行，前后 assistant/reasoning 不跨 marker 合并。先用真实 v0.21 投影 helper 冻结多次切换、相同 callId/turnId、工具生命周期、混合来源与全部 tail/before/after 页结果，再接入 Rust 投影。此阶段仍不开放 `providerSwitching` 或 `timelineRewindOperations`，不宣称已有 marker 生命周期或 retirement；旧客户端 marker 可见性在公开切换 RPC 接通前另验。第 10 轮完整 workspace 暴露旧集成用例 `projected_provider_comes_from_agent_while_canonical_retains_source_provenance` 仍要求丢弃历史 provider；该断言与本节已对拍的新合同冲突，须改为 projected/canonical 均保留来源、仅缺省行使用当前 Agent fallback，不修改无关历史验证文档。
+
+## 21. 第 10 轮 Provider 切换生命周期与预启动（实现前）
+
+`scripts/rp-3h-switch-lifecycle-oracle.mjs` 使用未修改的 v0.21 SDK、真实隔离 Node daemon 和内存 fake providers，冻结 6 项结果于 `tests/fixtures/rp-3h-v021/switch-lifecycle-oracle.json`：idle 切换保留历史来源；已有 prompt 的同 Provider 切换拒绝；目标 create 失败时源 Provider/历史完全保留；marker 提交后首 turn 失败返回目标 Agent 并保持目标 Provider/error 状态；运行中 queue 不立即切换且可撤回；interrupt promote 只投递切换分组。断点为 fake provider 的 beforeCreateSession/onStartTurn，不启动真实模型。
+
+真实切换前必须将原生 codec 的握手/会话创建从发送 prompt 拆开：准备阶段只启动目标进程、收集 Ready 前已有的 persistence handle 并等待 Ready（Claude 的 native identity 可能在 Ready/首 prompt 后才出现，允许为空，不虚构或提前覆盖源 handle），不持有当前 Agent 的 run token、不覆盖源 persistence、不写 prompt/marker；失败与取消必须回收进程。普通 send 仍先提交持久 user receipt 再准备/发送，保持现有防重投合同，预启动 refactor 不能提前开放 providerSwitching。第一阶段覆盖 Claude/Codex 的只准备不发 prompt、握手失败/关闭回收、取消回收，以及普通运行已有 12 项集成回归。Pi 目前单 turn 启动不具备同样的准备边界，公开切换仍保持关闭，后续须接通持久 Pi RPC 与独立目标 session 文件。
+
+完整切换还须以 timeline 单 writer 所拥有的持久 intent 划分 preparing/committed；preparing 重启放弃，committed 重启按 target config/persistence 修复 registry，保持同一个 Agent 与历史、不重复 marker/首 prompt。持久 intent、切换 handoff、旧客户端 marker 可见性及首 turn 失败等未接通前不开放 feature。本阶段的只准备测试和 Node 生命周期结果只证明各自边界，不宣称 Rust 已通过全部公开 switch RPC。
 
 ## 11. 第 4 轮队列实现前合同
 
