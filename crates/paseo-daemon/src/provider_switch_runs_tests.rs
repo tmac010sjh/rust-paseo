@@ -280,15 +280,14 @@ async fn running_source_cannot_be_committed_over_by_an_internal_switch() {
         .unwrap();
     timeout(Duration::from_secs(5), async {
         while fixture.logs("prompt").await.is_empty()
-            || fixture
+            || !fixture
                 .dispatcher
                 .storage()
                 .agents
                 .get(&fixture.agent)
                 .unwrap()
                 .extra
-                .get("providerResume")
-                .is_none()
+                .contains_key("providerResume")
         {
             sleep(Duration::from_millis(10)).await;
         }

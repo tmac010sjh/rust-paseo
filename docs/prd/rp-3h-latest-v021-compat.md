@@ -235,6 +235,8 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 已通过首 turn 故障向量确认目标 turn_failed 应以 error 状态持久化；普通 turn 的同一 writer 终结路径同步修正为 error（使用固定脱敏 lastError），不能成功/失败均写 idle。后续新 receipt 清除旧错误，cancel 仍为 idle。
 
+完整 workspace 首次实跑发现第12轮 Pi 持久化校验与三个旧离线 peer 不一致：CLI 生命周期内联 peer、CLI structured peer、Daemon cli_rpcs env probe 仅伪造 get_state sessionId、未建立 `--session` 文件。按 §24 的真实身份合同修正这些测试夹具：在显式 session 路径读取/写入与 get_state 相同的 session header，记录真实 cwd；不放松运行时路径/身份校验，不修改生产 Pi 或历史验证结果。随后按最新提交重跑完整门禁。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

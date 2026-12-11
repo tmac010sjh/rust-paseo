@@ -3,7 +3,15 @@
 import json
 import os
 import sys
+from pathlib import Path
 
+session_file = Path(sys.argv[sys.argv.index('--session') + 1]) if '--session' in sys.argv else None
+session_id = 'structured-offline'
+if session_file:
+    if session_file.exists() and session_file.stat().st_size:
+        session_id = json.loads(session_file.read_text().splitlines()[0])['id']
+    else:
+        session_file.write_text(json.dumps({'type': 'session', 'version': 3, 'id': session_id, 'cwd': os.getcwd()}) + '\n')
 ordinal = 0
 
 
@@ -19,7 +27,7 @@ for line in sys.stdin:
     message = json.loads(line)
     kind = message["type"]
     if kind == "get_state":
-        reply(message, {"sessionId": "structured-offline", "model": {"provider": "offline", "id": "fixture"}, "thinkingLevel": "off"})
+        reply(message, {"sessionId": session_id, "model": {"provider": "offline", "id": "fixture"}, "thinkingLevel": "off"})
     elif kind == "prompt":
         ordinal += 1
         text = message["message"]

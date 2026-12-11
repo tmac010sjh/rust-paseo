@@ -36,6 +36,12 @@ log(
     cwd=os.getcwd(),
 )
 native = provider + "-native-1"
+if provider == 'pi' and '--session' in sys.argv:
+    session_file = Path(sys.argv[sys.argv.index('--session') + 1])
+    if session_file.exists() and session_file.stat().st_size:
+        native = json.loads(session_file.read_text().splitlines()[0])['id']
+    else:
+        session_file.write_text(json.dumps({'type': 'session', 'version': 3, 'id': native, 'cwd': os.getcwd()}) + '\n')
 for line in sys.stdin:
     msg = json.loads(line)
     kind = msg.get("type") if provider != "codex" else msg.get("method")
