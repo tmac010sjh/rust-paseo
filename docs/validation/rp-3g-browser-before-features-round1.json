@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "status": "failed",
+  "scope": "rp-3g-direct-and-project-add",
+  "ready_for_production": false,
+  "checks": [
+    "missing-hello-auth",
+    "incorrect-hello-auth",
+    "correct-hello-auth",
+    "official-direct-authenticated"
+  ],
+  "excluded": [
+    "relay",
+    "agent lifecycle",
+    "cutover",
+    "production endpoints"
+  ],
+  "network": {
+    "denied_websockets": 1,
+    "allowed_websockets": 1
+  },
+  "credentials": "fresh synthetic password and local credential; never stored in evidence",
+  "browser_version": "159.0.8154.6",
+  "hosted_bundle_sha256": "7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2",
+  "hosted_version": "unknown",
+  "failed_step": "official-add-project-entry",
+  "error_code": "BROWSER_CONTRACT_FAILED",
+  "detail_code": "ERR_ASSERTION",
+  "visible_status": [
+    "Workspaces",
+    "Open project",
+    "Update the host to add projects"
+  ],
+  "screenshot": "docs/validation/rp-3g-browser/before-features.webp"
+}

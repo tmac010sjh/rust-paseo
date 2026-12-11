@@ -38,4 +38,6 @@
 
 第 1 轮阶段一：已实现 Node 顺序的合法子协议回选并保持 hello 鉴权；项目分配保留选中目录，按资源队列持有至持久提交，确定性选择已有 ID，刷新 kind 不重分配 ID，Agent placement 使用项目 ID；directory/worktree workspace 支持稳定项目引用及子目录，显式错误引用和 workspace ID 冲突在分配前拒绝。Git 外部变更仍遵循既有短 TTL / 重开刷新合同。`cargo test --locked -p paseo-daemon --test hosted_client_compat -j 1` 已通过 4 项集成测试（含 24 个并发真实 WS 项目添加、重开与 Git 子目录 worktree）；此时尚未打开两个 features。首次全新 target 编译正常，测试中立即 Git init 遇到既有缓存，改为重开后验证而非绕过 Singleflight。
 
-尚需原版 Node 差分、严格 Chromium/官方页面驱动、整包回归/Clippy/fmt 与最终固定 SHA。专属测试、Oracle 和证据均使用 `rp-3g` 命名，不改其他任务历史证据。最终交接记录固定 SHA、命令和实测边界；无性能测量时不声明 P99/RSS 或收益达标。
+尚需整包回归/Clippy/fmt 与最终固定 SHA。阶段二只读 Node v0.18.2 实际对拍已通过（`docs/validation/rp-3g-node-oracle-round1.json`）：两种密码策略各 15 个 Upgrade case、严格 WS open、原版 SDK 12 并发添加、独立子目录、workspace FK、Agent placement ID、错误目录和持久化重开全部匹配。真实 Chromium 已在不拦截 WS 的空白页面验证三种 hello 凭据，并从未修改的官方页面 direct 连接进入 Workspaces；关闭 features 时如预期出现原能力提示。公开 bundle SHA-256 为 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`，`useOpenProject` / `useAddProjectHosts` 同时要求两个 flags，`openProjectDirectly` 只调用真实 addProject 并接收 ProjectDescriptor；未发现需要 schema 扩展的消息差异。完成上述合同实现与测试之后才启用 `projectAdd` / `stableProjectIdentity`，继续页面真实提交验证。
+
+专属测试、Oracle 和证据均使用 `rp-3g` 命名，不改其他任务历史证据。最终交接记录固定 SHA、命令和实测边界；无性能测量时不声明 P99/RSS 或收益达标。
