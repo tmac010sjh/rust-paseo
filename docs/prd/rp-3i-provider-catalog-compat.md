@@ -82,9 +82,11 @@ Claude/Codex 无 prompt 发现与执行器兑现的模式子集已实现。19 �
 - Singleflight 支持按请求开始时间强制刷新：并发刷新加入同一个在途发现，旧缓存不被误当刷新成功；每个键仍最多一个进程。失败重试和常规成功 TTL 保持原有合同。
 - 新增独立 catalog 推送模块，连接仅订阅有界广播，不因鉴权连接自动启动探针；首次完整 get 和后续 refresh 发布本 scope 的完整 `providers_snapshot_update`。新连接拉取完整快照即可得到最新状态，推送不返回永久 loading。复用 SessionContext 的停止信号与同一个鉴权输出队列；慢连接或广播滞后只关闭该连接，不阻塞其他会话、不记录原始帧。
 - SDK 断连反例首次在 v0.18.2 direct 暴露 `DAEMON_SHUTDOWN_FAILED`：`serve_session` 在连接结束后等待已接受请求，而 catalog 的停止通知要到这批请求排空后才发送，挂起探针使外部 2 秒清理期限先耗尽。差异证据 `docs/validation/rp-3i-node-catalog-disconnect-before-fix.json`。只在 dispatch 的已鉴权目录请求中监听当前 SessionContext.stopping：断连仅丢弃这一等待者，让公共 server 排空后进入已有 catalog.shutdown，其他等待者/共享探针不受单连接取消影响。不得把此取消包装扩展到其他 mutation/订阅域，不修改 server/lifecycle/Provider 运行逻辑。
-- SDK 四组合还需在隔离的新 cwd 中启动一个会挂起并派生子进程的 Codex 探针：关闭发起请求的 SDK 连接后，未完成请求应失败；daemon shutdown 取消并等待进程组回收，断言夹具 leader/child 的 `/proc` 条目均消失。此验证不触发真实 Provider，也不改变默认启动参数。
+- SDK 四组合在隔离的新 cwd 中启动一个会挂起并派生子进程的 Codex 探针：关闭发起请求的 SDK 连接后，未完成请求失败；daemon shutdown 取消并等待进程组回收，断言夹具 leader/child 的 `/proc` 条目均消失，四组合均通过。此验证不触发真实 Provider，也不改变默认启动参数。
 - 同一个规范 cwd 的快照发布记录请求开始时间：较早开始、较晚完成的读取不得在新快照之后反向推送旧目录；内容相同的较新读取也推进发布顺序，锁只覆盖分片元数据与非阻塞广播。增加确定性乱序完成用例，避免依赖进程调度碰运气。
 - 当前统一 `ownedSubscriptions=false` 且不声明 explicitEventSubscriptions，真实两版 SDK 使用本地 legacy 监听接收推送，无须改 checkout/workspace/timeline 的订阅管理。仅在上述全量拉取/刷新/推送通过 SDK 后声明 `providersSnapshot=true`、`providersSnapshotCwd=true`；不声明 compact/reference、providerOptionControls、installation、diagnostics 或原生 effort 能力。
 - 增加刷新选择隔离、并发去重、失败恢复、非法输入、连接停止/慢读隔离测试；保留专属脱敏合同证据。SDK 四组合额外验证 12 个并发手动刷新只启动一个选中 Provider 探针，以及监听 release 后不再回调。首次读取冷 scope 的完整快照仍需发现其中尚未缓存的 Provider；providers 参数只控制主动强制刷新的键，不将其他 Provider 已有缓存失效。完整 Playwright 生命周期仍由 rp-4c 恢复，不在本任务声称通过。
 
-最终门禁/固定提交状态见 `docs/validation/rp-3i-rust-catalog-final.json`。已验证主机工作之外，官方页面完整 Playwright 生命周期、压缩/hash/reference、诊断/安装/native effort 与生产割接均未覆盖；监督器仍须独立验收和集成。
+固定实现提交已通过 daemon/providers 整包 55 组/405 项测试（0 失败、0 忽略），19 个目录集成用例、4 个缓存/关闭/推送单元用例和 1 个 Singleflight 强制刷新用例包含在内；严格 all-targets Clippy（`-D warnings`）、fmt、正式 daemon 构建与双 SDK 四组合均通过。Cargo 保留既有未使用 paseo-storage manifest 提示，没有新增 Clippy 诊断。
+
+最终实现固定提交为 `9861608c28b411533fad8832d8b541582d41e5c1`；其后的交付提交仅整理本任务文档与脱敏证据。最终门禁状态见 `docs/validation/rp-3i-rust-catalog-final.json`，合入复现与未覆盖项见 `docs/validation/rp-3i-handoff.md`。已验证主机工作之外，官方页面完整 Playwright 生命周期、压缩/hash/reference、诊断/安装/native effort 与生产割接均未覆盖；监督器仍须独立验收和集成。
