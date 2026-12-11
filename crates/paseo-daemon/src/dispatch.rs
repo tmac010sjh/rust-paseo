@@ -92,6 +92,7 @@ pub struct SessionDispatcher {
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
+    provider_catalog: crate::provider_catalog::ProviderCatalog,
     terminals: Arc<TerminalService>,
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
@@ -178,6 +179,13 @@ impl SessionDispatcher {
             config,
             supervisor,
         )?;
+        let (catalog_config, process_budget) = providers.catalog_launch();
+        let provider_catalog = crate::provider_catalog::ProviderCatalog::new(
+            storage.home.path(),
+            catalog_config,
+            process_budget,
+        )
+        .await?;
         let terminals = TerminalService::new(storage.home.path());
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
         let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
@@ -196,6 +204,7 @@ impl SessionDispatcher {
                 manager,
                 timeline,
                 providers,
+                provider_catalog,
                 agent_locks,
                 server_id,
                 started_at,
@@ -207,6 +216,7 @@ impl SessionDispatcher {
     pub async fn shutdown(&self) {
         self.checkout_pipeline.shutdown();
         tokio::join!(
+            self.provider_catalog.shutdown(),
             self.providers.shutdown(),
             self.terminals.shutdown(),
             self.git_execution.shutdown()
@@ -468,6 +478,12 @@ impl SessionDispatcher {
         let id = text(request, "requestId").unwrap_or("untracked");
         let kind = text(request, "type")?;
         match kind {
+            "list_provider_models_request"
+            | "list_provider_modes_request"
+            | "list_available_providers_request"
+            | "get_providers_snapshot_request"
+            | "list_provider_features_request"
+            | "provider.controls.list.request" => self.provider_catalog.route(request).await,
             "ping" => {
                 let timestamp = time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
                 let mut payload = json!({"requestId":id,"serverReceivedAt":timestamp as i64,"serverSentAt":timestamp as i64});

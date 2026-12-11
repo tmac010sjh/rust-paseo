@@ -1,0 +1,54 @@
+# rp-3i：Provider 目录公共 RPC 兼容
+
+## 来源与核心需求
+
+- 基线：`pi-dev/merge-integration-main` 的 `c7ab283`；核心 PRD `docs/prd/rust-paseo-core.md` 的 Provider / 公共 Session RPC 要求仍有效。
+- 只读问题来源：rp-4c `ace0677` 的 `docs/validation/rp-4c-official-{direct,relay}-round8.json`。两条路径均 `HOSTED_PROVIDER_CATALOG_UNAVAILABLE`，选择器持续 Loading；该来源未合入。
+- 不合入未 done 的 rp-3h/rp-4c，不修改它们的 workspace、归档、队列、切换、timeline 或历史证据。完整页面生命周期和生产割接不在本任务验收范围。
+
+## 真实版本合同与差异
+
+对照只读安装：
+
+- v0.18.2：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{client,server,protocol}`。
+- v0.21.0：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0/node_modules/@getpaseo/{client,server,protocol}`。
+- 两版 `client/dist/daemon-client-core.js` 和 `server/dist/server/server/session/provider/provider-catalog-session.js` 的以下请求/响应合同相同。v0.21 在 refresh snapshot / installation refresh 前额外失效 availability；不因此整体升级协议。
+
+| RPC | 输入 / 成功合同 | 错误合同 |
+| --- | --- | --- |
+| `list_provider_models_request` | provider、可选 cwd、requestId；response 含 provider/models/error:null/fetchedAt/requestId。模型 id 是 Provider 的运行时可接受 ID，Pi 为 upstream/id，外层 provider 为 pi | 对应 response 含 error，不附伪造 models |
+| `list_provider_modes_request` | 同上；modes 包含实际支持的 id/label；Pi 上游明确 modes:[] | 对应 response 含 error，不伪造模式 |
+| `list_available_providers_request` | providers:[{provider,available,error?}]、fetchedAt、requestId | 单 Provider 失败不伪装 available；结果不等价于已认证或模型可用 |
+| `get_providers_snapshot_request` | 可选 cwd/ifNoneMatch；完整 entries、generatedAt、requestId；每项 ready/error/unavailable 有明确含义 | 禁止永远 loading、禁止将发现失败包装为 ready 空目录 |
+| `list_provider_features_request` | draftConfig(provider/cwd/model/modeId 等)；features/error/fetchedAt | 未实现的能力返回兼容错误；Pi 的 upstream listControls 为 controls:[]，可在无未支持选项时如实转换 features:[] |
+| `provider.controls.list.request` | 与 features 相同 draftConfig；仅对真实已实现 controls 返回成功 | 不发布未实现的 providerOptionControls 特性 |
+
+现有协议已包含上述消息及模型/模式类型，复用校验，不修改生成器。snapshot 的压缩、引用缓存、推送订阅与主动 refresh 必须按合同完整实现后才声明对应 server_info 特性；拉取完整快照可先提供，不发布不完整能力标志。SDK 观察器只要拉取返回全量已决 entries 就无需等待 loading 推送。
+
+Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_models/get_state；Antigravity 复用 `AntigravityCatalog` 的 models/help；Claude 应对照真实 SDK 初始化的模型发现，Codex 应对照 app-server model/list，不能替换为 Pi 或臆造静态模型。尚未实现的发现分支须报错并在交接中列出，不能声称整体 done。
+
+## 实现边界与生命周期
+
+- 主要新增 `crates/paseo-daemon/src/provider_catalog.rs`、专属 Rust/Node 测试和夹具；dispatch/lib 只做必要接线。provider_runs 只允许提供可信配置与共享进程预算的只读访问。
+- 对现有 Pi 发现/退出路径的必要修正：缺失或非数组 models 必须失败，不能回退 `[]`；正常关闭后按独立进程组 reap 后代，不能因 leader 已退出留下僵尸。相关路径 `crates/paseo-providers/src/{pi,process}.rs`。
+- 缓存属于单个固定 home/config 的 daemon 实例，键包含 provider 和规范 cwd；限制键数及输出大小。复用 Singleflight，失败可重试；不持锁跨 I/O，不加全局大锁。
+- Provider 路径、环境、进程预算、超时均来自可信 `ProviderLaunchConfig`，请求不能指定可执行文件/env。目录查询不发送 prompt、不创建 Agent/workspace，不读取生产凭据。
+- 同键并发查询共享发现。单个请求取消不破坏其他等待者；共享发现仍须在期限内关闭进程组、释放预算。daemon shutdown 拒绝新发现、等待在途发现清理，不遗留子进程。
+- 输入在副作用前校验；未知 Provider、相对/不存在 cwd、无效 draft 或不支持选项不能启动进程。
+- 所有 RPC 通过同一已鉴权 SessionDispatcher 供 direct / Relay 使用，不建旁路。
+
+## 验收合同
+
+1. 临时 home/cwd 和显式离线可执行夹具，随机回环端口，绝不访问生产 6767、生产 relay、真实模型或真实凭据。
+2. Rust：models/modes/features/available/snapshot 正反例；同键并发去重、cwd/config 隔离、失败重试、超时/输出限额/取消与关闭回收、共享运行预算、未知 Provider 与错误输入零启动零持久化副作用。
+3. Node：真实 v0.18.2 与 v0.21.0 SDK 分别经 direct / 本地 Noise relay 验证已覆盖目录 RPC、响应 Schema 和显式错误；只读真实 server oracle 对照 Provider 合同，保留可复现脚本与脱敏 JSON。
+4. 固定 `CARGO_INCREMENTAL=0`、`CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3i-provider-catalog-compat`、`RUST_TEST_THREADS=1`、`-j 1`；daemon/providers 整包 `cargo test --locked`、严格相关 Clippy、fmt。
+5. 配置保留其他任务并收录本 ID。合入者使用包含本 ID 的显式配置生成 `integration_gate plan`，保留 done 与监督器独立验收门禁。固定 SHA 交付，rp-4c 在独立验收合入后恢复页面测试。
+
+## 当前阶段与未覆盖项
+
+需求记录先于实现。首阶段已接入 Pi / Antigravity 发现和六个公共目录 RPC（models、modes、available、snapshot、features、controls）；Claude/Codex models/modes 与非 Pi controls 明确错误，无伪造空成功。成功快照完整已决，未发布 snapshot 推送/压缩/引用或 providerOptionControls 能力。
+
+首阶段实测：7 个专属 Rust 用例通过（24 同键请求只启动 1 次 Pi，cwd/config 隔离，错误输入零启动，失败 TTL 重试，超时/超大输出/取消和后代回收）；真实 v0.18.2/v0.21.0 SDK 在 direct 与本地 protected Noise Relay 的四个组合均通过。Node server 真实 PiRpcAgentClient 与 ProviderCatalogSession 配合注入离线运行时对照模型映射/模式/features/available/snapshot/未知项；未调用真实模型或真实 server 生产实例。证据 `docs/validation/rp-3i-node-catalog-stage1.json`，脚本 `tests/rp-3i-node-catalog.mjs`。
+
+其余 Provider 发现、共享预算占用专项、缓存容量/关闭竞态补充检查，以及整包门禁完成前保持 done=false；完整页面验收仍归 rp-4c。后续验证写入本任务专属 `docs/validation/rp-3i-*`。

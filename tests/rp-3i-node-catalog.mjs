@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// PRD: docs/prd/rp-3i-provider-catalog-compat.md. Real SDK + real server adapter,
+// synthetic offline discovery only, private homes, direct + loopback Noise relay.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ROOT, makeSandbox, withinDeadline, assertEndpoint } from './node_compat/harness.mjs';
+import { startRustDaemon } from './node_compat/daemon.mjs';
+import { connectClient } from './node_compat/oracle.mjs';
+import { MockRelay, crypto, quiet } from '../scripts/relay_bridge_harness.mjs';
+
+const target = process.env.CARGO_TARGET_DIR;
+assert(target && ['wt-rp-3i-provider-catalog-compat', 'wt-merge-integration-main'].includes(path.basename(target)), 'explicit task/integration target required');
+const evidence = path.resolve(process.env.RP3I_EVIDENCE_DIR ?? path.join(ROOT, 'docs/validation'));
+assert(evidence.startsWith(`${path.resolve(ROOT)}${path.sep}`));
+await mkdir(evidence, { recursive: true });
+const packages = [
+  ['0.18.2', '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo'],
+  ['0.21.0', '/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0/node_modules/@getpaseo'],
+];
+const report = { schema_version: 1, scope: 'rp-3i-catalog-stage1', status: 'passed', ready_for_production: false,
+  prd: 'docs/prd/rp-3i-provider-catalog-compat.md', baseline: 'c7ab283', source_evidence: 'ace0677 (read-only)',
+  versions: [], checks: [], uncovered: ['Claude/Codex model discovery', 'snapshot push/refresh/compact/reference capabilities', 'official page lifecycle (rp-4c)'], performance: null };
+
+async function load(version, root) {
+  const require = createRequire(path.join(root, 'client/package.json'));
+  for (const pkg of ['client', 'protocol', 'server']) assert.equal(JSON.parse(await readFile(path.join(root, pkg, 'package.json'))).version, version);
+  const [client, protocol, ws, daemon] = await Promise.all([
+    import(pathToFileURL(require.resolve('@getpaseo/client/node')).href),
+    import(pathToFileURL(require.resolve('@getpaseo/protocol/messages')).href),
+    import(pathToFileURL(require.resolve('ws')).href),
+    import(pathToFileURL(path.join(root, 'client/dist/daemon-client.js')).href),
+  ]);
+  return { client, protocol, ws: ws.default ?? ws, daemon, root, version };
+}
+async function oracle(reference, cwd) {
+  const { PiRpcAgentClient } = await import(pathToFileURL(path.join(reference.root, 'server/dist/server/server/agent/providers/pi/agent.js')).href);
+  const { ProviderCatalogSession } = await import(pathToFileURL(path.join(reference.root, 'server/dist/server/server/session/provider/provider-catalog-session.js')).href);
+  let closed = 0;
+  const client = new PiRpcAgentClient({ logger: quiet, runtime: { async startSession(options) {
+    assert.equal(options.cwd, cwd);
+    return {
+      async getAvailableModels() { return [{ provider: 'offline', id: 'fixture-project', name: 'Fixture Pi', reasoning: true, thinkingLevelMap: { max: 'max', xhigh: null } }]; },
+      async getState() { return { model: { provider: 'offline', id: 'fixture-project' } }; },
+      async close() { closed++; },
+    };
+  } } });
+  const catalog = await client.fetchCatalog({ scope: 'cwd', cwd });
+  assert.equal(closed, 1);
+  assert.deepEqual(catalog.modes, []);
+  const controls = await client.listControls({ provider: 'pi', cwd });
+  assert.deepEqual(controls, { controls: [], options: {} });
+  const messages = [];
+  const entry = { provider: 'pi', enabled: true, status: 'ready', ...catalog, fetchedAt: new Date().toISOString() };
+  const session = new ProviderCatalogSession({ logger: quiet, host: {
+    emit(message) { reference.protocol.WSOutboundMessageSchema.parse({ type: 'session', message }); messages.push(message); },
+    isProviderVisibleToClient() { return true; }, supportsCustomModeIcons() { return false; },
+    supportsCompactProviderSnapshots() { return false; }, supportsProviderSnapshotReferences() { return false; },
+    async listProviderAvailability() { return [{ provider: 'pi', available: true }]; },
+    async listDraftControls() { return controls; },
+  }, providerSnapshotManager: { async warmUpSnapshotForCwd() {}, getSnapshot() { return { cwd, records: [{ entry, contentHash: 'offline-fixture' }] }; } } });
+  await session.handleListProviderModelsRequest({ provider: 'pi', cwd, requestId: 'oracle-models' });
+  await session.handleListProviderModesRequest({ provider: 'pi', cwd, requestId: 'oracle-modes' });
+  await session.handleListProviderFeaturesRequest({ draftConfig: { provider: 'pi', cwd }, requestId: 'oracle-features' });
+  await session.handleListAvailableProvidersRequest({ requestId: 'oracle-available' });
+  await session.handleGetProvidersSnapshotRequest({ cwd, requestId: 'oracle-snapshot' });
+  await session.handleListProviderModelsRequest({ provider: 'unknown', cwd, requestId: 'oracle-unknown' });
+  assert.equal(messages[0].payload.models[0].id, 'offline/fixture-project');
+  assert.deepEqual(messages[1].payload.modes, []);
+  assert.deepEqual(messages[2].payload.features, []);
+  assert.equal(messages[4].payload.entries[0].status, 'ready');
+  assert.equal(typeof messages[5].payload.error, 'string');
+  return catalog.models[0];
+}
+async function check(client, cwd, expected) {
+  const pairs = await Promise.all(Array.from({ length: 12 }, (_, i) => i % 2 ? client.listProviderModes('pi', { cwd }) : client.listProviderModels('pi', { cwd })));
+  assert(pairs.every(payload => payload.error === null));
+  const models = pairs[0].models;
+  assert.equal(models.length, 1);
+  for (const key of ['provider', 'id', 'label', 'isDefault', 'defaultThinkingOptionId']) assert.equal(models[0][key], expected[key], key);
+  assert.deepEqual(models[0].thinkingOptions.map(o => o.id), expected.thinkingOptions.map(o => o.id));
+  assert.deepEqual(pairs[1].modes, []);
+  const features = await client.listProviderFeatures({ provider: 'pi', cwd });
+  assert.deepEqual(features.features, []);
+  assert.equal(features.error, null);
+  const unsupported = await client.listProviderFeatures({ provider: 'claude', cwd });
+  assert.equal(typeof unsupported.error, 'string');
+  assert.equal(unsupported.features, undefined);
+  const available = await client.listAvailableProviders();
+  assert(available.providers.some(p => p.provider === 'pi' && p.available));
+  assert(available.providers.some(p => p.provider === 'codex' && !p.available));
+  const snapshot = await client.getProvidersSnapshot({ cwd });
+  assert(snapshot.entries.every(e => e.status !== 'loading'));
+  assert(snapshot.entries.some(e => e.provider === 'pi' && e.status === 'ready' && e.models.length === 1));
+  const unknown = await client.listProviderModels('unknown', { cwd });
+  assert.equal(typeof unknown.error, 'string');
+  assert.equal(unknown.models, undefined);
+  assert.equal((await client.fetchAgents()).entries.length, 0);
+}
+
+try {
+  for (const [version, root] of packages) {
+    const reference = await load(version, root);
+    report.versions.push(version);
+    for (const mode of ['direct', 'relay']) {
+      const sandbox = await makeSandbox();
+      let daemon, client, relay;
+      try {
+        sandbox.env.PATH = '/usr/bin:/bin'; // default unsupported binaries cannot resolve production tools
+        sandbox.env.RP3I_FIXTURE_ROOT = sandbox.root;
+        const cwd = path.join(sandbox.root, 'project');
+        const binary = path.join(sandbox.root, 'pi-catalog');
+        await writeFile(binary, await readFile(new URL('./rp-3i-provider-fixture.py', import.meta.url)), { mode: 0o700 });
+        const expected = await oracle(reference, cwd);
+        let publicKey;
+        if (mode === 'relay') {
+          relay = new MockRelay();
+          await relay.start();
+          assertEndpoint(relay.endpoint);
+          const keys = crypto.generateKeyPair();
+          publicKey = crypto.exportPublicKey(keys.publicKey);
+          await writeFile(path.join(sandbox.env.PASEO_HOME, 'server-id'), 'loopback-oracle\n', { mode: 0o600 });
+          await writeFile(path.join(sandbox.env.PASEO_HOME, 'daemon-keypair.json'), JSON.stringify({ v: 2, publicKeyB64: publicKey, secretKeyB64: crypto.exportSecretKey(keys.secretKey) }), { mode: 0o600 });
+          await writeFile(path.join(sandbox.env.PASEO_HOME, 'config.json'), JSON.stringify({ daemon: { relay: { enabled: true, endpoint: relay.endpoint, useTls: false, publicEndpoint: relay.endpoint, publicUseTls: false, requireProtectedSecurity: true } } }), { mode: 0o600 });
+        } else {
+          await writeFile(path.join(sandbox.env.PASEO_HOME, 'config.json'), JSON.stringify({ daemon: { relay: { enabled: false } } }), { mode: 0o600 });
+        }
+        daemon = await startRustDaemon(path.join(target, 'debug/paseo-daemon'), sandbox, ['--pi-binary', binary, '--claude-binary', path.join(sandbox.root, 'missing-claude'), '--codex-binary', path.join(sandbox.root, 'missing-codex')]);
+        if (relay) {
+          relay.token = daemon.clientOptions.localCredential();
+          relay.secrets = ['list_provider_models_request', 'offline/fixture-project'];
+          await relay.controls.take();
+          let securityMode;
+          client = new reference.daemon.DaemonClient({
+            url: relay.url(), clientId: `rp3i-${version}`, clientType: 'cli',
+            localCredential: daemon.clientOptions.localCredential,
+            webSocketFactory: url => new reference.ws.WebSocket(url),
+            e2ee: { enabled: true, daemonPublicKeyB64: publicKey, minimumMode: 'protected', onSecurityMode: value => { securityMode = value; } },
+            reconnect: { enabled: false }, connectTimeoutMs: 5000, livenessHeartbeat: false, logger: quiet,
+          });
+          await withinDeadline(client.connect(), 7000);
+          assert.equal(securityMode, 'protected');
+        } else {
+          await assert.rejects(connectClient(reference, daemon.endpoint));
+          client = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+        }
+        await withinDeadline(check(client, cwd, expected), 15000);
+        const rows = (await readFile(path.join(sandbox.root, 'catalog.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+        assert.equal(rows.filter(r => r.kind === 'spawn').length, 1);
+        assert(rows.filter(r => r.kind === 'request').every(r => ['get_state', 'get_available_models'].includes(r.command)));
+        report.checks.push({ version, mode, status: 'passed', rpc: ['models', 'modes', 'features', 'available', 'snapshot'], same_key_requests: 12, pi_processes: 1, real_server_pi_mapping: true, unknown_provider_error: true, no_agents_created: true, ...(relay ? { security: 'protected', ciphertext_frames: relay.wireFrames } : { unauthenticated_rejected: true }) });
+        daemon.assertHealthy();
+      } finally {
+        await client?.close();
+        try { await daemon?.close(); } finally { try { if (relay?.wss) await relay.stop(); } finally { await sandbox.cleanup(); } }
+      }
+    }
+  }
+} catch (error) {
+  report.status = 'failed';
+  // Assertion metadata is useful, but never serialize upstream messages, paths, frames or env.
+  report.error = { code: /^[A-Z_]{1,80}$/.test(error.code ?? '') ? error.code : 'CATALOG_COMPAT_FAILED', operator: error.operator ?? null };
+  if (process.env.RP3I_DEBUG === '1') console.error(error.stack?.split('\n').slice(0, 5).join('\n'));
+}
+await writeFile(path.join(evidence, 'rp-3i-node-catalog-stage1.json'), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+console.log(JSON.stringify(report));
+if (report.status !== 'passed') process.exitCode = 1;
