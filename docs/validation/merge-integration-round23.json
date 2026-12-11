@@ -1,0 +1,899 @@
+{
+  "schema_version": 1,
+  "round": 23,
+  "recorded_at": "2026-12-11T04:52:04.121810+00:00",
+  "prd": "docs/prd/rust-paseo-core.md#6-常驻集成主干与-cargo-门禁w5",
+  "related_prd": "docs/prd/rp-4b-high-concurrency-bench.md#15-第-22-轮集成慢连接驱逐的可观测判据",
+  "source_commit": "6ed399c3559ff099f2627d6b140d78c27a8babb8",
+  "source_tree": "ac349fe2aec887702bd25a4198f2efca5955c85c",
+  "scope": "Continuation and verification of round 22 merge; no new source merge or runtime changes in round 23.",
+  "accepted_source_count": 16,
+  "new_merge_ready": [],
+  "waiting": [
+    {
+      "id": "rp-4c-cutover-readiness-pack",
+      "reason": "not done"
+    }
+  ],
+  "gate_on_measured_runtime_tree": {
+    "report": "target/integration/round-022/precommit-gate.json",
+    "passed": true,
+    "python_tests": 76,
+    "cargo_groups": 88,
+    "cargo_passed": 560,
+    "cargo_failed": 0,
+    "cargo_ignored": 0,
+    "strict_workspace_all_targets_clippy": true,
+    "fmt": true,
+    "diff_check": true,
+    "tested_tree_matches_source_commit": true
+  },
+  "oracle_replay": {
+    "passed": true,
+    "steps": 15,
+    "release_build_seconds": 786.391,
+    "schema_probe_build_seconds": 187.731,
+    "node_offline_passed": 47,
+    "lifecycle_helper_passed": 8,
+    "lifecycle_sdk_runtime_passed": 6,
+    "lifecycle_cli_passed": 30,
+    "full_interop_checks_passed": 97,
+    "full_interop_directions": {
+      "node-client-to-rust-daemon": "passed",
+      "node-cli-to-rust-daemon": "passed",
+      "rust-cli-to-node-daemon": "passed",
+      "node-client-protected-relay": "passed"
+    },
+    "protocol_schema": {
+      "schema_version": 1,
+      "measurement_kind": "protocol_schema_oracle",
+      "baseline": "@getpaseo/protocol@0.18.2",
+      "mode": "differential",
+      "sources": [
+        "corpus"
+      ],
+      "cases": 22,
+      "accepted": 12,
+      "rejected": 10,
+      "candidate_checked": true,
+      "passed": true,
+      "differences": [],
+      "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+    },
+    "timeline_projection": {
+      "passed": true,
+      "baseline": "@getpaseo/server@0.18.2",
+      "cases": 16,
+      "pages": 272,
+      "budget_rejections": 112,
+      "schema_checked_frames": 445,
+      "schema_rejections": 14,
+      "scope": "Node full-history TimelineProjection versus isolated release Rust WS; complete tail/after/before responses, identity and turn merges, normalization, schema and budget rejection"
+    },
+    "remaining_suite_sandboxes": 0,
+    "remaining_suite_processes": []
+  },
+  "provider_node_oracles": {
+    "passed": true,
+    "live": {
+      "baseline": "@getpaseo/server@0.18.2",
+      "inspect": {
+        "provider": "pi",
+        "sessionId": "fake-session",
+        "model": "xc/gpt-6.1-sol",
+        "thinkingOptionId": "max",
+        "modeId": null
+      },
+      "turns": 2,
+      "rows": [
+        7,
+        7
+      ],
+      "result": "matched"
+    },
+    "protocol": {
+      "baseline": "@getpaseo/server@0.18.2",
+      "tools": 21,
+      "errors": 3,
+      "result": "matched"
+    }
+  },
+  "binaries": {
+    "debug/paseo-daemon": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main/debug/paseo-daemon",
+      "sha256": "b1408c980ad20d69cf5976ff77d596cc244b07e3f15bfa6f9443a8575111de60"
+    },
+    "debug/rust-paseo": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main/debug/rust-paseo",
+      "sha256": "0aaaf344756710895bdabfa69196e5320b4d50cfb8406d883e23390323656289"
+    },
+    "debug/examples/lifecycle_oracle": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main/debug/examples/lifecycle_oracle",
+      "sha256": "71f7edc2daad908a2276db342acf0a7ed81e01d7a4604772a8bd1569d1e99722"
+    },
+    "release/paseo-daemon": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main/release/paseo-daemon",
+      "sha256": "08dd032d93e1cab94a0556594d86123fc3983fbd712a5037616ccaf4d5f1ae2b"
+    },
+    "release/rust-paseo": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main/release/rust-paseo",
+      "sha256": "94f08c513e3a1d912d75fa1e76e3df49b997d00a8d6b77c9089b9a200404cafd"
+    },
+    "release/examples/bench_schema_candidate": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main/release/examples/bench_schema_candidate",
+      "sha256": "d44ab5d31d3f1be2ad9594026c160b19ffc236b9d911381a704121feabdd3c09"
+    }
+  },
+  "real_quick_smoke": {
+    "complete": true,
+    "formal_acceptance": {
+      "eligible": false,
+      "passed": false
+    },
+    "results": [
+      {
+        "backend": "node",
+        "self_test_passed": true,
+        "config": {
+          "duration": 2.0,
+          "warmup": 0.2,
+          "idle_seconds": 0.2,
+          "connections": 50,
+          "short_rate": 20.0,
+          "request_rate": 1.0,
+          "agents": 10,
+          "stream_hz": 20.0,
+          "payload_bytes": 128,
+          "timeout": 2.0,
+          "max_inflight": 256,
+          "cold_runs": 5
+        },
+        "requests": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0,
+            "error_codes": {},
+            "throughput_rps": 45.435202202521914,
+            "latency": {
+              "p50_ms": 5.377369001507759,
+              "p99_ms": 66.59960700199008,
+              "max_ms": 100.18043289892375
+            },
+            "service": {
+              "p50_ms": 3.0136839486658573,
+              "p99_ms": 63.03244503214955,
+              "max_ms": 95.32144898548722
+            },
+            "samples_truncated": false
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 40,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0,
+            "error_codes": {},
+            "throughput_rps": 18.174080881008766,
+            "latency": {
+              "p50_ms": 192.75324000045657,
+              "p99_ms": 540.7439027912915,
+              "max_ms": 540.7439027912915
+            },
+            "service": {
+              "p50_ms": 192.0374990440905,
+              "p99_ms": 537.1862850151956,
+              "max_ms": 537.1862850151956
+            },
+            "samples_truncated": false
+          },
+          "cold_start": {
+            "offered": 5,
+            "succeeded": 5,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0,
+            "error_codes": {},
+            "throughput_rps": null,
+            "latency": {
+              "p50_ms": 53.611553041264415,
+              "p99_ms": 55.10527384467423,
+              "max_ms": 55.10527384467423
+            },
+            "service": {
+              "p50_ms": 53.611553041264415,
+              "p99_ms": 55.10527384467423,
+              "max_ms": 55.10527384467423
+            },
+            "samples_truncated": false
+          }
+        },
+        "target": {
+          "provider": "pi",
+          "provider_driver": "same_offline_rpc_subprocess",
+          "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+          "release_artifacts_sha256": {},
+          "release_artifacts_unchanged": true,
+          "active_provider_processes": 10,
+          "direct_timeline_injection": false,
+          "rust_tokio_workers": null,
+          "cli_version": "0.18.2"
+        },
+        "lifecycle": {
+          "startup_seconds": 3.4556977399624884,
+          "shutdown_seconds": 0.09337184601463377,
+          "total_wall_seconds": 6.60719959391281,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        },
+        "outbound_schema_oracle": {
+          "schema_version": 1,
+          "measurement_kind": "protocol_schema_oracle",
+          "baseline": "@getpaseo/protocol@0.18.2",
+          "mode": "outbound_wire_capture",
+          "sources": [
+            "corpus"
+          ],
+          "cases": 200,
+          "accepted": 200,
+          "rejected": 0,
+          "candidate_checked": false,
+          "passed": true,
+          "differences": [],
+          "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+        }
+      },
+      {
+        "backend": "rust",
+        "self_test_passed": true,
+        "config": {
+          "duration": 2.0,
+          "warmup": 0.2,
+          "idle_seconds": 0.2,
+          "connections": 50,
+          "short_rate": 20.0,
+          "request_rate": 1.0,
+          "agents": 10,
+          "stream_hz": 20.0,
+          "payload_bytes": 128,
+          "timeout": 2.0,
+          "max_inflight": 256,
+          "cold_runs": 5
+        },
+        "requests": {
+          "persistent": {
+            "offered": 100,
+            "succeeded": 100,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0,
+            "error_codes": {},
+            "throughput_rps": 49.903513877022846,
+            "latency": {
+              "p50_ms": 1.6619910020381212,
+              "p99_ms": 5.823083920404315,
+              "max_ms": 5.893359892070293
+            },
+            "service": {
+              "p50_ms": 0.727600883692503,
+              "p99_ms": 3.939684946089983,
+              "max_ms": 4.589686170220375
+            },
+            "samples_truncated": false
+          },
+          "cli": {
+            "offered": 40,
+            "succeeded": 40,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0,
+            "error_codes": {},
+            "throughput_rps": 19.96140555080914,
+            "latency": {
+              "p50_ms": 9.911851957440376,
+              "p99_ms": 15.151830855756998,
+              "max_ms": 15.151830855756998
+            },
+            "service": {
+              "p50_ms": 8.631292032077909,
+              "p99_ms": 12.424056883901358,
+              "max_ms": 12.424056883901358
+            },
+            "samples_truncated": false
+          },
+          "cold_start": {
+            "offered": 5,
+            "succeeded": 5,
+            "errors": 0,
+            "timeouts": 0,
+            "overload": 0,
+            "error_codes": {},
+            "throughput_rps": null,
+            "latency": {
+              "p50_ms": 2.302402863278985,
+              "p99_ms": 9.674013126641512,
+              "max_ms": 9.674013126641512
+            },
+            "service": {
+              "p50_ms": 2.302402863278985,
+              "p99_ms": 9.674013126641512,
+              "max_ms": 9.674013126641512
+            },
+            "samples_truncated": false
+          }
+        },
+        "target": {
+          "provider": "pi",
+          "provider_driver": "same_offline_rpc_subprocess",
+          "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+          "release_artifacts_sha256": {
+            "paseo-daemon": "08dd032d93e1cab94a0556594d86123fc3983fbd712a5037616ccaf4d5f1ae2b",
+            "rust-paseo": "94f08c513e3a1d912d75fa1e76e3df49b997d00a8d6b77c9089b9a200404cafd"
+          },
+          "release_artifacts_unchanged": true,
+          "active_provider_processes": 10,
+          "direct_timeline_injection": false,
+          "rust_tokio_workers": 4,
+          "cli_version": "rust-paseo release"
+        },
+        "lifecycle": {
+          "startup_seconds": 0.356457601999864,
+          "shutdown_seconds": 0.5360150849446654,
+          "total_wall_seconds": 3.488875994924456,
+          "owned_daemon_reaped": true,
+          "temporary_root_removed": true
+        },
+        "outbound_schema_oracle": {
+          "schema_version": 1,
+          "measurement_kind": "protocol_schema_oracle",
+          "baseline": "@getpaseo/protocol@0.18.2",
+          "mode": "outbound_wire_capture",
+          "sources": [
+            "corpus"
+          ],
+          "cases": 200,
+          "accepted": 200,
+          "rejected": 0,
+          "candidate_checked": false,
+          "passed": true,
+          "differences": [],
+          "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+        }
+      }
+    ],
+    "metrics_note": "The raw paired 2s quick report prints observed ratios; this integration record does not claim formal performance gains from a quick run."
+  },
+  "rust_30s_diagnostic": {
+    "measurement_kind": "paseo_release_benchmark",
+    "config": {
+      "duration": 30.0,
+      "warmup": 5.0,
+      "idle_seconds": 2.0,
+      "connections": 50,
+      "short_rate": 20.0,
+      "request_rate": 1.0,
+      "agents": 10,
+      "stream_hz": 20.0,
+      "payload_bytes": 128,
+      "timeout": 2.0,
+      "max_inflight": 256,
+      "cold_runs": 20
+    },
+    "environment": {
+      "platform": "Linux",
+      "machine": "aarch64",
+      "logical_cpus": 4,
+      "python": "3.12.3"
+    },
+    "elapsed_seconds": 30.001937967026606,
+    "throughput_rps": 69.99547836903031,
+    "streams": {
+      "events": 30000,
+      "by_connection": {
+        "0": 600,
+        "1": 600,
+        "2": 600,
+        "3": 600,
+        "4": 600,
+        "5": 600,
+        "6": 600,
+        "7": 600,
+        "8": 600,
+        "9": 600,
+        "10": 600,
+        "11": 600,
+        "12": 600,
+        "13": 600,
+        "14": 600,
+        "15": 600,
+        "16": 600,
+        "17": 600,
+        "18": 600,
+        "19": 600,
+        "20": 600,
+        "21": 600,
+        "22": 600,
+        "23": 600,
+        "24": 600,
+        "25": 600,
+        "26": 600,
+        "27": 600,
+        "28": 600,
+        "29": 600,
+        "30": 600,
+        "31": 600,
+        "32": 600,
+        "33": 600,
+        "34": 600,
+        "35": 600,
+        "36": 600,
+        "37": 600,
+        "38": 600,
+        "39": 600,
+        "40": 600,
+        "41": 600,
+        "42": 600,
+        "43": 600,
+        "44": 600,
+        "45": 600,
+        "46": 600,
+        "47": 600,
+        "48": 600,
+        "49": 600
+      },
+      "by_agent": {
+        "0": 3000,
+        "1": 3000,
+        "2": 3000,
+        "3": 3000,
+        "4": 3000,
+        "5": 3000,
+        "6": 3000,
+        "7": 3000,
+        "8": 3000,
+        "9": 3000
+      },
+      "gaps": 0,
+      "duplicates": 0,
+      "out_of_order": 0,
+      "invalid": 0,
+      "errors": 0
+    },
+    "resources": {
+      "scope": "daemon_only; driver separate; CLI child CPU/RSS excluded",
+      "cpu_convention": "one logical core = 100%",
+      "daemon_idle": {
+        "samples": 41,
+        "missing_samples": 0,
+        "rss_mean_mib": 20.85546875,
+        "rss_max_mib": 20.85546875,
+        "vmhwm_mib": 20.85546875,
+        "cpu_mean_pct": 0.0,
+        "cpu_peak_pct": 0.0
+      },
+      "daemon_load": {
+        "samples": 589,
+        "missing_samples": 0,
+        "rss_mean_mib": 29.3772548811545,
+        "rss_max_mib": 30.7109375,
+        "vmhwm_mib": 30.7109375,
+        "cpu_mean_pct": 17.3313795733568,
+        "cpu_peak_pct": 173.14975513837535
+      },
+      "driver_load": {
+        "samples": 589,
+        "missing_samples": 0,
+        "rss_mean_mib": 26.33087064940577,
+        "rss_max_mib": 26.890625,
+        "vmhwm_mib": 70.3046875,
+        "cpu_mean_pct": 11.799130809975523,
+        "cpu_peak_pct": 39.821703072240005
+      }
+    },
+    "self_test_passed": true,
+    "acceptance": {
+      "eligible": false,
+      "passed": false,
+      "checks": {
+        "no_request_failures": true,
+        "all_connections_streaming": true,
+        "streams_intact": true,
+        "daemon_alive": true,
+        "resource_samples_complete": true,
+        "release_artifacts_unchanged": true
+      },
+      "threshold_checks": {
+        "persistent_each_operation_p99_lt_50ms": true,
+        "idle_rss_lt_35mib": true,
+        "cli_cold_p99_lt_15ms": true
+      },
+      "reasons": [
+        "fixture_or_incomplete_workload"
+      ]
+    },
+    "target": {
+      "provider": "pi",
+      "provider_driver": "same_offline_rpc_subprocess",
+      "peer_sha256": "78add29b4710350d8a0a49046f5c53d18786e13d2787b6334a400cb43b63735e",
+      "release_artifacts_sha256": {
+        "paseo-daemon": "08dd032d93e1cab94a0556594d86123fc3983fbd712a5037616ccaf4d5f1ae2b",
+        "rust-paseo": "94f08c513e3a1d912d75fa1e76e3df49b997d00a8d6b77c9089b9a200404cafd"
+      },
+      "release_artifacts_unchanged": true,
+      "active_provider_processes": 10,
+      "direct_timeline_injection": false,
+      "rust_tokio_workers": 4,
+      "cli_version": "rust-paseo release"
+    },
+    "lifecycle": {
+      "startup_seconds": 0.36537377489730716,
+      "shutdown_seconds": 0.5561143218073994,
+      "total_wall_seconds": 38.150173912988976,
+      "owned_daemon_reaped": true,
+      "temporary_root_removed": true
+    },
+    "requests": {
+      "persistent": {
+        "offered": 1500,
+        "succeeded": 1500,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 49.99677026359308,
+        "latency": {
+          "p50_ms": 1.8796410877257586,
+          "p99_ms": 10.304338997229934,
+          "max_ms": 14.535872964188457
+        },
+        "service": {
+          "p50_ms": 0.7716410327702761,
+          "p99_ms": 6.446409039199352,
+          "max_ms": 10.080494219437242
+        },
+        "samples_truncated": false
+      },
+      "cli": {
+        "offered": 600,
+        "succeeded": 600,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 19.99870810543723,
+        "latency": {
+          "p50_ms": 10.88724099099636,
+          "p99_ms": 20.629965933039784,
+          "max_ms": 30.135662062093616
+        },
+        "service": {
+          "p50_ms": 9.091971907764673,
+          "p99_ms": 19.602066837251186,
+          "max_ms": 28.606958920136094
+        },
+        "samples_truncated": false
+      },
+      "persistent.logs": {
+        "offered": 375,
+        "succeeded": 375,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 12.49919256589827,
+        "latency": {
+          "p50_ms": 3.242218866944313,
+          "p99_ms": 10.907619958743453,
+          "max_ms": 14.08424018882215
+        },
+        "service": {
+          "p50_ms": 2.3978829849511385,
+          "p99_ms": 8.910292061045766,
+          "max_ms": 10.080494219437242
+        },
+        "samples_truncated": false
+      },
+      "cli.logs": {
+        "offered": 150,
+        "succeeded": 150,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 4.999677026359308,
+        "latency": {
+          "p50_ms": 12.299214955419302,
+          "p99_ms": 22.338172188028693,
+          "max_ms": 30.135662062093616
+        },
+        "service": {
+          "p50_ms": 11.261576088145375,
+          "p99_ms": 21.725110011175275,
+          "max_ms": 28.606958920136094
+        },
+        "samples_truncated": false
+      },
+      "persistent.inspect": {
+        "offered": 376,
+        "succeeded": 376,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 12.532523746073998,
+        "latency": {
+          "p50_ms": 1.721555832773447,
+          "p99_ms": 8.720369078218937,
+          "max_ms": 13.373719062656164
+        },
+        "service": {
+          "p50_ms": 0.7977609056979418,
+          "p99_ms": 4.792646039277315,
+          "max_ms": 6.46072905510664
+        },
+        "samples_truncated": false
+      },
+      "cli.inspect": {
+        "offered": 150,
+        "succeeded": 150,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 4.999677026359308,
+        "latency": {
+          "p50_ms": 10.511711006984115,
+          "p99_ms": 20.629965933039784,
+          "max_ms": 24.135560961440206
+        },
+        "service": {
+          "p50_ms": 8.839491987600923,
+          "p99_ms": 19.602066837251186,
+          "max_ms": 22.6025499869138
+        },
+        "samples_truncated": false
+      },
+      "persistent.project_ls": {
+        "offered": 375,
+        "succeeded": 375,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 12.49919256589827,
+        "latency": {
+          "p50_ms": 1.300046918913722,
+          "p99_ms": 7.835984928533435,
+          "max_ms": 9.651562897488475
+        },
+        "service": {
+          "p50_ms": 0.476321205496788,
+          "p99_ms": 3.9110849611461163,
+          "max_ms": 4.980045836418867
+        },
+        "samples_truncated": false
+      },
+      "cli.project_ls": {
+        "offered": 150,
+        "succeeded": 150,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 4.999677026359308,
+        "latency": {
+          "p50_ms": 9.716960834339261,
+          "p99_ms": 18.929069861769676,
+          "max_ms": 20.749240880832076
+        },
+        "service": {
+          "p50_ms": 8.672771044075489,
+          "p99_ms": 17.53030391409993,
+          "max_ms": 19.993467023596168
+        },
+        "samples_truncated": false
+      },
+      "persistent.workspace_ls": {
+        "offered": 374,
+        "succeeded": 374,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 12.46586138572254,
+        "latency": {
+          "p50_ms": 1.489571062847972,
+          "p99_ms": 13.031021924689412,
+          "max_ms": 14.535872964188457
+        },
+        "service": {
+          "p50_ms": 0.5933211650699377,
+          "p99_ms": 4.5091258361935616,
+          "max_ms": 9.78381303139031
+        },
+        "samples_truncated": false
+      },
+      "cli.workspace_ls": {
+        "offered": 150,
+        "succeeded": 150,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": 4.999677026359308,
+        "latency": {
+          "p50_ms": 10.163364000618458,
+          "p99_ms": 22.626526886597276,
+          "max_ms": 23.31888908520341
+        },
+        "service": {
+          "p50_ms": 8.772012079134583,
+          "p99_ms": 21.756148897111416,
+          "max_ms": 22.180630126968026
+        },
+        "samples_truncated": false
+      },
+      "cold_start": {
+        "offered": 20,
+        "succeeded": 20,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "error_codes": {},
+        "throughput_rps": null,
+        "latency": {
+          "p50_ms": 2.3043230175971985,
+          "p99_ms": 3.0523641034960747,
+          "max_ms": 3.0523641034960747
+        },
+        "service": {
+          "p50_ms": 2.3043230175971985,
+          "p99_ms": 3.0523641034960747,
+          "max_ms": 3.0523641034960747
+        },
+        "samples_truncated": false
+      }
+    },
+    "wire_schema_oracle": {
+      "schema_version": 1,
+      "measurement_kind": "protocol_schema_oracle",
+      "baseline": "@getpaseo/protocol@0.18.2",
+      "mode": "outbound_wire_capture",
+      "sources": [
+        "corpus"
+      ],
+      "cases": 200,
+      "accepted": 200,
+      "rejected": 0,
+      "candidate_checked": false,
+      "passed": true,
+      "differences": [],
+      "metrics_note": "Schema-only fixed corpus; no WS/daemon/CLI or performance claim."
+    }
+  },
+  "perf_gain": null,
+  "mem_reduction": null,
+  "metrics_note": "Current integration release: one 30s Rust-only diagnostic, no comparable 300s baseline rerun. 2s paired quick verifies functionality only. Keep the accepted source's three 300s Node failures and null gains unchanged. Daemon-only CPU/RSS; CLI and driver separate; delays measured from scheduled arrivals. Short windows are not formal acceptance or long-term memory stability proof.",
+  "reproduce": {
+    "environment": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main"
+    },
+    "oracle_runner": "python3 -B target/integration/round-022/run_oracles.py",
+    "diagnostic_runner": "python3 -B target/integration/round-023/run_release_diagnostic.py",
+    "diagnostic_command": [
+      "python3",
+      "-B",
+      "scripts/bench_high_concurrency.py",
+      "--backend",
+      "rust",
+      "--duration",
+      "30",
+      "--output",
+      "<isolated-report.json>",
+      "--wire-output",
+      "<isolated-wire.jsonl>"
+    ],
+    "final_staged_gate": "python3 -B scripts/integration_gate.py gate --report target/integration/round-023/precommit-gate.json"
+  },
+  "raw_evidence": [
+    {
+      "path": "target/integration/round-022/oracle-verification.json",
+      "sha256": "ed767377d8d766521b1de81975862703cdcb82665def13341d9d26c0a662eff1"
+    },
+    {
+      "path": "target/integration/round-022/precommit-gate.json",
+      "sha256": "d0c7fdc91ebd2859e0ebfdd3def0762762e8880344834b1618482c941f98b3bd"
+    },
+    {
+      "path": "target/integration/round-022/commit-tree-proof.json",
+      "sha256": "c4b7485b0fd1afd7a0f2cea8120cc3466807ef38d16a65a016c5f63b7d317ee2"
+    },
+    {
+      "path": "target/integration/round-022/node-integration.json",
+      "sha256": "7831ce0b7e6be3b3310a2fd088fce640031e9adf1db836bbf851aaf9a56f9cfc"
+    },
+    {
+      "path": "target/integration/round-022/lifecycle-helper.json",
+      "sha256": "33925d4127b0349606688c08a8e2165614e8cffb1a924e3fc8e0f5f492f47131"
+    },
+    {
+      "path": "target/integration/round-022/lifecycle-runtime.json",
+      "sha256": "fce5b2fe77bf1c026e369ebc7eca55a3747c1e57826ce8df6e07058b51a1a0dd"
+    },
+    {
+      "path": "target/integration/round-022/lifecycle-cli.json",
+      "sha256": "90749b34c9863234eafb52b09f02f125b8cff225d02d097913354da7ead9c3f3"
+    },
+    {
+      "path": "target/integration/round-022/schema-oracle.json",
+      "sha256": "8ca6eff6abe229f503c8a97629641759dafa060b0361703e9e223ff3d42b2b39"
+    },
+    {
+      "path": "target/integration/round-022/tail-oracle.json",
+      "sha256": "43cf965de62712ecec242fd2ba081fb18b058b61174b073e4608f81660d3bc1e"
+    },
+    {
+      "path": "target/integration/round-022/fixture-quick.json",
+      "sha256": "20f3c54f4a7f060e03dbd18a4a1e0a38225d617977d1d2c96ee8dd96a5a76995"
+    },
+    {
+      "path": "target/integration/round-022/real-smoke.json",
+      "sha256": "38a7e48a56f141bba0235ce36ed848dce02f07cc30ad4f3a3163b04af10f10e1"
+    },
+    {
+      "path": "target/integration/round-022/wire-node-oracle.json",
+      "sha256": "766b9f43a3bd8c2aa5b32d493b74cf2a4ef0207ab5defa9b599f2b6b71d1bba8"
+    },
+    {
+      "path": "target/integration/round-022/wire-rust-oracle.json",
+      "sha256": "766b9f43a3bd8c2aa5b32d493b74cf2a4ef0207ab5defa9b599f2b6b71d1bba8"
+    },
+    {
+      "path": "target/integration/round-022/source-performance-audit.json",
+      "sha256": "b3bd27942a6fe6c98a24e6d7ba03d52bd2be90d540ff2a4c3eea6304a82299c4"
+    },
+    {
+      "path": "target/integration/round-023/initial-plan.json",
+      "sha256": "6b4786575d895ead73b86569ef14f906a8c47cae15e640993f8b220f86c28b8e"
+    },
+    {
+      "path": "target/integration/round-023/previous-gate-proof.json",
+      "sha256": "c8069956b6f148feb054122646ef3ed26ed037543a2d58f5e9f3be785e326412"
+    },
+    {
+      "path": "target/integration/round-023/provider-node-oracles.json",
+      "sha256": "8b819086a4e653655635630b58307b3febd6b729556f7f6b7a51abb029265930"
+    },
+    {
+      "path": "target/integration/round-023/provider-live-oracle.log",
+      "sha256": "f3c9f6bbae3f537c8111862cfbc7dc755b64c429fe58bae1afa7c797cb46cb87"
+    },
+    {
+      "path": "target/integration/round-023/provider-protocol-oracle.log",
+      "sha256": "8182778fda9a641442a904ad395b21dea720de5e3afa86f11d5f6ea2ac72485e"
+    },
+    {
+      "path": "target/integration/round-023/release-verification.json",
+      "sha256": "7819b09259585c3e16622cccbf9b6d3ac380b6e03967537b675da6fffe1f5d49"
+    },
+    {
+      "path": "target/integration/round-023/rust-30s.json",
+      "sha256": "7d6d07226dd07326aed7fd7ed02820d72dee47771ec9e556a2a32abbc55150a4"
+    },
+    {
+      "path": "target/integration/round-023/diagnostic-wire-oracle.json",
+      "sha256": "766b9f43a3bd8c2aa5b32d493b74cf2a4ef0207ab5defa9b599f2b6b71d1bba8"
+    },
+    {
+      "path": "target/integration/round-023/run_release_diagnostic.py",
+      "sha256": "88c3c3c4664c90d07162fa2542e4c959886837a9ec390589a289f3e0cdfdb9d4"
+    }
+  ],
+  "pending": [
+    "rp-4c is running, not done, and independent verification has not run; merge only after both pass.",
+    "Final official UI/Relay, cutover and rollback proof remain with rp-4c; no production operation was performed."
+  ]
+}
