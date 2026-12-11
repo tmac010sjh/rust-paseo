@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 16 轮正式迭代；接续 `f58e8ec` 及上一轮超时留下的公开切换接线，26 项切换阶段测试复跑通过。继续真实 SDK/CLI 差分，放行前公开 providerSwitching 仍关闭；完整 rewind 与最终全树门禁仍待完成。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。
+- 状态：第 17 轮正式迭代；`58db3cd` 已通过真实发布 SDK/CLI 切换差分并开放 providerSwitching。上一轮完整 workspace 在 checkout 订阅突发测试失败（223 项通过、1 项失败），不记为通过；继续 discovery 分级/排序/游标实现和最终全树门禁，完整 rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -272,6 +272,16 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 只读核对发布版 `workspace-directory.js`、`agent/directory.js` 与 `protocol/search/text-match.js`：workspace query 不是名称 substring，而是跨名称/title/branch/project 显示名/projectId/cwd/workspaceId/labels/metadata 的逐 token 匹配；metadata 最多 64 个原始值、深度 2，issues 优先，key 不参与。projectId/cwd 过滤先 trim，空值不限制，cwd 词法归一化并按目录边界匹配；idPrefix 字段保留解析但不再过滤。背景 workspace 仅在 includeBackground 或 query 精确等于完整 ID 时可见。匹配分 word/inside-word/scattered 三级，取所有 token 中最松级，不能用累加 fuzzy score 排序；默认发现顺序为匹配级、最大最近时间、ID，显式 sort 仍按发布版 SortablePager。Agent query 还查 runtimeInfo.model 优先的 provider/model 组合；无 query 的 attention 顺序按 requiresAttention/status/最大活动时间/ID，query 优先于显式排序。
 
 先以独立 `scripts/rp-3h-discovery-oracle.mjs` 调用真实上游 helper 冻结文本分级、metadata、workspace 过滤与 Agent query/attention/游标向量，再修改 Rust；不以通过部分纯 helper 向量就宣告 discoveryQuery。完整分页、排序、公开 SDK 对拍与旧客户端回归完成前该 feature 仍关闭。路径加入 `docs/LEDGER.md`，本轮独立证据保留旧报告不改写。
+
+## 31. 第 17 轮发现分页与门禁修复（实现前）
+
+前置集成主干仍为 `0806364`，已是本分支祖先，无需重复 merge。继承上轮 discovery 草稿并补齐公开请求的默认排序、attention 顺序和显式多列 sort。Agent 默认 updated_at 降序；query 存在时默认改为 matchClass / 最大活动时间降序 / ICU localeCompare ID；显式 sort 优先于 query 的排序，但仍先按 query 过滤。Workspace 默认同样按 matchClass（有 query 时）/ 最大 recency / ID，显式 sort 使用 status_priority/activity_at/name/project_id。所有过滤先于分页，总数不随 cursor 改变。
+
+游标按发布版 JSON/base64url 记录排序值而非数组位置；即使上一页末项被删仍能继续，查询或 sort 不匹配必须返回 invalid_cursor。分页游标无需与 Node 的 JSON 属性排列相同，必须能交叉解码、遵守相同校验与继续位置；先冻结官方 helper 的完整分页/反例，再对同一数据逐项比较。对外保留 request pageInfo、prevCursor 与 200 的默认页长。discoveryQuery 在公开新旧 SDK 验证全部受门控入口之前继续关闭。
+
+补齐快照中已有持久 runtimeInfo / attention 状态的投影，使过滤和排序使用实际持久值；不凭空新增运行时状态。按 Node 的有效 thinkingOptionId 规则优先 runtimeInfo 的显式值（含 null），再使用配置并 trim。internal Agent 不得因 discovery filter 进入公开目录；背景 Agent 与背景 Workspace 沿已有 capability 的可见边界处理。
+
+上轮 providerOptions guard 草稿在 queue admission 之前拒绝非空未实现选项，防止把无法执行的切换先接纳进持久队列；单独测试 idle/busy × direct/queue，验证零目标启动/marker/队列副作用。checkout 的 40 次 legacy replacement 测试将请求分批排空（总计仍 40 次、没有释放当前 owner），区分 32 帧传输背压与 32 个 owned subscription 限额；不改生产传输容量或 fail-closed 规则。
 
 ## 11. 第 4 轮队列实现前合同
 

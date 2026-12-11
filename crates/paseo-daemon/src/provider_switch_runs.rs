@@ -90,6 +90,15 @@ impl ProviderRuns {
         if !matches!(settings.provider.as_str(), "pi" | "claude" | "codex") {
             return Err(DispatchError::unsupported("Unsupported switch provider"));
         }
+        if settings
+            .provider_options
+            .as_ref()
+            .is_some_and(|options| !options.is_empty())
+        {
+            return Err(DispatchError::unsupported(
+                "Provider options are not integrated yet",
+            ));
+        }
         if request["attachments"]
             .as_array()
             .is_some_and(|items| !items.is_empty())

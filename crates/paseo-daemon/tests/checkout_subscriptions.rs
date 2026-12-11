@@ -332,22 +332,27 @@ async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery()
     let mut client = tcp(&server, Some(false)).await;
     // No workspaces yet: check exact socket ACK order without status traffic.
     // More than 32 registrations must still fit the legacy replacement slot.
-    for n in 0..40 {
-        client.send(json!({"type":"session.events.set_subscription.request","requestId":format!("owner-{n}"),"events":[]})).await;
-    }
     let mut ids = std::collections::HashSet::new();
-    for n in 0..40 {
-        let response = client.next().await;
-        assert_eq!(response["type"], "session.events.set_subscription.response");
-        assert_eq!(response["payload"]["requestId"], format!("owner-{n}"));
-        assert!(
-            ids.insert(
-                response["payload"]["subscriptionId"]
-                    .as_str()
-                    .unwrap()
-                    .to_owned()
-            )
-        );
+    // Exercise 40 replacements, in pipelined groups below the 32-frame transport
+    // capacity. An undrained 40-frame burst is allowed to close a slow reader;
+    // that is independent of the owned-subscription limit tested here.
+    for start in (0..40).step_by(10) {
+        for n in start..start + 10 {
+            client.send(json!({"type":"session.events.set_subscription.request","requestId":format!("owner-{n}"),"events":[]})).await;
+        }
+        for n in start..start + 10 {
+            let response = client.next().await;
+            assert_eq!(response["type"], "session.events.set_subscription.response");
+            assert_eq!(response["payload"]["requestId"], format!("owner-{n}"));
+            assert!(
+                ids.insert(
+                    response["payload"]["subscriptionId"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned()
+                )
+            );
+        }
     }
     client.release(ids.iter().next().unwrap()).await;
     workspace(&dispatcher, repo.path()).await;

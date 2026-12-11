@@ -133,6 +133,60 @@ async fn public_pre_marker_failure_preserves_source_and_post_marker_failure_retu
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn public_unsupported_options_reject_before_queue_admission_or_target_startup() {
+    for busy in [false, true] {
+        let fixture = fixture("").await;
+        if busy {
+            let started = fixture.dispatcher.dispatch(json!({"type":"send_agent_message_request","requestId":"hold","agentId":fixture.agent,"messageId":"hold","text":"hang"})).await;
+            assert_eq!(started["payload"]["accepted"], true);
+        }
+        for queued in [false, true] {
+            let mut input = request(&fixture, "codex", "unsupported-options", "must not run");
+            input["providerOptions"] = json!({"unimplemented":true});
+            if queued {
+                input["activeTurnBehavior"] = json!("queue");
+            }
+            response(&fixture.dispatcher.dispatch(input).await, false);
+            assert!(
+                fixture
+                    .runs
+                    .inner
+                    .queues
+                    .list(&fixture.agent)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        assert!(
+            !rows(&fixture)
+                .await
+                .iter()
+                .any(|row| row.entry.item["type"] == "provider_switch")
+        );
+        assert_eq!(
+            fixture
+                .dispatcher
+                .storage()
+                .agents
+                .get(&fixture.agent)
+                .unwrap()
+                .provider,
+            "claude"
+        );
+        assert!(
+            !fixture
+                .logs("spawn")
+                .await
+                .iter()
+                .any(|row| row["provider"] == "codex")
+        );
+        fixture.dispatcher.shutdown().await;
+        fixture.reaped().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn public_busy_direct_and_explicit_queue_preserve_source_until_promote_or_withdraw() {
     for explicit in [false, true] {
         let fixture = fixture("").await;
