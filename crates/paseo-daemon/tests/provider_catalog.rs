@@ -6,6 +6,9 @@ use std::{os::unix::fs::PermissionsExt, path::Path, sync::Arc, time::Duration};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
+#[path = "provider_catalog_native/mod.rs"]
+mod native;
+
 struct Fixture {
     root: TempDir,
     cwd: std::path::PathBuf,
@@ -14,10 +17,16 @@ struct Fixture {
 }
 impl Fixture {
     async fn new(deadline: Duration) -> Self {
+        Self::setup(deadline, false).await
+    }
+    async fn native(deadline: Duration) -> Self {
+        Self::setup(deadline, true).await
+    }
+    async fn setup(deadline: Duration, native: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let cwd = root.path().join("project-a");
         tokio::fs::create_dir(&cwd).await.unwrap();
-        for role in ["pi", "agy"] {
+        for role in ["pi", "agy", "claude", "codex"] {
             let binary = root.path().join(format!("{role}-catalog"));
             tokio::fs::write(
                 &binary,
@@ -32,8 +41,16 @@ impl Fixture {
         let config = ProviderLaunchConfig {
             pi: root.path().join("pi-catalog"),
             antigravity: root.path().join("agy-catalog"),
-            claude: root.path().join("absent-claude"),
-            codex: root.path().join("absent-codex"),
+            claude: root.path().join(if native {
+                "claude-catalog"
+            } else {
+                "absent-claude"
+            }),
+            codex: root.path().join(if native {
+                "codex-catalog"
+            } else {
+                "absent-codex"
+            }),
             max_processes: 1,
             startup_timeout: deadline,
             shutdown_timeout: Duration::from_millis(80),

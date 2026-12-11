@@ -50,6 +50,15 @@ Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_avai
 4. 固定 `CARGO_INCREMENTAL=0`、`CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3i-provider-catalog-compat`、`RUST_TEST_THREADS=1`、`-j 1`；daemon/providers 整包 `cargo test --locked`、严格相关 Clippy、fmt。
 5. 配置保留其他任务并收录本 ID。合入者使用包含本 ID 的显式配置生成 `integration_gate plan`，保留 done 与监督器独立验收门禁。固定 SHA 交付，rp-4c 在独立验收合入后恢复页面测试。
 
+## 第二阶段实现合同（先于代码）
+
+- 新增 `crates/paseo-providers/src/native_catalog.rs`，专用于 Claude / Codex 的无 prompt 目录初始化，复用现有 `spawn_session` / Codec 进程组运行时，不启用运行会话的 thread/start、Send、resume、MCP 或 hooks。上层仍复用同一个 ProviderCatalog Singleflight 和 Agent 共享预算。
+- Codex：显式 `app-server`，initialize → initialized → model/list → getUserSavedConfig → 必要时 config/read（两版 server 的配置偏好顺序）。仅从真实 data 数组提取模型，不把缺失 data 解释为成功空目录；处理分页 nextCursor、重复游标与模型去重，限制页数、模型数及累计 stdout 字节。配置读取的 method-not-found 可降级到另一个读取接口，目录发现本身的错误不得降为空。
+- Claude：stream-json initialize，显式 `--no-session-persistence`、空 tools、空 strict MCP 配置、禁用 hooks，initialize control_response 中读取 SDK supportedModels 同源的 models 数组。模型 ID 使用 CLI 可接受的 value，不搬 curated manifest 或本机 settings；这是与上游版本化精选目录的明确子集差异。
+- 输出只保留公共模型 ID、label、description、默认项等已校验字段，不缓存 account/settings/原始诊断。不公布 Claude/Codex thinkingOptions：现有执行器尚未兑现对应 effort，留给独立运行能力任务。
+- 模式子集：Claude 发布 plan/default/acceptEdits/bypassPermissions，排除 classifier auto；Codex 只发布 auto（现有 Default 的 on-request/workspace-write），排除尚不接受的 full-access 与 auto-review。不修改 provider_runs 执行/切换逻辑。
+- 新增离线夹具验证初始化顺序、无 prompt/thread、Claude MCP/hooks/持久化隔离、Codex 配置优先级/分页、坏帧/缺失数据/进程失败/重试、跨 Provider/cwd 隔离、取消与回收。两版真实 SDK/server oracle 对照已兑现子集；完整 snapshot refresh/push 的结论另行记录后再实现。
+
 ## 当前阶段与未覆盖项
 
 需求记录先于实现。首阶段已接入 Pi / Antigravity 发现和六个公共目录 RPC（models、modes、available、snapshot、features、controls）；Claude/Codex models/modes 与非 Pi controls 明确错误，无伪造空成功。成功快照完整已决，未发布 snapshot 推送/压缩/引用或 providerOptionControls 能力。

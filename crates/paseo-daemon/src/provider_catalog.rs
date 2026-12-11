@@ -14,7 +14,7 @@ use paseo_protocol::{
 };
 use paseo_providers::{
     AgentProvider, AntigravityCatalog, PiModel, PiProvider, ProviderError, ProviderKind,
-    ProviderLimits, SessionConfig, SessionSpec, Singleflight,
+    ProviderLimits, SessionConfig, SessionSpec, Singleflight, discover_native_catalog,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Notify, Semaphore, watch};
@@ -144,12 +144,6 @@ impl ProviderCatalog {
         if !PROVIDERS.contains(&provider) {
             return Err(ProviderError::Config("Unknown provider".into()));
         }
-        // These adapters must gain their own real discovery protocol, never Pi's.
-        if matches!(provider, "claude" | "codex") {
-            return Err(ProviderError::Config(
-                "Provider catalog discovery is not supported".into(),
-            ));
-        }
         let key = Key {
             provider: provider.into(),
             cwd: cwd.clone(),
@@ -207,6 +201,22 @@ impl ProviderCatalog {
                 let models = catalog.models.iter().map(|m| map_model(m, "pi", catalog.runtime.model.as_deref())).collect::<std::result::Result<Vec<_>, _>>()?;
                 // Upstream Pi fetchCatalog explicitly returns modes:[], listControls: [].
                 (models, vec![])
+            } else if matches!(provider.as_str(), "claude" | "codex") {
+                let kind = if provider == "claude" { ProviderKind::Claude } else { ProviderKind::Codex };
+                let binary = if provider == "claude" { config.claude } else { config.codex };
+                let mut spec = SessionSpec::new(kind, binary, cwd);
+                spec.env = config.env;
+                for (key, path) in [("HOME", home.clone()), ("CODEX_HOME", home.join(".codex")), ("CLAUDE_CONFIG_DIR", home.join(".claude"))] {
+                    spec.env.insert(key.into(), path.to_string_lossy().into_owned());
+                }
+                let models = discover_native_catalog(spec, limits, stopping).await?;
+                // Advertise only the intersection of real upstream modes and executable
+                // parse_permission_mode/codec policies. No classifier/full-access aliases.
+                let modes: Vec<Mode> = serde_json::from_value(if provider == "claude" { json!([
+                    {"id":"plan","label":"Plan Mode"}, {"id":"default","label":"Always Ask"},
+                    {"id":"acceptEdits","label":"Accept File Edits"}, {"id":"bypassPermissions","label":"Bypass"}
+                ]) } else { json!([{"id":"auto","label":"Default"}]) }).map_err(|_| ProviderError::InvalidFrame)?;
+                (models, modes)
             } else {
                 let mut spec = SessionSpec::new(ProviderKind::Antigravity, config.antigravity, cwd);
                 spec.env = config.env;

@@ -48,6 +48,74 @@ if role == "agy":
         raise RuntimeError("unexpected catalog invocation")
     sys.exit(0)
 
+if case == "bad-json":
+    print("{broken", flush=True)
+    time.sleep(10)
+
+if role == "claude":
+    args = sys.argv[1:]
+    assert "--no-session-persistence" in args
+    assert args[args.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in args
+    assert json.loads(args[args.index("--mcp-config") + 1]) == {"mcpServers": {}}
+    assert json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True}
+    assert args[args.index("--setting-sources") + 1] == "user"
+    assert Path(os.environ["CLAUDE_CONFIG_DIR"]).is_relative_to(root)
+    for line in sys.stdin:
+        command = json.loads(line)
+        assert command["type"] == "control_request"
+        assert command["request"]["subtype"] == "initialize"
+        record("request", command="initialize")
+        time.sleep(0.08)
+        data = {} if case == "missing-models" else {"models": [{"value": model_id, "displayName": "Fixture Claude", "description": "Offline discovery", "resolvedModel": "offline-resolved", "account": "synthetic-sensitive-metadata"}]}
+        print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": command["request_id"], "response": data}}), flush=True)
+    sys.exit(0)
+
+if role == "codex":
+    assert sys.argv[1:] == ["app-server"]
+    assert Path(os.environ["CODEX_HOME"]).is_relative_to(root)
+    initialized = False
+    handshake = False
+    page = 0
+    for line in sys.stdin:
+        command = json.loads(line)
+        method = command["method"]
+        record("request", command=method)
+        if method == "initialize":
+            assert not handshake
+            handshake = True
+            result = {"userAgent": "offline-codex/0.100.0"}
+        elif method == "initialized":
+            assert handshake
+            initialized = True
+            continue
+        elif method == "model/list":
+            assert initialized
+            page += 1
+            time.sleep(0.08)
+            result = {} if case == "missing-models" else {"data": [{"id": model_id + ("-page2" if page == 2 else ""), "displayName": "Fixture Codex", "isDefault": True, "defaultReasoningEffort": "medium", "supportedReasoningEfforts": [{"reasoningEffort": "high"}], "account": "synthetic-sensitive-metadata"}]}
+            if case in ["pagination", "cursor-loop"]:
+                if page == 1 or case == "cursor-loop":
+                    result["nextCursor"] = "offline-page2"
+                if page == 2:
+                    assert command["params"]["cursor"] == "offline-page2"
+        elif method == "getUserSavedConfig":
+            if case in ["config-fallback", "config-unsupported"]:
+                print(json.dumps({"id": command["id"], "error": {"code": -32601, "message": "offline unsupported"}}), flush=True)
+                continue
+            result = {"config": {"model": model_id + ("-page2" if case == "pagination" else ""), "private": "synthetic-sensitive-settings"}}
+            if case == "saved-config":
+                result["config"]["modelReasoningEffort"] = "high"
+        elif method == "config/read":
+            if case == "config-unsupported":
+                print(json.dumps({"id": command["id"], "error": {"code": -32601, "message": "offline unsupported"}}), flush=True)
+                continue
+            result = {"config": {"model": model_id, "model_reasoning_effort": "medium", "private": "synthetic-sensitive-settings"}}
+        else:
+            raise RuntimeError("no threads, prompts, tools or session writes allowed")
+        print(json.dumps({"id": command["id"], "result": result}), flush=True)
+    sys.exit(0)
+
 assert role == "pi" and "--no-session" in sys.argv and "--mode" in sys.argv
 assert os.environ["PI_OFFLINE"] == "1"
 assert Path(os.environ["PI_CODING_AGENT_DIR"]).is_relative_to(root)
