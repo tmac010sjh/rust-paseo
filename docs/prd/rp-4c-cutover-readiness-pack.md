@@ -123,7 +123,7 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 - 官方页面使用 `tests/cutover_official_page.mjs` 与独立浏览器上下文；浏览器版本/运行路径显式配置。仅允许本次隔离 Daemon / mock Relay 的 loopback WebSocket，页面静态请求限 `app.paseo.sh`。失败保留阶段、稳定错误码、消息类型及公开 UI 状态；不留密钥/配对链接/输入值/原始帧。direct 与 protected Relay 分别报告；仅页面打开或 UI 配对成功不算完整生命周期通过。
 - 页面准入修订：官方浏览器的 Password 走 `auth.kind=password`，本地 credential 不是密码。页面实例必须使用临时随机密码及只读 Node bcryptjs 生成的 hash，显式 `daemon.auth.mode=nodeCompatible`；不将凭据填入密码字段，也不降为无鉴权。Relay 链接首次拒绝后从页面输入测试密码。direct 若 HTTP Upgrade 未回显客户端要求的 `paseo.bearer.*` 子协议，浏览器会在 hello 前关闭；需以脱敏握手形状和参考实例区分接线与 runtime 缺口，不打印 bearer 值。
 - 页面兼容问题先区分环境、传输与版本合同，不修改只读 SDK 或官方站点。若可在本任务适配器内修复则继续验证；如最终是本范围外实现/线上协议阻塞，明确 `blocked=true`，保留未完成检查且不报 done。
-- 本轮只更新本子项目脚本、测试、PRD、`docs/CUTOVER.md` 及专属 round7 证据；依赖报告和历史预研证据只读引用。
+- 本轮只更新本子项目脚本、测试、PRD、`docs/CUTOVER.md` 及专属 round8 证据；依赖报告与历史 round7 证据只读保留。
 
 ### 7.1 实测结果与阻塞
 
@@ -171,7 +171,9 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 | `docs/CUTOVER.md` | 操作流程、报告口径、官方客户端/Relay 门禁 |
 | `scripts/cutover_live.py`、`tests/cutover_live.mjs` | 合成快照至真实 API、隔离路由与跨进程回滚验收 |
 | `scripts/cutover_route.py`、`scripts/cutover_proxy.py` | 私有临时目录限定的路由控制与 TCP 消费者 |
-| `docs/validation/rp-4c-live-round7.json`、`docs/validation/rp-4c-benchmark-round7.json` | 第七轮真实服务、页面/Relay、Oracle、耗时与 RSS 脱敏证据 |
+| `docs/validation/rp-4c-live-round7.json`、`docs/validation/rp-4c-benchmark-round7.json` | 第七轮真实服务、页面/Relay、Oracle、耗时与 RSS 脱敏证据（历史，只读保留） |
+| `docs/validation/rp-4c-live-round8.json`、`rp-4c-benchmark-round8.json`、`rp-4c-{dry-run,node-oracle,storage,daemon,relay,browser-upgrade,official-direct,official-relay}-round8.json` | 第八轮当前候选综合与分项验收、页面阻塞、三轮串行 release 脱敏证据 |
+| `docs/validation/rp-4c-official-{direct,relay}-round8.webp` | 第八轮官方页面项目添加成功后 Provider catalog 阻塞的脱敏截图 |
 | `tests/cutover_official_page.mjs` | Playwright 官方线上页面 direct / protected Relay 隔离验收与明确阻塞 |
 | `tests/cutover_relay.mjs`、`tests/cutover_browser_upgrade.mjs` | protected Noise SDK 生命周期与严格浏览器 Upgrade 独立 Oracle |
 | `docs/validation/rp-4c-{daemon,relay,official-direct,official-relay,browser-upgrade}-round7.json` | 第七轮分项原始脱敏报告 |

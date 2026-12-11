@@ -52,7 +52,7 @@ node tests/node_compat/benchmark.mjs
 - 经代理连接 Node，启动独立控制器子进程切到 Rust，旧连接排空，再以 SDK 重新鉴权并验证 status PID。
 - 通过真实 API 核对全部 Agent（含归档）、Project、Workspace 和关联；原版 Node CLI → Rust、Rust CLI → 原版 Node 的 status/list/inspect 查询通过。
 - 通过 `updateAgent` 改动一个合成 Agent 的标题/labels，确认应答与实际读取一致；只停止本次隔离 Rust 实例以注入候选故障。
-- 新控制器进程从磁盘恢复路由日志并回滚；从启动该进程之前计时，直到新 SDK 连接完成鉴权并成功取得 Node status。第七轮证据为 **83.959 ms，预算 <10,000 ms**。
+- 新控制器进程从磁盘恢复路由日志并回滚；从启动该进程之前计时，直到新 SDK 连接完成鉴权并成功取得 Node status。第七轮证据为 **83.959 ms**；第八轮固定新二进制重验 **85.568 ms，预算 <10,000 ms**。
 - 再启动一个回滚进程，核对 route/journal 的字节及 inode/mtime/ctime 不变；重启 TCP 消费者后仍读到已持久化的回滚状态。
 - 重启 Rust 副本，确认已应答的灰度写入仍在；Node home 仍为空且独立。原始源与快照始终不变。
 
@@ -127,13 +127,12 @@ W4.2 固定 Daemon 指纹为 `c8e653d9e057ffccd65006f6264f0aef729d25b79067da3925
 
 | 检查 | 本轮状态 | 证据 |
 | --- | --- | --- |
-| 离线自动验收 / 安全与故障测试 | 通过，56 Python 测试 | [综合报告](validation/rp-4c-live-round7.json) |
-| Rust 存储读取/写回/四种无效输入 | 6/6 通过 | 综合报告内完整脱敏结果 |
-| Node 独立存储 Oracle | 3/3 通过 | 综合报告内完整脱敏结果 |
-| 真实服务迁移/CLI/灰度/跨进程回滚 | 17/17 通过，83.959 ms | [服务报告](validation/rp-4c-daemon-round7.json) |
-| protected Noise SDK 生命周期 | 6/6 通过 | [Relay 报告](validation/rp-4c-relay-round7.json) |
-| 三轮串行 release 对比 | 通过，6 样本 | [基准报告](validation/rp-4c-benchmark-round7.json) |
-| 官方页面生命周期 | **阻塞** | 页面能力门槛及 direct 子协议差异见上 |
+| 离线自动验收 / 安全与故障测试 | 第八轮通过，56 Python 测试、3 Rust 探针测试 | [dry-run](validation/rp-4c-dry-run-round8.json)、[综合报告](validation/rp-4c-live-round8.json) |
+| Rust 存储读写及 Node 复读 | 6/6 通过；Node 存储 Oracle 3/3 通过 | [存储报告](validation/rp-4c-storage-round8.json)、[Node Oracle](validation/rp-4c-node-oracle-round8.json) |
+| 真实服务迁移/CLI/灰度/跨进程回滚 | 17/17 通过，85.568 ms | [服务报告](validation/rp-4c-daemon-round8.json) |
+| protected Noise SDK 生命周期 | 6/6 通过 | [Relay 报告](validation/rp-4c-relay-round8.json) |
+| direct/Relay 官方页面及 Upgrade | 鉴权、Project add、Upgrade 通过；Provider catalog RPC 拒绝，后续 lifecycle blocked | [综合报告](validation/rp-4c-live-round8.json) |
+| 三轮串行 release 对比 | 通过，6 样本；Rust status P99 22.675 ms，未优于 Node | [基准报告](validation/rp-4c-benchmark-round8.json) |
 | 生产快照脱敏、生产 Relay 与割接 | 不在本包授权范围 | 需另行定义输入、入口、长连接排空和写入回灌策略 |
 
 报告中的 `status:passed` 只代表对应命令实际执行的范围，`ready_for_production:false` 始终保留。解除页面阻塞后，应使用新证据文件重跑，补齐剩余 UI 驱动；如计划实际生产切换，应另行获得授权并先更新 PRD，不增加能意外覆盖真实 home 的快捷开关。

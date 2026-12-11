@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "subproject": "rp-4c-cutover-readiness-pack",
+  "round": 8,
+  "status": "blocked",
+  "done": false,
+  "ready_for_production": false,
+  "source_commit": "4d0dbff2a59ef33b7c12a583f76eadd0127b6a1f",
+  "integrated_commits": {
+    "rp_3g_verified": "af9744a88d0dcd14b1e7f753c380ad876c400953",
+    "integration_round24_merge": "70d43b31c36af83b5fd56e07801326bae911bf6d",
+    "integration_round24_record": "c7ab28347d7c8a44390ddd394dc3c96100b6e84a",
+    "all_are_ancestors": true
+  },
+  "build": {
+    "profile": "release",
+    "cargo_incremental": "0",
+    "cargo_target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack",
+    "daemon_sha256": "9c933893a4cfb5892fa953bcba6b9b81ff491f25561051e12c4250706abf43aa",
+    "cli_sha256": "7cbfb7dabe662339acfecd0e07b1c4c1bb3b60e39a2a678c119392cc82ecd68c",
+    "storage_probe_sha256": "91b7ba89a1fc670b018b392864633fc52a8ed0eda960d50b4d7a0ddd599d254f"
+  },
+  "verification": {
+    "python_cutover_tests": {
+      "passed": 56,
+      "failed": 0,
+      "log_sha256": "eb85b6d72814bd75a1dd42da93985e6971564f69dde0961a76122416b0f1854d"
+    },
+    "rust_storage_probe_release_tests": {
+      "passed": 3,
+      "failed": 0,
+      "log_sha256": "71332495551b2a9f4461684e699cc2dc9a2a948c9c61aad40a44c7465d654e8f"
+    },
+    "dry_run": {
+      "passed": true,
+      "rollback_ms": 5.122,
+      "source_and_snapshot_unchanged": true
+    },
+    "node_storage_oracle": {
+      "passed": true,
+      "cases": 3
+    },
+    "real_rust_storage": {
+      "passed": true,
+      "cases": 6,
+      "full_record_writeback_and_node_replay": true,
+      "invalid_inputs_rejected_before_write": 4
+    },
+    "real_daemon_cutover": {
+      "passed": true,
+      "checks": 17,
+      "cross_process_rollback_ms": 85.568,
+      "source_and_snapshot_unchanged": true
+    },
+    "protected_noise_sdk": {
+      "passed": true,
+      "checks": 6
+    },
+    "browser_upgrade": {
+      "passed": true,
+      "node_and_rust_selected_requested_subprotocol": true
+    },
+    "official_direct": {
+      "status": "blocked",
+      "passed_steps": [
+        "hosted page",
+        "password authentication",
+        "workspace",
+        "page project-add"
+      ],
+      "provider_models_rpc": "rejected",
+      "provider_selector": "Loading..."
+    },
+    "official_relay": {
+      "status": "blocked",
+      "passed_steps": [
+        "protected pairing",
+        "password refusal and correct password",
+        "workspace",
+        "page project-add"
+      ],
+      "provider_models_rpc": "rejected",
+      "provider_selector": "Loading..."
+    }
+  },
+  "blocker": {
+    "code": "HOSTED_PROVIDER_CATALOG_UNAVAILABLE",
+    "plain": "官方 v0.21.0 页面已成功添加项目，但隔离 Rust Daemon 拒绝 listProviderModels 请求，页面 Provider 一直转圈，无法选受控离线 Provider。因此 Agent 创建、消息、终端、停止归档和页面重连都未执行；需要核心 Daemon 补齐 Provider catalog RPC。",
+    "scope": "core Daemon compatibility outside this rehearsal package; do not fake features or stub RPCs",
+    "rp_3h_status": "not done; reference only, not merged",
+    "blocked_websocket_attempts": 1,
+    "blocked_attempt_category": "loopback default port 6767, denied before network request"
+  },
+  "performance": {
+    "scope": "same strict 0.18.2 SDK; 30 serial status RPCs + project/workspace + deterministic Claude create/send/running cancel/archive lifecycle per daemon",
+    "source_daemon_sha256": "9c933893a4cfb5892fa953bcba6b9b81ff491f25561051e12c4250706abf43aa",
+    "workload_median_ms": {
+      "rust": 339.071,
+      "node": 424.754
+    },
+    "workload_speedup": "1.253x (20.172% lower elapsed time)",
+    "daemon_peak_rss_median_mib": {
+      "rust": 20.383,
+      "node": 263.793
+    },
+    "daemon_rss_reduction": "92.273%",
+    "process_tree_peak_rss_median_mib": {
+      "rust": 35.395,
+      "node": 263.793
+    },
+    "process_tree_reduction": "86.582%",
+    "status_rpc_samples_per_side": 90,
+    "status_nearest_rank_p99_ms": {
+      "rust": 22.675,
+      "node": 13.068
+    },
+    "metrics_note": "Three sequential release pairs using the fixed v0.18.2 SDK, synthetic home, random loopback ports and offline Provider; narrow descriptive workload, not mixed-load SLO, real-model gain or official UI end-to-end performance."
+  },
+  "pending": [
+    "core daemon implements and tests listProviderModels/provider catalog behavior",
+    "official UI creates an Agent using isolated offline Provider and streams messages",
+    "official UI terminal input and resize",
+    "official UI stop/archive and reconnect persistence",
+    "rerun affected acceptance against the fixed new candidate SHA; only then consider done",
+    "no production cutover or access to real ~/.paseo/ is authorized"
+  ],
+  "reports": {
+    "rp-4c-dry-run-round8.json": "rp-4c-dry-run-round8.json",
+    "rp-4c-node-oracle-round8.json": "rp-4c-node-oracle-round8.json",
+    "rp-4c-storage-round8.json": "rp-4c-storage-round8.json",
+    "rp-4c-daemon-round8.json": "rp-4c-daemon-round8.json",
+    "rp-4c-relay-round8.json": "rp-4c-relay-round8.json",
+    "rp-4c-browser-upgrade-round8.json": "rp-4c-browser-upgrade-round8.json",
+    "rp-4c-benchmark-round8.json": "rp-4c-benchmark-round8.json",
+    "rp-4c-official-direct-round8.json": "rp-4c-official-direct-round8.json",
+    "rp-4c-official-relay-round8.json": "rp-4c-official-relay-round8.json"
+  },
+  "screenshots": {
+    "direct": "rp-4c-official-direct-round8.webp",
+    "relay": "rp-4c-official-relay-round8.webp"
+  }
+}
