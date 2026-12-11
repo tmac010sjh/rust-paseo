@@ -343,6 +343,7 @@ async fn connection<S>(
             stream,
             ws_config,
             credential.health_credential.as_ref(),
+            credential.policy.has_password(),
             metrics.as_ref(),
         )
         .await?;

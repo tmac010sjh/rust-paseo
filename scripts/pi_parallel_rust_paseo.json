@@ -229,6 +229,20 @@
       "extra_instructions": "不得合入未done来源、调用真实forge API/读取真实凭据/派生模型会话；构建不得写入/dev/shm。每个可编译阶段提交并刷新handoff。交付固定SHA与脱敏证据；合入者先审阅包含本ID的显式配置执行integration_gate plan，保留done及独立验收门禁。后端独立验收并合入后，rp-3c才恢复CLI命令E2E，不宣称全CLI或官方UI验收完成。"
     },
     {
+      "id": "rp-3g-hosted-client-compat",
+      "name": "官方页面核心兼容解阻：浏览器握手与稳定项目能力",
+      "short_name": "浏览器与项目兼容",
+      "weight": 1.0,
+      "wave": 3,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "lock_model": true,
+      "depends_on": ["rp-1a-protocol-schema", "rp-1c-storage-index", "rp-3a-daemon-ws-core"],
+      "goal": "只基于 pi-dev/merge-integration-main（采样 0e80a45277992d10220fcef96153de220622b5b4），按 docs/prd/rp-3g-hosted-client-compat.md 解阻 rp-4c 第7轮：先PRD和自身台账，再修复真实浏览器WebSocket子协议回选和真实项目添加/稳定身份/持久化/列表/workspace引用，合同完整实现并验证后才声明能力。只读参考 rp-4c 3d58157 的失败报告和驱动，不合入未done来源、不修改其他任务证据；保持核心 v0.18.2 SDK/CLI兼容，不整体版本升级。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3g-hosted-client-compat RUST_TEST_THREADS=1 cargo test --locked -p paseo-protocol -p paseo-daemon -j 1",
+      "extra_instructions": "只改必要Daemon/Protocol/存储接线、专属测试Oracle/PRD/台账和本任务配置，保留所有其他任务；不改Provider/CLI/AGENTS/ROADMAP/私有配置。临时home与随机回环端口、离线Provider、严格阻断生产6767和relay，不读取生产凭据、不派生子会话；Playwright从未修改官方页面驱动，保留脱敏JSON与压缩WebP。Cargo固定磁盘target、CARGO_INCREMENTAL=0、-j 1；整包测试/严格Clippy/fmt，阶段提交并刷新handoff，固定SHA交付。合入者先用包含本ID的显式配置执行integration_gate plan，不绕过done与监督器独立验收；核心独立验收并合入后巡检才恢复rp-4c，完整页面生命周期仍归rp-4c。"
+    },
+    {
       "id": "merge-integration-main",
       "name": "常驻主干合入与全量 Cargo 集成门禁",
       "short_name": "常驻主干合入",
