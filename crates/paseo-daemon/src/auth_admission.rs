@@ -103,6 +103,13 @@ impl AdmissionPolicy {
         }
     }
 
+    /// Only controls subprotocol selection; it never admits a session.
+    pub(crate) fn has_password(&self) -> bool {
+        self.password_hash
+            .as_deref()
+            .is_some_and(|hash| !hash.is_empty())
+    }
+
     /// Resolve one hello credential using the Node resolver's branch ordering.
     pub async fn authenticate(
         &self,

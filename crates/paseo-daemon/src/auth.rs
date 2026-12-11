@@ -111,6 +111,10 @@ impl SessionAdmission {
         }
     }
 
+    pub(crate) fn has_password(&self) -> bool {
+        matches!(self, Self::NodeCompatible(policy) if policy.has_password())
+    }
+
     pub(crate) fn accepts(&self) -> &'static [&'static str] {
         match self {
             Self::LocalCredential(_) => &[],
