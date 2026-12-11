@@ -105,20 +105,47 @@ pub async fn execute(
     let password_mode = document
         .as_ref()
         .is_some_and(|config| config["daemon"]["auth"]["mode"] == "nodeCompatible");
-    let result = DaemonPasswordStore::new(hash, false, Some(storage))
-        .set_password(password, None, true)
-        .await
-        .map_err(|error| match error {
-            PasswordError::Empty => CliError::new("PASSWORD_REQUIRED", "Password cannot be empty"),
-            PasswordError::TooLong => {
-                CliError::new("INVALID_PASSWORD", "Password must be 72 bytes or fewer")
-            }
-            _ => persistence_error(),
-        })?;
+    let configured = if remove {
+        // Offline removal edits the persisted key, even if it is empty or stale.
+        // The live store's "already clear" no-op applies to runtime state only.
+        storage
+            .update_config(|config| {
+                let invalid =
+                    || paseo_storage::StorageError::Invalid("invalid daemon auth configuration");
+                if let Some(daemon) = config.get_mut("daemon") {
+                    let daemon = daemon.as_object_mut().ok_or_else(invalid)?;
+                    if let Some(auth) = daemon.get_mut("auth") {
+                        let auth = auth.as_object_mut().ok_or_else(invalid)?;
+                        auth.remove("password");
+                        if auth.is_empty() {
+                            daemon.remove("auth");
+                        }
+                    }
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|_| persistence_error())?;
+        false
+    } else {
+        DaemonPasswordStore::new(hash, false, Some(storage))
+            .set_password(password, None, true)
+            .await
+            .map_err(|error| match error {
+                PasswordError::Empty => {
+                    CliError::new("PASSWORD_REQUIRED", "Password cannot be empty")
+                }
+                PasswordError::TooLong => {
+                    CliError::new("INVALID_PASSWORD", "Password must be 72 bytes or fewer")
+                }
+                _ => persistence_error(),
+            })?
+            .password_configured
+    };
     Ok(json!({
         "action":if remove {"password_removed"} else {"password_set"},
         "appliedLive":false,
-        "passwordConfigured":result.password_configured,
+        "passwordConfigured":configured,
         "disconnectedSessionCount":0,
         "configPath":home.join("config.json"),
         "restartRequired":running,
@@ -217,13 +244,13 @@ fn prompt(label: &str, cancel: &AtomicBool) -> Result<String, CliError> {
             }
             8 | 127 => {
                 // Delete one complete UTF-8 character, not one byte.
-                if let Some(last) = bytes.pop() {
-                    if last & 0xc0 == 0x80 {
-                        while bytes.last().is_some_and(|byte| byte & 0xc0 == 0x80) {
-                            bytes.pop();
-                        }
+                if let Some(last) = bytes.pop()
+                    && last & 0xc0 == 0x80
+                {
+                    while bytes.last().is_some_and(|byte| byte & 0xc0 == 0x80) {
                         bytes.pop();
                     }
+                    bytes.pop();
                 }
             }
             21 => {

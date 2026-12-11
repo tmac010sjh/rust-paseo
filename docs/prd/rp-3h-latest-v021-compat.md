@@ -175,6 +175,14 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 
 `scripts/rp-3h-perf.mjs` 在每一轮依次启动真实 Node v0.21 / Rust Daemon（共 6 个隔离 home 与随机回环端口），全程使用离线 provider。两版官方 SDK 各执行 100 个串行 `getDaemonStatus(includeProviders=false)` 请求，另跑相同的 workspace / Agent 创建、离线单 turn 完成、官方 CLI status。记录启动、资源/turn/CLI 路径总耗时、两版 SDK 的本地状态 RPC P50/P95/P99 和采样 daemon 进程 RSS 峰值。RSS 不含 provider 与测试驱动进程，两端口径一致；不将离线 stub turn 的耗时声称为真实模型速度，不将小样本状态 RPC P99 外推到全部业务。每个样本带 SDK、基线版本、源码 revision、采样数与限制；只从三轮中位数计算本矩阵提速/内存比例，后续 provider 生命周期变更后应重跑最终样本。
 
+## 19. 第 9 轮回归收尾与切换队列边界（实现前）
+
+第 8 轮遗留 workspace 日志中业务与集成测试全部通过，最终 CLI 文档检查失败于旧 Cargo 依赖快照缺少直接 `paseo-storage`；当前已提交的 CLI manifest 包含该依赖，须按当前树重新跑完整门禁后再报告通过。严格 Clippy 的嵌套 if 已修正，另补离线 `--remove` 对空/陈旧 password 键的真实删除（运行中 store 的无密码 no-op 不适用于离线配置清理）；保留 mode 和其他字段并验证私有原子写。
+
+Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以严格 `QueuedProviderSwitch` 保存和同步，省略与 nullable 设置保留，不可丢失后当普通 prompt 发出。一次 batch 只取第一个兼容分组；切换单独投递，前缀仍发给源 Provider，后缀留给目标 Provider；显式 sessionMode 变化切断分组，后续省略 mode 沿用分组，不同来源的 slash command 依官方 `travelsAlone` 区分（人类命令单独，Agent 文本可合并）。通过真实上游 delivery + memory store 驱动冻结包含切换、模式、slash path、多次切换和 held/promote/retry 的向量，Rust 同一操作序列逐项对拍，并测重启/旧队列兼容和落盘失败。
+
+切换生命周期尚未接通时不得接受公开 switch RPC 或开放 `providerSwitching`；若内部队列已有切换记录，必须保留并 hold，禁止发送到当前 Provider 作为普通文字。现有 `sessionMode` 发送仍保持 unsupported，直至真实 Provider 设置执行完成。队列基础阶段不能冒充完整切换功能；后续仍需目标 session 预启动、切换 intent/marker 原子恢复、首 turn 失败边界和旧客户端 marker 过滤等独立验收。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

@@ -192,4 +192,20 @@ async fn offline_remove_preserves_strict_mode_and_unknown_fields() {
     assert_eq!(config["daemon"]["auth"]["mode"], "localCredential");
     assert_eq!(config["future"], true);
     assert!(config["daemon"]["auth"].get("password").is_none());
+    storage
+        .write_config(json!({"future":true,"daemon":{"auth":{"password":""}}}))
+        .await
+        .unwrap();
+    let result = success(
+        command(
+            home.path(),
+            &["daemon", "set-password", "--remove", "--json"],
+        )
+        .output()
+        .unwrap(),
+    );
+    assert_eq!(result["passwordConfigured"], false);
+    let config = storage.read_config().await.unwrap().unwrap();
+    assert!(config["daemon"].get("auth").is_none());
+    assert_eq!(config["future"], true);
 }
