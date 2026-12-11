@@ -7,6 +7,7 @@
 mod catalog;
 mod images;
 mod launch;
+mod native_catalog;
 mod pi;
 mod process;
 mod protocol;
@@ -20,6 +21,7 @@ use std::sync::Arc;
 
 pub use catalog::Singleflight;
 pub use launch::PiLaunch;
+pub use native_catalog::discover_native_catalog;
 pub use pi::{PiProvider, ProviderSession};
 pub use protocol::PiProtocolAdapter;
 pub use session::{PiSession, PiSessionControl, PiTurn};

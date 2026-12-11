@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "scope": "rp-3i-catalog-stage1",
+  "status": "passed",
+  "ready_for_production": false,
+  "prd": "docs/prd/rp-3i-provider-catalog-compat.md",
+  "baseline": "c7ab283",
+  "source_evidence": "ace0677 (read-only)",
+  "versions": [
+    "0.18.2",
+    "0.21.0"
+  ],
+  "checks": [
+    {
+      "version": "0.18.2",
+      "mode": "direct",
+      "status": "passed",
+      "rpc": [
+        "models",
+        "modes",
+        "features",
+        "available",
+        "snapshot"
+      ],
+      "same_key_requests": 12,
+      "pi_processes": 1,
+      "real_server_pi_mapping": true,
+      "unknown_provider_error": true,
+      "no_agents_created": true,
+      "unauthenticated_rejected": true
+    },
+    {
+      "version": "0.18.2",
+      "mode": "relay",
+      "status": "passed",
+      "rpc": [
+        "models",
+        "modes",
+        "features",
+        "available",
+        "snapshot"
+      ],
+      "same_key_requests": 12,
+      "pi_processes": 1,
+      "real_server_pi_mapping": true,
+      "unknown_provider_error": true,
+      "no_agents_created": true,
+      "security": "protected",
+      "ciphertext_frames": 40
+    },
+    {
+      "version": "0.21.0",
+      "mode": "direct",
+      "status": "passed",
+      "rpc": [
+        "models",
+        "modes",
+        "features",
+        "available",
+        "snapshot"
+      ],
+      "same_key_requests": 12,
+      "pi_processes": 1,
+      "real_server_pi_mapping": true,
+      "unknown_provider_error": true,
+      "no_agents_created": true,
+      "unauthenticated_rejected": true
+    },
+    {
+      "version": "0.21.0",
+      "mode": "relay",
+      "status": "passed",
+      "rpc": [
+        "models",
+        "modes",
+        "features",
+        "available",
+        "snapshot"
+      ],
+      "same_key_requests": 12,
+      "pi_processes": 1,
+      "real_server_pi_mapping": true,
+      "unknown_provider_error": true,
+      "no_agents_created": true,
+      "security": "protected",
+      "ciphertext_frames": 40
+    }
+  ],
+  "uncovered": [
+    "Claude/Codex model discovery",
+    "snapshot push/refresh/compact/reference capabilities",
+    "official page lifecycle (rp-4c)"
+  ],
+  "performance": null
+}
