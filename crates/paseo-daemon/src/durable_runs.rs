@@ -51,14 +51,15 @@ impl State {
         storage: &Storage,
         manager: &AgentManager,
         id: &str,
-        event: Value,
-        fingerprint: String,
+        events: Vec<(Value, String)>,
     ) -> Result<RunToken> {
         let token = manager.begin_run(id).await.map_err(manager_error)?;
-        let turn_id = event["turnId"].as_str().map(str::to_owned);
-        if let Err(error) = self.publish(storage, id, event, Some(fingerprint)).await {
-            let _ = manager.cancel(id).await;
-            return Err(error);
+        let turn_id = events[0].0["turnId"].as_str().map(str::to_owned);
+        for (event, fingerprint) in events {
+            if let Err(error) = self.publish(storage, id, event, Some(fingerprint)).await {
+                let _ = manager.cancel(id).await;
+                return Err(error);
+            }
         }
         if let Err(error) = status(storage, id, "running", true, self.owner.as_ref()).await {
             let _ = manager.cancel(id).await;

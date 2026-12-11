@@ -529,12 +529,10 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
         .dispatch(send(&b, "limited", "never run"))
         .await;
     assert_eq!(full["payload"]["accepted"], false);
-    for option in ["steer"] {
-        let mut request = send(&a, option, "never run");
-        request["activeTurnBehavior"] = json!(option);
-        let response = fixture.dispatcher.dispatch(request).await;
-        assert_eq!(response["payload"]["accepted"], false);
-    }
+    let mut request = send(&a, "unsupported-session-mode", "never run");
+    request["sessionMode"] = json!("plan");
+    let response = fixture.dispatcher.dispatch(request).await;
+    assert_eq!(response["payload"]["accepted"], false);
     assert!(
         fixture
             .dispatcher
@@ -557,7 +555,7 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
+async fn queued_turns_drain_in_fifo_order_with_idempotency_and_stop_holds() {
     let fixture = Fixture::new(1).await;
     let agent = fixture.create("pi").await;
     let gate = fixture.home.path().join("turn1.gate");
@@ -600,15 +598,16 @@ async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
     accepted(&r3);
     assert_eq!(r3["payload"]["deliveryStatus"], "queued", "{r3}");
 
-    // Release turn 1 -> turn 2 and turn 3 drain automatically in FIFO order, reusing max_processes=1.
+    // Node dispatches compatible FIFO entries together, retaining each message's receipt.
     tokio::fs::write(&gate, b"go").await.unwrap();
-    let prompts = fixture.wait_logs("prompt", 3).await;
+    let prompts = fixture.wait_logs("prompt", 2).await;
     assert_eq!(prompts[0]["text"], first_text);
-    assert_eq!(prompts[1]["text"], "second queued");
-    assert_eq!(prompts[2]["text"], "third queued");
+    let batch = prompts[1]["text"].as_str().unwrap();
+    assert!(batch.find("second queued").unwrap() < batch.find("third queued").unwrap());
+    assert!(batch.contains("message-id=\"q-2\"") && batch.contains("message-id=\"q-3\""));
     fixture.wait_idle(&agent).await;
 
-    // Cancel clears pending queued turns so they never execute later.
+    // Stop retains pending entries as held: they must neither drain nor vanish.
     accepted(
         &fixture
             .dispatcher
@@ -629,7 +628,18 @@ async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
     assert_eq!(cancel["type"], "cancel_agent_response", "{cancel}");
     fixture.wait_idle(&agent).await;
     sleep(Duration::from_millis(80)).await;
-    assert_eq!(fixture.logs("prompt").await.len(), 4);
+    assert_eq!(fixture.logs("prompt").await.len(), 3);
+    let queue=fixture.dispatcher.dispatch(json!({"type":"agent.queue.sync.request","requestId":"list-held","args":{"agentId":agent}})).await;
+    assert_eq!(
+        queue["payload"]["snapshot"]["meta"]["held"], true,
+        "{queue}"
+    );
+    assert_eq!(
+        queue["payload"]["snapshot"]["items"][0]["value"]["id"],
+        "q-drop"
+    );
+    let withdrawn=fixture.dispatcher.dispatch(json!({"type":"agent.queue.withdraw.request","requestId":"withdraw-held","agentId":agent,"messageId":"q-drop"})).await;
+    assert_eq!(withdrawn["payload"]["withdrawn"], true, "{withdrawn}");
     reaped(descendants).await;
     fixture.dispatcher.shutdown().await;
     reaped(fixture.logs("spawn").await).await;

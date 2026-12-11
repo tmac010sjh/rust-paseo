@@ -1,6 +1,6 @@
 //! Real provider process ownership, bounded admission, queueing, permissions, and cancellation outside event queues.
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::BTreeMap,
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{
@@ -25,13 +25,13 @@ use tokio::{
 
 use crate::{
     dispatch::{DispatchError, Result},
+    durable_queue::{DurableQueue, QueuedTurn},
     durable_timeline::DurableTimeline,
     manager::RunToken,
     resource_locks::ResourceLocks,
     sharded::ShardedIndex,
 };
 
-const MAX_QUEUED_TURNS_PER_AGENT: usize = 16;
 const MAX_PENDING_PERMISSIONS: usize = 16;
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -193,6 +193,34 @@ async fn materialize_images(
     Ok(uploaded)
 }
 
+fn prompt_envelope(turn: &QueuedTurn) -> String {
+    fn escape(text: &str) -> String {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&apos;")
+    }
+    let text = turn.text.trim_start();
+    let source = turn.sender["agentId"].as_str();
+    let mut attributes = format!(
+        " kind=\"{}\" message-id=\"{}\"",
+        if source.is_some() {
+            "agent-message"
+        } else {
+            "user-message"
+        },
+        escape(&turn.id)
+    );
+    if let Some(source) = source {
+        attributes.push_str(&format!(" source-agent-id=\"{}\"", escape(source)));
+    }
+    format!(
+        "{text}\n\n<paseo-message{attributes} length=\"{}\"/>",
+        text.encode_utf16().count()
+    )
+}
+
 fn format_provider_prompt(text: &str, images: &[Value]) -> String {
     if images.is_empty() {
         return text.to_owned();
@@ -236,13 +264,7 @@ pub(crate) enum SendOutcome {
 enum TurnBehavior {
     Interrupt,
     Queue,
-}
-
-struct QueuedTurn {
-    text: String,
-    message_id: Option<String>,
-    images: Vec<Value>,
-    fingerprint: String,
+    Steer,
 }
 
 struct PermissionReplyCmd {
@@ -314,7 +336,7 @@ struct ProviderRunsInner {
     supervisor: Option<paseo_providers::ProcessSupervisor>,
     processes: Arc<Semaphore>,
     active: ShardedIndex<String, ActiveRun>,
-    queues: ShardedIndex<String, VecDeque<QueuedTurn>>,
+    pub(crate) queues: Arc<DurableQueue>,
     shutting_down: AtomicBool,
 }
 
@@ -347,6 +369,7 @@ impl ProviderRuns {
         }
         Ok(Self {
             inner: Arc::new(ProviderRunsInner {
+                queues: Arc::new(DurableQueue::new(storage.home.path().join("agent-queues"))),
                 storage,
                 timeline,
                 agent_locks,
@@ -354,7 +377,6 @@ impl ProviderRuns {
                 supervisor,
                 config,
                 active: ShardedIndex::new(32),
-                queues: ShardedIndex::new(32),
                 shutting_down: AtomicBool::new(false),
             }),
         })
@@ -370,18 +392,15 @@ impl ProviderRuns {
             ));
         }
         let behavior = match request["activeTurnBehavior"].as_str() {
+            None if request.get("sourceAgentId").is_some() => TurnBehavior::Steer,
             None | Some("interrupt") => TurnBehavior::Interrupt,
             Some("queue") => TurnBehavior::Queue,
-            Some("steer") => {
-                return Err(DispatchError::unsupported(
-                    "This message delivery option is not integrated yet",
-                ));
-            }
+            Some("steer") => TurnBehavior::Steer,
             Some(_) => return Err(DispatchError::invalid("Invalid active turn behavior")),
         };
-        if ["sourceAgentServerId", "sessionMode"]
-            .iter()
-            .any(|key| request.get(key).is_some())
+        self.visible_queue_agent(id)?;
+        self.reconcile_queue(id).await?;
+        if request.get("sessionMode").is_some()
             || request["attachments"]
                 .as_array()
                 .is_some_and(|items| !items.is_empty())
@@ -391,13 +410,18 @@ impl ProviderRuns {
             ));
         }
         let decoded_images = validate_images(request.get("images"))?;
-        let message_id = request["messageId"].as_str();
+        let message_key = request["messageId"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let message_id = Some(message_key.as_str());
         if message_id.is_some_and(|id| id.is_empty() || id.len() > 512) {
             return Err(DispatchError::invalid("Invalid message ID"));
         }
         let behavior_str = match behavior {
             TurnBehavior::Interrupt => "interrupt",
             TurnBehavior::Queue => "queue",
+            TurnBehavior::Steer => "steer",
         };
         let mut fingerprint = request.clone();
         let fields = fingerprint.as_object_mut().expect("request object");
@@ -414,14 +438,11 @@ impl ProviderRuns {
             let queued_match = self
                 .inner
                 .queues
-                .read(&id.to_owned(), |queue| {
-                    queue.and_then(|q| {
-                        q.iter()
-                            .find(|item| item.message_id.as_deref() == Some(key))
-                            .map(|item| item.fingerprint == fingerprint)
-                    })
-                })
-                .await;
+                .list(id)
+                .await?
+                .iter()
+                .find(|item| item.message_id.as_deref() == Some(key))
+                .map(|item| item.fingerprint == fingerprint);
             match queued_match {
                 Some(true) => return Ok(SendOutcome::Replayed),
                 Some(false) => {
@@ -443,72 +464,59 @@ impl ProviderRuns {
         }
         let uploaded_images =
             materialize_images(self.inner.storage.home.path(), id, decoded_images).await?;
-        match behavior {
-            TurnBehavior::Interrupt => {
-                self.cancel(id).await?;
-                self.start_turn_locked(
-                    id,
-                    text,
-                    message_id.map(str::to_owned),
-                    uploaded_images,
-                    fingerprint,
-                )
-                .await?;
-                Ok(SendOutcome::Started { behavior: None })
-            }
-            TurnBehavior::Queue => {
-                let is_running = self
-                    .inner
-                    .active
-                    .read(&id.to_owned(), |run| {
-                        run.is_some_and(|active| !active.task.is_finished())
-                    })
-                    .await;
-                if is_running {
-                    let queued = self
-                        .inner
-                        .queues
-                        .write(&id.to_owned(), |map| {
-                            let queue = map.entry(id.to_owned()).or_default();
-                            if queue.len() >= MAX_QUEUED_TURNS_PER_AGENT {
-                                return false;
-                            }
-                            queue.push_back(QueuedTurn {
-                                text: text.to_owned(),
-                                message_id: message_id.map(str::to_owned),
-                                images: uploaded_images,
-                                fingerprint,
-                            });
-                            true
-                        })
-                        .await;
-                    if !queued {
-                        return Err(DispatchError::conflict("Agent message queue is full"));
-                    }
-                    return Ok(SendOutcome::Queued { behavior: "queue" });
-                }
-                // Reap any already-finished handle before launching immediately.
-                if let Some(finished) = self
-                    .inner
-                    .active
-                    .write(&id.to_owned(), |map| map.remove(id))
-                    .await
-                {
-                    finished.close().await;
-                }
-                self.start_turn_locked(
-                    id,
-                    text,
-                    message_id.map(str::to_owned),
-                    uploaded_images,
-                    fingerprint,
-                )
-                .await?;
-                Ok(SendOutcome::Started {
-                    behavior: Some("queue"),
-                })
-            }
+        let mut sender = request["sourceAgentId"]
+            .as_str()
+            .map(|source| json!({"kind":"agent_message","agentId":source}))
+            .unwrap_or_else(|| json!({"kind":"user"}));
+        if let Some(server) = request.get("sourceAgentServerId") {
+            sender["serverId"] = server.clone();
         }
+        let turn = QueuedTurn {
+            id: message_key.clone(),
+            seq: 0,
+            enqueued_at: crate::dispatch::now(),
+            text: text.to_owned(),
+            message_id: Some(message_key),
+            images: uploaded_images,
+            fingerprint,
+            sender,
+            held: false,
+            dispatching: false,
+            urgent: false,
+        };
+        let running = self
+            .inner
+            .active
+            .read(&id.to_owned(), |run| {
+                run.is_some_and(|r| !r.task.is_finished())
+            })
+            .await;
+        if behavior == TurnBehavior::Queue
+            || (behavior == TurnBehavior::Steer && request.get("sourceAgentId").is_some())
+        {
+            self.inner.queues.enqueue(id, turn).await?;
+            self.inner.queues.hold(id, false).await?;
+            if !running {
+                self.stop_active(id).await?;
+                let batch = self.inner.queues.claim_batch(id, None).await?;
+                self.dispatch_batch(id, &batch).await?;
+            }
+            return Ok(SendOutcome::Queued { behavior: "queue" });
+        }
+        // Human steers are direct "Send now" requests and may replace a turn on
+        // providers without steering. Preserve pending FIFO before the new text.
+        self.stop_active(id).await?;
+        let pending = self.inner.queues.list(id).await?;
+        if pending.is_empty() {
+            self.start_batch_locked(id, &[turn]).await?;
+        } else {
+            let key = turn.id.clone();
+            self.inner.queues.enqueue(id, turn).await?;
+            self.inner.queues.hold(id, false).await?;
+            let batch = self.inner.queues.claim_batch(id, Some(&key)).await?;
+            self.dispatch_batch(id, &batch).await?;
+        }
+        Ok(SendOutcome::Started { behavior: None })
     }
 
     pub(crate) async fn availability(&self) -> Vec<Value> {
@@ -536,14 +544,7 @@ impl ProviderRuns {
         .unwrap_or_default()
     }
 
-    async fn start_turn_locked(
-        &self,
-        id: &str,
-        text: &str,
-        message_id: Option<String>,
-        images: Vec<Value>,
-        fingerprint: String,
-    ) -> Result<()> {
+    async fn start_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
         let record = self
             .inner
             .storage
@@ -560,22 +561,44 @@ impl ProviderRuns {
             .try_acquire_owned()
             .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
         let turn_id = uuid::Uuid::new_v4().to_string();
-        let mut item = json!({"type":"user_message","text":text});
-        if let Some(key) = &message_id {
-            item["messageId"] = json!(key);
-            item["clientMessageId"] = json!(key);
+        let mut events = Vec::with_capacity(batch.len());
+        for turn in batch {
+            let mut item = json!({"type":"user_message","text":turn.text});
+            if let Some(key) = &turn.message_id {
+                item["messageId"] = json!(key);
+                item["clientMessageId"] = json!(key);
+            }
+            if !turn.images.is_empty() {
+                item["images"] = json!(turn.images);
+            }
+            events.push((
+                json!({"type":"timeline","provider":record.provider,"turnId":turn_id,"item":item}),
+                turn.fingerprint.clone(),
+            ));
         }
-        if !images.is_empty() {
-            item["images"] = json!(images);
-        }
-        let event =
-            json!({"type":"timeline","provider":record.provider,"turnId":turn_id,"item":item});
-        let token = self
-            .inner
-            .timeline
-            .begin_run(id, event, fingerprint)
-            .await?;
-        let provider_prompt = format_provider_prompt(text, &images);
+        let token = if events.len() == 1 {
+            let (event, fingerprint) = events.pop().unwrap();
+            self.inner
+                .timeline
+                .begin_run(id, event, fingerprint)
+                .await?
+        } else {
+            self.inner.timeline.begin_batch(id, events).await?
+        };
+        let images = batch
+            .iter()
+            .flat_map(|t| t.images.clone())
+            .collect::<Vec<_>>();
+        let text = if batch.len() == 1 {
+            batch[0].text.clone()
+        } else {
+            batch
+                .iter()
+                .map(prompt_envelope)
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
+        let provider_prompt = format_provider_prompt(&text, &images);
         // User admission is durable before any prompt can reach a provider.
         let provider = match self
             .launch(&record, &provider_prompt, &turn_id, token)
@@ -670,29 +693,12 @@ impl ProviderRuns {
             if !still_ours {
                 return;
             }
-            let next = self
-                .inner
-                .queues
-                .write(&id, |map| {
-                    let item = map.get_mut(&id).and_then(VecDeque::pop_front);
-                    if map.get(&id).is_some_and(VecDeque::is_empty) {
-                        map.remove(&id);
-                    }
-                    item
-                })
-                .await;
-            let Some(next) = next else {
+            let Ok(batch) = self.inner.queues.claim_batch(&id, None).await else {
                 return;
             };
-            let _ = self
-                .start_turn_locked(
-                    &id,
-                    &next.text,
-                    next.message_id,
-                    next.images,
-                    next.fingerprint,
-                )
-                .await;
+            if !batch.is_empty() {
+                let _ = self.dispatch_batch(&id, &batch).await;
+            }
         })
     }
 
@@ -770,15 +776,138 @@ impl ProviderRuns {
         pending.lock().await.values().cloned().collect()
     }
 
-    pub(crate) async fn cancel(&self, id: &str) -> Result<()> {
-        // Clear any pending queued turns before stopping the active turn so
-        // cancellation never drains stale messages afterward.
+    pub(crate) fn queue(&self) -> Arc<DurableQueue> {
+        self.inner.queues.clone()
+    }
+
+    fn visible_queue_agent(&self, id: &str) -> Result<()> {
+        let record = self
+            .inner
+            .storage
+            .agents
+            .get(id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if record.archived_at.is_some() || record.extra.get("internal") == Some(&json!(true)) {
+            return Err(DispatchError::conflict("Agent is archived or internal"));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn sync_queue(&self, request: &Value) -> Result<Value> {
+        let id = request["args"]["agentId"]
+            .as_str()
+            .expect("validated queue args");
+        self.visible_queue_agent(id)?;
+        self.reconcile_queue(id).await?;
+        self.inner.queues.sync(id, &request["sync"]).await
+    }
+
+    pub(crate) async fn withdraw_queue(&self, request: &Value) -> Result<Value> {
+        let id = request["agentId"].as_str().expect("validated queue agent");
+        self.visible_queue_agent(id)?;
         self.inner
             .queues
-            .write(&id.to_owned(), |map| {
-                map.remove(id);
-            })
-            .await;
+            .withdraw(
+                id,
+                request["messageId"].as_str().expect("validated message ID"),
+            )
+            .await
+    }
+
+    pub(crate) async fn promote_queue(&self, request: &Value) -> Result<Value> {
+        let id = request["agentId"].as_str().expect("validated queue agent");
+        self.visible_queue_agent(id)?;
+        self.reconcile_queue(id).await?;
+        let target = match self
+            .inner
+            .queues
+            .promote(
+                id,
+                request["messageId"].as_str().expect("validated message ID"),
+            )
+            .await?
+        {
+            Ok(ids) => ids.last().cloned(),
+            Err(reason) => return Ok(json!({"promoted":false,"reason":reason,"error":null})),
+        };
+        // A direct human promotion releases the prefix even for non-steering
+        // providers (upstream sweepsHumanQueued / allowReplace).
+        self.stop_active(id).await?;
+        let batch = self.inner.queues.claim_batch(id, target.as_deref()).await?;
+        let dispatched = self.dispatch_batch(id, &batch).await?;
+        Ok(json!({"promoted":true,"dispatchedIds":dispatched,"reason":null,"error":null}))
+    }
+
+    async fn dispatch_batch(&self, id: &str, batch: &[QueuedTurn]) -> Result<Vec<String>> {
+        if batch.is_empty() {
+            return Ok(Vec::new());
+        }
+        let result = self.start_batch_locked(id, batch).await;
+        let mut dispatched = Vec::new();
+        for turn in batch {
+            let admitted = self
+                .inner
+                .timeline
+                .receipt(
+                    id,
+                    turn.message_id.as_deref().unwrap_or(&turn.id),
+                    &turn.fingerprint,
+                )
+                .await?;
+            if admitted {
+                self.inner.queues.complete(id, &turn.id).await?;
+                dispatched.push(turn.id.clone());
+            } else {
+                self.inner.queues.retry(id, &turn.id).await?;
+            }
+        }
+        result?;
+        Ok(dispatched)
+    }
+
+    /// Called under this agent's request lock. Reconcile only interrupted queue
+    /// dispatches; an active run owns its current admission.
+    async fn reconcile_queue(&self, id: &str) -> Result<()> {
+        if self
+            .inner
+            .active
+            .read(&id.to_owned(), |run| run.is_some())
+            .await
+        {
+            return Ok(());
+        }
+        for turn in self.inner.queues.list(id).await? {
+            if !turn.dispatching {
+                continue;
+            }
+            if self
+                .inner
+                .timeline
+                .receipt(
+                    id,
+                    turn.message_id.as_deref().unwrap_or(&turn.id),
+                    &turn.fingerprint,
+                )
+                .await?
+            {
+                self.inner.queues.complete(id, &turn.id).await?;
+            } else {
+                self.inner.queues.retry(id, &turn.id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn clear_queue(&self, id: &str) -> Result<()> {
+        self.inner.queues.clear(id).await
+    }
+
+    pub(crate) async fn cancel(&self, id: &str) -> Result<()> {
+        self.inner.queues.hold(id, true).await?;
+        self.stop_active(id).await
+    }
+
+    async fn stop_active(&self, id: &str) -> Result<()> {
         let active = self
             .inner
             .active
@@ -798,16 +927,9 @@ impl ProviderRuns {
     pub(crate) async fn shutdown(&self) {
         self.inner.shutting_down.store(true, Ordering::Release);
         self.inner.processes.close();
-        let queued_ids = self.inner.queues.collect(|_| ()).await;
-        let _ = queued_ids;
         let ids = self.inner.active.collect(|run| run.id.clone()).await;
         for id in &ids {
-            self.inner
-                .queues
-                .write(id, |map| {
-                    map.remove(id);
-                })
-                .await;
+            let _ = self.inner.queues.hold(id, true).await;
             self.inner
                 .active
                 .read(id, |run| {

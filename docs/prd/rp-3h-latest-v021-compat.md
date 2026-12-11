@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 3 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 4 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -132,6 +132,14 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 第一可编译阶段实现目录 RPC：fetch_workspace 对缺失或已归档工作区返回 workspace=null；归档列表按 §8 的真实 helper 语义聚合、过滤、排序与裁剪，返回严格 v0.21.0 响应；Agent 列表落实 archivedOnly、excludeSubagents、workspaceId/cwd/query 与 archived_at 排序，过滤在分页之前执行。归档与恢复仍复用持久索引，不隐式启动 Provider 或读取生产目录。workspaceArchiveList / archivedAgentsFilter 在新增真实 SDK 测试通过后分别宣告；discoveryQuery 必须全部相关查询实现后单独放行。
 
 后续阶段继续遵守 §4/§8：队列、切换、rewind、密码、客户端追踪与配置策略各需完整生命周期和反例验收，不因 schema 生成新增 true。script tunnel、frame codec、routed tunnel 尚未实现时保留显式 unsupported / feature=false。测试入口与证据使用本任务独立文件，避免改动无关历史结果。
+
+## 11. 第 4 轮队列实现前合同
+
+对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
+
+撤回返回真实原项；已 dispatching 拒绝。提升目标时放行 0..target 的 FIFO 前缀，保留后缀；interrupt 停止当前进程但不删除后缀，steer 在 Provider 无实时引导能力时按上游降为等待，不伪造 dispatch 成功。Stop 将待发送项标记 held；新提示或 promote 可恢复；archive 明确清理。既有“cancel 清空”的本任务相关回归需更新为保留/暂停并验收手动撤回。
+
+同步集合区分入队 seq 与值版本 seq，epoch/afterSeq、snapshot/changes、future/expired cursor 和变更去重按 Node 合同；item 与 meta 共用版本计数，删除记录有界保留，订阅先 ACK 后连续 prevSeq 更新，连接关闭/释放后停止推送，慢观察者只关闭自身。通用 ownedSubscriptions 未完成时仅按 legacy family 处理，不宣告全局 ownedSubscriptions。`agentMessageQueue` 仍须真实官方 SDK 列表、观察、撤回、提升和离线 Provider 生命周期通过后放行；尚未完成的阶段不放行。
 
 
 第 3 轮真实 SDK 反例发现：`observeConnectedClients()` 使用通用 OwnedSubscriptions，而当前 `ownedSubscriptions=false` 时 SDK 的 LegacySubscriptions 不路由 `daemon.clients.changed`、也不发送这类 release。该上游 SDK 行为是本树通用订阅集成尚未完成的实际前置，不可通过虚报 ownedSubscriptions 规避。因此本阶段 **不宣告 connectedClients**，真实 SDK 仅验收列表/元数据/聚合/重连，观察/释放以原始严格协议对 Node/Rust 差分；通用订阅完成后须补跑 SDK 原始观察流程才能放行。无外部阻塞，后续在本任务继续实现。`sanitizeClientDisplayText` 的 Node `.slice()` 可以截断代理对；Rust 继续保证合法 UTF-8，并按 UTF-16 code-unit 计数截断到最近完整字符，与第 2 轮记录的上游字符串边界约束一致。

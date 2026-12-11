@@ -50,7 +50,7 @@ impl FrozenRow {
 enum Command {
     Publish(Option<RunToken>, Value, oneshot::Sender<Result<Value>>),
     Receipt(String, String, oneshot::Sender<Result<bool>>),
-    Begin(Value, String, oneshot::Sender<Result<RunToken>>),
+    Begin(Vec<(Value, String)>, oneshot::Sender<Result<RunToken>>),
     Finish(RunToken, Value, oneshot::Sender<Result<()>>),
     Cancel(oneshot::Sender<Result<()>>),
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
@@ -362,8 +362,22 @@ impl DurableTimeline {
         event: Value,
         fingerprint: String,
     ) -> Result<RunToken> {
-        let event = Self::validate_event(event)?;
-        self.request(id, |reply| Command::Begin(event, fingerprint, reply))
+        self.begin_batch(id, vec![(event, fingerprint)]).await
+    }
+
+    pub(crate) async fn begin_batch(
+        &self,
+        id: &str,
+        events: Vec<(Value, String)>,
+    ) -> Result<RunToken> {
+        let events = events
+            .into_iter()
+            .map(|(event, fingerprint)| Ok((Self::validate_event(event)?, fingerprint)))
+            .collect::<Result<Vec<_>>>()?;
+        if events.is_empty() {
+            return Err(DispatchError::invalid("Empty prompt batch"));
+        }
+        self.request(id, |reply| Command::Begin(events, reply))
             .await
     }
 
@@ -582,7 +596,7 @@ async fn run_writer(
                 Command::Receipt(_, _, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Begin(_, _, tx) => {
+                Command::Begin(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Finish(_, _, tx) | Command::Resume(_, _, tx) | Command::Cancel(tx) => {
@@ -614,12 +628,8 @@ async fn run_writer(
             Command::Receipt(key, fingerprint, tx) => {
                 let _ = tx.send(state.receipt(&storage, &id, key, fingerprint).await);
             }
-            Command::Begin(event, fingerprint, tx) => {
-                let _ = tx.send(
-                    state
-                        .begin_run(&storage, &manager, &id, event, fingerprint)
-                        .await,
-                );
+            Command::Begin(events, tx) => {
+                let _ = tx.send(state.begin_run(&storage, &manager, &id, events).await);
             }
             Command::Finish(token, event, tx) => {
                 let _ = tx.send(

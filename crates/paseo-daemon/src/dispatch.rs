@@ -293,7 +293,30 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(request) => {
-                    if request["type"] == "daemon.clients.list.request"
+                    if request["type"] == "agent.queue.sync.request"
+                        && let Some(context) = context
+                    {
+                        let id = request["args"]["agentId"]
+                            .as_str()
+                            .expect("validated queue args");
+                        let _guard = self.agent_locks.lock(id.to_owned()).await;
+                        match context
+                            .queues
+                            .sync(
+                                &self.providers,
+                                &context.outbound,
+                                &context.stopping,
+                                &request,
+                            )
+                            .await
+                        {
+                            Ok(()) => return None,
+                            Err(error) => Ok(reply(
+                                "agent.queue.sync.response",
+                                json!({"requestId":request["requestId"],"error":error.message}),
+                            )),
+                        }
+                    } else if request["type"] == "daemon.clients.list.request"
                         && let Some(context) = context
                     {
                         match context.clients.list(
@@ -316,14 +339,22 @@ impl SessionDispatcher {
                         ) {
                             Ok(true) => return None,
                             Err(error) => Err(error),
-                            Ok(false) => match context.checkout_events.control(
-                                &self.checkout_pipeline,
+                            Ok(false) => match context.queues.release(
                                 &context.outbound,
                                 &context.stopping,
                                 &request,
                             ) {
-                                Ok(()) => return None,
+                                Ok(true) => return None,
                                 Err(error) => Err(error),
+                                Ok(false) => match context.checkout_events.control(
+                                    &self.checkout_pipeline,
+                                    &context.outbound,
+                                    &context.stopping,
+                                    &request,
+                                ) {
+                                    Ok(()) => return None,
+                                    Err(error) => Err(error),
+                                },
                             },
                         }
                     } else if matches!(
@@ -750,6 +781,48 @@ impl SessionDispatcher {
                 Ok(reply(
                     "agent.timeline.append.response",
                     json!({"requestId":request["requestId"],"seq":stream["payload"]["seq"],"epoch":stream["payload"]["epoch"]}),
+                ))
+            }
+            "agent.queue.sync.request" => {
+                let agent_id = text(&request["args"], "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let mut payload = match self.providers.sync_queue(request).await {
+                    Ok(payload) => payload,
+                    Err(error) => json!({"error":error.message}),
+                };
+                payload["requestId"] = json!(id);
+                Ok(reply("agent.queue.sync.response", payload))
+            }
+            "agent.queue.withdraw.request" | "agent.queue.promote.request" => {
+                let agent_id = text(request, "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let withdraw = request["type"] == "agent.queue.withdraw.request";
+                let result = if withdraw {
+                    self.providers.withdraw_queue(request).await
+                } else {
+                    self.providers.promote_queue(request).await
+                };
+                let mut payload = match result {
+                    Ok(payload) => payload,
+                    Err(error) => json!({"error":error.message,"reason":null}),
+                };
+                if payload.get("withdrawn").is_none() && withdraw {
+                    payload["withdrawn"] = json!(false);
+                    payload["item"] = Value::Null;
+                }
+                if payload.get("promoted").is_none() && !withdraw {
+                    payload["promoted"] = json!(false);
+                }
+                payload["requestId"] = json!(id);
+                payload["agentId"] = request["agentId"].clone();
+                payload["messageId"] = request["messageId"].clone();
+                Ok(reply(
+                    if withdraw {
+                        "agent.queue.withdraw.response"
+                    } else {
+                        "agent.queue.promote.response"
+                    },
+                    payload,
                 ))
             }
             "send_agent_message_request" => {
@@ -1221,6 +1294,7 @@ impl SessionDispatcher {
             return Ok(timestamp.clone());
         }
         self.providers.cancel(id).await?;
+        self.providers.clear_queue(id).await?;
         // Persistent marker is written after provider cleanup and before publishing
         // the in-memory archive state. No old run can commit past cancellation.
         let archived_at = timestamp.to_owned();

@@ -27,6 +27,7 @@ pub(crate) struct SessionContext {
     pub diffs: Arc<crate::diff_subscriptions::DiffSubscriptions>,
     pub(crate) checkout_events: crate::checkout_events::CheckoutEvents,
     pub(crate) clients: crate::client_observations::ClientObservations,
+    pub(crate) queues: crate::queue_observations::QueueObservations,
     pub(crate) client_id: std::sync::OnceLock<String>,
     serial: tokio::sync::Mutex<()>,
     creation_tasks: Mutex<Vec<JoinHandle<()>>>,
@@ -52,6 +53,7 @@ impl SessionContext {
             stopping,
             checkout_events: crate::checkout_events::CheckoutEvents::new(),
             clients: crate::client_observations::ClientObservations::default(),
+            queues: crate::queue_observations::QueueObservations::default(),
             client_id: std::sync::OnceLock::new(),
             serial: tokio::sync::Mutex::new(()),
             creation_tasks: Mutex::new(vec![]),
@@ -235,6 +237,7 @@ impl SessionContext {
         self.diffs.shutdown();
         self.checkout_events.shutdown();
         self.clients.shutdown();
+        self.queues.shutdown();
         for task in self.creation_tasks.lock().unwrap().drain(..) {
             task.abort();
         }
