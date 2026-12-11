@@ -1,4 +1,6 @@
 //! Offline native-session preparation boundaries required before provider switching.
+#[path = "provider_switch_runs_tests.rs"]
+mod switch_tests;
 use super::*;
 use crate::{dispatch::SessionDispatcher, manager::AgentPhase};
 use tempfile::TempDir;
@@ -24,6 +26,9 @@ impl Fixture {
         ).replace(
             "        if kind == \"get_state\":",
             "        if kind == \"get_state\":\n            if os.environ.get('PI_PREPARE_FAULT'):\n                descendant()\n                if os.environ['PI_PREPARE_FAULT'] == 'reject':\n                    emit({'type':'response','id':message['id'],'success':False,'error':'private fault detail'})\n                    continue\n                if os.environ['PI_PREPARE_FAULT'] == 'identity':\n                    pi_reply(message, {})\n                    continue\n                while True:\n                    time.sleep(0.01)",
+        ).replace(
+            "    if provider == \"pi\":",
+            "    if os.environ.get('SWITCH_TURN_FAULT') == provider and kind in ('prompt', 'user', 'turn/start'):\n        log('rejected_prompt')\n        sys.exit(2)\n    if provider == \"pi\":",
         );
         for provider in ["pi", "claude", "codex"] {
             let binary = home.path().join(format!("{provider}-peer"));
@@ -48,7 +53,11 @@ impl Fixture {
             .into(),
             ..ProviderLaunchConfig::default()
         };
-        if let Some(fault) = handshake.strip_prefix("pi-") {
+        if let Some(provider) = handshake.strip_prefix("turn-") {
+            config
+                .env
+                .insert("SWITCH_TURN_FAULT".into(), provider.into());
+        } else if let Some(fault) = handshake.strip_prefix("pi-") {
             config.env.insert("PI_PREPARE_FAULT".into(), fault.into());
         } else if !handshake.is_empty() {
             config.env.insert("PREPARE_FAULT".into(), handshake.into());

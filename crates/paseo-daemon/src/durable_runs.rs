@@ -99,7 +99,12 @@ impl State {
             .validate_run(id, token)
             .await
             .map_err(manager_error)?;
-        let persisted = status(storage, id, "idle", false, self.owner.as_ref()).await;
+        let outcome = if event["type"] == "turn_failed" {
+            "error"
+        } else {
+            "idle"
+        };
+        let persisted = status(storage, id, outcome, false, self.owner.as_ref()).await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
@@ -159,6 +164,11 @@ async fn status(
         .agents
         .update(id, move |record| {
             record.last_status = status.into();
+            if status == "error" {
+                record
+                    .extra
+                    .insert("lastError".into(), json!("Provider turn failed"));
+            }
             if let Some(owner) = &owner {
                 record
                     .extra

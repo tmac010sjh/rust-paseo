@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 10 轮正式集成；切换 Timeline 分段 `a9cd079` 已提交，8 组 / 552 页真实 Node 对拍通过；原生目标预启动 `36652d2`、17 项切换 intent Oracle `c207a8f`、有效缺省来源回归 `0420a6b` 均已提交。完整 workspace 97 个汇总 / 641 项通过，严格 Clippy 与 fmt 通过；真实切换/rewind 生命周期尚未完成。已通过 `d2fbd7f` 合入当前最新集成主干 `0806364`（包含 rp-3g 的双父合并 `70d43b3` 与完整 Provider catalog 接线），本轮祖先检查确认无需重复 merge，前置限制解除。
+- 状态：第 13 轮正式迭代；`f98cf68` 已提交 103 项发布版 Node handoff 对拍和 Pi 源文件恢复边界；正在完成内部首 turn 事务与离线 process peer 故障回归，公开 switch/rewind feature 仍关闭。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。前轮完整门禁见 §22–24 及 `docs/validation/rp-3h-round11.json`；本轮结果将写入独立 round13 证据，不把内部阶段当公开 RPC 验收。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -230,6 +230,10 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 在 §25 的 45 项矩阵上增加核心工具目录全部显示标签、通知兼容元数据、空白/缺省输入、多个命名空间和 UTF-16 摘要截断。与 Node 一致的 UTF-16 计数保持独立于 UTF-8 字节；Rust 文本始终保持合法 Unicode，若上游 metadata/message 的 `.slice()` 恰好产生孤立代理单元，则替换为 U+FFFD，明确该合法字符串边界差异，不以此宣称任意 JS 字符串字节级等价。工具摘要的上游 `dropTrailingHighSurrogate` 必须复现（不能额外制造替换字符）。历史排除范围只保留未知工具名称，不新增这些工具的执行或 feature。
 
 首 turn 阶段先接通内部、受每 Agent 生命周期锁保护的切换操作，不开放公共 RPC/feature，直至队列和旧客户端合同完整通过。目标准备与 handoff 构造完成前不修改源 Agent；marker 提交后复用单 writer 的配置修复逻辑，更新内存 provider，再为首条真实用户文本写 receipt（不把合并 handoff 当用户文本保存）。目标准备得到的同一进程必须承接首 turn，不能重启另一个目标会话；prompt 为独立 chat_history block 加原始文本在原生 codec 的文本边界渲染。准备/提交前失败回收目标并保留源；提交后失败保留目标配置/marker，不能回滚源。marker redo 已提交但 JSONL 尚待修复也必须按已提交处理，不误作 preparing abandon。测试用私有 home 下的离线 process peer 注入准备失败、首 turn 失败并验证实际 prompt、持久记录、receipt、身份和进程回收。尚未接入的公开队列、同 provider 空分段重试和旧客户端 marker/游标继续明确列为剩余事项。
+
+先前未运行过普通 turn 的 Agent 也可能直接切换，因此原生 codec 准备函数本身负责建立隔离 provider-home，不能依赖普通 send 路径的初始化副作用。
+
+已通过首 turn 故障向量确认目标 turn_failed 应以 error 状态持久化；普通 turn 的同一 writer 终结路径同步修正为 error（使用固定脱敏 lastError），不能成功/失败均写 idle。后续新 receipt 清除旧错误，cancel 仍为 idle。
 
 ## 11. 第 4 轮队列实现前合同
 

@@ -4,7 +4,7 @@ use paseo_storage::{ProviderSwitchInput, ProviderSwitchPhase};
 
 pub(super) enum SwitchCommand {
     // These typed commands are wired here before the public lifecycle calls them.
-    // Keeping the public feature closed is intentional until Pi/handoff passes.
+    // Keeping the public feature closed is intentional until queue/legacy passes.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "public switch lifecycle is gated")

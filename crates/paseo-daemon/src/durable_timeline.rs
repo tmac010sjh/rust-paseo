@@ -345,6 +345,41 @@ impl DurableTimeline {
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
     }
 
+    pub(crate) async fn begin_provider_switch(
+        &self,
+        id: &str,
+        input: paseo_storage::ProviderSwitchInput,
+    ) -> Result<paseo_storage::ProviderSwitchIntent> {
+        let intent = self
+            .request(id, |reply| {
+                Command::ProviderSwitch(switches::SwitchCommand::Begin(Box::new(input)), reply)
+            })
+            .await?;
+        serde_json::from_value(intent)
+            .map_err(|_| DispatchError::internal("Invalid provider switch intent"))
+    }
+
+    pub(crate) async fn commit_provider_switch(
+        &self,
+        id: &str,
+        intent_id: &str,
+        marker: Value,
+        persistence: Option<Value>,
+    ) -> Result<()> {
+        self.request(id, |reply| {
+            Command::ProviderSwitch(
+                switches::SwitchCommand::Commit {
+                    intent_id: intent_id.into(),
+                    event: marker,
+                    target_persistence: Some(persistence),
+                },
+                reply,
+            )
+        })
+        .await?;
+        Ok(())
+    }
+
     pub(crate) async fn reconcile_provider_switch(&self, id: &str) -> Result<()> {
         self.request(id, |reply| {
             Command::ProviderSwitch(switches::SwitchCommand::Recover, reply)

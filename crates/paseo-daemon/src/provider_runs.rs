@@ -591,6 +591,37 @@ impl ProviderRuns {
             .clone()
             .try_acquire_owned()
             .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
+        let (token, turn_id, provider_prompt) = self.admit_batch(&record, batch).await?;
+        // User admission is durable before any prompt can reach a provider.
+        let provider = match self
+            .launch(&record, &provider_prompt, &turn_id, token)
+            .await
+        {
+            Ok(provider) => provider,
+            Err(_) => {
+                let _ = self
+                    .inner
+                    .timeline
+                    .finish_run(
+                        id,
+                        token,
+                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":"Provider startup failed"}),
+                    )
+                    .await;
+                return Err(DispatchError::internal("Provider startup failed"));
+            }
+        };
+        self.activate(&record, provider, token, turn_id, permit)
+            .await;
+        Ok(())
+    }
+
+    async fn admit_batch(
+        &self,
+        record: &AgentRecord,
+        batch: &[QueuedTurn],
+    ) -> Result<(RunToken, String, String)> {
+        let id = &record.id;
         let turn_id = uuid::Uuid::new_v4().to_string();
         let mut events = Vec::with_capacity(batch.len());
         for turn in batch {
@@ -629,26 +660,18 @@ impl ProviderRuns {
                 .collect::<Vec<_>>()
                 .join("\n\n")
         };
-        let provider_prompt = format_provider_prompt(&text, &images);
-        // User admission is durable before any prompt can reach a provider.
-        let provider = match self
-            .launch(&record, &provider_prompt, &turn_id, token)
-            .await
-        {
-            Ok(provider) => provider,
-            Err(_) => {
-                let _ = self
-                    .inner
-                    .timeline
-                    .finish_run(
-                        id,
-                        token,
-                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":"Provider startup failed"}),
-                    )
-                    .await;
-                return Err(DispatchError::internal("Provider startup failed"));
-            }
-        };
+        Ok((token, turn_id, format_provider_prompt(&text, &images)))
+    }
+
+    async fn activate(
+        &self,
+        record: &AgentRecord,
+        provider: RunningProvider,
+        token: RunToken,
+        turn_id: String,
+        permit: OwnedSemaphorePermit,
+    ) {
+        let id = &record.id;
         let (stop, stopped) = watch::channel(false);
         let (perm_tx, perm_rx) = mpsc::channel(MAX_PENDING_PERMISSIONS);
         let pending_permissions = Arc::new(Mutex::new(BTreeMap::new()));
@@ -692,7 +715,6 @@ impl ProviderRuns {
                 );
             })
             .await;
-        Ok(())
     }
 
     fn drain_next_queued(
@@ -1004,8 +1026,25 @@ impl ProviderRuns {
             .get("env")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
-        if record.provider == "pi" {
-            let mut prepared = self.prepare_pi(record, false).await?;
+        let prepared = if record.provider == "pi" {
+            PreparedTarget::Pi(Box::new(self.prepare_pi(record, false).await?))
+        } else {
+            PreparedTarget::Codec(self.prepare_codec(record, provider_home, agent_env).await?)
+        };
+        self.send_prepared(record, prepared, text, turn_id, token)
+            .await
+    }
+
+    async fn send_prepared(
+        &self,
+        record: &AgentRecord,
+        prepared: PreparedTarget,
+        text: &str,
+        turn_id: &str,
+        token: RunToken,
+    ) -> Result<RunningProvider> {
+        if let PreparedTarget::Pi(prepared) = prepared {
+            let mut prepared = *prepared;
             if let Err(error) = self
                 .inner
                 .timeline
@@ -1027,7 +1066,9 @@ impl ProviderRuns {
                 turn: Box::new(turn),
             });
         }
-        let mut prepared = self.prepare_codec(record, provider_home, agent_env).await?;
+        let PreparedTarget::Codec(mut prepared) = prepared else {
+            unreachable!()
+        };
         if let Some(handle) = prepared.persistence.take()
             && let Err(error) = self
                 .inner
@@ -1165,6 +1206,9 @@ impl ProviderRuns {
         provider_home: PathBuf,
         agent_env: BTreeMap<String, String>,
     ) -> Result<PreparedCodec> {
+        tokio::fs::create_dir_all(&provider_home)
+            .await
+            .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
         let kind = ProviderKind::try_from(record.provider.as_str())
             .map_err(|_| DispatchError::invalid("Unsupported provider"))?;
         let binary = match kind {
@@ -1253,6 +1297,33 @@ struct PreparedCodec {
 struct PreparedPi {
     session: PiSession,
     persistence: Value,
+}
+
+#[path = "provider_switch_runs.rs"]
+mod switches;
+
+enum PreparedTarget {
+    Codec(PreparedCodec),
+    Pi(Box<PreparedPi>),
+}
+impl PreparedTarget {
+    fn persistence(&self) -> Option<Value> {
+        match self {
+            Self::Codec(prepared) => prepared.persistence.clone(),
+            Self::Pi(prepared) => Some(prepared.persistence.clone()),
+        }
+    }
+
+    async fn close(mut self) {
+        match &mut self {
+            Self::Codec(prepared) => {
+                let _ = prepared.handle.close().await;
+            }
+            Self::Pi(prepared) => {
+                let _ = prepared.session.close().await;
+            }
+        }
+    }
 }
 
 enum RunningProvider {

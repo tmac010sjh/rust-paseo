@@ -13,13 +13,13 @@ const OMITTED: &str = "[Earlier chat history omitted]\n";
     expect(dead_code, reason = "public switch lifecycle is gated")
 )]
 pub(crate) struct HandoffInput {
-    rows: Vec<Value>,
-    has_older: bool,
-    from_provider: String,
-    to_provider: String,
-    agent_title: Option<String>,
-    cwd: Option<String>,
-    budget_chars: Option<usize>,
+    pub(crate) rows: Vec<Value>,
+    pub(crate) has_older: bool,
+    pub(crate) from_provider: String,
+    pub(crate) to_provider: String,
+    pub(crate) agent_title: Option<String>,
+    pub(crate) cwd: Option<String>,
+    pub(crate) budget_chars: Option<usize>,
 }
 
 fn len(text: &str) -> usize {
@@ -115,8 +115,7 @@ fn paseo_leaf(item: &Value) -> Option<String> {
     };
     leaf.filter(|leaf| {
         leaf.split(|ch: char| !ch.is_ascii_alphanumeric())
-            .filter(|s| !s.is_empty())
-            .next_back()
+            .rfind(|s| !s.is_empty())
             != Some("speak")
     })
 }
@@ -437,6 +436,15 @@ pub(crate) fn build(input: &HandoffInput) -> Value {
     json!({"attachment":{"type":"text","mimeType":"text/plain","contextKind":"chat_history","title":"Chat history","text":text},"summary":summary})
 }
 
+/// Native codecs accept text; preserve the released ordering of the separate
+/// history attachment and user block at that final boundary only.
+pub(crate) fn render(handoff: &Value, prompt: &str) -> String {
+    match handoff["attachment"]["text"].as_str() {
+        Some(history) => trim(&format!("{history}\n\n{prompt}")).to_owned(),
+        None => prompt.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -450,10 +458,7 @@ mod tests {
             let input = serde_json::from_value(case["input"].clone()).unwrap();
             let result = build(&input);
             assert_eq!(result, case["result"], "{}", case["name"]);
-            let prompt = result["attachment"]["text"]
-                .as_str()
-                .map(|text| format!("{text}\n\ntarget prompt"))
-                .unwrap_or_else(|| "target prompt".into());
+            let prompt = render(&result, "target prompt");
             assert_eq!(prompt, case["renderedPrompt"], "{}", case["name"]);
             assert!(!prompt.contains("must not copy"));
         }
