@@ -183,6 +183,10 @@ Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以
 
 切换生命周期尚未接通时不得接受公开 switch RPC 或开放 `providerSwitching`；若内部队列已有切换记录，必须保留并 hold，禁止发送到当前 Provider 作为普通文字。现有 `sessionMode` 发送仍保持 unsupported，直至真实 Provider 设置执行完成。队列基础阶段不能冒充完整切换功能；后续仍需目标 session 预启动、切换 intent/marker 原子恢复、首 turn 失败边界和旧客户端 marker 过滤等独立验收。
 
+## 20. 第 9 轮切换 Timeline 分段合同（实现前）
+
+只读核对 v0.21 `TimelineProjection.appendProjected/resetProviderSegment`：`provider_switch` marker 开启新分段并清除 tool_call 的旧 identity 映射，避免新 Provider 复用 callId 时覆盖历史；plugin stable identity 按上游保留（仅历史投影合同，不新增插件能力）。同一个 Provider 内继续遵守既有同 turn 生命周期合并。历史每行已有 provider 时保留来源，不可全部改标为 Agent 当前 provider；缺省行沿用既有 fallback。marker 作为普通可分页行，前后 assistant/reasoning 不跨 marker 合并。先用真实 v0.21 投影 helper 冻结多次切换、相同 callId/turnId、工具生命周期、混合来源与全部 tail/before/after 页结果，再接入 Rust 投影。此阶段仍不开放 `providerSwitching` 或 `timelineRewindOperations`，不宣称已有 marker 生命周期或 retirement；旧客户端 marker 可见性在公开切换 RPC 接通前另验。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

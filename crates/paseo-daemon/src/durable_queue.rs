@@ -30,12 +30,20 @@ pub(crate) struct QueuedTurn {
     pub dispatching: bool,
     #[serde(default)]
     pub urgent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_switch: Option<paseo_protocol::QueuedProviderSwitch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_mode: Option<String>,
 }
 impl QueuedTurn {
     pub fn payload(&self) -> Value {
         let mut payload = json!({"id":self.id,"seq":self.seq,"enqueuedAt":self.enqueued_at,
             "text":self.text,"sender":self.sender,"held":self.held,
             "state":if self.dispatching {"dispatching"} else {"queued"}});
+        if let Some(switch) = &self.provider_switch {
+            payload["providerSwitch"] =
+                serde_json::to_value(switch).expect("typed provider switch");
+        }
         if !self.images.is_empty() {
             payload["attachments"] = json!(self.images.iter().map(|image| json!({"type":"uploaded_file","role":"image",
                 "id":image["id"],"fileName":image["fileName"],"mimeType":image["mimeType"],"size":image["size"],"path":image["path"]})).collect::<Vec<_>>());
@@ -343,17 +351,24 @@ impl DurableQueue {
         let cell = cell.lock_owned().await;
         let mut next = cell.saved.clone();
         let mut batch = Vec::new();
+        let mut mode: Option<&str> = None;
         for item in &mut next.items {
             if item.held || item.dispatching {
                 break;
             }
-            let command = is_command(&item.text);
-            if !batch.is_empty() && command {
+            // Released v0.21 delivery dispatchGroups: switches and human
+            // commands travel alone. Agent slash text is ordinary message text.
+            let alone = item.provider_switch.is_some()
+                || (item.sender["kind"] == "user" && is_command(&item.text));
+            let next_mode = item.session_mode.as_deref();
+            let conflicting_mode = next_mode.is_some() && mode != next_mode;
+            if !batch.is_empty() && (alone || conflicting_mode) {
                 break;
             }
+            mode = mode.or(next_mode);
             item.dispatching = true;
             batch.push(item.clone());
-            if command || through == Some(item.id.as_str()) {
+            if alone || through == Some(item.id.as_str()) {
                 break;
             }
         }

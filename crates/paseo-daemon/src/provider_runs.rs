@@ -498,6 +498,8 @@ impl ProviderRuns {
             held: false,
             dispatching: false,
             urgent: false,
+            provider_switch: None,
+            session_mode: None,
         };
         let running = self
             .inner
@@ -560,6 +562,16 @@ impl ProviderRuns {
     }
 
     async fn start_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
+        // Until their lifecycle is wired, retain restored switch/mode messages
+        // as held queue entries. Never send them as ordinary source prompts.
+        if batch
+            .iter()
+            .any(|turn| turn.provider_switch.is_some() || turn.session_mode.is_some())
+        {
+            return Err(DispatchError::unsupported(
+                "Queued provider changes are not integrated yet",
+            ));
+        }
         let record = self
             .inner
             .storage
@@ -875,6 +887,11 @@ impl ProviderRuns {
             } else {
                 self.inner.queues.retry(id, &turn.id).await?;
             }
+        }
+        if result.is_err() {
+            // A rejected turn start pauses the entire remaining inbox, including
+            // later boundary groups. A new prompt or promotion may reopen it.
+            self.inner.queues.hold(id, true).await?;
         }
         result?;
         Ok(dispatched)

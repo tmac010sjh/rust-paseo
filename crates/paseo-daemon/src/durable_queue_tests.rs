@@ -13,8 +13,157 @@ fn turn(id: &str) -> QueuedTurn {
         held: false,
         dispatching: false,
         urgent: false,
+        provider_switch: None,
+        session_mode: None,
     }
 }
+#[tokio::test]
+async fn released_node_delivery_switch_mode_and_command_groups_survive_restart() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/switch-queue-oracle.json"
+    ))
+    .unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("queues");
+        let mut queue = DurableQueue::new(root.clone());
+        for message in case["messages"].as_array().unwrap() {
+            let mut item = turn(message["id"].as_str().unwrap());
+            item.text = message["text"].as_str().unwrap().to_owned();
+            item.provider_switch = message
+                .get("providerSwitch")
+                .map(|value| serde_json::from_value(value.clone()).unwrap());
+            item.session_mode = message["sessionMode"].as_str().map(str::to_owned);
+            if let Some(source) = message.get("source") {
+                item.sender = json!({"kind":"agent_message","agentId":source["agentId"]});
+            }
+            queue.enqueue("fixture-agent", item).await.unwrap();
+        }
+        let held = case["initial"][0]["held"] == true;
+        if held {
+            queue.hold("fixture-agent", true).await.unwrap();
+        }
+        // Reopen before every batch to verify these are durable boundaries,
+        // including null versus omitted provider settings and implicit modes.
+        queue = DurableQueue::new(root.clone());
+        let payloads = |items: Vec<QueuedTurn>| {
+            json!(items.iter().map(QueuedTurn::payload).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            payloads(queue.list("fixture-agent").await.unwrap()),
+            case["initial"],
+            "{}",
+            case["name"]
+        );
+        let snapshot = queue.sync("fixture-agent", &Value::Null).await.unwrap();
+        for (actual, expected) in snapshot["snapshot"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(case["initial"].as_array().unwrap())
+        {
+            assert_eq!(&actual["value"], expected);
+        }
+        if held {
+            assert!(
+                queue
+                    .claim_batch("fixture-agent", None)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+            let last = case["messages"].as_array().unwrap().last().unwrap()["id"]
+                .as_str()
+                .unwrap();
+            queue.promote("fixture-agent", last).await.unwrap().unwrap();
+        }
+        for (index, expected) in case["groups"].as_array().unwrap().iter().enumerate() {
+            queue = DurableQueue::new(root.clone());
+            let mut batch = queue.claim_batch("fixture-agent", None).await.unwrap();
+            if index == 0 && case.get("rejectionState").is_some() {
+                for item in &batch {
+                    queue.retry("fixture-agent", &item.id).await.unwrap();
+                }
+                queue.hold("fixture-agent", true).await.unwrap();
+                assert_eq!(
+                    payloads(queue.list("fixture-agent").await.unwrap()),
+                    case["rejectionState"]
+                );
+                queue = DurableQueue::new(root.clone());
+                assert!(
+                    queue
+                        .claim_batch("fixture-agent", None)
+                        .await
+                        .unwrap()
+                        .is_empty()
+                );
+                queue
+                    .promote("fixture-agent", &batch[0].id)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                // A following prompt/turn may release the held suffix later.
+                batch = queue.claim_batch("fixture-agent", None).await.unwrap();
+            }
+            let mut actual = json!({"ids":batch.iter().map(|item| &item.id).collect::<Vec<_>>()});
+            if let Some(switch) = batch.first().and_then(|item| item.provider_switch.as_ref()) {
+                actual["providerSwitch"] = serde_json::to_value(switch).unwrap();
+            }
+            if let Some(mode) = batch
+                .iter()
+                .rev()
+                .find_map(|item| item.session_mode.as_ref())
+            {
+                actual["sessionMode"] = json!(mode);
+            }
+            assert_eq!(actual, *expected, "{} group {index}", case["name"]);
+            for item in batch {
+                queue.complete("fixture-agent", &item.id).await.unwrap();
+            }
+            queue.hold("fixture-agent", false).await.unwrap();
+        }
+        assert!(queue.list("fixture-agent").await.unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn switch_data_and_legacy_queue_shapes_are_preserved_on_failed_commit() {
+    let home = tempfile::tempdir().unwrap();
+    let queue = DurableQueue::new(home.path().join("queues"));
+    let mut legacy = serde_json::to_value(turn("legacy")).unwrap();
+    legacy.as_object_mut().unwrap().remove("urgent");
+    assert!(legacy.get("provider_switch").is_none());
+    assert!(legacy.get("session_mode").is_none());
+    let restored: QueuedTurn = serde_json::from_value(legacy).unwrap();
+    assert!(restored.provider_switch.is_none());
+    assert!(restored.session_mode.is_none());
+    queue.enqueue("agent", restored).await.unwrap();
+    let mut switched = turn("switch");
+    switched.provider_switch = Some(
+        serde_json::from_value(json!({
+            "provider":"pi","model":null,"thinkingOptionId":null,"providerOptions":{"offline":true}
+        }))
+        .unwrap(),
+    );
+    queue.enqueue("agent", switched).await.unwrap();
+    let before = queue.sync("agent", &Value::Null).await.unwrap();
+    let mut changes = queue.subscribe("agent").await.unwrap();
+    let destination = queue.path("agent");
+    std::fs::remove_file(&destination).unwrap();
+    std::fs::create_dir(&destination).unwrap();
+    assert!(queue.claim_batch("agent", None).await.is_err());
+    assert_eq!(queue.sync("agent", &Value::Null).await.unwrap(), before);
+    assert!(changes.try_recv().is_err());
+    let items = queue.list("agent").await.unwrap();
+    assert!(!items[0].dispatching && !items[1].dispatching);
+    assert!(items[1].payload()["providerSwitch"].get("modeId").is_none());
+    assert!(items[1].payload()["providerSwitch"]["model"].is_null());
+    assert!(
+        serde_json::from_value::<paseo_protocol::QueuedProviderSwitch>(json!({"provider":4}))
+            .is_err()
+    );
+}
+
 #[tokio::test]
 async fn real_node_transition_and_sync_oracle() {
     let fixture: Value = serde_json::from_str(include_str!(

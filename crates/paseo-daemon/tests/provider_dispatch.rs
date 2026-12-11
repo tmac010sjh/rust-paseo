@@ -182,6 +182,78 @@ async fn reaped(logs: Vec<Value>) {
     .unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restored_provider_switch_is_held_without_sending_source_prompt_or_suffix() {
+    let fixture = Fixture::new(1).await;
+    let agent = fixture.create("claude").await;
+    fixture.dispatcher.shutdown().await;
+    let queue_path = fixture.home.path().join("agent-queues").join(format!(
+        "{}.json",
+        paseo_storage::request_fingerprint(&json!(agent))
+    ));
+    let item = |id: &str, seq: u64| {
+        json!({
+            "id":id,"seq":seq,"enqueued_at":"2026-01-01T00:00:00.000Z",
+            "text":"must not reach the source provider","message_id":id,"images":[],
+            "fingerprint":format!("fp-{id}"),"sender":{"kind":"user"},
+            "held":false,"dispatching":false,"urgent":false
+        })
+    };
+    let mut switched = item("switch", 1);
+    switched["provider_switch"] = json!({"provider":"pi","model":null});
+    paseo_storage::write_json_atomic(
+        &queue_path,
+        &json!({
+            "next_seq":3,"items":[switched,item("suffix",2)]
+        }),
+    )
+    .unwrap();
+    let reopened =
+        SessionDispatcher::open_with_providers(fixture.home.path(), fixture.config.clone())
+            .await
+            .unwrap();
+    let features = reopened.initial_state();
+    assert_ne!(features["payload"]["features"]["providerSwitching"], true);
+    let response = reopened
+        .dispatch(json!({
+            "type":"agent.queue.promote.request","requestId":"promote-switch",
+            "agentId":agent,"messageId":"switch","activeTurnBehavior":"interrupt"
+        }))
+        .await;
+    assert_eq!(response["payload"]["promoted"], false, "{response}");
+    let queue = reopened
+        .dispatch(json!({
+            "type":"agent.queue.sync.request","requestId":"read-switch",
+            "args":{"agentId":agent}
+        }))
+        .await;
+    let entries = queue["payload"]["snapshot"]["items"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(entry["value"]["held"], true);
+        assert_eq!(entry["value"]["state"], "queued");
+    }
+    assert_eq!(
+        entries[0]["value"]["providerSwitch"],
+        json!({"provider":"pi","model":null})
+    );
+    assert_eq!(queue["payload"]["snapshot"]["meta"]["held"], true);
+    assert!(fixture.logs("prompt").await.is_empty());
+    assert!(fixture.logs("spawn").await.is_empty());
+    let state = reopened
+        .dispatch(json!({
+            "type":"fetch_agent_request","requestId":"inspect-switch","agentId":agent
+        }))
+        .await;
+    assert_eq!(state["payload"]["agent"]["provider"], "claude");
+    assert_eq!(state["payload"]["agent"]["status"], "idle");
+    reopened.shutdown().await;
+    let persisted: Value =
+        serde_json::from_slice(&tokio::fs::read(queue_path).await.unwrap()).unwrap();
+    assert_eq!(persisted["items"][0]["provider_switch"]["provider"], "pi");
+    assert_eq!(persisted["items"][1]["held"], true);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn all_three_real_process_adapters_deliver_durable_turns_over_websocket() {
     let fixture = Fixture::new(3).await;
