@@ -1141,6 +1141,7 @@ dependencies = [
  "libc",
  "paseo-daemon",
  "paseo-protocol",
+ "paseo-storage",
  "serde",
  "serde_json",
  "tempfile",

@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 6 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 8 轮正式集成；密码接线 `9b8ca06` 已通过真实新旧 SDK / v0.21 CLI 门禁；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -162,6 +162,14 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 后续只读实跑发现一个上游公开入口差异：v0.21 CLI `daemon set-password` 内部虽有远程 endpoint 分支，命令注册仍带 local-operation gate，直接 `--host` 实际返回 `LOCAL_OPERATION`。因此本阶段按发布版真实合同用临时 `--home` 与活跃 discovery 验证在线 remove；不修改上游或绕过它的入口限制，不宣称官方 CLI 已支持远程此命令。SDK 的远程 set/remove 另行验收。
 
 后续 Provider 切换及 rewind 继续遵循 §8 的两阶段提交合同；每阶段单独提交和测试，不因密码放行提前宣告其他 features。尚未实现的脚本隧道和 OOS 工具保持 unsupported。性能/RSS 必须经三个串行隔离样本实测后报告，不能使用测试耗时代替业务请求延迟。
+
+## 16. Rust CLI 密码命令合同（实现前）
+
+补齐发布版核心入口 `daemon set-password [--remove]`，按实测的 local-only 注册语义拒绝显式 `--host`，只选择用户给出的隔离 `--home`。设置/修改从 TTY 无回显读取并二次确认（UTF-8 1..72 字节）；不增加明文 argv、文件或 JSON 输入旗标，非 TTY 固定错误，取消和任何返回均恢复终端状态。`--remove` 无需交互。在线时优先当前 home 的 localCredential，feature 为 true 则调用正常密码 RPC，带上必要的当前连接密码，仅输出布尔状态、断开数和配置路径。在线 RPC 拒绝不得静默转为本地保存；旧 daemon 不支持该 feature 或无运行实例时仅修改本地配置，走共享私有原子事务和异步 bcrypt，不宣称已在线生效。保留显式准入 mode、不隐式开启 nodeCompatible；离线结果在 strict 模式下明确说明该模式不使用密码。TTY 验证需覆盖正常确认、取消、过长/UTF-8、恢复 echo 及输出不含输入；集成验证覆盖 live remove、offline set/remove、配置保留和拒绝后不写盘。
+
+## 17. Provider 设置防陈旧写（实现前）
+
+现有 mode/model/thinking setter 必须在持有同一 Agent 生命周期锁并读取最新持久记录后，检查 v0.21 的 `expectedProvider`。不匹配时按官方 `AgentConfigSession` 返回该 setter 的 `accepted=false` 响应，不写配置、不更改 updatedAt；匹配或省略时保留旧客户端合同。检查先于 mode/model/thinking 值的 provider 语义校验，防止陈旧页面的值用于新 provider。`agent.config.apply` 和 options 尚未完整支持时继续 unsupported，不因本小阶段开放 `providerSwitching`。测试覆盖三个 setter 的陈旧拒绝、匹配成功、旧版省略行为与重启后的配置不变。
 
 ## 11. 第 4 轮队列实现前合同
 

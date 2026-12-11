@@ -362,6 +362,11 @@ pub enum DaemonCommand {
         #[arg(long, default_value = "3", value_parser = parse_seconds)]
         kill_timeout: f64,
     },
+    SetPassword {
+        /// Remove the daemon password without prompting
+        #[arg(long)]
+        remove: bool,
+    },
     Status,
 }
 
