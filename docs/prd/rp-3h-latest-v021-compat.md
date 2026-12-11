@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 18 轮正式迭代；`58db3cd` 已通过真实发布 SDK/CLI 切换差分并开放 providerSwitching。`2516b33` 修正切换选项入队和 checkout 突发测试；discovery 公开持久化 RPC 测试已通过，正在补真实 SDK 差分与完整门禁，完整 rewind 与配置/工具合同仍待完成。
+- 状态：第 19 轮正式迭代；`58db3cd` 已通过真实发布 SDK/CLI 切换差分并开放 providerSwitching。`9997779` 发现公开 RPC 与核心 Workspace 活动差分已通过；全树门禁发现旧目录测试仍假定创建顺序及 includeInternal 可见性，按下述 §33 修复后重跑。完整 attention、rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -294,6 +294,12 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 Workspace 显式 status_priority 排序还依赖真实活动聚合；原 descriptor 固定 done 不能满足该合同。先冻结发布版 WorkspaceDirectory 的 Agent root/descendant、同 cwd 不同 workspace、父链循环、background/archived 隐藏、waitingOn/permission/error/attention 优先级和状态进入时间向量。Rust 应基于当前 snapshot 按 workspaceId 聚合一次，分页前计算排序值；不能按路径扩散状态。lastUserMessageAt 取非 internal/background Agent 的最大持久人工消息时间（归档 Agent 仍参与），descriptor 与 direct fetch 返回一致。历史桶按 workspace 分片保存，短锁不跨 await；相同桶保留 enteredAt、桶改变取当前时间，初次从贡献者/创建时间推断。未实现的 terminal 活动探测与 Provider 原生 subagent 活动来源不伪造。旧连接不支持 workspace_waiting_status 时仅在线缆输出把 waiting 映射为 running，排序仍按真实 waiting 优先级，保持分页游标稳定。
 
 阶段实测：discovery 纯 Oracle 105 组文本分级、6 组 metadata、42 组 Workspace 过滤、24 组 Agent query / 24 组显式排序、80 页 Workspace 及 3 个错误游标冻结通过；Rust 4 项纯匹配/分页回归与 4 项公开目录集成通过。Workspace 活动 Oracle 22 组/27 步及 Rust 对拍、真实 dispatcher 的现代/legacy waiting 降级均通过。真实 Node/Rust 新旧 SDK 各 40 用例/75 页结果一致，包含运行中离线 turn、项目 ID vs 路径、active scope、labels/status/thinking 组合、目录及查询分页；构建和 fmt 通过。未完成全树门禁前不据此开放 discoveryQuery；这些结果不代表终端活动探测、attention 完整生命周期或原生 subagent 活动已实现。
+
+## 33. 第 19 轮全树门禁与 attention 生命周期（实现前）
+
+`9997779` 完整 workspace 测试在 48 组/414 项通过后停于 `session_dispatch::paging_and_visibility_filter_without_unbounded_listing`：其假定 Agent 默认按创建顺序分页，并要求 includeInternal 暴露内部 Agent，与 §31–32 真实 Node Oracle 的 updated_at 倒序和 internal 恒隐藏冲突。本轮让该分页测试显式指定 title 升序并设置唯一标题，继续断言两页完整、无重复、总数/游标；内部 Agent 即使 includeInternal 也不可见。新的默认顺序已有 discovery Node 值游标与公开 SDK 差分覆盖，不修改运行时代码来适配旧断言，也不把该失败日志报告为全树通过。
+
+下一阶段先对照发布版 AgentManager 的 attention 状态转换与 Session workspace clear/mark_unread：finished/error 为边沿触发的未读状态，清除后不能被普通快照/重复状态更新重新置位；新运行清除旧 attention；pending permission、内部/背景/归档 Agent 的规则独立验证。持久字段、运行时状态、发现 requiresAttention 过滤与 Workspace 聚合必须一致，修改走每 Agent 生命周期/单 writer 所有权且阻塞 I/O 离开 worker。先以独立只读 Node Oracle 冻结状态转换、冷记录和 Workspace 身份边界，再接线 Rust 并验公开 SDK/重启；完成前不开放 discoveryQuery，不将通知推送/OOS 功能混入本阶段。
 
 ## 11. 第 4 轮队列实现前合同
 

@@ -221,24 +221,33 @@ async fn paging_and_visibility_filter_without_unbounded_listing() {
     let fixture = Fixture::new().await;
     let ws = fixture.workspace().await;
     for id in ["a", "b", "c"] {
-        fixture.call(fixture.agent_request(&ws, id)).await;
+        let mut request = fixture.agent_request(&ws, id);
+        request["config"]["title"] = json!(id);
+        fixture.call(request).await;
     }
     let mut hidden = fixture.agent_request(&ws, "hidden");
     hidden["internal"] = json!(true);
     fixture.call(hidden).await;
     let first = fixture
-        .call(json!({"type":"fetch_agents_request","requestId":"page1","page":{"limit":2}}))
+        .call(json!({"type":"fetch_agents_request","requestId":"page1","sort":[{"key":"title","direction":"asc"}],"page":{"limit":2}}))
         .await;
     assert_eq!(first["payload"]["entries"].as_array().unwrap().len(), 2);
     assert_eq!(first["payload"]["pageInfo"]["hasMore"], true);
-    let second = fixture.call(json!({"type":"fetch_agents_request","requestId":"page2","page":{"limit":2,"cursor":first["payload"]["pageInfo"]["nextCursor"]}})).await;
+    assert_eq!(first["payload"]["entries"][0]["agent"]["id"], agent_id("a"));
+    assert_eq!(first["payload"]["entries"][1]["agent"]["id"], agent_id("b"));
+    assert_eq!(first["payload"]["pageInfo"]["totalCount"], 3);
+    let second = fixture.call(json!({"type":"fetch_agents_request","requestId":"page2","sort":[{"key":"title","direction":"asc"}],"page":{"limit":2,"cursor":first["payload"]["pageInfo"]["nextCursor"]}})).await;
     assert_eq!(second["payload"]["entries"].as_array().unwrap().len(), 1);
     assert_eq!(
         second["payload"]["entries"][0]["agent"]["id"],
         agent_id("c")
     );
+    assert_eq!(second["payload"]["pageInfo"]["hasMore"], false);
+    assert!(second["payload"]["pageInfo"]["nextCursor"].is_null());
+    // Released v0.21 AgentDirectory always hides internal agents, including
+    // when a historical client supplies includeInternal.
     let hidden = fixture.call(json!({"type":"fetch_agents_request","requestId":"all","filter":{"includeInternal":true}})).await;
-    assert_eq!(hidden["payload"]["entries"].as_array().unwrap().len(), 4);
+    assert_eq!(hidden["payload"]["entries"].as_array().unwrap().len(), 3);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
