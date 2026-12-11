@@ -43,8 +43,8 @@ pub struct TailPage {
 
 #[derive(Clone)]
 pub struct TimelineStore {
-    directory: PathBuf,
-    locks: Arc<KeyedLocks>,
+    pub(super) directory: PathBuf,
+    pub(super) locks: Arc<KeyedLocks>,
 }
 
 impl TimelineStore {
@@ -64,6 +64,8 @@ impl TimelineStore {
         let guard = self.locks.get(agent_id).lock_owned().await;
         blocking(move || {
             let _guard = guard;
+            let _transaction = crate::timeline_control::transaction_lock(&path, false)?;
+            crate::timeline_control::recover(&path)?;
             let mut file = match File::open(path) {
                 Ok(file) => file,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -91,15 +93,9 @@ impl TimelineStore {
         let path = self.directory.join(format!("{agent_id}.jsonl"));
         blocking(move || {
             let _guard = guard;
-            fs::create_dir_all(path.parent().unwrap())?;
-            let mut options = OpenOptions::new();
-            options.create(true).read(true).write(true).truncate(false);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(path)?;
+            let _transaction = crate::timeline_control::transaction_lock(&path, true)?;
+            crate::timeline_control::recover(&path)?;
+            let mut file = open_history(&path)?;
             FileExt::lock_exclusive(&file)?;
             let tail = read_tail(&mut file, 1)?;
             let seq = tail
@@ -108,23 +104,45 @@ impl TimelineStore {
                 .map_or(Some(1), |row| row.seq.checked_add(1))
                 .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
             let row = TimelineRow { seq, entry };
-            let mut bytes = serde_json::to_vec(&row)?;
-            if bytes.len() > MAX_ROW {
-                return Err(StorageError::Invalid("timeline row exceeds 4 MiB"));
-            }
-            bytes.push(b'\n');
-            // A process killed during append may leave an incomplete final record.
-            file.set_len(tail.complete_len)?;
-            file.seek(SeekFrom::End(0))?;
-            file.write_all(&bytes)?;
-            file.sync_data()?;
+            write_row(&mut file, tail.complete_len, &row)?;
             Ok(row)
         })
         .await
     }
 }
 
-fn read_tail(file: &mut File, limit: usize) -> Result<TailPage> {
+pub(super) fn open_history(path: &Path) -> Result<File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = OpenOptions::new();
+    options.create(true).read(true).write(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    Ok(options.open(path)?)
+}
+
+pub(super) fn row_bytes(row: &TimelineRow) -> Result<Vec<u8>> {
+    let mut bytes = serde_json::to_vec(row)?;
+    if bytes.len() > MAX_ROW {
+        return Err(StorageError::Invalid("timeline row exceeds 4 MiB"));
+    }
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+pub(super) fn write_row(file: &mut File, complete_len: u64, row: &TimelineRow) -> Result<()> {
+    let bytes = row_bytes(row)?;
+    // A process killed during append may leave an incomplete final record.
+    file.set_len(complete_len)?;
+    file.seek(SeekFrom::Start(complete_len))?;
+    file.write_all(&bytes)?;
+    file.sync_data()?;
+    Ok(())
+}
+
+pub(super) fn read_tail(file: &mut File, limit: usize) -> Result<TailPage> {
     let mut page = TailPage::default();
     let mut position = file.metadata()?.len();
     let mut skipping_suffix = true;

@@ -11,6 +11,7 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
+mod timeline_control;
 
 pub use agents::{AgentRecord, AgentStorage, LoadIssue};
 pub use atomic::{write_file_atomic, write_json_atomic};
@@ -23,6 +24,10 @@ pub use registry::{
     BranchPatch, BranchPatchFence, BranchPatchResult, JsonRegistry, RegistryChange, RegistryCommit,
 };
 pub use timeline::{TailPage, TimelineEntry, TimelineRow, TimelineStore};
+pub use timeline_control::{
+    ProviderSwitchInput, ProviderSwitchIntent, ProviderSwitchPhase, TimelineControl,
+    TimelineRewindIntent,
+};
 
 use std::{io, path::Path};
 
@@ -37,6 +42,14 @@ pub enum StorageError {
     Json(#[from] serde_json::Error),
     #[error("invalid storage value: {0}")]
     Invalid(&'static str),
+    #[error("another timeline provider switch is pending")]
+    TimelineSwitchPending,
+    #[error("another timeline rewind is pending")]
+    TimelineRewindPending,
+    #[error("timeline rewind target not found")]
+    TimelineRewindTarget,
+    #[error("timeline rewind target belongs to a previous provider segment")]
+    TimelineRewindSegmentBoundary,
     #[error("creation request key conflict")]
     RequestConflict,
     #[error("creation resource ID conflict")]

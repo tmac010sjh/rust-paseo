@@ -201,6 +201,14 @@ Provider 切换先落实持久队列的调度边界：`providerSwitch` 必须以
 
 已重建当前 Daemon/CLI 并重新执行两版真实 SDK 对 Node/Rust 的目录（含官方 v0.21 CLI）、队列、通用订阅（含重连/独立释放）、连接客户端、密码 wire 以及密码 `--sdk`（含两版 SDK 和官方 v0.21 CLI 在线 remove）差分，均通过。独立 Oracle 包含协议盘点、两版各 65 项 CLI help、目录/search、queue、switch grouping、switch Timeline、设置 guard、密码状态/竞态、准入、真实 SDK switch 生命周期与 17 项 intent 语义。脱敏汇总和各次日志摘要见 `docs/validation/rp-3h-round10.json`；结果只证明本节阶段，不宣称 Rust 的公开 provider switch/rewind 已实现。没有在本轮重新采样性能；`rp-3h-perf-stage.json` 对应旧 revision `70df8ba`，不能用于证明当前 revision 的性能。
 
+## 23. 第 11 轮切换持久事务与启动修复（实现前）
+
+沿用 §21 的单 writer 所有权，新增每 Agent 私有、有界的 Timeline control 文件，保存 preparing / marker_committed intent、activeSegmentStartSeq 和未完成的 marker redo。begin 不消耗 seq；commit 先以同目录原子替换写入包含完整 marker 行及文件偏移的 redo，再确保 JSONL 行持久化，之后才更新 writer head、投影分段及广播。持久 redo 是提交点；提交点之前失败保留 preparing 且不发布，提交点之后 I/O 失败属于已提交待恢复，后续命令/重启必须先重放，不能作为未提交回滚。redo 校验已有行的 seq、偏移与完整内容，重放幂等、修复未换行尾部，拒绝覆盖不相符的完整历史。成功后保留 redo 直至 intent complete，避免两个文件之间的崩溃窗口；complete 只清 intent/redo，保留分段边界。该 Rust 文件事务方案不冒称与 Node 的数据库文件格式相同。
+
+control 读改写与普通 append/tail 共用 Agent keyed lock，阻塞工作全部在 blocking pool；接受后的 writer 命令不随调用者断线取消。切换 preparing/committed 期间禁止通过 writer 启动另一个普通 run；旧 run token 输出仍服从 generation fence。rewind 仅补持久预约与互斥/segment-boundary 基础，不实现或宣告 retirement 功能。对现有 17 项真实 Node intent 序列逐项对拍，另测提交点前后磁盘故障、部分 marker、重复恢复、取消响应与文件权限。
+
+Daemon 开放服务及创建内存 Agent snapshot 之前逐 Agent 修复：preparing 只 abandon，源配置/历史不变；marker_committed 按 intent 的目标 provider/config/persistence 修复记录，去重保存来源 persistence，清除过时 controls/runtimeInfo/sessionMetrics，状态 closed，然后 complete。配置写失败必须保留 intent 并使启动失败，不能对外暴露源 provider 配目标 marker 的混合状态；修复不启动 Provider、不补发首 prompt、不消费模型额度。公开 provider switch、Pi 预启动、handoff、首 turn、旧客户端 marker 和完整 rewind 仍待后续门禁，本阶段不新增 feature 宣告。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
