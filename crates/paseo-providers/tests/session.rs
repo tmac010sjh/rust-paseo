@@ -386,6 +386,8 @@ async fn persistent_rpc_matches_independent_original_live_session_oracle() {
                 && (value["item"]["type"] == "assistant_message"
                     || value["item"]["type"] == "reasoning")
                 && previous["item"]["type"] == value["item"]["type"]
+                && (value["item"]["type"] != "assistant_message"
+                    || previous["item"]["messageId"] == value["item"]["messageId"])
             {
                 previous["item"]["text"] = json!(format!(
                     "{}{}",

@@ -166,3 +166,11 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 ### 13.2 FrozenRow 保留容量与尾页解码回归
 
 W4.2 的热历史预算不仅核对逻辑行数与编码字节数，也要显式采集 `VecDeque` 实际 capacity、typed shadow 的实际长度/capacity，以及 FrozenRow 解码计数。`durable_timeline_tests.rs` 应证明：600 个连续且互异 assistant message ID 在 512 行上限内保留；超过 1 MiB 的写入按字节上限淘汰；21 行 shadow 与当前冻结尾部一致；可证明安全的 projected tail 返回正确页且不解码冻结行；canonical/fallback 热页仍按需解码并返回正确结果。容量上限需按容器实际 capacity 检查，不能把 `len()` 或 JSON 序列化长度假称为 RSS。 typed adapter 只执行原 `canonical` 所执行的 schema normalization 与安全整数校验，不额外拒绝原实现可接受的 seq=0；序号从 1 开始及连续性由存储写入/历史扫描边界验证。该测试是内存表示与快捷路径的回归，不替代 RSS/VmHWM 实测。
+
+## 14. 第 15 轮：消息身份 Oracle 与正式结果收尾
+
+三对 300 秒正式结果已在 `target/bench-round13/formal.json` 完整保存；不能因交接停留在 pending 状态而重复耗时测量，也不能把 Node 失败基线包装成可比收益。交付前须核对默认 release 构建的两份二进制 SHA256、共用 peer 和负载脚本 SHA256 与正式测量记录一致；任一运行时代码或构建指纹不同，就先解释差异并对实际候选重新验证，不能直接沿用数据。
+
+§12.1 引入了 `ProviderEvent::MessageStart`，但旧 `pi_integration.rs` 仍期待 8 个事件，live Oracle 的 canonical 函数又主动删掉上游 `messageId`。这两处验证与现有消息身份合同冲突。本轮范围补充 `crates/paseo-providers/tests/{pi_integration,session}.rs`、`tools/pi_live_oracle.mjs` 与 `tests/fixtures/live_snapshot.json`：集成测试断言两个有序 MessageStart 及原内容事件；独立 Node live Oracle 保留官方真实 messageId，assistant 合并必须同时匹配消息身份，Rust 比较器遵循相同条件。快照只能由只读 Node v0.18.2 与隔离 fake Pi 实际运行生成，再运行不带 `--write` 的复核和完整 Provider release 测试，不手填期望或忽略身份差异。
+
+最终脱敏证据登记 `docs/validation/rp-4b-high-concurrency-round15.json`：保留逐轮、分命令 P50/P99、吞吐、CPU、RSS、VmHWM、失败计数、流完整性、生命周期清理、构建/脚本指纹与原始报告 SHA256。Rust 三轮目标验收与 compare 完整性分别披露：Node 有失败时 compare 继续退出非零且 `perf_gain`/`mem_reduction` 为 null，不放宽 gate、不减少负载。主机是共享环境，绝对耗时只代表该主机该窗口；正式测量不得与本任务编译交叠。自动验收仍为指定 target 的 `cargo build --release && python3 -B scripts/bench_high_concurrency.py --quick`；fixture quick 只证明引擎自测。

@@ -17,9 +17,10 @@ function canonical(events) {
   const result = [];
   for (const event of events) {
     if (event.type === 'timeline' && ['assistant_message', 'reasoning', 'tool_call'].includes(event.item.type)) {
-      const item = { ...event.item }; delete item.messageId;
+      const item = { ...event.item };
       const previous = result.at(-1);
-      if (['assistant_message', 'reasoning'].includes(item.type) && previous?.item?.type === item.type) previous.item.text += item.text;
+      if (['assistant_message', 'reasoning'].includes(item.type) && previous?.item?.type === item.type
+          && (item.type !== 'assistant_message' || previous.item.messageId === item.messageId)) previous.item.text += item.text;
       else result.push({ type: 'timeline', provider: 'pi', item });
     } else if (['turn_completed', 'turn_failed', 'turn_canceled'].includes(event.type)) {
       const { turnId, metrics, usage, ...terminal } = event;
