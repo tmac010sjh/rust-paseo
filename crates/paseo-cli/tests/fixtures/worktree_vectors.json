@@ -1,0 +1,14 @@
+[
+ {"name":"directory","args":[],"source":{"kind":"directory","path":"/fixture/repo"}},
+ {"name":"branch-off","args":["--new-workspace","worktree","--new-branch","feature/test","--base","main","--worktree-slug","test"],"source":{"kind":"worktree","cwd":"/fixture/repo","action":"branch-off","branchName":"feature/test","baseBranch":"main","worktreeSlug":"test"}},
+ {"name":"checkout-branch","args":["--new-workspace","worktree","--worktree-mode","checkout-branch","--branch","existing"],"source":{"kind":"worktree","cwd":"/fixture/repo","action":"checkout","refName":"existing"}},
+ {"name":"pr-auto-forge","args":["--new-workspace","worktree","--worktree-mode","checkout-pr","--pr-number","12"],"source":{"kind":"worktree","cwd":"/fixture/repo","action":"checkout","checkoutSource":{"kind":"change_request","number":12}}},
+ {"name":"pr-explicit-forge","args":["--worktree","legacy","--worktree-mode","checkout-pr","--pr-number","5","--forge","github"],"source":{"kind":"worktree","cwd":"/fixture/repo","worktreeSlug":"legacy","action":"checkout","checkoutSource":{"kind":"change_request","number":5,"forge":"github"}}},
+ {"name":"missing-branch","args":["--new-workspace","worktree","--worktree-mode","checkout-branch"],"code":"INVALID_OPTIONS"},
+ {"name":"missing-pr-number","args":["--new-workspace","worktree","--worktree-mode","checkout-pr"],"code":"INVALID_OPTIONS"},
+ {"name":"branch-off-rejects-branch","args":["--new-workspace","worktree","--branch","bad"],"code":"INVALID_OPTIONS"},
+ {"name":"checkout-branch-rejects-base","args":["--new-workspace","worktree","--worktree-mode","checkout-branch","--branch","existing","--base","bad"],"code":"INVALID_OPTIONS"},
+ {"name":"checkout-pr-rejects-new-branch","args":["--new-workspace","worktree","--worktree-mode","checkout-pr","--pr-number","2","--new-branch","bad"],"code":"INVALID_OPTIONS"},
+ {"name":"checkout-pr-rejects-branch","args":["--new-workspace","worktree","--worktree-mode","checkout-pr","--pr-number","2","--branch","bad"],"code":"INVALID_OPTIONS"},
+ {"name":"local-rejects-worktree-flags","args":["--branch","bad"],"code":"INVALID_OPTIONS"}
+]

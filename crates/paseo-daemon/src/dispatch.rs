@@ -107,7 +107,31 @@ impl SessionDispatcher {
         home: impl AsRef<Path>,
         config: ProviderLaunchConfig,
     ) -> Result<Arc<Self>> {
+        Self::open_impl(home.as_ref(), config, false)
+            .await
+            .map(|(dispatcher, _)| dispatcher)
+    }
+
+    /// Only the foreground owner may recover and publish a new execution.
+    pub(crate) async fn open_managed(
+        home: &Path,
+        config: ProviderLaunchConfig,
+    ) -> Result<(Arc<Self>, u64)> {
+        Self::open_impl(home, config, true).await
+    }
+
+    async fn open_impl(
+        home: &Path,
+        config: ProviderLaunchConfig,
+        managed: bool,
+    ) -> Result<(Arc<Self>, u64)> {
         let storage = Storage::open(home).await?;
+        let (owner, recovered) = if managed {
+            let (owner, count) = crate::lifecycle::execution::begin(&storage).await?;
+            (Some(owner), count)
+        } else {
+            (None, 0)
+        };
         // GitService::default probes the executable synchronously.
         let git = tokio::task::spawn_blocking(GitService::default)
             .await
@@ -136,9 +160,15 @@ impl SessionDispatcher {
                     .map_err(|_| DispatchError::internal("Agent recovery failed"))?;
             }
         }
-        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::new(
+        let supervisor = config
+            .supervisor_binary
+            .clone()
+            .zip(owner.as_ref())
+            .map(|(binary, owner)| crate::lifecycle::supervisor::launcher(binary, home, owner));
+        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
             storage.clone(),
             manager.clone(),
+            owner,
         ));
         let agent_locks = Arc::new(ResourceLocks::default());
         let providers = ProviderRuns::new(
@@ -146,6 +176,7 @@ impl SessionDispatcher {
             timeline.clone(),
             agent_locks.clone(),
             config,
+            supervisor,
         )?;
         let terminals = TerminalService::new(storage.home.path());
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
@@ -155,19 +186,22 @@ impl SessionDispatcher {
         );
         let hosts = HostStore::open(storage.home.path().to_path_buf(), server_id.clone()).await?;
         let started_at = now();
-        Ok(Arc::new(Self {
-            git_execution,
-            checkout_pipeline,
-            hosts,
-            directory: PersistentDirectory::new(storage, git),
-            terminals,
-            manager,
-            timeline,
-            providers,
-            agent_locks,
-            server_id,
-            started_at,
-        }))
+        Ok((
+            Arc::new(Self {
+                git_execution,
+                checkout_pipeline,
+                hosts,
+                directory: PersistentDirectory::new(storage, git),
+                terminals,
+                manager,
+                timeline,
+                providers,
+                agent_locks,
+                server_id,
+                started_at,
+            }),
+            recovered,
+        ))
     }
 
     pub async fn shutdown(&self) {
@@ -186,13 +220,19 @@ impl SessionDispatcher {
         &self.manager
     }
 
-    /// This is the only unsolicited initialization message in the current profile.
+    /// Compatibility entry point for local-only callers.
     pub fn initial_state(&self) -> Value {
+        self.initial_state_with_relay(false)
+    }
+
+    /// The client uses this capability to reject a legacy downgrade when the
+    /// configured daemon policy requires protected relay endpoint security.
+    pub fn initial_state_with_relay(&self, relay_protected_security: bool) -> Value {
         json!({"type":"status", "payload": {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "directorySync":false, "terminalCollection":true, "creationLifecycle":false,
+            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
@@ -262,6 +302,16 @@ impl SessionDispatcher {
                             &context.stopping,
                             &request,
                         ) {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
+                    } else if request["type"] == "creation.subscribe.request"
+                        && let Some(context) = context
+                    {
+                        match context
+                            .subscribe_creation(self.storage().creations.clone(), &request)
+                            .await
+                        {
                             Ok(()) => return None,
                             Err(error) => Err(error),
                         }
@@ -463,8 +513,11 @@ impl SessionDispatcher {
             }
             "project.remove.request" => self.remove_project(request).await,
             "workspace.create.request" => {
-                let (workspace, creation) = self.create_workspace(request).await?;
+                let (workspace, creation, agent) = self.create_workspace(request).await?;
                 let mut payload = json!({"requestId":id,"workspace":workspace,"setupTerminalId":null,"error":null});
+                if let Some(agent) = agent {
+                    payload["agent"] = agent;
+                }
                 if let Some(creation) = creation {
                     payload["creation"] = creation;
                 }
@@ -479,6 +532,25 @@ impl SessionDispatcher {
                 Ok(reply(
                     "archive_workspace_response",
                     json!({"requestId":id,"workspaceId":ws_id,"archivedAt":timestamp,"error":null}),
+                ))
+            }
+            "creation.subscribe.request" => {
+                let snapshot = self
+                    .storage()
+                    .creations
+                    .read(text(request, "kind")?, text(request, "idempotencyKey")?)
+                    .await?
+                    .map(|record| record.snapshot);
+                Ok(reply(
+                    "creation.subscribe.response",
+                    json!({"requestId":id,"snapshot":snapshot,"error":null}),
+                ))
+            }
+            "create_agent_request" => {
+                let (agent, _) = self.create_agent(request).await?;
+                Ok(reply(
+                    "status",
+                    json!({"status":"agent_created","requestId":id,"agentId":agent["id"],"agent":agent}),
                 ))
             }
             "agent.create.request" => {
@@ -499,7 +571,9 @@ impl SessionDispatcher {
                         Value::Null,
                     )
                 } else {
-                    (Value::Null, Value::Null, json!("Agent not found"))
+                    // Node handleFetchAgent treats an unknown identifier as an empty
+                    // result. A non-null error makes the original SDK throw instead.
+                    (Value::Null, Value::Null, Value::Null)
                 };
                 Ok(reply(
                     "fetch_agent_response",
@@ -722,12 +796,46 @@ impl SessionDispatcher {
         ))
     }
 
-    async fn create_workspace(&self, request: &Value) -> Result<(Value, Option<Value>)> {
+    async fn create_workspace(
+        &self,
+        request: &Value,
+    ) -> Result<(Value, Option<Value>, Option<Value>)> {
+        if request["source"]["kind"] == "worktree" {
+            PersistentDirectory::validate_worktree_request(request)?;
+        }
+        // Resolve the relative agent placement before allocating any resource.
+        // A compound create must never silently move a nested cwd to the root.
+        let relative_agent_cwd = if let Some(agent) = request.get("agent") {
+            let source_key = if request["source"]["kind"] == "directory" {
+                "path"
+            } else {
+                "cwd"
+            };
+            let source =
+                PersistentDirectory::canonical_directory(text(&request["source"], source_key)?)
+                    .await?;
+            let cwd =
+                PersistentDirectory::canonical_directory(text(&agent["config"], "cwd")?).await?;
+            Some(
+                cwd.strip_prefix(source)
+                    .map_err(|_| {
+                        DispatchError::invalid("Agent directory must be inside workspace source")
+                    })?
+                    .to_path_buf(),
+            )
+        } else {
+            None
+        };
         let lease = self.creation_lease("workspace", request).await?;
         if let Some(lease) = &lease {
             let record = lease.read().await?;
             if record.snapshot["phase"] == "completed" {
-                return Ok((record.snapshot["workspace"].clone(), Some(record.snapshot)));
+                let agent = record.snapshot.get("agent").cloned();
+                return Ok((
+                    record.snapshot["workspace"].clone(),
+                    Some(record.snapshot),
+                    agent,
+                ));
             }
             if record.in_flight.is_some() {
                 return Err(DispatchError::conflict(
@@ -744,21 +852,55 @@ impl SessionDispatcher {
             record.in_flight = Some("workspace".into());
             lease.save(record).await?;
         }
-        let workspace = self.directory.create_workspace(&request).await?;
+        // The directory layer owns placement only. Compound modern creation
+        // sequences the agent through the same validated provider path.
+        let mut placement = request.clone();
+        placement.as_object_mut().unwrap().remove("agent");
+        let workspace = self.directory.create_workspace(&placement).await?;
         self.terminals.notify_changed();
+        let agent = if let Some(input) = request.get("agent") {
+            let mut create = input.clone();
+            create["type"] = json!("agent.create.request");
+            create["requestId"] = request["requestId"].clone();
+            create["workspaceId"] = workspace["id"].clone();
+            create["config"]["cwd"] = json!(
+                Path::new(text(&workspace, "workspaceDirectory")?)
+                    .join(relative_agent_cwd.as_ref().expect("compound relative cwd"))
+            );
+            if let Some(key) = request["idempotencyKey"].as_str() {
+                create["idempotencyKey"] = json!(format!("{key}:agent"));
+            }
+            if let Some(lease) = &lease {
+                let mut record = lease.read().await?;
+                record.snapshot["workspaceId"] = workspace["id"].clone();
+                record.snapshot["workspace"] = workspace.clone();
+                record.in_flight = Some("agent".into());
+                lease.save(record).await?;
+            }
+            let create = serde_json::from_value::<ClientSessionMessage>(create)
+                .map_err(|_| DispatchError::invalid("Invalid workspace Agent"))?;
+            let create = serde_json::to_value(create).expect("validated agent request");
+            Some(self.create_agent(&create).await?.0)
+        } else {
+            None
+        };
         let creation = if let Some(lease) = lease {
             let mut record = lease.read().await?;
             record.snapshot["phase"] = json!("completed");
             record.snapshot["revision"] = json!(1);
             record.snapshot["workspaceId"] = workspace["id"].clone();
             record.snapshot["workspace"] = workspace.clone();
+            if let Some(agent) = &agent {
+                record.snapshot["agentId"] = agent["id"].clone();
+                record.snapshot["agent"] = agent.clone();
+            }
             record.in_flight = None;
             lease.save(record.clone()).await?;
             Some(record.snapshot)
         } else {
             None
         };
-        Ok((workspace, creation))
+        Ok((workspace, creation, agent))
     }
 
     async fn create_agent(&self, request: &Value) -> Result<(Value, Option<Value>)> {
@@ -864,7 +1006,10 @@ impl SessionDispatcher {
         let _workspace_guard: Option<(OwnedMutexGuard<()>, Arc<Value>)> =
             if let Some(ws_id) = workspace_id.as_deref() {
                 let guard = self.directory.lock_workspace(ws_id).await?;
-                if guard.1["cwd"] != cwd {
+                if !guard.1["cwd"]
+                    .as_str()
+                    .is_some_and(|root| Path::new(&cwd).starts_with(root))
+                {
                     return Err(DispatchError::invalid(
                         "Agent directory does not match workspace",
                     ));
@@ -1083,7 +1228,7 @@ impl SessionDispatcher {
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
             "model":record.extra.get("model").unwrap_or(&Value::Null),
             "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
-            "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else {"idle"},
+            "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else if record.last_status == "error" {"error"} else {"idle"},
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":supports_persistence,
                 "supportsDynamicModes":true,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
@@ -1101,7 +1246,7 @@ impl SessionDispatcher {
         if let Some(ws_id) = &record.workspace_id {
             snapshot["workspaceId"] = json!(ws_id);
         }
-        for key in ["thinkingOptionId", "internal", "background"] {
+        for key in ["thinkingOptionId", "internal", "background", "lastError"] {
             if let Some(value) = record.extra.get(key) {
                 snapshot[key] = value.clone();
             }

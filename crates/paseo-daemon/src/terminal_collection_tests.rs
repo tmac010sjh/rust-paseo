@@ -6,7 +6,7 @@ use tokio::time::timeout;
 fn json(frame: SessionFrame) -> Value {
     match frame {
         SessionFrame::Json(value) => value,
-        SessionFrame::Binary(_) => panic!("collection frames are JSON"),
+        SessionFrame::Binary(_) | SessionFrame::Stream(_) => panic!("collection frames are JSON"),
     }
 }
 

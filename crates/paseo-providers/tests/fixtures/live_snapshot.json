@@ -25,7 +25,8 @@
           "provider": "pi",
           "item": {
             "type": "assistant_message",
-            "text": "Hello live first"
+            "text": "Hello live first",
+            "messageId": "reply-1"
           }
         },
         {
@@ -82,7 +83,8 @@
           "provider": "pi",
           "item": {
             "type": "assistant_message",
-            "text": "Done."
+            "text": "Done.",
+            "messageId": "reply-2"
           }
         },
         {
@@ -107,7 +109,8 @@
           "provider": "pi",
           "item": {
             "type": "assistant_message",
-            "text": "Hello live second"
+            "text": "Hello live second",
+            "messageId": "reply-1"
           }
         },
         {
@@ -164,7 +167,8 @@
           "provider": "pi",
           "item": {
             "type": "assistant_message",
-            "text": "Done."
+            "text": "Done.",
+            "messageId": "reply-2"
           }
         },
         {

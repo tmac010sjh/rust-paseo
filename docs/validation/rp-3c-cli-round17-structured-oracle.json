@@ -1,0 +1,14 @@
+{
+  "baseline": "@getpaseo/cli@0.18.2",
+  "result": "pass",
+  "transport": "offline pure functions and deterministic response caller",
+  "structured_cases": 13,
+  "workspace_cases": 12,
+  "source_sha256": {
+    "agent-response-loop.js": "050cc69323f2b99ac1c2615e70288fff2ef66b169a698979c52423314bb9c3bd",
+    "chunk-HELCKLNQ.js": "cc6b974e68e76cc7c087fe55589b72e34e7e9520d0216a9ba34b87ca8f20b003"
+  },
+  "limits": "Draft-07 schemas; inline/local schema document and internal refs. External schema URL/file retrieval is intentionally disabled. Validation error wording is implementation-specific.",
+  "source_commit": "fca5e621795a71fef16bb88942ee7533b2e56301",
+  "release_binary_sha256": "82f6f7b108cc6adceb7c7bc8cf83245c3c392a0fde62c9cd759803e9ecc015e3"
+}

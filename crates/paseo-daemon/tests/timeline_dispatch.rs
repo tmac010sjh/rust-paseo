@@ -12,6 +12,9 @@ use tempfile::TempDir;
 use tokio::{net::TcpStream, sync::Barrier, time::timeout};
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
+#[path = "support/outbound_capture.rs"]
+mod outbound_capture;
+
 const AGENT: &str = "00000000-0000-4000-8000-000000000123";
 const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 struct Fixture {
@@ -157,6 +160,7 @@ async fn receive(socket: &mut Socket) -> Value {
     let Message::Text(text) = frame else {
         panic!("expected a session JSON text frame; connection closed or sent a control frame");
     };
+    outbound_capture::capture("local", &text);
     let wrapped: Value = serde_json::from_str(&text).unwrap();
     let response = wrapped["message"].clone();
     serde_json::from_value::<DaemonSessionMessage>(response.clone()).unwrap();

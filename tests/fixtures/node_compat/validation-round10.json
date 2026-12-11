@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "scope": "rp-4a-node-client-compat-e2e-round10",
+  "prd": "docs/prd/rp-4a-node-client-compat-e2e.md",
+  "status": "passed",
+  "implementationCommit": "e61d987",
+  "commands": [
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs",
+      "exitCode": 0,
+      "durationSec": 90.937
+    },
+    {
+      "command": "node --test tests/node_compat/contract.test.mjs tests/node_compat/daemon.test.mjs tests/node_compat/wire.test.mjs",
+      "exitCode": 0,
+      "passed": 46,
+      "failed": 0,
+      "skipped": 0,
+      "rawLog": "target/node-compat/offline-round10.tap",
+      "logSha256": "40f31000bd9967a81185d72e09fa7065ae08c737672786e0c20b6916694950da"
+    }
+  ],
+  "cargo": {
+    "resultGroups": 76,
+    "passed": 480,
+    "failed": 0,
+    "ignored": 0,
+    "includesDoctests": true,
+    "rawLog": "target/node-compat/acceptance-round10.log",
+    "logSha256": "7fa32f2c430de87c14e22e554e6da00b1ba25406e18ff4c36edcde00b379f816"
+  },
+  "integration": {
+    "report": "tests/fixtures/node_compat/integration-round10-report.json",
+    "sha256": "66f742cb84e6aa067fd216ef31f22a54fc80ae408880785c5c98cb42f1a95282",
+    "status": "passed",
+    "fullInterop": true,
+    "summary": {
+      "passed": 97,
+      "failed": 0
+    },
+    "pending": [],
+    "directions": {
+      "node-client-to-rust-daemon": "passed",
+      "node-cli-to-rust-daemon": "passed",
+      "rust-cli-to-node-daemon": "passed",
+      "node-client-protected-relay": "passed"
+    },
+    "referenceVersions": {
+      "cli": "0.18.2",
+      "client": "0.18.2",
+      "protocol": "0.18.2",
+      "server": "0.18.2"
+    }
+  },
+  "sequentialDefaultReplays": [
+    {
+      "replay": 1,
+      "exitCode": 0,
+      "durationSec": 15.663,
+      "summary": {
+        "passed": 97,
+        "failed": 0
+      },
+      "fullInterop": true,
+      "pending": [],
+      "directions": {
+        "node-client-to-rust-daemon": "passed",
+        "node-cli-to-rust-daemon": "passed",
+        "rust-cli-to-node-daemon": "passed",
+        "node-client-protected-relay": "passed"
+      },
+      "report": "target/node-compat/integration-round10-replay1.json",
+      "sha256": "20e1bf7a4f961798ff72761c11dd65f835cc3982c125bcadf64e392afca5ab34",
+      "status": "passed"
+    },
+    {
+      "replay": 2,
+      "exitCode": 0,
+      "durationSec": 19.205,
+      "summary": {
+        "passed": 97,
+        "failed": 0
+      },
+      "fullInterop": true,
+      "pending": [],
+      "directions": {
+        "node-client-to-rust-daemon": "passed",
+        "node-cli-to-rust-daemon": "passed",
+        "rust-cli-to-node-daemon": "passed",
+        "node-client-protected-relay": "passed"
+      },
+      "report": "target/node-compat/integration-round10-replay2.json",
+      "sha256": "162f8741e89824dcf75ebad3acc2243268393c4e28f0fe67e649a2515b9ab981",
+      "status": "passed"
+    }
+  ],
+  "priorOuterFailure": {
+    "report": "tests/fixtures/node_compat/outer-gate-round10-failure.json",
+    "source": "supplied outer-gate excerpt; numeric exit code and Cargo totals unavailable",
+    "knownFailedCheck": "node-sdk-to-rust.workspace",
+    "code": "OPERATION_TIMEOUT",
+    "durationMs": 2004
+  },
+  "unmodifiedDefaultReplay": {
+    "report": "target/node-compat/integration-round10-before-fix.json",
+    "sha256": "a26bdd7abdc74cc7a655ffa408581ae4cf3f647a0d89cb326d6ed69c9dd2d5dc",
+    "status": "passed",
+    "fullInterop": true,
+    "summary": {
+      "passed": 97,
+      "failed": 0
+    },
+    "pending": [],
+    "directions": {
+      "node-client-to-rust-daemon": "passed",
+      "node-cli-to-rust-daemon": "passed",
+      "rust-cli-to-node-daemon": "passed",
+      "node-client-protected-relay": "passed"
+    },
+    "numericExitCodeRecorded": false,
+    "note": "This pre-change successful report establishes the intermittent nature of the supplied failure; it does not replace the final exact command."
+  },
+  "deterministicDeadlineRegression": {
+    "testSource": "tests/node_compat/contract.test.mjs",
+    "formerBudget": {
+      "scope": "deterministic old deadline reproduction with real SDK and schema-validated memory Oracle",
+      "injectedWorkspaceReplyDelayMs": 2200,
+      "oldDeadlineMs": 2000,
+      "expectedCode": "OPERATION_TIMEOUT",
+      "observedCode": "OPERATION_TIMEOUT",
+      "durationMs": 2021,
+      "createRequestCount": 1,
+      "status": "expected-failure-observed"
+    },
+    "newBudget": {
+      "timeoutMsPerRequest": 10000,
+      "workspaceCreateDelayMs": 2200,
+      "workspaceListDelayMs": 2200,
+      "observedCombinedDurationMs": 4427.44,
+      "createRequests": 1,
+      "listRequests": 1,
+      "status": "passed",
+      "source": "offline-round10.tap slow workspace test"
+    },
+    "lostReplies": {
+      "requestTypes": [
+        "workspace.create.request",
+        "fetch_workspaces_request"
+      ],
+      "timeoutMsPerRequest": 80,
+      "expectedCode": "OPERATION_TIMEOUT",
+      "reportStatus": "failed",
+      "fullInterop": false,
+      "pendingPreserved": true,
+      "requestCountPerCase": 1,
+      "status": "passed"
+    },
+    "cleanup": "Each case closes the original SDK and Oracle sockets/timers and removes its private sandbox in finally."
+  },
+  "change": {
+    "realResourceDeadlineMs": 10000,
+    "genericOracleDeadlineMs": 2000,
+    "automaticRetriesAdded": false,
+    "timeoutDiagnosticFields": [
+      "deadline.timeoutMs",
+      "deadline.operation"
+    ],
+    "rustImplementationChanged": false,
+    "goldenChanged": false,
+    "goldenSha256": "54d397289863bdfbeb0a3383d62c42a95e89320440c405b0f800771bb146a744"
+  },
+  "earlierLocalAttempts": [
+    {
+      "scope": "new delayed workspace fixture regression",
+      "passed": 1,
+      "failed": 1,
+      "cause": "Initial fixture omitted required setupTerminalId and creation.agentId. Original schema validation rejected the fixture before a response could be emitted.",
+      "resolution": "Corrected the fixture to the original schema; targeted 2/2 and full offline 46/46 passed. SDK and Rust implementation untouched."
+    }
+  ],
+  "staticChecks": {
+    "changedJsSyntax": "passed",
+    "gitDiffCheck": "passed",
+    "originalGoldenUnchanged": "passed"
+  },
+  "cleanup": {
+    "sandboxDirectoriesRemaining": 0,
+    "suiteProcessesRemaining": 0,
+    "processes": []
+  },
+  "performance": {
+    "newSamplesThisRound": false,
+    "retainedReleaseComparison": "tests/fixtures/node_compat/benchmark-round9-report.json",
+    "note": "Timeout repair does not change or remeasure performance; round9 three sequential release pairs retain their original controlled-workload scope and provider/sampling caveats."
+  },
+  "diagnosisLimits": "Original failed subrequest and exact host contention source were not reproduced. The generic 2s failure boundary was reproduced with the original SDK and a delayed schema-valid workspace reply; deadlines remain finite and missing replies still fail.",
+  "boundaries": [
+    "read-only original 0.18.2 installation",
+    "isolated private homes and random loopback ports only",
+    "no production home or 6767 connection",
+    "no real model, production relay or official UI",
+    "not mixed-load P99/RSS SLO acceptance"
+  ]
+}

@@ -1,0 +1,445 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "source": "real-node-cli-to-memory-oracle",
+  "vectors": [
+    {
+      "id": "status",
+      "args": [
+        "status"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "host": "<endpoint>",
+          "serverId": "compat-oracle",
+          "daemonVersion": "0.18.2",
+          "workerPid": 12345,
+          "daemonNode": "<oracle-runtime>",
+          "providers": [],
+          "relay": null,
+          "connectedDaemon": "reachable"
+        }
+      }
+    },
+    {
+      "id": "project-list",
+      "args": [
+        "project",
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": [
+          {
+            "projectId": "project-oracle",
+            "name": "Compatibility Oracle",
+            "kind": "directory",
+            "path": "<sandbox>/project"
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-create",
+      "args": [
+        "project",
+        "create",
+        "<sandbox>/project"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "projectId": "project-added",
+          "name": "Compatibility Oracle",
+          "kind": "directory",
+          "path": "<sandbox>/project"
+        }
+      }
+    },
+    {
+      "id": "project-list-after-create",
+      "args": [
+        "project",
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": [
+          {
+            "projectId": "project-oracle",
+            "name": "Compatibility Oracle",
+            "kind": "directory",
+            "path": "<sandbox>/project"
+          },
+          {
+            "projectId": "project-added",
+            "name": "Compatibility Oracle",
+            "kind": "directory",
+            "path": "<sandbox>/project"
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-delete",
+      "args": [
+        "project",
+        "delete",
+        "project-added"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "projectId": "project-added",
+          "removedWorkspaceIds": []
+        }
+      }
+    },
+    {
+      "id": "project-list-after-delete",
+      "args": [
+        "project",
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": [
+          {
+            "projectId": "project-oracle",
+            "name": "Compatibility Oracle",
+            "kind": "directory",
+            "path": "<sandbox>/project"
+          }
+        ]
+      }
+    },
+    {
+      "id": "workspace-list",
+      "args": [
+        "workspace",
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": [
+          {
+            "workspaceId": "workspace-oracle",
+            "project": "Compatibility Oracle",
+            "name": "compat-workspace",
+            "isolation": "local",
+            "cwd": "<sandbox>/project",
+            "background": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "args": [
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": [
+          {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "shortId": "1111111",
+            "name": "Compatibility Oracle",
+            "provider": "pi",
+            "thinking": "auto",
+            "status": "running",
+            "cwd": "<sandbox>/project",
+            "created": "<relative-age>",
+            "background": false,
+            "labels": {
+              "suite": "node-compat"
+            },
+            "workspaceId": "workspace-oracle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspect",
+      "args": [
+        "inspect",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "Id": "11111111-1111-4111-8111-111111111111",
+          "Name": "Compatibility Oracle",
+          "Provider": "pi",
+          "Model": "-",
+          "Thinking": "auto",
+          "Status": "running",
+          "Archived": false,
+          "ArchivedAt": null,
+          "Mode": "default",
+          "Cwd": "<sandbox>/project",
+          "CreatedAt": "2026-12-08T00:00:00.000Z",
+          "UpdatedAt": "2026-12-08T00:00:00.000Z",
+          "LastUsage": null,
+          "Capabilities": {
+            "Streaming": true,
+            "Persistence": false,
+            "DynamicModes": false,
+            "McpServers": false
+          },
+          "AvailableModes": [],
+          "PendingPermissions": [],
+          "Worktree": null,
+          "ParentAgentId": null
+        }
+      }
+    },
+    {
+      "id": "logs",
+      "args": [
+        "logs",
+        "11111111-1111-4111-8111-111111111111",
+        "--tail",
+        "10"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "agentId": "11111111-1111-4111-8111-111111111111",
+          "items": [
+            {
+              "type": "user_message",
+              "text": "compat oracle: 中文 / quotes \"hello\" / newline\nsecond line"
+            },
+            {
+              "type": "assistant_message",
+              "text": "compat oracle fixture response (no provider process)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "send",
+      "args": [
+        "send",
+        "11111111-1111-4111-8111-111111111111",
+        "compat oracle: 中文 / quotes \"hello\" / newline\nsecond line",
+        "--no-wait"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "agentId": "11111111-1111-4111-8111-111111111111",
+          "status": "sent",
+          "message": "Message sent, not waiting for completion"
+        }
+      }
+    },
+    {
+      "id": "logs-after-send",
+      "args": [
+        "logs",
+        "11111111-1111-4111-8111-111111111111",
+        "--tail",
+        "10"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "agentId": "11111111-1111-4111-8111-111111111111",
+          "items": [
+            {
+              "type": "user_message",
+              "text": "compat oracle: 中文 / quotes \"hello\" / newline\nsecond line"
+            },
+            {
+              "type": "assistant_message",
+              "text": "compat oracle fixture response (no provider process)"
+            },
+            {
+              "type": "user_message",
+              "text": "compat oracle: 中文 / quotes \"hello\" / newline\nsecond line"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "stop",
+      "args": [
+        "stop",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "stoppedCount": 1,
+          "agentIds": [
+            "11111111-1111-4111-8111-111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "id": "inspect-after-stop",
+      "args": [
+        "inspect",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "Id": "11111111-1111-4111-8111-111111111111",
+          "Name": "Compatibility Oracle",
+          "Provider": "pi",
+          "Model": "-",
+          "Thinking": "auto",
+          "Status": "idle",
+          "Archived": false,
+          "ArchivedAt": null,
+          "Mode": "default",
+          "Cwd": "<sandbox>/project",
+          "CreatedAt": "2026-12-08T00:00:00.000Z",
+          "UpdatedAt": "2026-12-08T00:00:00.000Z",
+          "LastUsage": null,
+          "Capabilities": {
+            "Streaming": true,
+            "Persistence": false,
+            "DynamicModes": false,
+            "McpServers": false
+          },
+          "AvailableModes": [],
+          "PendingPermissions": [],
+          "Worktree": null,
+          "ParentAgentId": null
+        }
+      }
+    },
+    {
+      "id": "archive",
+      "args": [
+        "archive",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "agentId": "11111111-1111-4111-8111-111111111111",
+          "status": "archived",
+          "archivedAt": "2026-12-08T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "inspect-after-archive",
+      "args": [
+        "inspect",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "Id": "11111111-1111-4111-8111-111111111111",
+          "Name": "Compatibility Oracle",
+          "Provider": "pi",
+          "Model": "-",
+          "Thinking": "auto",
+          "Status": "idle",
+          "Archived": true,
+          "ArchivedAt": "2026-12-08T00:00:00.000Z",
+          "Mode": "default",
+          "Cwd": "<sandbox>/project",
+          "CreatedAt": "2026-12-08T00:00:00.000Z",
+          "UpdatedAt": "2026-12-08T00:00:00.000Z",
+          "LastUsage": null,
+          "Capabilities": {
+            "Streaming": true,
+            "Persistence": false,
+            "DynamicModes": false,
+            "McpServers": false
+          },
+          "AvailableModes": [],
+          "PendingPermissions": [],
+          "Worktree": null,
+          "ParentAgentId": null
+        }
+      }
+    },
+    {
+      "id": "list-after-archive",
+      "args": [
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": []
+      }
+    },
+    {
+      "id": "inspect-missing",
+      "args": [
+        "inspect",
+        "missing-agent"
+      ],
+      "result": {
+        "code": 1,
+        "channel": "stderr",
+        "data": {
+          "error": {
+            "code": "AGENT_NOT_FOUND",
+            "message": "Agent not found: missing-agent",
+            "details": "Use \"paseo ls\" to list available agents"
+          }
+        }
+      }
+    },
+    {
+      "id": "workspace-archive",
+      "args": [
+        "workspace",
+        "archive",
+        "workspace-oracle"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": {
+          "workspaceId": "workspace-oracle",
+          "status": "archived",
+          "archivedAt": "2026-12-08T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "workspace-list-after-archive",
+      "args": [
+        "workspace",
+        "ls"
+      ],
+      "result": {
+        "code": 0,
+        "channel": "stdout",
+        "data": []
+      }
+    }
+  ]
+}

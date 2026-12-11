@@ -1,0 +1,419 @@
+//! Local lifecycle shares the daemon's PID ownership, JSON logs and shutdown path.
+use crate::{
+    CliError,
+    args::GlobalArgs,
+    client::{Client, read_instance},
+    output::CommandOutput,
+    target::DaemonTarget,
+};
+use paseo_daemon::{
+    lifecycle::{
+        pid::{PidLockInfo, boot_id, process_identity, read_pid_lock},
+        service::{ForegroundConfig, run_foreground_with_ready},
+        shutdown::{ShutdownCoordinator, ShutdownReason},
+    },
+    provider_runs::ProviderLaunchConfig,
+};
+use serde_json::{Value, json};
+use std::{
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::process::CommandExt,
+    },
+    path::Path,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+
+fn error(code: &str, message: &str) -> CliError {
+    CliError::new(code, message)
+}
+fn local(target: &DaemonTarget) -> Result<&Path, CliError> {
+    match target {
+        DaemonTarget::Local { home } => Ok(home),
+        _ => Err(error(
+            "LOCAL_OPERATION",
+            "Daemon lifecycle requires a local --home",
+        )),
+    }
+}
+pub fn is_alive(instance: &Value) -> bool {
+    let Some(pid) = instance["pid"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
+        return false;
+    };
+    let Ok(identity) = process_identity(pid) else {
+        return false;
+    };
+    let ticks = instance["processStartTicks"]
+        .as_str()
+        .or_else(|| instance["startTicks"].as_str());
+    ticks.is_none_or(|ticks| ticks == identity.start_ticks)
+        && instance["bootId"]
+            .as_str()
+            .is_none_or(|boot| boot == identity.boot_id)
+        && instance["uid"]
+            .as_u64()
+            .is_none_or(|uid| uid == identity.uid as u64)
+}
+fn owned(instance: &PidLockInfo) -> bool {
+    instance.pid > 1
+        && instance.pid != std::process::id()
+        && instance.uid == unsafe { libc::geteuid() }
+        && instance.process_start_ticks.is_some()
+        && boot_id().ok().as_ref() == instance.boot_id.as_ref()
+        && instance.owner_running().unwrap_or(false)
+}
+fn read_owned(home: &Path) -> Result<Option<PidLockInfo>, CliError> {
+    read_pid_lock(home).map_err(|_| {
+        error(
+            "DAEMON_FOREIGN_INSTANCE",
+            "Invalid or unrecognized daemon ownership record; refusing to signal it",
+        )
+    })
+}
+fn output(data: Value, global: &GlobalArgs) {
+    let text = CommandOutput {
+        data,
+        quiet_ids: vec!["daemon".into()],
+        columns: vec![],
+    }
+    .render(global);
+    if !text.is_empty() {
+        println!("{text}");
+    }
+}
+fn started(instance: &PidLockInfo, home: &Path, action: &str) -> Value {
+    json!({"action":action,"home":home,"pid":instance.pid,"listen":instance.listen,"logPath":home.join("daemon.log")})
+}
+fn duration(seconds: f64) -> Result<Duration, CliError> {
+    Duration::try_from_secs_f64(seconds)
+        .map_err(|_| error("INVALID_TIMEOUT", "Invalid lifecycle timeout"))
+}
+
+pub async fn start(
+    target: &DaemonTarget,
+    seconds: f64,
+    listen: Option<&str>,
+    foreground: bool,
+    global: &GlobalArgs,
+) -> Result<(), CliError> {
+    let home = local(target)?;
+    let limit = duration(seconds)?;
+    if let Some(instance) = read_instance(home)?
+        && is_alive(&instance)
+    {
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            if matches!(
+                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                Ok(Ok(_))
+            ) {
+                let current = read_instance(home)?.unwrap_or(instance.clone());
+                output(
+                    json!({"action":"already_running","home":home,"pid":current["pid"],"listen":current["listen"],"logPath":home.join("daemon.log")}),
+                    global,
+                );
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(error(
+                    "DAEMON_NOT_READY",
+                    "Existing daemon did not become ready before the start timeout",
+                ));
+            }
+            if !is_alive(&instance) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    let address: std::net::SocketAddr = listen
+        .unwrap_or("127.0.0.1:0")
+        .parse()
+        .map_err(|_| error("INVALID_LISTEN", "Use a loopback IP and port"))?;
+    if !address.ip().is_loopback() {
+        return Err(error(
+            "INVALID_LISTEN",
+            "Daemon must listen on a loopback address",
+        ));
+    }
+    if foreground {
+        return serve(home, address, Some(global)).await;
+    }
+    let exe = std::env::current_exe()
+        .map_err(|_| error("DAEMON_START_FAILED", "Cannot resolve CLI executable"))?;
+    // Only the lifecycle log worker writes daemon.log; raw stderr must never
+    // inject non-JSON bytes or hold an old inode across rotation.
+    let mut child = Command::new(exe)
+        .arg("--home")
+        .arg(home)
+        .arg("daemon-serve")
+        .arg("--listen")
+        .arg(address.to_string())
+        .env_remove("PASEO_HOST")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(|_| error("DAEMON_START_FAILED", "Cannot spawn daemon process"))?;
+    let deadline = tokio::time::Instant::now() + limit;
+    loop {
+        if let Ok(Some(instance)) = read_owned(home)
+            && instance.listen.is_some()
+            && owned(&instance)
+            && matches!(
+                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                Ok(Ok(_))
+            )
+        {
+            output(
+                started(
+                    &instance,
+                    home,
+                    if instance.pid == child.id() {
+                        "started"
+                    } else {
+                        "already_running"
+                    },
+                ),
+                global,
+            );
+            return Ok(());
+        }
+        if child
+            .try_wait()
+            .map_err(|_| error("DAEMON_START_FAILED", "Cannot observe daemon process"))?
+            .is_some()
+            && !read_owned(home).ok().flatten().as_ref().is_some_and(owned)
+            && !home_locked(home)?
+        {
+            return Err(error(
+                "DAEMON_START_FAILED",
+                "Daemon exited before readiness; inspect the selected home's daemon.log",
+            ));
+        }
+        if tokio::time::Instant::now() >= deadline {
+            // Child is unreaped: this PID cannot have been reused.
+            if child.try_wait().ok().flatten().is_none() {
+                unsafe {
+                    libc::kill(child.id() as i32, libc::SIGTERM);
+                }
+            }
+            return Err(error(
+                "DAEMON_NOT_READY",
+                "Daemon did not become ready before the start timeout",
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A competing child can acquire the stable lock before publishing paseo.pid.
+/// Observing that lock avoids mistaking this safe startup window for failure.
+fn home_locked(home: &Path) -> Result<bool, CliError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(home.join("paseo.pid.lock"))
+    {
+        Ok(file) if file.metadata().is_ok_and(|metadata| metadata.is_file()) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        _ => {
+            return Err(error(
+                "DAEMON_HOME_ERROR",
+                "Cannot inspect daemon ownership lock",
+            ));
+        }
+    };
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = file.unlock();
+            Ok(false)
+        }
+        Err(std::fs::TryLockError::WouldBlock) => Ok(true),
+        Err(_) => Err(error(
+            "DAEMON_HOME_ERROR",
+            "Cannot inspect daemon ownership lock",
+        )),
+    }
+}
+
+pub async fn serve(
+    home: &Path,
+    listen: std::net::SocketAddr,
+    global: Option<&GlobalArgs>,
+) -> Result<(), CliError> {
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .map_err(|_| error("SIGNAL_FAILED", "Cannot listen for terminate"))?;
+    let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
+        .map_err(|_| error("SIGNAL_FAILED", "Cannot listen for interrupt"))?;
+    let shutdown = ShutdownCoordinator::default();
+    let _deadline =
+        paseo_daemon::lifecycle::shutdown::ProcessWatchdog::start(&shutdown).map_err(|_| {
+            error(
+                "SHUTDOWN_WATCHDOG_FAILED",
+                "Cannot initialize shutdown watchdog",
+            )
+        })?;
+    let signals = shutdown.clone();
+    let signal_task = tokio::spawn(async move {
+        signals.request(tokio::select! {
+            _ = terminate.recv() => ShutdownReason::Sigterm,
+            _ = interrupt.recv() => ShutdownReason::Sigint,
+        });
+    });
+    let output_home = home.to_path_buf();
+    let global = global.cloned();
+    let result = run_foreground_with_ready(
+        ForegroundConfig {
+            home: home.to_path_buf(),
+            listen,
+            unix_socket: None,
+            providers: ProviderLaunchConfig {
+                supervisor_binary: Some(std::env::current_exe().map_err(|_| {
+                    CliError::new(
+                        "DAEMON_EXECUTABLE_FAILED",
+                        "Cannot resolve daemon executable",
+                    )
+                })?),
+                ..ProviderLaunchConfig::default()
+            },
+            creations: Default::default(),
+        },
+        shutdown,
+        move |instance| {
+            if let Some(global) = &global {
+                output(started(instance, &output_home, "started"), global);
+            }
+            Ok(())
+        },
+    )
+    .await;
+    signal_task.abort();
+    let _ = signal_task.await;
+    result.map_err(|_| {
+        error(
+            "DAEMON_SERVE_FAILED",
+            "Daemon lifecycle failed; inspect the selected home's daemon.log",
+        )
+    })
+}
+
+pub async fn stop(
+    target: &DaemonTarget,
+    seconds: f64,
+    force: bool,
+    keep_terminals: bool,
+    kill_seconds: f64,
+) -> Result<Value, CliError> {
+    let home = local(target)?;
+    let limit = duration(seconds)?;
+    let kill_limit = duration(kill_seconds)?;
+    if keep_terminals {
+        return Err(error(
+            if force {
+                "INVALID_STOP_OPTIONS"
+            } else {
+                "TERMINALS_KEEP_UNSUPPORTED"
+            },
+            "This daemon cannot preserve terminals across shutdown",
+        ));
+    }
+    let Some(instance) = read_owned(home)? else {
+        return Ok(
+            json!({"action":"not_running","pid":null,"forced":false,"usedLifecycleRpc":false}),
+        );
+    };
+    if !instance
+        .owner_running()
+        .map_err(|_| error("DAEMON_REPLACED", "Cannot verify daemon process identity"))?
+    {
+        return Ok(
+            json!({"action":"not_running","pid":instance.pid,"forced":false,"usedLifecycleRpc":false}),
+        );
+    }
+    if !owned(&instance) {
+        return Err(error(
+            "DAEMON_FOREIGN_INSTANCE",
+            "Refusing to signal a daemon without matching boot, user and process start identity",
+        ));
+    }
+    signal(home, &instance, libc::SIGTERM)?;
+    let stopped = wait_exit(home, &instance, limit).await?;
+    let mut forced = false;
+    if !stopped && force {
+        signal(home, &instance, libc::SIGKILL)?;
+        forced = true;
+    }
+    if !stopped && (!force || !wait_exit(home, &instance, kill_limit).await?) {
+        return Err(error(
+            "STOP_NOT_CONFIRMED",
+            "Timed out waiting for daemon shutdown",
+        ));
+    }
+    // A forced crash leaves the PID journal for the next start to reclaim under
+    // the kernel lock. Never unlink it here after a check-to-delete race.
+    Ok(json!({"action":"stopped","pid":instance.pid,"forced":forced,"usedLifecycleRpc":false}))
+}
+fn signal(home: &Path, instance: &PidLockInfo, signal: i32) -> Result<(), CliError> {
+    if !owned(instance) || read_owned(home)?.as_ref() != Some(instance) {
+        return Err(error(
+            "DAEMON_REPLACED",
+            "Daemon identity changed; refusing to signal it",
+        ));
+    }
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, instance.pid as i32, 0) } as i32;
+    if fd < 0 {
+        return Err(error(
+            "DAEMON_SIGNAL_FAILED",
+            "Cannot pin daemon process for signalling",
+        ));
+    }
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    if !owned(instance) || read_owned(home)?.as_ref() != Some(instance) {
+        return Err(error(
+            "DAEMON_REPLACED",
+            "Daemon identity changed; refusing to signal it",
+        ));
+    }
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            fd.as_raw_fd(),
+            signal,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    };
+    if result < 0 {
+        Err(error(
+            "DAEMON_SIGNAL_FAILED",
+            "Cannot signal the owned daemon",
+        ))
+    } else {
+        Ok(())
+    }
+}
+async fn wait_exit(home: &Path, instance: &PidLockInfo, limit: Duration) -> Result<bool, CliError> {
+    let started = Instant::now();
+    while instance
+        .owner_running()
+        .map_err(|_| error("DAEMON_REPLACED", "Cannot verify daemon process identity"))?
+    {
+        if let Some(current) = read_owned(home)?
+            && current != *instance
+        {
+            return Err(error(
+                "DAEMON_REPLACED",
+                "Daemon ownership changed while stopping",
+            ));
+        }
+        if started.elapsed() >= limit {
+            return Ok(false);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    Ok(true)
+}

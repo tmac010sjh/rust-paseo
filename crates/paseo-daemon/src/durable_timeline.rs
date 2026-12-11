@@ -2,7 +2,10 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     path::Path,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use paseo_storage::{Storage, TimelineEntry, TimelineRow};
@@ -14,6 +17,7 @@ use crate::{
     dispatch::{DispatchError, Result, now, reply},
     manager::{AgentManager, AgentPhase, ManagerError, RunToken},
     sharded::ShardedIndex,
+    stream_capsule::StreamCapsule,
 };
 
 const HISTORY: usize = 512;
@@ -23,6 +27,25 @@ const EVENT_BYTES: usize = 32 * 1024;
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
 const STORAGE_ROW_BYTES: usize = 4 * 1024 * 1024;
+const TAIL_SHADOW: usize = 21;
+
+#[derive(Clone)]
+struct FrozenRow {
+    seq: u64,
+    bytes: Arc<[u8]>,
+}
+
+impl FrozenRow {
+    fn encoded_len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    fn decode(&self, decoded_rows: &AtomicUsize) -> Result<TimelineRow> {
+        decoded_rows.fetch_add(1, Ordering::Relaxed);
+        serde_json::from_slice(&self.bytes)
+            .map_err(|_| DispatchError::internal("Invalid persisted timeline event"))
+    }
+}
 
 enum Command {
     Publish(Option<RunToken>, Value, oneshot::Sender<Result<Value>>),
@@ -40,21 +63,31 @@ struct State {
     epoch: String,
     head: u64,
     bytes: usize,
-    rows: VecDeque<(Arc<TimelineRow>, usize)>,
-    sender: broadcast::Sender<Arc<Value>>,
+    rows: VecDeque<FrozenRow>,
+    typed_tail: VecDeque<Arc<TimelineRow>>,
+    decoded_rows: Arc<AtomicUsize>,
+    sender: broadcast::Sender<Arc<StreamCapsule>>,
+    #[cfg(test)]
+    encoded_capsules: usize,
     turn_id: Option<String>,
+    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
 }
 
 impl State {
-    fn new() -> Self {
+    fn new(owner: Option<crate::lifecycle::execution::ExecutionOwner>) -> Self {
         Self {
             loaded: false,
             epoch: Uuid::new_v4().to_string(),
             head: 0,
             bytes: 0,
             rows: VecDeque::new(),
+            typed_tail: VecDeque::new(),
+            decoded_rows: Arc::new(AtomicUsize::new(0)),
             sender: broadcast::channel(LIVE_EVENTS).0,
+            #[cfg(test)]
+            encoded_capsules: 0,
             turn_id: None,
+            owner,
         }
     }
 
@@ -65,12 +98,35 @@ impl State {
         if self.head != 0 && row.seq != self.head + 1 {
             return Err(DispatchError::internal("Non-contiguous timeline history"));
         }
-        let bytes = serde_json::to_vec(&row).expect("JSON row").len();
-        self.head = row.seq;
-        self.bytes += bytes;
-        self.rows.push_back((Arc::new(row), bytes));
+        let encoded = serde_json::to_vec(&row).expect("JSON row");
+        let typed = Arc::new(row);
+        let frozen = FrozenRow {
+            seq: typed.seq,
+            bytes: Arc::from(encoded.into_boxed_slice()),
+        };
+        self.head = typed.seq;
+        self.bytes += frozen.encoded_len();
+        self.rows.push_back(frozen);
+        self.typed_tail.push_back(typed);
         while self.rows.len() > HISTORY || self.bytes > HISTORY_BYTES {
-            self.bytes -= self.rows.pop_front().expect("retained row").1;
+            self.bytes -= self.rows.pop_front().expect("retained row").encoded_len();
+        }
+        // The shadow is a bounded proof cache, not a second history. Remove
+        // entries that byte eviction removed, then cap it to the 20-row page
+        // plus one boundary witness. A single over-budget row evicts all data.
+        if let Some(first) = self.rows.front() {
+            while self
+                .typed_tail
+                .front()
+                .is_some_and(|row| row.seq < first.seq)
+            {
+                self.typed_tail.pop_front();
+            }
+            while self.typed_tail.len() > TAIL_SHADOW {
+                self.typed_tail.pop_front();
+            }
+        } else {
+            self.typed_tail.clear();
         }
         Ok(())
     }
@@ -149,7 +205,16 @@ impl State {
             self.retain(row)?;
         }
         let wire = reply("agent_stream", payload);
-        let _ = self.sender.send(Arc::new(wire.clone()));
+        // Subscribe commands and publish commands are serialized by this writer.
+        // A concurrent drop can make this encoding unnecessary, but no new reader
+        // can attach between the zero-reader decision and this send.
+        if self.sender.receiver_count() != 0 {
+            #[cfg(test)]
+            {
+                self.encoded_capsules += 1;
+            }
+            let _ = self.sender.send(Arc::new(StreamCapsule::from_wire(&wire)));
+        }
         Ok(wire)
     }
 }
@@ -157,7 +222,17 @@ impl State {
 struct Snapshot {
     epoch: String,
     head: u64,
-    rows: Vec<Arc<TimelineRow>>,
+    rows: Vec<FrozenRow>,
+    typed_tail: Vec<Arc<TimelineRow>>,
+    decoded_rows: Arc<AtomicUsize>,
+    #[cfg(test)]
+    retained_capacity: usize,
+    #[cfg(test)]
+    retained_bytes: usize,
+    #[cfg(test)]
+    shadow_rows: usize,
+    #[cfg(test)]
+    shadow_capacity: usize,
 }
 
 pub(crate) struct DurableTimeline {
@@ -165,29 +240,46 @@ pub(crate) struct DurableTimeline {
     manager: Arc<AgentManager>,
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
     readers: Arc<Semaphore>,
+    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
 }
 
 pub(crate) struct LiveTimeline {
     pub(crate) epoch: String,
     pub(crate) current: bool,
-    receiver: broadcast::Receiver<Arc<Value>>,
+    receiver: broadcast::Receiver<Arc<StreamCapsule>>,
 }
 
 impl LiveTimeline {
     pub(crate) async fn recv(
         &mut self,
     ) -> std::result::Result<Arc<Value>, broadcast::error::RecvError> {
+        self.recv_prepared().await.map(|capsule| capsule.legacy())
+    }
+
+    pub(crate) async fn recv_prepared(
+        &mut self,
+    ) -> std::result::Result<Arc<StreamCapsule>, broadcast::error::RecvError> {
         self.receiver.recv().await
     }
 }
 
 impl DurableTimeline {
+    #[cfg(test)]
     pub(crate) fn new(storage: Storage, manager: Arc<AgentManager>) -> Self {
+        Self::with_owner(storage, manager, None)
+    }
+
+    pub(crate) fn with_owner(
+        storage: Storage,
+        manager: Arc<AgentManager>,
+        owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    ) -> Self {
         Self {
             storage,
             manager,
             cells: ShardedIndex::new(32),
             readers: Arc::new(Semaphore::new(2)),
+            owner,
         }
     }
 
@@ -207,6 +299,7 @@ impl DurableTimeline {
                             self.manager.clone(),
                             id.to_owned(),
                             rx,
+                            self.owner.clone(),
                         ));
                         tx
                     })
@@ -318,14 +411,28 @@ impl DurableTimeline {
                 "Whole-turn paging requires projected history",
             ));
         }
-        let state = self.request(id, Command::Snapshot).await?;
+        let Snapshot {
+            epoch,
+            head,
+            rows,
+            typed_tail,
+            decoded_rows,
+            #[cfg(test)]
+                retained_capacity: _,
+            #[cfg(test)]
+                retained_bytes: _,
+            #[cfg(test)]
+                shadow_rows: _,
+            #[cfg(test)]
+                shadow_capacity: _,
+        } = self.request(id, Command::Snapshot).await?;
         let cursor = request.get("cursor");
         let direction = request["direction"]
             .as_str()
             .unwrap_or(if cursor.is_some() { "after" } else { "tail" });
         let seq = cursor.and_then(|value| value["seq"].as_u64());
-        let stale = cursor.is_some_and(|value| value["epoch"] != state.epoch);
-        let gap = !stale && seq.is_some_and(|value| value > state.head);
+        let stale = cursor.is_some_and(|value| value["epoch"] != epoch);
+        let gap = !stale && seq.is_some_and(|value| value > head);
         let reset = stale || gap;
         let cursor_seq = if reset { None } else { seq };
         let actual_direction = if reset { "tail" } else { direction };
@@ -349,14 +456,32 @@ impl DurableTimeline {
                 .join(format!("{id}.jsonl"));
             let direction = actual_direction.to_owned();
             let provider = agent["provider"].as_str().unwrap_or("unknown").to_owned();
-            let head = state.head;
-            let hot = state.rows.first().is_some_and(|row| row.seq == 1) || head == 0;
+            let hot = rows.first().is_some_and(|row| row.seq == 1) || head == 0;
+            let decoded_rows = decoded_rows.clone();
+            let shadow = typed_tail;
+            let frozen = rows;
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
+                if direction == "tail"
+                    && cursor_seq.is_none()
+                    && !whole_turns
+                    && let Some(selected) = crate::timeline_projection::Projection::assistant_tail(
+                        provider.clone(),
+                        &shadow,
+                        limit,
+                        head,
+                        PAGE_BYTES,
+                    )?
+                {
+                    return Ok(selected);
+                }
                 let mut projected = crate::timeline_projection::Projection::new(provider);
                 if hot {
-                    for row in &state.rows {
-                        projected.append(row)?;
+                    // Frozen hot rows and disk rows intentionally converge on
+                    // Projection::append's single typed-entry adapter.
+                    for row in &frozen {
+                        let decoded = row.decode(&decoded_rows)?;
+                        projected.append(&decoded)?;
                     }
                 } else {
                     scan_history(&path, head, |row| {
@@ -377,14 +502,15 @@ impl DurableTimeline {
             )
         } else {
             let limit = requested_limit.clamp(1, 500) as usize;
-            let hot_start = state.rows.first().map_or(state.head + 1, |row| row.seq);
-            let use_hot = actual_direction == "tail" && state.rows.len() >= limit
+            let hot_start = rows.first().map_or(head + 1, |row| row.seq);
+            let use_hot = actual_direction == "tail" && rows.len() >= limit
                 || actual_direction == "after"
                     && cursor_seq.is_some_and(|value| value.saturating_add(1) >= hot_start);
             let entries = if use_hot {
                 let mut page = Page::new(actual_direction, cursor_seq, limit, PAGE_BYTES);
-                for row in &state.rows {
-                    if !page.push(row)? {
+                for frozen in &rows {
+                    let row = frozen.decode(&decoded_rows)?;
+                    if !page.push(&row)? {
                         break;
                     }
                 }
@@ -397,7 +523,6 @@ impl DurableTimeline {
                     .join("timelines")
                     .join(format!("{id}.jsonl"));
                 let direction = actual_direction.to_owned();
-                let head = state.head;
                 tokio::task::spawn_blocking(move || {
                     disk_page(&path, head, &direction, cursor_seq, limit, PAGE_BYTES)
                 })
@@ -411,20 +536,19 @@ impl DurableTimeline {
             let end = entries.last().and_then(|row| row["seqEnd"].as_u64());
             let has_older =
                 start.map_or(cursor_seq.is_some_and(|value| value > 1), |value| value > 1);
-            let has_newer = end.map_or(
-                cursor_seq.is_some_and(|value| value < state.head),
-                |value| value < state.head,
-            );
+            let has_newer = end.map_or(cursor_seq.is_some_and(|value| value < head), |value| {
+                value < head
+            });
             (entries, start, end, has_older, has_newer)
         };
-        let cursor_value = |seq| json!({"epoch":state.epoch,"seq":seq});
+        let cursor_value = |seq| json!({"epoch":epoch,"seq":seq});
         let mut response = reply(
             "fetch_agent_timeline_response",
             json!({
                 "requestId":request["requestId"],"agentId":id,"agent":agent,
-                "direction":direction,"projection":projection,"epoch":state.epoch,
+                "direction":direction,"projection":projection,"epoch":epoch,
                 "reset":reset,"staleCursor":stale,"gap":gap,
-                "window":{"minSeq":if state.head==0 {0}else{1},"maxSeq":state.head,"nextSeq":state.head+1},
+                "window":{"minSeq":if head==0 {0}else{1},"maxSeq":head,"nextSeq":head+1},
                 "startCursor":start.map(cursor_value),"endCursor":end.map(cursor_value),
                 "hasOlder":has_older,"hasNewer":has_newer,
                 "entries":entries,"error":null
@@ -445,8 +569,9 @@ async fn run_writer(
     manager: Arc<AgentManager>,
     id: String,
     mut commands: mpsc::Receiver<Command>,
+    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
 ) {
-    let mut state = State::new();
+    let mut state = State::new(owner);
     while let Some(command) = commands.recv().await {
         // Failure never latches an empty history. Subsequent commands may retry.
         if let Err(error) = state.load(&storage, &id).await {
@@ -539,7 +664,17 @@ async fn run_writer(
                 let _ = tx.send(Ok(Snapshot {
                     epoch: state.epoch.clone(),
                     head: state.head,
-                    rows: state.rows.iter().map(|(row, _)| row.clone()).collect(),
+                    rows: state.rows.iter().cloned().collect(),
+                    typed_tail: state.typed_tail.iter().cloned().collect(),
+                    decoded_rows: state.decoded_rows.clone(),
+                    #[cfg(test)]
+                    retained_capacity: state.rows.capacity(),
+                    #[cfg(test)]
+                    retained_bytes: state.bytes,
+                    #[cfg(test)]
+                    shadow_rows: state.typed_tail.len(),
+                    #[cfg(test)]
+                    shadow_capacity: state.typed_tail.capacity(),
                 }));
             }
         }

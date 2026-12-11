@@ -3,6 +3,43 @@ use crate::dispatch::SessionDispatcher;
 use std::time::Duration;
 use tokio::time::timeout;
 
+#[tokio::test]
+async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() {
+    let (_home, timeline) = fixture().await;
+    let mut state = State::new(None);
+    state.load(&timeline.storage, AGENT).await.unwrap();
+    state
+        .publish(&timeline.storage, AGENT, event("no readers"), None)
+        .await
+        .unwrap();
+    assert_eq!(state.encoded_capsules, 0);
+    let mut prepared_a = state.sender.subscribe();
+    let mut prepared_b = state.sender.subscribe();
+    let mut old = LiveTimeline {
+        epoch: state.epoch.clone(),
+        current: true,
+        receiver: state.sender.subscribe(),
+    };
+    let wire = state
+        .publish(&timeline.storage, AGENT, event("shared 🦀"), None)
+        .await
+        .unwrap();
+    assert_eq!(state.encoded_capsules, 1);
+    let a = prepared_a.recv().await.unwrap();
+    let b = prepared_b.recv().await.unwrap();
+    assert!(Arc::ptr_eq(&a, &b));
+    assert_eq!(*old.recv().await.unwrap(), wire);
+    assert!(wire["payload"].get("subscriptionId").is_none());
+    let weak = Arc::downgrade(&a);
+    drop((a, b, prepared_a, prepared_b, old));
+    assert!(weak.upgrade().is_none());
+    state
+        .publish(&timeline.storage, AGENT, event("detached"), None)
+        .await
+        .unwrap();
+    assert_eq!(state.encoded_capsules, 1);
+}
+
 const AGENT: &str = "00000000-0000-4000-8000-000000000999";
 async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let home = tempfile::tempdir().unwrap();
@@ -212,17 +249,21 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
             .await
             .unwrap();
     }
-    assert!(
-        timeline
-            .request(AGENT, Command::Snapshot)
-            .await
-            .unwrap()
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert!(snapshot.rows.first().unwrap().seq > 1);
+    assert!(snapshot.rows.len() <= HISTORY);
+    assert!(snapshot.retained_bytes <= HISTORY_BYTES);
+    assert_eq!(
+        snapshot.retained_bytes,
+        snapshot
             .rows
-            .first()
-            .unwrap()
-            .seq
-            > 1
+            .iter()
+            .map(FrozenRow::encoded_len)
+            .sum::<usize>()
     );
+    assert!(snapshot.retained_capacity <= HISTORY * 2);
+    assert!(snapshot.shadow_rows <= TAIL_SHADOW);
+    assert!(snapshot.shadow_capacity <= TAIL_SHADOW * 2);
     assert!(
         timeline
             .receipt(AGENT, "durable-message", "same-input")
@@ -250,6 +291,87 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
             .await
             .unwrap()
     );
+}
+
+#[tokio::test]
+async fn frozen_window_bounds_capacity_and_projected_tail_avoids_row_decode() {
+    let (_home, timeline) = fixture().await;
+    let mut content = String::new();
+    for seq in 1..=600 {
+        content.push_str(
+            &serde_json::to_string(&json!({
+                "seq": seq,
+                "timestamp": "2026-12-09T00:00:00Z",
+                "provider": "pi",
+                "turnId": "one-turn",
+                "item": {
+                    "type": "assistant_message",
+                    "messageId": format!("message-{seq}"),
+                    "text": format!("part-{seq}")
+                }
+            }))
+            .unwrap(),
+        );
+        content.push('\n');
+    }
+    let path = timeline
+        .storage
+        .home
+        .path()
+        .join("timelines")
+        .join(format!("{AGENT}.jsonl"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, content).unwrap();
+
+    let projected = timeline
+        .fetch(
+            &json!({"agentId":AGENT,"direction":"tail","limit":20}),
+            json!({"provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    let entries = projected["payload"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 20);
+    assert_eq!(entries.first().unwrap()["seqStart"], 581);
+    assert_eq!(entries.last().unwrap()["seqEnd"], 600);
+
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(snapshot.rows.len(), HISTORY);
+    assert_eq!(snapshot.rows.first().unwrap().seq, 89);
+    assert!(snapshot.retained_bytes <= HISTORY_BYTES);
+    assert_eq!(
+        snapshot.retained_bytes,
+        snapshot
+            .rows
+            .iter()
+            .map(FrozenRow::encoded_len)
+            .sum::<usize>()
+    );
+    assert!(snapshot.retained_capacity <= HISTORY * 2);
+    assert_eq!(snapshot.shadow_rows, TAIL_SHADOW);
+    assert!(snapshot.shadow_capacity <= TAIL_SHADOW * 2);
+    assert_eq!(snapshot.typed_tail.first().unwrap().seq, 580);
+    assert_eq!(snapshot.typed_tail.last().unwrap().seq, 600);
+    assert_eq!(
+        snapshot.decoded_rows.load(Ordering::Relaxed),
+        0,
+        "the proven projected tail must use the typed shadow without thawing FrozenRows"
+    );
+
+    let canonical = timeline
+        .fetch(
+            &json!({"agentId":AGENT,"projection":"canonical","direction":"tail","limit":20}),
+            json!({"provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        canonical["payload"]["entries"].as_array().unwrap().len(),
+        20
+    );
+    assert_eq!(canonical["payload"]["entries"][0]["seqStart"], 581);
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(snapshot.decoded_rows.load(Ordering::Relaxed), HISTORY);
 }
 
 #[test]

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "source": "User-supplied outer acceptance failure excerpt at the start of round10; not a locally reproduced full report",
+  "prd": "docs/prd/rp-4a-node-client-compat-e2e.md#23-第-10-轮自动验收超时修复合同实现前记录",
+  "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs",
+  "status": "failed",
+  "exitCode": null,
+  "exitCodeNote": "The supplied excerpt does not include a numeric process exit code or Cargo totals.",
+  "checksExcerpt": [
+    { "id": "node-sdk-to-rust.start", "status": "passed", "durationMs": 1848 },
+    { "id": "node-sdk-to-rust.hello", "status": "passed", "durationMs": 4 },
+    { "id": "node-sdk-to-rust.project", "status": "passed", "durationMs": 1141 },
+    { "id": "node-sdk-to-rust.workspace", "status": "failed", "durationMs": 2004, "code": "OPERATION_TIMEOUT" }
+  ],
+  "summary": { "passed": 64, "failed": 1 },
+  "pending": [
+    "node-client-to-rust-daemon",
+    "node-cli-to-rust-daemon",
+    "rust-cli-to-node-daemon",
+    "node-client-protected-relay"
+  ],
+  "error": { "code": "OPERATION_TIMEOUT" },
+  "diagnosisLimits": "The old workspace check contained both create and list requests with generic 2000ms deadlines, so the supplied failure cannot distinguish the timed-out subrequest. Fresh isolated probes and the unmodified 97-check full replay passed. No Rust protocol defect or exact host contention source was reproduced."
+}

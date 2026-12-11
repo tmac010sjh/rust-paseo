@@ -13,6 +13,7 @@ pub struct PiEventTranslator {
     pending_error: Option<String>,
     pending_canceled: bool,
     terminal: Option<TurnStatus>,
+    message_id: Option<String>,
 }
 
 impl PiEventTranslator {
@@ -28,6 +29,14 @@ impl PiEventTranslator {
         match frame.get("type").and_then(Value::as_str).unwrap_or("") {
             "message_start" if frame["message"]["role"] == "assistant" => {
                 self.emitted_bytes.clear();
+                let message_id = frame["message"]["responseId"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned);
+                if message_id.is_some() || self.message_id.is_some() {
+                    self.message_id = message_id.clone();
+                    out.push(ProviderEvent::MessageStart { message_id });
+                }
             }
             "message_update" => {
                 if frame

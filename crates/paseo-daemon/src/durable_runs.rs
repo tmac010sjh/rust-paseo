@@ -9,21 +9,22 @@ impl State {
         key: String,
         fingerprint: String,
     ) -> Result<bool> {
-        let found = self
-            .rows
-            .iter()
-            .rev()
-            .find(|(row, _)| {
-                row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key
-            })
-            .map(|(row, _)| {
-                row.entry
-                    .extra
-                    .get("messageFingerprint")
-                    .cloned()
-                    .unwrap_or(Value::Null)
-            });
-        let found = if found.is_some() || self.rows.front().is_none_or(|(row, _)| row.seq == 1) {
+        let mut found = None;
+        for frozen in self.rows.iter().rev() {
+            let row = frozen.decode(&self.decoded_rows)?;
+            if row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key
+            {
+                found = Some(
+                    row.entry
+                        .extra
+                        .get("messageFingerprint")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                break;
+            }
+        }
+        let found = if found.is_some() || self.rows.front().is_none_or(|row| row.seq == 1) {
             found
         } else {
             let path = storage
@@ -59,7 +60,7 @@ impl State {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
-        if let Err(error) = status(storage, id, "running", true).await {
+        if let Err(error) = status(storage, id, "running", true, self.owner.as_ref()).await {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
@@ -92,7 +93,7 @@ impl State {
             .validate_run(id, token)
             .await
             .map_err(manager_error)?;
-        let persisted = status(storage, id, "idle", false).await;
+        let persisted = status(storage, id, "idle", false, self.owner.as_ref()).await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
@@ -113,7 +114,7 @@ impl State {
         if state.archived {
             return Ok(());
         }
-        status(storage, id, "idle", false).await?;
+        status(storage, id, "idle", false, self.owner.as_ref()).await?;
         if state.phase == AgentPhase::Running {
             let mut event =
                 json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
@@ -144,12 +145,25 @@ async fn status(
     id: &str,
     status: &'static str,
     user_message: bool,
+    owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
 ) -> Result<()> {
     let timestamp = now();
+    let owner = owner.cloned();
     storage
         .agents
         .update(id, move |record| {
             record.last_status = status.into();
+            if let Some(owner) = &owner {
+                record
+                    .extra
+                    .insert("ownerExecutionId".into(), json!(owner.execution_id));
+                record
+                    .extra
+                    .insert("ownerServerId".into(), json!(owner.server_id));
+            }
+            if user_message {
+                record.extra.remove("lastError");
+            }
             record.updated_at = timestamp.clone();
             if user_message {
                 record

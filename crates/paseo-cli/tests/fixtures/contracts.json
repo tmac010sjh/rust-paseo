@@ -1,0 +1,78 @@
+{
+  "nowMs": 1796688000000,
+  "home": "/fixture/user",
+  "agents": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "provider": "pi",
+      "status": "idle",
+      "cwd": "/fixture/user/ws/alpha",
+      "createdAt": "2026-12-08T00:00:00Z",
+      "updatedAt": "2026-12-08T00:00:01Z",
+      "labels": {}
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000002",
+      "provider": "pi",
+      "status": "running",
+      "cwd": "/fixture/user/ws/项目 with spaces",
+      "createdAt": "2026-12-07T23:59:00Z",
+      "updatedAt": "2026-12-08T00:00:01Z",
+      "title": "并行开发\nfixture",
+      "model": "configured/model",
+      "runtimeInfo": {"model": " xc/gpt-fixture "},
+      "effectiveThinkingOptionId": "max",
+      "currentModeId": "default",
+      "background": true,
+      "workspaceId": "wks-fixture",
+      "labels": {"scope": "parallel", "paseo.worktree": "wt-fixture", "paseo.parent-agent-id": "parent-fixture"},
+      "lastUsage": {"inputTokens": 12, "outputTokens": 7, "cachedInputTokens": 3, "totalCostUsd": 0.005},
+      "capabilities": {"supportsStreaming": true, "supportsSessionPersistence": true, "supportsDynamicModes": false},
+      "availableModes": [{"id": "default", "label": "Default", "description": "must not leak into inspect"}],
+      "pendingPermissions": [{"id": "permission-1", "name": "Shell"}, {"id": "permission-2"}]
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000003",
+      "provider": "claude",
+      "status": "error",
+      "cwd": "/fixture/elsewhere",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-08T00:00:01Z",
+      "title": "",
+      "model": " Default ",
+      "runtimeInfo": {"model": " "},
+      "effectiveThinkingOptionId": "",
+      "archivedAt": "2026-12-07T00:00:00Z",
+      "lastUsage": {},
+      "capabilities": {},
+      "availableModes": [],
+      "labels": {"scope": "parallel"}
+    },
+    {
+      "id": "40000000-0000-4000-8000-000000000004",
+      "provider": "codex",
+      "status": "running",
+      "cwd": "/fixture/user/ws/beta",
+      "createdAt": "2026-12-07T23:00:00Z",
+      "updatedAt": "2026-12-08T00:00:01Z",
+      "model": "configured-fallback",
+      "runtimeInfo": {"model": "DEFAULT"},
+      "labels": {"scope": "other"}
+    }
+  ],
+  "listCases": [[], ["--global"], ["--all"], ["--background"], ["--label", "scope=parallel"], ["-a", "--thinking", "max", "--label", "scope=parallel"], ["--label", "scope=other", "--label", "scope=parallel"]],
+  "receipts": [{}, {"deliveryStatus": "queued"}, {"deliveryStatus": "queued", "activeTurnBehavior": "queue", "guidance": "custom queue guidance"}, {"deliveryStatus": "sent", "activeTurnBehavior": "steer"}],
+  "workspaces": [
+    {"id": "wks-1", "projectDisplayName": "Alpha", "name": "Main", "workspaceKind": "directory", "workspaceDirectory": "/fixture/user/ws/alpha"},
+    {"id": "wks-2", "projectDisplayName": "Alpha", "name": "Branch", "workspaceKind": "worktree", "workspaceDirectory": "/fixture/user/ws/branch", "background": true}
+  ],
+  "projects": [{"projectId": "prj-1", "projectDisplayName": "Alpha", "projectKind": "git", "projectRootPath": "/fixture/user/ws/alpha"}],
+  "timeline": [
+    {"type": "user_message", "text": "task"},
+    {"type": "reasoning", "text": "thinking"},
+    {"type": "tool_call", "name": "Shell", "status": "running", "input": {"command": "synthetic"}},
+    {"type": "permission_requested", "id": "permission-1"},
+    {"type": "error", "message": "synthetic error"},
+    {"type": "assistant_message", "text": "<<<PROGRESS_JSON\n{\"done\":false}\n>>>"}
+  ]
+}
