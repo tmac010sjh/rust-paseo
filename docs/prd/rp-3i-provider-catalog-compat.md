@@ -27,6 +27,11 @@
 
 Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_available_models/get_state；Antigravity 复用 `AntigravityCatalog` 的 models/help；Claude 应对照真实 SDK 初始化的模型发现，Codex 应对照 app-server model/list，不能替换为 Pi 或臆造静态模型。尚未实现的发现分支须报错并在交接中列出，不能声称整体 done。
 
+补充只读对照发现（待后续实现解决）：
+
+- Claude `providers/claude/model-discovery.js` 在无 prompt 的 SDK 初始化上调用 `supportedModels()`，禁用持久化、tools、MCP 和 hooks；当前 native codec 尚无目录结果接口。真实 server 的 `fetchCatalog` 另有版本化 curated manifest 与隔离 settings 合并，不能直接搬静态模型或把探测失败当成功。
+- Codex `providers/codex-app-server-agent.js::fetchModelsFromAppServer` 依次 app-server 初始化、`model/list`、`config/read`，关闭连接，不创建 thread。真实 server modes 为 `auto`、`full-access`，版本允许时另有 `auto-review`；当前 `parse_permission_mode` 只兑现部分旧别名，`full-access` 尚不被接受。Claude `auto` 也不能等同 default。必须在目录中只公布可兑现的真实模式，不能绕过本任务禁止修改切换/运行逻辑的边界。这些属于现有执行器与上游合同差异，后续轮次先评估发现子集，不擅改 provider_runs 执行路径。
+
 ## 实现边界与生命周期
 
 - 主要新增 `crates/paseo-daemon/src/provider_catalog.rs`、专属 Rust/Node 测试和夹具；dispatch/lib 只做必要接线。provider_runs 只允许提供可信配置与共享进程预算的只读访问。
@@ -49,6 +54,8 @@ Provider 发现必须分别处理：Pi 复用 `PiProvider::catalog` 的 get_avai
 
 需求记录先于实现。首阶段已接入 Pi / Antigravity 发现和六个公共目录 RPC（models、modes、available、snapshot、features、controls）；Claude/Codex models/modes 与非 Pi controls 明确错误，无伪造空成功。成功快照完整已决，未发布 snapshot 推送/压缩/引用或 providerOptionControls 能力。
 
-首阶段实测：7 个专属 Rust 用例通过（24 同键请求只启动 1 次 Pi，cwd/config 隔离，错误输入零启动，失败 TTL 重试，超时/超大输出/取消和后代回收）；真实 v0.18.2/v0.21.0 SDK 在 direct 与本地 protected Noise Relay 的四个组合均通过。Node server 真实 PiRpcAgentClient 与 ProviderCatalogSession 配合注入离线运行时对照模型映射/模式/features/available/snapshot/未知项；未调用真实模型或真实 server 生产实例。证据 `docs/validation/rp-3i-node-catalog-stage1.json`，脚本 `tests/rp-3i-node-catalog.mjs`。
+首阶段实测：9 个专属 Rust 用例通过（24 同键请求只启动 1 次 Pi，cwd/config 隔离，错误输入零启动，失败 TTL 重试，超时/超大输出/取消和后代回收，取消单个等待者保留共享成功，以及运行中的 Agent 占满唯一预算时目录零启动、取消后目录恢复）；真实 v0.18.2/v0.21.0 SDK 在 direct 与本地 protected Noise Relay 的四个组合均通过。Node server 真实 PiRpcAgentClient 与 ProviderCatalogSession 配合注入离线运行时对照模型映射/模式/features/available/snapshot/未知项；未调用真实模型或真实 server 生产实例。证据 `docs/validation/rp-3i-node-catalog-stage1.json`，脚本 `tests/rp-3i-node-catalog.mjs`。
 
-其余 Provider 发现、共享预算占用专项、缓存容量/关闭竞态补充检查，以及整包门禁完成前保持 done=false；完整页面验收仍归 rp-4c。后续验证写入本任务专属 `docs/validation/rp-3i-*`。
+首阶段全包门禁：`cargo test --locked -p paseo-daemon -p paseo-providers -j 1` 共 390 项通过、0 失败、0 忽略；`cargo clippy --locked -p paseo-daemon -p paseo-providers --all-targets -j 1 -- -D warnings` 与 `cargo fmt --all -- --check` 通过。Cargo 自身提示已有的 paseo-providers 未使用 paseo-storage manifest 依赖，未扩大范围修改。命令均采用上述固定环境。脱敏汇总 `docs/validation/rp-3i-rust-catalog-stage1.json`；所有旧任务配置逐项对比基线保持一致。
+
+其余 Provider 发现、缓存容量/关闭竞态补充检查与最终合同审阅完成前保持 done=false；完整页面验收仍归 rp-4c。后续验证写入本任务专属 `docs/validation/rp-3i-*`。

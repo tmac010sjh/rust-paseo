@@ -3,7 +3,8 @@
 // synthetic offline discovery only, private homes, direct + loopback Noise relay.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, makeSandbox, withinDeadline, assertEndpoint } from './node_compat/harness.mjs';
@@ -108,7 +109,12 @@ try {
       const sandbox = await makeSandbox();
       let daemon, client, relay;
       try {
-        sandbox.env.PATH = '/usr/bin:/bin'; // default unsupported binaries cannot resolve production tools
+        sandbox.env.PATH = '/usr/bin:/bin';
+        // The formal binary has no Antigravity override flag. Fail closed if its
+        // default name could resolve to a real executable in this allowlisted PATH.
+        for (const directory of sandbox.env.PATH.split(':')) {
+          assert.equal(await access(path.join(directory, 'agy'), constants.X_OK).then(() => true, () => false), false, 'default agy must be absent from the isolated PATH');
+        }
         sandbox.env.RP3I_FIXTURE_ROOT = sandbox.root;
         const cwd = path.join(sandbox.root, 'project');
         const binary = path.join(sandbox.root, 'pi-catalog');
@@ -162,7 +168,6 @@ try {
   report.status = 'failed';
   // Assertion metadata is useful, but never serialize upstream messages, paths, frames or env.
   report.error = { code: /^[A-Z_]{1,80}$/.test(error.code ?? '') ? error.code : 'CATALOG_COMPAT_FAILED', operator: error.operator ?? null };
-  if (process.env.RP3I_DEBUG === '1') console.error(error.stack?.split('\n').slice(0, 5).join('\n'));
 }
 await writeFile(path.join(evidence, 'rp-3i-node-catalog-stage1.json'), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
 console.log(JSON.stringify(report));

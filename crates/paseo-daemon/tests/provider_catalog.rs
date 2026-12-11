@@ -244,6 +244,10 @@ async fn unknown_providers_bad_cwd_and_unimplemented_controls_have_no_side_effec
     }
     let good = call(&f.dispatcher, json!({"type":"list_provider_features_request","draftConfig":{"provider":"pi","cwd":f.cwd},"requestId":"features"})).await;
     assert_eq!(good["features"], json!([]));
+    let controls = call(&f.dispatcher, json!({"type":"provider.controls.list.request","draftConfig":{"provider":"pi","cwd":f.cwd},"requestId":"controls"})).await;
+    assert_eq!(controls["controls"], json!([]));
+    assert_eq!(controls["options"], json!({}));
+    assert!(controls["error"].is_null());
     let options = call(&f.dispatcher, json!({"type":"provider.controls.list.request","draftConfig":{"provider":"pi","cwd":f.cwd,"providerOptions":{"unknown":true}},"requestId":"options"})).await;
     assert!(options["error"].is_string());
     assert!(options.get("controls").is_none());
@@ -366,6 +370,96 @@ async fn oversized_and_failed_probes_are_bounded_and_diagnostics_are_redacted() 
             if let Some(pid) = row["pid"].as_i64() {
                 assert!(no_process(pid as i32));
             }
+        }
+    }
+}
+
+#[tokio::test]
+async fn cancelling_one_normal_waiter_preserves_the_shared_success() {
+    let f = Fixture::new(Duration::from_secs(3)).await;
+    let d = f.dispatcher.clone();
+    let cwd = f.cwd.clone();
+    let first = tokio::spawn(async move {
+        d.dispatch(json!({"type":"list_provider_models_request","provider":"pi","cwd":cwd,"requestId":"cancel-one"})).await
+    });
+    f.wait_for("spawn").await;
+    first.abort();
+    let _ = first.await;
+    let second = f.query("list_provider_models_request", "pi", &f.cwd).await;
+    assert!(second["error"].is_null());
+    assert_eq!(second["models"][0]["id"], "offline/fixture-project-a");
+    assert_eq!(
+        f.logs()
+            .await
+            .iter()
+            .filter(|r| r["kind"] == "spawn")
+            .count(),
+        1
+    );
+    f.dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn running_agent_and_catalog_share_one_process_budget_and_release_it_after_cancel() {
+    let f = Fixture::new(Duration::from_millis(400)).await;
+    let peer = f.root.path().join("pi-peer");
+    tokio::fs::write(&peer, include_bytes!("fixtures/provider_peer.py"))
+        .await
+        .unwrap();
+    tokio::fs::set_permissions(&peer, std::fs::Permissions::from_mode(0o700))
+        .await
+        .unwrap();
+    let peer_log = f.root.path().join("agent-peer.jsonl");
+    let mut config = f.config.clone();
+    config.pi = peer;
+    config.env.insert(
+        "DAEMON_PEER_LOG".into(),
+        peer_log.to_string_lossy().into_owned(),
+    );
+    let d = SessionDispatcher::open_with_providers(f.root.path().join("budget-daemon"), config)
+        .await
+        .unwrap();
+    let created = call(&d, json!({"type":"create_agent_request","requestId":"agent","config":{"provider":"pi","cwd":f.cwd}})).await;
+    let agent = created["agentId"].as_str().unwrap();
+    call(&d, json!({"type":"send_agent_message_request","requestId":"send","agentId":agent,"text":"hang"})).await;
+    timeout(Duration::from_secs(3), async {
+        loop {
+            if tokio::fs::read_to_string(&peer_log)
+                .await
+                .unwrap_or_default()
+                .lines()
+                .any(|line| serde_json::from_str::<Value>(line).unwrap()["kind"] == "descendant")
+            {
+                break;
+            }
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let denied = call(&d, json!({"type":"list_provider_models_request","provider":"antigravity","cwd":f.cwd,"requestId":"occupied"})).await;
+    assert_eq!(denied["error"], "Provider catalog discovery timed out");
+    assert!(
+        f.logs().await.is_empty(),
+        "catalog must not bypass the running-agent budget"
+    );
+    call(
+        &d,
+        json!({"type":"cancel_agent_request","requestId":"stop","agentId":agent}),
+    )
+    .await;
+    sleep(Duration::from_millis(280)).await;
+    let recovered = call(&d, json!({"type":"list_provider_models_request","provider":"antigravity","cwd":f.cwd,"requestId":"released"})).await;
+    assert!(recovered["error"].is_null(), "{recovered}");
+    assert_eq!(recovered["models"][0]["id"], "fixture-project-a");
+    tokio::join!(d.shutdown(), f.dispatcher.shutdown());
+    for line in tokio::fs::read_to_string(&peer_log).await.unwrap().lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        if let Some(pid) = row["pid"].as_i64() {
+            assert!(
+                no_process(pid as i32),
+                "unreaped agent fixture process {pid}"
+            );
         }
     }
 }
