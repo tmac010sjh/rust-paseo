@@ -273,7 +273,7 @@ impl State {
             candidate
                 .append(&candidate_row)
                 .map_err(crate::timeline_projection::error)?;
-            let row = match storage.timelines.append(id, entry).await {
+            let row = match storage.timelines.append_if_head(id, entry, self.head).await {
                 Ok(row) => row,
                 Err(_) => {
                     self.loaded = false;

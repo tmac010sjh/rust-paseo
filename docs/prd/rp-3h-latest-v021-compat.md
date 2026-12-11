@@ -333,7 +333,7 @@ rewind 先对照发布版 `AgentTimeline` / `MemoryTimelineBackend` 冻结真实
 
 storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约状态；tool identity 指向稳定投影锚点，退休后保留最新 owner 的墓碑，不重绑更旧的同名工具。退休是独立占号事件 `{seq,retireFromSeq,appliedAfterSeq,intentId}`，原始 JSONL 保留，control 原子替换一次持久提交退休事实和清除 intent。普通行与退休共用逻辑 head；恢复严格合流校验连续序列、源前沿、marker redo，不接受无退休证据的 gap。begin/judge/cut 解析只读取活动投影 prompt，不能重新命中已退休历史。
 
-每次 fetch 固定不可变投影视图 Arc、control 清单、源文件句柄和完整字节边界；热 projected 页复用该视图，不逐页重放 JSONL。所有可失败的投影与预算检查先作用于候选，持久成功后才安装和广播；提交后报错必须强制重载，以防继续使用旧版本。迟到的 retired turn/tool 输出在分配 seq 和落盘之前丢弃，marker 按上游规则清除分段身份。兼容连接独立协商 provider-switch 与 rewind capabilities；旧连接的 epoch 派生包含真实退休计数，不发送不支持的 rewind 事件。
+每次 fetch 固定不可变投影视图 Arc、control 清单、源文件句柄和完整字节边界；热 projected 页复用该视图，不逐页重放 JSONL。所有可失败的投影与预算检查先作用于候选，持久成功后才安装和广播；普通 append 在稳定 sidecar 锁内再次比较候选的逻辑 head，独立 store 已推进时先拒绝、不落盘，writer 重载后重做准入，不能先写错行再仅修内存；提交后报错必须强制重载，以防继续使用旧版本。迟到的 retired turn/tool 输出在分配 seq 和落盘之前丢弃，marker 按上游规则清除分段身份。兼容连接独立协商 provider-switch 与 rewind capabilities；旧连接的 epoch 派生包含真实退休计数，不发送不支持的 rewind 事件。
 
 先验证 §35 的 10 场景/39 状态/2874 页真实 Node 向量，再补连续退休、重启接 append/marker、固定快照与并发 writer、预算和原子提交前后失败、真实 WS 新旧能力矩阵及旧回归。上轮候选中的同值自比和参考路径耗时不能计作正确性或性能证据。性能对比须用实际旧提交与当前提交、相同 release 读写负载和三轮串行耗时/RSS；未测不报告收益。此阶段只交付退休核心与投影，公开 Provider rewind、子 Agent 退休与完整 SDK 生命周期仍须独立门禁，`timelineRewindOperations` 不开放。
 

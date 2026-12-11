@@ -162,6 +162,57 @@ async fn actual_writer_fixed_snapshot_barrier_covers_view_manifest_inode_and_old
     );
 }
 #[tokio::test]
+async fn stale_writer_cannot_persist_output_after_an_independent_store_retires_its_turn() {
+    let (_home, timeline) = fixture().await;
+    let mut state = State::new(None);
+    state.load(&timeline.storage, AGENT).await.unwrap();
+    state
+        .publish(&timeline.storage, AGENT, user("a"), None)
+        .await
+        .unwrap();
+    let store = paseo_storage::TimelineStore::new(timeline.storage.home.path().join("timelines"));
+    store.begin_rewind(AGENT, "external", "a").await.unwrap();
+    store
+        .record_rewind_cut(AGENT, "external", TimelineRewindCut::AtTarget {})
+        .await
+        .unwrap();
+    store.complete_rewind(AGENT, "external").await.unwrap();
+    let path = timeline
+        .storage
+        .home
+        .path()
+        .join(format!("timelines/{AGENT}.jsonl"));
+    let committed = std::fs::read(&path).unwrap();
+    let late = json!({"type":"timeline","provider":"pi","turnId":"a",
+        "item":{"type":"assistant_message","text":"late independent-store output"}});
+    assert!(
+        state
+            .publish(&timeline.storage, AGENT, late.clone(), None)
+            .await
+            .is_err()
+    );
+    assert!(!state.loaded);
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+    state.load(&timeline.storage, AGENT).await.unwrap();
+    assert!(
+        state
+            .publish(&timeline.storage, AGENT, late, None)
+            .await
+            .unwrap()
+            .is_null()
+    );
+    assert_eq!(state.head, 2);
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+    assert_eq!(
+        state
+            .publish(&timeline.storage, AGENT, user("b"), None)
+            .await
+            .unwrap()["payload"]["seq"],
+        3
+    );
+}
+
+#[tokio::test]
 async fn reload_after_committed_retirement_delivers_once_before_later_source_output() {
     let (_home, timeline) = fixture().await;
     let mut state = State::new(None);

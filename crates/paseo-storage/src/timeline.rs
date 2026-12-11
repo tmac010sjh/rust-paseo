@@ -80,6 +80,28 @@ impl TimelineStore {
     }
 
     pub async fn append(&self, agent_id: &str, entry: TimelineEntry) -> Result<TimelineRow> {
+        self.append_inner(agent_id, entry, None).await
+    }
+
+    /// Commit a preflighted candidate only if its base logical version still
+    /// owns the history. The comparison shares the same stable transaction lock
+    /// as retirement and marker redo, including independent TimelineStore users.
+    pub async fn append_if_head(
+        &self,
+        agent_id: &str,
+        entry: TimelineEntry,
+        expected_head: u64,
+    ) -> Result<TimelineRow> {
+        self.append_inner(agent_id, entry, Some(expected_head))
+            .await
+    }
+
+    async fn append_inner(
+        &self,
+        agent_id: &str,
+        entry: TimelineEntry,
+        expected_head: Option<u64>,
+    ) -> Result<TimelineRow> {
         component(agent_id)?;
         if ["seq", "timestamp", "item"]
             .iter()
@@ -98,13 +120,17 @@ impl TimelineStore {
             let mut file = open_history(&path)?;
             FileExt::lock_exclusive(&file)?;
             let tail = read_tail(&mut file, 1)?;
-            let seq = crate::timeline_retirement::logical_head(
+            let head = crate::timeline_retirement::logical_head(
                 &control,
                 tail.rows.last().map_or(0, |row| row.seq),
-            )?
-            .checked_add(1)
-            .filter(|seq| *seq <= 9_007_199_254_740_991)
-            .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
+            )?;
+            if expected_head.is_some_and(|expected| expected != head) {
+                return Err(StorageError::Invalid("timeline head changed before append"));
+            }
+            let seq = head
+                .checked_add(1)
+                .filter(|seq| *seq <= 9_007_199_254_740_991)
+                .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
             let row = TimelineRow { seq, entry };
             write_row(&mut file, tail.complete_len, &row)?;
             Ok(row)

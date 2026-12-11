@@ -218,6 +218,65 @@ async fn two_retirements_at_same_physical_tail_restart_append_and_marker_do_not_
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn independent_stores_compare_logical_head_before_any_append_or_partial_tail_repair() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    store.append("a", prompt("a")).await.unwrap();
+    store.begin_rewind("a", "cut", "a").await.unwrap();
+    store
+        .record_rewind_cut("a", "cut", TimelineRewindCut::AtTarget {})
+        .await
+        .unwrap();
+    store.complete_rewind("a", "cut").await.unwrap();
+    let path = home.path().join("a.jsonl");
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .write_all(b"partial")
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(
+        store.append_if_head("a", prompt("stale"), 1).await,
+        Err(paseo_storage::StorageError::Invalid(
+            "timeline head changed before append"
+        ))
+    ));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let other = TimelineStore::new(home.path());
+    let (a, b) = tokio::join!(
+        store.append_if_head("a", prompt("b"), 2),
+        other.append_if_head("a", prompt("c"), 2)
+    );
+    let results = [a, b];
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    let winner = results
+        .iter()
+        .find_map(|result| result.as_ref().ok())
+        .unwrap();
+    assert_eq!(winner.seq, 3);
+    assert_eq!(
+        store
+            .snapshot("a")
+            .await
+            .unwrap()
+            .replay("claude".into())
+            .unwrap()
+            .head(),
+        3
+    );
+    assert_eq!(
+        store
+            .append_if_head("a", prompt("next"), 3)
+            .await
+            .unwrap()
+            .seq,
+        4
+    );
+}
+
 #[tokio::test]
 async fn accepted_cut_can_spend_completion_reserve_and_next_begin_refuses_without_mutation() {
     let home = tempfile::tempdir().unwrap();
