@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 8 轮正式集成；密码接线 `9b8ca06` 已通过真实新旧 SDK / v0.21 CLI 门禁；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 9 轮正式集成；第 8 轮完整 workspace / 严格 Clippy / fmt 已重跑成功，切换队列阶段 `16368a6` 已提交；正在补齐切换 Timeline 分段，真实切换/rewind 生命周期尚未完成。已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。

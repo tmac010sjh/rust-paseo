@@ -70,7 +70,14 @@ impl Entry {
             })
             .transpose()?;
         Ok(Self {
-            provider: provider.to_owned(),
+            provider: row
+                .entry
+                .extra
+                .get("provider")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .unwrap_or(provider)
+                .to_owned(),
             item: serde_json::to_value(item).expect("protocol item"),
             timestamp: row.entry.timestamp.clone(),
             turn_id,
@@ -127,7 +134,7 @@ impl Entry {
         if let (Some(previous), Some(next)) = (&self.turn_id, &next.turn_id) {
             return previous == next;
         }
-        next.kind() != "user_message"
+        !matches!(next.kind(), "user_message" | "provider_switch")
             && !(next.kind() == "tool_call"
                 && matches!(
                     next.item["name"].as_str(),
@@ -148,6 +155,7 @@ pub(crate) struct Projection {
     provider: String,
     rows: Vec<Entry>,
     identities: HashMap<String, usize>,
+    active_segment_start_seq: u64,
     sizes: Vec<(usize, usize)>,
     bytes: usize,
     ranges: usize,
@@ -283,6 +291,13 @@ impl Projection {
         }
         if self.rows.len() >= MAX_ROWS {
             return Err(budget_error());
+        }
+        if entry.kind() == "provider_switch" {
+            self.active_segment_start_seq = entry.seq_start;
+            // Provider tool call IDs belong to their original session. Stable
+            // plugin identities follow the upstream projection's own lifetime.
+            self.identities
+                .retain(|_, index| self.rows[*index].kind() != "tool_call");
         }
         if let Some(key) = identity {
             self.identities.insert(key, self.rows.len());
@@ -529,7 +544,14 @@ mod tests {
     fn reference_entry(row: &TimelineRow, provider: &str) -> Result<Entry> {
         let mut entry: Entry = serde_json::from_value(canonical(row)?)
             .map_err(|_| DispatchError::internal("Invalid timeline entry"))?;
-        entry.provider = provider.into();
+        entry.provider = row
+            .entry
+            .extra
+            .get("provider")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(provider)
+            .to_owned();
         entry.turn_id = entry.turn_id.filter(|id| !id.is_empty());
         Ok(entry)
     }
@@ -557,6 +579,82 @@ mod tests {
                 actual.is_ok(),
                 expected.is_ok()
             ),
+        }
+    }
+
+    #[test]
+    fn released_v021_switch_segments_preserve_sources_identities_and_all_pages() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/rp-3h-v021/switch-timeline-oracle.json"
+        ))
+        .unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let mut projection = Projection::new("fallback-provider".into());
+            let rows = case["rows"].as_array().unwrap();
+            for row in rows {
+                projection
+                    .append(&serde_json::from_value(row.clone()).unwrap())
+                    .unwrap();
+            }
+            assert_eq!(
+                serde_json::to_value(&projection.rows).unwrap(),
+                case["entries"],
+                "{}",
+                case["name"]
+            );
+            assert_eq!(
+                json!(projection.active_segment_start_seq),
+                case["activeSegmentStartSeq"]
+            );
+            for page in case["pages"].as_array().unwrap() {
+                let request = &page["request"];
+                let actual = projection
+                    .select(
+                        request["direction"].as_str().unwrap(),
+                        request["cursorSeq"].as_u64(),
+                        request["limit"].as_u64().unwrap() as usize,
+                        request["wholeTurns"].as_bool().unwrap(),
+                        rows.len() as u64,
+                        40 * 1024,
+                    )
+                    .unwrap();
+                let expected_entries = case["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|entry| {
+                        page["anchors"]
+                            .as_array()
+                            .unwrap()
+                            .contains(&entry["seqStart"])
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    actual.entries, expected_entries,
+                    "{} {request}",
+                    case["name"]
+                );
+                assert_eq!(
+                    json!(actual.start),
+                    page["start"],
+                    "{} {request}",
+                    case["name"]
+                );
+                assert_eq!(json!(actual.end), page["end"], "{} {request}", case["name"]);
+                assert_eq!(
+                    json!(actual.has_older),
+                    page["hasOlder"],
+                    "{} {request}",
+                    case["name"]
+                );
+                assert_eq!(
+                    json!(actual.has_newer),
+                    page["hasNewer"],
+                    "{} {request}",
+                    case["name"]
+                );
+            }
         }
     }
 
