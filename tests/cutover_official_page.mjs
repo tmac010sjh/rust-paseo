@@ -65,7 +65,8 @@ export async function officialPage(playwrightModule, mode = 'direct') {
       report.candidate_features = Object.fromEntries(['projectAdd', 'stableProjectIdentity', 'workspaceMultiplicity',
         'creationLifecycle', 'terminalCollection'].map(name => [name, features?.[name] === true]));
     } finally { await observer.close(); }
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true,
+      executablePath: process.env.CUTOVER_CHROMIUM ?? '/home/ubuntu/.cache/ms-playwright/chromium-1255/chrome-linux-arm64/chrome' });
     report.browser_version = browser.version();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     context.setDefaultTimeout(10000);
@@ -176,10 +177,38 @@ export async function officialPage(playwrightModule, mode = 'direct') {
       report.screenshot = `target/cutover-official/${mode}.webp`;
       throw new PageBlocker('HOSTED_PROJECT_CAPABILITY_UNAVAILABLE');
     }
-    // Future candidates need the rest of the UI driver after this capability
-    // gate is actually supported. Reaching an entry point alone never passes.
-    report.error_code = 'HOSTED_LIFECYCLE_UNVERIFIED';
-    report.failed_step = step;
+    const projectInput = page.getByPlaceholder('Search folders or enter a path', { exact: true });
+    await projectInput.fill(path.join(sandbox.root, 'project'));
+    await projectInput.press('Tab');
+    await page.getByText('Open project', { exact: true }).last().click();
+    await page.getByText('project', { exact: true }).first().waitFor();
+    const projectObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+    try {
+      const projects = (await projectObserver.listProjects()).projects;
+      assert.equal(projects.length, 1);
+      assert.equal(projects[0].projectRootPath, path.join(sandbox.root, 'project'));
+      assert.equal((await projectObserver.fetchWorkspaces()).entries.length, 0);
+    } finally { await projectObserver.close(); }
+    report.checks.push('project-add');
+    report.remaining = report.remaining.filter(item => item !== 'project-add');
+    step = 'create-offline-agent-ui';
+    const providerObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+    try {
+      try {
+        await providerObserver.listProviderModels('claude', { cwd: path.join(sandbox.root, 'project') });
+        report.provider_catalog_probe = 'responded';
+      } catch {
+        // The SDK error object is deliberately not retained; it can contain RPC data.
+        report.provider_catalog_probe = 'rejected';
+      }
+    } finally { await providerObserver.close(); }
+    await page.waitForTimeout(2500);
+    const body = await page.locator('body').innerText();
+    report.provider_selector_still_loading = body.includes('Loading...');
+    report.provider_catalog_empty_state = [
+      'No available providers on the selected host', 'No model is available for the selected provider',
+    ].filter(label => body.includes(label));
+    throw new PageBlocker('HOSTED_PROVIDER_CATALOG_UNAVAILABLE');
   } catch (error) {
     report.failed_step = step;
     report.status = error instanceof PageBlocker ? 'blocked' : 'failed';
@@ -188,10 +217,25 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     if (page) {
       const text = await page.locator('body').innerText();
       report.visible_status = ['Transport closed (code 1006)', 'Incorrect password', 'Password required',
-        'Welcome to Paseo', 'Workspaces', 'Disconnected', 'Update the host to add projects'].filter(label => text.includes(label));
+        'Welcome to Paseo', 'Workspaces', 'Disconnected', 'Update the host to add projects',
+        'No available providers on the selected host', 'No model is available for the selected provider', 'Loading...']
+        .filter(label => text.includes(label));
     }
     // Playwright exceptions can contain filled input/URLs and are never emitted.
   } finally {
+    if (page && report.checks.includes('workspace-ui-after-auth')) {
+      const evidenceDir = path.join(ROOT, 'target/cutover-official');
+      await mkdir(evidenceDir, { recursive: true, mode: 0o700 });
+      const png = path.join(sandbox.root, 'lifecycle.png');
+      try {
+        await page.screenshot({ path: png, mask: [page.locator('input, textarea, [contenteditable="true"]')] });
+        const converted = await runProcess('python3', ['-c',
+          'from PIL import Image; import sys; im=Image.open(sys.argv[1]); im.thumbnail((1440,1440)); im.save(sys.argv[2], "WEBP", quality=72)',
+          png, path.join(evidenceDir, `${mode}.webp`)], { sandbox });
+        assert.equal(converted.code, 0);
+        report.screenshot = `target/cutover-official/${mode}.webp`;
+      } finally { await unlink(png).catch(() => {}); }
+    }
     await Promise.allSettled(assetTasks);
     if (browser) await browser.close();
     try { await daemon?.close(); }

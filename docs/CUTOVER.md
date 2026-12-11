@@ -1,6 +1,6 @@
 # rust-paseo 隔离迁移、灰度切流与回滚验证包
 
-本包已完成真实 Daemon 的隔离迁移、API 写回检查、跨进程路由恢复、protected Noise SDK 生命周期及三轮串行 release 对比。**当前整体验收仍被官方页面兼容性阻塞，不能报完成或批准生产切换。**需求、数据合同及差异记录见 [W4.3 PRD](prd/rp-4c-cutover-readiness-pack.md)，综合证据见 [第七轮报告](validation/rp-4c-live-round7.json)。
+本包已完成真实 Daemon 的隔离迁移、API 写回检查、跨进程路由恢复、protected Noise SDK 生命周期及当前候选三轮串行 release 对比。第八轮已补齐浏览器子协议、项目身份门禁并在官方页面 direct/Relay 都实测添加项目；完整 Agent 生命周期仍阻塞：官方 v0.21.0 页面持续显示 `Loading...`，只读 SDK 的 `listProviderModels` RPC 被拒，Agent/消息/终端/停止归档/重连都未执行。不能报完成或批准生产切换。详情见 [W4.3 PRD](prd/rp-4c-cutover-readiness-pack.md) §8 和[第八轮报告](validation/rp-4c-live-round8.json)。第七轮证据保留作历史记录，不代表当前代码状态。
 
 本包没有生产执行模式。所有输入都来自公开合成语料，所有实例使用临时 home 和随机回环端口；不读取真实 `~/.paseo/`，不连接 6767，不访问生产 Relay，不停止宿主机 Node Daemon。演练成功也不意味着已获得生产割接授权。
 
@@ -87,31 +87,37 @@ node tests/cutover_official_page.mjs /tmp/rust-atool-playwright/node_modules/pla
 node tests/cutover_browser_upgrade.mjs
 ```
 
-当前三条均应退出 **2**，保留失败/阻塞，不能作为通过证据：
+## 第八轮官方页面实测：项目能力已过，Provider catalog 阻塞
 
-| 路径 | 实测结果 | 阻塞及证据 |
+使用当前 release Daemon 与 Chromium 159，direct 和 protected Noise Relay 两种官方 `app.paseo.sh` v0.21.0 页面都完成隔离密码鉴权、进入工作区并由页面添加真实临时项目。两条路径都通过 SDK 只读复核：项目记录已落盘、根路径匹配、无隐式 workspace。Direct 的浏览器子协议严格握手对 Node 与 Rust 都返回 HTTP 101、选择请求协议并打开。页面 `server_info` 报告 `projectAdd` 与 `stableProjectIdentity` 均为 true；Bundle SHA-256 为 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`。
+
+添加项目后官方 composer 的 Provider 状态仍为 `Loading...`。用真实 v0.18.2 SDK 对同一隔离 daemon 发只读 `listProviderModels('claude')` 请求，收到 RPC 拒绝；源码没有对应 Provider catalog handler。故无法通过官方 UI 选择离线 Provider，不能继续创建 Agent 或启动受控消息；没有用 SDK 替代 UI，更没有尝试真实模型。Agent 创建、消息流、终端输入/resize、停止归档与页面重连均列为未执行。此项需要核心 Daemon 兼容实现（参见 [rp-3h v0.21 合同 PRD](../../target/experiments/pi-parallel-dev/live/worktrees/rp-3h-latest-v021-compat/docs/prd/rp-3h-latest-v021-compat.md) §4），不能在 W4.3 伪造 feature/mock RPC。
+
+| 检查 | 第八轮结果 | 脱敏证据 |
 | --- | --- | --- |
-| 官方 v0.21.0 → protected Relay → Rust | 页面显示密码拒绝，输入正确密码后进入 New workspace；添加项目弹窗提示 `Update the host to add projects` | 页面要求 `projectAdd && stableProjectIdentity`，当前 server_info 两项均未宣告。[页面报告](validation/rp-4c-official-relay-round7.json)、[脱敏截图](validation/rp-4c-official-relay-round7.webp) |
-| 官方 v0.21.0 → direct Rust | 到达本次隔离端口，hello 前关闭，页面显示 `Transport closed (code 1006)` | [页面报告](validation/rp-4c-official-direct-round7.json)；独立握手检查见下行 |
-| 严格 WebSocket 客户端 → 原版 Node / Rust | 两端均 HTTP 101；Node 选择请求的 `paseo.bearer.*` 子协议并打开，Rust 未选择，客户端拒绝打开 | [独立 Upgrade Oracle](validation/rp-4c-browser-upgrade-round7.json)；只记录协议是否匹配，不留 bearer 值，不测试密码准入 |
+| direct 官方页面 | 鉴权、workspace、project-add 通过；Provider models RPC 被拒，流程 blocked | [JSON](validation/rp-4c-official-direct-round8.json)、[WebP](validation/rp-4c-official-direct-round8.webp) |
+| protected Relay 官方页面 | 密码拒绝提示、正确密码、E2EE 建连、workspace、project-add 通过；同一 Provider RPC 门槛 blocked | [JSON](validation/rp-4c-official-relay-round8.json)、[WebP](validation/rp-4c-official-relay-round8.webp) |
+| 严格 WebSocket Upgrade | Node/Rust HTTP 101；均正确选择子协议并打开 | [Oracle](validation/rp-4c-browser-upgrade-round8.json) |
+| Provider catalog / Agent lifecycle | `listProviderModels` RPC 拒绝；仅观察加载状态，未创建 Agent 或发消息；终端、停止归档、重连未执行 | [第八轮报告](validation/rp-4c-live-round8.json) |
 
-线上页面版本 v0.21.0 与固定 v0.18.2 SDK 分开报告，页面主 bundle 的 SHA-256 已保存。截图只在已配对的能力错误视图生成，遮蔽所有输入框，PNG 立即转 WebP 并删除；不保存 Playwright trace、storageState 或配对链接。
+每次独立浏览器上下文仅放行该次临时 daemon/relay loopback 端口，页面尝试访问默认生产端口 6767 会在发起网络请求前被拦截并留类别记录。截图遮蔽输入框并仅留 WebP；不保留配对链接、credential、浏览器 trace 或原始帧。失败 JSON 只保留阶段、固定错误码、协议类型名和允许列表中的公开 UI 状态。
 
-**页面剩余门禁：**从页面添加隔离项目、创建 Agent、发送/接收流式消息、终端输入及 resize、停止/归档和重连。脚本在当前能力门槛上明确阻塞，尚不包含门槛解除后的完整 UI 驱动；后续必须补齐并实测这些步骤。禁止注入虚假 features、改写线上 JS 或用 SDK 测试冒充页面验收。本子项目不改核心协议或官方站点；需对应实现补齐浏览器握手和页面能力后再续验。
+### 历史：第七轮页面状态（非当前候选）
 
-## 三轮 release 对比与 W4.2 门禁
+第七轮当时 direct 在 hello 前关闭、Relay 项目功能缺失；Upgrade 子协议也未选。第八轮已修复这些具体门槛并通过页面 project-add 与握手复验。原 round7 JSON/WebP 原封不动保留作历史记录，禁止将其旧阻塞误写为当前结果。
 
-本候选 [六份原始样本](validation/rp-4c-benchmark-round7.json) 使用相同真实 SDK、每端 30 个串行 status，加 Project/Workspace 和受控 Claude create/send/cancel/archive 生命周期；三轮先后顺序为 Rust/Node、Node/Rust、Rust/Node。
+### 当前候选第八轮三轮对比
 
-| 指标 | Rust | Node | 口径 |
+[第八轮六样本报告](validation/rp-4c-benchmark-round8.json) 用当前 Daemon SHA-256 `9c933893a4cfb5892fa953bcba6b9b81ff491f25561051e12c4250706abf43aa`，同一 0.18.2 SDK、每端 30 个 status、Project/Workspace 以及离线 Claude create/send/cancel/archive 工作流，样本顺序 Rust/Node、Node/Rust、Rust/Node。
+
+| 指标 | Rust | Node | 描述性结果 |
 | --- | ---: | ---: | --- |
-| 工作负载中位耗时 | 278.140 ms | 402.452 ms | 不含启动/清理，提速 1.447×、耗时降低 30.889% |
-| 启动中位耗时 | 43.422 ms | 1842.451 ms | 含测试适配器和 SDK 鉴权 |
-| Daemon 采样峰值 RSS 的三轮中位数 | 20.652 MiB | 260.145 MiB | 降低 92.061%；每轮 ready/held/end 三次采样 |
-| 进程树采样峰值 RSS 的三轮中位数 | 35.703 MiB | 260.145 MiB | 降低 86.276%；共享页可能重复计入 |
-| status nearest-rank P99 | 7.057 ms | 22.724 ms | 每端合计 90 条串行样本，仅描述性统计 |
+| 工作负载中位耗时 | 339.071 ms | 424.754 ms | 1.253×，耗时降低 20.172% |
+| Daemon 采样峰值 RSS 三轮中位数 | 20.383 MiB | 263.793 MiB | 降低 92.273% |
+| 进程树采样峰值 RSS 三轮中位数 | 35.395 MiB | 263.793 MiB | 降低 86.582%，可能重复计算共享页 |
+| Status 90 条/端 nearest-rank P99 | 22.675 ms | 13.068 ms | Rust 本项慢于 Node，不能声称所有指标提速 |
 
-Node 使用上游内存 Provider，Rust 使用离线 RPC 子进程。以上不是混合负载 SLO、真实模型收益或全生命周期内存峰值；35 MiB 的目标不能套用到含 Provider 的进程树数字。
+三对串行release测试仅是离线窄工作负载，不是混合负载 SLO、真实模型、官方 UI 性能或 lifetime memory peak。与历史 round7 的不同二进制结果分别记录，不能拼样本、转授或当作同一版本趋势。
 
 W4.2 的 [第15轮固定版本报告](validation/rp-4b-high-concurrency-round15.json) 单独保留原结论：三对 300 秒窗口，50 长连接、20 CLI/s、10 个 20Hz 离线 Pi 子进程。Rust 长连接各命令 P99 最高 27.901 ms，空闲 RSS 20.617–20.816 MiB，负载 VmHWM 31.699–32.180 MiB，三轮 Rust 门禁通过。但第三轮 CLI logs P99 为 83.677 ms，不能说所有请求 P99<50 ms；Node 三轮都有失败，因此该负载不计算收益。
 

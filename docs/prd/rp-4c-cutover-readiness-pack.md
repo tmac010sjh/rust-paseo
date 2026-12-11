@@ -1,9 +1,9 @@
 # W4.3 隔离迁移演练、灰度切流与回滚验证包 PRD
 
 - 子项目：`rp-4c-cutover-readiness-pack`
-- 版本：v0.7（第七轮：真实服务、官方页面及 release 对比验收）
+- 版本：v0.8（第八轮：集成后官方页面完整生命周期复验）
 - 上位需求：[核心 PRD](rust-paseo-core.md) §1.2.3、§3.4、§4、§5。
-- 状态：前置 W4.1 / W4.2 已完成并合入；第七轮真实迁移/回滚、Node 复读、protected Noise SDK 和三轮 release 对比通过，官方页面因项目能力合同及 direct 子协议缺口阻塞，`done=false`。生产切换始终不在授权范围；此前 85% 为预研完成口径。
+- 状态：第八轮已核对 rp-3g 固定提交 `af9744a88d0dcd14b1e7f753c380ad876c400953` 和 round-024 集成提交 `70d43b31c36af83b5fd56e07801326bae911bf6d` 均在本分支祖先链，轮次记录 `c7ab28347d7c8a44390ddd394dc3c96100b6e84a` 已合入且保留原有 W4.3 提交。当前 release 候选的直连浏览器 Upgrade、v0.21 官方页面 direct/Relay 鉴权与项目添加、真实 Daemon 灰度迁移/回滚、存储全字段复读、Noise 生命周期及三轮串行 release 对比均实测通过。整体验收 `done=false`：在页面添加项目后，Agent composer 一直显示 `Loading...`；真实 SDK 对只读 `listProviderModels` 请求被拒，收到 RPC 错误，Rust Daemon 源码未发现该请求 handler。页面无法选择离线 Provider，Agent/消息/终端/停止归档/重连生命周期尚未执行。此 Provider catalog RPC 是本轮合入核心缺口，不属于隔离演练包可伪造/修改范围；需核心实现补齐后续验。生产切换始终不在授权范围。
 
 ## 1. 目标与边界
 
@@ -136,7 +136,26 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 - W4.2 第15轮固定版本的三轮 300秒 Rust 门禁通过、Node 比较失败，旧 Daemon SHA256 为 `c8e653d9e057ffccd65006f6264f0aef729d25b79067da392531decd32629724`；本候选为 `08dd032d93e1cab94a0556594d86123fc3983fbd712a5037616ccaf4d5f1ae2b`。本包只读引用其适用边界，不转授旧成绩或从失败 Node 负载计算收益。
 - 当前 `blocked=true`：需核心服务补齐浏览器 Upgrade 子协议及官方页面项目能力合同，或提供可验证的固定 v0.18.2 官方页面基线；后续还需补齐门槛解除后的 UI 驱动并完成剩余生命周期。所有本范围可完成的主机验证和文档先交付，避免续轮空转。生产仍不在授权范围。
 
-## 8. 文件路径台账（本子项目）
+## 8. 第八轮验证合同（实现前更新）
+
+- 对当前分支重建专用 target/release Daemon、CLI、存储探针，记录固定 git SHA 与二进制摘要。重跑独立 Upgrade Oracle、Python 离线/边界检查、真实隔离迁移/回滚与 Noise SDK 生命周期。旧报告原样保留；仅新执行结果适用于此候选。
+- 扩展 `tests/cutover_official_page.mjs`，使用未修改的官方 `app.paseo.sh` 页面完成 direct / protected Relay 鉴权、页面添加真实临时项目、选择受控离线 Provider、创建 Agent、发送并呈现流式回复、终端输入/resize、停止归档及断线重连。页面驱动是操作来源，独立只读 SDK / 文件检查用来确认真实副作用，不用后台 RPC 替代 UI 操作。
+- 配对身份、密码、浏览器上下文、home 和端口均为本次隔离生成；所有浏览器 WebSocket 默认拒绝，仅放行本次 loopback 端口，明确拒绝 6767。不修改线上 bundle、不伪造 features、不连接生产 Relay、不运行真实模型。公开 bundle 可只读落在本 worktree 的 ignored target 用于合同定位；浏览器异常、DOM 输入值、帧 payload、配对链接及认证值不进入证据。
+- 页面任一步失败保留准确阶段、稳定错误码、允许列表内的公开 UI 标签、协议消息类型及脱敏 WebP。若属于 v0.21.0 新增核心合同缺口，先在本 PRD 与新报告记录复现条件，引用 rp-3h 差异合同并 `blocked=true`，不将更改核心合同纳入本包。
+- 只有所有要求的 UI 步骤实际通过，才允许完整生命周期为 passed。未跑或失败步骤逐项保留；正式割接始终 `ready_for_production=false`。
+- 当前候选若最终完成，按同口径重跑三对串行 release 对比；旧第七轮性能成绩仅历史引用。新证据存放 `docs/validation/rp-4c-*-round8.*`，不改写其他任务或历史报告。
+
+### 8.1 第八轮实测结果与阻塞
+
+- 当前来源提交为本 PRD 更新前的集成主干 `0540b4f`（完整 SHA 收录于第八轮综合报告）。`af9744a88d0dcd14b1e7f753c380ad876c400953`、`70d43b31c36af83b5fd56e07801326bae911bf6d` 都是祖先；round-024 工作区 564 个 Rust 测试通过、76 个 Python 测试通过、Clippy/fmt 通过，官方 direct 添加项目基线通过，但明确未覆盖完整官方生命周期、v0.21 全面兼容或性能结论。没有合并未 done 的 rp-3h。
+- 当前专用 release 构建 Daemon SHA-256 `9c933893a4cfb5892fa953bcba6b9b81ff491f25561051e12c4250706abf43aa`、CLI `7cbfb7dabe662339acfecd0e07b1c4c1bb3b60e39a2a678c119392cc82ecd68c`、存储探针 `91b7ba89a1fc670b018b392864633fc52a8ed0eda960d50b4d7a0ddd599d254f`；仅用本子项目固定 target、`CARGO_INCREMENTAL=0`。
+- 56 项 Python 测试、3 项 release Rust 探针测试、synthetic Node Oracle 3/3 和 dry-run 全部通过。真实 Rust 存储读取、精确写回白名单、Node 复读及四种坏数据拒绝全通过；真实 Daemon/API/Node CLI/Rust CLI/灰度写入与跨进程回滚 17/17 通过，当前完整恢复实测 85.568 ms，源和快照不变。protected Noise SDK 6/6 通过。严格 Upgrade Oracle 中 Node/Rust 均返回 101、选择合法请求子协议并打开。
+- 未修改的官方 `app.paseo.sh` v0.21.0 页面在 direct 和 protected Relay 两种入口都完成密码准入、进入工作区并**通过页面添加真实临时项目**；服务端只读复核确认项目落盘、关联正确且没有隐式创建 workspace。Direct 与 Relay 报告都显示项目能力已宣告，线上 bundle SHA-256 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`。
+- 下一步尝试真实页面 Agent composer；页面仍显示 `Loading...`，未能选择模型/Provider。官方客户端 SDK 对只读 `listProviderModels('claude')` 调用得到 RPC 拒绝；Rust 源中无对应服务处理器。页面错误条件与请求 wire type 都留在脱敏报告，且未发送 createAgent、消息或终端操作。该缺口属于核心客户端兼容；rp-3h 仍报告未完成，本子项目不合入它的改动、不注入 feature 或 mock RPC。第八轮页面剩余项：Agent 创建、消息流、终端输入/resize、停止归档与重连全部未验收。当前 `blocked=true`，`done=false`，生产仍未切换。
+- 第八轮三对串行 release 负载：Rust/Node 工作负载中位数 `339.071/424.754 ms`（1.253×、耗时下降20.172%），Daemon 采样峰值 RSS 三轮中位数 `20.383/263.793 MiB`（降低92.273%），进程树采样峰值 `35.395/263.793 MiB`（降低86.582%）。Status 90 条/端描述性 nearest-rank P99 为 `22.675/13.068 ms`。只代表严格 v0.18.2 SDK 离线 provider 窄负载；不是混合负载 SLO、真实模型收益或官方页面端到端性能。
+- 分项与综合脱敏证据：`docs/validation/rp-4c-live-round8.json`、`rp-4c-benchmark-round8.json`、`rp-4c-official-{direct,relay}-round8.json`、`rp-4c-browser-upgrade-round8.json`、`rp-4c-storage-round8.json`、`rp-4c-relay-round8.json`，页面截图为 `rp-4c-official-{direct,relay}-round8.webp`。
+
+## 9. 文件路径台账（本子项目）
 
 | 路径 | 职责 |
 | --- | --- |
