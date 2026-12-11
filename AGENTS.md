@@ -1,6 +1,6 @@
 # rust-paseo Rule
 
-`rust-paseo` is a pure-Rust, high-concurrency, wire-compatible reimplementation of the Paseo daemon, Noise E2EE relay transport, and CLI (`@getpaseo/*` v0.18.2 core profile). It targets official `app.paseo.sh` client compatibility, native multi-threaded Tokio concurrency without Node event-loop stalls, and drop-in replacement for local parallel AI coding workflows.
+`rust-paseo` is a pure-Rust, high-concurrency, wire-compatible reimplementation of the Paseo daemon, Noise E2EE relay transport, and CLI (tracking latest `@getpaseo/*` core profile, currently **v0.21.0**, while preserving backward compatibility with host v0.18.2). It targets official `app.paseo.sh` client compatibility, native multi-threaded Tokio concurrency without Node event-loop stalls, and drop-in replacement for local parallel AI coding workflows.
 
 ## PRD 回溯规则与文件路径台账
 
@@ -16,9 +16,9 @@
 
 | 范围 | PRD | 相关路径 | 备注 |
 | --- | --- | --- | --- |
-| 详细模块与演进台账（按需阅读） | — | `docs/LEDGER.md` | 收录 Wave 1–4 全部 Crate/任务路径与控制面 §1–§7 演进台账，按需检索。 |
-| 纯 Rust Paseo 核心兼容版 | `docs/prd/rust-paseo-core.md` | `docs/ROADMAP.md`、`Cargo.toml`、`crates/paseo-{protocol,relay,storage,git,pty,providers,daemon,cli}/` | 对齐 `@getpaseo/*` v0.18.2 核心协议、Noise E2EE 中继、核心 CLI 与 `pi`/`claude`/`codex`/`antigravity`（`agy`）四大 Provider；砍掉语音/浏览器/插件市场/冷门 Provider。 |
-| 并行开发控制台、Battle 蜂群 v2 与 ONE 门户接入 | `docs/prd/rust-paseo-parallel-web.md` | `one-app.json`、`scripts/pi_parallel_rust_paseo.json`、`scripts/run_parallel_web.py`、`/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`）、`/etc/systemd/system/rust-paseo-control.service` | 复用 `rust-atool` 并行与 Battle 蜂群 v2 引擎（`swarm_max_cycles=0` 不限次数、`17/17` 看板归组），监听 `127.0.0.1:8812`，入口 `https://one.culab.top/app/rust-paseo/`，默认 `--no-auto-start`。 |
+| 详细模块与演进台账（按需阅读） | — | `docs/LEDGER.md` | 收录 Wave 1–4、Wave 10 补齐任务与控制面 §1–§12 演进台账，按需检索。 |
+| 纯 Rust Paseo 核心兼容版 | `docs/prd/rust-paseo-core.md` | `docs/ROADMAP.md`、`Cargo.toml`、`crates/paseo-{protocol,relay,storage,git,pty,providers,daemon,cli}/` | 跟随最新 `@getpaseo/*` 核心协议（当前 **v0.21.0**，独立只读对照副本 `target/upstream-ref/latest`）、Noise E2EE 中继、核心 CLI 与 `pi`/`claude`/`codex`/`antigravity`（`agy`）四大 Provider；砍掉语音/浏览器/插件市场/冷门 Provider。 |
+| 并行开发控制台、Battle 蜂群 v2 与 ONE 门户接入 | `docs/prd/rust-paseo-parallel-web.md` | `one-app.json`、`scripts/pi_parallel_rust_paseo.json`、`scripts/run_parallel_web.py`、`/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`）、`/etc/systemd/system/rust-paseo-control.service` | 复用 `agent-swarm` 并行与 Battle 蜂群 v2 引擎（`swarm_max_cycles=0` 不限次数、`21/21` 看板归组），监听 `127.0.0.1:8812`，入口 `https://one.culab.top/app/rust-paseo/`，默认 `--no-auto-start`。 |
 
 ## ONE 统一门户约束
 
@@ -29,4 +29,4 @@
 
 - **模型锁定与蜂群 v2**：默认启用 `lock_model: true`，固定 Paseo `pi`（`xc/gpt-6.1-sol/max`）；与 `rust-atool` 共用多主理人 4 回合真·来回 Battle 蜂群引擎，取消次数硬上限（`swarm_max_cycles=0`，遇瓶颈过冷却期随时可拉起）。
 - **构建缓存落盘禁写 `/dev/shm`**：所有编译与测试一律使用 `CARGO_INCREMENTAL=0` 并将 `CARGO_TARGET_DIR` 指向磁盘隔离目录 `/home/ubuntu/ws/project/rust-paseo/target/wt-<id>`，**严禁写入 `/dev/shm`**，严禁 `cargo clean` 或 `git reset --hard`。
-- **生产零触碰与只读对照**：所有测试与压测必须使用独立临时 `--home` 与随机端口，**严禁**在未获用户明确割接授权前修改生产 `~/.paseo/` 或中断运行中的 Node `Paseo Daemon`（`127.0.0.1:6767`）；本机 `@getpaseo/*`（`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/`）与 `agy` CLI 仅作只读契约对照，严禁修改或消耗真实外部模型配额。
+- **生产零触碰与只读对照**：所有测试与压测必须使用独立临时 `--home` 与随机端口，**严禁**在未获用户明确割接授权前修改生产 `~/.paseo/` 或中断运行中的 Node `Paseo Daemon`（`127.0.0.1:6767`）；最新上游只读对照副本位于 `/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/`（当前 v0.21.0），宿主机历史安装 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/`（v0.18.2）与 `agy` CLI 仅作只读契约对照，严禁修改或消耗真实外部模型配额。

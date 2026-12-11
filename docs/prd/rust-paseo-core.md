@@ -3,7 +3,7 @@
 - **版本**：v1.0
 - **日期**：2026-12-08
 - **状态**：已获用户授权立项（核心兼容版，沿用 `rust-atool` 并行开发工作流）
-- **协议对照基线**：本机只读 `@getpaseo/{cli,client,protocol,relay,server}` v0.18.2（`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/`）
+- **协议对照基线**：跟随最新 `@getpaseo/{cli,client,protocol,relay,server}` 与官方 `https://app.paseo.sh`（当前 **v0.21.0**，独立只读对照副本位于 `/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/`；宿主机 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/` v0.18.2 仅作向后兼容只读参考，严禁覆盖生产安装）
 
 ---
 
@@ -17,7 +17,7 @@
   - 客户端（`https://app.paseo.sh` 经 `yalerx.culab.top` 中继）频繁转圈超时。
 
 ### 1.2 产品目标
-构建纯 Rust、原生多线程 Tokio 异步驱动的 `rust-paseo`（`paseo-daemon` + `paseo` CLI），作为 `@getpaseo` v0.18.2 的**核心兼容高性能平替**：
+构建纯 Rust、原生多线程 Tokio 异步驱动的 `rust-paseo`（`paseo-daemon` + `paseo` CLI），作为最新 `@getpaseo`（当前 **v0.21.0**，向下兼容 v0.18.2）的**核心兼容高性能平替**：
 1. **官方客户端零改造兼容**：完整兼容 `https://app.paseo.sh` Web/App 客户端握手、协议消息与 `yalerx.culab.top` / `pd-*.culab.top` 中继 Noise E2EE 加密通道。
 2. **高并发不卡死**：多线程 Tokio + 分片并发状态表 + 有界异步 Git 池 + 流式广播，50 并发短/长连接压测下 P99 延迟 **< 50ms**（原版 >10s–877s），常驻空闲 RSS **< 35 MiB**，CLI 冷启动 **< 15ms**。
 3. **存储平滑兼容与自我清理**：兼容 `~/.paseo/` 核心 JSON 结构（`config.json`、`daemon-keypair.json`、`server-id`、`local-credential`、`agents/`、`projects/{projects,workspaces}.json`），并内置 `creations/` TTL 自动回收与索引缓存。
@@ -78,5 +78,21 @@
   3. 仅当上游返回可选扩展字段 `thinking_delta` 时透传思考文本，不从 token 计数伪造思考正文；
   4. `agy acp`（stdio JSON-RPC）transport 及其轮中交互式权限审批与同进程协作取消，列为后续独立演进项，不阻塞本阶段 W2.3 验收与合入。
 
-### 5.2 割接前未决事项
+### 5.2 协议基线升级至跟随最新版本（v0.21.0，2026-12-11 用户已确认）
+- **变更背景**：`rp-4c-cutover-readiness-pack` 验收官方在线站点 `https://app.paseo.sh` 时，线上页面与 npm `@getpaseo/*` `latest` 已升级至 **v0.21.0**；继续钉死 v0.18.2 导致 `app.paseo.sh` 因缺少 `paseo.bearer` WebSocket 子协议回选、`projectAdd` 与 `stableProjectIdentity` 能力宣告而阻塞项目添加与页面全生命周期验收。用户已明确指示「直接 follow 最新版本」。
+- **隔离只读基线**：在不触碰宿主机生产 Node Paseo（v0.18.2）与 `~/.paseo/` 的前提下，于 `/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0`（软链 `target/upstream-ref/latest`）维护独立只读 `@getpaseo/cli@0.21.0` 对照副本（含 `protocol`/`relay`/`client`/`server`/`cli`）。后续若上游发布更高版本，按相同方式更新独立对照副本并同步差异。
+- **v0.18.2 → v0.21.0 协议与传输增量（0 项移除，`WS_PROTOCOL_VERSION = 1`，全量向后兼容）**：
+  1. **托管 Web UI 与浏览器握手（`rp-3g-hosted-client-compat` 已实现）**：WebSocket Upgrade 按规范回选 `paseo.bearer.*` 子协议；实现并宣告 `projectAdd` 与 `stableProjectIdentity`（稳定 `prj` ID、精确子目录项目身份与 workspace/Agent 引用）。
+  2. **Relay 加密通道传输（`@getpaseo/relay@0.21.0` `secure-channel.js`）**：当协商启用 `binaryCiphertext` 时，所有受保护密文帧（无论明文为 UTF-8 文本还是二进制）均以二进制 WebSocket 帧发送，而非仅对二进制明文发送二进制帧；同时保持对 v0.18.2 客户端的兼容互通。
+  3. **核心协议 Schema、Daemon RPC 与能力标志增量（由 `rp-3h-latest-v021-compat` 对齐，严格按实际实现宣告，不伪造未实现能力）**：
+     - `fetch_workspace_request` / `fetch_workspace_response`
+     - `workspace.archive.list.request` / `workspace.archive.list.response`（`workspaceArchiveList`、`archivedAgentsFilter`）
+     - `agent.queue.promote.request/response`、`agent.queue.withdraw.request/response`（`agentMessageQueue`、`AgentQueueCollection`）
+     - `agent.provider.switch.request/response`、`provider_switch`（`providerSwitching`）
+     - `agent.timeline.rewind`（`timelineRewindOperations`）
+     - `daemon.auth.password.set.request/response`（`daemonPasswordManagement`）
+     - `connectedClients`、`discoveryQuery`、`daemonToolsConfig`、`toolPolicyEvaluation`、可选 `frameCodecs` 与 `workspace.script.tunnel.open/close`（按核心范围实现后再宣告）
+     - 保持 §2.2 Out-of-Scope 红线：`plugin.set_required.request`、`pluginRequired`、`pluginRegistryScorecards` 与 `speech`/`browser-tools` 仍不实现、不宣告。
+
+### 5.3 割接前未决事项
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

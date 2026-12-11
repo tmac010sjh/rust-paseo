@@ -83,3 +83,17 @@
    - 重启前用 systemd `StartTransientUnit` 将正式压测进程树（`target/bench-round13/run_formal.py` 会话）迁入独立 scope `rp4b-formal-bench.scope`，避免控制台重启（`KillMode=control-group`）杀掉正式对照；
    - 重启后按 `--no-auto-start` 契约处于 `global_paused=true`，需在控制台点击「全部继续」恢复。
 3. **验收**：重启后正式对照进程仍存活并写出 `formal.json`/`formal.exit`；`rp-4b` 恢复后不再先进蜂群，直接进入第 14 轮分析正式对照并按 `verify_cmd` 收口。
+
+## 12. 跟随最新 `@getpaseo/*` v0.21.0 基线、同步动态任务并补齐最新版兼容任务（2026-12-11 用户指示“直接 follow 最新版本”）
+1. **阻塞诊断（06:19 实测）**：
+   - `rp-4c-cutover-readiness-pack`（96%）在官方在线页面 `https://app.paseo.sh` 验收中命中版本阻塞：线上 `app.paseo.sh` 与 npm `@getpaseo/*` `latest` 均已升级到 **v0.21.0**，要求 `paseo.bearer` WebSocket 子协议回选、`projectAdd` 与 `stableProjectIdentity`，而项目此前基线仍锁定本机生产安装的 v0.18.2；
+   - 同时巡检动态派生的 `rp-3f-pr-worktree-checkout`（已 `done`）与 `rp-3g-hosted-client-compat`（正在收尾）尚未同步回版本化 `scripts/pi_parallel_rust_paseo.json` 与 `agent-swarm/presets/rust-paseo.ui.json`，若不及时同步将再次触发 `integration_gate.py plan` 校验失败；
+   - 进一步全量比对 `@getpaseo/*` v0.18.2 与 v0.21.0 发现：除 `rp-3g` 已修复的 3 项官方页面入口门槛外，v0.21.0 还包含 `@getpaseo/relay` `binaryCiphertext` 全量二进制密文帧变更以及 19 个新增协议消息类型与配套核心能力标志（0 项移除，`WS_PROTOCOL_VERSION = 1`）。
+2. **改造内容**：
+   - **隔离只读最新版对照副本**：在 `/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/paseo-0.21.0` 安装 `@getpaseo/cli@0.21.0` 并建立软链 `target/upstream-ref/latest`，完整提供 `@getpaseo/{cli,client,protocol,relay,server}` v0.21.0 只读对照，**零触碰**宿主机生产 Node Paseo（v0.18.2）与 `~/.paseo/`；
+   - **同步版本化任务清单与看板归组**：将 `rp-3f-pr-worktree-checkout` 与 `rp-3g-hosted-client-compat` 同步至 `scripts/pi_parallel_rust_paseo.json` 与 `/home/ubuntu/ws/project/agent-swarm/presets/rust-paseo.ui.json`；
+   - **新增 Wave 10 任务 `rp-3h-latest-v021-compat`**（`depends_on: ["rp-3g-hosted-client-compat"]`）：在 `rp-3g` 合入后的 `pi-dev/merge-integration-main` 上，以 `target/upstream-ref/latest`（v0.21.0）为对照基线，补齐 `@getpaseo/relay@0.21.0` `binaryCiphertext` 传输、核心 v0.21.0 协议/RPC/能力标志（严格按实际实现宣告，不碰 Out-of-Scope 插件/语音/浏览器工具）与 v0.21.0 SDK/CLI 跨语言对拍，并通过 `POST /api/subprojects/add` 热注册至运行中的控制台（**不中断**正在收尾的 `rp-3g`）；
+   - **更新版本口径**：同步更新 `docs/prd/rust-paseo-core.md` §5.2、`AGENTS.md`、`docs/LEDGER.md` 及 `scripts/pi_parallel_rust_paseo.json` 的 `global_instructions` / `rp-4c` 目标，统一明确跟随最新 `@getpaseo/*` v0.21.0 与 `app.paseo.sh` v0.21.0。
+3. **验收**：
+   - `target/upstream-ref/latest/node_modules/@getpaseo/{cli,client,protocol,relay,server}/package.json` 版本均为 `0.21.0` 且宿主机生产 v0.18.2 与 `~/.paseo/` 零改动；
+   - `rp-3h-latest-v021-compat` 已热注册到运行中的 `rust-paseo-control.service`（不中断 `rp-3g`），版本化 `scripts/pi_parallel_rust_paseo.json`、运行态 `/home/ubuntu/.config/rust-paseo/tasks.json` 与 `agent-swarm/presets/rust-paseo.ui.json` 三方任务 ID 100% 一致（21/21 归组）。
