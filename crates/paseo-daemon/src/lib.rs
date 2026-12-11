@@ -21,6 +21,7 @@ mod git_routes;
 mod hosts;
 pub mod manager;
 mod persistent_directory;
+mod provider_catalog;
 pub mod provider_runs;
 mod queue_observations;
 mod resource_locks;

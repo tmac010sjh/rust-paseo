@@ -92,6 +92,7 @@ pub struct SessionDispatcher {
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
+    provider_catalog: crate::provider_catalog::ProviderCatalog,
     terminals: Arc<TerminalService>,
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
@@ -179,6 +180,14 @@ impl SessionDispatcher {
             config,
             supervisor,
         )?;
+        let (catalog_config, process_budget, catalog_supervisor) = providers.catalog_launch();
+        let provider_catalog = crate::provider_catalog::ProviderCatalog::new(
+            storage.home.path(),
+            catalog_config,
+            process_budget,
+            catalog_supervisor,
+        )
+        .await?;
         let terminals = TerminalService::new(storage.home.path());
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
         let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
@@ -199,6 +208,7 @@ impl SessionDispatcher {
                 manager,
                 timeline,
                 providers,
+                provider_catalog,
                 agent_locks,
                 server_id,
                 started_at,
@@ -211,6 +221,7 @@ impl SessionDispatcher {
     pub async fn shutdown(&self) {
         self.checkout_pipeline.shutdown();
         tokio::join!(
+            self.provider_catalog.shutdown(),
             self.providers.shutdown(),
             self.terminals.shutdown(),
             self.git_execution.shutdown()
@@ -237,6 +248,7 @@ impl SessionDispatcher {
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
             "features": {"agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+                "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
@@ -256,6 +268,12 @@ impl SessionDispatcher {
         context: &crate::session_context::SessionContext,
         legacy: bool,
     ) {
+        // Both event families use the authenticated session output and stop signal.
+        // Catalog pushes follow the same broadcast-era profile (OWNED=false).
+        if legacy {
+            self.provider_catalog
+                .attach(context.outbound.clone(), context.stopping.clone());
+        }
         context.checkout_events.start(
             self.checkout_pipeline.clone(),
             context.outbound.clone(),
@@ -455,6 +473,21 @@ impl SessionDispatcher {
                                 "Terminal streams and input require a live session",
                             ))
                         }
+                    } else if crate::provider_catalog::is_request(&request_type)
+                        && let Some(context) = context
+                    {
+                        // A disconnected catalog reader must not hold session drain
+                        // ahead of catalog.shutdown. Only this waiter is cancelled;
+                        // the bounded Singleflight loader remains cache-owned.
+                        let mut stopping = context.stopping.subscribe();
+                        if *stopping.borrow() {
+                            return None;
+                        }
+                        tokio::select! {
+                            biased;
+                            _ = stopping.changed() => return None,
+                            result = self.provider_catalog.route(&request) => result,
+                        }
                     } else {
                         self.route(&request).await
                     }
@@ -552,6 +585,9 @@ impl SessionDispatcher {
         let id = text(request, "requestId").unwrap_or("untracked");
         let kind = text(request, "type")?;
         match kind {
+            kind if crate::provider_catalog::is_request(kind) => {
+                self.provider_catalog.route(request).await
+            }
             "ping" => {
                 let timestamp = time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
                 let mut payload = json!({"requestId":id,"serverReceivedAt":timestamp as i64,"serverSentAt":timestamp as i64});

@@ -228,6 +228,9 @@ impl PiProcess {
         if self.exit.is_none() {
             self.exit = self.child.wait().await.ok();
         }
+        if let Some(pgid) = self.group.pgid {
+            crate::runtime::reap_group(pgid, grace).await;
+        }
         self.group.pgid = None;
         self.stderr_drain.abort();
         self.exit.and_then(|s| s.code())
