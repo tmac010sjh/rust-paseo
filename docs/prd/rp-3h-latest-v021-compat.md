@@ -120,3 +120,7 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 | run / agent run / workspace create | bare branch base 优先 remote；显式 refs/heads/name 才选 local commits，不能只改变帮助文案 |
 
 官方 CLI 并没有新 queue/promote/switch 专用子命令，本任务不能发明命令；这些能力通过 SDK/RPC 验收。全包静态 CLI 字符串新增 require/unrequire 属于插件 OOS，不改变核心 CLI 合同。新增参数 actor/delivery-key/offline 等也仅列入静态盘点，不据此扩张核心范围。
+
+## 9. 预研整包回归发现的历史测试合同差异
+
+只读检查发现 `crates/paseo-daemon/tests/relay_bridge_e2ee.rs` 的 tampered-record 场景硬编码 protected 文本一定是 `WireFrame::Text` 并先 Base64 解码。§3 的 v0.21.0 发送合同已改为 binary，因此该测试会在产生篡改帧前 panic；这不是 Daemon RPC 接线变更。本轮仅修正这一个 Relay 桥接回归夹具，断言新 Binary opcode 后直接翻转末字节，继续验证真实 loopback WebSocket 的鉴权失败隔离、其他会话 RPC 和控制心跳不受影响；Daemon 实现/feature 与 Protocol/CLI 实现均不改。其余历史证据保持原样。

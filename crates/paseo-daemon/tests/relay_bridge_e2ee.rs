@@ -559,12 +559,10 @@ async fn encrypted_hello_rejections_and_tampered_or_oversize_records_are_session
         };
         let mut wire = endpoint.encode(&frame).unwrap();
         if !oversize {
-            let WireFrame::Text(text) = &mut wire else {
-                unreachable!()
+            let WireFrame::Binary(bytes) = &mut wire else {
+                panic!("v0.21 protected text must use negotiated binary ciphertext");
             };
-            let mut bytes = paseo_relay::base64::decode(text).unwrap();
             *bytes.last_mut().unwrap() ^= 1;
-            *text = paseo_relay::base64::encode(&bytes);
         }
         transport.send(wire).await.unwrap();
         closed(&mut transport).await;

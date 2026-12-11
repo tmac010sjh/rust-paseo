@@ -120,6 +120,8 @@ records, allocation claims, fatal UTF-8, transport EOF/failure/cancellation and
 **50 independent Tokio connections**. The concurrency check is functional; it
 is not an end-to-end daemon latency/RSS benchmark.
 
-The checked-in [verification summary](tests/evidence/interop.json) contains only
-counts and pass/fail metadata; synthetic secrets and application payloads are
-exchanged only over the temporary subprocess pipes.
+The original [v0.18.2 verification summary](tests/evidence/interop.json) is kept
+for historical comparison. The [v0.21.0 and v0.18.2 verification summary](../../docs/validation/rp-3h-round1.json)
+records the updated matrix. These reports contain only counts and pass/fail
+metadata; synthetic secrets and application payloads are exchanged only over
+the temporary subprocess pipes.
