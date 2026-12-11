@@ -245,7 +245,7 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 同 Provider 的直接重试仅允许 committed marker 之后从未接纳过 user receipt 的空分段。由 Timeline 单 writer 检查当前分段与真实持久历史，不能仅因内存尾窗未见 user 就放行；非空分段直接切换仍拒绝。恢复复用已提交目标 persistence，重新准备相同原生会话，不新增 marker/previousSessions/目标 Pi 文件；handoff 只取 marker 以前的历史，使用原 marker 的 fromProvider。配置修复后的重试参数不能覆盖已经提交的目标配置。真实离线 process peer 覆盖重启后的空分段首 turn、已接受 prompt 后拒绝、队列重复目标 fallback、多个切换分组/前后缀、失败 hold 与撤回；独立 Node Oracle 对空分段和重复目标 fallback 的相同边界逐项冻结。本阶段继续关闭公开 switch RPC/feature，待旧客户端 marker/游标和公开 SDK 差分通过后统一放行。
 
-本轮阶段结果：当前 CLI lifecycle 3 项通过；新增及既有内部 switch 测试共 12 项全部通过，Daemon lib/tests 严格 Clippy 通过。包括真实三个进程适配器的队列分段、拒绝 hold/withdraw、same-target 配置 fallback、Codex/Pi 重启空分段复用，以及 marker/receipt 被 520 行历史淘汰后的拒绝。该结果不替代完整 workspace 或公开 SDK 门禁；Node retry Oracle 正在独立实跑。
+本轮阶段结果：当前 CLI lifecycle 3 项通过；新增及既有内部 switch 测试共 12 项全部通过，Daemon lib/tests 严格 Clippy 通过。包括真实三个进程适配器的队列分段、拒绝 hold/withdraw、same-target 配置 fallback、Codex/Pi 重启空分段复用，以及 marker/receipt 被 520 行历史淘汰后的拒绝。独立 Node retry Oracle 已通过两项发布版 Daemon/SDK 实跑：空分段不改已提交配置、不重写 marker，重复目标队列应用设置并使用普通 prompt。队列自然完成后检查最终状态；未将 promote 返回时的异步 `dispatchedIds` 当作已投递证据。该结果不替代完整 workspace 或公开 SDK 门禁。可复现本轮串行门禁入口为 `scripts/rp-3h-round14-verify.py`，脱敏状态写 `/tmp/rp-3h-round14-status.json`，完成后归档到本轮独立证据。
 
 ## 11. 第 4 轮队列实现前合同
 

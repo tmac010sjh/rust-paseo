@@ -1,0 +1,74 @@
+{
+  "reference": "0.21.0",
+  "scope": "released daemon and SDK, empty committed segment and same-target queued delivery",
+  "external_models": false,
+  "cases": [
+    {
+      "name": "committed-empty-segment-retry",
+      "before": {
+        "provider": "codex",
+        "markers": [
+          {
+            "from": "claude",
+            "to": "codex"
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "source",
+            "provider": "claude",
+            "text": "source conversation"
+          }
+        ]
+      },
+      "after": {
+        "provider": "codex",
+        "markers": [
+          {
+            "from": "claude",
+            "to": "codex"
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "source",
+            "provider": "claude",
+            "text": "source conversation"
+          },
+          {
+            "messageId": "retry",
+            "provider": "codex",
+            "text": "first accepted target text"
+          }
+        ]
+      },
+      "returnedProvider": "codex",
+      "committedSettingsPreserved": true,
+      "handoffContainsSource": true,
+      "handoffContainsMarker": false,
+      "secondDirectSwitchRejected": true
+    },
+    {
+      "name": "queued-same-target-fallback",
+      "state": {
+        "provider": "codex",
+        "markers": [],
+        "prompts": [
+          {
+            "messageId": "held",
+            "provider": "codex",
+            "text": "compat-hold"
+          },
+          {
+            "messageId": "same",
+            "provider": "codex",
+            "text": "ordinary target text"
+          }
+        ]
+      },
+      "settingsApplied": true,
+      "normalPrompt": true,
+      "queueEmpty": true
+    }
+  ]
+}
