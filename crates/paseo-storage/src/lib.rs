@@ -12,6 +12,8 @@ mod index;
 mod registry;
 mod timeline;
 mod timeline_control;
+pub mod timeline_reduce;
+mod timeline_retirement;
 mod timeline_rewind;
 
 pub use agents::{AgentRecord, AgentStorage, LoadIssue};
@@ -29,6 +31,8 @@ pub use timeline_control::{
     ProviderSwitchInput, ProviderSwitchIntent, ProviderSwitchPhase, TimelineControl,
     TimelineRewindIntent,
 };
+
+pub use timeline_retirement::{TimelineRetirement, TimelineSnapshot};
 
 pub use timeline_rewind::{TimelineRewindCut, TimelineRewindVerdict};
 

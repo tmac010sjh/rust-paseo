@@ -297,6 +297,11 @@ impl SessionDispatcher {
         &self.manager
     }
 
+    #[cfg(test)]
+    pub(crate) fn timeline_for_test(&self) -> Arc<crate::durable_timeline::DurableTimeline> {
+        self.timeline.clone()
+    }
+
     /// Compatibility entry point for local-only callers.
     pub fn initial_state(&self) -> Value {
         self.initial_state_with_relay(false)
@@ -384,7 +389,13 @@ impl SessionDispatcher {
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
-                Ok(request) => {
+                Ok(mut request) => {
+                    if request["type"] == "fetch_agent_timeline_request"
+                        && let Some(context) = context
+                        && let Some(cursor) = request.get_mut("cursor")
+                    {
+                        context.normalize_timeline_cursor(cursor);
+                    }
                     if context.is_some_and(|context| context.owned)
                         && matches!(
                             request["type"].as_str(),

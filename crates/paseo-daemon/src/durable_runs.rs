@@ -4,8 +4,8 @@ use super::*;
 impl State {
     pub(super) async fn receipt(
         &self,
-        storage: &Storage,
-        id: &str,
+        _storage: &Storage,
+        _id: &str,
         key: String,
         fingerprint: String,
     ) -> Result<bool> {
@@ -24,18 +24,36 @@ impl State {
                 break;
             }
         }
-        let found = if found.is_some() || self.rows.front().is_none_or(|row| row.seq == 1) {
+        // The immutable manifest pins source bytes and retirement witnesses at
+        // the same writer version. Receipt identity remains durable even after
+        // display retirement; do not interpret an intentional seq gap as EOF.
+        let manifest = self.manifest.clone().expect("loaded snapshot manifest");
+        let found = if found.is_some() || self.rows.front().is_some_and(|row| row.seq == 1) {
             found
         } else {
-            let path = storage
-                .home
-                .path()
-                .join("timelines")
-                .join(format!("{id}.jsonl"));
-            let head = self.head;
-            tokio::task::spawn_blocking(move || find_receipt(&path, head, &key))
-                .await
-                .map_err(|_| DispatchError::internal("Message receipt reader failed"))??
+            tokio::task::spawn_blocking(move || {
+                let mut found = None;
+                manifest
+                    .scan(|row| {
+                        if found.is_none()
+                            && row.entry.item["type"] == "user_message"
+                            && row.entry.item["clientMessageId"] == key
+                        {
+                            found = Some(
+                                row.entry
+                                    .extra
+                                    .get("messageFingerprint")
+                                    .cloned()
+                                    .unwrap_or(Value::Null),
+                            );
+                        }
+                        Ok(())
+                    })
+                    .map_err(crate::timeline_projection::error)?;
+                Ok::<_, DispatchError>(found)
+            })
+            .await
+            .map_err(|_| DispatchError::internal("Message receipt reader failed"))??
         };
         match found {
             None => Ok(false),
@@ -198,43 +216,4 @@ async fn status(
         .await?
         .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
     Ok(())
-}
-
-fn find_receipt(path: &Path, head: u64, key: &str) -> Result<Option<Value>> {
-    use std::{
-        fs::File,
-        io::{BufRead, BufReader, Read},
-    };
-    if head == 0 {
-        return Ok(None);
-    }
-    let mut reader = BufReader::new(
-        File::open(path).map_err(|_| DispatchError::internal("Timeline read failed"))?,
-    );
-    for expected in 1..=head {
-        let mut line = Vec::new();
-        let read = reader
-            .by_ref()
-            .take((STORAGE_ROW_BYTES + 1) as u64)
-            .read_until(b'\n', &mut line)
-            .map_err(|_| DispatchError::internal("Timeline read failed"))?;
-        if read == 0 || line.last() != Some(&b'\n') || line.len() > STORAGE_ROW_BYTES + 1 {
-            return Err(DispatchError::internal("Invalid timeline history"));
-        }
-        let row: TimelineRow = serde_json::from_slice(&line)
-            .map_err(|_| DispatchError::internal("Invalid timeline history"))?;
-        if row.seq != expected {
-            return Err(DispatchError::internal("Non-contiguous timeline history"));
-        }
-        if row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key {
-            return Ok(Some(
-                row.entry
-                    .extra
-                    .get("messageFingerprint")
-                    .cloned()
-                    .unwrap_or(Value::Null),
-            ));
-        }
-    }
-    Ok(None)
 }

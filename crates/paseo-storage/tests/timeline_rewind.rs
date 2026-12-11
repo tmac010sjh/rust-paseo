@@ -39,7 +39,9 @@ async fn seed(path: &Path, spec: &Value) -> TimelineStore {
                 "offline-switch",
                 TimelineEntry {
                     timestamp: "2026-01-01T00:00:00.000Z".into(),
-                    item: json!({"type":"provider_switch","fromProvider":"claude","toProvider":"codex"}),
+                    item: json!({"type":"provider_switch","fromProvider":"claude","toProvider":"codex",
+                        "fromModel":null,"toModel":null,"fromSessionId":null,"toSessionId":null,
+                        "context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}}),
                     extra: BTreeMap::from([("provider".into(), json!("codex"))]),
                 },
                 None,
@@ -442,7 +444,9 @@ async fn oversized_prompt_index_and_source_row_fail_without_an_open_rewind_or_hi
     let before = std::fs::read(&path).unwrap();
     assert!(matches!(
         store.begin_rewind(AGENT, "too-large", "m-1").await,
-        Err(StorageError::Invalid("rewind prompt index exceeds budget"))
+        Err(StorageError::Invalid(
+            "Timeline projection exceeds working-set budget"
+        ))
     ));
     assert!(store.control(AGENT).await.unwrap().rewind.is_none());
     assert_eq!(std::fs::read(&path).unwrap(), before);

@@ -364,6 +364,9 @@ async fn serve_session(
         owned,
     );
     let _ = context
+        .timeline_rewind_operations
+        .set(session.hello.timeline_rewind_operations);
+    let _ = context
         .timeline_provider_switches
         .set(session.hello.timeline_provider_switches);
     let _ = context

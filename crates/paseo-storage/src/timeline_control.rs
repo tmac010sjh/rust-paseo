@@ -68,6 +68,8 @@ pub struct TimelineControl {
     pub active_segment_start_seq: u64,
     pub provider_switch: Option<ProviderSwitchIntent>,
     pub rewind: Option<TimelineRewindIntent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retirements: Vec<crate::TimelineRetirement>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -115,6 +117,22 @@ fn load(path: &Path) -> Result<ControlFile> {
         return Err(StorageError::Invalid("timeline control exceeds byte limit"));
     }
     let control: ControlFile = serde_json::from_reader(file.take(MAX_CONTROL + 1))?;
+    let mut previous = 0;
+    let mut frontier = 0;
+    for event in &control.head.retirements {
+        if event.seq <= previous
+            || event.seq > MAX_SAFE_SEQUENCE
+            || event.retire_from_seq == 0
+            || event.retire_from_seq >= event.seq
+            || event.applied_after_seq >= event.seq
+            || event.applied_after_seq < frontier
+            || event.intent_id.is_empty()
+        {
+            return Err(StorageError::Invalid("invalid retirement manifest"));
+        }
+        previous = event.seq;
+        frontier = event.applied_after_seq;
+    }
     if control.head.active_segment_start_seq > MAX_SAFE_SEQUENCE {
         return Err(StorageError::Invalid("invalid timeline segment boundary"));
     }
@@ -158,6 +176,16 @@ fn load(path: &Path) -> Result<ControlFile> {
         return Err(StorageError::Invalid("orphaned timeline marker redo"));
     }
     Ok(control)
+}
+
+pub(super) fn preflight_retirement(control: &ControlFile) -> Result<()> {
+    // Reserve 8 KiB for the next intent/cut and atomic-operation metadata.
+    if serde_json::to_vec_pretty(control)?.len() as u64 + 8192 > MAX_CONTROL {
+        return Err(StorageError::Invalid(
+            "timeline control completion reserve exhausted",
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn save(path: &Path, control: &ControlFile) -> Result<()> {
@@ -232,7 +260,17 @@ fn apply_redo(path: &Path, control: &ControlFile) -> Result<()> {
     }
     let tail = read_tail(&mut file, 1)?;
     if tail.complete_len != redo.offset
-        || tail.rows.last().map_or(0, |row| row.seq) + 1 != redo.row.seq
+        || tail.rows.last().map_or(0, |row| row.seq).max(
+            control
+                .head
+                .retirements
+                .iter()
+                .filter(|r| r.seq < redo.row.seq)
+                .map(|r| r.seq)
+                .max()
+                .unwrap_or(0),
+        ) + 1
+            != redo.row.seq
         || redo.row.seq > MAX_SAFE_SEQUENCE
     {
         return Err(StorageError::Invalid(
@@ -298,6 +336,7 @@ impl TimelineStore {
                 return Err(StorageError::TimelineSwitchPending);
             }
             control.head.provider_switch = Some(intent.clone());
+            preflight_retirement(&control)?;
             save(path, &control)?;
             Ok(intent)
         })
@@ -317,6 +356,7 @@ impl TimelineStore {
         crate::no_reserved_fields(&marker.extra, &["seq", "timestamp", "item"])?;
         let intent_id = intent_id.to_owned();
         self.control_operation(agent_id, move |path, mut control| {
+            let allocation_head = control.head.clone();
             let Some(intent) = &mut control.head.provider_switch else {
                 return Ok(None);
             };
@@ -338,13 +378,13 @@ impl TimelineStore {
             let mut file = open_history(path)?;
             FileExt::lock_exclusive(&file)?;
             let tail = read_tail(&mut file, 1)?;
-            let seq = tail
-                .rows
-                .last()
-                .map_or(0, |row| row.seq)
-                .checked_add(1)
-                .filter(|seq| *seq <= MAX_SAFE_SEQUENCE)
-                .ok_or(StorageError::Invalid("timeline sequence exhausted"))?;
+            let seq = crate::timeline_retirement::logical_head(
+                &allocation_head,
+                tail.rows.last().map_or(0, |row| row.seq),
+            )?
+            .checked_add(1)
+            .filter(|seq| *seq <= MAX_SAFE_SEQUENCE)
+            .ok_or(StorageError::Invalid("timeline sequence exhausted"))?;
             let row = TimelineRow { seq, entry: marker };
             row_bytes(&row)?;
             intent.phase = ProviderSwitchPhase::MarkerCommitted;

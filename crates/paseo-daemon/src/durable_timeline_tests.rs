@@ -212,14 +212,23 @@ async fn failed_storage_write_does_not_advance_head_or_publish_and_can_retry() {
         .await
         .unwrap_err();
     assert_eq!(error.code, "INTERNAL_ERROR");
-    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
-    assert_eq!(snapshot.head, 0);
+    // Persistence failure may be after the commit point; readers must recover
+    // from disk rather than return a potentially stale cached head.
+    assert!(timeline.request(AGENT, Command::Snapshot).await.is_err());
     assert!(
         timeout(Duration::from_millis(30), live.recv())
             .await
             .is_err()
     );
     tokio::fs::remove_dir(&path).await.unwrap();
+    assert_eq!(
+        timeline
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap()
+            .head,
+        0
+    );
     assert_eq!(
         timeline.publish(AGENT, event("retry")).await.unwrap()["payload"]["seq"],
         1

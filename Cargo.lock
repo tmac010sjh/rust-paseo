@@ -1262,6 +1262,7 @@ dependencies = [
  "fs2",
  "getrandom 0.3.4",
  "icu_collator",
+ "paseo-protocol",
  "ryu-js",
  "serde",
  "serde_json",

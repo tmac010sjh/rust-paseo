@@ -13,6 +13,7 @@ fn hello(id: &str, kind: &str) -> Hello {
         terminal_chunked_replay: false,
         owned_subscriptions: false,
         timeline_provider_switches: false,
+        timeline_rewind_operations: false,
         workspace_waiting_status: false,
         client_info: json!({"name":"  test\n\u{202e}device\u{0000}  ","platform":"linux"}),
         app_version: Some("0.21.0".to_owned()),

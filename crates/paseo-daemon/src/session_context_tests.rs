@@ -16,6 +16,33 @@ fn json(frame: SessionFrame) -> Value {
     }
 }
 
+#[test]
+fn legacy_rewind_cursors_decode_only_the_released_positive_decimal_suffix() {
+    let (output, _rx) = SessionOutput::channel(1);
+    let context = SessionContext::new(output, false);
+    for (epoch, expected, count) in [
+        ("offline", "offline", 0),
+        ("offline.r1", "offline", 1),
+        ("offline.r12", "offline", 12),
+        ("offline.r1.r2", "offline.r1", 2),
+        ("offline.r0", "offline.r0", 0),
+        ("offline.r01", "offline.r01", 0),
+        ("offline.r+1", "offline.r+1", 0),
+        ("offline.r-1", "offline.r-1", 0),
+    ] {
+        let mut cursor = json!({"epoch":epoch,"seq":4});
+        context.normalize_timeline_cursor(&mut cursor);
+        assert_eq!(
+            cursor,
+            json!({"epoch":expected,"seq":4,"retirementCount":count})
+        );
+    }
+    context.timeline_rewind_operations.set(true).unwrap();
+    let mut modern = json!({"epoch":"offline.r12","seq":4});
+    context.normalize_timeline_cursor(&mut modern);
+    assert_eq!(modern, json!({"epoch":"offline.r12","seq":4}));
+}
+
 #[tokio::test]
 async fn c2_ack_binary_and_shared_stream_use_one_fifo() {
     let (_home, timeline) = fixture().await;

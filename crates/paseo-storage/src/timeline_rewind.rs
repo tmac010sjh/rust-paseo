@@ -1,16 +1,11 @@
 //! Released v0.21 rewind reservations and evidence judgments. These operations
 //! never apply a provider rewind or retire a row; those need a separate commit.
-use std::{
-    fs::File,
-    io::{BufRead, BufReader, Read},
-    path::Path,
-};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Result, StorageError, TimelineRewindIntent, TimelineRow, TimelineStore};
+use crate::{Result, StorageError, TimelineControl, TimelineRewindIntent, TimelineStore};
 
-const MAX_ROW: u64 = 4 * 1024 * 1024;
 const MAX_PROMPTS: usize = 8192;
 const MAX_PROMPT_BYTES: usize = 4 * 1024 * 1024;
 
@@ -63,61 +58,44 @@ impl Prompt {
     }
 }
 
-/// Read one bounded row at a time; only prompt identities are retained. The
-/// caller holds the stable transaction lock, on the blocking pool. Projection
-/// never folds user-message rows, so their source seq is their active anchor.
-fn prompts(path: &Path) -> Result<Vec<Prompt>> {
-    let file = match File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(error) => return Err(error.into()),
-    };
-    let mut reader = BufReader::new(file);
+/// Every operation uses the same active projected prompts as pagination.
+fn prompts(path: &Path, control: &TimelineControl) -> Result<Vec<Prompt>> {
+    let view = crate::timeline_retirement::snapshot_locked(path, control.clone())?
+        .replay("unknown".into())?;
+    active_prompts(&view)
+}
+
+fn active_prompts(view: &crate::timeline_reduce::Projection) -> Result<Vec<Prompt>> {
     let mut prompts = Vec::new();
     let mut bytes = 0;
-    loop {
-        let mut line = Vec::new();
-        let n = reader
-            .by_ref()
-            .take(MAX_ROW + 2)
-            .read_until(b'\n', &mut line)?;
-        if n == 0 {
-            break;
-        }
-        if n as u64 > MAX_ROW + 1 {
-            return Err(StorageError::Invalid("timeline row exceeds 4 MiB"));
-        }
-        if line.last() != Some(&b'\n') {
-            break;
-        }
-        let row: TimelineRow = serde_json::from_slice(&line)?;
-        if row.seq == 0 || row.seq > 9_007_199_254_740_991 {
-            return Err(StorageError::Invalid("invalid timeline sequence"));
-        }
-        if row.entry.item["type"] != "user_message" {
-            continue;
-        }
-        let Some(message_id) = row.entry.item["messageId"].as_str() else {
+    for (seq, item, provider_message_id) in view.user_prompts() {
+        let Some(id) = item["messageId"].as_str() else {
             continue;
         };
-        let provider_message_id = row
-            .entry
-            .extra
-            .get("providerMessageId")
+        let provider = provider_message_id
             .and_then(serde_json::Value::as_str)
             .filter(|id| !id.is_empty());
-        bytes += message_id.len() + provider_message_id.map_or(0, str::len);
+        bytes += id.len() + provider.map_or(0, str::len);
         if prompts.len() >= MAX_PROMPTS || bytes > MAX_PROMPT_BYTES {
             return Err(StorageError::Invalid("rewind prompt index exceeds budget"));
         }
         prompts.push(Prompt {
-            seq: row.seq,
-            message_id: message_id.into(),
-            provider_message_id: provider_message_id.map(str::to_owned),
-            submitted: row.entry.item.get("clientMessageId").is_some(),
+            seq,
+            message_id: id.into(),
+            provider_message_id: provider.map(str::to_owned),
+            submitted: item.get("clientMessageId").is_some(),
         });
     }
     Ok(prompts)
+}
+
+pub(super) fn resolve_active(
+    intent: &TimelineRewindIntent,
+    view: &crate::timeline_reduce::Projection,
+) -> Result<u64> {
+    let mut prompts = active_prompts(view)?;
+    prompts.retain(|prompt| prompt.seq > view.active_segment_start_seq());
+    resolve(intent, &prompts)
 }
 
 fn judge(
@@ -201,7 +179,7 @@ impl TimelineStore {
             if control.head.provider_switch.is_some() {
                 return Err(StorageError::TimelineSwitchPending);
             }
-            let target_seq = prompts(path)?
+            let target_seq = prompts(path, &control.head)?
                 .iter()
                 .find(|prompt| prompt.message_id == message_id)
                 .map(|prompt| prompt.seq)
@@ -216,6 +194,7 @@ impl TimelineStore {
                 cut: None,
             };
             control.head.rewind = Some(intent.clone());
+            super::timeline_control::preflight_retirement(&control)?;
             super::timeline_control::save(path, &control)?;
             Ok(intent)
         })
@@ -240,6 +219,7 @@ impl TimelineStore {
             }
             intent.cut = Some(cut);
             let intent = intent.clone();
+            super::timeline_control::preflight_retirement(&control)?;
             super::timeline_control::save(path, &control)?;
             Ok(Some(intent))
         })
@@ -256,10 +236,15 @@ impl TimelineStore {
     ) -> Result<TimelineRewindVerdict> {
         let intent_id = intent_id.to_owned();
         self.control_operation(agent_id, move |path, control| {
-            let Some(intent) = control.head.rewind.filter(|intent| intent.id == intent_id) else {
+            let Some(intent) = control
+                .head
+                .rewind
+                .clone()
+                .filter(|intent| intent.id == intent_id)
+            else {
                 return Ok(TimelineRewindVerdict::Absent);
             };
-            let mut prompts = prompts(path)?;
+            let mut prompts = prompts(path, &control.head)?;
             prompts.retain(|prompt| prompt.seq > control.head.active_segment_start_seq);
             Ok(judge(&intent, &prompts, &provider_prompt_ids))
         })
@@ -276,10 +261,15 @@ impl TimelineStore {
     ) -> Result<Option<u64>> {
         let intent_id = intent_id.to_owned();
         self.control_operation(agent_id, move |path, control| {
-            let Some(intent) = control.head.rewind.filter(|intent| intent.id == intent_id) else {
+            let Some(intent) = control
+                .head
+                .rewind
+                .clone()
+                .filter(|intent| intent.id == intent_id)
+            else {
                 return Ok(None);
             };
-            let mut prompts = prompts(path)?;
+            let mut prompts = prompts(path, &control.head)?;
             prompts.retain(|prompt| prompt.seq > control.head.active_segment_start_seq);
             let from = resolve(&intent, &prompts)?;
             if from <= control.head.active_segment_start_seq {

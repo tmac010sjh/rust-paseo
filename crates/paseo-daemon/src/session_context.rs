@@ -35,6 +35,7 @@ pub(crate) struct SessionContext {
     pub(crate) revoked: std::sync::OnceLock<watch::Receiver<Option<&'static str>>>,
     pub(crate) owned: bool,
     pub(crate) timeline_provider_switches: std::sync::OnceLock<bool>,
+    pub(crate) timeline_rewind_operations: std::sync::OnceLock<bool>,
     pub(crate) workspace_waiting_status: std::sync::OnceLock<bool>,
     serial: tokio::sync::Mutex<()>,
     creation_tasks: Arc<Mutex<TaskMap>>,
@@ -81,6 +82,7 @@ impl SessionContext {
             revoked: std::sync::OnceLock::new(),
             owned,
             timeline_provider_switches: std::sync::OnceLock::new(),
+            timeline_rewind_operations: std::sync::OnceLock::new(),
             workspace_waiting_status: std::sync::OnceLock::new(),
             serial: tokio::sync::Mutex::new(()),
             creation_tasks: Arc::new(Mutex::new(BTreeMap::new())),
@@ -113,7 +115,63 @@ impl SessionContext {
         }
     }
 
+    pub(crate) fn normalize_timeline_cursor(&self, cursor: &mut Value) {
+        if self.timeline_rewind_operations.get() == Some(&true) {
+            return;
+        }
+        let Some(epoch) = cursor["epoch"].as_str() else {
+            return;
+        };
+        let (epoch, count) = epoch
+            .rsplit_once(".r")
+            .and_then(|(epoch, count)| {
+                // Released legacy epochs match [1-9][0-9]* exactly. In
+                // particular `.r0`, `.r01` and `.r+1` remain opaque epochs.
+                (count
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|byte| matches!(byte, b'1'..=b'9'))
+                    && count.bytes().all(|byte| byte.is_ascii_digit()))
+                .then(|| {
+                    count
+                        .parse::<u64>()
+                        .ok()
+                        .map(|count| (epoch.to_owned(), count))
+                })
+                .flatten()
+            })
+            .unwrap_or_else(|| (epoch.to_owned(), 0));
+        cursor["epoch"] = json!(epoch);
+        cursor["retirementCount"] = json!(count);
+    }
+
     pub(crate) fn filter_timeline_page(&self, response: &mut Value) {
+        if response["type"] == "fetch_agent_timeline_response"
+            && self.timeline_rewind_operations.get() != Some(&true)
+        {
+            let count = response["payload"]["retirementCount"].as_u64().unwrap_or(0);
+            if count > 0 {
+                for field in ["epoch", "startCursor", "endCursor"] {
+                    let epoch = if field == "epoch" {
+                        response["payload"][field].as_str()
+                    } else {
+                        response["payload"][field]["epoch"].as_str()
+                    };
+                    if let Some(epoch) = epoch {
+                        let value = json!(format!("{epoch}.r{count}"));
+                        if field == "epoch" {
+                            response["payload"][field] = value;
+                        } else {
+                            response["payload"][field]["epoch"] = value;
+                        }
+                    }
+                }
+            }
+            response["payload"]
+                .as_object_mut()
+                .expect("payload")
+                .remove("retirements");
+        }
         if response["type"] == "fetch_agent_timeline_response"
             && self.timeline_provider_switches.get() != Some(&true)
             && let Some(entries) = response["payload"]["entries"].as_array_mut()
@@ -143,8 +201,11 @@ impl SessionContext {
             if streams.contains_key(id) {
                 continue;
             }
-            let cursor = request["cursors"].get(id);
-            let live = timeline.subscribe(id, cursor).await?;
+            let mut cursor = request["cursors"].get(id).cloned();
+            if let Some(cursor) = cursor.as_mut() {
+                self.normalize_timeline_cursor(cursor);
+            }
+            let live = timeline.subscribe(id, cursor.as_ref()).await?;
             if cursor.is_some() {
                 freshness.insert(
                     id.to_owned(),
@@ -198,6 +259,7 @@ impl SessionContext {
             let encoded_subscription = encoded_subscription.clone();
             let owners = Arc::downgrade(&self.tasks);
             let provider_switches = self.timeline_provider_switches.get() == Some(&true);
+            let rewinds = self.timeline_rewind_operations.get() == Some(&true);
             group.push(tokio::spawn(async move {
                 loop {
                     if *stop.borrow() { break; }
@@ -223,6 +285,12 @@ impl SessionContext {
                     let Some(owners) = owners.upgrade() else { break; };
                     let owners = owners.lock().unwrap();
                     if !owners.contains_key(&subscription_id) { break; }
+                    if !rewinds && event.retirement_count > 0 {
+                        let mut legacy=event.legacy_rewind_view();
+                        legacy["payload"]["subscriptionId"]=json!(subscription_id);
+                        if output.try_send(legacy).is_err() {stopped.send_replace(true);break;}
+                        continue;
+                    }
                     if output.try_send_prepared(PreparedStream {
                         capsule: event,
                         subscription: encoded_subscription.clone(),

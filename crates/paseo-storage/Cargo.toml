@@ -9,12 +9,13 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+paseo-protocol = { path = "../paseo-protocol" }
 base64 = "0.22"
 fs2 = "0.4"
 getrandom = "0.3"
 icu_collator = "2"
 ryu-js = "1"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 tempfile = "3"

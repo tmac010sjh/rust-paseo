@@ -94,15 +94,17 @@ impl TimelineStore {
         blocking(move || {
             let _guard = guard;
             let _transaction = crate::timeline_control::transaction_lock(&path, true)?;
-            crate::timeline_control::recover(&path)?;
+            let control = crate::timeline_control::recover(&path)?;
             let mut file = open_history(&path)?;
             FileExt::lock_exclusive(&file)?;
             let tail = read_tail(&mut file, 1)?;
-            let seq = tail
-                .rows
-                .last()
-                .map_or(Some(1), |row| row.seq.checked_add(1))
-                .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
+            let seq = crate::timeline_retirement::logical_head(
+                &control,
+                tail.rows.last().map_or(0, |row| row.seq),
+            )?
+            .checked_add(1)
+            .filter(|seq| *seq <= 9_007_199_254_740_991)
+            .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
             let row = TimelineRow { seq, entry };
             write_row(&mut file, tail.complete_len, &row)?;
             Ok(row)
@@ -146,6 +148,7 @@ pub(super) fn read_tail(file: &mut File, limit: usize) -> Result<TailPage> {
     let mut page = TailPage::default();
     let mut position = file.metadata()?.len();
     let mut skipping_suffix = true;
+    let mut suffix_bytes = 0;
     let mut reversed_line = Vec::new();
     let mut buffer = [0u8; CHUNK];
     while position > 0 && page.rows.len() < limit {
@@ -160,6 +163,11 @@ pub(super) fn read_tail(file: &mut File, limit: usize) -> Result<TailPage> {
                 if byte == b'\n' {
                     skipping_suffix = false;
                     page.complete_len = position + offset as u64 + 1;
+                } else {
+                    suffix_bytes += 1;
+                    if suffix_bytes > MAX_ROW {
+                        return Err(StorageError::Invalid("timeline row exceeds 4 MiB"));
+                    }
                 }
             } else if byte == b'\n' {
                 if !reversed_line.is_empty() {

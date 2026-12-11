@@ -327,6 +327,20 @@ rewind 先对照发布版 `AgentTimeline` / `MemoryTimelineBackend` 冻结真实
 
 下一阶段以独立 `scripts/rp-3h-retirement-oracle.mjs` 冻结真实 Node `AgentTimeline`/`MemoryTimelineBackend` 的 10 个退休/投影场景、39 状态/2874 页（去除重复 cursor 采样）：全退休空页、后缀与尾页覆盖、退休 turn/工具迟到更新丢弃、共用 active turn、prefix tool 被目标之后更新仍保持旧锚点、多次 retirement 合并、active anchor 隔开的 retirement、marker 清空 retired turn/tool keys，以及最近同名工具退休时 prefix 旧 identity 不重新成为 live。每个退休后的 stale/重复 completion 均 absent，不重复消耗 seq。保留 rows/退休锚点、tail/before/after、limit 0/1/2、wholeTurns 结果；冻结文件压为单行 JSON 以控制体积。该 Oracle 当前只验证 Node，不计入 Rust 实现通过数。它不覆盖 Provider 调用或 child 退休，后续须另加相应合同与端到端门禁，timelineRewindOperations 继续关闭。
 
+## 36. 第 21 轮统一退休归约与持久读版本（实现前）
+
+第 20 轮蜂群候选均未完成有效构建验收，不能依据其设计或锁等待结果判定通过。本轮以只读固定候选 `6c50efe` 为施工起点，在当前隔离分支融合并修复；不整支叠加三套状态机。集成主干 `0806364` 已为祖先。发现上轮遗留 Cargo 命令仍在已删除的 swarm worktree 上运行并同 slot 争锁，停止这些本任务遗留进程，后续统一使用 §6 指定 target 和单 Cargo 串行执行。
+
+storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约状态；tool identity 指向稳定投影锚点，退休后保留最新 owner 的墓碑，不重绑更旧的同名工具。退休是独立占号事件 `{seq,retireFromSeq,appliedAfterSeq,intentId}`，原始 JSONL 保留，control 原子替换一次持久提交退休事实和清除 intent。普通行与退休共用逻辑 head；恢复严格合流校验连续序列、源前沿、marker redo，不接受无退休证据的 gap。begin/judge/cut 解析只读取活动投影 prompt，不能重新命中已退休历史。
+
+每次 fetch 固定不可变投影视图 Arc、control 清单、源文件句柄和完整字节边界；热 projected 页复用该视图，不逐页重放 JSONL。所有可失败的投影与预算检查先作用于候选，持久成功后才安装和广播；提交后报错必须强制重载，以防继续使用旧版本。迟到的 retired turn/tool 输出在分配 seq 和落盘之前丢弃，marker 按上游规则清除分段身份。兼容连接独立协商 provider-switch 与 rewind capabilities；旧连接的 epoch 派生包含真实退休计数，不发送不支持的 rewind 事件。
+
+先验证 §35 的 10 场景/39 状态/2874 页真实 Node 向量，再补连续退休、重启接 append/marker、固定快照与并发 writer、预算和原子提交前后失败、真实 WS 新旧能力矩阵及旧回归。上轮候选中的同值自比和参考路径耗时不能计作正确性或性能证据。性能对比须用实际旧提交与当前提交、相同 release 读写负载和三轮串行耗时/RSS；未测不报告收益。此阶段只交付退休核心与投影，公开 Provider rewind、子 Agent 退休与完整 SDK 生命周期仍须独立门禁，`timelineRewindOperations` 不开放。
+
+### 第 21 轮已核实基线
+
+`2edc896c58760c9bec5e9e9f31bdc3a90bf92136` 的最终固定 SHA 门禁已收尾：100 组/701 项 workspace、严格 Clippy/fmt、build、10 个 Oracle 和 8 组 SDK/CLI 全部通过，源码未变；脱敏结果归档为 `docs/validation/rp-3h-round20-final.json`。该结果只证明 cut 严格解码与既有功能，不将未实现的退休计入上一阶段。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
