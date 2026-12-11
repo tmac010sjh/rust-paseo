@@ -159,6 +159,10 @@ WS 实现只允许 `ws://127.0.0.1:<临时端口>/ws`，拒绝生产 6767 与非
 
 回归须覆盖与完整投影的差分、哨兵与前缀合并、工具/plugin 交错前缀、热缓存淘汰、所有拒绝条件及页预算；另外以只读 Node v0.18.2 TimelineProjection 对真实隔离 Rust WS 独立验证。尾页优化必须在基线诊断完成后构建，再做新二进制冒烟与完整窗口测量。新增本范围 Oracle：`scripts/bench_timeline_tail_oracle.mjs`。首次 lib test 构建发现继承的 `durable_timeline_tests.rs` 仍调用无参 `State::new()`，与已合入生命周期 owner 参数冲突；本轮同步将该测试调用改为 `State::new(None)`，不改变运行时 owner 语义。
 
+### 13.3 长窗口测量的进度心跳
+
+正式 compare 的六个 300 秒窗口不得连续数分钟无进度输出。入口每 30 秒向 stderr 输出一行脱敏 JSON 心跳（固定 event、backend、round、当前 adapter stage 和该目标已耗秒数），目标完成时立即输出完成事件。心跳只读进度，不增加请求、不影响指标计算；stdout 继续只输出最终报告，`--output` 保留逐目标原子检查点。成功、失败和取消都必须取消并等待心跳 task，不能留下后台任务。不得输出 endpoint、home、token 或第三方异常正文。
+
 ### 13.2 FrozenRow 保留容量与尾页解码回归
 
 W4.2 的热历史预算不仅核对逻辑行数与编码字节数，也要显式采集 `VecDeque` 实际 capacity、typed shadow 的实际长度/capacity，以及 FrozenRow 解码计数。`durable_timeline_tests.rs` 应证明：600 个连续且互异 assistant message ID 在 512 行上限内保留；超过 1 MiB 的写入按字节上限淘汰；21 行 shadow 与当前冻结尾部一致；可证明安全的 projected tail 返回正确页且不解码冻结行；canonical/fallback 热页仍按需解码并返回正确结果。容量上限需按容器实际 capacity 检查，不能把 `len()` 或 JSON 序列化长度假称为 RSS。 typed adapter 只执行原 `canonical` 所执行的 schema normalization 与安全整数校验，不额外拒绝原实现可接受的 seq=0；序号从 1 开始及连续性由存储写入/历史扫描边界验证。该测试是内存表示与快捷路径的回归，不替代 RSS/VmHWM 实测。

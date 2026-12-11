@@ -97,6 +97,34 @@ def compare_reports(results):
                             'short runs only describe their observed window.'}
 
 
+def progress(event, backend, round_index, stage, seconds):
+    """Only fixed benchmark state goes to stderr; never wire/home/exception data."""
+    print(json.dumps({'event': event, 'backend': backend, 'round': round_index + 1,
+                      'stage': stage, 'elapsed_seconds': round(seconds, 1)}),
+          file=sys.stderr, flush=True)
+
+
+async def run_with_progress(target, config, backend, round_index):
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+
+    async def heartbeat():
+        while True:
+            await asyncio.sleep(30)
+            progress('benchmark_progress', backend, round_index,
+                     getattr(target, 'stage', 'fixture'), loop.time() - started)
+
+    progress('benchmark_start', backend, round_index, 'not_started', 0)
+    ticker = asyncio.create_task(heartbeat())
+    try:
+        result = await run_benchmark(target, config)
+        progress('benchmark_complete', backend, round_index, 'stopped', loop.time() - started)
+        return result
+    finally:
+        ticker.cancel()
+        await asyncio.gather(ticker, return_exceptions=True)
+
+
 async def execute(config, backend='fixture', rounds=1, output=None, wire_output=None):
     task = asyncio.current_task()
     loop = asyncio.get_running_loop()
@@ -108,7 +136,7 @@ async def execute(config, backend='fixture', rounds=1, output=None, wire_output=
             for kind in (('node', 'rust') if backend == 'compare' else (backend,)):
                 target = FixtureTarget() if kind == 'fixture' else ReleaseTarget(kind, bool(wire_output))
                 try:
-                    result = await run_benchmark(target, config)
+                    result = await run_with_progress(target, config, kind, round_index)
                 except (RuntimeError, OSError, ValueError, EOFError, TypeError, KeyError, asyncio.TimeoutError):
                     report.update(error='benchmark_failed', failed_backend=kind,
                                   failed_stage=getattr(target, 'stage', 'fixture'), round=round_index + 1)
