@@ -120,6 +120,7 @@ impl SessionOutput {
 /// `inbound` / `outbound` carry the inner session.message, not the WS envelope.
 /// The hello identity is sanitized; no credential is retained in the session.
 pub struct LocalSession {
+    pub peer: crate::connected_clients::PeerIdentity,
     pub hello: crate::auth::Hello,
     pub inbound: mpsc::Receiver<Value>,
     pub binary_inbound: mpsc::Receiver<Vec<u8>>,
@@ -275,7 +276,7 @@ async fn supervise(
             _ = shutdown.changed() => break Ok(()),
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
             accepted = tcp.accept() => match accepted {
-                Ok((stream, _)) => {
+                Ok((stream, address)) => {
                     // Status and timeline updates often arrive as separate small
                     // frames; Nagle plus delayed ACKs otherwise adds ~40 ms.
                     if stream.set_nodelay(true).is_err() {
@@ -283,7 +284,7 @@ async fn supervise(
                     }
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
                         let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics).await; });
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics, crate::connected_clients::PeerIdentity {transport:"local",ip:Some(address.ip()),user_agent:None}).await; });
                     }
                 }
                 Err(error) => break Err(error),
@@ -297,7 +298,7 @@ async fn supervise(
                 Ok((stream, _)) => {
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
                         let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics).await; });
+                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics, crate::connected_clients::PeerIdentity {transport:"local_ipc",ip:None,user_agent:None}).await; });
                     }
                 }
                 Err(error) => break Err(error),
@@ -329,6 +330,7 @@ async fn connection<S>(
     sessions: mpsc::Sender<LocalSession>,
     mut shutdown: watch::Receiver<bool>,
     metrics: Option<Arc<RuntimeMetrics>>,
+    mut peer: crate::connected_clients::PeerIdentity,
 ) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -339,7 +341,7 @@ async fn connection<S>(
         .max_message_size(Some(config.message_bytes.get()))
         .max_frame_size(Some(config.message_bytes.get()));
     let handshake = async {
-        let mut socket = crate::transport_http::accept(
+        let (mut socket, user_agent) = crate::transport_http::accept(
             stream,
             ws_config,
             credential.health_credential.as_ref(),
@@ -347,6 +349,7 @@ async fn connection<S>(
             metrics.as_ref(),
         )
         .await?;
+        peer.user_agent = user_agent;
         let Some(Ok(Message::Text(text))) = socket.next().await else {
             return None;
         };
@@ -374,6 +377,7 @@ async fn connection<S>(
     let (outbound, mut response_rx) = SessionOutput::channel(config.channel_capacity.get());
     if sessions
         .try_send(LocalSession {
+            peer,
             hello,
             inbound,
             binary_inbound,

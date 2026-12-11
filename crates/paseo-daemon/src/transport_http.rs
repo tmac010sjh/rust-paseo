@@ -72,7 +72,7 @@ pub(crate) async fn accept<S>(
     credential: Option<&LocalCredential>,
     has_password: bool,
     metrics: Option<&Arc<RuntimeMetrics>>,
-) -> Option<WebSocketStream<S>>
+) -> Option<(WebSocketStream<S>, Option<String>)>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -147,11 +147,16 @@ where
             .headers_mut()
             .insert(SEC_WEBSOCKET_PROTOCOL, protocol.parse().ok()?);
     }
+    let user_agent = request
+        .headers()
+        .get("user-agent")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.chars().take(1024).collect());
     let mut encoded = Vec::new();
     write_response(&mut encoded, &response).ok()?;
     stream.write_all(&encoded).await.ok()?;
     stream.flush().await.ok()?;
-    Some(
+    Some((
         WebSocketStream::from_partially_read(
             stream,
             bytes.split_off(size),
@@ -159,5 +164,6 @@ where
             Some(config),
         )
         .await,
-    )
+        user_agent,
+    ))
 }

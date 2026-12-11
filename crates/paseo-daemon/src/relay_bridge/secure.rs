@@ -150,6 +150,11 @@ impl RelayDataHandler for SecureRelayHandler {
         if self
             .sessions
             .try_send(LocalSession {
+                peer: crate::connected_clients::PeerIdentity {
+                    transport: "relay",
+                    ip: None,
+                    user_agent: None,
+                },
                 hello,
                 inbound,
                 binary_inbound,

@@ -156,6 +156,10 @@ pub struct Hello {
     pub protocol_version: i64,
     pub terminal_chunked_replay: bool,
     pub owned_subscriptions: bool,
+    pub client_info: Value,
+    pub app_version: Option<String>,
+    pub auth_method: &'static str,
+    pub host_link: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -203,6 +207,12 @@ struct RawHello {
     protocol_version: serde_json::Number,
     #[serde(default)]
     capabilities: Value,
+    #[serde(default)]
+    client_info: Value,
+    #[serde(default)]
+    app_version: Option<String>,
+    #[serde(default)]
+    host_link: bool,
     #[serde(default, deserialize_with = "present")]
     auth: Option<HelloAuth>,
 }
@@ -214,12 +224,6 @@ pub(crate) async fn authenticate_hello(
     admission: &SessionAdmission,
     protocol_version: i64,
 ) -> Result<Hello, Option<HelloRejection>> {
-    if !matches!(
-        paseo_protocol::decode_client(bytes).map_err(|_| None)?,
-        paseo_protocol::ClientMessage::Hello(_)
-    ) {
-        return Err(None);
-    }
     let value = serde_json::from_slice(bytes).map_err(|_| None)?;
     HelloRequest::parse(value)
         .map_err(|_| None)?
@@ -237,18 +241,37 @@ pub struct HelloRequest {
 
 impl HelloRequest {
     pub fn parse(value: Value) -> Result<Self, HelloError> {
-        let raw: RawHello = serde_json::from_value(value).map_err(|_| HelloError)?;
+        // Use the same full hello validation as both network ingresses, including
+        // clientInfo, while retaining no auth material in the resulting identity.
+        let decoded =
+            paseo_protocol::decode_client(&serde_json::to_vec(&value).map_err(|_| HelloError)?)
+                .map_err(|_| HelloError)?;
+        if !matches!(decoded, paseo_protocol::ClientMessage::Hello(_)) {
+            return Err(HelloError);
+        }
+        let raw: RawHello =
+            serde_json::from_value(serde_json::to_value(decoded).map_err(|_| HelloError)?)
+                .map_err(|_| HelloError)?;
         let version = raw.protocol_version.as_f64().ok_or(HelloError)?;
         if raw.kind != "hello"
-            || raw.client_id.is_empty()
+            || raw.client_id.trim().is_empty()
             || version.fract() != 0.0
             || version.abs() > ((1_u64 << 53) - 1) as f64
         {
             return Err(HelloError);
         }
+        let auth_method = match &raw.auth {
+            Some(HelloAuth::Local { .. }) => "local_credential",
+            Some(HelloAuth::Password { .. }) => "password",
+            None => "unprotected",
+        };
         Ok(Self {
             hello: Hello {
-                client_id: raw.client_id,
+                client_info: raw.client_info,
+                app_version: raw.app_version,
+                auth_method,
+                host_link: raw.host_link,
+                client_id: raw.client_id.trim().to_owned(),
                 client_type: raw.client_type,
                 protocol_version: version as i64,
                 terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
@@ -259,7 +282,7 @@ impl HelloRequest {
     }
 
     async fn admit(
-        self,
+        mut self,
         admission: &SessionAdmission,
         protocol_version: i64,
     ) -> Result<Hello, HelloRejection> {
@@ -282,6 +305,7 @@ impl HelloRequest {
                         AdmissionRejection::PasswordRequired => HelloRejection::Required,
                         AdmissionRejection::IncorrectPassword => HelloRejection::Incorrect,
                     })?;
+                self.hello.auth_method = policy.admitted_auth_method(credential);
                 Ok(self.hello)
             }
         }

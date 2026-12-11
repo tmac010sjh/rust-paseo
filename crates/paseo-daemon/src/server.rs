@@ -322,6 +322,10 @@ async fn serve_session(
         session.outbound.clone(),
         session.hello.terminal_chunked_replay,
     );
+    let registration = dispatcher
+        .connected_clients
+        .register(&session.hello, session.peer.clone());
+    let _ = context.client_id.set(registration.id.clone());
     // Match the SDK's ConnectionSubscriptions.restore(): the client's default
     // hello is modern even when it falls back to a broadcast-era server profile.
     let owned = crate::dispatch::OWNED_SUBSCRIPTIONS && session.hello.owned_subscriptions;
@@ -392,7 +396,7 @@ async fn serve_session(
                         if terminal_input.try_send(request).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
                         if diff_input.try_send(request).is_err() { break; }
-                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request")) {
+                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request")) {
                         if events_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
@@ -415,6 +419,7 @@ async fn serve_session(
     while ordered_requests.join_next().await.is_some() {}
     while binary_requests.join_next().await.is_some() {}
     drop(session);
+    drop(registration);
     while requests.join_next().await.is_some() {}
 }
 

@@ -110,6 +110,25 @@ impl AdmissionPolicy {
             .is_some_and(|hash| !hash.is_empty())
     }
 
+    /// Classification of an already accepted credential; never retain its contents.
+    pub(crate) fn admitted_auth_method(
+        &self,
+        credential: Option<AdmissionCredential<'_>>,
+    ) -> &'static str {
+        if let Some(AdmissionCredential::LocalCredential(candidate)) = credential
+            && self
+                .local_credential
+                .as_ref()
+                .is_some_and(|expected| expected.matches(candidate))
+        {
+            "local_credential"
+        } else if self.has_password() {
+            "password"
+        } else {
+            "unprotected"
+        }
+    }
+
     /// Resolve one hello credential using the Node resolver's branch ordering.
     pub async fn authenticate(
         &self,

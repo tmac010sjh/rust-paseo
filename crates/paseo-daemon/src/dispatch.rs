@@ -96,6 +96,7 @@ pub struct SessionDispatcher {
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
     started_at: String,
+    pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
 }
 
 impl SessionDispatcher {
@@ -186,6 +187,8 @@ impl SessionDispatcher {
         );
         let hosts = HostStore::open(storage.home.path().to_path_buf(), server_id.clone()).await?;
         let started_at = now();
+        let connected_clients = Arc::new(crate::connected_clients::ConnectedClients::default());
+        connected_clients.start_reaper();
         Ok((
             Arc::new(Self {
                 git_execution,
@@ -199,6 +202,7 @@ impl SessionDispatcher {
                 agent_locks,
                 server_id,
                 started_at,
+                connected_clients,
             }),
             recovered,
         ))
@@ -232,7 +236,7 @@ impl SessionDispatcher {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+            "features": {"workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
@@ -289,12 +293,42 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(request) => {
-                    if matches!(
+                    if request["type"] == "daemon.clients.list.request"
+                        && let Some(context) = context
+                    {
+                        match context.clients.list(
+                            self.connected_clients.clone(),
+                            context.client_id.get().map(String::as_str).unwrap_or(""),
+                            &context.outbound,
+                            &context.stopping,
+                            &request,
+                        ) {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
+                    } else if request["type"] == "subscription.release.request"
+                        && let Some(context) = context
+                    {
+                        match context.clients.release(
+                            &context.outbound,
+                            &context.stopping,
+                            &request,
+                        ) {
+                            Ok(true) => return None,
+                            Err(error) => Err(error),
+                            Ok(false) => match context.checkout_events.control(
+                                &self.checkout_pipeline,
+                                &context.outbound,
+                                &context.stopping,
+                                &request,
+                            ) {
+                                Ok(()) => return None,
+                                Err(error) => Err(error),
+                            },
+                        }
+                    } else if matches!(
                         request["type"].as_str(),
-                        Some(
-                            "session.events.set_subscription.request"
-                                | "subscription.release.request"
-                        )
+                        Some("session.events.set_subscription.request")
                     ) && let Some(context) = context
                     {
                         match context.checkout_events.control(

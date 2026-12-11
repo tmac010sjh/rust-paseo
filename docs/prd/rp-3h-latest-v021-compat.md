@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 2 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
+- 状态：第 3 轮正式集成；已合入集成主干 `c7ab283`（包含 rp-3g 的双父合并 `70d43b3`），前置限制解除。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -132,3 +132,10 @@ server_info.features 新增 15 个名字：`agentMessageQueue`、`archivedAgents
 第一可编译阶段实现目录 RPC：fetch_workspace 对缺失或已归档工作区返回 workspace=null；归档列表按 §8 的真实 helper 语义聚合、过滤、排序与裁剪，返回严格 v0.21.0 响应；Agent 列表落实 archivedOnly、excludeSubagents、workspaceId/cwd/query 与 archived_at 排序，过滤在分页之前执行。归档与恢复仍复用持久索引，不隐式启动 Provider 或读取生产目录。workspaceArchiveList / archivedAgentsFilter 在新增真实 SDK 测试通过后分别宣告；discoveryQuery 必须全部相关查询实现后单独放行。
 
 后续阶段继续遵守 §4/§8：队列、切换、rewind、密码、客户端追踪与配置策略各需完整生命周期和反例验收，不因 schema 生成新增 true。script tunnel、frame codec、routed tunnel 尚未实现时保留显式 unsupported / feature=false。测试入口与证据使用本任务独立文件，避免改动无关历史结果。
+
+
+第 3 轮真实 SDK 反例发现：`observeConnectedClients()` 使用通用 OwnedSubscriptions，而当前 `ownedSubscriptions=false` 时 SDK 的 LegacySubscriptions 不路由 `daemon.clients.changed`、也不发送这类 release。该上游 SDK 行为是本树通用订阅集成尚未完成的实际前置，不可通过虚报 ownedSubscriptions 规避。因此本阶段 **不宣告 connectedClients**，真实 SDK 仅验收列表/元数据/聚合/重连，观察/释放以原始严格协议对 Node/Rust 差分；通用订阅完成后须补跑 SDK 原始观察流程才能放行。无外部阻塞，后续在本任务继续实现。`sanitizeClientDisplayText` 的 Node `.slice()` 可以截断代理对；Rust 继续保证合法 UTF-8，并按 UTF-16 code-unit 计数截断到最近完整字符，与第 2 轮记录的上游字符串边界约束一致。
+
+第 3 轮开始核对上游 `websocket-server.js`，发现上一轮未完成的客户端草稿在最后一个 socket 断开时立即删行，与 Node 的 90 秒重连宽限不符，且 authMethod 不能仅根据输入凭据类型判断（无密码时错误凭据仍按 unprotected 准入）。实现前修订合同：使用准确的准入结果分类；同 principal/trustScope/clientId 保留稳定 sessionId/connectedAt，宽限期列出 socketCount=0，重连刷新元数据并取消过期，统一有界清理任务；默认排序为当前会话、活跃会话、connectedAt。HTTP User-Agent 仅用于上游规定的显示字段回退，不保留任何认证头；Relay 不伪造远端 IP。订阅 ACK、更新和释放在连接级短锁内排队，防止释放后再次推送；保留 Node legacy 单槽替换语义并隔离慢观察者。
+
+第 2 轮目录阶段 `3d6deb5` 后，真实 v0.21 SDK + CLI 对 Node 与 Rust 各 8 项目录用例/1 项 CLI 通过，放行 workspaceArchiveList / archivedAgentsFilter；严格 Protocol/Daemon/CLI all-targets Clippy 通过。新的客户端阶段合同：按 principal/trustScope/clientId 聚合 socket，使用分片短锁与 RAII 注销，当前会话先排、CLI/MCP 仅默认隐藏其他内部会话，observe 返回可释放的服务端订阅 ID。连接身份仅保留脱敏元数据和 authMethod 分类，严禁保留认证材料；hello clientInfo/appVersion 需完整验证和控制字符/Bidi 清理；本地 TCP、IPC 和 Relay 传输来源必须真实。断开、重连、多 socket、不同 trustScope、订阅释放和慢观察者均需反例测试后再宣告 connectedClients。此阶段不扩展权限策略，沿用既有 owner admission。
