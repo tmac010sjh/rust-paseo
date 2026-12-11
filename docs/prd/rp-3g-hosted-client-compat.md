@@ -19,7 +19,7 @@
 ### 添加项目与稳定身份
 
 1. 真实 `project.add.request {requestId,cwd}` 添加现有目录，返回 schema 内的 `project.add.response`；错误目录返回 `project:null` / `errorCode:directory_not_found`，坏类型由既有 schema 拒绝。添加项目不隐式创建 workspace/agent，不运行 Provider。
-2. 对照 Node `session/workspace-provisioning/workspace-provisioning-service.js` 与 `workspace-registry.js`：持久化随机 `prj_…` 为 host 内稳定主键；相同活动项目的重复/并发添加和 daemon 重开返回同一 ID，不按显示名或 remote 分配 ID。所选子目录保留独立项目身份，不折叠成 Git 根。真实路径别名归一化；已存在的旧根项目/ID 和未知存储字段保持兼容。
+2. 对照 Node `session/workspace-provisioning/workspace-provisioning-service.js` 与 `workspace-registry.js`：持久化随机 `prj_…` 为 host 内稳定主键；相同活动项目的重复/并发添加和 daemon 重开返回同一 ID，不按显示名或 remote 分配 ID。所选子目录保留独立项目身份，不折叠成 Git 根项目。真实路径别名归一化；已存在的旧根项目/ID 和未知存储字段保持兼容。
 3. `projectId` 是 list、workspace descriptor/FK 及后续引用的权威身份；Agent 的 `ProjectPlacement.projectKey` 按 Node 使用项目 ID。ProjectDescriptor 的可选 `projectKey` 是独立的不透明分组提示，保留已持久化值；本任务不引入跨 host remote 分组迁移。
 4. directory workspace 显式 `source.projectId` 须指向活动且匹配所选目录的项目；worktree 引用允许同仓库内所选子项目，保留现有 PR checkout 后端。未知/归档/不匹配 ID 或坏输入不得落下新资源；旧 SDK 不传 projectId 的路径继续可用。
 5. 复用分片 ResourceLocks、Git 有界并发与 Singleflight，以及 storage 原子提交；不引入全局大锁。先完成真实实现和测试，再声明 `server_info.features.projectAdd` / `stableProjectIdentity`。协议现有 schema 已含这些字段及消息，只有发现实际缺口才最小修改生成产物。
@@ -36,8 +36,15 @@
 
 ## 进度与证据
 
-第 1 轮阶段一：已实现 Node 顺序的合法子协议回选并保持 hello 鉴权；项目分配保留选中目录，按资源队列持有至持久提交，确定性选择已有 ID，刷新 kind 不重分配 ID，Agent placement 使用项目 ID；directory/worktree workspace 支持稳定项目引用及子目录，显式错误引用和 workspace ID 冲突在分配前拒绝。Git 外部变更仍遵循既有短 TTL / 重开刷新合同。`cargo test --locked -p paseo-daemon --test hosted_client_compat -j 1` 已通过 4 项集成测试（含 24 个并发真实 WS 项目添加、重开与 Git 子目录 worktree）；此时尚未打开两个 features。首次全新 target 编译正常，测试中立即 Git init 遇到既有缓存，改为重开后验证而非绕过 Singleflight。
+第 1 轮已完成核心范围。`cb5d4d7` 实现浏览器子协议回选、严格协议列表边界、资源队列内的稳定项目分配、精确子目录项目身份、workspace FK 和 Agent placement；`7670a78` 加入 Node v0.18.2 差分 Oracle、隔离 Playwright 驱动和页面合同测试；`365a587` 保存官方页面成功验收的脱敏 JSON/WebP。
 
-尚需整包回归/Clippy/fmt 与最终固定 SHA。阶段二只读 Node v0.18.2 实际对拍已通过（`docs/validation/rp-3g-node-oracle-round1.json`）：两种密码策略各 15 个 Upgrade case、严格 WS open、原版 SDK 12 并发添加、独立子目录、workspace FK、Agent placement ID、错误目录和持久化重开全部匹配。真实 Chromium 已在不拦截 WS 的空白页面验证三种 hello 凭据，并从未修改的官方页面 direct 连接进入 Workspaces；关闭 features 时如预期出现原能力提示。公开 bundle SHA-256 为 `7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`，`useOpenProject` / `useAddProjectHosts` 同时要求两个 flags，`openProjectDirectly` 只调用真实 addProject 并接收 ProjectDescriptor；未发现需要 schema 扩展的消息差异。完成上述合同实现与测试之后才启用 `projectAdd` / `stableProjectIdentity`，继续页面真实提交验证。
+验证结果：
 
-专属测试、Oracle 和证据均使用 `rp-3g` 命名，不改其他任务历史证据。最终交接记录固定 SHA、命令和实测边界；无性能测量时不声明 P99/RSS 或收益达标。
+- 固定命令 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3g-hosted-client-compat RUST_TEST_THREADS=1 cargo test --locked -p paseo-protocol -p paseo-daemon -j 1`：通过，Protocol 11+5 项，Daemon 全部集成目标全绿；专属 `hosted_client_compat` 4 项全绿。
+- `CARGO_INCREMENTAL=0 ... cargo clippy --locked -p paseo-protocol -p paseo-daemon --all-targets -- -D warnings`：通过。
+- `CARGO_INCREMENTAL=0 ... cargo fmt --all -- --check`：通过。
+- `tests/rp-3g-node-oracle.mjs`：通过。Node v0.18.2 与 Rust 两种密码策略下的 15 个握手 case、严格 WebSocket open、12 并发 project.add、独立子目录、workspace FK、Agent placement 项目 ID、错误目录无副作用、旧 Node CLI project create/list、daemon 重开身份全部一致。
+- `tests/rp-3g-hosted-browser.mjs`：通过。Chromium 159、官方 v0.21.0 页面、direct 鉴权正反例、严格子协议、真实 Add project 页面入口和提交、服务端 list、无隐式 workspace、daemon 重开后项目身份稳定；网络证据为 1 次允许的本次随机 loopback WS 和 1 次阻断的非目标 WS，未触碰 6767/relay。
+- 官方 bundle SHA-256：`7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2`。证据只保留 `docs/validation/rp-3g-*.json` 和压缩 WebP；未保存凭据、Cookie、raw frame 或 PNG。
+
+这两个能力在合同和独立验证完成后才声明：`server_info.features.projectAdd: true`、`stableProjectIdentity: true`。未修改协议 schema/生成产物，因为现有 v0.18.2 schema 已覆盖实际消息。未进行性能/RSS/SLO测量，未宣称性能收益。完整官方页面 agent/send/terminal/stop/archive/reconnect 生命周期和正式割接仍由 rp-4c 负责，不在本任务完成声明内。
