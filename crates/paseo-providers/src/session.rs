@@ -247,6 +247,7 @@ impl Drop for PiSession {
 /// saturated stream never blocks cleanup and emits exactly one terminal after draining.
 pub struct PiTurn {
     id: String,
+    admission: oneshot::Receiver<Result<Value, ProviderError>>,
     rx: mpsc::Receiver<ProviderEvent>,
     status: watch::Receiver<Option<TurnStatus>>,
     terminal_seen: bool,
@@ -255,6 +256,17 @@ pub struct PiTurn {
 }
 
 impl PiTurn {
+    /// Native prompt acknowledgement, independent of streamed output and queue pressure.
+    pub async fn wait_started(&mut self) -> Result<(), ProviderError> {
+        let data = (&mut self.admission)
+            .await
+            .map_err(|_| ProviderError::TaskStopped)??;
+        if data["agentInvoked"] == false {
+            return Err(ProviderError::Rpc("Pi prompt started no turn".into()));
+        }
+        Ok(())
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -394,7 +406,8 @@ async fn run(
                             r#type: paseo_protocol::AgentStreamEventTurnStartedType::TurnStarted,
                             provider: "pi".into(), turn_id: turn_id.clone().into(),
                         }));
-                        let turn = PiTurn { id: turn_id.clone(), rx, status: status_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
+                        let (ack, admission) = oneshot::channel();
+                        let turn = PiTurn { id: turn_id.clone(), admission, rx, status: status_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
                         let frame = json!({"id":id, "type":"prompt", "message":message, "streamingBehavior":"followUp"});
                         if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
                             let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
@@ -406,9 +419,9 @@ async fn run(
                             result = timeout(limits.request_timeout, process.send(&frame)) => result.unwrap_or(Err(ProviderError::Timeout)),
                         };
                         if let Err(error) = sent { let _ = reply.send(Err(error.clone())); failure = Some(error); break; }
-                        // The Pi prompt response is routed independently of the stream. Its ack
-                        // confirms invocation; a rejection becomes a failed terminal on this turn.
-                        let (ack, _) = oneshot::channel();
+                        // Expose the prompt acknowledgement separately from the stream:
+                        // ordinary persistent callers keep their existing early PiTurn,
+                        // while transactional callers can await actual native admission.
                         pending.insert(id, Pending { kind: "prompt", reply: ack, deadline: Instant::now() + limits.request_timeout });
                         let _ = reply.send(Ok(turn));
                     }

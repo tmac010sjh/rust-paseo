@@ -274,7 +274,7 @@ impl CodexCodec {
                 self.state = CodexState::Running;
                 let buffered = std::mem::take(&mut self.turn.as_mut().unwrap().buffered);
                 self.turn.as_mut().unwrap().buffered_bytes = 0;
-                let mut actions = vec![];
+                let mut actions = vec![Action::TurnStarted { turn_id: local }];
                 for frame in buffered {
                     actions.extend(self.dispatch(frame)?);
                     if self.turn.is_none() {

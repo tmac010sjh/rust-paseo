@@ -33,6 +33,7 @@ pub struct SessionHandle {
     pub events: mpsc::Receiver<ProviderEvent>,
     commands: mpsc::Sender<Command>,
     control: watch::Sender<Control>,
+    turn_started: watch::Receiver<NativeAdmission>,
     task: Option<JoinHandle<ExitReport>>,
 }
 impl SessionHandle {
@@ -50,6 +51,22 @@ impl SessionHandle {
                 .map_err(|_| ProviderError::Closed),
         }
     }
+    /// Wait for the native protocol's admission, preserving the bounded event FIFO.
+    /// The owning caller supplies its deadline and closes the process on failure.
+    pub async fn wait_turn_started(&self, turn_id: &str) -> Result<()> {
+        let mut started = self.turn_started.clone();
+        loop {
+            if started.borrow_and_update().turn_id.as_deref() == Some(turn_id) {
+                return Ok(());
+            }
+            started.changed().await.map_err(|_| ProviderError::Closed)?;
+        }
+    }
+
+    pub fn latest_persistence(&self) -> Option<ResumeHandle> {
+        self.turn_started.borrow().persistence.clone()
+    }
+
     pub fn interrupt(&self) -> Result<()> {
         if self.control.is_closed() {
             return Err(ProviderError::Closed);
@@ -116,13 +133,21 @@ pub async fn spawn_session(
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
+    let (started_tx, turn_started) = watch::channel(NativeAdmission::default());
     let task = tokio::spawn(run_actor(
-        spec, codec, process, initial, command_rx, events_tx, control_rx,
+        spec,
+        codec,
+        process,
+        initial,
+        command_rx,
+        (events_tx, started_tx),
+        control_rx,
     ));
     Ok(SessionHandle {
         events,
         commands,
         control,
+        turn_started,
         task: Some(task),
     })
 }
@@ -208,6 +233,12 @@ async fn read_frames(
     }
 }
 
+#[derive(Default, Clone)]
+struct NativeAdmission {
+    turn_id: Option<String>,
+    persistence: Option<ResumeHandle>,
+}
+
 struct Actions {
     outbox: VecDeque<ProviderEvent>,
     writes: VecDeque<Vec<u8>>,
@@ -216,10 +247,15 @@ struct Actions {
     ready: bool,
     failure: Option<String>,
     close: bool,
+    turn_started: watch::Sender<NativeAdmission>,
 }
 impl Actions {
     fn emit(&mut self, event: ProviderEvent) {
         match &event {
+            ProviderEvent::PersistenceUpdated(handle) => {
+                self.turn_started
+                    .send_modify(|state| state.persistence = Some(handle.clone()));
+            }
             ProviderEvent::Ready => self.ready = true,
             ProviderEvent::TurnFinished { turn_id, .. } => {
                 if self.finished.contains(turn_id) {
@@ -260,6 +296,15 @@ impl Actions {
                     }
                     self.writes.push_back(data);
                 }
+                Action::TurnStarted { turn_id } => {
+                    if !self.active.contains(&turn_id) {
+                        return Err(ProviderError::Protocol(
+                            "turn admission without an active command".into(),
+                        ));
+                    }
+                    self.turn_started
+                        .send_modify(|state| state.turn_id = Some(turn_id));
+                }
                 Action::Emit(event) => self.emit(event),
                 Action::Close => self.close = true,
             }
@@ -280,9 +325,10 @@ async fn run_actor(
     process: SpawnedProcess,
     initial: Vec<Action>,
     mut commands: mpsc::Receiver<Command>,
-    events: mpsc::Sender<ProviderEvent>,
+    output: (mpsc::Sender<ProviderEvent>, watch::Sender<NativeAdmission>),
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
+    let (events, turn_started) = output;
     let SpawnedProcess { mut child, group } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
@@ -318,6 +364,7 @@ async fn run_actor(
         ready: false,
         failure: None,
         close: false,
+        turn_started,
     };
     let mut error = state
         .apply(initial, spec.queue_capacity, spec.max_frame_bytes)

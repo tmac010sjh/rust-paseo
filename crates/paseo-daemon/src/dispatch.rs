@@ -957,6 +957,28 @@ impl SessionDispatcher {
                     payload,
                 ))
             }
+            "agent.provider.switch.request" => {
+                let agent_id = text(request, "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let result = self.providers.switch_provider(request).await;
+                let include_agent = result.is_ok()
+                    || result
+                        .as_ref()
+                        .is_err_and(|error| error.code == "PROVIDER_SWITCH_START_FAILED");
+                let mut payload = json!({"requestId":id,"agentId":agent_id,"accepted":result.is_ok(),"error":null});
+                match result {
+                    Ok(SendOutcome::Queued { .. }) => {
+                        payload["deliveryStatus"] = json!("queued");
+                        payload["messageId"] = request["messageId"].clone();
+                    }
+                    Ok(_) => {}
+                    Err(error) => payload["error"] = json!(error.message),
+                }
+                if include_agent && let Some(record) = self.storage().agents.get(agent_id) {
+                    payload["agent"] = self.agent_snapshot(&record).await?;
+                }
+                Ok(reply("agent.provider.switch.response", payload))
+            }
             "send_agent_message_request" => {
                 let agent_id = text(request, "agentId")?;
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;

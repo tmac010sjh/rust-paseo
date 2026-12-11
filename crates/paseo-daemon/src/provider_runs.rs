@@ -1059,13 +1059,20 @@ impl ProviderRuns {
                 let _ = prepared.session.close().await;
                 return Err(error);
             }
-            let turn = match prepared.session.send(text).await {
+            let mut turn = match prepared.session.send(text).await {
                 Ok(turn) => turn,
                 Err(_) => {
                     let _ = prepared.session.close().await;
                     return Err(DispatchError::internal("Pi send failed"));
                 }
             };
+            if !matches!(
+                timeout(self.inner.config.startup_timeout, turn.wait_started()).await,
+                Ok(Ok(()))
+            ) {
+                let _ = prepared.session.close().await;
+                return Err(DispatchError::internal("Pi first turn was not accepted"));
+            }
             return Ok(RunningProvider::Pi {
                 session: Box::new(prepared.session),
                 turn: Box::new(turn),
@@ -1095,6 +1102,34 @@ impl ProviderRuns {
         {
             let _ = prepared.handle.close().await;
             return Err(DispatchError::internal("Provider send failed"));
+        }
+        let accepted = timeout(
+            self.inner.config.startup_timeout,
+            prepared.handle.wait_turn_started(turn_id),
+        )
+        .await;
+        // Claude may describe its native identity after Ready but before the
+        // first prompt is accepted or rejected. Preserve that real handle even
+        // when the target cannot start, without consuming or losing its events.
+        if let Some(handle) = prepared.handle.latest_persistence()
+            && let Err(error) = self
+                .inner
+                .timeline
+                .resume_run(
+                    &record.id,
+                    token,
+                    serde_json::to_value(handle).expect("native handle"),
+                )
+                .await
+        {
+            let _ = prepared.handle.close().await;
+            return Err(error);
+        }
+        if !matches!(accepted, Ok(Ok(()))) {
+            let _ = prepared.handle.close().await;
+            return Err(DispatchError::internal(
+                "Provider first turn was not accepted",
+            ));
         }
         Ok(RunningProvider::Codec(prepared.handle))
     }

@@ -179,6 +179,10 @@ pub enum ProviderEvent {
 pub type Event = ProviderEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
+    /// Internal admission acknowledgement; deliberately absent from public events.
+    TurnStarted {
+        turn_id: String,
+    },
     WriteJson(Value),
     Emit(ProviderEvent),
     Close,

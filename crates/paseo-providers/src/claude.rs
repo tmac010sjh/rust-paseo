@@ -211,6 +211,9 @@ impl ClaudeCodec {
         match event["type"].as_str() {
             Some("message_start") => {
                 turn.message = Some(required_str(&event["message"], "id")?.to_owned());
+                actions.push(Action::TurnStarted {
+                    turn_id: turn.id.clone(),
+                });
             }
             Some("content_block_start") | Some("content_block_delta") => {
                 let message = turn
@@ -284,7 +287,9 @@ impl ClaudeCodec {
         let content = msg["content"]
             .as_array()
             .ok_or_else(|| protocol("assistant content must be an array"))?;
-        let mut actions = vec![];
+        let mut actions = vec![Action::TurnStarted {
+            turn_id: turn.id.clone(),
+        }];
         for (index, block) in content.iter().enumerate() {
             match block["type"].as_str() {
                 Some("text") => snapshot(
@@ -340,6 +345,11 @@ impl ClaudeCodec {
         };
         let mut actions = vec![];
         let failed = frame["is_error"].as_bool().unwrap_or(false) || frame["subtype"] != "success";
+        if !failed && !turn.interrupted {
+            actions.push(Action::TurnStarted {
+                turn_id: turn.id.clone(),
+            });
+        }
         // result.result is a last-message snapshot, not an additional text delta.
         if !failed
             && !turn.interrupted

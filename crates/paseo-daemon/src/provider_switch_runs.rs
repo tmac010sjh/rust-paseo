@@ -67,6 +67,127 @@ fn target_record(source: &AgentRecord, settings: &Value) -> Result<AgentRecord> 
 }
 
 impl ProviderRuns {
+    /// Public admission uses the same Agent lock and durable receipts as sends.
+    /// Explicit queue and a busy recipient preserve message order without closing
+    /// the source or changing its provider before the switch is actually claimed.
+    pub(crate) async fn switch_provider(&self, request: &Value) -> Result<SendOutcome> {
+        let id = request["agentId"].as_str().expect("validated switch Agent");
+        let text = request["text"].as_str().expect("validated switch text");
+        let message_id = request["messageId"].as_str().expect("validated switch ID");
+        if text.is_empty()
+            || text.len() > 16 * 1024
+            || message_id.is_empty()
+            || message_id.len() > 512
+        {
+            return Err(DispatchError::invalid("Invalid provider switch prompt"));
+        }
+        self.visible_queue_agent(id)?;
+        self.inner.timeline.reconcile_provider_switch(id).await?;
+        self.reconcile_queue(id).await?;
+        let settings: paseo_protocol::QueuedProviderSwitch =
+            serde_json::from_value(request.clone())
+                .map_err(|_| DispatchError::invalid("Invalid provider switch settings"))?;
+        if !matches!(settings.provider.as_str(), "pi" | "claude" | "codex") {
+            return Err(DispatchError::unsupported("Unsupported switch provider"));
+        }
+        if request["attachments"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+        {
+            return Err(DispatchError::unsupported(
+                "Switch attachments are not integrated yet",
+            ));
+        }
+        let decoded_images = validate_images(request.get("images"))?;
+        // The delivery choice does not change a message's identity. A queued
+        // retry and a direct retry refer to the same turn, as in the released SDK.
+        let mut input = json!({"kind":"provider_switch","text":text,"images":request.get("images").unwrap_or(&json!([]))});
+        for field in [
+            "provider",
+            "model",
+            "modeId",
+            "thinkingOptionId",
+            "providerOptions",
+        ] {
+            input[field] = request.get(field).cloned().unwrap_or(Value::Null);
+        }
+        let fingerprint = request_fingerprint(&input);
+        if self
+            .inner
+            .timeline
+            .receipt(id, message_id, &fingerprint)
+            .await?
+        {
+            return Ok(SendOutcome::Replayed);
+        }
+        let pending = self.inner.queues.list(id).await?;
+        if let Some(item) = pending
+            .iter()
+            .find(|item| item.message_id.as_deref() == Some(message_id))
+        {
+            return if item.fingerprint == fingerprint {
+                Ok(SendOutcome::Queued { behavior: "queue" })
+            } else {
+                Err(DispatchError::conflict(
+                    "Message ID was used with different input",
+                ))
+            };
+        }
+        let images = materialize_images(self.inner.storage.home.path(), id, decoded_images).await?;
+        let turn = QueuedTurn {
+            id: message_id.to_owned(),
+            seq: 0,
+            enqueued_at: crate::dispatch::now(),
+            text: text.to_owned(),
+            message_id: Some(message_id.to_owned()),
+            images,
+            fingerprint,
+            sender: json!({"kind":"user"}),
+            held: false,
+            dispatching: false,
+            urgent: false,
+            provider_switch: Some(settings),
+            session_mode: None,
+        };
+        let running = self
+            .inner
+            .active
+            .read(&id.to_owned(), |run| {
+                run.is_some_and(|run| !run.task.is_finished())
+            })
+            .await;
+        if request["activeTurnBehavior"] == "queue" || running || !pending.is_empty() {
+            self.inner.queues.enqueue(id, turn).await?;
+            self.inner.queues.hold(id, false).await?;
+            if !running {
+                self.stop_active(id).await?;
+                let batch = self.inner.queues.claim_batch(id, None).await?;
+                // Admission succeeded; a failed queued dispatch remains held and
+                // visible. It must not turn an accepted receipt into a rejection.
+                let _ = self.dispatch_batch(id, &batch).await;
+            }
+            return Ok(SendOutcome::Queued { behavior: "queue" });
+        }
+        // Retire only a completed run; cancelling an idle source would rewrite
+        // its status/timestamp even if preparation subsequently fails.
+        if let Some(run) = self
+            .inner
+            .active
+            .write(&id.to_owned(), |map| {
+                if map.get(id).is_some_and(|run| run.task.is_finished()) {
+                    map.remove(id)
+                } else {
+                    None
+                }
+            })
+            .await
+        {
+            run.close().await;
+        }
+        self.switch_first_turn(id, &turn).await?;
+        Ok(SendOutcome::Started { behavior: None })
+    }
+
     /// Caller holds this Agent's request lock, including preparation, commit and
     /// first-turn admission. No prompt can reach the target before its receipt.
     pub(super) async fn switch_first_turn(&self, id: &str, turn: &QueuedTurn) -> Result<()> {
@@ -161,7 +282,10 @@ impl ProviderRuns {
             Ok(admitted) => admitted,
             Err(error) => {
                 prepared.close().await;
-                return Err(error);
+                return Err(DispatchError::coded(
+                    "PROVIDER_SWITCH_START_FAILED",
+                    error.message,
+                ));
             }
         };
         let prompt = provider_handoff::render(&handoff, &prompt);
@@ -172,7 +296,10 @@ impl ProviderRuns {
             Ok(provider) => provider,
             Err(error) => {
                 self.inner.timeline.finish_run(id, token, json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":"Provider first turn failed"})).await?;
-                return Err(error);
+                return Err(DispatchError::coded(
+                    "PROVIDER_SWITCH_START_FAILED",
+                    error.message,
+                ));
             }
         };
         self.activate(&record, provider, token, turn_id, permit)

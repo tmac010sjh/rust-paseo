@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 15 轮正式迭代；`aa12842` 已冻结 Node 空分段重试与队列重复目标合同。本轮先修正完整门禁中与 §26 error 状态冲突的旧测试断言，再完成 §28 的公开切换、旧客户端 marker 门控与独立 SDK 差分。公开 switch/rewind feature 在各自验收前仍关闭。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。
+- 状态：第 16 轮正式迭代；接续 `f58e8ec` 及上一轮超时留下的公开切换接线，26 项切换阶段测试复跑通过。继续真实 SDK/CLI 差分，放行前公开 providerSwitching 仍关闭；完整 rewind 与最终全树门禁仍待完成。前置集成 `d2fbd7f` 已包含当前集成主干 `0806364`（rp-3g 双父合并 `70d43b3` 与 Provider catalog），本轮祖先检查确认无需重复 merge。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -255,9 +255,15 @@ Pi 目标必须使用已有的持久 RPC actor `PiSession::open` 完成 `get_sta
 
 公开 `agent.provider.switch.request` 在每 Agent 生命周期锁下复用 §26–27 的事务与队列。idle 直接准备、提交、接纳首 turn；running 或已有排队消息时进入相同持久队列，显式 queue 始终返回 queued，不提前更换 provider。messageId 的 timeline/queue receipt 在任何副作用前检查，同 ID 不同输入拒绝，同输入重试不重复 marker/turn；首次准备失败保留源且响应不含伪造目标，提交后首 turn 失败响应包含真实目标 Agent。mode/model/thinking 与 providerOptions 沿核心运行时边界校验，不支持的非空 options/attachments 明确拒绝；inline images 复用隔离附件与首 turn 投递。公开 SDK 的直接/排队/撤回/promote/失败边界、真实离线三种进程和新旧客户端分页/订阅全部通过后才开放 providerSwitching。
 
+原生首 turn 还必须区分“写进命令队列”和“目标实际接受”。Codec 增加仅运行时可见的 TurnStarted action：Codex 以成功 turn/start 响应、Claude 以实际 message_start/assistant 为准，单值 watch 回报给 SessionHandle，不增加公开 provider events、不缓存输出、不改普通流顺序。switch 的 send_prepared 在有界 startup_timeout 内等待该确认；失败/超时回收目标进程并持久化 error，保留已提交目标与 user receipt。PiTurn 另暴露既有 prompt RPC 的独立 ack receiver（普通持久 API 仍可提前拿到 PiTurn），Daemon 的事务路径显式等待该 receiver。Codec 单值 watch 同时保留最新真实 persistence，以保存 Claude 在 Ready 后、首 turn 被拒绝前返回的迟到身份；不吞掉流事件。确认等待期间的 events 通道仍有界；关闭/进程失败必须唤醒等待者，不能永久持有 Agent 锁。路径补充 `crates/paseo-providers/src/{contract,runtime,session,claude,codex}.rs` 与对应离线进程测试。
+
 连接握手单独记录 `timeline_provider_switches`，与 subscription ownership、rewind capability 相互独立。无此能力的连接在 page 选择之后隐藏 provider_switch，只过滤 entries，保留 start/end cursor、window、hasOlder/hasNewer、activeSegmentStartSeq；marker-only 页允许 entries 为空但游标必须前进。stream 过滤在共享 capsule 上用编码时记录的类型判定，不反序列化每条普通事件、不更改下条 seq；现代连接保留共享编码与独立释放栅栏。独立发布版 handler Oracle 的 8 项向量先冻结并复跑，然后用真实 WebSocket 新旧 hello 验证分页与实时 marker。退休日志/rewind 另有完整门禁，本阶段不开放 timelineRewindOperations。
 
 第一阶段实测：启动失败旧断言修正后通过；Node retry 2 项与 legacy handler 8 项 --check 通过。Rust 新增真实 WebSocket 门禁已通过，覆盖 marker capability × ownedSubscriptions 四种组合、真实内部切换的 live 流、canonical/projected marker-only 分页及下一页继续推进；Daemon lib/tests 严格 Clippy 通过。本阶段公开切换尚未接线，feature 仍未开放。
+
+## 29. 第 16 轮公开切换验收与能力放行（实现前）
+
+接续上一轮未提交的 §28 实现：公开 RPC 的直接/排队入口与 timeline/queue fingerprint 去重；首 turn 等待原生确认，迟到 Claude 身份仍可落盘；提交前失败不返回伪造 Agent，提交后失败返回真实目标/error Agent。26 项 Rust 切换阶段测试复跑通过，含新公开 dispatcher 测试的三 Provider 循环、并发重试、准备与首 turn 故障、忙碌时隐式/显式排队、撤回与 promote；此结果不替代真实发布 SDK 差分。`scripts/rp-3h-switch-e2e.mjs` 直接运行未经改动的两版 SDK/CLI，对真实隔离 v0.21 Node Daemon fake clients 与 Rust 离线进程比较公开切换、history provider 来源、旧客户端 marker-only 页游标/live 流、去重、故障、排队撤回/promote 与 CLI 历史；仅完整差分通过后才能提交 providerSwitching=true。测试只占用临时 home、随机回环端口和任务 target，不消费真实模型。
 
 ## 11. 第 4 轮队列实现前合同
 

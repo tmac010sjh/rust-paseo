@@ -5,6 +5,8 @@ use super::*;
 mod fault_tests;
 #[path = "provider_switch_legacy_tests.rs"]
 mod legacy_tests;
+#[path = "provider_switch_public_tests.rs"]
+mod public_tests;
 #[path = "provider_switch_queue_tests.rs"]
 mod queue_tests;
 #[path = "provider_switch_retry_tests.rs"]
