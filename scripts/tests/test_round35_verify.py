@@ -31,7 +31,7 @@ class Round35GateTests(unittest.TestCase):
             self.assertNotIn("--all-targets", command)
         with patch.dict(os.environ, {}, clear=True):
             gate = runpy.run_path(str(SCRIPT))
-        self.assertEqual(Path(gate["ENV"]["CARGO_TARGET_DIR"]), gate["OUT"] / "cargo")
+        self.assertEqual(Path(gate["ENV"]["CARGO_TARGET_DIR"]), Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat"))
 
     def test_cargo_graph_is_visible_in_argv_during_test_execution(self):
         target = "/isolated/cargo target"
@@ -46,6 +46,7 @@ class Round35GateTests(unittest.TestCase):
                 else:
                     self.assertEqual(command[command.index("--target-dir") + 1], target)
                     self.assertEqual(command.count("--target-dir"), 1)
+                    self.assertEqual(command[command.index("-j") + 1], "1")
 
     def test_native_consumers_execute_probe_from_absolute_and_relative_caller_targets(self):
         root = SCRIPT.parent.parent

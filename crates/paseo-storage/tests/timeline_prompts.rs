@@ -309,9 +309,8 @@ async fn invalid_or_orphaned_sidecars_never_provide_partial_replay_evidence() {
             }
             _ => {}
         }
-        match store.snapshot(AGENT).await {
-            Ok(snapshot) => assert!(snapshot.replay("claude".into()).is_err(), "{case}"),
-            Err(_) => {}
+        if let Ok(snapshot) = store.snapshot(AGENT).await {
+            assert!(snapshot.replay("claude".into()).is_err(), "{case}");
         }
         assert!(
             store

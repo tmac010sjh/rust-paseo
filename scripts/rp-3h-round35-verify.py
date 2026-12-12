@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "target/rp-3h-round35/gates"
 # Keep Cargo gates on one artifact graph. Never override an isolated caller target
 # with the historical shared target, whose daemon may reference missing rlibs.
-ENV = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=os.environ.get("CARGO_TARGET_DIR") or str(OUT / "cargo"), RUST_TEST_THREADS="1")
+ENV = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=os.environ.get("CARGO_TARGET_DIR") or "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat", RUST_TEST_THREADS="1")
 ORACLES = ["prompt-identity", "claude-history", "claude-fork", "claude-rewind", "codex-history", "codex-rewind", "content", "payload", "retirement", "rewind", "attention", "discovery", "workspace-activity", "behavior", "switch-handoff", "switch-lifecycle", "switch-retry", "switch-legacy", "switch-intent", "directory", "queue", "switch-queue", "switch-timeline", "password", "agent-config", "admission-v021", "cli-help"]
 
 
@@ -26,12 +26,12 @@ def cargo(*args):
 
 STEPS = [
     # Resolve all doctest dependencies before the long-running test suites.
-    ("workspace-doctest", cargo("test", "--offline", "--locked", "--workspace", "--doc", "-j", "2")),
-    ("workspace", cargo("test", "--offline", "--locked", "--workspace", "--all-targets", "-j", "2")),
-    ("clippy", cargo("clippy", "--offline", "--locked", "--workspace", "--all-targets", "-j", "2", "--", "-D", "warnings")),
+    ("workspace-doctest", cargo("test", "--offline", "--locked", "--workspace", "--doc", "-j", "1")),
+    ("workspace", cargo("test", "--offline", "--locked", "--workspace", "--all-targets", "-j", "1")),
+    ("clippy", cargo("clippy", "--offline", "--locked", "--workspace", "--all-targets", "-j", "1", "--", "-D", "warnings")),
     ("fmt", ["cargo", "fmt", "--all", "--", "--check"]),
-    ("build", cargo("build", "--offline", "--locked", "-p", "paseo-daemon", "-p", "paseo-cli", "-j", "2")),
-    ("claude-probe-build", cargo("build", "--offline", "--locked", "-p", "paseo-providers", "--example", "claude_rewind_probe", "-j", "2")),
+    ("build", cargo("build", "--offline", "--locked", "-p", "paseo-daemon", "-p", "paseo-cli", "-j", "1")),
+    ("claude-probe-build", cargo("build", "--offline", "--locked", "-p", "paseo-providers", "--example", "claude_rewind_probe", "-j", "1")),
     ("claude-compaction-native", ["node", "scripts/rp-3h-claude-query-e2e.mjs", "--compaction", "--repeat-rewind"]),
     ("claude-metadata-native", ["node", "scripts/rp-3h-claude-query-e2e.mjs", "--metadata", "--repeat-rewind"]),
     ("claude-chain-native", ["node", "scripts/rp-3h-claude-query-e2e.mjs", "--repeat-rewind"]),

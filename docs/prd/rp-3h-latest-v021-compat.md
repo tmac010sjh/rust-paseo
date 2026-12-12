@@ -514,6 +514,16 @@ Daemon 在已持久 receipt 的 run token 下关联准确 turn，仅对同一 tu
 
 第36轮首跑 `98d1b91` 的前置 workspace doctest（9组/2项）通过，但 workspace all-targets 在124组/792项通过后，最后的 vt100 单测二进制 `debug/build/vt100/c1cd0bcb1086eed7/out/vt100-c1cd0bcb1086eed7` 已不存在（exit101，未执行），后续46步未跑。只读核对宿主 `host-disk-guardian` 第545轮 `latest.json`，明确记录该 hash 目录被 `pressure history` 删除，当时本任务状态为 running、target占用24,460,394,496字节，超出20GiB缓存预算；这证明本次删除来源，不追溯断言前两轮 E0463 同因。该状态文件会轮转，归档保留当时提取的脱敏记录与轮次/时间、原门禁日志摘要；单独重建 vt100 1项通过不算整树通过。巡检进程引用检查读取 cmd/cwd/fd/maps，不读取 Cargo 环境变量；运行测试时构建锁会释放，仅设置 CARGO_TARGET_DIR 不足以让独立 target 在进程命令行中可见。修复限于本 worktree：对每个 cargo test/build/clippy 命令同时显式传 `--target-dir` 与同一 ENV target（fmt不使用构建图，保留原命令），新增回归锁定环境与参数一致；不改宿主巡检、预算或服务。固定新提交后从头重跑48步并保留首跑失败证据。
 
+## 52. 第 37 轮门禁收尾与合并批次身份（实现前）
+
+固定 `2d52a01` 的初始 doctest 9组/2项与 workspace all-targets 125组/793项通过，严格 Clippy 因 `timeline_prompts.rs` 的 `single_match` 退出101，其余45步未执行。三份日志 SHA-256 独立核验，保留 `docs/validation/rp-3h-round36-clippy-failed.json`；本轮修正 lint 后重跑，不能把测试通过当作48步门禁通过。门禁默认 target 修正为任务指定磁盘 target，Cargo 构建/测试固定 `-j 1`，继续显式 argv target 供宿主缓存巡检识别。
+
+沿用 §51 的单 writer / run token，补齐一次原生 prompt 对应合并队列多条 receipt 的身份。只对同一 turn、同一 provider、源 seq 连续、仍活跃且有不同非空 client/message IDs 的完整批次原子确认；每行保存相同 native UUID 和显式批次首 seq，禁止跨批次、跨 turn 或部分绑定复用 UUID。旧单条 sidecar 无新增必填字段。所有原 receipt、源 JSONL、公开分页、seq/epoch 与防重投身份保持不变，旧快照固定旧身份；失败/取消遵守既有原子持久及 writer fence 合同。
+
+发布 `provider-history.js` 明确允许 bundled rows 各持有独立 clientMessageId 并共享 provider ID；发布 manager 的恢复 ID 读取则折叠相邻相同 ID。因此 Rust 恢复判定须把带显式批次证明的完整 receipts 视为一个原生 prompt，恢复 cut 落在整个批次边界；不能把未知重复 ID 也全局去重、把批次中间一条当作独立 native prompt，或在 `after` 保留批次首条却错误退休其余已保留成员。独立 Node Oracle 同时核对逐 receipt enrichment、真实 manager 相邻 ID 读取、规范化后真实 timeline 的 judge/cut 和 provider-history 批次合同，明确不把发布 helper 直接接收未展开 raw IDs 的歧义当成已支持语义。
+
+验收包含2/3条合并批次、重复确认、不同批次/turn的UUID冲突、部分/伪造组拒绝、原子写故障与取消、旧快照与原始字节不变、重启恢复 unchanged/earlier prefix、落在批次内目标的完整退休边界、真实离线 native 队列仅一次发送及客户端重试不重投。私有 fork 的 Daemon 持久事务、子 Agent 退休、Pi 与公开 SDK rewind 尚未接通，`timelineRewindOperations` 继续关闭；最终全树/SDK/CLI/Relay与三轮性能仍按独立门禁验收。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
