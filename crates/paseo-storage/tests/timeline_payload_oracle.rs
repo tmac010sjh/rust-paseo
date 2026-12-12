@@ -84,10 +84,16 @@ fn released_node_large_body_projection_matches_all_24_page_digests() {
             );
             for page in state["pages"].as_array().unwrap() {
                 let options = &page["options"];
+                let cursor = options["cursor"]["seq"].as_u64();
+                let reset = cursor.is_some_and(|seq| seq > view.head());
                 let actual = view
                     .select(
-                        options["direction"].as_str().unwrap(),
-                        options["cursor"]["seq"].as_u64(),
+                        if reset {
+                            "tail"
+                        } else {
+                            options["direction"].as_str().unwrap()
+                        },
+                        if reset { None } else { cursor },
                         options["limit"].as_u64().unwrap() as usize,
                         false,
                         view.head(),

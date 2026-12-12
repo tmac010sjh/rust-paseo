@@ -29,7 +29,7 @@ for(const definition of definitions){
   for(const [direction,seq,limit] of [['after',0,1],['after',1,2],['after',220,2],['before',4,2],['tail',undefined,1],['tail',undefined,2]]){
    const options={direction,limit,...(seq===undefined?{}:{cursor:{epoch:head.epoch,seq}})};
    const page=await timeline.fetch(scope,options);
-   const raw=backend.requireState(scope).projection.selectPage({bounds:page.window,direction,cursorSeq:seq,limit});
+   const raw=backend.requireState(scope).projection.selectPage({bounds:page.window,direction:page.reset?'tail':direction,cursorSeq:page.reset?undefined:seq,limit});
    const bare=rows=>rows.map(({seq,...entry})=>entry);
    pages.push({options,result:{entriesSha256:digest(bare(raw.entries)),servedEntriesSha256:digest(bare(page.rows)),anchors:page.rows.map(r=>r.seqStart),start:page.startSeq,end:page.endSeq,hasOlder:page.hasOlder,hasNewer:page.hasNewer,retirements:page.retirements}});
   }

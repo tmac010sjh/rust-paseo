@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 22 轮正式迭代；`2edc896` cut/恢复基础最终门禁已归档（100 组/701 项 workspace）；`bc9fa0f` 退休核心全树门禁因长历史容量回归失败，§37 正在修复并重新验收。`providerSwitching` 已开放；完整 discovery、Provider rewind 与配置/工具合同仍待完成。
+- 状态：第 23 轮正式迭代；`2edc896` cut/恢复基础最终门禁已归档（100 组/701 项 workspace）；`bc9fa0f` 退休核心全树门禁因长历史容量回归失败，`7b1caf9` 容量修复及大正文 Oracle 定向通过，正在按 §37–38 重新验收。`providerSwitching` 已开放；完整 discovery、Provider rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -353,6 +353,12 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 阶段实测：原有 storage 23 项（含 39 状态/2874 页）、新增长历史 2 项及私有文件故障/权限 2 项、Daemon lib 162 项、`battle_c_stream_capsule` 4 项和独立子进程 `timeline_overflow` 1 项均通过。大正文 Node 原始选择摘要对拍及最终严格 Clippy/固定 SHA 全树门禁仍在执行。bc9fa0f 失败摘要保留于 `docs/validation/rp-3h-round21-failed.json`；这些阶段结果不代替固定 SHA 完整验收。
 
+
+## 38. 第 23 轮容量修复固定门禁与公开正文裁剪合同（实现前）
+
+已检查第 22 轮留下的实际日志：大正文 Rust Oracle 1 项通过，耗时 55.14 秒；第 23 轮独立复跑 Node `--check` 通过。未来游标大于当前 head 时，发布版 fetch 重置到 tail；原始 `selectPage` 摘要和 Rust 测试必须按同一 reset 分支比较，不能拿原请求方向对比已重置的公开页。此修正只调整 Oracle 口径，不放宽真实 Node 预期。
+
+先提交已验证的 Oracle 修正，并用 `scripts/rp-3h-round22-verify.py` 在干净固定 SHA 上串行执行全 workspace、严格 all-targets Clippy/fmt、build、12 项 Oracle 和 8 项真实 SDK/CLI 差分；把命令、退出码、测试数、日志摘要与源码未变检查归档到独立 `docs/validation/rp-3h-round23-*.json`，不修改历史失败证据。完成后再推进公开正文语义：只读核对上游 `limitAgentTimelineItemContent` 的各 item 分支、UTF-16 限制及裁剪标识，冻结真实 helper 向量；保留原始不可变正文与旧快照，只在投影公开返回层裁剪。对比 raw/served 两组摘要并测试公开 fetch，不能用提高 40 KiB 响应预算掩盖差异。任何新改动均需独立编译与门禁，不将固定基线结果冒用为后续实现结果；此阶段仍不开放 rewind/discovery/config 等未完成 feature。
 
 ## 11. 第 4 轮队列实现前合同
 
