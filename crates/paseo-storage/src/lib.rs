@@ -11,6 +11,7 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
+mod timeline_content;
 mod timeline_control;
 mod timeline_payload;
 pub mod timeline_reduce;
@@ -39,6 +40,7 @@ pub use timeline_rewind::{TimelineRewindCut, TimelineRewindVerdict};
 
 use std::{io, path::Path};
 
+pub const PROJECTED_TIMELINE_PAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const STORAGE_MODULE: &str = "paseo-storage";
 pub type Result<T> = std::result::Result<T, StorageError>;
 

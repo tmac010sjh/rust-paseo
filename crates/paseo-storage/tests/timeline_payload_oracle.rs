@@ -104,14 +104,11 @@ fn released_node_large_body_projection_matches_all_24_page_digests() {
                     "{:x}",
                     Sha256::digest(serde_json::to_vec(&stable(&json!(actual.entries))).unwrap())
                 );
-                // Node's fetch layer clips very large merged bodies. This gate
-                // compares the raw kernel; preserve its served digest as a
-                // separate, explicitly pending public-content contract.
+                // Public selection now implements the released fetch body contract.
                 let mut expected = page["result"].clone();
-                expected
-                    .as_object_mut()
-                    .unwrap()
-                    .remove("servedEntriesSha256");
+                let served = expected.as_object_mut().unwrap().remove("servedEntriesSha256")
+                    .unwrap_or_else(|| expected["entriesSha256"].clone());
+                expected["entriesSha256"] = served;
                 assert_eq!(
                     json!({"entriesSha256":digest,"anchors":actual.entries.iter().map(|row|row["seqStart"].clone()).collect::<Vec<_>>(),"start":actual.start,"end":actual.end,"hasOlder":actual.has_older,"hasNewer":actual.has_newer,"retirements":actual.retirements}),
                     expected,

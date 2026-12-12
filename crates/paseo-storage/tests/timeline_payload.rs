@@ -140,13 +140,16 @@ fn cold_identity_updates_and_large_merged_assistant_keep_full_bodies_and_old_sna
         .select("tail", None, 1, false, 180, 8 * 1024 * 1024)
         .unwrap();
     assert_eq!(
-        body.entries[0]["item"]["text"].as_str().unwrap().len(),
+        merged.rows().unwrap()[0]["item"]["text"].as_str().unwrap().len(),
         180 * 32768
     );
     assert_eq!(
         body.entries[0]["sourceSeqRanges"],
         json!([{"startSeq":1,"endSeq":180}])
     );
+    assert!(body.entries[0]["item"]["text"].as_str().unwrap().contains("…[truncated"));
+    assert!(merged.select("tail", None, 1, false, 180,
+        paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES).is_ok());
     assert!(
         merged
             .select("tail", None, 1, false, 180, 40 * 1024)

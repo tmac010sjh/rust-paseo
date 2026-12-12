@@ -738,13 +738,15 @@ impl Projection {
         let mut entries = Vec::with_capacity(indexes.len());
         let mut bytes = 0;
         for index in indexes {
-            bytes += self.sizes[index].0;
+            let mut entry = serde_json::to_value(self.rows[index].as_ref())?;
+            crate::timeline_content::limit_item_content(&mut entry["item"]);
+            bytes += serde_json::to_vec(&entry)?.len();
             if bytes > budget {
                 return Err(StorageError::Invalid(
                     "Projected timeline page exceeds response budget",
                 ));
             }
-            entries.push(serde_json::to_value(self.rows[index].as_ref())?);
+            entries.push(entry);
         }
         Ok(Selection {
             entries,

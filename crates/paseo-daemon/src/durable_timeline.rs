@@ -728,7 +728,10 @@ impl DurableTimeline {
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 read_view
-                    .select(&direction, cursor_seq, limit, whole_turns, head, PAGE_BYTES)
+                    .select(
+                        &direction, cursor_seq, limit, whole_turns, head,
+                        paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
+                    )
                     .map_err(crate::timeline_projection::error)
             })
             .await

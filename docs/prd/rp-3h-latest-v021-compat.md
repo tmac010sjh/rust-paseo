@@ -358,7 +358,7 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 已检查第 22 轮留下的实际日志：大正文 Rust Oracle 1 项通过，耗时 55.14 秒；第 23 轮独立复跑 Node `--check` 通过。未来游标大于当前 head 时，发布版 fetch 重置到 tail；原始 `selectPage` 摘要和 Rust 测试必须按同一 reset 分支比较，不能拿原请求方向对比已重置的公开页。此修正只调整 Oracle 口径，不放宽真实 Node 预期。
 
-先提交已验证的 Oracle 修正，并用 `scripts/rp-3h-round22-verify.py` 在干净固定 SHA 上串行执行全 workspace、严格 all-targets Clippy/fmt、build、12 项 Oracle 和 8 项真实 SDK/CLI 差分；把命令、退出码、测试数、日志摘要与源码未变检查归档到独立 `docs/validation/rp-3h-round23-*.json`，不修改历史失败证据。完成后再推进公开正文语义：只读核对上游 `limitAgentTimelineItemContent` 的各 item 分支、UTF-16 限制及裁剪标识，冻结真实 helper 向量；保留原始不可变正文与旧快照，只在投影公开返回层裁剪。对比 raw/served 两组摘要并测试公开 fetch，不能用提高 40 KiB 响应预算掩盖差异。任何新改动均需独立编译与门禁，不将固定基线结果冒用为后续实现结果；此阶段仍不开放 rewind/discovery/config 等未完成 feature。
+先提交已验证的 Oracle 修正，并用 `scripts/rp-3h-round22-verify.py` 在干净固定 SHA 上串行执行全 workspace、严格 all-targets Clippy/fmt、build、12 项 Oracle 和 8 项真实 SDK/CLI 差分；把命令、退出码、测试数、日志摘要与源码未变检查归档到独立 `docs/validation/rp-3h-round23-*.json`，不修改历史失败证据。完成后再推进公开正文语义：只读核对上游 `limitAgentTimelineItemContent` 的各 item 分支、UTF-16 限制及裁剪标识，冻结真实 helper 向量；保留原始不可变正文与旧快照，只在投影公开返回层裁剪。对比 raw/served 两组摘要并测试公开 fetch，不能用提高 40 KiB 响应预算掩盖差异。Search-C 的 300000 字符实测确认官方 served item 仍为 245737 字节：公共选页须先用独立 helper 裁剪，再按实际 JSON 字节执行独立 2 MiB 页预算；canonical 仍保留 40 KiB。默认应用帧/Relay 线缆分别预留 4/8 MiB，验证已有拒绝和真实 WS 返回；原始归约、溢出和旧快照均不裁剪。任何新改动均需独立编译与门禁，不将固定基线结果冒用为后续实现结果；此阶段仍不开放 rewind/discovery/config 等未完成 feature。
 
 ## 39. 第 23 轮全树发现的预算分类与 canonical 读隔离（实现前）
 
