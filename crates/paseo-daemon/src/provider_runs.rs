@@ -581,6 +581,7 @@ impl ProviderRuns {
     }
 
     async fn start_plain_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
+        self.inner.timeline.reconcile_claude_rewind(id).await?;
         let record = self
             .inner
             .storage
@@ -601,7 +602,7 @@ impl ProviderRuns {
         let pending = self.inner.storage.timelines.control(id).await?.rewind;
         let recovered = if matches!(record.provider.as_str(), "codex" | "claude")
             && record.extra.contains_key("providerResume")
-            && pending.is_some()
+            && (pending.is_some() || record.extra.contains_key("providerFreshSessionId"))
         {
             Some(self.prepare(&record).await?)
         } else {
@@ -1041,6 +1042,9 @@ impl ProviderRuns {
     }
 
     async fn prepare(&self, record: &AgentRecord) -> Result<PreparedTarget> {
+        if record.provider != "claude" && record.extra.contains_key("providerFreshSessionId") {
+            return Err(DispatchError::internal("Invalid fresh provider state"));
+        }
         let provider_home = self.inner.storage.home.path().join("provider-home");
         tokio::fs::create_dir_all(&provider_home)
             .await
@@ -1328,6 +1332,7 @@ impl ProviderRuns {
                     .map_err(|_| DispatchError::internal("Invalid provider resume state"))?,
             );
         }
+        crate::durable_timeline::configure_claude_fresh(record, &mut spec).await?;
         let mut handle = ProviderRegistry::new()
             .spawn(spec)
             .await

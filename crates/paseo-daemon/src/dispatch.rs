@@ -174,6 +174,15 @@ impl SessionDispatcher {
             } else {
                 record
             };
+            let record = if control.claude_rewind_redo.is_some() {
+                timeline.reconcile_claude_rewind(&record.id).await?;
+                storage
+                    .agents
+                    .get(&record.id)
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?
+            } else {
+                record
+            };
             manager
                 .create(NewAgent {
                     id: record.id.clone(),

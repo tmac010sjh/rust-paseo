@@ -846,6 +846,9 @@ impl DurableTimeline {
     }
 }
 
+#[path = "durable_claude_rewinds.rs"]
+mod claude_rewinds;
+pub(crate) use claude_rewinds::configure_claude_fresh;
 #[path = "durable_retirement.rs"]
 mod retirement;
 #[path = "durable_runs.rs"]
@@ -858,8 +861,12 @@ mod switches;
 mod prompt_identity_tests;
 
 #[cfg(test)]
+#[path = "claude_fork_recovery_tests.rs"]
+mod claude_fork_recovery_tests;
+#[cfg(test)]
 #[path = "claude_recovery_tests.rs"]
 mod claude_recovery_tests;
+
 #[cfg(test)]
 #[path = "codex_recovery_tests.rs"]
 mod codex_recovery_tests;
@@ -920,7 +927,7 @@ async fn run_writer(
                 let _ = tx.send(state.canonical_snapshot(&storage, &id).await);
             }
             Command::Rewind(operation, tx) => {
-                let result = state.rewind(&storage, &id, operation).await;
+                let result = state.rewind(&storage, &manager, &id, operation).await;
                 if result.is_err() {
                     state.loaded = false;
                 }
@@ -967,13 +974,7 @@ async fn run_writer(
                         .validate_run(&id, token)
                         .await
                         .map_err(runs::manager_error)?;
-                    storage
-                        .agents
-                        .update(&id, move |record| {
-                            record.extra.insert("providerResume".into(), handle);
-                            Ok(())
-                        })
-                        .await?;
+                    claude_rewinds::persist_resume(&storage, &id, handle).await?;
                     Ok(())
                 }
                 .await;

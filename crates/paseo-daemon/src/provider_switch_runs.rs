@@ -31,6 +31,7 @@ fn target_record(source: &AgentRecord, settings: &Value) -> Result<AgentRecord> 
     // Provider-owned fields must never leak from the old native session.
     for key in [
         "providerResume",
+        "providerFreshSessionId",
         "importedHandleId",
         "model",
         "modeId",

@@ -323,6 +323,7 @@ impl State {
                                         .unwrap_or(Value::Null),
                                 );
                                 record.extra.remove("providerResume");
+                                record.extra.remove("providerFreshSessionId");
                                 record.extra.remove("importedHandleId");
                                 if let Some(persistence) = target_resume {
                                     record.extra.insert("providerResume".into(), persistence);

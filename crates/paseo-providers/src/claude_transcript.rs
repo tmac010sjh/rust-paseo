@@ -155,6 +155,36 @@ impl ClaudeTranscriptStore {
             .map_err(|_| TranscriptError::Invalid)?
     }
 
+    /// Probe only the exact UUID in this pinned trusted directory. Missing is a
+    /// reserved fresh identity; every existing file must pass the full reader.
+    pub async fn has_transcript(&self, session_id: String) -> Result<bool> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || {
+            valid_uuid(&session_id)?;
+            let name = CString::new(format!("{session_id}.jsonl")).expect("UUID filename");
+            let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+            let result = unsafe {
+                libc::fstatat(
+                    store.directory.as_raw_fd(),
+                    name.as_ptr(),
+                    stat.as_mut_ptr(),
+                    libc::AT_SYMLINK_NOFOLLOW,
+                )
+            };
+            if result < 0 {
+                return if std::io::Error::last_os_error().kind() == std::io::ErrorKind::NotFound {
+                    Ok(false)
+                } else {
+                    Err(TranscriptError::Invalid)
+                };
+            }
+            store.read_sync(&session_id)?;
+            Ok(true)
+        })
+        .await
+        .map_err(|_| TranscriptError::Invalid)?
+    }
+
     fn read_sync(&self, session_id: &str) -> Result<ClaudeTranscript> {
         valid_uuid(session_id)?;
         let file = open_relative(
@@ -238,6 +268,42 @@ impl ClaudeTranscriptStore {
             prompt_ids: prompts.finish(),
         })
     }
+}
+
+/// Check a host-selected config/cwd's exact target, without directory discovery.
+/// Only absence returns false; all existing targets must be fully readable.
+pub async fn claude_transcript_exists(
+    config: PathBuf,
+    cwd: PathBuf,
+    session_id: String,
+) -> Result<bool> {
+    valid_uuid(&session_id)?;
+    if !config.is_absolute() || !cwd.is_absolute() {
+        return Err(TranscriptError::Invalid);
+    }
+    let project_cwd = cwd.clone();
+    let directory = tokio::task::spawn_blocking(move || {
+        let canonical = std::fs::canonicalize(&project_cwd).unwrap_or(project_cwd);
+        let directory = config
+            .join("projects")
+            .join(crate::claude_native::encode_project(
+                &canonical.to_string_lossy(),
+            ));
+        match std::fs::symlink_metadata(&directory) {
+            Ok(_) => Ok(Some(directory)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(TranscriptError::Invalid),
+        }
+    })
+    .await
+    .map_err(|_| TranscriptError::Invalid)??;
+    let Some(directory) = directory else {
+        return Ok(false);
+    };
+    ClaudeTranscriptStore::open(directory, cwd, TranscriptLimits::default())
+        .await?
+        .has_transcript(session_id)
+        .await
 }
 
 /// Complete bounded source snapshot. Debug deliberately excludes transcript data.

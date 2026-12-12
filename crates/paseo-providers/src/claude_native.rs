@@ -44,7 +44,7 @@ pub(crate) async fn read_history(spec: SessionSpec, session_id: String) -> Promp
 
 // Released project-dir.js: UTF-16 replacement, 200-unit cap and signed i32
 // Java-style hash, rendered as abs(hash).toString(36). No cross-project scan.
-fn encode_project(cwd: &str) -> String {
+pub(crate) fn encode_project(cwd: &str) -> String {
     let mut encoded = String::new();
     let mut hash = 0i32;
     let mut units = 0;

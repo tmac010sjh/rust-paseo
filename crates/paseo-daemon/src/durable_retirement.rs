@@ -20,6 +20,14 @@ pub(super) enum RewindCommand {
         prompts: Vec<String>,
     },
     Complete(String),
+    CommitClaude {
+        intent_id: String,
+        expected_head: u64,
+        expected_generation: u64,
+        prepared: paseo_providers::claude_transcript::PreparedClaudeTranscript,
+        cut: TimelineRewindCut,
+    },
+    ReconcileClaude,
 }
 impl DurableTimeline {
     /// The handle must be freshly resumed and must not have received a new prompt.
@@ -59,9 +67,38 @@ impl State {
     pub(super) async fn rewind(
         &mut self,
         storage: &Storage,
+        manager: &AgentManager,
         id: &str,
         operation: RewindCommand,
     ) -> Result<Value> {
+        let operation = match operation {
+            RewindCommand::CommitClaude {
+                intent_id,
+                expected_head,
+                expected_generation,
+                prepared,
+                cut,
+            } => {
+                if manager.get(id).await.map_err(runs::manager_error)?.phase != AgentPhase::Idle {
+                    return Err(DispatchError::conflict("Agent is already running"));
+                }
+                self.commit_claude_fork(
+                    storage,
+                    id,
+                    &intent_id,
+                    (expected_head, expected_generation),
+                    prepared,
+                    cut,
+                )
+                .await?;
+                RewindCommand::Complete(intent_id)
+            }
+            RewindCommand::ReconcileClaude => match &self.control.claude_rewind_redo {
+                Some(redo) => RewindCommand::Complete(redo.intent_id.clone()),
+                None => return Ok(Value::Null),
+            },
+            operation => operation,
+        };
         let operation = if let RewindCommand::Judge { intent_id, prompts } = operation {
             use paseo_storage::TimelineRewindVerdict;
             let verdict = storage
@@ -108,8 +145,26 @@ impl State {
                 self.control = storage.timelines.control(id).await?;
                 Ok(serde_json::to_value(intent).expect("cut"))
             }
-            RewindCommand::Judge { .. } => unreachable!("judged above"),
+            RewindCommand::Judge { .. }
+            | RewindCommand::CommitClaude { .. }
+            | RewindCommand::ReconcileClaude => unreachable!("normalized above"),
             RewindCommand::Complete(intent_id) => {
+                if let Some(redo) = self.control.claude_rewind_redo.clone() {
+                    if redo.intent_id != intent_id {
+                        return Ok(Value::Null);
+                    }
+                    if redo.source_head != self.head || redo.generation != self.control.generation {
+                        return Err(DispatchError::internal("Claude rewind requires recovery"));
+                    }
+                    if manager
+                        .get(id)
+                        .await
+                        .is_ok_and(|state| state.phase == AgentPhase::Running)
+                    {
+                        return Err(DispatchError::conflict("Agent is already running"));
+                    }
+                    self.repair_claude_record(storage, id, redo).await?;
+                }
                 let Some(from) = storage
                     .timelines
                     .rewind_retire_from_seq(id, &intent_id)
