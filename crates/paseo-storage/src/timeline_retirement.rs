@@ -24,6 +24,7 @@ pub struct TimelineSnapshot {
     pub control: TimelineControl,
     pub head: u64,
     pub complete_len: u64,
+    pub children: Arc<crate::TimelineChildren>,
     pub(super) identities: Arc<crate::timeline_identities::Identities>,
     file: Option<Arc<File>>,
 }
@@ -227,7 +228,25 @@ impl TimelineStore {
                 applied_after_seq: projection.source_frontier(),
                 intent_id,
             };
+            let tools = projection.retiring_tools(from);
             projection.retire(&event)?;
+            let mut children = (*snapshot.children).clone();
+            if !children.retire(event.seq, &tools).is_empty() {
+                control.head.children = Some(crate::timeline_children::prepare(
+                    path,
+                    control
+                        .head
+                        .generation
+                        .checked_add(1)
+                        .ok_or(StorageError::Invalid(
+                            "timeline control generation overflow",
+                        ))?,
+                    path.file_stem()
+                        .and_then(|s| s.to_str())
+                        .ok_or(StorageError::Invalid("invalid timeline path"))?,
+                    &mut children,
+                )?);
+            }
             control.head.retirements.push(event.clone());
             control.head.rewind = None;
             control.head.claude_rewind_redo = None;
@@ -246,6 +265,11 @@ pub(super) fn snapshot_locked(
     control: TimelineControl,
 ) -> Result<TimelineSnapshot> {
     let identities = crate::timeline_identities::load(path, &control)?;
+    let parent = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or(StorageError::Invalid("invalid timeline path"))?;
+    let children = crate::timeline_children::load(path, &control, parent)?;
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -254,6 +278,7 @@ pub(super) fn snapshot_locked(
                 control,
                 complete_len: 0,
                 identities,
+                children,
                 file: None,
             });
         }
@@ -267,6 +292,7 @@ pub(super) fn snapshot_locked(
         head,
         complete_len: tail.complete_len,
         identities,
+        children,
         file: Some(Arc::new(file)),
     })
 }

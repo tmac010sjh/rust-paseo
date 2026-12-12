@@ -28,6 +28,8 @@ pub struct Range {
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     provider: String,
+    #[serde(skip)]
+    provider_explicit: bool,
     item: Payload,
     timestamp: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,6 +91,12 @@ impl Entry {
             })
             .transpose()?;
         Ok(Self {
+            provider_explicit: row
+                .entry
+                .extra
+                .get("provider")
+                .and_then(Value::as_str)
+                .is_some_and(|p| !p.is_empty()),
             provider: row
                 .entry
                 .extra
@@ -501,6 +509,22 @@ impl Projection {
         identity.is_some_and(|key| {
             !self.identities.contains_key(&key) && self.retired_identities.contains(&key)
         })
+    }
+    /// Tool identities are read at their stable projected anchors, before
+    /// retirement. Missing source provider matches any child provider in Node.
+    pub(crate) fn retiring_tools(&self, from: u64) -> Vec<(String, Option<String>)> {
+        self.rows
+            .iter()
+            .filter(|row| row.seq_start >= from && row.kind() == "tool_call")
+            .filter_map(|row| {
+                row.item["callId"].as_str().map(|id| {
+                    (
+                        id.to_owned(),
+                        row.provider_explicit.then(|| row.provider.clone()),
+                    )
+                })
+            })
+            .collect()
     }
     /// Candidate retirement: all budgets are checked before a durable commit.
     pub fn retire(&mut self, retirement: &TimelineRetirement) -> Result<Vec<u64>> {

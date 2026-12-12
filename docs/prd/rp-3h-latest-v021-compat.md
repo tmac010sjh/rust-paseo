@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第42轮正式迭代；`357c88b` 的14步Daemon fork/fresh阶段门禁已独立核验（98组666项），Pi内部同文件回退已提交 `c63b789` 并完成9步固定门禁（30组324项、真实Pi12组发布adapter差分及4组守卫、workspace严格Clippy/fmt）。子Agent退休、Pi原生ID捕获/Daemon持久恢复、公开rewind、完整discovery与配置/工具合同仍待完成。
+- 状态：第44轮正式迭代；`909bb15` 的12步Pi身份/恢复门禁已归档（32组331项），启动前只读保护修复已提交 `dc7b80a`。正在实现子Agent持久描述符/历史与退休基础；公开rewind、完整discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -616,3 +616,17 @@ Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt�
 固定`909bb15bdd5ba49c08edb17de1652bee5592b772`的12步阶段门禁通过：Provider31组142项、Daemon消费者1组189项，共32组331项，workspace all-targets严格Clippy/fmt、3组真实Pi流程和2个Oracle通过；12份日志和2个probe摘要独立核验，证据`docs/validation/rp-3h-round43-{stage,native}.json`。真实身份3组/14次回环generation、其他HTTP为0；回退12差分/4守卫新增完整branch IDs验证。此结果仅绑定该SHA，不替代后续保护修复或最终全树验收。
 
 收尾只读复核发现Pi的SessionManager会在加载v1/v2时自动迁移并重写源文件；若仅在启动之后严格读取，会在拒绝旧格式前已改变unknown证据。实现前补充收紧：未结算且cut未知的Pi恢复先在启动进程前完整只读验证精确文件，再由新actor再次读取并结算；恢复证据仅接受无需迁移的当前v3（v2与v1均静态冲突），不能允许native启动把不可靠旧格式变成“已验证”格式。known cut仍跳过history不重查。前置拒绝不得启动进程，原始文件/intent/receipt逐字节保持；修复为v3完整证据后，同一进程预算继续可用。补测legacy/malformed/缺祖先/重复ID等在启动前拒绝，空/分歧完整v3仍走原unknown Judge合同。公开feature保持关闭。
+
+阶段修复`dc7b80a`已完成：未知cut在任何Pi进程启动前调用同一有界v3 reader，再在actor内重新读取；Daemon3项恢复回归覆盖9类证据，Provider2项全历史回归通过。该定向结果不冒充固定SHA全树门禁。
+
+## 60. 第44轮 Provider子Agent持久基础与同提交退休（实现前）
+
+对照v0.21.0发布`ProviderSubagentStore`与`AgentTimeline.childrenSpawnedBy`，先交付Storage内部基础：每个父Agent的描述符、各子历史与退休墓碑共享该父的keyed transaction及稳定sidecar锁，不设全局锁。描述符按观察顺序保存；省略字段保留旧值、显式null清除，createdAt不变、updatedAt取本次事件，status缺省沿用或running；历史先到可创建无描述符child。历史导入先固定已持有ID集合（含退休/无描述符），整批跳过这些ID，避免覆写已持有历史。remove删除非退休child的描述符和历史（不存在也返回remove），退休child remove/upsert/timeline/import均不落盘且不能复活。父ID/childID完全隔离，childID只作数据，不拼接路径。
+
+持久形态为每父不可变child bundle（描述符、原始行、独立epoch、退休事实），由control中的generation/SHA-256引用唯一提交；不扫描未引用文件。bundle限16MiB、1024 child、总8192源行、单行沿用4MiB上限，完整验证及投影候选先于control原子提交，明确拒绝超限/损坏/特殊文件/错误摘要，不降低既有父timeline预算。读取持有不可变Arc；旧snapshot在新upsert/remove/retirement后保持原内容；每次读写均在blocking pool，取消已受理调用不释放事务锁。未引用prepare文件不构成提交事实。
+
+父rewind从实际退休的投影工具锚点按callId+provider选root（原行省略provider时按发布语义匹配任意provider），再按观察顺序反复扩展parentSubagentId后代；prefix工具被晚更新不因更新seq越过cut而误退休，跨provider同call隔离，孤儿/无root环不受影响。先准备带墓碑且保留全部子历史的新bundle，再与父retirement/清intent一起control rename提交。写入前失败保留父/子状态；control提交后不确定错误只读恢复已提交事实，不能重复退休。后续Daemon消费/推送、Provider原生事件与新旧SDK公开rewind另行接线验收，本阶段不宣告feature。
+
+独立Oracle从发布模块实际生成至少10场景描述符/导入/退休矩阵；Rust逐项对照，补timeline-before-descriptor、显式null/省略、provider-less工具、重开/固定旧快照、跨store竞争、取消、三处原子提交故障与坏引用/预算。阶段通过后提交固定SHA，串行Provider/Storage/Daemon消费者与workspace严格Clippy/fmt；最终全部workspace、SDK/CLI/Relay和三轮性能仍独立待验收。
+
+初次阶段实测：发布Node17场景与Rust描述符/历史/退休ID顺序逐项一致，Storage全目标18组101项、workspace严格Clippy/fmt通过；随后新增两项取消父退休及迟到子事件竞态，5项child故障/预算/取消回归全通过。初次历史对拍误把Node `readRows`的投影结果与Rust原始行比较，失败保留在忽略目录；修正探针为同一公共投影层后17场景完整重跑通过，不改Oracle预期。本轮引入的snapshot固定child Arc，control提交同时更新父退休与子墓碑/退休ID顺序，原始父JSONL和子历史保持不变；Daemon接线尚未开始，不能冒充公开SDK通过。固定SHA14步阶段门禁脚本为`scripts/rp-3h-round44-verify.py`，完成后独立归档摘要。

@@ -78,6 +78,8 @@ pub struct TimelineControl {
     pub prompt_identity: Option<crate::TimelinePromptIdentityRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_rewind_redo: Option<crate::TimelineClaudeRewindRedo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub children: Option<crate::TimelineChildrenRef>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -193,6 +195,14 @@ fn load(path: &Path) -> Result<ControlFile> {
             .is_some_and(|intent| intent.phase == ProviderSwitchPhase::MarkerCommitted)
     {
         return Err(StorageError::Invalid("orphaned timeline marker redo"));
+    }
+    if let Some(reference) = &control.head.children {
+        crate::timeline_children::validate_reference(reference)?;
+        if reference.generation > control.head.generation {
+            return Err(StorageError::Invalid(
+                "child bundle generation exceeds control",
+            ));
+        }
     }
     crate::timeline_claude_rewind::validate_control(&control.head)?;
     Ok(control)

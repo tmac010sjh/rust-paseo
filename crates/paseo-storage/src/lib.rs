@@ -11,6 +11,7 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
+mod timeline_children;
 mod timeline_claude_rewind;
 pub mod timeline_content;
 mod timeline_control;
@@ -32,6 +33,7 @@ pub use registry::{
     BranchPatch, BranchPatchFence, BranchPatchResult, JsonRegistry, RegistryChange, RegistryCommit,
 };
 pub use timeline::{TailPage, TimelineEntry, TimelineRow, TimelineStore};
+pub use timeline_children::{TimelineChildren, TimelineChildrenRef};
 pub use timeline_control::{
     ProviderSwitchInput, ProviderSwitchIntent, ProviderSwitchPhase, TimelineControl,
     TimelineRewindIntent,
