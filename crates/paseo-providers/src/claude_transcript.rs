@@ -2,7 +2,7 @@
 //!
 //! This does not rebind a running query. The lifecycle owner must stop the source
 //! query, persist the new handle and cut, then resume the prepared conversation.
-//! Unsupported compaction/data-flow records are rejected rather than discarded.
+//! Unsupported compaction/fold records are rejected rather than discarded.
 use std::{
     collections::{HashMap, HashSet},
     ffi::CString,
@@ -175,7 +175,8 @@ impl ClaudeTranscriptStore {
         let mut entries = Vec::new();
         let mut title = None;
         let mut ai_title = None;
-        let mut atis_latch = None;
+        let mut metadata = crate::claude_metadata::Metadata::default();
+        let mut records = 0usize;
         let mut prompts = crate::claude_history::PromptIndex::default();
         loop {
             line.clear();
@@ -201,6 +202,10 @@ impl ClaudeTranscriptStore {
             let Some(kind) = entry.get("type").and_then(Value::as_str) else {
                 continue;
             };
+            records += 1;
+            if records > self.limits.entries {
+                return Err(TranscriptError::Budget);
+            }
             if let Some(value) = entry["customTitle"].as_str().filter(|s| !s.is_empty()) {
                 title = Some(value.to_owned());
             }
@@ -208,33 +213,11 @@ impl ClaudeTranscriptStore {
                 ai_title = Some(value.to_owned());
             }
             prompts.observe(&entry)?;
-            // Latch state is session-wide, including rows after the fork target.
-            if kind == "atis-latch"
-                && entry["sessionId"] == session_id
-                && let Some(value) = entry["atis"]
-                    .as_str()
-                    .filter(|s| s.bytes().all(|b| (0x21..=0x7e).contains(&b)))
-            {
-                atis_latch = Some(value.to_owned());
-            }
+            metadata.observe(&entry, session_id, self.limits)?;
             if !matches!(
                 kind,
                 "user" | "assistant" | "attachment" | "system" | "progress"
             ) {
-                // These affect native replay; silently ignoring them would make a
-                // syntactically valid but semantically incomplete fork.
-                if matches!(
-                    kind,
-                    "history-suppression"
-                        | "content-replacement"
-                        | "tools-used"
-                        | "data-flow-records"
-                        | "data-flow-incomplete"
-                        | "derived-from"
-                        | "relocated"
-                ) {
-                    return Err(TranscriptError::Unsupported);
-                }
                 continue;
             }
             if entry["uuid"].as_str().is_none() {
@@ -251,7 +234,7 @@ impl ClaudeTranscriptStore {
             session_id: session_id.into(),
             entries,
             title: title.or(ai_title),
-            atis_latch,
+            metadata,
             prompt_ids: prompts.finish(),
         })
     }
@@ -263,7 +246,7 @@ pub struct ClaudeTranscript {
     session_id: String,
     entries: Vec<Value>,
     title: Option<String>,
-    atis_latch: Option<String>,
+    metadata: crate::claude_metadata::Metadata,
     prompt_ids: Vec<String>,
 }
 impl std::fmt::Debug for ClaudeTranscript {
@@ -378,6 +361,9 @@ impl ClaudeTranscript {
         let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let fork_id = Uuid::new_v4().to_string();
         let mut output = Vec::new();
+        if let Some(suppression) = self.metadata.suppression(&fork_id, &now) {
+            output.push(suppression);
+        }
         for entry in &entries {
             if entry["type"] == "progress" {
                 continue;
@@ -459,7 +445,10 @@ impl ClaudeTranscript {
             );
             output.push(row);
         }
-        let Some(last) = output.last_mut() else {
+        let Some(last) = output
+            .last_mut()
+            .filter(|row| row.get("forkedFrom").is_some())
+        else {
             return Err(TranscriptError::Target);
         };
         last["timestamp"] = json!(now);
@@ -467,9 +456,8 @@ impl ClaudeTranscript {
             .title
             .or_else(|| output.iter().find_map(first_prompt_text))
             .unwrap_or_else(|| "Forked session".into());
-        if let Some(atis) = self.atis_latch {
-            output.push(json!({"type":"atis-latch","sessionId":fork_id,"atis":atis}));
-        }
+        self.metadata
+            .append(&mut output, &fork_id, &self.session_id, &now);
         output.push(json!({"type":"custom-title","sessionId":fork_id,"customTitle":format!("{title} (fork)"),"uuid":Uuid::new_v4().to_string(),"timestamp":now}));
         PreparedClaudeTranscript::create_with_id(self.store, fork_id, &output)
     }

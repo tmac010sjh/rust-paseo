@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Real Rust runtime + installed Claude CLI + synthetic loopback Anthropic SSE.
 // Never inherits credentials. Request headers/bodies and native output stay in memory.
+import {isDeepStrictEqual} from 'node:util';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
@@ -15,6 +16,7 @@ const upstream='/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/no
 const {realClaudeRewindSdk}=await import(pathToFileURL(`${upstream}/rewind.js`));
 const {ClaudeAgentClient}=await import(pathToFileURL(`${upstream}/agent.js`));
 const repeatRewind=process.argv.includes('--repeat-rewind');
+const metadataCases=process.argv.includes('--metadata');
 const logger={child(){return this;},info(){},warn(){},error(){},debug(){},trace(){}};
 const target='/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat';
 const probe=path.join(target,'debug/examples/claude_rewind_probe');
@@ -34,6 +36,14 @@ const cases=[
  {name:'sidechain',entries:[...linear,row(6,'assistant',2,{isSidechain:true,parentToolUseID:'synthetic-tool'})],target:id(5),retained:[1,2,3,4],excluded:[5,6]},
  {name:'fresh',entries:linear,target:id(1),retained:[],excluded:[1,2,3,4,5]},
 ];
+if(metadataCases){
+ const meta=(type,extra={})=>({type,sessionId:source,...extra});
+ cases.splice(0,cases.length,
+  {name:'metadata-provenance',entries:[...linear,meta('tools-used',{tools:['Read','Read','Bash']}),meta('data-flow-records',{v:1,records:[{tool_use_id:'synthetic-call',tool_name:'Read',carried:true},{response_id:'msg_synthetic',listed:[]}],snapshot:true}),meta('derived-from',{v:1,sessions:[{type:'claude_code_session',id:id(900),via:'fork'}]})],target:id(5),retained:[1,2,3,4],excluded:[5]},
+  {name:'metadata-suppressed',entries:[...linear,meta('history-suppression',{cause:'synthetic'}),meta('content-replacement',{replacements:[{uuid:id(2),text:'synthetic replacement'}]}),meta('relocated',{relocatedCwd:'@synthetic-home'}),meta('atis-latch',{atis:'synthetic-valid'})],target:id(5),retained:[1,2,3,4],excluded:[5]},
+  {name:'metadata-incomplete',entries:[...linear,meta('data-flow-records',{v:1,records:[null,{event_id:'synthetic-event',tool_name:'Read'}]}),meta('derived-from',{v:1,sessions:[null,{type:'claude_code_session',id:id(901),via:'branch'}]}),meta('tools-used',{tools:[]})],target:id(5),retained:[1,2,3,4],excluded:[5]},
+ );
+}
 const temp=await mkdtemp(path.join(os.tmpdir(),'rp3h-claude-query-'));
 const children=new Set();
 const requests=[];
@@ -80,18 +90,25 @@ function normalizeIds(ids,entries){
 function lastLatch(entries,sessionId){
  return entries.filter(row=>row.type==='atis-latch'&&row.sessionId===sessionId&&typeof row.atis==='string'&&/^[\x21-\x7e]*$/.test(row.atis)).at(-1)?.atis;
 }
+function metadataProjection(entries,sessionId){
+ const kinds=new Set(['history-suppression','content-replacement','atis-latch','tools-used','data-flow-records','data-flow-incomplete','derived-from','relocated']);
+ return entries.filter(row=>!row.forkedFrom&&kinds.has(row.type)).map(row=>{
+  assert.equal(row.sessionId,sessionId,'metadata is rebound to the fork');
+  const {sessionId:_,uuid:__,timestamp:___,ts:____,...stable}=row;return stable;
+ });
+}
 async function oracleRewind(dir,home,sessionId,targetId){
  const file=fileFor(dir,sessionId);
  const client=new ClaudeAgentClient({logger,resolveVersion:async()=> '2.1.0'});
  const session=await client.createSession({provider:'claude',cwd:home,providerOptions:{}});
  session.claudeSessionId=sessionId;session.historySessionId=sessionId;session.resolveHistoryPath=async()=>file;
  let plan;try{await session.ensureHistoryReady();plan=await session.resolveConversationRewindTarget(targetId);}finally{await session.close();}
- if(plan.kind==='fresh-session')return {fresh:true,cut:{kind:'after',retainedMessageId:null},ids:[],latch:undefined};
+ if(plan.kind==='fresh-session')return {fresh:true,cut:{kind:'after',retainedMessageId:null},ids:[],latch:undefined,metadata:[]};
  const fork=await realClaudeRewindSdk.forkSession(sessionId,{transcriptPath:file,upToMessageId:plan.messageId});
  const forkFile=fileFor(dir,fork.sessionId);
  try{
   const entries=rows(await readFile(forkFile,'utf8'));
-  return {fresh:false,cut:plan.cut,ids:normalizeIds(await publishedPromptIds(forkFile),entries),latch:lastLatch(entries,fork.sessionId)};
+  return {fresh:false,cut:plan.cut,ids:normalizeIds(await publishedPromptIds(forkFile),entries),latch:lastLatch(entries,fork.sessionId),metadata:metadataProjection(entries,fork.sessionId)};
  }finally{await rm(forkFile);}
 }
 async function compareRecovery(dir,home,prepared,oracle){
@@ -103,6 +120,10 @@ async function compareRecovery(dir,home,prepared,oracle){
   assert.equal(prepared.fresh,oracle.fresh);assert.deepEqual(prepared.cut,oracle.cut);
   assert.deepEqual(normalizeIds(prepared.preparedPromptIds,entries),oracle.ids,'prepared fork recovery IDs vs official SDK');
   if(!prepared.fresh){
+   const title=entries.findIndex(row=>row.type==='custom-title');assert(title>=0);
+   // Native CLI appends to the prepared prefix. Compare all inherited metadata
+   // in memory, including provenance and opaque latch, without logging values.
+   assert(isDeepStrictEqual(metadataProjection(entries.slice(0,title),prepared.sessionId),oracle.metadata),'prepared metadata vs official SDK');
    // Compare in memory only; actual native latch values never enter evidence/errors.
    assert(entries.some(row=>row.type==='atis-latch'&&row.sessionId===prepared.sessionId&&row.atis===oracle.latch),'fork must inherit native latch');
   }
@@ -115,7 +136,7 @@ try{
  for(const input of cases){
   const home=path.join(temp,input.name);await mkdir(home,{mode:0o700});
   const dir=path.join(home,'.claude/projects',home.replace(/[^a-zA-Z0-9]/g,'-'));await mkdir(dir,{recursive:true,mode:0o700});
-  const bytes=input.entries.map(e=>JSON.stringify({...e,cwd:home})+'\n').join('');const sourceFile=path.join(dir,`${source}.jsonl`);await writeFile(sourceFile,bytes,{mode:0o600});
+  const bytes=input.entries.map(e=>JSON.stringify({...e,cwd:home,...(e.relocatedCwd==='@synthetic-home'?{relocatedCwd:home}:{})})+'\n').join('');const sourceFile=path.join(dir,`${source}.jsonl`);await writeFile(sourceFile,bytes,{mode:0o600});
   const offset=requests.length;
   const firstPrompt=repeatRewind?'RP3H_SYNTHETIC_TURN_0':'RP3H_SYNTHETIC_NEXT_PROMPT';
   const secondPrompt=repeatRewind?'RP3H_SYNTHETIC_TURN_1':'RP3H_SYNTHETIC_NEXT_PROMPT';
@@ -135,6 +156,10 @@ try{
    const entries=await compareRecovery(dir,home,first,null);
    assert.equal(first.fresh,initialOracle.fresh);assert.deepEqual(first.cut,initialOracle.cut);
    assert.deepEqual(normalizeIds(first.preparedPromptIds,entries),initialOracle.ids);
+   if(metadataCases){
+    const title=entries.findIndex(row=>row.type==='custom-title');assert(title>=0);
+    assert(isDeepStrictEqual(metadataProjection(entries.slice(0,title),first.sessionId),initialOracle.metadata),'initial metadata vs official SDK');
+   }
   }
   const secondOffset=requests.length;
   const second=await runProbe(dir,home,first.sessionId,'unused','resume-query',secondPrompt);
@@ -163,7 +188,7 @@ try{
     for(const n of input.retained)assert(context.includes(token(n)),`${input.name}: preserve selected native branch`);
     for(const n of input.excluded)assert(!context.includes(token(n)),`${input.name}: excluded branch stays absent`);
     for(const [file,snapshot] of snapshots)assert((await readFile(file,'utf8'))===snapshot,'rewind must not mutate any source');
-    rewinds.push({iteration:turn-1,fresh:next.fresh,cut:next.cut,providerRecoveryIds:next.providerPromptIds.length,officialSdkIdsMatch:true,sourceLatchInherited:true,observedIdentity:true,retainedFirstNativeTurn:true,retiredSuffixAbsent:true,allSourcesUnchanged:true});
+    rewinds.push({iteration:turn-1,fresh:next.fresh,cut:next.cut,providerRecoveryIds:next.providerPromptIds.length,officialSdkIdsMatch:true,...(metadataCases?{officialSdkMetadataMatch:true}:{}),sourceLatchInherited:true,observedIdentity:true,retainedFirstNativeTurn:true,retiredSuffixAbsent:true,allSourcesUnchanged:true});
     current=next;
    }
    if(input.name==='fresh'){
@@ -186,8 +211,8 @@ try{
   assert.equal(await readFile(sourceFile,'utf8'),bytes);
   results.push({case:input.name,fresh:first.fresh,cut:first.cut,retainedMessages:input.retained.length,excludedMessages:input.excluded.length,completed:true,observedIdentity:true,restartedSameIdentity:true,persistedContinuation:true,sourceUnchanged:true,generationRequests:requests.length-offset,...(repeatRewind?{rewinds,finalRestartIdsMatch:true}: {})});
  }
- const out={reference_prd:repeatRewind?'docs/prd/rp-3h-latest-v021-compat.md §47':'docs/prd/rp-3h-latest-v021-compat.md §46',revision:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cliSha256:await sha256(cli),probeSha256:await sha256(probe),scope:repeatRewind?'Rust runtime and real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE':'Rust ProviderRegistry/SessionHandle resumes prepared forks through real Claude CLI, synthetic loopback SSE, subsequent restart',external_models:false,production_access:false,temporary_home:true,passed:true,localGenerationRequests:requests.length,otherLocalRequests:otherRequests,cases:results,limitations:[...(repeatRewind?['Only atis-latch metadata is covered; compaction/data-flow and Daemon rewind transaction are not covered']:['Advanced transcript metadata and Daemon query rebind/rewind transaction are not covered']),'Synthetic local API only; no external model or performance measurement']};
- const evidence=process.env.RP3H_CLAUDE_QUERY_EVIDENCE??(repeatRewind?'docs/validation/rp-3h-round30-chain.json':'docs/validation/rp-3h-round29-query.json');
+ const out={reference_prd:metadataCases?'docs/prd/rp-3h-latest-v021-compat.md §48':repeatRewind?'docs/prd/rp-3h-latest-v021-compat.md §47':'docs/prd/rp-3h-latest-v021-compat.md §46',revision:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cliSha256:await sha256(cli),probeSha256:await sha256(probe),scope:repeatRewind?'Rust runtime and real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE':'Rust ProviderRegistry/SessionHandle resumes prepared forks through real Claude CLI, synthetic loopback SSE, subsequent restart',external_models:false,production_access:false,temporary_home:true,passed:true,localGenerationRequests:requests.length,otherLocalRequests:otherRequests,cases:results,limitations:[...(repeatRewind?[metadataCases?'Session-wide metadata covered; compaction/fold and Daemon rewind transaction are not covered':'Only atis-latch metadata is covered; compaction/data-flow and Daemon rewind transaction are not covered']:['Advanced transcript metadata and Daemon query rebind/rewind transaction are not covered']),'Synthetic local API only; no external model or performance measurement']};
+ const evidence=process.env.RP3H_CLAUDE_QUERY_EVIDENCE??(metadataCases?'docs/validation/rp-3h-round31-native.json':repeatRewind?'docs/validation/rp-3h-round30-chain.json':'docs/validation/rp-3h-round29-query.json');
  if(process.argv.includes('--write'))await writeFile(evidence,JSON.stringify(out,null,2)+'\n');
  console.log(JSON.stringify(out));
 }finally{

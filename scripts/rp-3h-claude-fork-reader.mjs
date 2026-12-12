@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {publishedPromptIds} from './rp-3h-claude-history-oracle.mjs';
 const sdk='/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs';
 const {getSessionMessages}=await import(pathToFileURL(sdk));
 const fixture=JSON.parse(await readFile('tests/fixtures/rp-3h-v021/claude-fork-oracle.json','utf8'));
@@ -22,8 +23,9 @@ for(const job of jobs){
   return value;
  };
  const served=await getSessionMessages(job.sessionId,{sessionStore:{load:async()=>entries}});
- const expected=fixture.cases.find(c=>c.input.name===job.name).output.servedMessages;
- assert.deepEqual(normalize(served),expected,job.name);
+ const expected=fixture.cases.find(c=>c.input.name===job.name).output;
+ assert.deepEqual(normalize(served),expected.servedMessages,job.name);
+ assert.deepEqual(normalize(await publishedPromptIds(job.path)),expected.providerPromptIds,job.name);
  out.push({case:job.name,messages:served.length,passed:true});
 }
 console.log(JSON.stringify({passed:true,external_models:false,network:false,cases:out}));

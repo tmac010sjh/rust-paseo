@@ -188,6 +188,35 @@ async fn real_claude_sdk_fork_files_match_including_remapping_and_source_immutab
                 "{}",
                 input["name"]
             );
+            let replay = store(temp.path())
+                .await
+                .read(handle.native_id.clone())
+                .await
+                .unwrap();
+            let originals: HashMap<_, _> = actual
+                .iter()
+                .filter_map(|row| {
+                    Some((
+                        row["uuid"].as_str()?,
+                        row["forkedFrom"]["messageUuid"].as_str()?,
+                    ))
+                })
+                .collect();
+            let ids: Vec<_> = replay
+                .provider_prompt_ids()
+                .iter()
+                .map(|id| {
+                    originals
+                        .get(id.as_str())
+                        .map_or_else(|| id.clone(), |original| format!("@message:{original}"))
+                })
+                .collect();
+            assert_eq!(
+                json!(ids),
+                case["output"]["providerPromptIds"],
+                "{}",
+                input["name"]
+            );
             let permissions =
                 std::fs::metadata(temp.path().join(format!("{}.jsonl", handle.native_id)))
                     .unwrap()
@@ -207,7 +236,7 @@ async fn real_claude_sdk_fork_files_match_including_remapping_and_source_immutab
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
         checked += 1;
     }
-    assert_eq!(checked, 30);
+    assert_eq!(checked, 93);
 }
 
 #[tokio::test]
@@ -446,26 +475,34 @@ async fn transcript_budget_failures_symlinks_and_unsupported_records_never_creat
     }
     let store = store(temp.path()).await;
     for kind in [
-        "content-replacement",
-        "history-suppression",
         "tools-used",
+        "content-replacement",
         "data-flow-records",
-        "data-flow-incomplete",
         "derived-from",
-        "relocated",
     ] {
-        write_source(
-            temp.path(),
-            &[
-                row(1, "user", None),
-                json!({"type":kind,"sessionId":SOURCE}),
-            ],
-        );
+        let mut metadata = json!({"type":kind,"sessionId":SOURCE,"v":1});
+        let field = match kind {
+            "tools-used" => "tools",
+            "content-replacement" => "replacements",
+            "data-flow-records" => "records",
+            _ => "sessions",
+        };
+        metadata[field] = json!(vec![json!({}); TranscriptLimits::default().entries + 1]);
+        write_source(temp.path(), &[row(1, "user", None), metadata]);
         assert_eq!(
             store.read(SOURCE.into()).await.unwrap_err(),
-            TranscriptError::Unsupported
+            TranscriptError::Budget
         );
     }
+    // Metadata rows themselves are bounded even when they carry no arrays.
+    write_source(
+        temp.path(),
+        &vec![json!({"type":"history-suppression"}); TranscriptLimits::default().entries + 1],
+    );
+    assert_eq!(
+        store.read(SOURCE.into()).await.unwrap_err(),
+        TranscriptError::Budget
+    );
     for (field, value) in [
         ("compactMetadata", json!({"preservedMessages":{}})),
         ("fold", json!({"command":{"source_uuid":id(1)}})),
@@ -608,8 +645,131 @@ async fn released_sdk_replays_rust_forks_without_a_query_or_model() {
     );
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["passed"], true);
-    assert_eq!(result["cases"].as_array().unwrap().len(), 26);
+    assert_eq!(result["cases"].as_array().unwrap().len(), 89);
     drop(prepared);
+}
+
+#[tokio::test]
+async fn metadata_aggregate_and_output_limits_never_leave_a_partial_fork() {
+    let temp = tempfile::tempdir().unwrap();
+    let entries = [
+        row(1, "user", None),
+        row(2, "assistant", Some(1)),
+        json!({"type":"tools-used","sessionId":SOURCE,"tools":["Read","Bash","Read"]}),
+        json!({"type":"data-flow-records","sessionId":SOURCE,"v":1,"records":[{"response_id":"msg_one","listed":["msg_two"]}]}),
+    ];
+    let bytes = write_source(temp.path(), &entries);
+    let limited = ClaudeTranscriptStore::open(
+        temp.path().into(),
+        temp.path().into(),
+        TranscriptLimits {
+            entries: 4,
+            ..TranscriptLimits::default()
+        },
+    )
+    .await
+    .unwrap();
+    // Each individual array fits, but the aggregate including listed does not.
+    assert_eq!(
+        limited.read(SOURCE.into()).await.unwrap_err(),
+        TranscriptError::Budget
+    );
+    let entries = [
+        row(1, "user", None),
+        row(2, "assistant", Some(1)),
+        json!({"type":"data-flow-incomplete","sessionId":SOURCE,"v":1}),
+    ];
+    write_source(temp.path(), &entries);
+    let limited = ClaudeTranscriptStore::open(
+        temp.path().into(),
+        temp.path().into(),
+        TranscriptLimits {
+            entries: 3,
+            ..TranscriptLimits::default()
+        },
+    )
+    .await
+    .unwrap();
+    let transcript = limited.read(SOURCE.into()).await.unwrap();
+    assert_eq!(transcript.provider_prompt_ids(), &[id(1)]);
+    assert_eq!(
+        transcript.fork(Some(id(2))).await.unwrap_err(),
+        TranscriptError::Budget
+    );
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    // Accumulated replacements can exceed one output line, even though each
+    // source line was valid. Enforce output bounds and unlink the private file.
+    let entries = [
+        row(1, "user", None),
+        row(2, "assistant", Some(1)),
+        json!({"type":"content-replacement","sessionId":SOURCE,"replacements":[{"text":"x".repeat(250)}]}),
+        json!({"type":"content-replacement","sessionId":SOURCE,"replacements":[{"text":"y".repeat(250)}]}),
+    ];
+    let replacement_bytes = write_source(temp.path(), &entries);
+    let limited = ClaudeTranscriptStore::open(
+        temp.path().into(),
+        temp.path().into(),
+        TranscriptLimits {
+            line_bytes: 500,
+            ..TranscriptLimits::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        limited
+            .read(SOURCE.into())
+            .await
+            .unwrap()
+            .fork(Some(id(2)))
+            .await
+            .unwrap_err(),
+        TranscriptError::Budget
+    );
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        replacement_bytes
+    );
+    assert_ne!(bytes, replacement_bytes);
+}
+
+#[tokio::test]
+async fn native_numeric_version_and_indexes_use_js_number_semantics() {
+    let temp = tempfile::tempdir().unwrap();
+    write_source(
+        temp.path(),
+        &[row(1, "user", None), row(2, "assistant", Some(1))],
+    );
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(temp.path().join(format!("{SOURCE}.jsonl")))
+        .unwrap();
+    writeln!(file, "{{\"type\":\"data-flow-records\",\"sessionId\":\"{SOURCE}\",\"v\":1.0,\"records\":[{{\"event_id\":\"native\",\"inner_call_index\":1.0}}]}}").unwrap();
+    writeln!(
+        file,
+        "{{\"type\":\"derived-from\",\"sessionId\":\"{SOURCE}\",\"v\":1.0,\"sessions\":[]}}"
+    )
+    .unwrap();
+    let fork = store(temp.path())
+        .await
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .fork(Some(id(2)))
+        .await
+        .unwrap();
+    let entries = fork_entries(temp.path(), &fork.persistence().native_id);
+    assert!(!entries.iter().any(|e| e["type"] == "data-flow-incomplete"));
+    let flow = entries
+        .iter()
+        .find(|e| e["type"] == "data-flow-records")
+        .unwrap();
+    assert_eq!(
+        flow["records"],
+        json!([{"event_id":"native","inner_call_index":1}])
+    );
 }
 
 #[test]

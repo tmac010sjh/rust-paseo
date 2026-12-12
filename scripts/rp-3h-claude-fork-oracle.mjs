@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
+import {publishedPromptIds} from './rp-3h-claude-history-oracle.mjs';
 const base='/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude';
 const {realClaudeRewindSdk}=await import(pathToFileURL(`${base}/rewind.js`));
 const require=createRequire(`${base}/rewind.js`);
@@ -42,6 +43,55 @@ for(const [name,values] of [
  ['control-characters',['valid','\u0000','\t','\n','\u007f']],
 ])cases.push({name:`atis-${name}`,entries:[...linear,...values.map(atis=>({type:'atis-latch',sessionId,atis})),{type:'atis-latch',sessionId:id(99),atis:'foreign'},{type:'atis-latch',atis:'missing-session'},{type:'custom-title',sessionId,customTitle:'Synthetic latch title'}],target:id(2)});
 cases.push({name:'atis-before-and-after-target',entries:[{type:'atis-latch',sessionId,atis:'before'},...linear,{type:'atis-latch',sessionId,atis:'after'}],target:id(2)});
+
+// Whole-session metadata is read even when appended after the fork target.
+const metadataCase=(name,metadata,extra={})=>cases.push({name:`metadata-${name}`,entries:[...linear,...metadata],target:id(2),...extra});
+const meta=(type,extra={})=>({type,sessionId,...extra});
+const flow=(records,extra={})=>meta('data-flow-records',{v:1,records,...extra});
+const derived=(sessions,extra={})=>meta('derived-from',{v:1,sessions,...extra});
+metadataCase('all-kinds',[
+ meta('history-suppression',{cause:'synthetic',ts:'ignored'}),
+ meta('content-replacement',{replacements:[{uuid:id(2),text:'synthetic replacement'},null,42,[],{}, {uuid:id(5),text:'after target'}]}),
+ meta('atis-latch',{atis:'synthetic-valid'}),
+ meta('tools-used',{tools:['Read','',42,'Read','Bash']}),
+ flow([{tool_use_id:'call-one',tool_name:'Read',carried:true}]),
+ derived([{type:'claude_code_session',id:id(900),via:'fork'}]),
+ meta('relocated',{relocatedCwd:'/synthetic/project'}),
+]);
+metadataCase('suppression-foreign',[{type:'history-suppression',sessionId:id(99)}]);
+metadataCase('tools-last-array',[meta('tools-used',{tools:['Read']}),meta('tools-used',{tools:['Bash','Read','',1,'Read']}),meta('tools-used',{tools:null})]);
+metadataCase('tools-empty',[meta('tools-used',{tools:['Read']}),meta('tools-used',{tools:[]}),meta('tools-used',{tools:['foreign'],sessionId:id(99)})]);
+metadataCase('tools-unfiltered-strings',[meta('tools-used',{tools:[' ','\u0000','é','🙂','Read']})]);
+metadataCase('replacements-accumulate',[meta('content-replacement',{replacements:[{uuid:id(1),text:'first'},{}]}),meta('content-replacement',{replacements:[{uuid:id(1),text:'last'}]}),meta('content-replacement',{replacements:[{foreign:true}],sessionId:id(99)})]);
+metadataCase('relocated-last-valid',[meta('relocated',{relocatedCwd:'/old'}),meta('relocated',{relocatedCwd:'/new'}),meta('relocated',{relocatedCwd:''}),meta('relocated',{relocatedCwd:'/foreign',sessionId:id(99)})]);
+metadataCase('foreign-ignored',[meta('atis-latch',{atis:'foreign',sessionId:id(99)}),meta('tools-used',{tools:['foreign'],sessionId:id(99)}),flow([{event_id:'event'}],{sessionId:id(99)}),derived([{type:'claude_code_session',id:id(900),via:'fork'}],{sessionId:id(99)}),meta('relocated',{relocatedCwd:'/foreign',sessionId:id(99)})]);
+metadataCase('subagent-flow-ignored',[flow([{event_id:'subagent'}],{agentId:'agent'}),meta('data-flow-incomplete',{agentId:'agent'}),flow([{event_id:'null-agent'}],{agentId:null})]);
+metadataCase('flow-empty',[flow([],{snapshot:true})]);
+metadataCase('flow-explicit-incomplete',[meta('data-flow-incomplete',{v:1})]);
+for(const [name,value] of [['version',flow([{event_id:'ignored'}],{v:99})],['shape',flow(null)],['invalid',flow([null,42,[],{}, {tool_use_id:''}])]])metadataCase(`flow-${name}`,[value]);
+const call={tool_name:'Read',tool_use_id:'call-one',carried:true,implicit:true};
+metadataCase('flow-incremental',[flow([call,{response_id:'msg_one',listed:[]},{response_id:'msg_two',listed:[]}]),flow([{...call,tool_name:'Bash',carried:false,no_message:true},{event_id:'event',tool_name:'Read'},{response_id:'msg_three',listed:['msg_one']},{response_id:'msg_two',mark_sent_by:'native'}]),flow([{...call,tool_name:'ignored',carried:true},{event_id:'event',tool_name:'Read',no_message:true}])]);
+metadataCase('flow-snapshot-reset',[flow([{event_id:'old'},{response_id:'msg_one'}]),flow([{event_id:'new'},{event_id:'new',no_message:true},{response_id:'msg_new'}],{snapshot:true})]);
+metadataCase('flow-incomplete-sticky',[flow([null]),flow([{event_id:'new'}],{snapshot:true})]);
+metadataCase('flow-response-only',[flow([{response_id:'msg_one',listed:['msg_invalid!'],mark_sent_by:'native'},{response_id:'msg_local_A1'},{response_id:'msg_staging_A2'}]),flow([{response_id:'msg_one',listed:['msg_one','msg_local_A1']},{response_id:'msg_three'}]),flow([{response_id:'msg_staging_A2',listed:['msg_three']}])]);
+metadataCase('flow-response-invalid',[flow([{response_id:'invalid'}, {response_id:'msg_'}, {response_id:'msg_'+ 'a'.repeat(65)}, {response_id:null}, {response_id:'msg_ok',listed:[null,3,'msg_ok'],mark_sent_by:'bad\n'}])]);
+metadataCase('flow-identities',[flow([{tool_use_id:'call',tool_name:'Read'},{tool_use_id:'call',tool_name:'Bash'}, {tool_use_id:'call',tool_name:'Read',inner_call_index:0},{tool_use_id:'call',tool_name:'Bash',inner_call_index:0},{event_id:'event',tool_name:'Read'},{event_id:'event',tool_name:'Bash'},{tool_use_id:'call',event_id:'event',tool_name:'Read',source:{type:'type',id:null},touched:{kind:'memory',id:'item',action:'read'}}],{snapshot:true})]);
+const records=[
+ {tool_use_id:'id'}, {event_id:'event'}, {event_id:'event',tool_name:'',arbitrary:'drop'},
+ {tool_name:'Read',tool_use_id:'id',inner_call_index:0.0,no_message:true,implicit:true,carried:true,server:{type:'anthropic',id:'server',extra:'drop'},mcp_tool_name:'tool',source:{type:'native',id:null,extra:'drop'},touched:{kind:'artifact',id:null,action:'copy',to:'destination',extra:'drop'}},
+ ...[-1,0.5,2147483648,null,'0',2147483647].map(inner_call_index=>({event_id:'event',inner_call_index})),
+ ...[null,{}, {type:'anthropic',id:'ok'}, {type:'anthropic',id:''}, {type:'client_configured',transport:'stdio',plugin_id_hash:'hash'}, {type:'client_configured',transport:'http'}, {type:'client_configured',transport:'in_process'}, {type:'client_configured',transport:'bad'}, {type:'claude_ai_connector',id:'connector',directory_id:null}, {type:'claude_ai_connector',id:'mcp_011111111111111111111112',directory_id:'dir'}].map(server=>({event_id:'event',server})),
+ ...[null,{}, {type:'native',id:null}, {type:'native',id:'ok'}, {type:'native',id:''}].map(source=>({event_id:'event',source})),
+ ...[null,{}, {kind:'memory',id:'item',action:'read'}, {kind:'session',id:null,action:'write'}, {kind:'artifact',id:'item',action:'copy',to:'dest'}, {kind:'artifact',id:'item',action:'bad'}, {kind:'artifact',id:'item',action:'copy',to:null}].map(touched=>({event_id:'event',touched})),
+ ...['','\u0000','\u007f','é','🙂'.repeat(128),'🙂'.repeat(129)].map(event_id=>({event_id})),
+];
+for(const [index,record] of records.entries())metadataCase(`sanitizer-${index}`,[flow([record])]);
+const lineage={type:'claude_code_session',id:id(900),via:'fork',started:'native-start'};
+metadataCase('lineage-only',[derived([lineage,lineage,{type:'unknown',id:null,via:'import'}])]);
+metadataCase('lineage-replace',[derived([lineage]),derived([{type:'claude_code_session',id:id(901),via:'clear'}])]);
+metadataCase('lineage-loss-accumulate',[derived([lineage]),derived([null,{type:'claude_code_session',id:id(901),via:'branch'}]),derived([{type:'claude_code_session',id:id(902),via:'fork'}],{v:99})]);
+metadataCase('lineage-loss-then-replace',[derived([null]),derived([lineage])]);
+metadataCase('lineage-ancestors-all-source',[flow([]),derived([lineage])],{entries:[...linear.slice(0,2),entry(3,'user',2,{forkedFrom:{sessionId:id(901),messageUuid:id(99)}}),entry(4,'assistant',3,{forkedFrom:{sessionId:id(902),messageUuid:id(99)}}),entry(5,'user',4,{isSidechain:true,forkedFrom:{sessionId:id(903),messageUuid:id(99)}}),flow([]),derived([lineage])]});
 const temp=await mkdtemp(path.join(os.tmpdir(),'rp3h-claude-fork-'));
 const results=[];
 try{
@@ -65,7 +115,7 @@ try{
     return value;
    };
    const served=await getSessionMessages(result.sessionId,{sessionStore:{load:async()=>fork}});
-   output={kind:'forked',servedMessages:normalize(served),normalizedEntries:normalize(fork),rows:fork.filter(e=>e.forkedFrom).map(e=>({type:e.type,original:e.forkedFrom.messageUuid,parent:e.parentUuid?originals.get(e.parentUuid)??'unknown':null,isSidechain:e.isSidechain,forkedFromSource:e.forkedFrom.sessionId===sessionId,remappedUuid:e.uuid!==e.forkedFrom.messageUuid,sessionRebound:e.sessionId===result.sessionId,...(e.attachment?{attachment:normalize(e.attachment)}:{})})),metadata:fork.filter(e=>!e.forkedFrom).map(e=>e.type)};
+   output={kind:'forked',providerPromptIds:normalize(await publishedPromptIds(path.join(folder,`${result.sessionId}.jsonl`))),servedMessages:normalize(served),normalizedEntries:normalize(fork),rows:fork.filter(e=>e.forkedFrom).map(e=>({type:e.type,original:e.forkedFrom.messageUuid,parent:e.parentUuid?originals.get(e.parentUuid)??'unknown':null,isSidechain:e.isSidechain,forkedFromSource:e.forkedFrom.sessionId===sessionId,remappedUuid:e.uuid!==e.forkedFrom.messageUuid,sessionRebound:e.sessionId===result.sessionId,...(e.attachment?{attachment:normalize(e.attachment)}:{})})),metadata:fork.filter(e=>!e.forkedFrom).map(e=>e.type)};
   }catch(error){output={kind:'error',error:error.name};}
   assert.equal(await readFile(file,'utf8'),source);
   results.push({input,output,sourceUnchanged:true});
