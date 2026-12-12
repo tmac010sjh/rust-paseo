@@ -448,6 +448,8 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 扩展原生探针与随机回环合成 API 门禁：真实 CLI 已写出 latch 的会话再次读取并连续两次 rewind，每次以刚完成的原生 prompt UUID 为目标；断言新身份、cut、fork 后的官方 SDK/发布 manager 恢复 IDs、实际 API 的保留前缀/排除退休后缀、latch 重绑定、源文件逐字节不变、重启续接与临时文件清理。首 prompt 的 fresh 边界单独覆盖。只保留计数/布尔/摘要，不保存真实请求/响应/凭据或 latch 原值。该阶段不接 Daemon 公共 rewind，不开放 timelineRewindOperations；compaction、data-flow 等仍严格拒绝，后续需独立实现和验收。
 
+阶段已验证：`7ee53c7` 交付独立索引，140 组发布转换器/真实 session/manager 向量、3 项索引回归通过；Provider all-targets 26 组/119 项（0 ignored）、严格 Clippy/fmt 通过，原 manifest unused `paseo-storage` 提示不变。官方 SDK 文件向量扩到 30 组（26 成功/4 拒绝），Rust 文件和 26 组 SDK 回放均相等。真实 CLI 链式探针覆盖七场景，每场景连续两次 rewind，fresh 另回退最早原生 prompt，再重启续接：36 次本地合成 generation 请求、其他 HTTP 请求为零，cut/恢复 IDs、源 latch 继承、源逐字节不变、上下文保留/退休后缀排除均通过。此为未固定探针源码的阶段结果，后续固定提交完整门禁另行记录，不冒用为全部任务完成。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

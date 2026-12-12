@@ -1,4 +1,4 @@
-//! Isolated native Claude fork/query probe for compat PRD §§44–46.
+//! Isolated native Claude fork/query/recovery probe for compat PRD §§44–47.
 use paseo_providers::{
     ProviderRegistry,
     claude_transcript::{ClaudeTranscriptStore, TranscriptLimits},
@@ -11,13 +11,37 @@ use tokio::time::timeout;
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if !matches!(args.len(), 4 | 6) {
+    if !matches!(args.len(), 4..=7) {
         return Err(
-            "expected project folder, cwd, source UUID, target ID [query|resume-query binary]"
+            "expected project folder, cwd, source UUID, target ID [query|resume-query binary [synthetic prompt] | inspect]"
                 .into(),
         );
     }
     let cwd = PathBuf::from(&args[1]);
+    let store = ClaudeTranscriptStore::open(
+        PathBuf::from(&args[0]),
+        cwd.clone(),
+        TranscriptLimits::default(),
+    )
+    .await?;
+    if args.len() == 5 && args[4] == "inspect" {
+        let transcript = store.read(args[2].clone()).await?;
+        println!(
+            "{}",
+            json!({"providerPromptIds":transcript.provider_prompt_ids()})
+        );
+        return Ok(());
+    }
+    if args.len() == 5 {
+        return Err("unsupported probe mode".into());
+    }
+    let prompt = args
+        .get(6)
+        .map(String::as_str)
+        .unwrap_or("RP3H_SYNTHETIC_NEXT_PROMPT");
+    if !prompt.starts_with("RP3H_SYNTHETIC_") || prompt.len() > 128 {
+        return Err("probe requires a bounded synthetic prompt".into());
+    }
     let mut spec = SessionSpec::new(ProviderKind::Claude, "unused", &cwd);
     let mut cut = None;
     let fresh;
@@ -31,9 +55,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         spec.resume = Some(handle.clone());
     } else {
-        let store =
-            ClaudeTranscriptStore::open(PathBuf::from(&args[0]), cwd, TranscriptLimits::default())
-                .await?;
         let (fork, resolved_cut) = store
             .read(args[2].clone())
             .await?
@@ -44,9 +65,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         cut = Some(resolved_cut);
         handle = fork.commit();
     }
+    let prepared_prompt_ids = if fresh {
+        Vec::new()
+    } else {
+        store
+            .read(handle.native_id.clone())
+            .await?
+            .provider_prompt_ids()
+            .to_vec()
+    };
     let mut completed = false;
     let mut observed_identity = false;
-    if args.len() == 6 {
+    if args.len() >= 6 {
         if !matches!(args[4].as_str(), "query" | "resume-query") {
             return Err("unsupported probe mode".into());
         }
@@ -98,7 +128,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ProviderEvent::Ready => session
                         .send(Command::Send {
                             turn_id: "offline-turn".into(),
-                            text: "RP3H_SYNTHETIC_NEXT_PROMPT".into(),
+                            text: prompt.into(),
                         })
                         .await
                         .map_err(|_| "probe send failed")?,
@@ -126,9 +156,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         completed = true;
     }
+    let provider_prompt_ids = if completed {
+        store
+            .read(handle.native_id.clone())
+            .await?
+            .provider_prompt_ids()
+            .to_vec()
+    } else {
+        prepared_prompt_ids.clone()
+    };
     println!(
         "{}",
-        json!({"sessionId":handle.native_id,"fresh":fresh,"cut":cut,"completed":completed,"observedIdentity":observed_identity})
+        json!({"sessionId":handle.native_id,"fresh":fresh,"cut":cut,"completed":completed,"observedIdentity":observed_identity,"preparedPromptIds":prepared_prompt_ids,"providerPromptIds":provider_prompt_ids})
     );
     Ok(())
 }
