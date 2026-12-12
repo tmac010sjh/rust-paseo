@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 23 轮正式迭代；`2edc896` cut/恢复基础最终门禁已归档（100 组/701 项 workspace）；`bc9fa0f` 退休核心全树门禁因长历史容量回归失败，`7b1caf9` 容量修复及大正文 Oracle 定向通过，正在按 §37–38 重新验收。`providerSwitching` 已开放；完整 discovery、Provider rewind 与配置/工具合同仍待完成。
+- 状态：第 23 轮正式迭代；`2edc896` cut/恢复基础最终门禁已归档（100 组/701 项 workspace）；容量修复的大正文 Oracle 已通过，`f6f95a9` 全树发现 canonical 被投影容量误伤，`48bef11` 修复后 183 项定向测试与严格 workspace Clippy/fmt 通过，仍待新 SHA 全树门禁。`providerSwitching` 已开放；完整 discovery、Provider rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -367,6 +367,8 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 失败包含两个需要分开处理的合同：8193 个独立投影行仍应按 §37 的元数据上限明确拒绝，错误属于服务端投影容量，不能走通用 persisted-resource 路径变成客户端 INVALID_REQUEST；270 条各 16000 字节的消息应通过溢出完成投影，其 whole-turn fetch 若超过 40 KiB，必须报告页响应预算而非驻留预算。测试保持原有负载，分别验收两者。canonical 是原始持久历史读，应使用单 writer 固定的 manifest/源前缀，不依赖成功构建完整投影；投影超限不能封死原始末页。为 canonical 增加独立 writer 读版本命令，已加载时复用安装版本及热行，未加载时只固定 manifest，再在 blocking pool 有界选页。retirementCount 来自该 manifest；canonical 页返回范围内原始退休事实，保留全部持久事件，不以 projected 的合并退休结果替代原始记录。坏原始选中行仍严格拒绝，不忽略损坏、不扩大任何行数/字节预算。
 
 该修复与 §38 的裁剪草稿分别验收；优先完成全树阻断修复、提交与固定 SHA 复测，裁剪 helper/独立选页尚未正式纳入时只记录预研结果，不能宣称公开 fetch 已对齐。
+
+阶段实测：`48bef11720af7701f87431a2f70fad4010a1146f` 干净源码下，公开投影分页 15 项、Daemon lib 163 项（含 canonical 固定前缀/原始退休事实与 39 状态/2874 页）、timeline_dispatch/overflow 5 项，共 183 项全部通过；workspace all-targets 严格 Clippy 和 fmt 退出 0。脱敏命令、计数、日志摘要和源码未变检查见 `docs/validation/rp-3h-round23-stage.json`。完整 workspace 与 Node/SDK 门禁必须在此修复之后再跑，不能将 `f6f95a9` 的 52 组部分通过当成最终通过。28 组两版真实 Node 裁剪向量及 Rust 草稿保留在忽略目录 `target/rp-3h-round23-draft/`，尚未作为生产实现提交。
 
 ## 11. 第 4 轮队列实现前合同
 
