@@ -99,11 +99,22 @@ async fn recovery_index_bounds_include_rows_without_native_uuids() {
         .provider_prompt_ids(),
         ["u1"]
     );
-    // Unimplemented native topology encountered late still rejects all IDs.
+    // Ordinary compact boundaries are now supported (PRD §49).
     assert_eq!(
         read(&[
             steer("u1".into()),
             json!({"type":"system","uuid":"boundary","subtype":"compact_boundary","sessionId":SOURCE})
+        ])
+        .await
+        .unwrap()
+        .provider_prompt_ids(),
+        ["u1"]
+    );
+    // Unimplemented fold topology encountered late still rejects all IDs.
+    assert_eq!(
+        read(&[
+            steer("u1".into()),
+            json!({"type":"user","uuid":"fold","fold":{"command":{"source_uuid":"u1"}},"sessionId":SOURCE})
         ])
         .await
         .unwrap_err(),

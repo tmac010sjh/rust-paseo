@@ -466,6 +466,14 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 只读下一阶段草稿 `target/rp-3h-round31/{compaction-draft.mjs,compaction-draft.json,compaction-notes.json}` 连续两次真实 SDK 对拍通过：30 个已有向量+42 个新增 compaction/fold 向量，共72组（67成功/5上游拒绝）。已确认普通 trailing boundary 与 durationMs=0 micro boundary 行为不同，preservedMessages/Segment 会重写分支拓扑，源文件 raw prefix 截断不足以保证实际上下文；stale boundary 需要从 fork 移除。该草稿不计为 Rust 实现，compaction/fold 仍拒绝；下一阶段先写独立合同再实现拓扑与原生恢复验证。
 
+## 49. 第 33 轮 compact boundary 拓扑与关联回归（实现前）
+
+蜂群采纳 `a87c52f` 已允许普通 compact boundary 与数值 `durationMs=0` 且自身 anchor 的 micro boundary，补齐定点 fork 尾部选择及保留 UUID 重映射；这改变了 §44/§48 之前的拒绝范围。当前 `claude_history` 仍把 compact boundary 当作 unsupported，先把该拒绝用例改为尚未支持的 fold，并显式验证普通 boundary 不破坏完整恢复 IDs。历史阶段结果不自动覆盖该补丁，须重跑关联 transcript/history 回归。
+
+本阶段按真实 SDK `forkSession` 的定点流程扩展现有 Oracle：普通/micro、preservedMessages/Segment、before/at/after boundary、旧分支与 stale boundary、snapshot 覆盖顺序；比较完整规范化文件、真实 SDK replay、发布 manager 恢复 IDs 与源文件不变。定点前缀需按原生 relink 后的保留链选择目标，清除以目标为 anchor 的普通 boundary 的 preserved/postTokens，再剔除会抢占原生 replay 的过时 boundary 及其后代；不把原始文件行序当成实际祖先链。原生图遍历/重连/剔除必须有界、循环安全，文件与元数据预算沿用 §44/§48。仍未核对的 fold 继续拒绝，不能把草稿向量或 inspect 成功算作实现验收。
+
+在本机真实 Claude CLI 与随机回环合成 API 上验证已实现 compaction 范围的恢复上下文和连续 rewind，保留脱敏计数与文件摘要。Daemon 持久 rewind / 子 Agent 退休、Pi、公开 SDK rewind、discovery 通知/终端活动/config/tool policy 和最终三轮性能仍独立待验收，`timelineRewindOperations` 继续关闭。集成主干 `0806364` 已为祖先。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
