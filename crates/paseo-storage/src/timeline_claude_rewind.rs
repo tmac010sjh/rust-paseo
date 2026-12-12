@@ -328,6 +328,69 @@ mod faults {
     use super::*;
     use serde_json::json;
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn an_admitted_commit_survives_response_cancellation_under_the_transaction_lock() {
+        let home = tempfile::tempdir().unwrap();
+        let store = TimelineStore::new(home.path());
+        for id in ["a", "b"] {
+            store.append("agent", serde_json::from_value(json!({"provider":"claude","timestamp":"offline","item":{"type":"user_message","messageId":id,"text":"offline"}})).unwrap()).await.unwrap();
+        }
+        store.begin_rewind("agent", "intent", "b").await.unwrap();
+        let generation = store.control("agent").await.unwrap().generation;
+        let session = |n| TimelineClaudeSession {
+            provider: "claude".into(),
+            native_id: format!("00000000-0000-4000-8000-{n:012}"),
+            cwd: "/offline".into(),
+        };
+        let input = TimelineClaudeRewindInput {
+            source: session(100),
+            target: session(200),
+            fresh: false,
+            cut: TimelineRewindCut::AtTarget {},
+            prompt_id_map: BTreeMap::from([("a".into(), "fork-a".into())]),
+            replay_prompt_ids: vec!["fork-a".into()],
+        };
+        let path = home.path().join("agent.jsonl");
+        let file_lock = crate::timeline_control::transaction_lock(&path, true).unwrap();
+        let keyed = store.locks.get("agent");
+        let caller = store.clone();
+        let task = tokio::spawn(async move {
+            caller
+                .commit_claude_rewind("agent", "intent", 2, generation, input)
+                .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while keyed.try_lock().is_ok() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        drop(file_lock);
+        let reopened = store.snapshot("agent").await.unwrap();
+        assert_eq!(
+            reopened
+                .control
+                .claude_rewind_redo
+                .as_ref()
+                .unwrap()
+                .target
+                .native_id,
+            session(200).native_id
+        );
+        assert_eq!(
+            store
+                .complete_rewind("agent", "intent")
+                .await
+                .unwrap()
+                .unwrap()
+                .seq,
+            3
+        );
+    }
+
     #[tokio::test]
     async fn identity_and_control_faults_reopen_one_committed_version_and_one_retirement() {
         for (file, phase) in [

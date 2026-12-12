@@ -118,17 +118,34 @@ impl TimelineSnapshot {
                 return Err(StorageError::Invalid("invalid snapshot source record"));
             }
             let raw: TimelineRow = serde_json::from_slice(&line)?;
-            let mut row = raw.clone();
-            confirmed += usize::from(crate::timeline_prompts::apply(
-                &self.identities.bindings,
-                &mut row,
-            )?);
-            batches.observe(&row)?;
-            overlaid += usize::from(crate::timeline_identities::apply(
-                &self.identities,
-                &raw,
-                &mut row,
-            )?);
+            let mut row = if self.identities.bindings.contains_key(&raw.seq)
+                || self.identities.overlays.contains_key(&raw.seq)
+            {
+                std::borrow::Cow::Owned(raw.clone())
+            } else {
+                std::borrow::Cow::Borrowed(&raw)
+            };
+            // Rows with no identity metadata keep their original payload borrow;
+            // long assistant/tool bodies must not be cloned during every scan.
+            if let std::borrow::Cow::Owned(row) = &mut row {
+                confirmed += usize::from(crate::timeline_prompts::apply(
+                    &self.identities.bindings,
+                    row,
+                )?);
+                batches.observe(row)?;
+                overlaid += usize::from(crate::timeline_identities::apply(
+                    &self.identities,
+                    &raw,
+                    row,
+                )?);
+            } else {
+                if row.entry.extra.contains_key("providerPromptBatchStartSeq") {
+                    return Err(StorageError::Invalid(
+                        "batch identity must come from sidecar",
+                    ));
+                }
+                batches.observe(&row)?;
+            }
             overlay_batches.observe(&row)?;
             while retirements.peek().is_some_and(|event| event.seq < row.seq) {
                 let event = retirements.next().unwrap();
