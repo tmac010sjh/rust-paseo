@@ -947,6 +947,24 @@ impl SessionDispatcher {
                 let agent = self.agent_snapshot(&record).await?;
                 self.timeline.fetch(request, agent).await
             }
+            "agent.provider_subagents.list.request" => {
+                let parent_id = text(request, "parentAgentId")?;
+                let mut payload =
+                    json!({"requestId":id,"parentAgentId":parent_id,"subagents":[],"error":null});
+                match self.storage().agents.get(parent_id) {
+                    None => payload["error"] = json!(format!("Agent not found: {parent_id}")),
+                    Some(record) if record.extra.get("internal") == Some(&Value::Bool(true)) => {
+                        payload["error"] = json!(format!("Unknown agent '{parent_id}'"));
+                    }
+                    Some(_) => match self.storage().timelines.children_snapshot(parent_id).await {
+                        Ok(children) => payload["subagents"] = json!(children.list()),
+                        Err(error) => {
+                            payload["error"] = json!(DispatchError::from(error).message);
+                        }
+                    },
+                }
+                Ok(reply("agent.provider_subagents.list.response", payload))
+            }
             "agent.timeline.append.request" => {
                 let agent_id = text(request, "agentId")?;
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;

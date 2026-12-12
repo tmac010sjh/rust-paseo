@@ -121,6 +121,41 @@ async fn canonical_disk_paging_and_restart_reset_keep_every_committed_sequence()
 }
 
 #[tokio::test]
+async fn provider_subagents_list_reads_persisted_children_without_enabling_feature() {
+    let fixture = Fixture::new().await;
+    let request = json!({"type":"agent.provider_subagents.list.request","requestId":"r","parentAgentId":AGENT});
+    let mut expected = json!({"type":"agent.provider_subagents.list.response","payload":{
+        "requestId":"r","parentAgentId":AGENT,"subagents":[],"error":null
+    }});
+    assert_eq!(fixture.dispatcher.dispatch(request.clone()).await, expected);
+    let update = fixture
+        .dispatcher
+        .storage()
+        .timelines
+        .apply_child(
+            AGENT,
+            "pi",
+            json!({"type":"upsert","id":"child","title":"Persisted child","timestamp":"2026-01-01T00:00:00.000Z"}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    expected["payload"]["subagents"] = json!([update["subagent"]]);
+    assert_eq!(fixture.dispatcher.dispatch(request.clone()).await, expected);
+    let archived = fixture
+        .dispatcher
+        .dispatch(json!({"type":"archive_agent_request","requestId":"archive","agentId":AGENT}))
+        .await;
+    assert_eq!(archived["type"], "agent_archived");
+    let restarted = SessionDispatcher::open(fixture.home.path()).await.unwrap();
+    assert_eq!(restarted.dispatch(request).await, expected);
+    assert_ne!(
+        restarted.initial_state()["payload"]["features"]["providerSubagents"],
+        true
+    );
+}
+
+#[tokio::test]
 async fn whole_turns_require_projected_history_and_sessionless_subscriptions_fail() {
     let fixture = Fixture::new().await;
     let mut request = fetch_request();
