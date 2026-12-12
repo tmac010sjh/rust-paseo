@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第45轮正式迭代；`8224587` 的14步子历史/Pi恢复门禁已独立核验归档（50组434项）。本轮修复子Agent公开列表验证入口并接通持久读取；公开rewind、完整discovery与配置/工具合同仍待完成。
+- 状态：第46轮正式迭代；`1a3841d` 的14步公开子历史读取门禁已独立核验归档（workspace 132组849项、350响应、50页真实WS及两版SDK）。本轮接通子事件单writer栅栏/推送与原生任务生命周期；公开rewind、完整discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -642,3 +642,15 @@ Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt�
 后续本轮若推进子历史公开分页，先对照发布 `handleProviderSubagentTimelineRequest` 的direction/limit默认值、投影字段、游标/epoch复位、descriptor可见性及旧连接升级提示，再使用同一有界投影内核读取。退休或无descriptor的子history只能内部保留，不能经公共RPC泄露。仅有列表/分页不宣告子Agent完整feature；Provider原生事件、writer fencing、session.events所有权推送和公开rewind继续单独验收。所有验证使用临时home、离线Provider和随机回环端口。
 
 列表阶段 `d1d8cc7` 采纳A补丁、`86f93cc`补完整验证入口：3组真实WS响应与官方handler相等，14项Daemon目录/timeline回归通过。分页Oracle通过发布request/item schema后调用真实handler，冻结7类父/child状态×25查询×modern/legacy共350响应；无能力连接只显示升级提示，notification过滤发生在选页/游标计算之后。Rust对拍还从重开的归档父读取，并驱动随机回环SessionServer跑50页WS与两个未经修改的SDK列表/feature guard。`projectedSubagentTimeline`未开放，SDK公开分页应按发布实现拒绝；直接wire分页是待后续完整feature验收的底层入口，不能绕过SDK门控后宣称该feature通过。首次编译的私有字段模块归属、夹具notification缺level、绕过schema的retirementCount及缺失child的测试epoch映射错误均保留失败日志，修复测试/入口后须重跑固定门禁，不更改合法wire预期。
+
+固定 `1a3841dc63e0593fab994f7cdb5a715f634f7d22` 的公开读取14步已独立核验：workspace all-targets 132组849项（0失败/忽略）、前后doctest、严格Clippy/fmt/build、350个Node响应、50页真实WS、两版未经修改的SDK列表/feature guard和6个只读Oracle全部通过。原门禁在Rust已通过后用`startswith`漏读同一测试名称行的JSON，原失败报告保留；第46轮按精确marker重新解析完整JSON，逐一核验原6份日志摘要及补跑8步的实际摘要，源码在整个核验期间仍为该固定SHA且干净。证据 `docs/validation/rp-3h-round45-stage.json`；后续门禁须容忍libtest输出前缀，不能因解析器问题重写原测试结果。
+
+## 62. 第46轮 子事件写入、推送与原生生命周期（实现前）
+
+沿用§60–61与发布`dispatchSessionEvent`/`forwardProviderSubagentUpdate`：Provider产生的子事件必须携带当前run token，经父Agent同一个有界writer命令队列验证代次和实际provider后持久提交；不能从Provider task直接调用Storage绕过cancel/archive/rewind栅栏。子事件不消耗父timeline seq，提交后刷新固定manifest/control；迟到事件、历史操作pending、错provider、超预算或写入失败不推送。子墓碑仍使迟到upsert/timeline无效，取消等待者不取消已受理命令。
+
+子更新经独立有界共享广播提供给连接的现有`session.events`所有权管理。现代连接每个显式订阅独立tag/释放、ACK先于push；旧连接按`provider_subagents`能力单次广播，显式旧events订阅沿发布单槽替换合同；缺少`projected_subagent_timeline`不得收到原始子timeline，notification/provider_switch继续各自门控。内部父不外发，掉队/满输出只关自身，连接停止与release共享短锁栅栏。公开rewind退休成功后按Storage记录顺序发送remove，失败不伪造remove；恢复时依据已提交事实补发。
+
+活动来源只包含本次进程已明确报告running且仍在当前runtime中的child，不以磁盘旧running描述符猜测活动；取消、完成、退休与重启清除相应runtime集合。Workspace沿发布helper的优先级、父根/循环/归档/background隔离及真实updatedAt聚合，不改变waitingOn计数。新增独立Oracle冻结原始session推送与activity语义后接线。
+
+本阶段先接通Claude原生`task_started`/`task_updated`/`task_notification`的声明、prompt、状态及重宣告，用发布`ClaudeTaskProtocolSource`+`foldSubagentObservations`逐项对拍；local_bash/skip_transcript和未知task不能生成描述符。状态表、ID与总字节必须有界。完整sidechain增量/工具映射、恢复历史、嵌套归属、model/effort/usage subtitle以及原生background存续仍单独列为后续，不能把任务生命周期子集宣告为完整Provider子Agent能力。此阶段`providerSubagents`/`projectedSubagentTimeline`/`providerSubagentNesting`/`timelineRewindOperations`继续关闭；真正未经修改SDK的完整对拍与最终workspace/CLI/Relay/三轮性能门禁在全部接线后重跑。

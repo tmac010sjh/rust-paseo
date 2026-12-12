@@ -100,8 +100,8 @@ if __name__ == "__main__":
                         failed_tests=sum(int(t[2]) for t in tests), ignored=sum(int(t[3]) for t in tests))
             step["passed"] = step["passed"] and bool(tests) and step["passed_tests"] > 0 and step["failed_tests"] == step["ignored"] == 0
         if name == "child-wire-sdk" and code == 0:
-            line = next((line for line in data.splitlines() if line.startswith(b"child_wire_sdk_oracle=")), None)
-            native = json.loads(line.split(b"=", 1)[1]) if line else {}
+            match = re.search(rb"child_wire_sdk_oracle=(\{[^\r\n]+\})", data)
+            native = json.loads(match[1]) if match else {}
             step["wire_sdk"] = native
             step["passed"] = (step["passed"] and native.get("passed") is True
                               and len(native.get("results", [])) == 4
