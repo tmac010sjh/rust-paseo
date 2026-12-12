@@ -11,8 +11,10 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
+mod timeline_claude_rewind;
 pub mod timeline_content;
 mod timeline_control;
+mod timeline_identities;
 mod timeline_payload;
 mod timeline_prompts;
 pub mod timeline_reduce;
@@ -35,6 +37,10 @@ pub use timeline_control::{
     TimelineRewindIntent,
 };
 
+pub use timeline_claude_rewind::{
+    TimelineClaudeRewindInput, TimelineClaudeRewindRedo, TimelineClaudeSession,
+};
+pub use timeline_identities::TimelinePromptIdentityRef;
 pub use timeline_retirement::{TimelineRetirement, TimelineSnapshot};
 
 pub use timeline_rewind::{TimelineRewindCut, TimelineRewindVerdict};

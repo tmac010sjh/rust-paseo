@@ -24,7 +24,7 @@ pub struct TimelineSnapshot {
     pub control: TimelineControl,
     pub head: u64,
     pub complete_len: u64,
-    pub(super) prompt_bindings: Arc<crate::timeline_prompts::Bindings>,
+    pub(super) identities: Arc<crate::timeline_identities::Identities>,
     file: Option<Arc<File>>,
 }
 
@@ -77,15 +77,27 @@ impl TimelineSnapshot {
         Ok(projection)
     }
     pub fn scan(&self, mut consume: impl FnMut(&TimelineRow) -> Result<()>) -> Result<()> {
+        self.scan_pair(|_, row| consume(row))
+    }
+    pub(super) fn scan_pair(
+        &self,
+        mut consume: impl FnMut(&TimelineRow, &TimelineRow) -> Result<()>,
+    ) -> Result<()> {
         let Some(file) = &self.file else {
-            if self.head != 0 || !self.prompt_bindings.is_empty() {
+            if self.head != 0
+                || !self.identities.bindings.is_empty()
+                || !self.identities.overlays.is_empty()
+            {
                 return Err(StorageError::Invalid("retirement source frontier missing"));
             }
             return Ok(());
         };
         let mut logical = 0;
         let mut confirmed = 0;
-        let mut batches = crate::timeline_prompts::BatchValidator::new(&self.prompt_bindings)?;
+        let mut overlaid = 0;
+        let mut batches = crate::timeline_prompts::BatchValidator::new(&self.identities.bindings)?;
+        let mut overlay_batches =
+            crate::timeline_prompts::BatchValidator::new(&self.identities.bindings)?;
         let mut source = 0;
         let mut retirements = self.control.retirements.iter().peekable();
         let mut reader = BufReader::new(Prefix {
@@ -105,12 +117,19 @@ impl TimelineSnapshot {
             if n > 4 * 1024 * 1024 + 1 || line.last() != Some(&b'\n') {
                 return Err(StorageError::Invalid("invalid snapshot source record"));
             }
-            let mut row: TimelineRow = serde_json::from_slice(&line)?;
+            let raw: TimelineRow = serde_json::from_slice(&line)?;
+            let mut row = raw.clone();
             confirmed += usize::from(crate::timeline_prompts::apply(
-                &self.prompt_bindings,
+                &self.identities.bindings,
                 &mut row,
             )?);
             batches.observe(&row)?;
+            overlaid += usize::from(crate::timeline_identities::apply(
+                &self.identities,
+                &raw,
+                &mut row,
+            )?);
+            overlay_batches.observe(&row)?;
             while retirements.peek().is_some_and(|event| event.seq < row.seq) {
                 let event = retirements.next().unwrap();
                 if event.seq != logical + 1 || event.applied_after_seq != source {
@@ -125,7 +144,7 @@ impl TimelineSnapshot {
             }
             logical = row.seq;
             source = row.seq;
-            consume(&row)?;
+            consume(&raw, &row)?;
         }
         for event in retirements {
             if event.seq != logical + 1 || event.applied_after_seq != source {
@@ -135,7 +154,10 @@ impl TimelineSnapshot {
             }
             logical = event.seq;
         }
-        if logical != self.head || confirmed != self.prompt_bindings.len() {
+        if logical != self.head
+            || confirmed != self.identities.bindings.len()
+            || overlaid != self.identities.overlays.len()
+        {
             return Err(StorageError::Invalid("snapshot identity or head mismatch"));
         }
         Ok(())
@@ -170,7 +192,14 @@ impl TimelineStore {
             };
             let snapshot = snapshot_locked(path, control.head.clone())?;
             let mut projection = snapshot.replay("unknown".into())?;
-            let from = crate::timeline_rewind::resolve_active(&intent, &projection)?;
+            let from = if let Some(redo) = &control.head.claude_rewind_redo {
+                if redo.source_head != snapshot.head {
+                    return Err(StorageError::Invalid("Claude rewind source head changed"));
+                }
+                redo.retire_from_seq
+            } else {
+                crate::timeline_rewind::resolve_active(&intent, &projection)?
+            };
             let event = TimelineRetirement {
                 seq: snapshot
                     .head
@@ -184,6 +213,7 @@ impl TimelineStore {
             projection.retire(&event)?;
             control.head.retirements.push(event.clone());
             control.head.rewind = None;
+            control.head.claude_rewind_redo = None;
             // Reservation/cut already kept a completion reserve. Spending it
             // must remain possible even when there is no room to reserve the
             // *next* operation. save still enforces the hard control limit.
@@ -198,7 +228,7 @@ pub(super) fn snapshot_locked(
     path: &std::path::Path,
     control: TimelineControl,
 ) -> Result<TimelineSnapshot> {
-    let prompt_bindings = crate::timeline_prompts::load(path)?;
+    let identities = crate::timeline_identities::load(path, &control)?;
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -206,7 +236,7 @@ pub(super) fn snapshot_locked(
                 head: control.retirements.last().map_or(0, |r| r.seq),
                 control,
                 complete_len: 0,
-                prompt_bindings,
+                identities,
                 file: None,
             });
         }
@@ -219,7 +249,7 @@ pub(super) fn snapshot_locked(
         control,
         head,
         complete_len: tail.complete_len,
-        prompt_bindings,
+        identities,
         file: Some(Arc::new(file)),
     })
 }

@@ -30,7 +30,7 @@ pub(super) struct Binding {
 
 pub(super) type Bindings = BTreeMap<u64, Binding>;
 
-fn valid_id(value: &str) -> bool {
+pub(super) fn valid_id(value: &str) -> bool {
     !value.is_empty() && value.len() <= MAX_ID_BYTES && !value.chars().any(char::is_control)
 }
 
@@ -52,6 +52,11 @@ pub(super) fn load(path: &Path) -> Result<Arc<Bindings>> {
         return Err(StorageError::Invalid("invalid prompt identity file"));
     }
     let bindings: Bindings = serde_json::from_reader(file.take(MAX_BYTES + 1))?;
+    validate_bindings(&bindings)?;
+    Ok(Arc::new(bindings))
+}
+
+pub(super) fn validate_bindings(bindings: &Bindings) -> Result<()> {
     if bindings.len() > MAX_BINDINGS
         || bindings.iter().any(|(seq, binding)| {
             *seq == 0
@@ -97,7 +102,7 @@ pub(super) fn load(path: &Path) -> Result<Arc<Bindings>> {
             }
         }
     }
-    Ok(Arc::new(bindings))
+    Ok(())
 }
 
 /// Apply only to the exact source identity. A corrupt/orphaned sidecar cannot
@@ -140,6 +145,8 @@ pub(super) fn apply(bindings: &Bindings, row: &mut TimelineRow) -> Result<bool> 
 pub(super) struct BatchValidator {
     start: Option<u64>,
     provider: String,
+    last_seq: u64,
+    native_id: Option<String>,
     clients: HashSet<String>,
     messages: HashSet<String>,
     required: BTreeMap<String, u64>,
@@ -202,9 +209,29 @@ impl BatchValidator {
             }
             self.start = Some(start);
             self.provider = provider.into();
+            self.last_seq = row.seq - 1;
+            self.native_id = None;
             self.clients.clear();
             self.messages.clear();
         }
+        let mut expected_seq = 0;
+        let mut expected_native = None;
+        if self.start == Some(start) {
+            expected_seq = self.last_seq + 1;
+            expected_native = self.native_id.as_deref();
+        }
+        let native = row
+            .entry
+            .extra
+            .get("providerMessageId")
+            .and_then(|value| value.as_str());
+        if (expected_seq != 0 && row.seq != expected_seq)
+            || (expected_native.is_some() && native != expected_native)
+        {
+            return Err(invalid());
+        }
+        self.last_seq = row.seq;
+        self.native_id = native.map(str::to_owned);
         if self.provider != provider
             || !self.clients.insert(client.into())
             || !self.messages.insert(message.into())
@@ -232,7 +259,7 @@ impl TimelineStore {
         let turn_id = turn_id.to_owned();
         let provider_message_id = provider_message_id.to_owned();
         self.control_operation(agent_id, move |path, control| {
-            let snapshot = crate::timeline_retirement::snapshot_locked(path, control.head)?;
+            let snapshot = crate::timeline_retirement::snapshot_locked(path, control.head.clone())?;
             if snapshot.head != expected_head
                 || snapshot.control.provider_switch.is_some()
                 || snapshot.control.rewind.is_some()
@@ -312,7 +339,8 @@ impl TimelineStore {
                     Err(StorageError::Invalid("submitted prompt identity conflicts"))
                 };
             }
-            let mut bindings = (*snapshot.prompt_bindings).clone();
+            let mut identities = (*snapshot.identities).clone();
+            let bindings = &mut identities.bindings;
             if bindings.len() + targets.len() > MAX_BINDINGS {
                 return Err(StorageError::Invalid(
                     "prompt identity count exceeds budget",
@@ -345,7 +373,25 @@ impl TimelineStore {
                     "prompt identities exceed byte budget",
                 ));
             }
-            crate::write_file_atomic(&path.with_extension("prompts.json"), &bytes)?;
+            if control.head.prompt_identity.is_some() {
+                let mut control = control;
+                let generation =
+                    control
+                        .head
+                        .generation
+                        .checked_add(1)
+                        .ok_or(StorageError::Invalid(
+                            "timeline control generation overflow",
+                        ))?;
+                control.head.prompt_identity = Some(crate::timeline_identities::prepare(
+                    path,
+                    generation,
+                    &mut identities,
+                )?);
+                crate::timeline_control::save(path, &mut control)?;
+            } else {
+                crate::write_file_atomic(&path.with_extension("prompts.json"), &bytes)?;
+            }
             Ok(true)
         })
         .await

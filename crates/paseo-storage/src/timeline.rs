@@ -117,6 +117,9 @@ impl TimelineStore {
             let _guard = guard;
             let _transaction = crate::timeline_control::transaction_lock(&path, true)?;
             let control = crate::timeline_control::recover(&path)?;
+            if control.claude_rewind_redo.is_some() {
+                return Err(StorageError::TimelineRewindPending);
+            }
             let mut file = open_history(&path)?;
             FileExt::lock_exclusive(&file)?;
             let tail = read_tail(&mut file, 1)?;

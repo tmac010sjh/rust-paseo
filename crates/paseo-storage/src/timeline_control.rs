@@ -74,6 +74,10 @@ pub struct TimelineControl {
     pub rewind: Option<TimelineRewindIntent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retirements: Vec<crate::TimelineRetirement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_identity: Option<crate::TimelinePromptIdentityRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_rewind_redo: Option<crate::TimelineClaudeRewindRedo>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -190,6 +194,7 @@ fn load(path: &Path) -> Result<ControlFile> {
     {
         return Err(StorageError::Invalid("orphaned timeline marker redo"));
     }
+    crate::timeline_claude_rewind::validate_control(&control.head)?;
     Ok(control)
 }
 
@@ -215,6 +220,7 @@ pub(super) fn save(path: &Path, control: &mut ControlFile) -> Result<()> {
     if let Some(redo) = &mut control.marker_redo {
         redo.generation = control.head.generation;
     }
+    crate::timeline_claude_rewind::validate_control(&control.head)?;
     let mut bytes = serde_json::to_vec_pretty(control)?;
     bytes.push(b'\n');
     if bytes.len() as u64 > MAX_CONTROL {

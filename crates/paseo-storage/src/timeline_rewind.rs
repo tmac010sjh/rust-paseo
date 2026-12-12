@@ -43,8 +43,8 @@ pub enum TimelineRewindVerdict {
     Applied { cut: TimelineRewindCut },
 }
 
-struct Prompt {
-    seq: u64,
+pub(super) struct Prompt {
+    pub(super) seq: u64,
     message_id: String,
     batch_message_ids: Vec<String>,
     batch_start_seq: Option<u64>,
@@ -56,7 +56,7 @@ impl Prompt {
     fn is_target(&self, message_id: &str) -> bool {
         self.message_id == message_id || self.batch_message_ids.iter().any(|id| id == message_id)
     }
-    fn provider_key(&self) -> &str {
+    pub(super) fn provider_key(&self) -> &str {
         self.provider_message_id
             .as_deref()
             .unwrap_or(&self.message_id)
@@ -70,7 +70,7 @@ fn prompts(path: &Path, control: &TimelineControl) -> Result<Vec<Prompt>> {
     active_prompts(&view)
 }
 
-fn active_prompts(view: &crate::timeline_reduce::Projection) -> Result<Vec<Prompt>> {
+pub(super) fn active_prompts(view: &crate::timeline_reduce::Projection) -> Result<Vec<Prompt>> {
     let mut prompts: Vec<Prompt> = Vec::new();
     let mut bytes = 0;
     for prompt in view.user_prompts() {
@@ -240,6 +240,11 @@ impl TimelineStore {
             if intent.id != intent_id {
                 return Ok(None);
             }
+            if control.head.claude_rewind_redo.is_some() {
+                return Err(StorageError::Invalid(
+                    "committed Claude rewind requires completion",
+                ));
+            }
             intent.cut = Some(cut);
             let intent = intent.clone();
             super::timeline_control::preflight_retirement(&control)?;
@@ -292,6 +297,14 @@ impl TimelineStore {
             else {
                 return Ok(None);
             };
+            if let Some(redo) = control
+                .head
+                .claude_rewind_redo
+                .as_ref()
+                .filter(|redo| redo.intent_id == intent_id)
+            {
+                return Ok(Some(redo.retire_from_seq));
+            }
             let mut prompts = prompts(path, &control.head)?;
             prompts.retain(|prompt| prompt.seq > control.head.active_segment_start_seq);
             let from = resolve(&intent, &prompts)?;
@@ -313,6 +326,11 @@ impl TimelineStore {
                 .as_ref()
                 .is_some_and(|intent| intent.id == intent_id)
             {
+                if control.head.claude_rewind_redo.is_some() {
+                    return Err(StorageError::Invalid(
+                        "committed Claude rewind requires completion",
+                    ));
+                }
                 control.head.rewind = None;
                 super::timeline_control::save(path, &mut control)?;
             }

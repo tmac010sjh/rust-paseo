@@ -556,3 +556,13 @@ fresh无文件/无保留prompt，仍记录来源session身份，映射为空；p
 ## 54. Storage 不可变控制代次与 marker redo 恢复
 
 控制文件中的每次持久状态变更必须递增一个单调 `generation`；读取/快照获得的 generation 标识该控制状态，不因 JSONL 普通追加改变。旧控制文件缺少字段时按 generation 0 读取，后续成功原子提交迁移至 generation 1。marker redo 必须绑定提交它的 generation；加载时拒绝 generation 不匹配或孤立 redo，恢复只允许对该 generation 对应的精确 marker 行幂等重放，冲突的完整历史不得覆盖。控制文件原子 rename 是提交点：rename 前故障保留旧 generation 与旧状态；rename 后故障返回错误但重开须识别新 generation、恢复 redo 并只产生一个 marker。redo 在提交完成前保留，清除 intent/redo 的提交再次递增 generation。验证覆盖旧格式读取、单调代次、rename 前后故障、部分 marker、重复重开/恢复、完整冲突行保护及原 control/history 字节保留；仅使用临时 home，不触及生产数据。实现限定于 `paseo-storage`，不开放 Daemon/SDK rewind 能力。
+
+## 55. 第39轮 Claude fork 不可变身份代次与持久 redo（实现前）
+
+沿用 §53 的实际 prepared 文件映射和 §54 的 control generation，先交付 Storage 内部事务，不开放公共 rewind。首次 fork 将旧 `prompts.json` 的已确认 receipt 身份冻结进私有不可变文件；control 只引用该文件的 generation 与 SHA-256，文件名由受限数字/摘要推导，不接受任意路径、不扫描目录。文件写入及目录 fsync 在 control 原子 rename 之前完成。后续 prompt 确认复制当前身份代次并提交新引用，不能退回旧 sidecar 丢弃已切换 UUID；尚未发生 fork 的旧 home 保持原 sidecar 读写兼容。每份文件沿用8192身份/4MiB独立预算，读取拒绝非普通文件、symlink、FIFO、错误摘要或代次；旧快照固定原身份 Arc。
+
+原始 receipt 确认与当前原生 UUID overlay 分离：确认仍验证 raw row 指纹/turn，overlay 另验证 raw 指纹与原始已确认/导入身份。允许没有 turnId 的导入 prompt；不改 JSONL、messageId、clientMessageId、turnId，也不把目标 UUID伪造成原始 receipt 的确认身份。候选只映射最近 marker 后、cut 前仍活动的 prompt，批次必须完整且同 UUID；source→target 映射需完整覆盖这些 prompt，目标 replay 顺序逐项相等，未知/未确认/错序/额外映射拒绝；相同源ID在导入历史非相邻重现时保留真实replay顺序，只以完整映射证明同一目标身份，不据此伪造receipt批次。连续 fork 每次核对当前源身份，再把 overlay 压平回原始指纹，不能沿用祖先 UUID猜测。
+
+新增内部 Claude rewind 提交：输入固定 source/target handle、fresh、cut、expected head/control generation 与 prepared 映射；先验证 source/target provider/cwd/不同session、fresh空映射、cut/投影/预算，再落不可变身份文件，最后 control 同次提交 cut、身份引用及 fork redo。redo保存源/目标handle、fresh、退休起点和请求摘要，绑定提交代次。提交前失败源状态不变；提交后错误必须重读 control 后前向恢复，不能 abandon 或替换 cut。同一intent/相同输入重试幂等，不消耗新代次；陈旧输入拒绝。后续 Daemon须先修复 AgentRecord 的目标resume/fresh，再调用退休完成；Storage退休提交同次清 intent/redo、保留身份引用，不能依据重映射后的UUID误解析旧cut。本阶段仅提供该基础，不宣称已接通多文件Daemon恢复。
+
+验证覆盖旧home迁移、导入/receipt/合并批次、两次fork后再确认新prompt、旧快照/原始字节不变、跨store竞争、提交点前后故障/重开/幂等、损坏或缺失身份文件、预算与marker/退休边界。真实prepared文件映射直接接入Storage的独立测试，其fork原语另由160场景/320次SDK Oracle差分验收，不用映射自身生成预期。通过定向Storage/Provider/Daemon消费者及workspace严格Clippy/fmt后提交阶段成果；最终workspace/51步总门禁及三轮性能仍须另跑，`timelineRewindOperations`保持关闭。
