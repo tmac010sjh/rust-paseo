@@ -76,16 +76,34 @@ async fn recovery_index_bounds_include_rows_without_native_uuids() {
         .map(|index| steer(format!("{index:01024}")))
         .collect();
     assert_eq!(read(&entries).await.unwrap_err(), TranscriptError::Budget);
-    let repeated: Vec<_> = (0..8193).map(|_| steer("same-id".into())).collect();
+    let repeated: Vec<_> = (0..8192).map(|_| steer("same-id".into())).collect();
     assert_eq!(
         read(&repeated).await.unwrap().provider_prompt_ids(),
         ["same-id"]
     );
-    // Metadata encountered late still invalidates the entire result.
+    // PRD §48 also bounds raw typed rows, independently of folded replay IDs.
+    let mut over_limit = repeated;
+    over_limit.push(steer("same-id".into()));
+    assert_eq!(
+        read(&over_limit).await.unwrap_err(),
+        TranscriptError::Budget
+    );
+    // Supported metadata does not invalidate the complete replay index.
     assert_eq!(
         read(&[
             steer("u1".into()),
             json!({"type":"data-flow-incomplete","sessionId":SOURCE})
+        ])
+        .await
+        .unwrap()
+        .provider_prompt_ids(),
+        ["u1"]
+    );
+    // Unimplemented native topology encountered late still rejects all IDs.
+    assert_eq!(
+        read(&[
+            steer("u1".into()),
+            json!({"type":"system","uuid":"boundary","subtype":"compact_boundary","sessionId":SOURCE})
         ])
         .await
         .unwrap_err(),

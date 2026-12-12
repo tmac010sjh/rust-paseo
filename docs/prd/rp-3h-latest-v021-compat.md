@@ -460,6 +460,8 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 所有元数据和消息共同受文件/行/记录数预算约束；fork 输出仍受独立文件/行/记录数预算和私有原子文件生命周期约束。使用真实 SDK 扩展文件 Oracle，逐项对拍规范化后的完整文件、SDK replay 和恢复 prompt IDs，另补损坏/异会话/增量/清洗/容量及失败清理回归。真实 CLI + 本地合成 API 验证可恢复元数据场景的上下文和连续 rewind。compaction 拓扑与 fold 不在此阶段直接放开，继续明确拒绝，后续单独对照与实现；Daemon 持久 rewind、Pi 和公开 SDK 验收仍为剩余项，timelineRewindOperations 保持关闭。
 
+首轮固定阶段 `0e99691` 的全 Provider 门禁在旧 `recovery_index_bounds_include_rows_without_native_uuids` 失败：该测试要求 8193 条无 UUID 的相同 steer 仍可提供完整恢复证据，并要求晚到的 data-flow-incomplete 为 unsupported。两者与本节新增的原始记录总量预算及已实现 metadata 合同冲突。按本节收紧为所有 typed 行最多 8192 条（即使相邻 IDs 可折叠），metadata 合法时可提供 IDs；晚到的 compaction/fold 仍使整份证据失败。同步更新相关回归，并保留该失败日志摘要后重新固定提交验收，不能将本次失败当作全 Provider 通过。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
