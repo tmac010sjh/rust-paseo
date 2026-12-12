@@ -444,6 +444,83 @@ async fn atis_latch_forks_inherit_the_last_valid_source_value() {
 }
 
 #[tokio::test]
+async fn compact_boundary_forks_match_sdk_tail_selection_and_uuid_remapping() {
+    for micro in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut boundary = row(3, "system", None);
+        boundary["subtype"] = json!("compact_boundary");
+        boundary["logicalParentUuid"] = json!(id(2));
+        boundary["compactMetadata"] = json!({
+            "preservedMessages":{"anchorUuid":id(3),"uuids":[id(1),id(2)],"allUuids":[id(1),id(2)]},
+            "postTokens":42,"runningTurnSends":[id(1)]
+        });
+        if micro {
+            boundary["compactMetadata"]["durationMs"] = json!(0);
+        }
+        let bytes = write_source(
+            temp.path(),
+            &[row(1, "user", None), row(2, "assistant", Some(1)), boundary],
+        );
+        let store = store(temp.path()).await;
+        let fork = store
+            .read(SOURCE.into())
+            .await
+            .unwrap()
+            .fork(Some(id(3)))
+            .await
+            .unwrap();
+        let output = fork_entries(temp.path(), &fork.persistence().native_id);
+        let rows: Vec<_> = output
+            .iter()
+            .filter(|e| e.get("forkedFrom").is_some())
+            .collect();
+        let originals: Vec<_> = rows
+            .iter()
+            .map(|e| e["forkedFrom"]["messageUuid"].clone())
+            .collect();
+        assert_eq!(
+            originals,
+            if micro {
+                vec![json!(id(1)), json!(id(2)), json!(id(3))]
+            } else {
+                vec![json!(id(1)), json!(id(2))]
+            }
+        );
+        assert_eq!(rows[0]["parentUuid"], Value::Null);
+        assert_eq!(rows[1]["parentUuid"], rows[0]["uuid"]);
+        if micro {
+            let boundary = rows[2];
+            assert_eq!(boundary["parentUuid"], Value::Null);
+            assert_eq!(boundary["logicalParentUuid"], rows[1]["uuid"]);
+            let metadata = &boundary["compactMetadata"];
+            assert_eq!(metadata["durationMs"], 0);
+            assert_eq!(metadata["postTokens"], 42);
+            assert!(metadata.get("runningTurnSends").is_none());
+            assert_eq!(
+                metadata["preservedMessages"]["anchorUuid"],
+                boundary["uuid"]
+            );
+            for field in ["uuids", "allUuids"] {
+                assert_eq!(
+                    metadata["preservedMessages"][field],
+                    json!([rows[0]["uuid"], rows[1]["uuid"]])
+                );
+            }
+        }
+        store
+            .read(fork.persistence().native_id.clone())
+            .await
+            .unwrap();
+        drop(fork);
+        assert_eq!(
+            std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+            bytes
+        );
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+}
+
+#[tokio::test]
 async fn transcript_budget_failures_symlinks_and_unsupported_records_never_create_a_fork() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join(format!("{SOURCE}.jsonl"));
@@ -506,7 +583,6 @@ async fn transcript_budget_failures_symlinks_and_unsupported_records_never_creat
     for (field, value) in [
         ("compactMetadata", json!({"preservedMessages":{}})),
         ("fold", json!({"command":{"source_uuid":id(1)}})),
-        ("subtype", json!("compact_boundary")),
     ] {
         let mut bad = row(1, "system", None);
         bad[field] = value;

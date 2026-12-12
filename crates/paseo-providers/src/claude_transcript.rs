@@ -2,7 +2,7 @@
 //!
 //! This does not rebind a running query. The lifecycle owner must stop the source
 //! query, persist the new handle and cut, then resume the prepared conversation.
-//! Unsupported compaction/fold records are rejected rather than discarded.
+//! Unsupported fold records are rejected rather than discarded.
 use std::{
     collections::{HashMap, HashSet},
     ffi::CString,
@@ -348,6 +348,47 @@ impl ClaudeTranscript {
                 })
                 .ok_or(TranscriptError::Target)?;
             entries.truncate(index + 1);
+            // The SDK drops an unfinished ordinary compaction after the last
+            // conversation message, but keeps durationMs=0 self-anchored micro
+            // boundaries. Only a targeted fork applies this tail selection.
+            let last_message = entries
+                .iter()
+                .rposition(|e| e["type"] == "user" || e["type"] == "assistant");
+            if let Some(index) = entries.iter().enumerate().find_map(|(i, e)| {
+                (last_message.is_none_or(|last| i > last) && ordinary_boundary(e)).then_some(i)
+            }) {
+                let boundary = &entries[index];
+                let prefix = &entries[..index];
+                let retained = (compact_anchor(boundary) != boundary["uuid"].as_str())
+                    .then(|| {
+                        prefix.iter().rposition(|e| {
+                            compact_references(boundary)
+                                .chain(boundary.get("logicalParentUuid"))
+                                .any(|id| id == &e["uuid"])
+                        })
+                    })
+                    .flatten();
+                let anchor = prefix
+                    .iter()
+                    .rev()
+                    .find(|e| e["type"] == "system" && e["subtype"] == "compact_boundary")
+                    .filter(|e| {
+                        ordinary_boundary(e)
+                            && retained.is_some_and(|i| {
+                                compact_references(e).any(|id| id == &prefix[i]["uuid"])
+                            })
+                    })
+                    .and_then(compact_anchor)
+                    .and_then(|id| prefix.iter().rposition(|e| e["uuid"] == id));
+                let end = retained
+                    .into_iter()
+                    .chain(anchor)
+                    .max()
+                    .map_or(index, |i| i + 1);
+                if entries[..end].iter().any(|e| e["type"] != "progress") {
+                    entries.truncate(end);
+                }
+            }
         }
         let mut uuids = HashMap::new();
         let mut by_id = HashMap::new();
@@ -391,6 +432,39 @@ impl ClaudeTranscript {
             };
             if let Some(logical) = object.get("logicalParentUuid").and_then(Value::as_str) {
                 object.insert("logicalParentUuid".into(), json!(uuids.get(logical)));
+            }
+            if entry["type"] == "system"
+                && let Some(metadata) = object
+                    .get_mut("compactMetadata")
+                    .and_then(Value::as_object_mut)
+            {
+                metadata.remove("runningTurnSends");
+                let remap = |value: &mut Value| {
+                    if let Some(mapped) = value.as_str().and_then(|id| {
+                        uuids
+                            .get(id)
+                            .filter(|_| entries[by_id[id]]["type"] != "progress")
+                    }) {
+                        *value = json!(mapped);
+                    }
+                };
+                for (field, keys) in [
+                    ("preservedMessages", ["anchorUuid", "uuids", "allUuids"]),
+                    ("preservedSegment", ["headUuid", "anchorUuid", "tailUuid"]),
+                ] {
+                    if let Some(preserved) = metadata.get_mut(field).and_then(Value::as_object_mut)
+                    {
+                        for key in keys {
+                            if let Some(value) = preserved.get_mut(key) {
+                                if let Some(ids) = value.as_array_mut() {
+                                    ids.iter_mut().for_each(remap);
+                                } else {
+                                    remap(value);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             if entry["attachment"]["type"] == "deferred_tools_record"
                 && let Some(names) = entry["attachment"]["nameOnlyAnnouncements"].as_array()
@@ -611,13 +685,38 @@ fn validate_entry(entry: &Value, source: &str) -> Result<()> {
     if entry.get("sessionId").is_some_and(|id| id != source) {
         return Err(TranscriptError::Invalid);
     }
-    if entry.get("compactMetadata").is_some()
-        || entry.get("fold").is_some()
-        || (entry["type"] == "system" && entry["subtype"] == "compact_boundary")
+    if entry.get("fold").is_some()
+        || (entry.get("compactMetadata").is_some()
+            && !(entry["type"] == "system" && entry["subtype"] == "compact_boundary"))
     {
         return Err(TranscriptError::Unsupported);
     }
     Ok(())
+}
+fn compact_anchor(entry: &Value) -> Option<&str> {
+    let metadata = &entry["compactMetadata"];
+    metadata
+        .get("preservedMessages")
+        .filter(|v| !v.is_null())
+        .unwrap_or(&metadata["preservedSegment"])["anchorUuid"]
+        .as_str()
+}
+fn compact_references(entry: &Value) -> impl Iterator<Item = &Value> {
+    entry["compactMetadata"]["preservedMessages"]["uuids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(
+            ["headUuid", "tailUuid"]
+                .into_iter()
+                .filter_map(|key| entry["compactMetadata"]["preservedSegment"].get(key)),
+        )
+}
+fn ordinary_boundary(entry: &Value) -> bool {
+    entry["type"] == "system"
+        && entry["subtype"] == "compact_boundary"
+        && !(entry["compactMetadata"]["durationMs"].as_f64() == Some(0.0)
+            && compact_anchor(entry) == entry["uuid"].as_str())
 }
 fn synthetic_user(entry: &Value) -> bool {
     entry["isSynthetic"] == true
