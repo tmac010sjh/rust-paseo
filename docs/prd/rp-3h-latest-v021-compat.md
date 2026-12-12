@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 28 轮正式迭代；`64c0ec4` 固定提交的 110 组/751 项 workspace、严格 Clippy/fmt、23 个 Oracle 与 9 组 SDK/CLI 全部通过，37 步日志摘要已独立复核并归档。继续补齐 Claude 原生 transcript rewind 基础；`providerSwitching` 已开放，完整 discovery、公开 Provider rewind 与配置/工具合同仍待完成。
+- 状态：第 29 轮正式迭代；`379c084` 固定提交的 111 组/763 项 workspace、严格 Clippy/fmt、25 个 Oracle 与 9 组 SDK/CLI 全部通过，42 步日志摘要已独立复核并归档。Claude 私有 fork 的真实原生下一 turn / 重启续接通过七组（14 个本地合成 turn）；高级 transcript、公开 Provider rewind、完整 discovery 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -435,6 +435,10 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 补可重跑实际运行时探针，直接经 Rust `ProviderRegistry/SessionHandle` 恢复准备文件并发送一条合成 prompt。本机真实 Claude CLI 的环境只含显式隔离 home/config、离线合成 key 与随机回环模拟 Anthropic API；本地 API 有界读取并返回合成 assistant SSE，不消耗任何外部模型额度。断言 API 收到准备 fork 的保留历史、未收到退休后缀、fresh 不带源历史，实际 system/init 与完成 turn 的身份一致，原源文件不变；重启同一目标身份再发一条检查持久续接。证据只保留用例/计数/布尔/源码与二进制摘要，不输出请求头、正文或环境。错误响应、错身份、超时与取消继续按 runtime 的进程组回收边界验收。高级 transcript / Daemon rewind 事务与子 Agent 退休 / Pi / 公开 SDK 流程仍为后续范围，`timelineRewindOperations` 保持关闭。
 
 阶段已通过 Provider all-targets 25 组/115 项（0 ignored）、workspace all-targets 严格 Clippy 和 fmt；后者仍报告原有 providers manifest unused `paseo-storage` 提示。实际 Rust runtime + 本机 Claude CLI + 随机回环合成 SSE 覆盖线性/未回答/progress/steer/分支/sidechain/fresh 七组，每组两次启动、14 个合成 turn，逐项验证保留历史/排除后缀/持久续接/源不可变。首次实跑发现 resume 在原生身份首次出现时未发布 persistence，已修复并重跑；新增身份未观测/错误身份拒绝与进程回收回归。初次两次前台 Provider 构建因工具 60 秒上限中断，无失败测试，随后独立后台完整运行成功。该阶段不代表 Daemon rewind 和高级 transcript 已完成，最终固定提交门禁另行执行。
+
+固定提交 `379c08496d0829fc9c98e341f759dbde72a0def1` 的 42 步门禁全部通过：111 组/763 项 workspace（0 ignored）、严格 all-targets Clippy/fmt/build、25 个 Oracle、9 组新旧 SDK/CLI，以及七组 Claude 实际恢复和五组 initialize。源码未变，42 份实际日志 SHA-256 独立核验通过；证据为 `docs/validation/rp-3h-round29-{final,query,stage}.json`。这次完整结果覆盖本轮实现，不冒充剩余公开 rewind 或最终性能完成。
+
+只读补验发现当前实际 CLI 每次 turn 均写 `atis-latch`，现有有界 reader 仍拒绝该 metadata，因此“续接后再次 rewind”暂未支持，必须下一阶段按真实 SDK 规则补齐后再接入公开流程。忽略目录 `target/rp-3h-round29/draft/` 保存 14 个高级 metadata/compaction 新向量（合并旧矩阵共36个、32成功/4拒绝，连续两次SDK检查通过）、原生字段种类探针与 `notes.json`；这些只读草稿不计为 Rust 支持。published server replay 的原始主文件行序与实际 CLI 选中祖先链是不同合同，恢复证据需另验转换后的 prompt IDs，不能复用 fork planner anchors 冒充完整恢复。
 
 ## 11. 第 4 轮队列实现前合同
 
