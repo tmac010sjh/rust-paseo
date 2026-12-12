@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 30 轮正式迭代；`379c084` 固定提交的 111 组/763 项 workspace、严格 Clippy/fmt、25 个 Oracle 与 9 组 SDK/CLI 全部通过，42 步日志摘要已独立复核并归档。`eaa71e7` 已按发布 SDK 继承会话级 atis-latch；本轮验真实 turn 后连续 rewind 与独立恢复 prompt IDs。高级 transcript、公开 Provider rewind、完整 discovery 与配置/工具合同仍待完成。
+- 状态：第 31 轮正式迭代；`8a6a9be` 固定提交的 112 组/767 项 workspace、严格 Clippy/fmt、26 个 Oracle、9 组 SDK/CLI 与三组 Claude 原生门禁全部通过，44 份日志摘要已独立核验。继续补全 Claude 高级 transcript；公开 Provider rewind、完整 discovery 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -449,6 +449,16 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 扩展原生探针与随机回环合成 API 门禁：真实 CLI 已写出 latch 的会话再次读取并连续两次 rewind，每次以刚完成的原生 prompt UUID 为目标；断言新身份、cut、fork 后的官方 SDK/发布 manager 恢复 IDs、实际 API 的保留前缀/排除退休后缀、latch 重绑定、源文件逐字节不变、重启续接与临时文件清理。首 prompt 的 fresh 边界单独覆盖。只保留计数/布尔/摘要，不保存真实请求/响应/凭据或 latch 原值。该阶段不接 Daemon 公共 rewind，不开放 timelineRewindOperations；compaction、data-flow 等仍严格拒绝，后续需独立实现和验收。
 
 阶段已验证：`7ee53c7` 交付独立索引，140 组发布转换器/真实 session/manager 向量、3 项索引回归通过；Provider all-targets 26 组/119 项（0 ignored）、严格 Clippy/fmt 通过，原 manifest unused `paseo-storage` 提示不变。官方 SDK 文件向量扩到 30 组（26 成功/4 拒绝），Rust 文件和 26 组 SDK 回放均相等。真实 CLI 链式探针覆盖七场景，每场景连续两次 rewind，fresh 另回退最早原生 prompt，再重启续接：36 次本地合成 generation 请求、其他 HTTP 请求为零，cut/恢复 IDs、源 latch 继承、源逐字节不变、上下文保留/退休后缀排除均通过。此为未固定探针源码的阶段结果，后续固定提交完整门禁另行记录，不冒用为全部任务完成。
+
+## 48. 第 31 轮固定门禁归档与高级 transcript 元数据（实现前）
+
+独立复核 `8a6a9bec3beb392a615b6b380c10a72d9543f2a3` 的最终状态与 44 份实际日志 SHA-256：112 组/767 项 workspace、严格 all-targets Clippy、fmt、build、26 个 Oracle、9 组新旧 SDK/CLI，以及 Claude initialize / 实际下一 turn / 连续 rewind 三组原生门禁全部通过，固定期间源码未变。证据为 `docs/validation/rp-3h-round30-final.json`；集成主干 `0806364` 仍为当前祖先。该结果不自动覆盖本轮后续代码。
+
+先补独立的高级 metadata 读取/继承，严格对照已安装发布 SDK 的 transcript reader / fork，而非复制最后一条记录：history-suppression 在 fork 首行转为 fork_inherit；tools-used 使用整个源会话最后一个合法数组并过滤非空字符串（保留重复）；content-replacement 按源文件顺序累计对象，不擅自重映射内部 UUID；relocated 使用最后非空源会话 cwd；atis-latch 沿用 §47。元数据属于整个源会话，不受 fork 目标截断影响；其他 session 或原生 subagent 的 data-flow 不得混入。派生来源逐条校验/去重，有损来源累计而不覆盖既有合法来源，并显式标记 data-flow incomplete。
+
+数据流记录按发布 SDK 的严格白名单清洗：call/event identity、inner_call_index、server/source/touched、response/listed 和 mark_sent_by；未知字段丢弃。snapshot 替换记录，增量按原生 identity 去重，非 carried 更新可替换 carried，no_message 只能补真；response 末尾集合按 listed 删除和 response_id 覆盖，保持官方顺序。坏版本/坏记录/显式 incomplete 只设置不完整标志，不能伪造完整来源。fork 输出固定为 data-flow snapshot、必要的 incomplete、去重后祖先与源会话 lineage，重新绑定新 sessionId；不执行工具，不新增 MCP、插件或其他 OOS 能力。
+
+所有元数据和消息共同受文件/行/记录数预算约束；fork 输出仍受独立文件/行/记录数预算和私有原子文件生命周期约束。使用真实 SDK 扩展文件 Oracle，逐项对拍规范化后的完整文件、SDK replay 和恢复 prompt IDs，另补损坏/异会话/增量/清洗/容量及失败清理回归。真实 CLI + 本地合成 API 验证可恢复元数据场景的上下文和连续 rewind。compaction 拓扑与 fold 不在此阶段直接放开，继续明确拒绝，后续单独对照与实现；Daemon 持久 rewind、Pi 和公开 SDK 验收仍为剩余项，timelineRewindOperations 保持关闭。
 
 ## 11. 第 4 轮队列实现前合同
 
