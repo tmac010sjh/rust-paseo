@@ -584,3 +584,17 @@ fresh target 在同一 AgentRecord 写 `providerFreshSessionId`，严格绑定 C
 `7160140`已完成§56接线；其源码未变的Daemon全目标53组435项测试、workspace all-targets严格Clippy及fmt已通过。现有解析器为了匹配发布SDK，会忽略坏JSON和无类型记录，因此“文件存在且read成功”本身不是fresh可以安全改用resume的证据。本阶段收紧仅用于fresh恢复的探针：精确UUID文件必须在完整有界读取后至少含一条被验证的主链user/assistant消息（带对应role/content和精确sessionId）；空、全坏行、仅metadata/未知记录/sidechain、外来session及缺少消息体均拒绝。文件不存在仍允许保留fresh身份首次启动。普通历史读取保持发布SDK的忽略坏行合同，不改其Oracle预期。
 
 Daemon补测已有目标文件但fresh标记尚存时真正重开dispatcher：必须只启动同UUID的resume，保留原始timeline和旧native源、完成后清标记；启动输出错身份必须回收进程并拒绝新receipt/新prompt。补测两次真实prepared fork在同一writer与中间dispatcher重启后的连续提交：每次用当前UUID映射、各一次退休，旧快照/JSONL/所有源文件逐字节不变，后续prompt确认进入最新身份代次。运行中或已归档Agent拒绝提交并清理未接管目标文件。固定阶段门禁在干净提交上串行执行Daemon/Storage/Provider消费者、workspace严格Clippy/fmt及6个Oracle，记录实际日志摘要和测试计数。上述为内部恢复阶段，不代替子Agent/Pi/公开SDK rewind或最终性能验收。
+
+固定 `357c88b5d0f64184c0e7de66512ff779b1075433` 的14步阶段门禁已完成，独立核验全部14份日志SHA-256、revision及源码未变：Daemon 53组438项、Storage 17组94项、Provider 28组134项，共98组666项（零失败/忽略），workspace all-targets严格Clippy/fmt、probe构建、两组原生Claude及6个Oracle全部通过。原生两组共50次随机回环合成generation、其他HTTP为零。证据为 `docs/validation/rp-3h-round41-stage.json`；它不替代最终workspace与51步总门禁。
+
+## 58. 第42轮 Pi 同文件原生树回退与客观验证（实现前）
+
+蜂群#8的统一rustc探针把metadata输出到 `/dev/null`，rustc尝试在 `/dev` 创建临时rmeta而无权限，四候选因此未进入行为验收。本轮只将探针输出改为普通用户私有临时目录中的 `probe.rmeta`，不提权、不改变候选源码或槽位rlib。对候选A `75a17a6c6f468116acbe9a0110990129a8ffe5c7` 的同一库重新探针成功；另由本worktree独立运行Rust驱动真实Pi，八个基本场景的精确目标、首条、分支、连续回退、缺失及空白目标拒绝、追加式marker和同文件同身份重开均通过。该结果只是采纳基础，取消/错误导航与当前target重建仍须补验，不能以候选自报或Node-only Oracle替代Rust验收。
+
+新增 `PiSessionControl::rewind_conversation` 内部控制，在persistent actor空闲且没有pending RPC时独占原生I/O；忙碌明确拒绝，不消费现有turn事件。私有0600临时extension随actor持有并在进程关闭后清理，不改变one-shot/catalog启动。目标必须是完整精确的原生user entry ID，不trim、不以assistant/custom entry代替。通过extension command调用 `ctx.navigateTree(targetId,{summarize:false})`，确认 `cancelled` 为false且实际leaf等于目标parent后，才在同一session文件追加 `paseo_rewind`。树导航被其他extension取消或改到错误leaf时不得写marker或报告成功。首条回退到root、旧分支定位、连续回退及同一目标再次回退均按实际Pi树语义验证；原始文件prefix逐字节不变，sessionId/nativeHandle不变。
+
+RPC prompt ACK只表示命令接收；actor须等待带本次requestId的extension结果，忽略其他请求的确认。超时/坏确认/进程退出/close中断视为不确定并回收进程，不将ACK算作回退完成或复用未知进程。受理后的控制与后续send串行；调用者放弃结果不会使已受理操作重投。使用离线peer覆盖关联确认、busy/FIFO、超时与close回收；真实Pi仅加载隔离合成history，不发模型prompt。发布v0.21 adapter独立产生基本结果，Rust driver输出通过真实Pi get_messages及发布transcript reader复核，取消/错误leaf单独按本节更严格的不误报合同验证。
+
+本阶段只交付Provider内部Pi能力及可复现门禁，须通过Provider all-targets、workspace严格Clippy/fmt与实际Pi差分后固定提交归档。Daemon持久intent/原生ID捕获/恢复/子Agent退休与新旧公开SDK rewind仍独立待完成，`timelineRewindOperations`保持关闭；不得由此宣称最终workspace/51步/三轮性能已通过。
+
+初次定向验证：Pi会话13项、Provider全目标29组138项（零失败/忽略）通过；第一版真实Pi门禁12个发布adapter差分与3个Rust守卫场景通过，原始prefix/同文件身份/marker/直接Pi get_messages重启均核验。随后补强取消结果必须核对旧leaf未变，并新增取消钩子先写入状态的第4个守卫；所有最终源码仍须固定SHA的9步阶段门禁重新验收。未经持久导航确认的原始错误消息不返回上层，以静态错误避免泄露extension诊断。
