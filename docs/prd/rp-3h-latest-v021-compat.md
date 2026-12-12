@@ -384,6 +384,8 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 固定 `6c963a5c894cb8db76505a06c01e8e6d453a6dcd` 的 §40 验证已结束：106 组/729 项 workspace、严格 Clippy/fmt/build、13 个 Oracle 和 9 组 SDK/CLI 全通过，源码未变；独立归档为 `docs/validation/rp-3h-round24-final.json`。这些结果不代替本阶段的验收。
 
+本轮已完成内部 Codex 原生 chat rewind：对 0.21.0 发布 helper 冻结 39 组调用向量，Rust 对应 36 组（其余 3 组属于 manager rebind/非 helper 读历史边界）；Provider all-targets 93 项、6 个离线 JSONL 生命周期场景、严格 Clippy/fmt 全通过。覆盖 legacy fork+rollback、modern/paginated fork-before-turn、shared native turn cut、坏响应/有界历史、源 handle 保留、fork 后续 turn、超时/取消/慢事件消费者回收。结果归档于 `docs/validation/rp-3h-round25-stage.json`。本轮只交付 provider 内部能力，未接 Daemon 公开 RPC，未开放 `timelineRewindOperations`；Provider 管理器持久化/退休、Pi/Claude 仍待后续阶段。
+
 只读核对 v0.21 `providers/codex/{rewind,thread-history,app-server-transport}.js`：chat rewind 先读取实际原生 prompt 索引，fork 原线程，在 modern/paginated 分支使用 beforeTurnId，旧版本 legacy 分支 fork 后 rollback；只在所有必要 RPC 成功后切换当前 handle，源线程永不 rollback。steered 消息共用原生 turn，cut 可能早于目标，须返回 after/retainedMessageId；不能假装总为 at_target。Codex 不支持 files/both，本阶段也不扩张这些能力。Pi 树导航扩展、Claude fork、Daemon 预约/持久化/子 Agent 退休及公开 SDK 路由继续作为后续工作。
 
 先补真实可调用的内部 Codex codec/runtime rewind：从 thread/read metadata 选择 legacy 全量读或 thread/items/list 有界分页，仅提取非空 userMessage id/native turn，按首次出现顺序去重；拒绝错形态、重复游标、超出页数/累计条目/索引字节预算和 active-turn 请求，失败前不 fork。按 initialize userAgent 的 0.156.0 边界决定 rollback 是否存在；未知版本沿用官方旧版本分支。fork 参数保留 cwd/model 与核心权限 config，防止目标落回默认配置。所有有副作用 RPC 串行，成功后只发布实际新 handle；fork/rollback 错误保留源 handle，不重复请求。原生控制响应使用独立 oneshot，与有界用户事件 FIFO 分开，具备截止时间、取消/关闭后进程组回收及不确定结果分类；不能让结果被慢事件消费者卡住。

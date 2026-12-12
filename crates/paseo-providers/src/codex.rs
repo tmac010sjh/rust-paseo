@@ -9,6 +9,9 @@ use crate::contract::{
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+#[path = "codex_rewind.rs"]
+mod rewind;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodexState {
     New,
@@ -23,6 +26,7 @@ pub enum CodexState {
 }
 #[derive(Debug)]
 enum Pending {
+    Rewind,
     Initialize,
     Thread { resume: Option<String> },
     Turn { local: String },
@@ -55,6 +59,8 @@ pub struct CodexCodec {
     turn: Option<Turn>,
     // Native turn IDs from a resume transcript must never bind to a new local turn.
     retired: VecDeque<String>,
+    rewind: Option<rewind::Rewind>,
+    rollback_available: bool,
 }
 impl Default for CodexCodec {
     fn default() -> Self {
@@ -72,6 +78,8 @@ impl CodexCodec {
             thread: None,
             turn: None,
             retired: VecDeque::new(),
+            rewind: None,
+            rollback_available: true,
         }
     }
     pub fn state(&self) -> CodexState {
@@ -192,8 +200,12 @@ impl CodexCodec {
         let Some(pending) = self.pending.remove(&id) else {
             return Ok(vec![]);
         };
+        if frame.get("error").is_some() && matches!(pending, Pending::Rewind) {
+            return Ok(self.rewind_failed());
+        }
         if let Some(error) = frame.get("error") {
             let method = match &pending {
+                Pending::Rewind => unreachable!("handled native rewind failure"),
                 Pending::Initialize => "initialize",
                 Pending::Thread { resume: Some(_) } => "thread/resume",
                 Pending::Thread { .. } => "thread/start",
@@ -208,13 +220,18 @@ impl CodexCodec {
             return Ok(self.fail(format!("Codex {method} RPC error {code}: {message}")));
         }
         let Some(result) = frame.get("result") else {
+            if matches!(pending, Pending::Rewind) {
+                return Ok(self.rewind_failed());
+            }
             return Ok(self.fail("Codex response missing result/error"));
         };
         match pending {
+            Pending::Rewind => self.rewind_response(result),
             Pending::Initialize => {
                 if self.state != CodexState::Initializing {
                     return Ok(self.fail("unexpected initialize response"));
                 }
+                self.rollback_available = rewind::rollback_available(result["userAgent"].as_str());
                 let initialized = Action::WriteJson(json!({"method":"initialized","params":{}}));
                 let load = self.load_thread();
                 Ok(vec![initialized, load])
@@ -542,7 +559,14 @@ impl Codec for CodexCodec {
             return Err(ProviderError::Closed);
         }
         match command {
+            Command::RewindConversation {
+                request_id,
+                message_id,
+            } => Ok(self.begin_rewind(request_id, message_id)),
             Command::Send { turn_id, text } => {
+                if self.rewind.is_some() {
+                    return Err(ProviderError::Protocol("Codex rewind is in flight".into()));
+                }
                 if self.state != CodexState::Ready || self.turn.is_some() {
                     return Err(ProviderError::Protocol(
                         "Codex session is not ready for a new turn".into(),

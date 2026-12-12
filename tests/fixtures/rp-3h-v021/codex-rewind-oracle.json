@@ -1,0 +1,2117 @@
+{
+  "schema_version": 1,
+  "reference": "0.21.0",
+  "scope": "published Codex rewind helper calls and cuts; fake transport, not full manager/provider support",
+  "network": false,
+  "external_models": false,
+  "cases": [
+    {
+      "input": {
+        "name": "normal-legacy-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m1",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 3
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-legacy-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 2
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-legacy-2",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 1
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-modern-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m1",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t1"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-modern-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-modern-2",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t3"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-paginated-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m1",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t1"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-paginated-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "normal-paginated-2",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t3"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-legacy-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m1",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 4
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-legacy-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 3
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": null
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-legacy-3",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m4",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 1
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-modern-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m1",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t1"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-modern-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-modern-3",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m4",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t3"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-paginated-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m1",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t1"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-paginated-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "steered-paginated-3",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m4",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t3"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-legacy-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m1",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 3
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-legacy-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 2
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-legacy-2",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 1
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "at_target"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-modern-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m1",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-modern-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-modern-2",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": false
+      },
+      "output": {
+        "calls": [],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-paginated-0",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m1",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-paginated-1",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m2",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unscoped-paginated-2",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          },
+          {
+            "messageId": "m3",
+            "turnId": null
+          }
+        ],
+        "target": "m3",
+        "historyMode": "paginated",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "fail-metadata-legacy",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": true,
+        "fail": "metadata"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "fail-metadata-modern",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": false,
+        "fail": "metadata"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": "m1"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "fail-fork-legacy",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": true,
+        "fail": "fork"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "fail-fork-modern",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": false,
+        "fail": "fork"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "fail-rollback-legacy",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": true,
+        "fail": "rollback"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 2
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "fail-rollback-modern",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": false,
+        "fail": "rollback"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": "m1"
+        },
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "fail-bind-legacy",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": true,
+        "fail": "bind"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 2
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "fail-bind-modern",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m4",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m3",
+        "historyMode": "legacy",
+        "rollbackAvailable": false,
+        "fail": "bind"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true,
+              "beforeTurnId": "t2"
+            }
+          },
+          {
+            "method": "bind",
+            "params": {
+              "threadId": "forked"
+            }
+          }
+        ],
+        "current": "forked",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "missing",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "absent",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "empty",
+        "messages": [],
+        "target": "absent",
+        "historyMode": "legacy",
+        "rollbackAvailable": true
+      },
+      "output": {
+        "calls": [],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "malformed-fork",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": true,
+        "malformed": "fork"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "malformed-rollback",
+        "messages": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t3"
+          }
+        ],
+        "target": "m2",
+        "historyMode": "legacy",
+        "rollbackAvailable": true,
+        "malformed": "rollback"
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/fork",
+            "params": {
+              "threadId": "source",
+              "cwd": "/isolated/project",
+              "model": "test-model",
+              "serviceTier": null,
+              "config": {
+                "approval_policy": "on-request",
+                "sandbox_mode": "workspace-write"
+              },
+              "excludeTurns": true,
+              "persistExtendedHistory": true
+            }
+          },
+          {
+            "method": "thread/rollback",
+            "params": {
+              "threadId": "forked",
+              "numTurns": 2
+            }
+          }
+        ],
+        "current": "source",
+        "cut": null,
+        "error": true
+      }
+    }
+  ]
+}

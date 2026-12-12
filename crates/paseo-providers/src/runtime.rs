@@ -12,7 +12,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command as ProcessCommand,
-    sync::{mpsc, watch},
+    sync::{mpsc, oneshot, watch},
     task::JoinHandle,
     time::{Instant, timeout},
 };
@@ -29,16 +29,45 @@ struct Control {
     interrupt: u64,
     close: bool,
 }
+struct RewindRequest {
+    message_id: String,
+    reply: oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>,
+}
+struct PendingRewind {
+    id: u64,
+    deadline: Instant,
+    reply: oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>,
+}
 pub struct SessionHandle {
     pub events: mpsc::Receiver<ProviderEvent>,
     commands: mpsc::Sender<Command>,
+    rewinds: mpsc::Sender<RewindRequest>,
     control: watch::Sender<Control>,
     turn_started: watch::Receiver<NativeAdmission>,
     task: Option<JoinHandle<ExitReport>>,
 }
 impl SessionHandle {
+    /// A native chat-only transaction. The caller must persist the returned
+    /// handle before retiring Paseo rows; Unknown must be judged after resume.
+    pub async fn rewind_conversation(
+        &self,
+        message_id: impl Into<String>,
+    ) -> std::result::Result<RewindResult, RewindFailure> {
+        let message_id = message_id.into();
+        if message_id.is_empty() || message_id.len() > 1024 {
+            return Err(RewindFailure::NotApplied);
+        }
+        let (reply, result) = oneshot::channel();
+        self.rewinds
+            .try_send(RewindRequest { message_id, reply })
+            .map_err(|_| RewindFailure::NotApplied)?;
+        result.await.unwrap_or(Err(RewindFailure::Unknown))
+    }
     pub async fn send(&self, command: Command) -> Result<()> {
         match command {
+            Command::RewindConversation { .. } => Err(ProviderError::Protocol(
+                "Use the typed native rewind control".into(),
+            )),
             Command::Interrupt => self.interrupt(),
             Command::Close => {
                 self.control.send_modify(|v| v.close = true);
@@ -131,6 +160,7 @@ pub async fn spawn_session(
     );
     let process = SpawnedProcess { child, group };
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
+    let (rewinds, rewind_rx) = mpsc::channel(1);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
     let (started_tx, turn_started) = watch::channel(NativeAdmission::default());
@@ -139,13 +169,14 @@ pub async fn spawn_session(
         codec,
         process,
         initial,
-        command_rx,
+        (command_rx, rewind_rx),
         (events_tx, started_tx),
         control_rx,
     ));
     Ok(SessionHandle {
         events,
         commands,
+        rewinds,
         control,
         turn_started,
         task: Some(task),
@@ -248,6 +279,7 @@ struct Actions {
     failure: Option<String>,
     close: bool,
     turn_started: watch::Sender<NativeAdmission>,
+    rewind: Option<PendingRewind>,
 }
 impl Actions {
     fn emit(&mut self, event: ProviderEvent) {
@@ -284,6 +316,25 @@ impl Actions {
         }
         for action in actions {
             match action {
+                Action::RewindComplete { request_id, result } => {
+                    if self
+                        .rewind
+                        .as_ref()
+                        .is_some_and(|pending| pending.id == request_id)
+                    {
+                        if let Ok(result) = &result {
+                            self.turn_started.send_modify(|state| {
+                                state.persistence = Some(result.persistence.clone())
+                            });
+                        }
+                        let _ = self
+                            .rewind
+                            .take()
+                            .expect("matched rewind")
+                            .reply
+                            .send(result);
+                    }
+                }
                 Action::WriteJson(value) => {
                     let mut data = serde_json::to_vec(&value)
                         .map_err(|e| ProviderError::Protocol(e.to_string()))?;
@@ -324,10 +375,11 @@ async fn run_actor(
     mut codec: Box<dyn Codec>,
     process: SpawnedProcess,
     initial: Vec<Action>,
-    mut commands: mpsc::Receiver<Command>,
+    input: (mpsc::Receiver<Command>, mpsc::Receiver<RewindRequest>),
     output: (mpsc::Sender<ProviderEvent>, watch::Sender<NativeAdmission>),
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
+    let (mut commands, mut rewinds) = input;
     let (events, turn_started) = output;
     let SpawnedProcess { mut child, group } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
@@ -365,7 +417,9 @@ async fn run_actor(
         failure: None,
         close: false,
         turn_started,
+        rewind: None,
     };
+    let mut rewind_id = 0;
     let mut error = state
         .apply(initial, spec.queue_capacity, spec.max_frame_bytes)
         .err()
@@ -376,6 +430,8 @@ async fn run_actor(
     let mut interrupt = 0;
     let mut interrupt_deadline = None;
     while error.is_none() && !state.close {
+        let native_pending = state.rewind.is_some();
+        let native_deadline = state.rewind.as_ref().map(|p| p.deadline);
         let actions: Result<Vec<Action>> = tokio::select! {
             biased;
             changed = control.changed() => {
@@ -393,6 +449,26 @@ async fn run_actor(
             _ = async { if let Some(deadline) = interrupt_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } }, if !state.active.is_empty() => {
                 Err(ProviderError::Timeout("interrupt"))
             }
+            _ = async { if let Some(deadline) = native_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
+                Err(ProviderError::Timeout("native rewind"))
+            }
+            _ = async { if let Some(pending) = &mut state.rewind { pending.reply.closed().await } else { std::future::pending::<()>().await } } => {
+                Err(ProviderError::Protocol("Native rewind caller cancelled".into()))
+            }
+            request = rewinds.recv(), if !rewinds.is_closed() || !rewinds.is_empty() => {
+                match request {
+                    Some(request) if native_pending || !state.active.is_empty() || !state.ready => {
+                        let _ = request.reply.send(Err(RewindFailure::NotApplied));
+                        Ok(vec![])
+                    }
+                    Some(request) => {
+                        rewind_id += 1;
+                        state.rewind = Some(PendingRewind { id: rewind_id, deadline: Instant::now() + spec.request_timeout, reply: request.reply });
+                        codec.on_command(Command::RewindConversation { request_id: rewind_id, message_id: request.message_id })
+                    }
+                    None => Ok(vec![]),
+                }
+            }
             _ = tokio::time::sleep_until(handshake), if !state.ready => Err(ProviderError::Timeout("handshake")),
             _ = async { if let Some(deadline) = exit_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
                 Err(ProviderError::Timeout("process stdout drain"))
@@ -409,7 +485,7 @@ async fn run_actor(
             permit = events.reserve(), if !state.outbox.is_empty() => {
                 match permit { Ok(permit) => { permit.send(state.outbox.pop_front().unwrap()); Ok(vec![]) }, Err(_) => break }
             }
-            incoming = input_rx.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
+            incoming = input_rx.recv(), if (native_pending || state.outbox.len() < spec.queue_capacity) && state.writes.len() < spec.queue_capacity => {
                 match incoming {
                     Some(Input::Frame(frame)) => codec.on_line(&frame),
                     Some(Input::Error(e)) => Err(ProviderError::Protocol(e)),
@@ -418,7 +494,7 @@ async fn run_actor(
                     Some(Input::Eof) | None => Err(ProviderError::Protocol("provider stdout closed unexpectedly".into())),
                 }
             }
-            command = commands.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
+            command = commands.recv(), if !native_pending && state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
                 match command {
                     Some(Command::Send { ref turn_id, .. }) if state.active.contains(turn_id) || state.finished.contains(turn_id) => Err(ProviderError::Protocol("duplicate turn ID".into())),
                     Some(command) => {
@@ -443,6 +519,13 @@ async fn run_actor(
         }
     }
     commands.close();
+    rewinds.close();
+    if let Some(pending) = state.rewind.take() {
+        let _ = pending.reply.send(Err(RewindFailure::Unknown));
+    }
+    while let Ok(request) = rewinds.try_recv() {
+        let _ = request.reply.send(Err(RewindFailure::NotApplied));
+    }
     drop(write_tx);
     if timeout(Duration::from_millis(150), &mut writer)
         .await
