@@ -420,6 +420,12 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 阶段实测：Provider all-targets 24 组/111 项、严格 all-targets Clippy/fmt 全通过；新增 transcript 8 项涵盖 22 个 SDK fork 向量（18 成功/4 拒绝）、22 个目标规划、18 组 Node SDK 真实回放 Rust 文件、源不可变、私有权限、预算/坏身份/符号链接/管道、目录 FD 固定与取消回收。Oracle 共冻结发布 session 的27个目标/失败场景与 SDK 的22个文件场景；query rebind 故障只作为 Node 参考，未冒称 Rust 已实现。初次复跑发现新增附件摘要残留随机 UUID，已规范化后连续两次重验，完整行预期和 Rust 语义不变。脱敏结果见 `docs/validation/rp-3h-round28-stage.json`。完整新提交全树门禁及 native query rebind 仍待后续。
 
+## 45. 第 28 轮 Claude 原生恢复探针（实现前）
+
+在 §44 独立核心之上增加可重跑探针：可信 CLI 参数只接受测试给出的隔离项目目录/source UUID/目标 ID，调用同一 Rust transcript 核心生成并提交 fork，输出仅 ID/cut/fresh 标志，不含正文或环境。测试将合成 transcript 放在临时 `CLAUDE_CONFIG_DIR/projects/<project>`；真实本机 Claude CLI 用与运行时相同的 stream-json initialize 恢复 Rust fork，fresh 空会话改用 `--session-id`。不发送 prompt，不连接外部模型；设置显式离线 key、清空继承凭据，模型 URL 指向临时随机回环拒绝 HTTP 服务，并限制所有子进程时间与清理。验证 handshake 的实际 session ID 与准备 handle 一致，记录本地拒绝服务的 generation 请求数为零；失败不能宣称真实恢复已通过。成功也只证明原生 resume 可读取该 transcript，不代表 Daemon 已完成 query rebind / cut 持久事务。
+
+真实原生探针首次发现 fresh 若预建空 JSONL，Claude CLI 的 `--session-id` 会以 already in use 拒绝；先修订 §44 的空会话实现边界：fresh 只生成待提交身份，不创建 transcript 文件，后续由 CLI 首次启动创建；prepared Drop 也只删除自己确实创建的 fork 文件，不能误删 native runtime 新建的文件。此修正须补原生握手与无文件回归，不能绕过 CLI 身份校验。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

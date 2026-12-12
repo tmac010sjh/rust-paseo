@@ -313,12 +313,7 @@ impl ClaudeTranscript {
         let plan = self.plan(&target)?;
         match plan {
             ClaudeRewindPlan::Fresh => {
-                let store = self.store;
-                let prepared = tokio::task::spawn_blocking(move || {
-                    PreparedClaudeTranscript::create(store, &[])
-                })
-                .await
-                .map_err(|_| TranscriptError::Invalid)??;
+                let prepared = PreparedClaudeTranscript::fresh(self.store);
                 Ok((
                     prepared,
                     ConversationRewindCut::After {
@@ -456,9 +451,9 @@ impl ClaudeTranscript {
     }
 }
 
-/// A fully synced new file which is removed on drop until the lifecycle owner
-/// explicitly commits it. Dropping a cancelled spawn_blocking result removes it
-/// too. Existing source files are never opened for writes.
+/// A fully synced fork file, or a fresh identity with no file yet. Owned fork
+/// files are removed on drop until the lifecycle owner explicitly commits them.
+/// Dropping a cancelled spawn_blocking result removes its private fork too.
 #[derive(Debug)]
 pub struct PreparedClaudeTranscript {
     directory: Arc<File>,
@@ -468,8 +463,19 @@ pub struct PreparedClaudeTranscript {
     committed: bool,
 }
 impl PreparedClaudeTranscript {
-    fn create(store: ClaudeTranscriptStore, entries: &[Value]) -> Result<Self> {
-        Self::create_with_id(store, Uuid::new_v4().to_string(), entries)
+    fn fresh(store: ClaudeTranscriptStore) -> Self {
+        let id = Uuid::new_v4().to_string();
+        Self {
+            directory: store.directory,
+            name: CString::new(format!("{id}.jsonl")).expect("UUID filename"),
+            persistence: ResumeHandle {
+                provider: ProviderKind::Claude,
+                native_id: id,
+                cwd: store.cwd,
+            },
+            fresh: true,
+            committed: false,
+        }
     }
     fn create_with_id(store: ClaudeTranscriptStore, id: String, entries: &[Value]) -> Result<Self> {
         if entries.len() > store.limits.entries {
@@ -489,7 +495,7 @@ impl PreparedClaudeTranscript {
                 native_id: id,
                 cwd: store.cwd,
             },
-            fresh: entries.is_empty(),
+            fresh: false,
             committed: false,
         };
         let mut total = 0usize;
@@ -514,7 +520,7 @@ impl PreparedClaudeTranscript {
     pub fn persistence(&self) -> &ResumeHandle {
         &self.persistence
     }
-    /// Empty prepared sessions must be started with --session-id, never --resume.
+    /// Fresh identities must be started with --session-id, never --resume.
     /// This distinction is consumed by the future lifecycle rebind, not the codec yet.
     pub fn is_fresh(&self) -> bool {
         self.fresh
@@ -527,7 +533,7 @@ impl PreparedClaudeTranscript {
 }
 impl Drop for PreparedClaudeTranscript {
     fn drop(&mut self) {
-        if !self.committed {
+        if !self.committed && !self.fresh {
             // Unlink only our newly created UUID file in the pinned directory.
             unsafe {
                 libc::unlinkat(self.directory.as_raw_fd(), self.name.as_ptr(), 0);

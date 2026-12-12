@@ -251,13 +251,36 @@ async fn actual_transcript_rewind_skips_unanswered_turns_and_fresh_session_is_pr
         }
     );
     assert!(fresh.is_fresh());
-    assert!(fork_entries(temp.path(), &fresh.persistence().native_id).is_empty());
+    assert!(
+        !temp
+            .path()
+            .join(format!("{}.jsonl", fresh.persistence().native_id))
+            .exists()
+    );
     drop(fresh);
     assert_eq!(
         std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
         bytes
     );
     assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
+    // A native runtime may initialize a fresh identity before the owner commits.
+    // Dropping the identity must not unlink a file this preparer never created.
+    let (fresh, _) = store
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .rewind(id(1))
+        .await
+        .unwrap();
+    let native_file = temp
+        .path()
+        .join(format!("{}.jsonl", fresh.persistence().native_id));
+    std::fs::write(&native_file, "native owned\n").unwrap();
+    drop(fresh);
+    assert_eq!(
+        std::fs::read_to_string(native_file).unwrap(),
+        "native owned\n"
+    );
 }
 
 #[tokio::test]
