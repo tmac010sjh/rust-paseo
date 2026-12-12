@@ -462,6 +462,10 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 首轮固定阶段 `0e99691` 的全 Provider 门禁在旧 `recovery_index_bounds_include_rows_without_native_uuids` 失败：该测试要求 8193 条无 UUID 的相同 steer 仍可提供完整恢复证据，并要求晚到的 data-flow-incomplete 为 unsupported。两者与本节新增的原始记录总量预算及已实现 metadata 合同冲突。按本节收紧为所有 typed 行最多 8192 条（即使相邻 IDs 可折叠），metadata 合法时可提供 IDs；晚到的 compaction/fold 仍使整份证据失败。同步更新相关回归，并保留该失败日志摘要后重新固定提交验收，不能将本次失败当作全 Provider 通过。
 
+阶段固定提交 `1bc566d0b192cff44fd15f027809aa9910c2fa9b` 的 10 步门禁全部通过，且源码保持不变：Provider all-targets 26 组/121 项、整个 workspace all-targets 严格 Clippy、fmt、原生探针 build、140 组恢复 ID Oracle、93 组 SDK 文件 Oracle（89 成功/4 按官方拒绝）与目标规划 Oracle；89 份 Rust 文件的完整 metadata/replay/IDs 对拍一致。真实 CLI 三组高级 metadata 场景（工具/数据流来源、suppression/replacement/relocation/latch、不完整来源）各完成两次 rewind 和最终重启，共15次随机回环合成 generation 请求、其他 HTTP 请求为零；原七场景链式回归另36次合成请求与五组 initialize 通过。10 份日志 SHA-256 已独立复核，脱敏证据为 `docs/validation/rp-3h-round31-{stage,native}.json`。本轮尚未重跑全 workspace 测试，不将阶段结果等同最终完成。
+
+只读下一阶段草稿 `target/rp-3h-round31/{compaction-draft.mjs,compaction-draft.json,compaction-notes.json}` 连续两次真实 SDK 对拍通过：30 个已有向量+42 个新增 compaction/fold 向量，共72组（67成功/5上游拒绝）。已确认普通 trailing boundary 与 durationMs=0 micro boundary 行为不同，preservedMessages/Segment 会重写分支拓扑，源文件 raw prefix 截断不足以保证实际上下文；stale boundary 需要从 fork 移除。该草稿不计为 Rust 实现，compaction/fold 仍拒绝；下一阶段先写独立合同再实现拓扑与原生恢复验证。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
