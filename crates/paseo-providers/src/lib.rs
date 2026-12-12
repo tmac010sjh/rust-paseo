@@ -32,6 +32,7 @@ pub use types::*;
 pub mod antigravity;
 pub mod antigravity_catalog;
 pub mod claude;
+pub mod claude_transcript;
 pub mod codex;
 pub mod contract;
 pub mod registry;

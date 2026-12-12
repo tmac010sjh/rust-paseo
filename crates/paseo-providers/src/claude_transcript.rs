@@ -1,0 +1,610 @@
+//! Bounded, offline Claude transcript preparation (compat PRD §44).
+//!
+//! This does not rebind a running query. The lifecycle owner must stop the source
+//! query, persist the new handle and cut, then resume the prepared conversation.
+//! Unsupported compaction/data-flow records are rejected rather than discarded.
+use std::{
+    collections::{HashMap, HashSet},
+    ffi::CString,
+    fs::File,
+    io::{BufRead, BufReader, Read, Write},
+    os::{
+        fd::{AsRawFd, FromRawFd},
+        unix::fs::OpenOptionsExt,
+    },
+    path::PathBuf,
+    sync::Arc,
+};
+
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::contract::{ConversationRewindCut, ProviderKind, ResumeHandle};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum TranscriptError {
+    #[error("Claude transcript is unavailable or invalid")]
+    Invalid,
+    #[error("Claude transcript exceeds its read budget")]
+    Budget,
+    #[error("Claude transcript requires unsupported native metadata")]
+    Unsupported,
+    #[error("Claude rewind target was not found")]
+    Target,
+}
+type Result<T> = std::result::Result<T, TranscriptError>;
+
+#[derive(Debug, Clone, Copy)]
+pub struct TranscriptLimits {
+    pub file_bytes: usize,
+    pub line_bytes: usize,
+    pub entries: usize,
+}
+impl Default for TranscriptLimits {
+    fn default() -> Self {
+        Self {
+            file_bytes: 16 * 1024 * 1024,
+            line_bytes: 1024 * 1024,
+            entries: 8192,
+        }
+    }
+}
+impl TranscriptLimits {
+    fn validate(self) -> Result<Self> {
+        let max = Self::default();
+        if self.file_bytes == 0
+            || self.line_bytes == 0
+            || self.entries == 0
+            || self.file_bytes > max.file_bytes
+            || self.line_bytes > max.line_bytes
+            || self.entries > max.entries
+        {
+            return Err(TranscriptError::Budget);
+        }
+        Ok(self)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaudeAnchor {
+    pub user_message_id: String,
+    pub assistant_message_id: Option<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClaudeRewindPlan {
+    Fresh,
+    Fork {
+        message_id: String,
+        cut: ConversationRewindCut,
+    },
+}
+
+/// Pure counterpart of the released session's resolveConversationRewindTarget.
+/// `steer_parent` comes only from a matching queued_command transcript attachment.
+pub fn plan_rewind(
+    anchors: &[ClaudeAnchor],
+    target: &str,
+    steer_parent: Option<&str>,
+) -> Result<ClaudeRewindPlan> {
+    let Some(index) = anchors.iter().position(|a| a.user_message_id == target) else {
+        return steer_parent
+            .filter(|id| !id.is_empty())
+            .map(|id| ClaudeRewindPlan::Fork {
+                message_id: id.into(),
+                cut: ConversationRewindCut::AtTarget {},
+            })
+            .ok_or(TranscriptError::Target);
+    };
+    for previous in (0..index).rev() {
+        let anchor = &anchors[previous];
+        if let Some(id) = anchor
+            .assistant_message_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+        {
+            return Ok(ClaudeRewindPlan::Fork {
+                message_id: id.into(),
+                cut: if previous == index - 1 {
+                    ConversationRewindCut::AtTarget {}
+                } else {
+                    ConversationRewindCut::After {
+                        retained_message_id: Some(anchor.user_message_id.clone()),
+                    }
+                },
+            });
+        }
+    }
+    Ok(ClaudeRewindPlan::Fresh)
+}
+
+/// Trusted host-selected project directory. No directory discovery or user paths.
+#[derive(Debug, Clone)]
+pub struct ClaudeTranscriptStore {
+    directory: Arc<File>,
+    cwd: PathBuf,
+    limits: TranscriptLimits,
+}
+impl ClaudeTranscriptStore {
+    /// Open a project folder once; later reads/writes are relative to this pinned
+    /// directory FD, so renames or symlink replacement cannot redirect them.
+    pub async fn open(directory: PathBuf, cwd: PathBuf, limits: TranscriptLimits) -> Result<Self> {
+        tokio::task::spawn_blocking(move || {
+            let limits = limits.validate()?;
+            if !directory.is_absolute() || !cwd.is_absolute() {
+                return Err(TranscriptError::Invalid);
+            }
+            let directory = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(directory)
+                .map_err(|_| TranscriptError::Invalid)?;
+            Ok(Self {
+                directory: Arc::new(directory),
+                cwd,
+                limits,
+            })
+        })
+        .await
+        .map_err(|_| TranscriptError::Invalid)?
+    }
+
+    pub async fn read(&self, session_id: String) -> Result<ClaudeTranscript> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.read_sync(&session_id))
+            .await
+            .map_err(|_| TranscriptError::Invalid)?
+    }
+
+    fn read_sync(&self, session_id: &str) -> Result<ClaudeTranscript> {
+        valid_uuid(session_id)?;
+        let file = open_relative(
+            &self.directory,
+            &format!("{session_id}.jsonl"),
+            libc::O_RDONLY,
+        )?;
+        let metadata = file.metadata().map_err(|_| TranscriptError::Invalid)?;
+        if !metadata.is_file() {
+            return Err(TranscriptError::Invalid);
+        }
+        if metadata.len() > self.limits.file_bytes as u64 {
+            return Err(TranscriptError::Budget);
+        }
+        let mut reader = BufReader::new(file);
+        let mut line = Vec::new();
+        let mut total = 0usize;
+        let mut entries = Vec::new();
+        let mut title = None;
+        let mut ai_title = None;
+        loop {
+            line.clear();
+            let n = (&mut reader)
+                .take(self.limits.line_bytes as u64 + 1)
+                .read_until(b'\n', &mut line)
+                .map_err(|_| TranscriptError::Invalid)?;
+            if n == 0 {
+                break;
+            }
+            total = total.checked_add(n).ok_or(TranscriptError::Budget)?;
+            if n > self.limits.line_bytes || total > self.limits.file_bytes {
+                return Err(TranscriptError::Budget);
+            }
+            // The released SDK ignores malformed JSON and records with no type.
+            let entry = match serde_json::from_slice::<Value>(&line) {
+                Ok(value) => value,
+                Err(error) if error.to_string().starts_with("recursion limit exceeded") => {
+                    return Err(TranscriptError::Budget);
+                }
+                Err(_) => continue,
+            };
+            let Some(kind) = entry.get("type").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Some(value) = entry["customTitle"].as_str().filter(|s| !s.is_empty()) {
+                title = Some(value.to_owned());
+            }
+            if let Some(value) = entry["aiTitle"].as_str().filter(|s| !s.is_empty()) {
+                ai_title = Some(value.to_owned());
+            }
+            if !matches!(
+                kind,
+                "user" | "assistant" | "attachment" | "system" | "progress"
+            ) {
+                // These affect native replay; silently ignoring them would make a
+                // syntactically valid but semantically incomplete fork.
+                if matches!(
+                    kind,
+                    "history-suppression"
+                        | "content-replacement"
+                        | "atis-latch"
+                        | "tools-used"
+                        | "data-flow-records"
+                        | "data-flow-incomplete"
+                        | "derived-from"
+                        | "relocated"
+                ) {
+                    return Err(TranscriptError::Unsupported);
+                }
+                continue;
+            }
+            if entry["uuid"].as_str().is_none() {
+                continue;
+            }
+            if entries.len() >= self.limits.entries {
+                return Err(TranscriptError::Budget);
+            }
+            validate_entry(&entry, session_id)?;
+            entries.push(entry);
+        }
+        Ok(ClaudeTranscript {
+            store: self.clone(),
+            session_id: session_id.into(),
+            entries,
+            title: title.or(ai_title),
+        })
+    }
+}
+
+/// Complete bounded source snapshot. Debug deliberately excludes transcript data.
+pub struct ClaudeTranscript {
+    store: ClaudeTranscriptStore,
+    session_id: String,
+    entries: Vec<Value>,
+    title: Option<String>,
+}
+impl std::fmt::Debug for ClaudeTranscript {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClaudeTranscript")
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+impl ClaudeTranscript {
+    /// Live and disk anchors deliberately exclude sidechains and synthetic/tool
+    /// result user rows, just as the released session's prompt tracking does.
+    pub fn anchors(&self) -> Vec<ClaudeAnchor> {
+        let mut anchors: Vec<ClaudeAnchor> = Vec::new();
+        let mut seen = HashSet::new();
+        for entry in &self.entries {
+            if entry["isSidechain"] == true
+                || entry["parent_tool_use_id"]
+                    .as_str()
+                    .is_some_and(|id| !id.is_empty())
+            {
+                continue;
+            }
+            let id = entry["uuid"].as_str().expect("validated ID");
+            if entry["type"] == "user" && !synthetic_user(entry) && seen.insert(id) {
+                anchors.push(ClaudeAnchor {
+                    user_message_id: id.into(),
+                    assistant_message_id: None,
+                });
+            } else if entry["type"] == "assistant"
+                && let Some(anchor) = anchors.last_mut()
+            {
+                anchor.assistant_message_id = Some(id.into());
+            }
+        }
+        anchors
+    }
+
+    pub fn plan(&self, target: &str) -> Result<ClaudeRewindPlan> {
+        let parent = self.entries.iter().find_map(|entry| {
+            (entry["type"] == "attachment"
+                && entry["attachment"]["type"] == "queued_command"
+                && entry["attachment"]["source_uuid"] == target)
+                .then(|| entry["parentUuid"].as_str())
+                .flatten()
+        });
+        plan_rewind(&self.anchors(), target, parent)
+    }
+
+    /// Prepare a fork at an actual native entry (inclusive). This is the SDK fork
+    /// primitive, separate from the session's before-prompt rewind planner.
+    pub async fn fork(self, target: Option<String>) -> Result<PreparedClaudeTranscript> {
+        tokio::task::spawn_blocking(move || self.fork_sync(target.as_deref()))
+            .await
+            .map_err(|_| TranscriptError::Invalid)?
+    }
+
+    pub async fn rewind(
+        self,
+        target: String,
+    ) -> Result<(PreparedClaudeTranscript, ConversationRewindCut)> {
+        let plan = self.plan(&target)?;
+        match plan {
+            ClaudeRewindPlan::Fresh => {
+                let store = self.store;
+                let prepared = tokio::task::spawn_blocking(move || {
+                    PreparedClaudeTranscript::create(store, &[])
+                })
+                .await
+                .map_err(|_| TranscriptError::Invalid)??;
+                Ok((
+                    prepared,
+                    ConversationRewindCut::After {
+                        retained_message_id: None,
+                    },
+                ))
+            }
+            ClaudeRewindPlan::Fork { message_id, cut } => {
+                Ok((self.fork(Some(message_id)).await?, cut))
+            }
+        }
+    }
+
+    fn fork_sync(self, target: Option<&str>) -> Result<PreparedClaudeTranscript> {
+        let mut entries: Vec<_> = self
+            .entries
+            .into_iter()
+            .filter(|e| e["isSidechain"] != true)
+            .collect();
+        if let Some(target) = target.filter(|id| !id.is_empty()) {
+            let index = entries
+                .iter()
+                .position(|e| e["uuid"] == target)
+                .or_else(|| {
+                    entries
+                        .iter()
+                        .position(|e| e["attachment"]["source_uuid"] == target)
+                })
+                .ok_or(TranscriptError::Target)?;
+            entries.truncate(index + 1);
+        }
+        let mut uuids = HashMap::new();
+        let mut by_id = HashMap::new();
+        for (i, entry) in entries.iter().enumerate() {
+            let id = entry["uuid"].as_str().expect("validated");
+            if by_id.insert(id, i).is_some() {
+                return Err(TranscriptError::Unsupported);
+            }
+            uuids.insert(id, Uuid::new_v4().to_string());
+        }
+        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let fork_id = Uuid::new_v4().to_string();
+        let mut output = Vec::new();
+        for entry in &entries {
+            if entry["type"] == "progress" {
+                continue;
+            }
+            let id = entry["uuid"].as_str().expect("validated");
+            let mut row = entry.clone();
+            let object = row.as_object_mut().expect("object");
+            let mut parent = entry["parentUuid"].as_str();
+            let mut visited = HashSet::new();
+            let retained_parent = loop {
+                let Some(id) = parent else {
+                    break None;
+                };
+                let Some(index) = by_id.get(id) else {
+                    break None;
+                };
+                let prior = &entries[*index];
+                if !visited.insert(id) {
+                    return Err(TranscriptError::Unsupported);
+                }
+                if prior["type"] != "progress" {
+                    break uuids.get(id).cloned();
+                }
+                parent = prior["parentUuid"].as_str();
+            };
+            if let Some(logical) = object.get("logicalParentUuid").and_then(Value::as_str) {
+                object.insert("logicalParentUuid".into(), json!(uuids.get(logical)));
+            }
+            if entry["attachment"]["type"] == "deferred_tools_record"
+                && let Some(names) = entry["attachment"]["nameOnlyAnnouncements"].as_array()
+            {
+                object.get_mut("attachment").expect("attachment")["nameOnlyAnnouncements"] = json!(
+                    names
+                        .iter()
+                        .filter_map(|v| uuids.get(v.as_str()?))
+                        .collect::<Vec<_>>()
+                );
+            }
+            if let Some(source) = entry["attachment"]["source_uuid"]
+                .as_str()
+                .and_then(|id| uuids.get(id))
+            {
+                object.get_mut("attachment").expect("attachment")["source_uuid"] = json!(source);
+            }
+            if entry["type"] == "assistant" {
+                let request_session = entry["requestSessionId"]
+                    .as_str()
+                    .or_else(|| entry["forkedFrom"]["sessionId"].as_str())
+                    .or_else(|| entry["sessionId"].as_str());
+                if let Some(id) = request_session {
+                    object.insert("requestSessionId".into(), json!(id));
+                }
+            } else {
+                object.remove("requestSessionId");
+            }
+            for field in [
+                "teamName",
+                "agentName",
+                "sessionKind",
+                "slug",
+                "sourceToolAssistantUUID",
+                "summarizedTurnPromptUuids",
+                "droppedPromptUuids",
+                "sentAsUuid",
+                "turnAttributionKey",
+            ] {
+                object.remove(field);
+            }
+            if entry["type"] == "system" && entry["subtype"] == "model_refusal_fallback" {
+                object.insert("neutralizedByFork".into(), json!(true));
+            }
+            object.insert("uuid".into(), json!(uuids[id]));
+            object.insert("parentUuid".into(), json!(retained_parent));
+            object.insert("sessionId".into(), json!(fork_id));
+            object.insert("isSidechain".into(), json!(false));
+            object.insert(
+                "forkedFrom".into(),
+                json!({"sessionId":self.session_id,"messageUuid":id}),
+            );
+            output.push(row);
+        }
+        let Some(last) = output.last_mut() else {
+            return Err(TranscriptError::Target);
+        };
+        last["timestamp"] = json!(now);
+        let title = self
+            .title
+            .or_else(|| output.iter().find_map(first_prompt_text))
+            .unwrap_or_else(|| "Forked session".into());
+        output.push(json!({"type":"custom-title","sessionId":fork_id,"customTitle":format!("{title} (fork)"),"uuid":Uuid::new_v4().to_string(),"timestamp":now}));
+        PreparedClaudeTranscript::create_with_id(self.store, fork_id, &output)
+    }
+}
+
+/// A fully synced new file which is removed on drop until the lifecycle owner
+/// explicitly commits it. Dropping a cancelled spawn_blocking result removes it
+/// too. Existing source files are never opened for writes.
+#[derive(Debug)]
+pub struct PreparedClaudeTranscript {
+    directory: Arc<File>,
+    name: CString,
+    persistence: ResumeHandle,
+    fresh: bool,
+    committed: bool,
+}
+impl PreparedClaudeTranscript {
+    fn create(store: ClaudeTranscriptStore, entries: &[Value]) -> Result<Self> {
+        Self::create_with_id(store, Uuid::new_v4().to_string(), entries)
+    }
+    fn create_with_id(store: ClaudeTranscriptStore, id: String, entries: &[Value]) -> Result<Self> {
+        if entries.len() > store.limits.entries {
+            return Err(TranscriptError::Budget);
+        }
+        let name = format!("{id}.jsonl");
+        let mut file = open_relative(
+            &store.directory,
+            &name,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
+        )?;
+        let prepared = Self {
+            directory: store.directory,
+            name: CString::new(name).expect("UUID filename"),
+            persistence: ResumeHandle {
+                provider: ProviderKind::Claude,
+                native_id: id,
+                cwd: store.cwd,
+            },
+            fresh: entries.is_empty(),
+            committed: false,
+        };
+        let mut total = 0usize;
+        for entry in entries {
+            let bytes = serde_json::to_vec(entry).map_err(|_| TranscriptError::Invalid)?;
+            total = total
+                .checked_add(bytes.len() + 1)
+                .ok_or(TranscriptError::Budget)?;
+            // Remapped UUIDs and metadata count against independent output bounds.
+            if bytes.len() + 1 > store.limits.line_bytes || total > store.limits.file_bytes {
+                return Err(TranscriptError::Budget);
+            }
+            file.write_all(&bytes)
+                .and_then(|_| file.write_all(b"\n"))
+                .map_err(|_| TranscriptError::Invalid)?;
+        }
+        file.sync_all()
+            .and_then(|_| prepared.directory.sync_all())
+            .map_err(|_| TranscriptError::Invalid)?;
+        Ok(prepared)
+    }
+    pub fn persistence(&self) -> &ResumeHandle {
+        &self.persistence
+    }
+    /// Empty prepared sessions must be started with --session-id, never --resume.
+    /// This distinction is consumed by the future lifecycle rebind, not the codec yet.
+    pub fn is_fresh(&self) -> bool {
+        self.fresh
+    }
+    /// Call only under the owning Agent's lifecycle lock, at its persistence boundary.
+    pub fn commit(mut self) -> ResumeHandle {
+        self.committed = true;
+        self.persistence.clone()
+    }
+}
+impl Drop for PreparedClaudeTranscript {
+    fn drop(&mut self) {
+        if !self.committed {
+            // Unlink only our newly created UUID file in the pinned directory.
+            unsafe {
+                libc::unlinkat(self.directory.as_raw_fd(), self.name.as_ptr(), 0);
+            }
+        }
+    }
+}
+
+fn valid_uuid(id: &str) -> Result<()> {
+    if Uuid::parse_str(id)
+        .ok()
+        .is_some_and(|uuid| uuid.to_string() == id)
+    {
+        Ok(())
+    } else {
+        Err(TranscriptError::Invalid)
+    }
+}
+fn open_relative(directory: &File, name: &str, flags: i32) -> Result<File> {
+    let name = CString::new(name).map_err(|_| TranscriptError::Invalid)?;
+    let fd = unsafe {
+        libc::openat(
+            directory.as_raw_fd(),
+            name.as_ptr(),
+            flags | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+            0o600,
+        )
+    };
+    if fd < 0 {
+        Err(TranscriptError::Invalid)
+    } else {
+        // SAFETY: openat returned a new owned FD; no other File owns it.
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+}
+fn validate_entry(entry: &Value, source: &str) -> Result<()> {
+    for field in ["uuid", "parentUuid", "logicalParentUuid"] {
+        if let Some(value) = entry.get(field).filter(|v| !v.is_null())
+            && !value
+                .as_str()
+                .is_some_and(|id| !id.is_empty() && id.len() <= 1024)
+        {
+            return Err(TranscriptError::Invalid);
+        }
+    }
+    if entry.get("sessionId").is_some_and(|id| id != source) {
+        return Err(TranscriptError::Invalid);
+    }
+    if entry.get("compactMetadata").is_some()
+        || entry.get("fold").is_some()
+        || (entry["type"] == "system" && entry["subtype"] == "compact_boundary")
+    {
+        return Err(TranscriptError::Unsupported);
+    }
+    Ok(())
+}
+fn synthetic_user(entry: &Value) -> bool {
+    entry["isSynthetic"] == true
+        || entry["isMeta"] == true
+        || entry["noCommandRan"] == true
+        || entry
+            .get("toolUseResult")
+            .is_some_and(|v| !v.is_null() && v != &json!(false))
+        || entry["message"]["content"]
+            .as_array()
+            .is_some_and(|content| content.iter().any(|block| block["type"] == "tool_result"))
+}
+fn first_prompt_text(entry: &Value) -> Option<String> {
+    if entry["type"] != "user" || synthetic_user(entry) {
+        return None;
+    }
+    let content = &entry["message"]["content"];
+    content.as_str().map(str::to_owned).or_else(|| {
+        content.as_array()?.iter().find_map(|block| {
+            (block["type"] == "text")
+                .then(|| block["text"].as_str().map(str::to_owned))
+                .flatten()
+        })
+    })
+}

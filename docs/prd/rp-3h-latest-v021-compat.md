@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 27 轮正式迭代；`6c963a5` 公开正文固定门禁已归档（106 组/729 项 workspace、严格 Clippy/fmt、13 个 Oracle 与 9 组 SDK/CLI）；Codex 内部 rewind、原生历史读取与新 turn 前持久恢复定向门禁通过，准备在新固定 SHA 重跑全树。`providerSwitching` 已开放；完整 discovery、公开 Provider rewind 与配置/工具合同仍待完成。
+- 状态：第 28 轮正式迭代；`64c0ec4` 固定提交的 110 组/751 项 workspace、严格 Clippy/fmt、23 个 Oracle 与 9 组 SDK/CLI 全部通过，37 步日志摘要已独立复核并归档。继续补齐 Claude 原生 transcript rewind 基础；`providerSwitching` 已开放，完整 discovery、公开 Provider rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -409,6 +409,16 @@ metadata 与历史缺省值按发布版 `thread-history.js` 的真实 Zod 语义
 本阶段补验 Daemon 实际接线的失败与恢复边界：分页失败/循环游标/坏页/空历史/非相邻重复不得发布部分证据、不得写新 receipt 或退休；错误只返回固定脱敏冲突。已记录 cut 直接完成，不能再次读取原生历史或重试 rewind；已完成的退休重启后不得重复。真实 providerMessageId 与可见 messageId 分离，退休边界按 provider ID 找保留锚点。失败保持原 control/history，修正原生历史后可在同一 home 重试。每个被拒绝的恢复都须关闭并 join 原生进程，归还共享 process 容量，未知证据不得阻塞其他 Agent。
 
 Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.startup_timeout` 预算；不另增公开旗标，不能握手设置短超时而恢复仍静默等待默认 15 秒。用隔离 offline peer 卡住历史读取，验证配置截止、进程回收、原 history/control 保留及修复后重试。测试不消耗外部模型、不访问生产目录。定向门禁通过并提交后，串行运行固定 SHA 完整 workspace、严格 all-targets Clippy/fmt、只读 Oracle 与新旧 SDK/CLI，证据独立写 `docs/validation/rp-3h-round27-*.json`；不能把旧固定结果或仅 Node helper 的通过替代本次 Rust 接线门禁。Pi/Claude rewind、子 Agent 退休、公开 SDK rewind、完整 discovery/config/tool policy 与最终性能仍为剩余范围。
+
+## 44. 第 28 轮固定门禁归档与 Claude transcript rewind（实现前）
+
+独立复核第 27 轮 runner 的最终状态及全部 37 份日志 SHA-256：`64c0ec4a4b578f89380c5564c2697876b40ebe5b` 的 110 组/751 项 workspace（0 ignored）、严格 all-targets Clippy、fmt、build、五包 inventory、23 个 Oracle 和 9 组 SDK/CLI 全部通过；期间提交与源码未变。证据为 `docs/validation/rp-3h-round27-final.json`，不将该固定结果转授后续改动。集成主干 `0806364` 仍为祖先。
+
+先把上一轮只读草稿中的真实 Claude `revertConversation` 目标规划与 SDK `forkSession` 隔离文件实验变为可重跑 Oracle。Rust 新增独立的 transcript 核心：显式可信目录、源 session UUID 与 cwd；按文件/行/条数/身份预算完整读取，禁止符号链接、管道与超预算部分成功；阻塞文件 I/O 在 blocking pool。目标选择与发布版一致：上一条有 assistant 锚点则 fork，跳过无回答的 prompt 返回较早 after cut；最早 prompt 生成独立空会话；steer 按 queued_command 附件 parent 寻址。源文件不改写，fork 生成私有新文件，以随机 UUID 重映射消息、parent/logicalParent、附件 source_uuid 与 forkedFrom/requestSessionId，progress 节点折叠；只在完整新文件持久化后返回新 handle/cut。失败不得改源、不得返回假成功，取消后不得遗留半文件。
+
+该阶段只实现并验收独立 transcript 读/规划/写 fork 核心，不冒充运行中 Claude query 已 rebind 或 Daemon rewind 已完成。未覆盖的高级原生 compaction/数据流元数据必须明确有界拒绝，不能静默丢失后宣告通用 fork 支持；用实际发布 SDK 的线性、progress、sidechain、分支、steer、坏行/空历史向量对拍已接受的范围，另测权限、失败/取消、容量与源不可变。后续仍需补齐高级 transcript 语义、CLI 实际恢复 fork、新 turn 的原生历史读取与 prompt ID enrichment、Daemon 持久预约/子 Agent 退休及新旧 SDK 公开 rewind。全部验收前 `timelineRewindOperations` 继续关闭。
+
+阶段实测：Provider all-targets 24 组/111 项、严格 all-targets Clippy/fmt 全通过；新增 transcript 8 项涵盖 22 个 SDK fork 向量（18 成功/4 拒绝）、22 个目标规划、18 组 Node SDK 真实回放 Rust 文件、源不可变、私有权限、预算/坏身份/符号链接/管道、目录 FD 固定与取消回收。Oracle 共冻结发布 session 的27个目标/失败场景与 SDK 的22个文件场景；query rebind 故障只作为 Node 参考，未冒称 Rust 已实现。初次复跑发现新增附件摘要残留随机 UUID，已规范化后连续两次重验，完整行预期和 Rust 语义不变。脱敏结果见 `docs/validation/rp-3h-round28-stage.json`。完整新提交全树门禁及 native query rebind 仍待后续。
 
 ## 11. 第 4 轮队列实现前合同
 

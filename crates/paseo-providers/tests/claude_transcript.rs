@@ -1,0 +1,547 @@
+//! Published Node session planning + actual SDK file fork differential tests.
+use paseo_providers::{claude_transcript::*, contract::ConversationRewindCut};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+};
+
+const SOURCE: &str = "00000000-0000-4000-8000-000000000100";
+fn id(n: usize) -> String {
+    format!("00000000-0000-4000-8000-{n:012}")
+}
+fn row(n: usize, kind: &str, parent: Option<usize>) -> Value {
+    json!({"type":kind,"uuid":id(n),"parentUuid":parent.map(id),"sessionId":SOURCE,"timestamp":"2026-01-01T00:00:00.000Z","isSidechain":false,"message":{"role":kind,"content":"offline"}})
+}
+fn write_source(dir: &Path, entries: &[Value]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for entry in entries {
+        bytes.extend(serde_json::to_vec(entry).unwrap());
+        bytes.push(b'\n');
+    }
+    std::fs::write(dir.join(format!("{SOURCE}.jsonl")), &bytes).unwrap();
+    bytes
+}
+async fn store(dir: &Path) -> ClaudeTranscriptStore {
+    ClaudeTranscriptStore::open(dir.to_owned(), dir.to_owned(), TranscriptLimits::default())
+        .await
+        .unwrap()
+}
+fn fork_entries(dir: &Path, id: &str) -> Vec<Value> {
+    std::fs::read_to_string(dir.join(format!("{id}.jsonl")))
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect()
+}
+fn normalized(entries: &[Value], session: &str) -> Value {
+    let originals: HashMap<_, _> = entries
+        .iter()
+        .filter_map(|e| {
+            Some((
+                e["uuid"].as_str()?,
+                e["forkedFrom"]["messageUuid"].as_str()?,
+            ))
+        })
+        .collect();
+    fn visit(
+        value: &Value,
+        entries: &[Value],
+        session: &str,
+        originals: &HashMap<&str, &str>,
+    ) -> Value {
+        match value {
+            Value::Array(array) => json!(
+                array
+                    .iter()
+                    .map(|v| visit(v, entries, session, originals))
+                    .collect::<Vec<_>>()
+            ),
+            Value::Object(object) => Value::Object(
+                object
+                    .iter()
+                    .map(|(k, v)| (k.clone(), visit(v, entries, session, originals)))
+                    .collect(),
+            ),
+            Value::String(s) if s == session => json!("@fork-session"),
+            Value::String(s) if originals.contains_key(s.as_str()) => {
+                json!(format!("@message:{}", originals[s.as_str()]))
+            }
+            Value::String(s)
+                if entries
+                    .iter()
+                    .any(|e| e.get("forkedFrom").is_none() && e["uuid"] == *s) =>
+            {
+                json!("@metadata-uuid")
+            }
+            Value::String(s)
+                if s.len() > 10
+                    && s.as_bytes()[4] == b'-'
+                    && s.as_bytes()[10] == b'T'
+                    && s != "2026-01-01T00:00:00.000Z" =>
+            {
+                json!("@fork-time")
+            }
+            _ => value.clone(),
+        }
+    }
+    visit(&json!(entries), entries, session, &originals)
+}
+
+#[test]
+fn released_claude_target_planning_matches_all_session_cases() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/claude-rewind-oracle.json"
+    ))
+    .unwrap();
+    let mut checked = 0;
+    for case in fixture["cases"].as_array().unwrap() {
+        let input = &case["input"];
+        let anchors = input["anchors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| ClaudeAnchor {
+                user_message_id: a["userMessageId"].as_str().unwrap().into(),
+                assistant_message_id: a["assistantMessageId"].as_str().map(str::to_owned),
+            })
+            .collect::<Vec<_>>();
+        let result = plan_rewind(
+            &anchors,
+            input["target"].as_str().unwrap(),
+            input["attachmentParent"].as_str(),
+        );
+        if input.get("failure").is_some() || input.get("forkSession").is_some() {
+            // These fixture cases exercise query/SDK rebind seams, not this pure
+            // planner; validate the planner against the actual SDK fork call.
+            if let Some(call) = case["calls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["method"] == "fork")
+            {
+                assert!(
+                    matches!(result,Ok(ClaudeRewindPlan::Fork{ref message_id,..}) if *message_id==call["upToMessageId"])
+                );
+            }
+            continue;
+        }
+        match result {
+            Ok(ClaudeRewindPlan::Fresh) => assert_eq!(
+                case["result"]["cut"],
+                json!({"kind":"after","retainedMessageId":null})
+            ),
+            Ok(ClaudeRewindPlan::Fork { message_id, cut }) => {
+                assert_eq!(
+                    serde_json::to_value(cut).unwrap(),
+                    case["result"]["cut"],
+                    "{input}"
+                );
+                let call = case["calls"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|c| c["method"] == "fork")
+                    .unwrap();
+                assert_eq!(message_id, call["upToMessageId"], "{input}");
+            }
+            Err(_) => assert!(case["result"].get("error").is_some(), "{case}"),
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 22);
+}
+
+#[tokio::test]
+async fn real_claude_sdk_fork_files_match_including_remapping_and_source_immutability() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/claude-fork-oracle.json"
+    ))
+    .unwrap();
+    let mut checked = 0;
+    for case in fixture["cases"].as_array().unwrap() {
+        let temp = tempfile::tempdir().unwrap();
+        let input = &case["input"];
+        let mut bytes = input["raw"].as_str().unwrap_or("").as_bytes().to_vec();
+        for entry in input["entries"].as_array().unwrap() {
+            bytes.extend(serde_json::to_vec(entry).unwrap());
+            bytes.push(b'\n');
+        }
+        let source = temp.path().join(format!("{SOURCE}.jsonl"));
+        std::fs::write(&source, &bytes).unwrap();
+        let transcript = store(temp.path()).await.read(SOURCE.into()).await.unwrap();
+        let result = transcript
+            .fork(input["target"].as_str().map(str::to_owned))
+            .await;
+        if case["output"]["kind"] == "error" {
+            assert!(result.is_err(), "{}", input["name"]);
+        } else {
+            let prepared = result.unwrap();
+            let handle = prepared.persistence().clone();
+            assert_ne!(handle.native_id, SOURCE);
+            assert_eq!(handle.cwd, temp.path());
+            let actual = fork_entries(temp.path(), &handle.native_id);
+            assert_eq!(
+                normalized(&actual, &handle.native_id),
+                case["output"]["normalizedEntries"],
+                "{}",
+                input["name"]
+            );
+            let permissions =
+                std::fs::metadata(temp.path().join(format!("{}.jsonl", handle.native_id)))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777;
+            assert_eq!(permissions, 0o600);
+            drop(prepared);
+            assert!(
+                !temp
+                    .path()
+                    .join(format!("{}.jsonl", handle.native_id))
+                    .exists()
+            );
+        }
+        assert_eq!(std::fs::read(source).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+        checked += 1;
+    }
+    assert_eq!(checked, 22);
+}
+
+#[tokio::test]
+async fn actual_transcript_rewind_skips_unanswered_turns_and_fresh_session_is_private() {
+    let temp = tempfile::tempdir().unwrap();
+    let bytes = write_source(
+        temp.path(),
+        &[
+            row(1, "user", None),
+            row(2, "assistant", Some(1)),
+            row(3, "user", Some(2)),
+            row(4, "user", Some(3)),
+            row(5, "assistant", Some(4)),
+        ],
+    );
+    let store = store(temp.path()).await;
+    let transcript = store.read(SOURCE.into()).await.unwrap();
+    let (fork, cut) = transcript.rewind(id(4)).await.unwrap();
+    assert_eq!(
+        cut,
+        ConversationRewindCut::After {
+            retained_message_id: Some(id(1))
+        }
+    );
+    let fork_id = fork.persistence().native_id.clone();
+    assert_eq!(fork_entries(temp.path(), &fork_id).len(), 3);
+    let committed = fork.commit();
+    assert_eq!(committed.native_id, fork_id);
+    assert!(temp.path().join(format!("{fork_id}.jsonl")).exists());
+    let (fresh, cut) = store
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .rewind(id(1))
+        .await
+        .unwrap();
+    assert_eq!(
+        cut,
+        ConversationRewindCut::After {
+            retained_message_id: None
+        }
+    );
+    assert!(fresh.is_fresh());
+    assert!(fork_entries(temp.path(), &fresh.persistence().native_id).is_empty());
+    drop(fresh);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        bytes
+    );
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
+}
+
+#[tokio::test]
+async fn transcript_budget_failures_symlinks_and_unsupported_records_never_create_a_fork() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join(format!("{SOURCE}.jsonl"));
+    let bytes = write_source(
+        temp.path(),
+        &[row(1, "user", None), row(2, "assistant", Some(1))],
+    );
+    for limits in [
+        TranscriptLimits {
+            file_bytes: bytes.len() - 1,
+            ..TranscriptLimits::default()
+        },
+        TranscriptLimits {
+            line_bytes: 16,
+            ..TranscriptLimits::default()
+        },
+        TranscriptLimits {
+            entries: 1,
+            ..TranscriptLimits::default()
+        },
+    ] {
+        let store = ClaudeTranscriptStore::open(temp.path().into(), temp.path().into(), limits)
+            .await
+            .unwrap();
+        assert_eq!(
+            store.read(SOURCE.into()).await.unwrap_err(),
+            TranscriptError::Budget
+        );
+    }
+    let store = store(temp.path()).await;
+    for kind in [
+        "content-replacement",
+        "history-suppression",
+        "atis-latch",
+        "tools-used",
+        "data-flow-records",
+        "data-flow-incomplete",
+        "derived-from",
+        "relocated",
+    ] {
+        write_source(
+            temp.path(),
+            &[
+                row(1, "user", None),
+                json!({"type":kind,"sessionId":SOURCE}),
+            ],
+        );
+        assert_eq!(
+            store.read(SOURCE.into()).await.unwrap_err(),
+            TranscriptError::Unsupported
+        );
+    }
+    for (field, value) in [
+        ("compactMetadata", json!({"preservedMessages":{}})),
+        ("fold", json!({"command":{"source_uuid":id(1)}})),
+        ("subtype", json!("compact_boundary")),
+    ] {
+        let mut bad = row(1, "system", None);
+        bad[field] = value;
+        write_source(temp.path(), &[bad]);
+        assert_eq!(
+            store.read(SOURCE.into()).await.unwrap_err(),
+            TranscriptError::Unsupported
+        );
+    }
+    let mut bad = row(1, "user", None);
+    bad["sessionId"] = json!("foreign");
+    write_source(temp.path(), &[bad]);
+    assert_eq!(
+        store.read(SOURCE.into()).await.unwrap_err(),
+        TranscriptError::Invalid
+    );
+    std::fs::remove_file(&source).unwrap();
+    let outside = temp.path().join("outside");
+    std::fs::write(&outside, &bytes).unwrap();
+    symlink(&outside, &source).unwrap();
+    assert_eq!(
+        store.read(SOURCE.into()).await.unwrap_err(),
+        TranscriptError::Invalid
+    );
+    std::fs::remove_file(&source).unwrap();
+    std::fs::create_dir(&source).unwrap();
+    assert_eq!(
+        store.read(SOURCE.into()).await.unwrap_err(),
+        TranscriptError::Invalid
+    );
+    std::fs::remove_dir(&source).unwrap();
+    use std::os::unix::ffi::OsStrExt;
+    let cpath = std::ffi::CString::new(source.as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+    assert_eq!(
+        store.read(SOURCE.into()).await.unwrap_err(),
+        TranscriptError::Invalid
+    );
+    assert_eq!(
+        store.read("../../outside".into()).await.unwrap_err(),
+        TranscriptError::Invalid
+    );
+}
+
+#[tokio::test]
+async fn pinned_directory_and_output_budget_preserve_source_and_cleanup_on_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("project");
+    std::fs::create_dir(&dir).unwrap();
+    let bytes = write_source(&dir, &[row(1, "user", None), row(2, "assistant", Some(1))]);
+    let store = store(&dir).await;
+    let moved = temp.path().join("moved");
+    std::fs::rename(&dir, &moved).unwrap();
+    let elsewhere = temp.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    symlink(&elsewhere, &dir).unwrap();
+    let fork = store
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .fork(Some(id(2)))
+        .await
+        .unwrap();
+    let fork_id = fork.persistence().native_id.clone();
+    assert!(moved.join(format!("{fork_id}.jsonl")).exists());
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+    drop(fork);
+    let bounded = ClaudeTranscriptStore::open(
+        moved.clone(),
+        moved.clone(),
+        TranscriptLimits {
+            file_bytes: bytes.len(),
+            ..TranscriptLimits::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        bounded
+            .read(SOURCE.into())
+            .await
+            .unwrap()
+            .fork(Some(id(2)))
+            .await
+            .unwrap_err(),
+        TranscriptError::Budget
+    );
+    assert_eq!(std::fs::read_dir(&moved).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read(moved.join(format!("{SOURCE}.jsonl"))).unwrap(),
+        bytes
+    );
+}
+
+#[tokio::test]
+async fn released_sdk_replays_rust_forks_without_a_query_or_model() {
+    let temp = tempfile::tempdir().unwrap();
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/claude-fork-oracle.json"
+    ))
+    .unwrap();
+    let mut prepared = Vec::new();
+    let mut jobs = Vec::new();
+    for (index, case) in fixture["cases"].as_array().unwrap().iter().enumerate() {
+        if case["output"]["kind"] != "forked" {
+            continue;
+        }
+        let dir = temp.path().join(index.to_string());
+        std::fs::create_dir(&dir).unwrap();
+        write_source(&dir, case["input"]["entries"].as_array().unwrap());
+        let fork = store(&dir)
+            .await
+            .read(SOURCE.into())
+            .await
+            .unwrap()
+            .fork(case["input"]["target"].as_str().map(str::to_owned))
+            .await
+            .unwrap();
+        jobs.push(json!({"name":case["input"]["name"],"sessionId":fork.persistence().native_id,"path":dir.join(format!("{}.jsonl",fork.persistence().native_id))}));
+        prepared.push(fork);
+    }
+    let manifest = temp.path().join("jobs.json");
+    std::fs::write(&manifest, serde_json::to_vec(&jobs).unwrap()).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = tokio::process::Command::new("node")
+        .arg(root.join("scripts/rp-3h-claude-fork-reader.mjs"))
+        .arg(manifest)
+        .current_dir(&root)
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["passed"], true);
+    assert_eq!(result["cases"].as_array().unwrap().len(), 18);
+    drop(prepared);
+}
+
+#[test]
+fn cancellation_of_a_blocking_fork_drops_the_prepared_private_file() {
+    // One blocking slot lets this deterministically cancel an in-flight fork
+    // while its work is queued, then verify the detached result's RAII cleanup.
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    write_source(
+        temp.path(),
+        &[row(1, "user", None), row(2, "assistant", Some(1))],
+    );
+    rt.block_on(async {
+        let transcript = store(temp.path()).await.read(SOURCE.into()).await.unwrap();
+        let (entered, waiting) = tokio::sync::oneshot::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            entered.send(()).unwrap();
+            released.recv().unwrap();
+        });
+        waiting.await.unwrap();
+        let fork = tokio::spawn(transcript.fork(Some(id(2))));
+        tokio::task::yield_now().await;
+        fork.abort();
+        assert!(fork.await.unwrap_err().is_cancelled());
+        release.send(()).unwrap();
+        blocker.await.unwrap();
+        // A sentinel on the same single slot waits until the orphaned fork result
+        // has been dropped; no timing sleeps or filesystem polling are needed.
+        tokio::task::spawn_blocking(|| {}).await.unwrap();
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    });
+}
+
+#[tokio::test]
+async fn anchors_exclude_synthetic_tool_and_sidechain_rows_and_steer_uses_its_parent() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut synthetic = row(3, "user", Some(2));
+    synthetic["isMeta"] = json!(true);
+    let mut tool = row(4, "user", Some(3));
+    tool["message"]["content"] =
+        json!([{"type":"tool_result","tool_use_id":"tool","content":"offline"}]);
+    let mut side = row(5, "assistant", Some(4));
+    side["isSidechain"] = json!(true);
+    let attachment = json!({"type":"attachment","uuid":id(6),"parentUuid":id(2),"sessionId":SOURCE,"attachment":{"type":"queued_command","source_uuid":id(7),"prompt":"offline"}});
+    let bytes = write_source(
+        temp.path(),
+        &[
+            row(1, "user", None),
+            row(2, "assistant", Some(1)),
+            synthetic,
+            tool,
+            side,
+            attachment,
+            row(8, "assistant", Some(6)),
+        ],
+    );
+    let transcript = store(temp.path()).await.read(SOURCE.into()).await.unwrap();
+    assert_eq!(
+        transcript.anchors(),
+        vec![ClaudeAnchor {
+            user_message_id: id(1),
+            assistant_message_id: Some(id(8))
+        }]
+    );
+    assert_eq!(
+        transcript.plan(&id(7)).unwrap(),
+        ClaudeRewindPlan::Fork {
+            message_id: id(2),
+            cut: ConversationRewindCut::AtTarget {}
+        }
+    );
+    let (fork, cut) = transcript.rewind(id(7)).await.unwrap();
+    assert_eq!(cut, ConversationRewindCut::AtTarget {});
+    assert_eq!(
+        fork_entries(temp.path(), &fork.persistence().native_id).len(),
+        3
+    );
+    drop(fork);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        bytes
+    );
+}
