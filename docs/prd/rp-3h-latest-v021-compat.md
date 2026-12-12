@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 37 轮正式迭代；`2d52a01` 固定提交的 125组/793项 workspace 测试通过，严格 Clippy 失败已独立归档，修复后正在新提交验收。已补齐合并队列原生 prompt 身份与批次恢复边界；私有 fork 的 Daemon 持久事务、Pi/公开 rewind、完整 discovery 与配置/工具合同仍待完成。
+- 状态：第 41 轮正式迭代；Storage 固定 `5939a38` 的11步门禁已归档，Daemon fork恢复/fresh启动已提交 `7160140`（53组435项Daemon回归及workspace严格Clippy/fmt通过）。继续补强fresh可恢复证据与连续fork验收；子Agent退休、Pi/公开rewind、完整discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -578,3 +578,9 @@ fresh无文件/无保留prompt，仍记录来源session身份，映射为空；p
 fresh target 在同一 AgentRecord 写 `providerFreshSessionId`，严格绑定 Claude target UUID/provider/cwd；首次实际启动使用 `--session-id`，无源 resume、不预建空文件。若进程已建目标 transcript 但持久 fresh 标记尚未清理，重启仅在受信 home/cwd 的精确目标文件完整有界可读时改用 `--resume`，防止二次 `--session-id` 冲突；missing 使用 fresh，symlink/非普通文件/损坏/超预算拒绝，不扫描其他目录。原生 persistence 只允许与 fresh 目标一致，且仅在目标 transcript 已可恢复时清标记；仍无文件则保留标记，避免 initialize 先于落文件的崩溃窗口。普通 persistence 更新继续受 run token 栅栏。切换 Provider 必须清掉 fresh 字段，不可把 Claude 身份带到目标。
 
 验收使用隔离真实 prepared 文件与离线 native peer，覆盖普通/fresh、两次 fork、writer/启动恢复、目标重复恢复、错 provider/cwd/UUID/fresh 拒绝、AgentRecord 写失败及修复重试、调用方取消、control 提交前后不确定结果、一次退休/旧快照固定/原字节不变；fresh 首 prompt/已落文件但未清标记重启/错身份回收/后续确认写入不可变代次均须验证。Storage 故障回归与真实 CLI 随机回环 API 门禁按独立阶段保留，不以本轮定向测试冒充最终全树/51步/三轮性能通过。`timelineRewindOperations` 保持关闭。
+
+## 57. 第41轮 fresh可恢复证据与连续fork验收（实现前）
+
+`7160140`已完成§56接线；其源码未变的Daemon全目标53组435项测试、workspace all-targets严格Clippy及fmt已通过。现有解析器为了匹配发布SDK，会忽略坏JSON和无类型记录，因此“文件存在且read成功”本身不是fresh可以安全改用resume的证据。本阶段收紧仅用于fresh恢复的探针：精确UUID文件必须在完整有界读取后至少含一条被验证的主链user/assistant消息（带对应role/content和精确sessionId）；空、全坏行、仅metadata/未知记录/sidechain、外来session及缺少消息体均拒绝。文件不存在仍允许保留fresh身份首次启动。普通历史读取保持发布SDK的忽略坏行合同，不改其Oracle预期。
+
+Daemon补测已有目标文件但fresh标记尚存时真正重开dispatcher：必须只启动同UUID的resume，保留原始timeline和旧native源、完成后清标记；启动输出错身份必须回收进程并拒绝新receipt/新prompt。补测两次真实prepared fork在同一writer与中间dispatcher重启后的连续提交：每次用当前UUID映射、各一次退休，旧快照/JSONL/所有源文件逐字节不变，后续prompt确认进入最新身份代次。运行中或已归档Agent拒绝提交并清理未接管目标文件。固定阶段门禁在干净提交上串行执行Daemon/Storage/Provider消费者、workspace严格Clippy/fmt及6个Oracle，记录实际日志摘要和测试计数。上述为内部恢复阶段，不代替子Agent/Pi/公开SDK rewind或最终性能验收。

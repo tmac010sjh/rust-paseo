@@ -551,7 +551,18 @@ async fn claude_fork_dropped_response_keeps_admitted_file_and_rejected_source_cl
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn claude_fresh_restart_rejects_unreadable_native_target_without_a_new_receipt() {
-    for scenario in ["symlink", "fifo", "directory", "oversize"] {
+    for scenario in [
+        "symlink",
+        "fifo",
+        "directory",
+        "oversize",
+        "empty",
+        "malformed",
+        "metadata",
+        "sidechain",
+        "foreign-session",
+        "missing-body",
+    ] {
         let f = Fixture::new().await;
         let (prepared, cut) = f.prepare(SOURCE, &uuid(1)).await;
         let target = prepared.persistence().native_id.clone();
@@ -564,10 +575,36 @@ async fn claude_fresh_restart_rejects_unreadable_native_target_without_a_new_rec
                 let name = std::ffi::CString::new(file.to_str().unwrap()).unwrap();
                 assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
             }
-            _ => fs::write(&file, vec![b'x'; 16 * 1024 * 1024 + 1]).unwrap(),
+            "oversize" => fs::write(&file, vec![b'x'; 16 * 1024 * 1024 + 1]).unwrap(),
+            "empty" => fs::write(&file, "").unwrap(),
+            "malformed" => fs::write(&file, "{partial\nnull\n{\"untyped\":true}\n").unwrap(),
+            "metadata" => fs::write(
+                &file,
+                format!(
+                    "{}\n",
+                    json!({"type":"custom-title","sessionId":target,"customTitle":"offline"})
+                ),
+            )
+            .unwrap(),
+            _ => {
+                let mut row = json!({"type":"user","uuid":uuid(200),"sessionId":target,"parentUuid":null,"message":{"role":"user","content":"offline"}});
+                match scenario {
+                    "sidechain" => row["isSidechain"] = json!(true),
+                    "foreign-session" => row["sessionId"] = json!(SOURCE),
+                    _ => {
+                        row.as_object_mut().unwrap().remove("message");
+                    }
+                }
+                fs::write(&file, format!("{row}\n")).unwrap();
+            }
         }
-        // A new receipt is persisted before a normal launch, but a rejected
-        // target must never submit a native prompt or clear its fresh marker.
+        let before = f
+            .timeline()
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap();
+        // Fresh validation precedes admission: rejection cannot create a new
+        // receipt or submit a native prompt, and must preserve the fresh marker.
         assert!(
             f.dispatcher
                 .provider_runs()
@@ -579,7 +616,218 @@ async fn claude_fresh_restart_rejects_unreadable_native_target_without_a_new_rec
             f.dispatcher.storage().agents.get(AGENT).unwrap().extra["providerFreshSessionId"],
             target
         );
+        let after = f
+            .timeline()
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap();
+        assert_eq!(after.head, before.head, "{scenario}");
+        assert_eq!(
+            after.view.rows().unwrap(),
+            before.view.rows().unwrap(),
+            "{scenario}"
+        );
         assert!(!f.home.path().join("provider-home/pid").exists());
+        f.dispatcher.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn claude_fresh_materialized_before_restart_resumes_exact_identity_and_rejects_wrong_init() {
+    for wrong_identity in [false, true] {
+        let mut f = Fixture::new().await;
+        let (prepared, cut) = f.prepare(SOURCE, &uuid(1)).await;
+        let target = prepared.persistence().native_id.clone();
+        f.commit("a", prepared, cut).await.unwrap();
+        let row = json!({"type":"user","uuid":uuid(200),"sessionId":target,"parentUuid":null,"message":{"role":"user","content":"offline"}});
+        fs::write(f.file(&target), format!("{row}\n")).unwrap();
+        f.dispatcher.shutdown().await;
+        if wrong_identity {
+            let peer = fs::read_to_string(&f.config.claude)
+                .unwrap()
+                .replace(
+                    "        emit({'type': 'control_response'",
+                    &format!(
+                        "        emit({{'type': 'system', 'subtype': 'init', 'session_id': '{}'}})\n        emit({{'type': 'control_response'",
+                        uuid(999)
+                    ),
+                );
+            fs::write(&f.config.claude, peer).unwrap();
+        }
+        f.dispatcher = SessionDispatcher::open_with_providers(f.home.path(), f.config.clone())
+            .await
+            .unwrap();
+        let before = f
+            .timeline()
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap();
+        assert_eq!(
+            f.dispatcher.storage().agents.get(AGENT).unwrap().extra["providerFreshSessionId"],
+            target
+        );
+        if wrong_identity {
+            assert!(
+                f.dispatcher
+                    .provider_runs()
+                    .send(&json!({"agentId":AGENT,"messageId":"rejected","text":"offline"}))
+                    .await
+                    .is_err()
+            );
+            let after = f
+                .timeline()
+                .request(AGENT, Command::Snapshot)
+                .await
+                .unwrap();
+            assert_eq!(after.head, before.head);
+            assert_eq!(
+                f.dispatcher.storage().agents.get(AGENT).unwrap().extra["providerFreshSessionId"],
+                target
+            );
+            let pid: i32 = fs::read_to_string(f.home.path().join("provider-home/pid"))
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(
+                unsafe { libc::kill(pid, 0) },
+                -1,
+                "wrong native identity must be reaped"
+            );
+            let wire = fs::read_to_string(f.home.path().join("provider-home/wire.jsonl")).unwrap();
+            assert!(
+                !wire
+                    .lines()
+                    .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                    .any(|frame| frame["type"] == "user")
+            );
+        } else {
+            f.send("restart").await;
+            assert!(
+                !f.dispatcher
+                    .storage()
+                    .agents
+                    .get(AGENT)
+                    .unwrap()
+                    .extra
+                    .contains_key("providerFreshSessionId")
+            );
+        }
+        let argv: Vec<String> = serde_json::from_slice(
+            &fs::read(f.home.path().join("provider-home/argv.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(argv.windows(2).any(|pair| pair == ["--resume", &target]));
+        assert!(!argv.iter().any(|arg| arg == "--session-id"));
+        f.dispatcher.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn claude_fork_second_writer_commit_after_restart_uses_current_prompt_mapping() {
+    let mut f = Fixture::new().await;
+    let raw = f.raw();
+    let original = fs::read(f.file(SOURCE)).unwrap();
+    let old = f
+        .timeline()
+        .request(AGENT, Command::Snapshot)
+        .await
+        .unwrap();
+    let (prepared, cut) = f.prepare(SOURCE, &uuid(5)).await;
+    let first = prepared.persistence().native_id.clone();
+    f.commit("c", prepared, cut).await.unwrap();
+    let first_bytes = fs::read(f.file(&first)).unwrap();
+    f.dispatcher.shutdown().await;
+    f.dispatcher = SessionDispatcher::open_with_providers(f.home.path(), f.config.clone())
+        .await
+        .unwrap();
+    let store = ClaudeTranscriptStore::open(
+        f.directory.clone(),
+        f.home.path().into(),
+        TranscriptLimits::default(),
+    )
+    .await
+    .unwrap();
+    let history = store.read(first.clone()).await.unwrap();
+    let second_prompt = history.provider_prompt_ids()[1].clone();
+    assert_ne!(second_prompt, uuid(3));
+    let (prepared, cut) = f.prepare(&first, &second_prompt).await;
+    let second = prepared.persistence().native_id.clone();
+    let replay = prepared.prompt_rebind().replay_prompt_ids().to_vec();
+    assert_ne!(second, first);
+    let committed = f.commit("b", prepared, cut).await.unwrap();
+    assert_eq!(committed, json!({"seq":5,"retireFromSeq":2}));
+    assert_eq!(
+        f.dispatcher.storage().agents.get(AGENT).unwrap().extra["providerResume"]["native_id"],
+        second
+    );
+    let control = f
+        .dispatcher
+        .storage()
+        .timelines
+        .control(AGENT)
+        .await
+        .unwrap();
+    assert_eq!(control.retirements.len(), 2);
+    assert!(control.rewind.is_none() && control.claude_rewind_redo.is_none());
+    assert_eq!(old.view.size(), 3);
+    assert_eq!(old.manifest.replay("claude".into()).unwrap().size(), 3);
+    assert_eq!(f.raw(), raw);
+    assert_eq!(fs::read(f.file(SOURCE)).unwrap(), original);
+    assert_eq!(fs::read(f.file(&first)).unwrap(), first_bytes);
+    f.send("after-second").await;
+    let current = store.read(second.clone()).await.unwrap();
+    assert!(current.provider_prompt_ids().starts_with(&replay));
+    assert_eq!(current.provider_prompt_ids().len(), replay.len() + 1);
+    assert_eq!(fs::read(f.file(&first)).unwrap(), first_bytes);
+    let rows = f
+        .timeline()
+        .request(AGENT, Command::Snapshot)
+        .await
+        .unwrap()
+        .view
+        .rows()
+        .unwrap();
+    assert!(
+        rows.iter()
+            .any(|row| row["item"]["messageId"] == "after-second"
+                && row["providerMessageId"] == *current.provider_prompt_ids().last().unwrap())
+    );
+    f.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn claude_fork_busy_or_archived_source_rejects_before_file_ownership_or_retirement() {
+    for archived in [false, true] {
+        let f = Fixture::new().await;
+        let (prepared, cut) = f.prepare(SOURCE, &uuid(5)).await;
+        let rejected = prepared.persistence().native_id.clone();
+        if archived {
+            f.dispatcher
+                .storage()
+                .agents
+                .update(AGENT, |record| {
+                    record.archived_at = Some(now());
+                    Ok(())
+                })
+                .await
+                .unwrap();
+        } else {
+            f.timeline().begin_run(AGENT, json!({"type":"timeline","provider":"claude","turnId":"active","item":{"type":"user_message","messageId":"active","text":"offline"}}), "fingerprint".into()).await.unwrap();
+        }
+        assert!(f.commit("c", prepared, cut).await.is_err());
+        assert!(!f.file(&rejected).exists());
+        let control = f
+            .dispatcher
+            .storage()
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap();
+        assert!(control.retirements.is_empty() && control.claude_rewind_redo.is_none());
+        assert_eq!(
+            f.dispatcher.storage().agents.get(AGENT).unwrap().extra["providerResume"]["native_id"],
+            SOURCE
+        );
         f.dispatcher.shutdown().await;
     }
 }

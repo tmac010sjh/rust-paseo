@@ -156,7 +156,8 @@ impl ClaudeTranscriptStore {
     }
 
     /// Probe only the exact UUID in this pinned trusted directory. Missing is a
-    /// reserved fresh identity; every existing file must pass the full reader.
+    /// reserved fresh identity; an existing target must contain a validated
+    /// main-chain message before a fresh identity may be resumed.
     pub async fn has_transcript(&self, session_id: String) -> Result<bool> {
         let store = self.clone();
         tokio::task::spawn_blocking(move || {
@@ -178,7 +179,24 @@ impl ClaudeTranscriptStore {
                     Err(TranscriptError::Invalid)
                 };
             }
-            store.read_sync(&session_id)?;
+            let transcript = store.read_sync(&session_id)?;
+            // The SDK-compatible reader ignores malformed JSON and unknown
+            // records. Its successful return alone does not prove that the CLI
+            // can resume this fresh identity after a partial file creation.
+            let resumable = transcript.entries.iter().any(|entry| {
+                let kind = entry["type"].as_str().unwrap_or("");
+                matches!(kind, "user" | "assistant")
+                    && entry["sessionId"] == session_id
+                    && entry["isSidechain"] != true
+                    && entry["parentToolUseID"].is_null()
+                    && entry["parent_tool_use_id"].is_null()
+                    && entry["message"]["role"] == kind
+                    && (entry["message"]["content"].is_string()
+                        || entry["message"]["content"].is_array())
+            });
+            if !resumable {
+                return Err(TranscriptError::Invalid);
+            }
             Ok(true)
         })
         .await
@@ -271,7 +289,8 @@ impl ClaudeTranscriptStore {
 }
 
 /// Check a host-selected config/cwd's exact target, without directory discovery.
-/// Only absence returns false; all existing targets must be fully readable.
+/// Only absence returns false; all existing targets must contain recoverable
+/// main-chain message evidence in the fully bounded reader.
 pub async fn claude_transcript_exists(
     config: PathBuf,
     cwd: PathBuf,
