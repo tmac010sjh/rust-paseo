@@ -3,6 +3,8 @@
 from pathlib import Path
 import os
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -30,6 +32,38 @@ class Round35GateTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             gate = runpy.run_path(str(SCRIPT))
         self.assertEqual(Path(gate["ENV"]["CARGO_TARGET_DIR"]), gate["OUT"] / "cargo")
+
+    def test_native_consumers_execute_probe_from_absolute_and_relative_caller_targets(self):
+        root = SCRIPT.parent.parent
+        for name in ("native", "query"):
+            # Execute the actual consumer with a rejecting sentinel binary. A
+            # stale target fallback would run a different probe and miss marker.
+            # No CLI process or model is needed to verify artifact selection.
+            for relative in (False, True):
+                with self.subTest(consumer=name, relative=relative):
+                    with tempfile.TemporaryDirectory(prefix="probe target ", dir=root / "target") as directory:
+                        target = Path(directory)
+                        probe = target / "debug/examples/claude_rewind_probe"
+                        probe.parent.mkdir(parents=True)
+                        marker = target / "selected"
+                        probe.write_text(
+                            f"#!{sys.executable}\n"
+                            "from pathlib import Path\n"
+                            f"Path({str(marker)!r}).write_text('selected')\n"
+                            "raise SystemExit(19)\n"
+                        )
+                        probe.chmod(0o700)
+                        result = subprocess.run(
+                            ["node", f"scripts/rp-3h-claude-{name}-e2e.mjs"],
+                            cwd=root,
+                            env=dict(os.environ, CARGO_TARGET_DIR=str(target.relative_to(root) if relative else target), RP3H_CLAUDE_BINARY=str(probe)),
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,
+                            text=True,
+                            timeout=30,
+                        )
+                        self.assertTrue(marker.exists(), result.stderr[-2048:])
+                        self.assertNotEqual(result.returncode, 0, "sentinel rejection must propagate")
 
 
 if __name__ == "__main__":

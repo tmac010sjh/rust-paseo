@@ -510,6 +510,8 @@ Daemon 在已持久 receipt 的 run token 下关联准确 turn，仅对同一 tu
 
 本阶段初次定向测试发现直接比较内部 projection（包含 providerMessageId）和缺省 feature 的 null/false 口径不当；修正为真实协议序列化后的公开字段比较、feature 不为 true，并重新验证。最终定向 15 项通过：Storage 6 项、原子写三故障注入 1 项、Daemon 身份 4 项及旧 Claude 恢复 4 项；单独 CLI doctest 重建复验通过，原 E0463 未再现。真实 Node enrichment 三步连续 `--write` / `--check` 相等。固定新提交后执行 `scripts/rp-3h-round35-verify.py` 的47步完整门禁（新增身份Oracle），日志摘要/实际结果独立归档后才能宣称整树通过。
 
+第 36 轮执行前核对：`287f8e1` 旧门禁实际仍在 CLI doctest 报 E0463，105 组/790 项测试通过、后续 46 步未跑，不能以单独 doctest 通过替代全树验收。`9c552de` 已调整门禁为先 workspace doctest、再 all-targets、继承调用者 target、统一 `-j 2`，实际新增独立 doctest 后共有 48 步。发现 `scripts/rp-3h-claude-{native,query}-e2e.mjs` 仍硬编码旧 target，可能跨构建图消费探针；先修正两者按 Cargo 语义继承调用者 `CARGO_TARGET_DIR`（相对路径按启动目录解析，缺省保留任务专用磁盘 target），再执行任何原生复验。用带空格的绝对/相对临时 target 中的拒绝式探针验证真实脚本选择，测试不启动真实 CLI、不调用模型；真实 CLI 验证仍需临时 home / 随机回环 API，并记录实际 probe SHA-256。完整门禁显式使用任务指定 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1`；固定 revision、日志摘要和实际结果单独归档于 `docs/validation/rp-3h-round36-*.json`，不能冒称旧 `287f8e1` 的门禁通过。本轮不因构建图修复开放 rewind feature。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

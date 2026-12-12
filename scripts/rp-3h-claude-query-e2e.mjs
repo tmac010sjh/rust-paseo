@@ -20,7 +20,7 @@ const metadataCases=process.argv.includes('--metadata');
 const compactionCases=process.argv.includes('--compaction');
 assert(!(metadataCases&&compactionCases),'Choose a single native fixture matrix');
 const logger={child(){return this;},info(){},warn(){},error(){},debug(){},trace(){}};
-const target='/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat';
+const target=path.resolve(process.env.CARGO_TARGET_DIR||'/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat');
 const probe=path.join(target,'debug/examples/claude_rewind_probe');
 const cli=process.env.RP3H_CLAUDE_BINARY??'/home/ubuntu/.local/bin/claude';
 const sha256=async file=>createHash('sha256').update(await readFile(file)).digest('hex');

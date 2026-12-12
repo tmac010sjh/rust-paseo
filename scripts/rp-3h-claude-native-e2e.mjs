@@ -9,8 +9,9 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
-const target='/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat';
+const target=path.resolve(process.env.CARGO_TARGET_DIR||'/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat');
 const probe=path.join(target,'debug/examples/claude_rewind_probe');
+const probeSha256=createHash('sha256').update(await readFile(probe)).digest('hex');
 const cli=process.env.RP3H_CLAUDE_BINARY??'/home/ubuntu/.local/bin/claude';
 const cliSha256=createHash('sha256').update(await readFile(cli)).digest('hex');
 const source='00000000-0000-4000-8000-000000000100';
@@ -74,7 +75,7 @@ try{
   results.push({case:name,fresh:prepared.fresh,cut:prepared.cut,initialized:native.initialized,identityInInitialize:native.sessionId!==null,sourceUnchanged:true});
  }
  assert.equal(generationRequests,0);
- const out={reference_prd:'docs/prd/rp-3h-latest-v021-compat.md §45',cliSha256,scope:'actual local Claude CLI initialize only, no prompt or model; not Daemon rebind',limitations:['CLI initialize omits session_id, so actual bound identity is not claimed','No generation or running query rebind'],external_models:false,production_access:false,temporary_home:true,requestsToLocalDenyServer:requests,generationRequests,passed:true,cases:results};
+ const out={reference_prd:'docs/prd/rp-3h-latest-v021-compat.md §45',cliSha256,probeSha256,scope:'actual local Claude CLI initialize only, no prompt or model; not Daemon rebind',limitations:['CLI initialize omits session_id, so actual bound identity is not claimed','No generation or running query rebind'],external_models:false,production_access:false,temporary_home:true,requestsToLocalDenyServer:requests,generationRequests,passed:true,cases:results};
  if(process.argv.includes('--write'))await writeFile('docs/validation/rp-3h-round28-native.json',JSON.stringify(out,null,2)+'\n');
  console.log(JSON.stringify(out));
 }finally{for(const child of children)await stop(child);await new Promise(resolve=>deny.close(resolve));await rm(temp,{recursive:true,force:true});}
