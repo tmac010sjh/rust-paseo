@@ -347,6 +347,10 @@ impl ClaudeTranscript {
                         .position(|e| e["attachment"]["source_uuid"] == target)
                 })
                 .ok_or(TranscriptError::Target)?;
+            let cut = entries[index]["uuid"]
+                .as_str()
+                .expect("validated ID")
+                .to_owned();
             entries.truncate(index + 1);
             // The SDK drops an unfinished ordinary compaction after the last
             // conversation message, but keeps durationMs=0 self-anchored micro
@@ -389,6 +393,20 @@ impl ClaudeTranscript {
                     entries.truncate(end);
                 }
             }
+            // SDK DUe clears preserved state that points at the cut itself.
+            for entry in &mut entries {
+                if ordinary_boundary(entry)
+                    && compact_anchor(entry) == Some(cut.as_str())
+                    && let Some(metadata) = entry
+                        .get_mut("compactMetadata")
+                        .and_then(Value::as_object_mut)
+                {
+                    for field in ["preservedMessages", "preservedSegment", "postTokens"] {
+                        metadata.remove(field);
+                    }
+                }
+            }
+            crate::claude_topology::prune(&mut entries)?;
         }
         let mut uuids = HashMap::new();
         let mut by_id = HashMap::new();
@@ -701,7 +719,7 @@ fn compact_anchor(entry: &Value) -> Option<&str> {
         .unwrap_or(&metadata["preservedSegment"])["anchorUuid"]
         .as_str()
 }
-fn compact_references(entry: &Value) -> impl Iterator<Item = &Value> {
+pub(super) fn compact_references(entry: &Value) -> impl Iterator<Item = &Value> {
     entry["compactMetadata"]["preservedMessages"]["uuids"]
         .as_array()
         .into_iter()

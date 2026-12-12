@@ -236,7 +236,7 @@ async fn real_claude_sdk_fork_files_match_including_remapping_and_source_immutab
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
         checked += 1;
     }
-    assert_eq!(checked, 93);
+    assert_eq!(checked, 154);
 }
 
 #[tokio::test]
@@ -521,6 +521,34 @@ async fn compact_boundary_forks_match_sdk_tail_selection_and_uuid_remapping() {
 }
 
 #[tokio::test]
+async fn compaction_graph_work_is_bounded_without_creating_a_partial_fork() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut entries = vec![row(1, "user", None), row(2, "assistant", Some(1))];
+    for n in 3..2103 {
+        let mut boundary = row(n, "system", None);
+        boundary["subtype"] = json!("compact_boundary");
+        boundary["compactMetadata"] =
+            json!({"preservedMessages":{"anchorUuid":id(n),"uuids":[id(1),id(2)]}});
+        entries.push(boundary);
+    }
+    entries.push(row(2103, "user", Some(2)));
+    let bytes = write_source(temp.path(), &entries);
+    let result = store(temp.path())
+        .await
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .fork(Some(id(2103)))
+        .await;
+    assert_eq!(result.unwrap_err(), TranscriptError::Budget);
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        bytes
+    );
+}
+
+#[tokio::test]
 async fn transcript_budget_failures_symlinks_and_unsupported_records_never_create_a_fork() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join(format!("{SOURCE}.jsonl"));
@@ -721,7 +749,7 @@ async fn released_sdk_replays_rust_forks_without_a_query_or_model() {
     );
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["passed"], true);
-    assert_eq!(result["cases"].as_array().unwrap().len(), 89);
+    assert_eq!(result["cases"].as_array().unwrap().len(), 150);
     drop(prepared);
 }
 

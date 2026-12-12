@@ -34,6 +34,7 @@ pub mod antigravity_catalog;
 pub mod claude;
 mod claude_history;
 mod claude_metadata;
+mod claude_topology;
 pub mod claude_transcript;
 pub mod codex;
 pub mod contract;

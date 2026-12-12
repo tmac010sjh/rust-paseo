@@ -474,6 +474,10 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 在本机真实 Claude CLI 与随机回环合成 API 上验证已实现 compaction 范围的恢复上下文和连续 rewind，保留脱敏计数与文件摘要。Daemon 持久 rewind / 子 Agent 退休、Pi、公开 SDK rewind、discovery 通知/终端活动/config/tool policy 和最终三轮性能仍独立待验收，`timelineRewindOperations` 继续关闭。集成主干 `0806364` 已为祖先。
 
+阶段已实现定点前缀后的 preserved 状态清理及过时分支剔除；同一原生 assistant response 的其他片段与关联 tool_result 共同计入 live 集合，避免误删边界及实际上下文。图重连、遍历、剔除与片段合并共享 4194304 工作量上限，循环通过 visited 收敛；预算拒绝不创建目标文件。`claude_history` 3项与 `claude_transcript` 14项通过，包括154组官方 SDK 文件向量（150成功/4官方拒绝）、150份 Rust 文件的 SDK replay/恢复 IDs、源不可变和复杂图预算。Provider all-targets 严格 Clippy 通过，原 manifest unused `paseo-storage` 提示不变。fold 与原生目标别名的完整分支选择仍待后续，阶段不宣告任意 transcript 拓扑或公开 rewind 完成。
+
+另已独立核验 `8c2b2f39574fc0c8610b36e9f9820b9a04e318a3` 固定45步门禁的全部日志 SHA-256：112组769项workspace、严格 Clippy/fmt、26个Oracle、9组SDK/CLI与四组原生门禁通过且源码不变，归档于 `docs/validation/rp-3h-round31-final.json`；此旧结果不覆盖本阶段改动。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

@@ -92,6 +92,44 @@ metadataCase('lineage-replace',[derived([lineage]),derived([{type:'claude_code_s
 metadataCase('lineage-loss-accumulate',[derived([lineage]),derived([null,{type:'claude_code_session',id:id(901),via:'branch'}]),derived([{type:'claude_code_session',id:id(902),via:'fork'}],{v:99})]);
 metadataCase('lineage-loss-then-replace',[derived([null]),derived([lineage])]);
 metadataCase('lineage-ancestors-all-source',[flow([]),derived([lineage])],{entries:[...linear.slice(0,2),entry(3,'user',2,{forkedFrom:{sessionId:id(901),messageUuid:id(99)}}),entry(4,'assistant',3,{forkedFrom:{sessionId:id(902),messageUuid:id(99)}}),entry(5,'user',4,{isSidechain:true,forkedFrom:{sessionId:id(903),messageUuid:id(99)}}),flow([]),derived([lineage])]});
+// Compaction is topology, not a raw file-prefix cut (compat PRD §49).
+const compactCase=(name,entries,target)=>cases.push({name:`compact-${name}`,entries,target});
+for(const mode of ['simple','segment','messages','micro']){
+ const metadata=mode==='simple'?{trigger:'auto'}:mode==='segment'?{trigger:'auto',preservedSegment:{anchorUuid:id(3),headUuid:id(1),tailUuid:id(2)}}:{trigger:'auto',...(mode==='micro'?{durationMs:0}:{}),preservedMessages:{anchorUuid:id(3),uuids:[id(1),id(2)],allUuids:[id(1),id(2)]},runningTurnSends:[id(1)],postTokens:42};
+ const entries=[...linear.slice(0,2),entry(3,'system',null,{subtype:'compact_boundary',logicalParentUuid:id(2),compactMetadata:metadata}),entry(4,'user',3,{isCompactSummary:true}),entry(5,'assistant',4),entry(6,'user',5),entry(7,'assistant',6)];
+ for(const target of [id(2),id(3),id(4),id(5),id(6),id(7),null])compactCase(`${mode}-${target??'all'}`,entries,target);
+ compactCase(`${mode}-boundary-trailing`,entries.slice(0,3),id(3));
+ compactCase(`${mode}-branch`,[...entries,entry(8,'user',2),entry(9,'assistant',8)],id(9));
+}
+for(const suffix of [false,true])compactCase(`stale-${suffix}`, [...linear.slice(0,2),entry(6,'system',2,{subtype:'compact_boundary',compactMetadata:{trigger:'auto',preservedMessages:{anchorUuid:id(6),uuids:[id(1),id(2)]}}}),...linear.slice(2),...(suffix?[entry(7,'system',5,{subtype:'compact_boundary',logicalParentUuid:id(4),compactMetadata:{trigger:'auto'}})]:[])],suffix?id(7):id(5));
+compactCase('flow-boundary-uncovered',[...linear.slice(0,2),flow([],{snapshot:true}),entry(3,'system',null,{subtype:'compact_boundary',logicalParentUuid:id(2),compactMetadata:{trigger:'auto'}}),entry(4,'user',3),entry(5,'assistant',4)],id(5));
+compactCase('flow-boundary-covered',[...linear.slice(0,2),entry(3,'system',null,{subtype:'compact_boundary',logicalParentUuid:id(2),compactMetadata:{trigger:'auto'}}),entry(4,'user',3),entry(5,'assistant',4),flow([],{snapshot:true})],id(5));
+const boundary=(n,parent,metadata={trigger:'auto'},extra={})=>entry(n,'system',parent,{subtype:'compact_boundary',compactMetadata:metadata,...extra});
+for(const [name,durationMs,anchor] of [['zero-without-self-anchor',0,2],['string-zero','0',3],['boolean-zero',false,3],['nonzero',1,3],['null',null,3],['negative-zero',-0,3]]){
+ compactCase(name,[...linear.slice(0,2),boundary(3,null,{durationMs,preservedMessages:{anchorUuid:id(anchor),uuids:[id(1),id(2)]}},{logicalParentUuid:id(2)})],id(3));
+}
+for(const mode of ['segment','messages','micro']){
+ const preserved=mode==='segment'?{preservedSegment:{headUuid:id(1),anchorUuid:id(4),tailUuid:id(2)}}:{...(mode==='micro'?{durationMs:0}:{}),preservedMessages:{anchorUuid:id(4),uuids:[id(1),id(2)],allUuids:[id(1),id(2),id(99)]}};
+ // The cut is the preserved anchor, not the boundary's own ID.
+ compactCase(`cut-clears-${mode}`,[...linear.slice(0,2),boundary(3,null,{...preserved,postTokens:42,runningTurnSends:[id(2)]}),entry(4,'user',3)],id(4));
+}
+const stale=[...linear.slice(0,2),boundary(3,null),entry(4,'user',3,{isCompactSummary:true}),entry(5,'assistant',4),entry(6,'user',2),entry(7,'assistant',6)];
+compactCase('stale-progress-descendants',[...stale.slice(0,5),entry(8,'progress',5),entry(9,'attachment',8,{attachment:{type:'synthetic'}}),...stale.slice(5)],id(7));
+compactCase('stale-second-boundary',[...stale.slice(0,5),boundary(8,null),entry(9,'user',8),entry(10,'assistant',9),...stale.slice(5)],id(7));
+compactCase('stale-before-first-live',[boundary(8,null),entry(9,'user',8),entry(10,'assistant',9),...linear],id(5));
+compactCase('progress-preserved-reference',[entry(1,'user',null),entry(2,'progress',1),entry(3,'assistant',2),boundary(4,null,{preservedMessages:{anchorUuid:id(4),uuids:[id(1),id(2),id(3)],allUuids:[id(1),id(2),id(3)]},durationMs:0}),entry(5,'user',4)],id(5));
+compactCase('messages-missing-reference',[...linear.slice(0,2),boundary(3,null,{preservedMessages:{anchorUuid:id(3),uuids:[id(1),id(99)]}}),entry(4,'user',3)],id(4));
+compactCase('segment-missing-reference',[...linear.slice(0,2),boundary(3,null,{preservedSegment:{anchorUuid:id(3),headUuid:id(99),tailUuid:id(2)}}),entry(4,'user',3)],id(4));
+// Sibling fragments of one native assistant response remain part of replay even
+// when their raw parent chains differ. A stale boundary may own such a fragment.
+for(const variant of ['assistant','tool-parent','tool-source','tool-id']){
+ const assistant=entry(5,'assistant',4,{message:{role:'assistant',id:'shared-native',content:[{type:'tool_use',id:'synthetic-call',name:'Read',input:{}}]}});
+ const selected=entry(7,'assistant',6,{message:{role:'assistant',id:'shared-native',content:[{type:'text',text:'synthetic selected'}]}});
+ const result=entry(8,'user',variant==='tool-parent'?5:99,{...(variant==='tool-source'?{sourceToolAssistantUUID:id(5)}:{}),message:{role:'user',content:[{type:'tool_result',tool_use_id:'synthetic-call',content:'offline result'}]}});
+ compactCase(`sibling-${variant}`,[...stale.slice(0,4),assistant,stale[5],selected,...(variant==='assistant'?[]:[result]),entry(9,'user',7)],id(9));
+}
+compactCase('cycle-parent-graph',[entry(1,'user',2),entry(2,'assistant',1),boundary(3,null),entry(4,'user',2)],id(4));
+compactCase('cycle-preserved-graph',[...linear.slice(0,2),boundary(3,2,{preservedMessages:{anchorUuid:id(3),uuids:[id(1),id(2)]}}),entry(4,'user',2)],id(4));
 const temp=await mkdtemp(path.join(os.tmpdir(),'rp3h-claude-fork-'));
 const results=[];
 try{
@@ -118,7 +156,7 @@ try{
    output={kind:'forked',providerPromptIds:normalize(await publishedPromptIds(path.join(folder,`${result.sessionId}.jsonl`))),servedMessages:normalize(served),normalizedEntries:normalize(fork),rows:fork.filter(e=>e.forkedFrom).map(e=>({type:e.type,original:e.forkedFrom.messageUuid,parent:e.parentUuid?originals.get(e.parentUuid)??'unknown':null,isSidechain:e.isSidechain,forkedFromSource:e.forkedFrom.sessionId===sessionId,remappedUuid:e.uuid!==e.forkedFrom.messageUuid,sessionRebound:e.sessionId===result.sessionId,...(e.attachment?{attachment:normalize(e.attachment)}:{})})),metadata:fork.filter(e=>!e.forkedFrom).map(e=>e.type)};
   }catch(error){output={kind:'error',error:error.name};}
   assert.equal(await readFile(file,'utf8'),source);
-  results.push({input,output,sourceUnchanged:true});
+  results.push({input:JSON.parse(JSON.stringify(input)),output,sourceUnchanged:true});
  }
  const out={reference:'@getpaseo/server@0.21.0 realClaudeRewindSdk and bundled @anthropic-ai/claude-agent-sdk',scope:'actual SDK fork of synthetic isolated transcript; normalized generated UUIDs and metadata only, no query/model',external_models:false,network:false,cases:results};
  const fixture=process.env.RP3H_CLAUDE_FORK_FIXTURE??'tests/fixtures/rp-3h-v021/claude-fork-oracle.json';
