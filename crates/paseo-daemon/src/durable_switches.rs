@@ -166,19 +166,19 @@ impl State {
                     item: event["item"].clone(),
                     extra: BTreeMap::from([("provider".into(), event["provider"].clone())]),
                 };
-                let mut candidate = (*self.view).clone();
+                let mut candidate = self.view.clone();
                 if self
                     .control
                     .provider_switch
                     .as_ref()
                     .is_some_and(|intent| intent.id == intent_id && intent.marker_seq.is_none())
                 {
-                    candidate
-                        .append(&TimelineRow {
+                    candidate = self
+                        .append_candidate(TimelineRow {
                             seq: self.head + 1,
                             entry: marker.clone(),
                         })
-                        .map_err(crate::timeline_projection::error)?;
+                        .await?;
                 }
                 let row = storage
                     .timelines
@@ -197,7 +197,7 @@ impl State {
                     if manifest.head != row.seq {
                         return Err(DispatchError::internal("Marker requires recovery"));
                     }
-                    self.view = Arc::new(candidate);
+                    self.view = candidate;
                     self.manifest = Some(manifest);
                     self.retain(row)?;
                     self.fanout(&wire);

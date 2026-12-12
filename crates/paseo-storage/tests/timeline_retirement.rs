@@ -29,7 +29,7 @@ fn prompt(id: &str) -> TimelineEntry {
 
 fn pages(view: &Projection, state: &Value, name: &Value) -> usize {
     assert_eq!(
-        json!(view.rows()),
+        json!(view.rows().unwrap()),
         state["rows"],
         "rows {name} {}",
         state["action"]
@@ -152,7 +152,7 @@ async fn released_node_10_scenarios_39_states_2874_pages_cold_online_and_fixed_s
                     .await
                     .unwrap();
                 let old = frozen.replay("claude".into()).unwrap();
-                assert_eq!(old.rows(), cold.rows());
+                assert_eq!(old.rows().unwrap(), cold.rows().unwrap());
                 assert_eq!(old.head(), cold.head());
                 pages(&old, state, &case["name"]);
             }

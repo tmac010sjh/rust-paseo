@@ -12,6 +12,7 @@ mod index;
 mod registry;
 mod timeline;
 mod timeline_control;
+mod timeline_payload;
 pub mod timeline_reduce;
 mod timeline_retirement;
 mod timeline_rewind;

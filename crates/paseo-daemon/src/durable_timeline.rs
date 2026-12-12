@@ -269,10 +269,7 @@ impl State {
             if self.view.is_retired(&candidate_row) {
                 return Ok(Value::Null);
             }
-            let mut candidate = (*self.view).clone();
-            candidate
-                .append(&candidate_row)
-                .map_err(crate::timeline_projection::error)?;
+            let candidate = self.append_candidate(candidate_row.clone()).await?;
             let row = match storage.timelines.append_if_head(id, entry, self.head).await {
                 Ok(row) => row,
                 Err(_) => {
@@ -291,7 +288,7 @@ impl State {
                     return Err(DispatchError::internal("Timeline commit requires recovery"));
                 }
             };
-            self.view = Arc::new(candidate);
+            self.view = candidate;
             self.manifest = Some(manifest);
             payload["seq"] = json!(row.seq);
             payload["epoch"] = json!(self.epoch);
@@ -300,6 +297,22 @@ impl State {
         let wire = reply("agent_stream", payload);
         self.fanout(&wire);
         Ok(wire)
+    }
+
+    async fn append_candidate(
+        &self,
+        row: TimelineRow,
+    ) -> Result<Arc<crate::timeline_projection::Projection>> {
+        let view = self.view.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut candidate = (*view).clone();
+            candidate
+                .append(&row)
+                .map_err(crate::timeline_projection::error)?;
+            Ok(Arc::new(candidate))
+        })
+        .await
+        .map_err(|_| DispatchError::internal("Timeline reduction failed"))?
     }
 
     fn fanout(&mut self, wire: &Value) {

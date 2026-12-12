@@ -5,6 +5,7 @@ use std::{
     sync::Arc,
 };
 
+use crate::timeline_payload::{Arena, Payload};
 use crate::{Result, StorageError, TimelineRetirement, TimelineRow};
 use paseo_protocol::{AgentMetric, AgentTimelineItem};
 use serde::{Deserialize, Serialize};
@@ -27,7 +28,7 @@ pub struct Range {
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     provider: String,
-    item: Value,
+    item: Payload,
     timestamp: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     turn_id: Option<String>,
@@ -87,7 +88,7 @@ impl Entry {
                 .filter(|value| !value.is_empty())
                 .unwrap_or(provider)
                 .to_owned(),
-            item: serde_json::to_value(item).expect("protocol item"),
+            item: serde_json::to_value(item).expect("protocol item").into(),
             timestamp: row.entry.timestamp.clone(),
             turn_id,
             turn_metrics,
@@ -168,8 +169,9 @@ pub struct Projection {
     rows: Vec<Arc<Entry>>,
     identities: HashMap<String, u64>,
     active_segment_start_seq: u64,
-    sizes: Vec<(usize, usize)>,
+    sizes: Vec<(usize, usize, usize)>,
     bytes: usize,
+    arena: Option<Arc<Arena>>,
     ranges: usize,
     head: u64,
     source_frontier: u64,
@@ -274,9 +276,9 @@ impl Projection {
         });
         if let Some(index) = target {
             let previous = Arc::make_mut(&mut self.rows[index]);
-            let mut item = entry.item.clone();
+            let mut item = entry.item.load()?.into_owned();
             let kind = if entry.kind() == "tool_call" {
-                item = merge_tool(&previous.item, &entry.item);
+                item = merge_tool(previous.item.load()?.as_ref(), &item);
                 if entry.turn_metrics.is_some() {
                     previous.turn_metrics.clone_from(&entry.turn_metrics);
                 }
@@ -287,16 +289,17 @@ impl Projection {
                 previous.turn_metrics.clone_from(&entry.turn_metrics);
                 "identity"
             };
-            previous.item = item;
+            previous.item = item.into();
             previous.absorb_source(&entry, kind);
             return self.account(index);
         }
         if let Some(index) = self.assistant_continuation(&entry) {
             let previous = Arc::make_mut(&mut self.rows[index]);
+            let old_item = previous.item.load()?;
             let text = format!(
                 "{}{}",
-                previous.item["text"].as_str().unwrap_or(""),
-                entry.item["text"].as_str().unwrap_or("")
+                old_item["text"].as_str().unwrap_or(""),
+                entry.item.load()?["text"].as_str().unwrap_or("")
             );
             let mut item = json!({"type":"assistant_message","text":text});
             if let Some(id) = previous.item["messageId"]
@@ -305,7 +308,8 @@ impl Projection {
             {
                 item["messageId"] = json!(id);
             }
-            previous.item = item;
+            drop(old_item);
+            previous.item = item.into();
             if entry.turn_metrics.is_some() {
                 previous.turn_metrics.clone_from(&entry.turn_metrics);
             }
@@ -319,7 +323,12 @@ impl Projection {
             && previous.turn_id == entry.turn_id
         {
             let previous = Arc::make_mut(previous);
-            previous.item = json!({"type":"reasoning","text":format!("{}{}", previous.item["text"].as_str().unwrap_or(""), entry.item["text"].as_str().unwrap_or(""))});
+            let text = format!(
+                "{}{}",
+                previous.item.load()?["text"].as_str().unwrap_or(""),
+                entry.item.load()?["text"].as_str().unwrap_or("")
+            );
+            previous.item = json!({"type":"reasoning","text":text}).into();
             previous.absorb_source(&entry, "reasoning_merge");
             return self.account(self.rows.len() - 1);
         }
@@ -344,7 +353,7 @@ impl Projection {
             self.identities.insert(key, entry.seq_start);
         }
         self.rows.push(Arc::new(entry));
-        self.sizes.push((0, 0));
+        self.sizes.push((0, 0, 0));
         self.account(self.rows.len() - 1)
     }
 
@@ -364,12 +373,34 @@ impl Projection {
                 anchor,
             });
         }
-        let size = serde_json::to_vec(entry).expect("JSON entry").len();
-        self.bytes = self.bytes - self.sizes[index].0 + size;
+        let size = serde_json::to_vec(entry)?.len();
+        // Every admitted update carries a hot body; the previous version's
+        // resident size may be smaller after an earlier spill.
+        self.bytes = self.bytes - self.sizes[index].2 + size;
         self.ranges = self.ranges - self.sizes[index].1 + entry.source_seq_ranges.len();
-        self.sizes[index] = (size, entry.source_seq_ranges.len());
-        if self.bytes > MAX_BYTES || self.ranges > MAX_RANGES || self.source.len() > MAX_RANGES {
+        self.sizes[index] = (size, entry.source_seq_ranges.len(), size);
+        if self.ranges > MAX_RANGES || self.source.len() > MAX_RANGES {
             return Err(budget_error());
+        }
+        if self.bytes > MAX_BYTES {
+            // Bounded arenas release retired/obsolete bodies once the last
+            // read version stops referencing them; do not pin one lifetime log.
+            if self.arena.as_ref().is_none_or(|arena| arena.full()) {
+                self.arena = Some(Arena::new()?);
+            }
+            let arena = self.arena.as_ref().expect("overflow arena");
+            // Amortize eviction; retain all anchors and their immutable bodies.
+            for (entry, size) in self.rows.iter_mut().zip(&mut self.sizes) {
+                if self.bytes <= MAX_BYTES * 3 / 4 {
+                    break;
+                }
+                let saved = Arc::make_mut(entry).item.spill(arena)?;
+                size.2 -= saved;
+                self.bytes -= saved;
+            }
+            if self.bytes > MAX_BYTES {
+                return Err(budget_error());
+            }
         }
         Ok(())
     }
@@ -407,6 +438,8 @@ impl Projection {
     pub fn size(&self) -> usize {
         self.rows.len()
     }
+    /// Encoded resident entry bytes, excluding allocator/index overhead and
+    /// cold body bytes. This is a cache budget, not a process RSS measurement.
     pub fn bytes(&self) -> usize {
         self.bytes
     }
@@ -419,15 +452,16 @@ impl Projection {
         self.rows
             .iter()
             .filter(|row| row.kind() == "user_message")
-            .map(|row| (row.seq_start, &row.item, row.provider_message_id.as_ref()))
+            .map(|row| (row.seq_start, &*row.item, row.provider_message_id.as_ref()))
     }
-    pub fn rows(&self) -> Vec<Value> {
+    /// Materialize all rows only for offline comparisons. Serving uses select.
+    pub fn rows(&self) -> Result<Vec<Value>> {
         self.rows
             .iter()
             .map(|row| {
-                let mut value = serde_json::to_value(row.as_ref()).expect("entry");
+                let mut value = serde_json::to_value(row.as_ref())?;
                 value["seq"] = json!(row.seq_end);
-                value
+                Ok(value)
             })
             .collect()
     }
@@ -502,7 +536,7 @@ impl Projection {
         self.identities
             .retain(|_, anchor| *anchor < retirement.retire_from_seq);
         self.rows.truncate(cut);
-        for (bytes, ranges) in self.sizes.drain(cut..) {
+        for (_, ranges, bytes) in self.sizes.drain(cut..) {
             self.bytes -= bytes;
             self.ranges -= ranges;
         }
@@ -710,7 +744,7 @@ impl Projection {
                     "Projected timeline page exceeds response budget",
                 ));
             }
-            entries.push(serde_json::to_value(self.rows[index].as_ref()).expect("entry"));
+            entries.push(serde_json::to_value(self.rows[index].as_ref())?);
         }
         Ok(Selection {
             entries,

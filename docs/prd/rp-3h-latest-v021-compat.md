@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 20 轮正式迭代；`e6b26f7` 持久 attention、公开清除/标未读及归档修复已通过固定 SHA 的完整门禁（99 组/693 项 workspace、严格 Clippy/fmt、8 组 SDK/CLI 回归）。`providerSwitching` 已开放；完整 discovery、rewind 与配置/工具合同仍待完成。
+- 状态：第 22 轮正式迭代；`2edc896` cut/恢复基础最终门禁已归档（100 组/701 项 workspace）；`bc9fa0f` 退休核心全树门禁因长历史容量回归失败，§37 正在修复并重新验收。`providerSwitching` 已开放；完整 discovery、Provider rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -340,6 +340,19 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 ### 第 21 轮已核实基线
 
 `2edc896c58760c9bec5e9e9f31bdc3a90bf92136` 的最终固定 SHA 门禁已收尾：100 组/701 项 workspace、严格 Clippy/fmt、build、10 个 Oracle 和 8 组 SDK/CLI 全部通过，源码未变；脱敏结果归档为 `docs/validation/rp-3h-round20-final.json`。该结果只证明 cut 严格解码与既有功能，不将未实现的退休计入上一阶段。
+
+## 37. 第 22 轮长历史容量回归（实现前）
+
+`bc9fa0f` 固定门禁失败于 `battle_c_stream_capsule::stopped_socket_is_isolated_and_healthy_delivery_stays_contiguous`：第 185 条独立大载荷使常驻投影跨过 4 MiB，公开 append 返回 INTERNAL_ERROR，健康消费者也停止接收。此前仅完成 15 组/227 项测试且有 1 项失败，不能归档为全树通过。此回归源于把投影的驻留预算当成了全部历史载荷的上限，与已有慢连接隔离和长历史持续写入合同冲突。
+
+在保留唯一归约器和固定读版本的前提下，为投影 item 增加不可变磁盘溢出：热载荷和必要身份元数据保留有界驻留，较老大载荷写入私有、匿名临时文件，以共享文件句柄与不可变范围供旧快照读取。归约、合并和选页仍使用同一 Entry 语义；只在归约需要旧正文或返回选中页面时读取正文，不能靠丢弃 prefix、重绑旧工具 identity、修改测试负载或增大常驻预算使测试通过。候选准备和可能发生文件 I/O 的归约均在 blocking pool 内，提交点和锁内 head 比较保持原合同；文件写入失败不得提交 source 或替换已安装视图。投影的行数、coverage、墓碑和 rewind prompt 索引上限继续独立检查，不将其中任一上限静默截断。
+
+验收须覆盖超过原 4 MiB 的真实持续写入/重启、冷载荷工具更新与 assistant 合并、跨 spill/retirement 的固定旧快照、页预算拒绝、临时文件故障不改 durable history，并复跑 39 状态/2874 页真实 Node 退休矩阵与既有慢连接隔离用例。通过定向门禁后先提交，再运行固定 SHA 的完整 workspace、严格 Clippy/fmt、Node Oracle 和 SDK/CLI；此容量加固不提前开放 `timelineRewindOperations`。
+
+独立大正文 Oracle 暴露此前小向量未覆盖的差异：发布版 `fetchTimelinePage` 对超长合并 assistant/reasoning 再执行 `limitAgentTimelineItemContent`，而 Rust 内核保留完整正文并按既有 40 KiB 响应预算拒绝过大的页。原始归约结果不能直接与裁剪后正文摘要混比。本阶段同时冻结真实 Node 原始 `TimelineProjection.selectPage` 摘要和官方 fetch 的 served 摘要，Rust 对拍前者；后者明确列为公开返回语义待补齐，不将原始投影通过宣称为超长消息 fetch 完全兼容。对应 2 场景/4 状态/24 页及私有溢出故障回归登记在台账。
+
+阶段实测：原有 storage 23 项（含 39 状态/2874 页）、新增长历史 2 项及私有文件故障/权限 2 项、Daemon lib 162 项、`battle_c_stream_capsule` 4 项和独立子进程 `timeline_overflow` 1 项均通过。大正文 Node 原始选择摘要对拍及最终严格 Clippy/固定 SHA 全树门禁仍在执行。bc9fa0f 失败摘要保留于 `docs/validation/rp-3h-round21-failed.json`；这些阶段结果不代替固定 SHA 完整验收。
+
 
 ## 11. 第 4 轮队列实现前合同
 

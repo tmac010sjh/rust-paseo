@@ -63,7 +63,7 @@ async fn actual_writer_fixed_snapshot_barrier_covers_view_manifest_inode_and_old
         b.wait();
         b.wait();
         let cold = old_manifest.replay("pi".into()).unwrap();
-        assert_eq!(cold.rows(), old_view.rows());
+        assert_eq!(cold.rows().unwrap(), old_view.rows().unwrap());
         assert_eq!(cold.head(), 2);
         let mut canonical = Vec::new();
         old_manifest
@@ -256,7 +256,7 @@ async fn reload_after_committed_retirement_delivers_once_before_later_source_out
         .await
         .unwrap();
     assert_eq!(observer.try_recv().unwrap().legacy()["payload"]["seq"], 3);
-    assert_eq!(state.view.rows().len(), 1);
+    assert_eq!(state.view.rows().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -275,7 +275,7 @@ async fn pinned_prefix_tool_stays_running_while_new_view_completes_across_retire
     timeline.publish(AGENT, tool("completed")).await.unwrap();
     let current = timeline.request(AGENT, Command::Snapshot).await.unwrap();
     assert!(!Arc::ptr_eq(&old.view, &current.view));
-    let old_rows = old.view.rows();
+    let old_rows = old.view.rows().unwrap();
     assert_eq!(
         old_rows
             .iter()
@@ -288,7 +288,10 @@ async fn pinned_prefix_tool_stays_running_while_new_view_completes_across_retire
         old_rows[1]["sourceSeqRanges"],
         json!([{"startSeq":2,"endSeq":2}])
     );
-    assert_eq!(old.manifest.replay("pi".into()).unwrap().rows(), old_rows);
+    assert_eq!(
+        old.manifest.replay("pi".into()).unwrap().rows().unwrap(),
+        old_rows
+    );
     let mut source = Vec::new();
     old.manifest
         .scan(|row| {
@@ -297,7 +300,7 @@ async fn pinned_prefix_tool_stays_running_while_new_view_completes_across_retire
         })
         .unwrap();
     assert_eq!(source, vec![1, 2, 3]);
-    let rows = current.view.rows();
+    let rows = current.view.rows().unwrap();
     assert_eq!(
         rows.iter()
             .map(|row| row["seqStart"].as_u64().unwrap())
@@ -310,7 +313,15 @@ async fn pinned_prefix_tool_stays_running_while_new_view_completes_across_retire
         json!([{"startSeq":2,"endSeq":2},{"startSeq":5,"endSeq":5}])
     );
     assert_eq!(current.head, 5);
-    assert_eq!(current.manifest.replay("pi".into()).unwrap().rows(), rows);
+    assert_eq!(
+        current
+            .manifest
+            .replay("pi".into())
+            .unwrap()
+            .rows()
+            .unwrap(),
+        rows
+    );
     for projection in ["canonical", "projected"] {
         let page = timeline
             .fetch(
@@ -459,8 +470,8 @@ async fn actual_writer_all_node_states_and_projected_pages_use_resident_storage_
                 state["head"]["size"].as_u64().unwrap() as usize
             );
             let cold = snapshot.manifest.replay("claude".into()).unwrap();
-            assert_eq!(cold.rows(), snapshot.view.rows());
-            let mut actual = snapshot.view.rows();
+            assert_eq!(cold.rows().unwrap(), snapshot.view.rows().unwrap());
+            let mut actual = snapshot.view.rows().unwrap();
             for row in &mut actual {
                 row["timestamp"] = json!("2026-01-01T00:00:00.000Z");
             }
