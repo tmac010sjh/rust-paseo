@@ -217,6 +217,8 @@ pub struct Hello {
     pub timeline_provider_switches: bool,
     pub timeline_rewind_operations: bool,
     pub workspace_waiting_status: bool,
+    pub projected_subagent_timeline: bool,
+    pub timeline_notifications: bool,
     pub client_info: Value,
     pub app_version: Option<String>,
     pub auth_method: &'static str,
@@ -373,6 +375,9 @@ impl HelloRequest {
                 timeline_provider_switches: raw.capabilities["timeline_provider_switches"] == true,
                 timeline_rewind_operations: raw.capabilities["timeline_rewind_operations"] == true,
                 workspace_waiting_status: raw.capabilities["workspace_waiting_status"] == true,
+                projected_subagent_timeline: raw.capabilities["projected_subagent_timeline"]
+                    == true,
+                timeline_notifications: raw.capabilities["timeline_notifications"] == true,
             },
             auth: raw.auth,
         })

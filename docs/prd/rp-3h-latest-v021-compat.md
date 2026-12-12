@@ -640,3 +640,5 @@ Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt�
 `agent.provider_subagents.list.request` 读取持久子描述符，按发布v0.21.0的typed envelope返回请求ID、父ID、列表与nullable error。已归档父仍可读；缺失父/internal父按发布文案拒绝，持久读取错误只返回静态脱敏信息。列表必须复用Storage的排序和退休过滤，不用空列表伪造成功；重开dispatcher仍返回同一结果。缺少原生事件/推送/历史回放接线时，`providerSubagents` 与 `timelineRewindOperations` 均继续关闭。
 
 后续本轮若推进子历史公开分页，先对照发布 `handleProviderSubagentTimelineRequest` 的direction/limit默认值、投影字段、游标/epoch复位、descriptor可见性及旧连接升级提示，再使用同一有界投影内核读取。退休或无descriptor的子history只能内部保留，不能经公共RPC泄露。仅有列表/分页不宣告子Agent完整feature；Provider原生事件、writer fencing、session.events所有权推送和公开rewind继续单独验收。所有验证使用临时home、离线Provider和随机回环端口。
+
+列表阶段 `d1d8cc7` 采纳A补丁、`86f93cc`补完整验证入口：3组真实WS响应与官方handler相等，14项Daemon目录/timeline回归通过。分页Oracle通过发布request/item schema后调用真实handler，冻结7类父/child状态×25查询×modern/legacy共350响应；无能力连接只显示升级提示，notification过滤发生在选页/游标计算之后。Rust对拍还从重开的归档父读取，并驱动随机回环SessionServer跑50页WS与两个未经修改的SDK列表/feature guard。`projectedSubagentTimeline`未开放，SDK公开分页应按发布实现拒绝；直接wire分页是待后续完整feature验收的底层入口，不能绕过SDK门控后宣称该feature通过。首次编译的私有字段模块归属、夹具notification缺level、绕过schema的retirementCount及缺失child的测试epoch映射错误均保留失败日志，修复测试/入口后须重跑固定门禁，不更改合法wire预期。

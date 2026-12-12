@@ -37,6 +37,8 @@ pub(crate) struct SessionContext {
     pub(crate) timeline_provider_switches: std::sync::OnceLock<bool>,
     pub(crate) timeline_rewind_operations: std::sync::OnceLock<bool>,
     pub(crate) workspace_waiting_status: std::sync::OnceLock<bool>,
+    pub(crate) projected_subagent_timeline: std::sync::OnceLock<bool>,
+    pub(crate) timeline_notifications: std::sync::OnceLock<bool>,
     serial: tokio::sync::Mutex<()>,
     creation_tasks: Arc<Mutex<TaskMap>>,
     tasks: Arc<Mutex<TaskMap>>,
@@ -84,6 +86,8 @@ impl SessionContext {
             timeline_provider_switches: std::sync::OnceLock::new(),
             timeline_rewind_operations: std::sync::OnceLock::new(),
             workspace_waiting_status: std::sync::OnceLock::new(),
+            projected_subagent_timeline: std::sync::OnceLock::new(),
+            timeline_notifications: std::sync::OnceLock::new(),
             serial: tokio::sync::Mutex::new(()),
             creation_tasks: Arc::new(Mutex::new(BTreeMap::new())),
             tasks: Arc::new(Mutex::new(BTreeMap::new())),
@@ -146,6 +150,28 @@ impl SessionContext {
     }
 
     pub(crate) fn filter_timeline_page(&self, response: &mut Value) {
+        if response["type"] == "agent.provider_subagents.timeline.get.response"
+            && response["payload"]["error"].is_null()
+        {
+            let payload = &mut response["payload"];
+            if self.projected_subagent_timeline.get() != Some(&true) {
+                payload["hasOlder"] = json!(false);
+                payload["hasNewer"] = json!(false);
+                payload["rows"] = json!([{
+                    "seq":payload["window"]["maxSeq"],"timestamp":crate::dispatch::now(),
+                    "item":{"type":"assistant_message","text":"Please upgrade the Paseo app to view this subagent conversation."}
+                }]);
+            } else if let Some(rows) = payload["rows"].as_array_mut() {
+                // Filtering follows page selection so even a fully filtered page
+                // advances the source cursor. Plugin execution stays out of scope.
+                rows.retain(|row| match row["item"]["type"].as_str() {
+                    Some("notification") => self.timeline_notifications.get() == Some(&true),
+                    Some("provider_switch") => self.timeline_provider_switches.get() == Some(&true),
+                    Some("plugin") => false,
+                    _ => true,
+                });
+            }
+        }
         if response["type"] == "fetch_agent_timeline_response"
             && self.timeline_rewind_operations.get() != Some(&true)
         {

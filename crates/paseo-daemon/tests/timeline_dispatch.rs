@@ -212,6 +212,20 @@ async fn provider_subagents_list_errors_are_typed_and_do_not_expose_private_hist
     std::fs::write(file, "secret-corrupt-payload").unwrap();
     expected["payload"]["error"] = json!("Invalid persisted resource");
     assert_eq!(fixture.dispatcher.dispatch(request).await, expected);
+    let page = fixture
+        .dispatcher
+        .dispatch(json!({
+            "type":"agent.provider_subagents.timeline.get.request","requestId":"page",
+            "parentAgentId":AGENT,"subagentId":"private"
+        }))
+        .await;
+    assert_eq!(
+        page["type"],
+        "agent.provider_subagents.timeline.get.response"
+    );
+    assert_eq!(page["payload"]["error"], "Invalid persisted resource");
+    assert_eq!(page["payload"]["rows"], json!([]));
+    assert_eq!(page["payload"]["provider"], Value::Null);
 }
 
 #[tokio::test]

@@ -15,6 +15,8 @@ fn hello(id: &str, kind: &str) -> Hello {
         timeline_provider_switches: false,
         timeline_rewind_operations: false,
         workspace_waiting_status: false,
+        projected_subagent_timeline: false,
+        timeline_notifications: false,
         client_info: json!({"name":"  test\n\u{202e}device\u{0000}  ","platform":"linux"}),
         app_version: Some("0.21.0".to_owned()),
         auth_method: "unprotected",

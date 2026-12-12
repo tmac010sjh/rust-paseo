@@ -30,6 +30,8 @@ mod password_management;
 mod persistent_directory;
 mod pi_sessions;
 mod provider_catalog;
+#[cfg(test)]
+mod provider_children_tests;
 mod provider_handoff;
 pub mod provider_runs;
 mod queue_observations;

@@ -846,6 +846,8 @@ impl DurableTimeline {
     }
 }
 
+#[path = "durable_children.rs"]
+mod children;
 #[path = "durable_claude_rewinds.rs"]
 mod claude_rewinds;
 pub(crate) use claude_rewinds::configure_claude_fresh;

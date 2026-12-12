@@ -372,6 +372,12 @@ async fn serve_session(
     let _ = context
         .workspace_waiting_status
         .set(session.hello.workspace_waiting_status);
+    let _ = context
+        .projected_subagent_timeline
+        .set(session.hello.projected_subagent_timeline);
+    let _ = context
+        .timeline_notifications
+        .set(session.hello.timeline_notifications);
     let _ = context.client_id.set(registration.id.clone());
     let _ = context.auth_method.set(session.hello.auth_method);
     let _ = context.revoked.set(revoked.clone());

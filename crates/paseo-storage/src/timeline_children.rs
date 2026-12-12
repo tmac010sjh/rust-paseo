@@ -159,8 +159,9 @@ impl TimelineChildren {
             .find(|c| c.id == id)
             .map(|c| c.rows.as_slice())
     }
-    /// Public projected history uses the same reduction kernel as the parent.
-    pub fn projected_rows(&self, id: &str) -> Result<Option<Vec<Value>>> {
+    /// A bounded projection for public paging; callers run reduction/selection
+    /// on a blocking worker and materialize only the selected page.
+    pub fn projection(&self, id: &str) -> Result<Option<crate::timeline_reduce::Projection>> {
         let Some(rows) = self.rows(id) else {
             return Ok(None);
         };
@@ -168,7 +169,11 @@ impl TimelineChildren {
         for row in rows {
             projection.append(row)?;
         }
-        projection.rows().map(Some)
+        Ok(Some(projection))
+    }
+    /// Public projected history uses the same reduction kernel as the parent.
+    pub fn projected_rows(&self, id: &str) -> Result<Option<Vec<Value>>> {
+        self.projection(id)?.map(|view| view.rows()).transpose()
     }
     pub fn epoch(&self, id: &str) -> Option<&str> {
         self.children

@@ -91,6 +91,8 @@ impl From<StorageError> for DispatchError {
 
 #[path = "attention_routes.rs"]
 mod attention_routes;
+#[path = "provider_children.rs"]
+mod provider_children;
 
 /// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
 pub struct SessionDispatcher {
@@ -947,23 +949,9 @@ impl SessionDispatcher {
                 let agent = self.agent_snapshot(&record).await?;
                 self.timeline.fetch(request, agent).await
             }
-            "agent.provider_subagents.list.request" => {
-                let parent_id = text(request, "parentAgentId")?;
-                let mut payload =
-                    json!({"requestId":id,"parentAgentId":parent_id,"subagents":[],"error":null});
-                match self.storage().agents.get(parent_id) {
-                    None => payload["error"] = json!(format!("Agent not found: {parent_id}")),
-                    Some(record) if record.extra.get("internal") == Some(&Value::Bool(true)) => {
-                        payload["error"] = json!(format!("Unknown agent '{parent_id}'"));
-                    }
-                    Some(_) => match self.storage().timelines.children_snapshot(parent_id).await {
-                        Ok(children) => payload["subagents"] = json!(children.list()),
-                        Err(error) => {
-                            payload["error"] = json!(DispatchError::from(error).message);
-                        }
-                    },
-                }
-                Ok(reply("agent.provider_subagents.list.response", payload))
+            "agent.provider_subagents.list.request" => self.list_provider_children(request).await,
+            "agent.provider_subagents.timeline.get.request" => {
+                self.fetch_provider_child(request).await
             }
             "agent.timeline.append.request" => {
                 let agent_id = text(request, "agentId")?;
