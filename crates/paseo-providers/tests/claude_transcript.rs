@@ -193,6 +193,13 @@ async fn real_claude_sdk_fork_files_match_including_remapping_and_source_immutab
                 .read(handle.native_id.clone())
                 .await
                 .unwrap();
+            assert_eq!(prepared.prompt_rebind().source_session_id(), SOURCE);
+            assert_eq!(
+                prepared.prompt_rebind().replay_prompt_ids(),
+                replay.provider_prompt_ids(),
+                "{}",
+                input["name"]
+            );
             let originals: HashMap<_, _> = actual
                 .iter()
                 .filter_map(|row| {
@@ -960,5 +967,215 @@ async fn anchors_exclude_synthetic_tool_and_sidechain_rows_and_steer_uses_its_pa
     assert_eq!(
         std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
         bytes
+    );
+}
+
+#[tokio::test]
+async fn prepared_prompt_rebind_matches_two_actual_sdk_forks_for_all_160_files() {
+    let source_fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/claude-fork-oracle.json"
+    ))
+    .unwrap();
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/rp-3h-v021/claude-rebind-oracle.json"
+    ))
+    .unwrap();
+    let mut checked = 0;
+    for case in fixture["cases"].as_array().unwrap() {
+        let temp = tempfile::tempdir().unwrap();
+        let input = if let Some(index) = case["fixtureIndex"].as_u64() {
+            &source_fixture["cases"][index as usize]["input"]
+        } else {
+            &case["input"]
+        };
+        let mut bytes = input["raw"].as_str().unwrap_or("").as_bytes().to_vec();
+        for entry in input["entries"].as_array().unwrap() {
+            bytes.extend(serde_json::to_vec(entry).unwrap());
+            bytes.push(b'\n');
+        }
+        std::fs::write(temp.path().join(format!("{SOURCE}.jsonl")), &bytes).unwrap();
+        let original = bytes.clone();
+        let store = store(temp.path()).await;
+        let mut session = SOURCE.to_owned();
+        let mut labels: HashMap<String, String> = HashMap::new();
+        for (i, expected) in case["stages"].as_array().unwrap().iter().enumerate() {
+            let stage = i + 1;
+            let target = (i == 0)
+                .then(|| input["target"].as_str().map(str::to_owned))
+                .flatten();
+            let prepared = store
+                .read(session.clone())
+                .await
+                .unwrap()
+                .fork(target)
+                .await
+                .unwrap();
+            assert_eq!(prepared.prompt_rebind().source_session_id(), session);
+            let next_session = prepared.persistence().native_id.clone();
+            let entries = fork_entries(temp.path(), &next_session);
+            let prior_labels = labels.clone();
+            for row in &entries {
+                if let Some(original) = row["forkedFrom"]["messageUuid"].as_str() {
+                    assert_eq!(row["forkedFrom"]["sessionId"], session);
+                    labels.insert(
+                        row["uuid"].as_str().unwrap().into(),
+                        format!(
+                            "fork{stage}:{}",
+                            prior_labels.get(original).map_or(original, String::as_str)
+                        ),
+                    );
+                }
+            }
+            let replay: Vec<_> = prepared
+                .prompt_rebind()
+                .replay_prompt_ids()
+                .iter()
+                .map(|id| labels.get(id).unwrap_or(id).clone())
+                .collect();
+            let mut mapping: Vec<_> = prepared
+                .prompt_rebind()
+                .prompt_id_map()
+                .iter()
+                .map(|(source, target)| {
+                    (
+                        prior_labels.get(source).unwrap_or(source).clone(),
+                        labels.get(target).unwrap_or(target).clone(),
+                    )
+                })
+                .collect();
+            mapping.sort();
+            assert_eq!(
+                json!(replay),
+                expected["replayPromptIds"],
+                "{} stage {stage}",
+                case["name"]
+            );
+            assert_eq!(
+                json!(mapping),
+                expected["promptIdMap"],
+                "{} stage {stage}",
+                case["name"]
+            );
+            assert_eq!(
+                store
+                    .read(next_session.clone())
+                    .await
+                    .unwrap()
+                    .provider_prompt_ids(),
+                prepared.prompt_rebind().replay_prompt_ids(),
+                "{} stage {stage}",
+                case["name"]
+            );
+            assert_eq!(
+                std::fs::read(temp.path().join(format!("{session}.jsonl"))).unwrap(),
+                bytes
+            );
+            bytes = std::fs::read(temp.path().join(format!("{next_session}.jsonl"))).unwrap();
+            if i == 0 {
+                prepared.commit();
+            } else {
+                drop(prepared);
+                assert!(!temp.path().join(format!("{next_session}.jsonl")).exists());
+            }
+            session = next_session;
+        }
+        assert_eq!(
+            std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+            original
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 160);
+}
+
+#[tokio::test]
+async fn fresh_rewind_retains_only_source_identity_and_no_prompt_mapping_or_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let original = write_source(
+        temp.path(),
+        &[row(1, "user", None), row(2, "assistant", Some(1))],
+    );
+    let store = store(temp.path()).await;
+    let (prepared, cut) = store
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .rewind(id(1))
+        .await
+        .unwrap();
+    assert_eq!(
+        cut,
+        ConversationRewindCut::After {
+            retained_message_id: None
+        }
+    );
+    assert!(prepared.is_fresh());
+    assert_eq!(prepared.prompt_rebind().source_session_id(), SOURCE);
+    assert!(prepared.prompt_rebind().replay_prompt_ids().is_empty());
+    assert!(prepared.prompt_rebind().prompt_id_map().is_empty());
+    assert!(
+        !temp
+            .path()
+            .join(format!("{}.jsonl", prepared.persistence().native_id))
+            .exists()
+    );
+    drop(prepared);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        original
+    );
+}
+
+#[tokio::test]
+async fn ambiguous_retained_prompt_mapping_is_rejected_before_file_creation() {
+    let temp = tempfile::tempdir().unwrap();
+    // The attachment refers to an external prompt ID that is also a remapped
+    // user in the same file. One source identity would have two target IDs.
+    let bytes = write_source(
+        temp.path(),
+        &[
+            row(1, "user", None),
+            json!({"type":"attachment", "uuid":id(2), "sessionId":SOURCE,
+            "parentUuid":id(1), "attachment":{"type":"queued_command",
+                "commandMode":"prompt", "source_uuid":format!(" {} ",id(1)), "prompt":"offline"}}),
+            row(3, "assistant", Some(2)),
+        ],
+    );
+    let result = store(temp.path())
+        .await
+        .read(SOURCE.into())
+        .await
+        .unwrap()
+        .fork(None)
+        .await;
+    assert!(matches!(result, Err(TranscriptError::Unsupported)));
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        bytes
+    );
+}
+
+#[tokio::test]
+async fn retained_prompt_identity_bytes_have_an_independent_budget_before_creating_a_fork() {
+    let temp = tempfile::tempdir().unwrap();
+    let entries: Vec<_> = (0..4000)
+        .map(|n| {
+            let mut entry = row(n, "user", None);
+            entry["uuid"] = json!(format!("{n:04}{}", "a".repeat(1020)));
+            entry
+        })
+        .collect();
+    let source = write_source(temp.path(), &entries);
+    let transcript = store(temp.path()).await.read(SOURCE.into()).await.unwrap();
+    assert_eq!(transcript.provider_prompt_ids().len(), 4000);
+    assert!(matches!(
+        transcript.fork(None).await,
+        Err(TranscriptError::Budget)
+    ));
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+        source
     );
 }

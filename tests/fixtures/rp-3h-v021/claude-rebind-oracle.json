@@ -1,0 +1,6157 @@
+{
+  "reference": "@getpaseo/server@0.21.0 realClaudeRewindSdk / convertClaudeHistoryEntry / AgentManager.readProviderPromptIds",
+  "scope": "two immediate-source identity mappings from actual SDK-generated files; target IDs normalized by real forkedFrom lineage, not array position",
+  "external_models": false,
+  "production_access": false,
+  "network": false,
+  "cases": [
+    {
+      "fixtureIndex": 0,
+      "name": "linear-00000000-0000-4000-8000-000000000001",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 1,
+      "name": "linear-00000000-0000-4000-8000-000000000002",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 2,
+      "name": "linear-00000000-0000-4000-8000-000000000003",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 3,
+      "name": "linear-00000000-0000-4000-8000-000000000004",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 5,
+      "name": "linear-all",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003",
+            "fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000005",
+              "fork1:00000000-0000-4000-8000-000000000005"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003",
+            "fork2:fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000005",
+              "fork2:fork1:00000000-0000-4000-8000-000000000005"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 6,
+      "name": "progress-parent",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 7,
+      "name": "sidechain",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 9,
+      "name": "steer-attachment",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 10,
+      "name": "forked-branch",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003",
+            "fork1:00000000-0000-4000-8000-000000000005",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000005",
+              "fork1:00000000-0000-4000-8000-000000000005"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003",
+            "fork2:fork1:00000000-0000-4000-8000-000000000005",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000005",
+              "fork2:fork1:00000000-0000-4000-8000-000000000005"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 11,
+      "name": "unknown-and-malformed-lines",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 14,
+      "name": "logical-parent-and-flags",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 15,
+      "name": "nested-progress-and-missing-parent",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 16,
+      "name": "queued-source-remap",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 17,
+      "name": "queued-source-external",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 18,
+      "name": "deferred-announcements",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 19,
+      "name": "refusal-and-request-session",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 20,
+      "name": "custom-title",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 21,
+      "name": "ai-title",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 22,
+      "name": "atis-last-valid",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 23,
+      "name": "atis-empty",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 24,
+      "name": "atis-invalid-only",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 25,
+      "name": "atis-invalid-after-valid",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 26,
+      "name": "atis-ascii-boundaries",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 27,
+      "name": "atis-non-ascii",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 28,
+      "name": "atis-control-characters",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 29,
+      "name": "atis-before-and-after-target",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 30,
+      "name": "metadata-all-kinds",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 31,
+      "name": "metadata-suppression-foreign",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 32,
+      "name": "metadata-tools-last-array",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 33,
+      "name": "metadata-tools-empty",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 34,
+      "name": "metadata-tools-unfiltered-strings",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 35,
+      "name": "metadata-replacements-accumulate",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 36,
+      "name": "metadata-relocated-last-valid",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 37,
+      "name": "metadata-foreign-ignored",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 38,
+      "name": "metadata-subagent-flow-ignored",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 39,
+      "name": "metadata-flow-empty",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 40,
+      "name": "metadata-flow-explicit-incomplete",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 41,
+      "name": "metadata-flow-version",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 42,
+      "name": "metadata-flow-shape",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 43,
+      "name": "metadata-flow-invalid",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 44,
+      "name": "metadata-flow-incremental",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 45,
+      "name": "metadata-flow-snapshot-reset",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 46,
+      "name": "metadata-flow-incomplete-sticky",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 47,
+      "name": "metadata-flow-response-only",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 48,
+      "name": "metadata-flow-response-invalid",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 49,
+      "name": "metadata-flow-identities",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 50,
+      "name": "metadata-sanitizer-0",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 51,
+      "name": "metadata-sanitizer-1",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 52,
+      "name": "metadata-sanitizer-2",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 53,
+      "name": "metadata-sanitizer-3",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 54,
+      "name": "metadata-sanitizer-4",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 55,
+      "name": "metadata-sanitizer-5",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 56,
+      "name": "metadata-sanitizer-6",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 57,
+      "name": "metadata-sanitizer-7",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 58,
+      "name": "metadata-sanitizer-8",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 59,
+      "name": "metadata-sanitizer-9",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 60,
+      "name": "metadata-sanitizer-10",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 61,
+      "name": "metadata-sanitizer-11",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 62,
+      "name": "metadata-sanitizer-12",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 63,
+      "name": "metadata-sanitizer-13",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 64,
+      "name": "metadata-sanitizer-14",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 65,
+      "name": "metadata-sanitizer-15",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 66,
+      "name": "metadata-sanitizer-16",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 67,
+      "name": "metadata-sanitizer-17",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 68,
+      "name": "metadata-sanitizer-18",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 69,
+      "name": "metadata-sanitizer-19",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 70,
+      "name": "metadata-sanitizer-20",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 71,
+      "name": "metadata-sanitizer-21",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 72,
+      "name": "metadata-sanitizer-22",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 73,
+      "name": "metadata-sanitizer-23",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 74,
+      "name": "metadata-sanitizer-24",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 75,
+      "name": "metadata-sanitizer-25",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 76,
+      "name": "metadata-sanitizer-26",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 77,
+      "name": "metadata-sanitizer-27",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 78,
+      "name": "metadata-sanitizer-28",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 79,
+      "name": "metadata-sanitizer-29",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 80,
+      "name": "metadata-sanitizer-30",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 81,
+      "name": "metadata-sanitizer-31",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 82,
+      "name": "metadata-sanitizer-32",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 83,
+      "name": "metadata-sanitizer-33",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 84,
+      "name": "metadata-sanitizer-34",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 85,
+      "name": "metadata-sanitizer-35",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 86,
+      "name": "metadata-sanitizer-36",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 87,
+      "name": "metadata-sanitizer-37",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 88,
+      "name": "metadata-lineage-only",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 89,
+      "name": "metadata-lineage-replace",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 90,
+      "name": "metadata-lineage-loss-accumulate",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 91,
+      "name": "metadata-lineage-loss-then-replace",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 92,
+      "name": "metadata-lineage-ancestors-all-source",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 93,
+      "name": "compact-simple-00000000-0000-4000-8000-000000000002",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 94,
+      "name": "compact-simple-00000000-0000-4000-8000-000000000003",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 95,
+      "name": "compact-simple-00000000-0000-4000-8000-000000000004",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 96,
+      "name": "compact-simple-00000000-0000-4000-8000-000000000005",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 97,
+      "name": "compact-simple-00000000-0000-4000-8000-000000000006",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 98,
+      "name": "compact-simple-00000000-0000-4000-8000-000000000007",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 99,
+      "name": "compact-simple-all",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 100,
+      "name": "compact-simple-boundary-trailing",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 101,
+      "name": "compact-simple-branch",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000008",
+              "fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000008",
+              "fork2:fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 102,
+      "name": "compact-segment-00000000-0000-4000-8000-000000000002",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 103,
+      "name": "compact-segment-00000000-0000-4000-8000-000000000003",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 104,
+      "name": "compact-segment-00000000-0000-4000-8000-000000000004",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 105,
+      "name": "compact-segment-00000000-0000-4000-8000-000000000005",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 106,
+      "name": "compact-segment-00000000-0000-4000-8000-000000000006",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 107,
+      "name": "compact-segment-00000000-0000-4000-8000-000000000007",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 108,
+      "name": "compact-segment-all",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 109,
+      "name": "compact-segment-boundary-trailing",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 110,
+      "name": "compact-segment-branch",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000008",
+              "fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000008",
+              "fork2:fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 111,
+      "name": "compact-messages-00000000-0000-4000-8000-000000000002",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 112,
+      "name": "compact-messages-00000000-0000-4000-8000-000000000003",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 113,
+      "name": "compact-messages-00000000-0000-4000-8000-000000000004",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 114,
+      "name": "compact-messages-00000000-0000-4000-8000-000000000005",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 115,
+      "name": "compact-messages-00000000-0000-4000-8000-000000000006",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 116,
+      "name": "compact-messages-00000000-0000-4000-8000-000000000007",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 117,
+      "name": "compact-messages-all",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 118,
+      "name": "compact-messages-boundary-trailing",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 119,
+      "name": "compact-messages-branch",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000008",
+              "fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000008",
+              "fork2:fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 120,
+      "name": "compact-micro-00000000-0000-4000-8000-000000000002",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 121,
+      "name": "compact-micro-00000000-0000-4000-8000-000000000003",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 122,
+      "name": "compact-micro-00000000-0000-4000-8000-000000000004",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 123,
+      "name": "compact-micro-00000000-0000-4000-8000-000000000005",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 124,
+      "name": "compact-micro-00000000-0000-4000-8000-000000000006",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 125,
+      "name": "compact-micro-00000000-0000-4000-8000-000000000007",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 126,
+      "name": "compact-micro-all",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 127,
+      "name": "compact-micro-boundary-trailing",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 128,
+      "name": "compact-micro-branch",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000008",
+              "fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000008"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000008",
+              "fork2:fork1:00000000-0000-4000-8000-000000000008"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 129,
+      "name": "compact-stale-false",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003",
+            "fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000005",
+              "fork1:00000000-0000-4000-8000-000000000005"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003",
+            "fork2:fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000005",
+              "fork2:fork1:00000000-0000-4000-8000-000000000005"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 130,
+      "name": "compact-stale-true",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 131,
+      "name": "compact-flow-boundary-uncovered",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 132,
+      "name": "compact-flow-boundary-covered",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 133,
+      "name": "compact-zero-without-self-anchor",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 134,
+      "name": "compact-string-zero",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 135,
+      "name": "compact-boolean-zero",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 136,
+      "name": "compact-nonzero",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 137,
+      "name": "compact-null",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 138,
+      "name": "compact-negative-zero",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 139,
+      "name": "compact-cut-clears-segment",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 140,
+      "name": "compact-cut-clears-messages",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 141,
+      "name": "compact-cut-clears-micro",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 142,
+      "name": "compact-stale-progress-descendants",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 143,
+      "name": "compact-stale-second-boundary",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 144,
+      "name": "compact-stale-before-first-live",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000009",
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000003",
+            "fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000005",
+              "fork1:00000000-0000-4000-8000-000000000005"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000009",
+              "fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000009",
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000003",
+            "fork2:fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000005",
+              "fork2:fork1:00000000-0000-4000-8000-000000000005"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000009",
+              "fork2:fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 145,
+      "name": "compact-progress-preserved-reference",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000005",
+              "fork1:00000000-0000-4000-8000-000000000005"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000005"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000005",
+              "fork2:fork1:00000000-0000-4000-8000-000000000005"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 146,
+      "name": "compact-messages-missing-reference",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 147,
+      "name": "compact-segment-missing-reference",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 148,
+      "name": "compact-sibling-assistant",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000009",
+              "fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000009",
+              "fork2:fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 149,
+      "name": "compact-sibling-tool-parent",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000009",
+              "fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000009",
+              "fork2:fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 150,
+      "name": "compact-sibling-tool-source",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000009",
+              "fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000009",
+              "fork2:fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 151,
+      "name": "compact-sibling-tool-id",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000006",
+            "fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000006",
+              "fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000009",
+              "fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000006",
+            "fork2:fork1:00000000-0000-4000-8000-000000000009"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000006",
+              "fork2:fork1:00000000-0000-4000-8000-000000000006"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000009",
+              "fork2:fork1:00000000-0000-4000-8000-000000000009"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 152,
+      "name": "compact-cycle-parent-graph",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "fixtureIndex": 153,
+      "name": "compact-cycle-preserved-graph",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000004",
+              "fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000004"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000004",
+              "fork2:fork1:00000000-0000-4000-8000-000000000004"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "queued-local-prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000001",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "queued-local-prompt",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "queued-external-prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000099",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "queued-external-prompt",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000099"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000099",
+              "00000000-0000-4000-8000-000000000099"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000099"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000099",
+              "00000000-0000-4000-8000-000000000099"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "queued-self-prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000002",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "queued-self-prompt",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000002"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000002",
+              "fork1:00000000-0000-4000-8000-000000000002"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000002"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000002",
+              "fork2:fork1:00000000-0000-4000-8000-000000000002"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "queued-external-trim",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": " 00000000-0000-4000-8000-000000000099 ",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "queued-external-trim",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000099"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000099",
+              "00000000-0000-4000-8000-000000000099"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000099"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000099",
+              "00000000-0000-4000-8000-000000000099"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "nonadjacent-replay-id",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000001",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "nonadjacent-replay-id",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001",
+            "fork1:00000000-0000-4000-8000-000000000002",
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "00000000-0000-4000-8000-000000000002",
+              "fork1:00000000-0000-4000-8000-000000000002"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001",
+            "fork2:fork1:00000000-0000-4000-8000-000000000002",
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ],
+            [
+              "fork1:00000000-0000-4000-8000-000000000002",
+              "fork2:fork1:00000000-0000-4000-8000-000000000002"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "excluded-user-records",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            },
+            "isSynthetic": true
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            },
+            "isMeta": true
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            },
+            "noCommandRan": true
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000005",
+            "parentUuid": "00000000-0000-4000-8000-000000000004",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "excluded-user-records",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "mixed-tool-result-text",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "offline"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "offline",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": true
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "mixed-tool-result-text",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "queued-dropped-suffix",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000099",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": "00000000-0000-4000-8000-000000000002"
+      },
+      "name": "queued-dropped-suffix",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "missing-uuid-prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "attachment",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000099",
+              "prompt": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "missing-uuid-prompt",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000001",
+              "fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000001"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000001",
+              "fork2:fork1:00000000-0000-4000-8000-000000000001"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    },
+    {
+      "input": {
+        "name": "noise-user-records",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "No response requested."
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<task-notification>offline</task-notification>"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline"
+            }
+          }
+        ],
+        "target": null
+      },
+      "name": "noise-user-records",
+      "stages": [
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "00000000-0000-4000-8000-000000000003",
+              "fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        },
+        {
+          "sourceSessionMatches": true,
+          "replayPromptIds": [
+            "fork2:fork1:00000000-0000-4000-8000-000000000003"
+          ],
+          "promptIdMap": [
+            [
+              "fork1:00000000-0000-4000-8000-000000000003",
+              "fork2:fork1:00000000-0000-4000-8000-000000000003"
+            ]
+          ],
+          "sourceUnchanged": true
+        }
+      ]
+    }
+  ]
+}

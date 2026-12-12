@@ -4,7 +4,7 @@
 //! query, persist the new handle and cut, then resume the prepared conversation.
 //! Unsupported fold records are rejected rather than discarded.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::CString,
     fs::File,
     io::{BufRead, BufReader, Read, Write},
@@ -317,7 +317,7 @@ impl ClaudeTranscript {
         let plan = self.plan(&target)?;
         match plan {
             ClaudeRewindPlan::Fresh => {
-                let prepared = PreparedClaudeTranscript::fresh(self.store);
+                let prepared = PreparedClaudeTranscript::fresh(self.store, self.session_id);
                 Ok((
                     prepared,
                     ConversationRewindCut::After {
@@ -423,6 +423,7 @@ impl ClaudeTranscript {
         if let Some(suppression) = self.metadata.suppression(&fork_id, &now) {
             output.push(suppression);
         }
+        let mut rebind = ClaudePromptRebind::new(self.session_id.clone());
         for entry in &entries {
             if entry["type"] == "progress" {
                 continue;
@@ -535,6 +536,7 @@ impl ClaudeTranscript {
                 "forkedFrom".into(),
                 json!({"sessionId":self.session_id,"messageUuid":id}),
             );
+            rebind.observe(entry, &row)?;
             output.push(row);
         }
         let Some(last) = output
@@ -551,7 +553,83 @@ impl ClaudeTranscript {
         self.metadata
             .append(&mut output, &fork_id, &self.session_id, &now);
         output.push(json!({"type":"custom-title","sessionId":fork_id,"customTitle":format!("{title} (fork)"),"uuid":Uuid::new_v4().to_string(),"timestamp":now}));
-        PreparedClaudeTranscript::create_with_id(self.store, fork_id, &output)
+        rebind.validate(&output)?;
+        PreparedClaudeTranscript::create_with_id(self.store, fork_id, &output, rebind)
+    }
+}
+
+/// Evidence from this prepared file only, not ancestral aliases or receipt IDs.
+/// The durable lifecycle owner must atomically bind it with the target handle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaudePromptRebind {
+    source_session_id: String,
+    replay_prompt_ids: Vec<String>,
+    prompt_id_map: BTreeMap<String, String>,
+    bytes: usize,
+}
+impl ClaudePromptRebind {
+    fn new(source_session_id: String) -> Self {
+        Self {
+            source_session_id,
+            replay_prompt_ids: Vec::new(),
+            prompt_id_map: BTreeMap::new(),
+            bytes: 0,
+        }
+    }
+    fn observe(&mut self, source: &Value, target: &Value) -> Result<()> {
+        // Extract each side with the same released converter contract as a full
+        // replay. UUID fields alone include synthetic and non-prompt records.
+        let prompt = |entry: &Value| -> Result<Option<String>> {
+            let mut index = crate::claude_history::PromptIndex::default();
+            index.observe(entry)?;
+            Ok(index.finish().pop())
+        };
+        let (source, target) = match (prompt(source)?, prompt(target)?) {
+            (Some(source), Some(target)) => (source, target),
+            (None, None) => return Ok(()),
+            _ => return Err(TranscriptError::Unsupported),
+        };
+        if let Some(previous) = self.prompt_id_map.get(&source) {
+            if previous != &target {
+                return Err(TranscriptError::Unsupported);
+            }
+        } else {
+            self.bytes = self
+                .bytes
+                .checked_add(source.len())
+                .and_then(|bytes| bytes.checked_add(target.len()))
+                .ok_or(TranscriptError::Budget)?;
+            if self.prompt_id_map.len() >= TranscriptLimits::default().entries
+                || self.bytes > 4 * 1024 * 1024
+            {
+                return Err(TranscriptError::Budget);
+            }
+            self.prompt_id_map.insert(source, target.clone());
+        }
+        if self.replay_prompt_ids.last() != Some(&target) {
+            self.replay_prompt_ids.push(target);
+        }
+        Ok(())
+    }
+    fn validate(&self, entries: &[Value]) -> Result<()> {
+        let mut replay = crate::claude_history::PromptIndex::default();
+        for entry in entries {
+            replay.observe(entry)?;
+        }
+        let targets: HashSet<_> = self.prompt_id_map.values().collect();
+        if replay.finish() != self.replay_prompt_ids || targets.len() != self.prompt_id_map.len() {
+            return Err(TranscriptError::Unsupported);
+        }
+        Ok(())
+    }
+    pub fn source_session_id(&self) -> &str {
+        &self.source_session_id
+    }
+    pub fn replay_prompt_ids(&self) -> &[String] {
+        &self.replay_prompt_ids
+    }
+    pub fn prompt_id_map(&self) -> &BTreeMap<String, String> {
+        &self.prompt_id_map
     }
 }
 
@@ -563,11 +641,12 @@ pub struct PreparedClaudeTranscript {
     directory: Arc<File>,
     name: CString,
     persistence: ResumeHandle,
+    prompt_rebind: ClaudePromptRebind,
     fresh: bool,
     committed: bool,
 }
 impl PreparedClaudeTranscript {
-    fn fresh(store: ClaudeTranscriptStore) -> Self {
+    fn fresh(store: ClaudeTranscriptStore, source_session_id: String) -> Self {
         let id = Uuid::new_v4().to_string();
         Self {
             directory: store.directory,
@@ -577,11 +656,17 @@ impl PreparedClaudeTranscript {
                 native_id: id,
                 cwd: store.cwd,
             },
+            prompt_rebind: ClaudePromptRebind::new(source_session_id),
             fresh: true,
             committed: false,
         }
     }
-    fn create_with_id(store: ClaudeTranscriptStore, id: String, entries: &[Value]) -> Result<Self> {
+    fn create_with_id(
+        store: ClaudeTranscriptStore,
+        id: String,
+        entries: &[Value],
+        prompt_rebind: ClaudePromptRebind,
+    ) -> Result<Self> {
         if entries.len() > store.limits.entries {
             return Err(TranscriptError::Budget);
         }
@@ -599,6 +684,7 @@ impl PreparedClaudeTranscript {
                 native_id: id,
                 cwd: store.cwd,
             },
+            prompt_rebind,
             fresh: false,
             committed: false,
         };
@@ -623,6 +709,9 @@ impl PreparedClaudeTranscript {
     }
     pub fn persistence(&self) -> &ResumeHandle {
         &self.persistence
+    }
+    pub fn prompt_rebind(&self) -> &ClaudePromptRebind {
+        &self.prompt_rebind
     }
     /// Bind a clean host-selected launch spec without committing this fork. The
     /// owner retains cleanup responsibility until its durable commit boundary.

@@ -542,3 +542,11 @@ Daemon 在已持久 receipt 的 run token 下关联准确 turn，仅对同一 tu
 第 3 轮开始核对上游 `websocket-server.js`，发现上一轮未完成的客户端草稿在最后一个 socket 断开时立即删行，与 Node 的 90 秒重连宽限不符，且 authMethod 不能仅根据输入凭据类型判断（无密码时错误凭据仍按 unprotected 准入）。实现前修订合同：使用准确的准入结果分类；同 principal/trustScope/clientId 保留稳定 sessionId/connectedAt，宽限期列出 socketCount=0，重连刷新元数据并取消过期，统一有界清理任务；默认排序为当前会话、活跃会话、connectedAt。HTTP User-Agent 仅用于上游规定的显示字段回退，不保留任何认证头；Relay 不伪造远端 IP。订阅 ACK、更新和释放在连接级短锁内排队，防止释放后再次推送；保留 Node legacy 单槽替换语义并隔离慢观察者。
 
 第 2 轮目录阶段 `3d6deb5` 后，真实 v0.21 SDK + CLI 对 Node 与 Rust 各 8 项目录用例/1 项 CLI 通过，放行 workspaceArchiveList / archivedAgentsFilter；严格 Protocol/Daemon/CLI all-targets Clippy 通过。新的客户端阶段合同：按 principal/trustScope/clientId 聚合 socket，使用分片短锁与 RAII 注销，当前会话先排、CLI/MCP 仅默认隐藏其他内部会话，observe 返回可释放的服务端订阅 ID。连接身份仅保留脱敏元数据和 authMethod 分类，严禁保留认证材料；hello clientInfo/appVersion 需完整验证和控制字符/Bidi 清理；本地 TCP、IPC 和 Relay 传输来源必须真实。断开、重连、多 socket、不同 trustScope、订阅释放和慢观察者均需反例测试后再宣告 connectedClients。此阶段不扩展权限策略，沿用既有 owner admission。
+
+## 53. 第38轮私有 fork 的可持久 prompt 身份映射（实现前）
+
+§52固定门禁独立归档后，先落实Daemon持久fork所需的原生身份证据。现有fork会重映射UUID，源receipt/原JSONL不能改写；若仅保存新handle与cut，下一次rewind和unknown恢复仍引用旧UUID。PreparedClaudeTranscript应在同一个blocking准备任务内，从实际生成的完整目标行按§47发布转换合同计算目标replay IDs，再用本次实际UUID映射建立source→target prompt映射；保留源sessionId以供调用方校验，不按列表位置猜配、不透传任意祖先别名。queued_command的source_uuid按真实保留节点重映射，外部source_uuid未重映射时保持自身；只包含目标实际replay的prompt，synthetic/meta/sidechain/compact-summary/progress及被裁剪后缀不得冒充保留prompt。映射必须覆盖目标replay、单个source不能指向不同目标；不完整/歧义/预算超限在创建目标文件前拒绝。
+
+fresh无文件/无保留prompt，仍记录来源session身份，映射为空；prepared Drop/commit的私有文件生命周期不变。连续fork每次只映射当前源，不追溯改写上游原始消息，也不把映射当公开协议字段。对真实发布SDK的线性、queued本地/外部、重复replay、分支/progress/compaction及连续fork建立独立Oracle，逐项比对Rust生成映射、完整target replay IDs、源逐字节不变与文件清理。沿用154组文件/150组真实SDK回放和原生CLI回归，定向Provider测试、workspace严格Clippy/fmt通过后固定提交。Daemon多文件redo、fresh持久启动状态、子Agent退休、Pi/公开rewind及最终性能仍独立待完成，本阶段不开放timelineRewindOperations。
+
+阶段定向实现通过：PreparedClaudeTranscript增加来源session身份、完整实际目标replay IDs与只映射本次保留prompt的有界映射；先验证完整覆盖与单射，再创建目标文件。独立发布SDK/转换器/manager Oracle覆盖160场景各两次fork（320次），原154个文件向量与150份Rust文件SDK回放保持通过；fresh空映射、歧义在落文件前拒绝、4000条长身份独立字节预算及源不可变回归通过。Provider全目标初跑27组/132项通过，随后新增独立预算测试单项通过；固定提交后再跑当前全部Provider、workspace严格Clippy/fmt、探针构建与原生回归，证据独立归档。完整门禁增加rebind Oracle，后续共51步；不能把e7322bb的50步结果冒用于本轮新实现。
