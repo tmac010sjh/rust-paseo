@@ -75,6 +75,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .to_vec()
     };
     let mut completed = false;
+    let mut runtime_history_checked = false;
+    let mut submitted_prompt_id = None;
     let mut observed_identity = false;
     if args.len() >= 6 {
         if !matches!(args[4].as_str(), "query" | "resume-query") {
@@ -125,13 +127,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let run = timeout(Duration::from_secs(30), async {
             while let Some(event) = session.events.recv().await {
                 match event {
-                    ProviderEvent::Ready => session
-                        .send(Command::Send {
-                            turn_id: "offline-turn".into(),
-                            text: prompt.into(),
-                        })
-                        .await
-                        .map_err(|_| "probe send failed")?,
+                    ProviderEvent::Ready => {
+                        if !fresh {
+                            let history = session
+                                .read_prompt_history()
+                                .await
+                                .map_err(|_| "probe prepared runtime history failed")?;
+                            if !history.prompts.is_empty()
+                                || history.replay_prompt_ids != prepared_prompt_ids
+                            {
+                                return Err("probe prepared runtime history mismatch");
+                            }
+                        }
+                        session
+                            .send(Command::Send {
+                                turn_id: "offline-turn".into(),
+                                text: prompt.into(),
+                            })
+                            .await
+                            .map_err(|_| "probe send failed")?;
+                    }
                     ProviderEvent::PersistenceUpdated(ref observed) if *observed == handle => {
                         observed_identity = true
                     }
@@ -149,8 +164,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err("probe stream closed")
         })
         .await;
+        let checked = if matches!(run, Ok(Ok(()))) {
+            let runtime_ids = session
+                .read_prompt_history()
+                .await
+                .map_err(|_| "probe completed runtime history failed");
+            submitted_prompt_id = session.submitted_prompt_id("offline-turn");
+            match runtime_ids {
+                Ok(history)
+                    if history.prompts.is_empty()
+                        && submitted_prompt_id
+                            .as_ref()
+                            .is_some_and(|id| history.replay_prompt_ids.last() == Some(id)) =>
+                {
+                    let disk = store.read(handle.native_id.clone()).await?;
+                    if history.replay_prompt_ids == disk.provider_prompt_ids() {
+                        runtime_history_checked = true;
+                        Ok(())
+                    } else {
+                        Err("probe completed runtime history mismatch")
+                    }
+                }
+                _ => Err("probe submitted UUID or runtime history mismatch"),
+            }
+        } else {
+            Ok(())
+        };
         let report = session.close().await.map_err(|_| "probe cleanup failed")?;
         run.map_err(|_| "probe query deadline")??;
+        checked?;
         if report.pending_count != 0 || report.error.is_some() {
             return Err("probe runtime failed".into());
         }
@@ -167,7 +209,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!(
         "{}",
-        json!({"sessionId":handle.native_id,"fresh":fresh,"cut":cut,"completed":completed,"observedIdentity":observed_identity,"preparedPromptIds":prepared_prompt_ids,"providerPromptIds":provider_prompt_ids})
+        json!({"sessionId":handle.native_id,"fresh":fresh,"cut":cut,"completed":completed,"observedIdentity":observed_identity,"runtimeHistoryChecked":runtime_history_checked,"submittedPromptId":submitted_prompt_id,"preparedPromptIds":prepared_prompt_ids,"providerPromptIds":provider_prompt_ids})
     );
     Ok(())
 }

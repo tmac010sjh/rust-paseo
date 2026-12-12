@@ -599,7 +599,7 @@ impl ProviderRuns {
         // A pending rewind blocks begin_run: resume and settle before admitting
         // the next receipt, then reuse that same native session for the send.
         let pending = self.inner.storage.timelines.control(id).await?.rewind;
-        let recovered = if record.provider == "codex"
+        let recovered = if matches!(record.provider.as_str(), "codex" | "claude")
             && record.extra.contains_key("providerResume")
             && pending.is_some()
         {
@@ -1339,7 +1339,7 @@ impl ProviderRuns {
             let _ = handle.close().await;
             return Err(DispatchError::internal("Provider handshake failed"));
         }
-        if kind == ProviderKind::Codex
+        if matches!(kind, ProviderKind::Codex | ProviderKind::Claude)
             && record.extra.contains_key("providerResume")
             && let Err(error) = self.inner.timeline.settle_rewind(&record.id, &handle).await
         {

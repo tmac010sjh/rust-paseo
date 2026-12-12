@@ -92,7 +92,15 @@ async function runProbe(dir,home,session,targetId,mode,prompt){
  const timer=setTimeout(()=>{try{process.kill(-child.pid,'SIGKILL');}catch{}},45000);
  const [code]=await once(child,'exit');clearTimeout(timer);children.delete(child);
  assert.equal(code,0,`Rust native query probe failed (${mode}): ${error.replaceAll(home,'@home')}`);
- return JSON.parse(text);
+ const prepared=JSON.parse(text);
+ if(mode!=='inspect'){
+  assert.equal(prepared.runtimeHistoryChecked,true,'typed actor history before/after native prompt');
+  assert.match(prepared.submittedPromptId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(prepared.providerPromptIds.at(-1),prepared.submittedPromptId,'runtime UUID is the actual native prompt ID');
+  const persisted=rows(await readFile(fileFor(dir,prepared.sessionId),'utf8'));
+  assert(persisted.some(row=>row.type==='user'&&row.uuid===prepared.submittedPromptId&&JSON.stringify(row.message?.content).includes(prompt)),'submitted runtime UUID must persist in the real CLI transcript');
+ }
+ return prepared;
 }
 const rows=text=>text.trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));
 const fileFor=(dir,sessionId)=>path.join(dir,`${sessionId}.jsonl`);
@@ -222,9 +230,9 @@ try{
    await compareRecovery(dir,home,restart,null);
   }
   assert.equal(await readFile(sourceFile,'utf8'),bytes);
-  results.push({case:input.name,fresh:first.fresh,cut:first.cut,retainedMessages:input.retained.length,excludedMessages:input.excluded.length,completed:true,observedIdentity:true,restartedSameIdentity:true,persistedContinuation:true,sourceUnchanged:true,generationRequests:requests.length-offset,...(repeatRewind?{rewinds,finalRestartIdsMatch:true}: {})});
+  results.push({case:input.name,fresh:first.fresh,cut:first.cut,retainedMessages:input.retained.length,excludedMessages:input.excluded.length,completed:true,observedIdentity:true,restartedSameIdentity:true,persistedContinuation:true,runtimeTypedHistoryMatches:true,submittedUuidPersisted:true,sourceUnchanged:true,generationRequests:requests.length-offset,...(repeatRewind?{rewinds,finalRestartIdsMatch:true}: {})});
  }
- const out={reference_prd:compactionCases?'docs/prd/rp-3h-latest-v021-compat.md §49':metadataCases?'docs/prd/rp-3h-latest-v021-compat.md §48':repeatRewind?'docs/prd/rp-3h-latest-v021-compat.md §47':'docs/prd/rp-3h-latest-v021-compat.md §46',revision:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cliSha256:await sha256(cli),probeSha256:await sha256(probe),scope:repeatRewind?'Rust runtime and real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE':'Rust ProviderRegistry/SessionHandle resumes prepared forks through real Claude CLI, synthetic loopback SSE, subsequent restart',external_models:false,production_access:false,temporary_home:true,passed:true,localGenerationRequests:requests.length,otherLocalRequests:otherRequests,cases:results,limitations:[...(repeatRewind?[compactionCases?'Selected compaction topology covered; fold, target aliases and Daemon rewind transaction are not covered':metadataCases?'Session-wide metadata covered; compaction/fold and Daemon rewind transaction are not covered':'Only atis-latch metadata is covered; compaction/data-flow and Daemon rewind transaction are not covered']:['Advanced transcript metadata and Daemon query rebind/rewind transaction are not covered']),'Synthetic local API only; no external model or performance measurement']};
+ const out={reference_prd:compactionCases?'docs/prd/rp-3h-latest-v021-compat.md §49':metadataCases?'docs/prd/rp-3h-latest-v021-compat.md §48':repeatRewind?'docs/prd/rp-3h-latest-v021-compat.md §47':'docs/prd/rp-3h-latest-v021-compat.md §46',revision:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cliSha256:await sha256(cli),probeSha256:await sha256(probe),scope:repeatRewind?'Rust native actor typed complete history and submitted UUID, real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE':'Rust ProviderRegistry/SessionHandle resumes prepared forks through real Claude CLI, synthetic loopback SSE, subsequent restart',external_models:false,production_access:false,temporary_home:true,passed:true,localGenerationRequests:requests.length,otherLocalRequests:otherRequests,cases:results,limitations:[...(repeatRewind?[compactionCases?'Selected compaction topology covered; fold, target aliases and Daemon rewind transaction are not covered':metadataCases?'Session-wide metadata covered; compaction/fold and Daemon rewind transaction are not covered':'Only atis-latch metadata is covered; compaction/data-flow and Daemon rewind transaction are not covered']:['Advanced transcript metadata and Daemon query rebind/rewind transaction are not covered']),'Synthetic local API only; no external model or performance measurement']};
  const evidence=process.env.RP3H_CLAUDE_QUERY_EVIDENCE??(compactionCases?'docs/validation/rp-3h-round33-native.json':metadataCases?'docs/validation/rp-3h-round31-native.json':repeatRewind?'docs/validation/rp-3h-round30-chain.json':'docs/validation/rp-3h-round29-query.json');
  if(process.argv.includes('--write'))await writeFile(evidence,JSON.stringify(out,null,2)+'\n');
  console.log(JSON.stringify(out));

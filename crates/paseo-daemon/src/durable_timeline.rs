@@ -839,6 +839,9 @@ mod runs;
 mod switches;
 
 #[cfg(test)]
+#[path = "claude_recovery_tests.rs"]
+mod claude_recovery_tests;
+#[cfg(test)]
 #[path = "codex_recovery_tests.rs"]
 mod codex_recovery_tests;
 

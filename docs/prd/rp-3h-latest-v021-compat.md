@@ -492,6 +492,10 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 Daemon 对带可信 Claude resume 的遗留 rewind，在持久新 user receipt 前准备同一个原生进程，再以完整恢复 IDs 判定 unchanged/applied/unknown；已记录 cut 直接走单 writer 完成，不重新 fork 或读历史。unchanged 放弃预约，applied 退休相同持久边界，unknown/不可读/不完整保留预约、源历史和新 receipt ID；恢复失败须回收进程并释放单进程预算，修复隔离 transcript 后允许同一请求重试。成功后继续发送到刚恢复的同一进程，重启不重复 retirement。测试包括前缀/分歧/空历史/sidechain/相邻与非相邻重复、损坏/预算/符号链接、已知 cut、重启和失败后重试，并用真实 Claude CLI + 随机回环合成 API 补验 runtime 索引与实际写盘 UUID；不消耗外部模型额度。
 
+已完成的阶段验证：`8be8c71` 提交原生 typed history 控制与独立提交 UUID；5 项 runtime 测试覆盖 140 组发布恢复向量、显式目录/UTF-16长路径哈希、坏行/未支持fold/预算/缺失/符号链接/FIFO/隔离根、满事件队列、忙碌、超时和取消，另有 12 项既有 Claude/Codex 回归与 provider 严格 Clippy/fmt 通过。Daemon 4 项新增测试覆盖 18 组恢复边界（5 组 unchanged/applied、9 组 unknown/不可读后重试、3 组已知 cut、1 组缺可信 resume），验证新 receipt 前恢复、同进程续发、原始 timeline 不变、单进程预算回收和重启幂等。真实 CLI 基础链式 7 场景/36 次随机回环合成请求已通过新增 typed history 和实际写盘 UUID 断言；其他 HTTP 请求为零。首次 Daemon 编译受工具 60 秒上限截断后，独立后台重跑 4 项全部通过；不记作测试失败或整树通过。
+
+固定源码后使用 `scripts/rp-3h-round34-verify.py` 串行复跑完整 workspace（`RUST_TEST_THREADS=1`、`-j 1`）、workspace all-targets 严格 Clippy/fmt、当前 Daemon/CLI/probe 构建、五组原生门禁、26 个 Oracle、版本盘点和9组 SDK/CLI门禁。每步记录日志 SHA-256、退出码和耗时，执行前后核对同一 revision 与工作树；实际完成后独立归档本轮证据。该轮完整门禁即使通过也只是本节实现验收，不替代尚未接通的公开 rewind 和最终性能对比。
+
 本节是内部控制及恢复入场阶段，不代表私有 fork 已接入 Daemon 持久 rewind、子 Agent 退休、Pi rewind 或新旧 SDK 公开流程完成；上述门禁及最终全树/性能对比通过前 `timelineRewindOperations` 保持关闭。
 
 ## 11. 第 4 轮队列实现前合同
