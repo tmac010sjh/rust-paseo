@@ -661,9 +661,8 @@ async fn a_generation_digest_cannot_be_swapped_to_malformed_identity_metadata_or
         let mut control: Value = serde_json::from_slice(&fs::read(&control_file).unwrap()).unwrap();
         control["promptIdentity"]["sha256"] = json!(sha256);
         fs::write(control_file, serde_json::to_vec(&control).unwrap()).unwrap();
-        match store.snapshot(AGENT).await {
-            Ok(snapshot) => assert!(snapshot.replay("claude".into()).is_err(), "{case}"),
-            Err(_) => {}
+        if let Ok(snapshot) = store.snapshot(AGENT).await {
+            assert!(snapshot.replay("claude".into()).is_err(), "{case}");
         }
         assert!(pinned.replay("claude".into()).is_ok(), "{case}");
     }
