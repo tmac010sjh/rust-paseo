@@ -1,7 +1,7 @@
 //! Codex chat rewind: immutable source, bounded native history, fork then rebind.
 //! Published helper: @getpaseo/server v0.21.0 providers/codex/rewind.js.
 use super::*;
-use crate::contract::{ConversationRewindCut as Cut, RewindFailure, RewindResult};
+use crate::contract::{ConversationRewindCut as Cut, NativePrompt, RewindFailure, RewindResult};
 
 const MAX_PROMPTS: usize = 8192;
 const MAX_ROWS: usize = 65536;
@@ -11,10 +11,10 @@ const MAX_INDEX_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Debug)]
 pub(super) struct Rewind {
     request_id: u64,
-    target: String,
+    target: Option<String>,
     stage: Stage,
     prompts: Vec<(String, Option<String>)>,
-    ids: HashSet<String>,
+    ids: HashMap<String, usize>,
     cursors: HashSet<String>,
     rows: usize,
     bytes: usize,
@@ -120,22 +120,40 @@ impl Rewind {
                 "Codex rewind history row budget exceeded".into(),
             ));
         }
-        if item["type"] != "userMessage" {
+        if !matches!(
+            item.get("type").and_then(Value::as_str),
+            Some("userMessage" | "UserMessage")
+        ) {
             return Ok(());
         }
-        let id = nonempty(item.get("id"))
-            .filter(|id| id.len() <= 1024)
-            .ok_or_else(|| ProviderError::Protocol("Invalid Codex rewind prompt ID".into()))?;
-        if turn.is_some_and(|id| id.is_empty() || id.len() > 1024) {
+        // Released history accepts arbitrary rows and ignores user messages
+        // without a usable ID; they must not become invented recovery anchors.
+        let Some(id) = item
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+        else {
+            return Ok(());
+        };
+        if id.len() > 1024 || turn.is_some_and(|id| id.len() > 1024) {
             return Err(ProviderError::Protocol(
-                "Invalid Codex rewind turn ID".into(),
+                "Invalid Codex history prompt ID".into(),
             ));
         }
-        if !self.ids.insert(id.to_owned()) {
-            if let Some(turn) = turn
-                && let Some((_, native)) = self.prompts.iter_mut().find(|(found, _)| found == id)
-            {
-                *native = Some(turn.to_owned());
+        let turn = turn.filter(|id| !id.is_empty());
+        if let Some(&index) = self.ids.get(id) {
+            if let Some(turn) = turn {
+                let bytes = self
+                    .bytes
+                    .saturating_sub(self.prompts[index].1.as_ref().map_or(0, String::len))
+                    .saturating_add(turn.len());
+                if bytes > MAX_INDEX_BYTES {
+                    return Err(ProviderError::Protocol(
+                        "Codex rewind prompt index exceeds budget".into(),
+                    ));
+                }
+                self.bytes = bytes;
+                self.prompts[index].1 = Some(turn.to_owned());
             }
             return Ok(());
         }
@@ -147,6 +165,7 @@ impl Rewind {
                 "Codex rewind prompt index exceeds budget".into(),
             ));
         }
+        self.ids.insert(id.to_owned(), self.prompts.len());
         self.prompts.push((id.to_owned(), turn.map(str::to_owned)));
         Ok(())
     }
@@ -154,24 +173,28 @@ impl Rewind {
 
 impl CodexCodec {
     pub(super) fn begin_rewind(&mut self, request_id: u64, target: String) -> Vec<Action> {
+        self.begin_native(request_id, Some(target))
+    }
+    pub(super) fn begin_prompt_history(&mut self, request_id: u64) -> Vec<Action> {
+        self.begin_native(request_id, None)
+    }
+    fn begin_native(&mut self, request_id: u64, target: Option<String>) -> Vec<Action> {
         if self.state != CodexState::Ready
             || self.turn.is_some()
             || self.rewind.is_some()
             || self.thread.is_none()
-            || target.is_empty()
-            || target.len() > 1024
+            || target
+                .as_ref()
+                .is_some_and(|id| id.is_empty() || id.len() > 1024)
         {
-            return vec![Action::RewindComplete {
-                request_id,
-                result: Err(RewindFailure::NotApplied),
-            }];
+            return vec![unavailable(request_id, target.is_some())];
         }
         self.rewind = Some(Rewind {
             request_id,
             target,
             stage: Stage::Metadata,
             prompts: vec![],
-            ids: HashSet::new(),
+            ids: HashMap::new(),
             cursors: HashSet::new(),
             rows: 0,
             bytes: 0,
@@ -183,19 +206,11 @@ impl CodexCodec {
             Pending::Rewind,
         )]
     }
-    fn rewind_done(
-        &mut self,
-        request_id: u64,
-        result: std::result::Result<RewindResult, RewindFailure>,
-    ) -> Vec<Action> {
-        self.rewind = None;
-        vec![Action::RewindComplete { request_id, result }]
-    }
     pub(super) fn rewind_failed(&mut self) -> Vec<Action> {
         let Some(rewind) = self.rewind.take() else {
             return vec![];
         };
-        self.rewind_done(rewind.request_id, Err(RewindFailure::NotApplied))
+        vec![unavailable(rewind.request_id, rewind.target.is_some())]
     }
     pub(super) fn rewind_response(&mut self, result: &Value) -> Result<Vec<Action>> {
         let Some(mut rewind) = self.rewind.take() else {
@@ -205,13 +220,16 @@ impl CodexCodec {
         let next = self.advance_rewind(&mut rewind, result);
         match next {
             Ok(Some(action)) => {
-                if !matches!(action, Action::RewindComplete { .. }) {
+                if !matches!(
+                    action,
+                    Action::RewindComplete { .. } | Action::PromptHistoryComplete { .. }
+                ) {
                     self.rewind = Some(rewind);
                 }
                 Ok(vec![action])
             }
             Ok(None) => Ok(vec![]),
-            Err(_) => Ok(self.rewind_done(id, Err(RewindFailure::NotApplied))),
+            Err(_) => Ok(vec![unavailable(id, rewind.target.is_some())]),
         }
     }
     fn advance_rewind(&mut self, rewind: &mut Rewind, result: &Value) -> Result<Option<Action>> {
@@ -240,8 +258,21 @@ impl CodexCodec {
                 )));
             }
             Stage::Legacy => {
-                let turns = result["thread"]["turns"].as_array().ok_or_else(invalid)?;
+                let turns: &[Value] = match result.get("thread") {
+                    None => &[],
+                    Some(thread) if thread.is_object() => match thread.get("turns") {
+                        None => &[],
+                        Some(value) => value.as_array().ok_or_else(invalid)?,
+                    },
+                    _ => return Err(invalid()),
+                };
+                if turns.len() > MAX_ROWS {
+                    return Err(invalid());
+                }
                 for turn in turns {
+                    if !turn.is_object() {
+                        return Err(invalid());
+                    }
                     let native = match turn.get("id") {
                         Some(Value::String(id)) => Some(id.as_str()),
                         None => None,
@@ -260,13 +291,23 @@ impl CodexCodec {
                     return Err(invalid());
                 }
                 for row in result["data"].as_array().ok_or_else(invalid)? {
+                    if !row.is_object() || row.get("item").is_none() {
+                        return Err(invalid());
+                    }
                     let turn = row["turnId"].as_str().ok_or_else(invalid)?;
+                    // Timestamp fields are ignored in the index but still obey
+                    // the released page envelope's schema.
+                    for key in ["startedAtMs", "completedAtMs"] {
+                        if row.get(key).is_some_and(|v| !v.is_null() && !v.is_number()) {
+                            return Err(invalid());
+                        }
+                    }
                     rewind.collect(row.get("item").ok_or_else(invalid)?, Some(turn))?;
                 }
                 match result.get("nextCursor") {
                     Some(Value::String(cursor))
-                        if !cursor.is_empty()
-                            && cursor.len() <= 4096
+                        if cursor.len() <= 4096
+                            && rewind.pages < MAX_PAGES
                             && rewind.cursors.insert(cursor.clone()) =>
                     {
                         return Ok(Some(self.rpc("thread/items/list", json!({"threadId":self.thread,"limit":100,"sortDirection":"asc","cursor":cursor}), Pending::Rewind)));
@@ -310,9 +351,22 @@ impl CodexCodec {
                 )));
             }
         }
+        let Some(target) = rewind.target.as_deref() else {
+            return Ok(Some(Action::PromptHistoryComplete {
+                request_id: rewind.request_id,
+                result: Ok(rewind
+                    .prompts
+                    .iter()
+                    .map(|(id, turn)| NativePrompt {
+                        message_id: id.clone(),
+                        turn_id: turn.clone(),
+                    })
+                    .collect()),
+            }));
+        };
         let rollback = self.rollback_available && !matches!(rewind.stage, Stage::Items);
         let (cut, num_turns, turn_id) =
-            plan(&rewind.prompts, &rewind.target, rollback).ok_or_else(invalid)?;
+            plan(&rewind.prompts, target, rollback).ok_or_else(invalid)?;
         let spec = self.spec.as_ref().unwrap();
         let (approval, sandbox, _) = self.policy();
         let mut params = json!({"threadId":self.thread,"cwd":spec.cwd,"model":spec.model,"serviceTier":null,
@@ -339,6 +393,19 @@ impl CodexCodec {
                     cwd: self.spec.as_ref().unwrap().cwd.clone(),
                 },
             }),
+        }
+    }
+}
+fn unavailable(request_id: u64, rewind: bool) -> Action {
+    if rewind {
+        Action::RewindComplete {
+            request_id,
+            result: Err(RewindFailure::NotApplied),
+        }
+    } else {
+        Action::PromptHistoryComplete {
+            request_id,
+            result: Err(crate::contract::PromptHistoryFailure::Unavailable),
         }
     }
 }

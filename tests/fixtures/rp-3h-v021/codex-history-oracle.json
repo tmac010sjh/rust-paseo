@@ -1,0 +1,2407 @@
+{
+  "schema_version": 1,
+  "reference": "0.21.0",
+  "scope": "released complete native prompt index; fake read-only transport, no manager recovery claim",
+  "network": false,
+  "external_models": false,
+  "cases": [
+    {
+      "input": {
+        "name": "legacy-mode-default",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t2",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m2",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m3",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "explicit-legacy",
+        "metadata": {
+          "thread": {
+            "historyMode": "legacy"
+          }
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t2",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m2",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m3",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "thread-default",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "turns-default",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {}
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "items-default",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {},
+              {
+                "id": "empty"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "thread-null",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": null
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "turns-null",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": null
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "turns-object",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": {}
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "turn-null",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              null
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "turn-primitive",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              42
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "turn-id-null",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": null
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "turn-id-number",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": 42
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "items-null",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "items": null
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "items-object",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "items": {}
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unknown-items",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  null,
+                  42,
+                  "text",
+                  [],
+                  {},
+                  {
+                    "type": "agentMessage",
+                    "id": "assistant",
+                    "text": "ignored"
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "unusable-prompt-ids",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": 42,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage"
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "capitalized-alias",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  {
+                    "type": "UserMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "opaque-whitespace-ids",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": " t1 ",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": " m1 ",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": " m1 ",
+            "turnId": " t1 "
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "whitespace-only-id",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "   ",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "   ",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "empty-turn-id",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": null
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "duplicate-turn-update",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m2",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t2",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t3",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t3"
+          },
+          {
+            "messageId": "m2",
+            "turnId": null
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "two-pages",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": "next"
+          },
+          {
+            "data": [
+              {
+                "turnId": "t2",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              },
+              {
+                "turnId": "t2",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m3",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": null
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc",
+              "cursor": "next"
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t2"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "cursor-default",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "empty-cursor",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": ""
+          },
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc",
+              "cursor": ""
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "repeat-cursor",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": "same"
+          },
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": "same"
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc",
+              "cursor": "same"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "repeat-empty-cursor",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": ""
+          },
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": ""
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc",
+              "cursor": ""
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "page-null-cursor",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": null
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "cursor-number",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [],
+            "nextCursor": 42
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "data-missing",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {}
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "data-null",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": null
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "row-null",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              null
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "missing-item",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1"
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "unknown-item",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": null
+              },
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "missing-turn-id",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "null-turn-id",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": null,
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "timestamp-shape",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                },
+                "startedAtMs": "invalid"
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "timestamps-null",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                },
+                "startedAtMs": null,
+                "completedAtMs": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "duplicate-page-turn-update",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              },
+              {
+                "turnId": "t2",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": "next"
+          },
+          {
+            "data": [
+              {
+                "turnId": "t3",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              },
+              {
+                "turnId": "",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc",
+              "cursor": "next"
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t3"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t2"
+          }
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "metadata-error",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {},
+        "failAt": 0
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "legacy-error",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t2",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m2",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m3",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "failAt": 1
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "later-page-error",
+        "metadata": {
+          "thread": {
+            "historyMode": "paginated"
+          }
+        },
+        "pages": [
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ],
+            "nextCursor": "next"
+          },
+          {
+            "data": [
+              {
+                "turnId": "t1",
+                "item": {
+                  "type": "userMessage",
+                  "id": "m2",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "synthetic body excluded from output"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "failAt": 2
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc"
+            }
+          },
+          {
+            "method": "thread/items/list",
+            "params": {
+              "threadId": "source",
+              "limit": 100,
+              "sortDirection": "asc",
+              "cursor": "next"
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "bad-mode-0",
+        "metadata": {
+          "thread": {
+            "historyMode": null
+          }
+        },
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "bad-mode-1",
+        "metadata": {
+          "thread": {
+            "historyMode": 42
+          }
+        },
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "bad-mode-2",
+        "metadata": {
+          "thread": {
+            "historyMode": "future"
+          }
+        },
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "bad-metadata-0",
+        "metadata": {},
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "bad-metadata-1",
+        "metadata": {
+          "thread": null
+        },
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "bad-metadata-2",
+        "metadata": {
+          "thread": 42
+        },
+        "legacy": {}
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          }
+        ],
+        "prompts": null,
+        "error": true
+      }
+    }
+  ]
+}

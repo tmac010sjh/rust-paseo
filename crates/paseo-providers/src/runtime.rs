@@ -29,19 +29,85 @@ struct Control {
     interrupt: u64,
     close: bool,
 }
-struct RewindRequest {
-    message_id: String,
-    reply: oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>,
+enum NativeRequest {
+    Rewind {
+        message_id: String,
+        reply: oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>,
+    },
+    PromptHistory {
+        reply: oneshot::Sender<PromptHistoryResult>,
+    },
 }
-struct PendingRewind {
+enum NativeReply {
+    Rewind(oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>),
+    PromptHistory(oneshot::Sender<PromptHistoryResult>),
+}
+impl NativeReply {
+    async fn closed(&mut self) {
+        match self {
+            Self::Rewind(reply) => reply.closed().await,
+            Self::PromptHistory(reply) => reply.closed().await,
+        }
+    }
+    fn reject(self, in_flight: bool) {
+        match self {
+            Self::Rewind(reply) => {
+                let _ = reply.send(Err(if in_flight {
+                    RewindFailure::Unknown
+                } else {
+                    RewindFailure::NotApplied
+                }));
+            }
+            Self::PromptHistory(reply) => {
+                let _ = reply.send(Err(if in_flight {
+                    PromptHistoryFailure::Unavailable
+                } else {
+                    PromptHistoryFailure::Busy
+                }));
+            }
+        }
+    }
+    fn timeout_context(&self) -> &'static str {
+        match self {
+            Self::Rewind(_) => "native rewind",
+            Self::PromptHistory(_) => "native prompt history",
+        }
+    }
+}
+impl NativeRequest {
+    fn prepare(self, id: u64, deadline: Instant) -> (PendingNative, Command) {
+        let (reply, command) = match self {
+            Self::Rewind { message_id, reply } => (
+                NativeReply::Rewind(reply),
+                Command::RewindConversation {
+                    request_id: id,
+                    message_id,
+                },
+            ),
+            Self::PromptHistory { reply } => (
+                NativeReply::PromptHistory(reply),
+                Command::ReadPromptHistory { request_id: id },
+            ),
+        };
+        (
+            PendingNative {
+                id,
+                deadline,
+                reply,
+            },
+            command,
+        )
+    }
+}
+struct PendingNative {
     id: u64,
     deadline: Instant,
-    reply: oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>,
+    reply: NativeReply,
 }
 pub struct SessionHandle {
     pub events: mpsc::Receiver<ProviderEvent>,
     commands: mpsc::Sender<Command>,
-    rewinds: mpsc::Sender<RewindRequest>,
+    native: mpsc::Sender<NativeRequest>,
     control: watch::Sender<Control>,
     turn_started: watch::Receiver<NativeAdmission>,
     task: Option<JoinHandle<ExitReport>>,
@@ -58,16 +124,30 @@ impl SessionHandle {
             return Err(RewindFailure::NotApplied);
         }
         let (reply, result) = oneshot::channel();
-        self.rewinds
-            .try_send(RewindRequest { message_id, reply })
+        self.native
+            .try_send(NativeRequest::Rewind { message_id, reply })
             .map_err(|_| RewindFailure::NotApplied)?;
         result.await.unwrap_or(Err(RewindFailure::Unknown))
     }
+    /// Read the complete current native prompt index without changing its handle.
+    /// Partial histories never escape this control plane as recovery evidence.
+    pub async fn read_prompt_history(&self) -> PromptHistoryResult {
+        let (reply, result) = oneshot::channel();
+        self.native
+            .try_send(NativeRequest::PromptHistory { reply })
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(_) => PromptHistoryFailure::Busy,
+                mpsc::error::TrySendError::Closed(_) => PromptHistoryFailure::Unavailable,
+            })?;
+        result
+            .await
+            .unwrap_or(Err(PromptHistoryFailure::Unavailable))
+    }
     pub async fn send(&self, command: Command) -> Result<()> {
         match command {
-            Command::RewindConversation { .. } => Err(ProviderError::Protocol(
-                "Use the typed native rewind control".into(),
-            )),
+            Command::ReadPromptHistory { .. } | Command::RewindConversation { .. } => Err(
+                ProviderError::Protocol("Use the typed native control".into()),
+            ),
             Command::Interrupt => self.interrupt(),
             Command::Close => {
                 self.control.send_modify(|v| v.close = true);
@@ -160,7 +240,7 @@ pub async fn spawn_session(
     );
     let process = SpawnedProcess { child, group };
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
-    let (rewinds, rewind_rx) = mpsc::channel(1);
+    let (native, native_rx) = mpsc::channel(1);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
     let (started_tx, turn_started) = watch::channel(NativeAdmission::default());
@@ -169,14 +249,14 @@ pub async fn spawn_session(
         codec,
         process,
         initial,
-        (command_rx, rewind_rx),
+        (command_rx, native_rx),
         (events_tx, started_tx),
         control_rx,
     ));
     Ok(SessionHandle {
         events,
         commands,
-        rewinds,
+        native,
         control,
         turn_started,
         task: Some(task),
@@ -279,7 +359,7 @@ struct Actions {
     failure: Option<String>,
     close: bool,
     turn_started: watch::Sender<NativeAdmission>,
-    rewind: Option<PendingRewind>,
+    native: Option<PendingNative>,
 }
 impl Actions {
     fn emit(&mut self, event: ProviderEvent) {
@@ -316,23 +396,30 @@ impl Actions {
         }
         for action in actions {
             match action {
-                Action::RewindComplete { request_id, result } => {
-                    if self
-                        .rewind
-                        .as_ref()
-                        .is_some_and(|pending| pending.id == request_id)
+                Action::PromptHistoryComplete { request_id, result } => {
+                    if self.native.as_ref().is_some_and(|pending| {
+                        pending.id == request_id
+                            && matches!(pending.reply, NativeReply::PromptHistory(_))
+                    }) && let NativeReply::PromptHistory(reply) =
+                        self.native.take().expect("matched history").reply
                     {
+                        let _ = reply.send(result);
+                    }
+                }
+                Action::RewindComplete { request_id, result } => {
+                    if self.native.as_ref().is_some_and(|pending| {
+                        pending.id == request_id && matches!(pending.reply, NativeReply::Rewind(_))
+                    }) {
                         if let Ok(result) = &result {
                             self.turn_started.send_modify(|state| {
                                 state.persistence = Some(result.persistence.clone())
                             });
                         }
-                        let _ = self
-                            .rewind
-                            .take()
-                            .expect("matched rewind")
-                            .reply
-                            .send(result);
+                        if let NativeReply::Rewind(reply) =
+                            self.native.take().expect("matched rewind").reply
+                        {
+                            let _ = reply.send(result);
+                        }
                     }
                 }
                 Action::WriteJson(value) => {
@@ -375,11 +462,11 @@ async fn run_actor(
     mut codec: Box<dyn Codec>,
     process: SpawnedProcess,
     initial: Vec<Action>,
-    input: (mpsc::Receiver<Command>, mpsc::Receiver<RewindRequest>),
+    input: (mpsc::Receiver<Command>, mpsc::Receiver<NativeRequest>),
     output: (mpsc::Sender<ProviderEvent>, watch::Sender<NativeAdmission>),
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
-    let (mut commands, mut rewinds) = input;
+    let (mut commands, mut native) = input;
     let (events, turn_started) = output;
     let SpawnedProcess { mut child, group } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
@@ -417,9 +504,9 @@ async fn run_actor(
         failure: None,
         close: false,
         turn_started,
-        rewind: None,
+        native: None,
     };
-    let mut rewind_id = 0;
+    let mut native_id = 0;
     let mut error = state
         .apply(initial, spec.queue_capacity, spec.max_frame_bytes)
         .err()
@@ -430,8 +517,13 @@ async fn run_actor(
     let mut interrupt = 0;
     let mut interrupt_deadline = None;
     while error.is_none() && !state.close {
-        let native_pending = state.rewind.is_some();
-        let native_deadline = state.rewind.as_ref().map(|p| p.deadline);
+        let native_pending = state.native.is_some();
+        let native_deadline = state.native.as_ref().map(|p| p.deadline);
+        let native_context = state
+            .native
+            .as_ref()
+            .map(|p| p.reply.timeout_context())
+            .unwrap_or("native control");
         let actions: Result<Vec<Action>> = tokio::select! {
             biased;
             changed = control.changed() => {
@@ -450,21 +542,23 @@ async fn run_actor(
                 Err(ProviderError::Timeout("interrupt"))
             }
             _ = async { if let Some(deadline) = native_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
-                Err(ProviderError::Timeout("native rewind"))
+                Err(ProviderError::Timeout(native_context))
             }
-            _ = async { if let Some(pending) = &mut state.rewind { pending.reply.closed().await } else { std::future::pending::<()>().await } } => {
-                Err(ProviderError::Protocol("Native rewind caller cancelled".into()))
+            _ = async { if let Some(pending) = &mut state.native { pending.reply.closed().await } else { std::future::pending::<()>().await } } => {
+                Err(ProviderError::Protocol("Native control caller cancelled".into()))
             }
-            request = rewinds.recv(), if !rewinds.is_closed() || !rewinds.is_empty() => {
+            request = native.recv(), if !native.is_closed() || !native.is_empty() => {
                 match request {
-                    Some(request) if native_pending || !state.active.is_empty() || !state.ready => {
-                        let _ = request.reply.send(Err(RewindFailure::NotApplied));
-                        Ok(vec![])
-                    }
                     Some(request) => {
-                        rewind_id += 1;
-                        state.rewind = Some(PendingRewind { id: rewind_id, deadline: Instant::now() + spec.request_timeout, reply: request.reply });
-                        codec.on_command(Command::RewindConversation { request_id: rewind_id, message_id: request.message_id })
+                        native_id += 1;
+                        let (pending, command) = request.prepare(native_id, Instant::now() + spec.request_timeout);
+                        if native_pending || !state.active.is_empty() || !state.ready {
+                            pending.reply.reject(false);
+                            Ok(vec![])
+                        } else {
+                            state.native = Some(pending);
+                            codec.on_command(command)
+                        }
                     }
                     None => Ok(vec![]),
                 }
@@ -519,12 +613,12 @@ async fn run_actor(
         }
     }
     commands.close();
-    rewinds.close();
-    if let Some(pending) = state.rewind.take() {
-        let _ = pending.reply.send(Err(RewindFailure::Unknown));
+    native.close();
+    if let Some(pending) = state.native.take() {
+        pending.reply.reject(true);
     }
-    while let Ok(request) = rewinds.try_recv() {
-        let _ = request.reply.send(Err(RewindFailure::NotApplied));
+    while let Ok(request) = native.try_recv() {
+        request.prepare(0, Instant::now()).0.reply.reject(false);
     }
     drop(write_tx);
     if timeout(Duration::from_millis(150), &mut writer)

@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 23 轮正式迭代；`2edc896` cut/恢复基础最终门禁已归档（100 组/701 项 workspace）；容量修复的大正文 Oracle 已通过，`f6f95a9` 全树发现 canonical 被投影容量误伤，`48bef11` 修复后 183 项定向测试与严格 workspace Clippy/fmt 通过，仍待新 SHA 全树门禁。`providerSwitching` 已开放；完整 discovery、Provider rewind 与配置/工具合同仍待完成。
+- 状态：第 26 轮正式迭代；`6c963a5` 公开正文固定门禁已归档（106 组/729 项 workspace、严格 Clippy/fmt、13 个 Oracle 与 9 组 SDK/CLI）；Codex 内部 rewind 和独立原生历史读取定向门禁通过，准备在新固定 SHA 重跑全树。`providerSwitching` 已开放；完整 discovery、公开 Provider rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -391,6 +391,16 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 先补真实可调用的内部 Codex codec/runtime rewind：从 thread/read metadata 选择 legacy 全量读或 thread/items/list 有界分页，仅提取非空 userMessage id/native turn，按首次出现顺序去重；拒绝错形态、重复游标、超出页数/累计条目/索引字节预算和 active-turn 请求，失败前不 fork。按 initialize userAgent 的 0.156.0 边界决定 rollback 是否存在；未知版本沿用官方旧版本分支。fork 参数保留 cwd/model 与核心权限 config，防止目标落回默认配置。所有有副作用 RPC 串行，成功后只发布实际新 handle；fork/rollback 错误保留源 handle，不重复请求。原生控制响应使用独立 oneshot，与有界用户事件 FIFO 分开，具备截止时间、取消/关闭后进程组回收及不确定结果分类；不能让结果被慢事件消费者卡住。
 
 使用独立 Node Oracle 直接驱动发布 helper，冻结 legacy/modern/paginated、共用 turn、缺失 target/turn、typed response 和各 RPC 失败时的调用序列、cut 与 rebind；Rust 对同一矩阵核对。实际 runtime 另用隔离离线 JSONL 进程测试 fork/rollback、成功后下一 turn 的 threadId、失败保留源、超时/取消/关闭及无真实模型调用。该内部阶段不开放 rewind 或 timelineRewindOperations，不将通过声明为三种 Provider/公开 SDK 的完整 rewind。
+
+## 42. 第 26 轮 Codex 原生恢复证据（实现前）
+
+公开 rewind 的未知结果恢复需要独立读取实际原生 prompt 历史；只有 fork/rollback 接口不足以判断，禁止重复执行一次未知的回退来代替恢复。先从 §41 的有界状态机抽出可复用只读操作，直接读取当前已准备/恢复的 Codex thread，使用与 rewind 相同的 metadata → legacy read / paginated items 顺序、typed RPC ID、去重与预算。返回按首次出现顺序的非空原生 userMessage ID/最近可用 turn ID，绝不包含正文、工具输入、凭据；读取不 fork、不 rollback、不修改 persistence。成功只返回完整索引，坏响应、重复游标、超限、超时、取消均不能发布部分结果供 retirement 判断。
+
+metadata 与历史缺省值按发布版 `thread-history.js` 的真实 Zod 语义处理：未声明 historyMode 为 legacy，legacy thread/turns/items 缺省为空，显式 null/错类型拒绝；unknown item 按真实 userMessage mapper 的安全形态检查而非直接索引。分页空字符串 cursor 是有效不透明值，仍必须检查重复与长度；所有 legacy turn（即使 items 为空）、分页数、累计行数、prompt/索引字节都有独立上限，不给空容器无限扫描机会。与 §41 共享同一纯收集器，修正只影响本任务原生内部 API，不增加公开 feature。
+
+控制请求与 rewind 共用单会话有界串行通道，结果走独立 oneshot；正在运行 turn 时拒绝，不允许读取与 fork/发送交错。即使用户事件 FIFO 饱和仍能完成只读控制；超时/取消/关闭回收整个进程组。独立 Node Oracle 直接调用发布 `readCodexThreadHistory` 与原生 prompt index helper，冻结 legacy/paginated/defaults、未知行、重复消息/turn 更新、空/重复 cursor 与错误调用序列；离线进程验证源/fork 两种 handle、互斥、无部分结果和可继续发送。Pi 扩展桥、Claude fork、Daemon 持久恢复/子 Agent 退休与公开 SDK 仍为后续范围；本阶段不开放 `timelineRewindOperations`。
+
+阶段已通过：47 项真实发布 reader/mapper/index 向量、7 项独立进程历史生命周期与原 6 项 rewind 生命周期；Provider all-targets 共 103 项、严格 Clippy/fmt 通过。补验有界空 turn、独立行/prompt/索引预算，重复 prompt 更新 turn 的累计字节与分页到限不额外发第 257 次请求。初次全 Provider 运行因工具 60 秒上限在编译后被中断，已完整重跑成功；Oracle 的首次 --check 暴露 JS undefined cursor 与 JSON 文件比较口径，现记录真实 JSON 线缆序列化后的调用参数，冻结预期未改变。脱敏阶段结果见 `docs/validation/rp-3h-round26-stage.json`，固定 SHA 全树门禁另行归档。
 
 ## 11. 第 4 轮队列实现前合同
 

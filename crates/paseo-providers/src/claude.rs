@@ -483,6 +483,10 @@ impl Codec for ClaudeCodec {
             return Err(ProviderError::Closed);
         }
         match command {
+            Command::ReadPromptHistory { request_id } => Ok(vec![Action::PromptHistoryComplete {
+                request_id,
+                result: Err(crate::contract::PromptHistoryFailure::Unsupported),
+            }]),
             Command::RewindConversation { request_id, .. } => Ok(vec![Action::RewindComplete {
                 request_id,
                 result: Err(crate::contract::RewindFailure::NotApplied),

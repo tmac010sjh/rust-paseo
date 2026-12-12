@@ -135,8 +135,28 @@ pub enum RewindFailure {
     #[error("Native rewind outcome is unknown; resume and inspect provider history")]
     Unknown,
 }
+/// Complete native prompt index used to judge an interrupted rewind. No text or tool data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePrompt {
+    pub message_id: String,
+    pub turn_id: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PromptHistoryFailure {
+    #[error("Native prompt history unavailable")]
+    Unavailable,
+    #[error("Native session is busy")]
+    Busy,
+    #[error("Native prompt history is unsupported")]
+    Unsupported,
+}
+pub type PromptHistoryResult = std::result::Result<Vec<NativePrompt>, PromptHistoryFailure>;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
+    ReadPromptHistory {
+        request_id: u64,
+    },
     RewindConversation {
         request_id: u64,
         message_id: String,
@@ -210,6 +230,10 @@ pub enum Action {
     /// Internal admission acknowledgement; deliberately absent from public events.
     TurnStarted {
         turn_id: String,
+    },
+    PromptHistoryComplete {
+        request_id: u64,
+        result: PromptHistoryResult,
     },
     RewindComplete {
         request_id: u64,

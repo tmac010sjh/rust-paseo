@@ -559,6 +559,7 @@ impl Codec for CodexCodec {
             return Err(ProviderError::Closed);
         }
         match command {
+            Command::ReadPromptHistory { request_id } => Ok(self.begin_prompt_history(request_id)),
             Command::RewindConversation {
                 request_id,
                 message_id,
