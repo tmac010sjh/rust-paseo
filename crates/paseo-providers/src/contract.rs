@@ -151,7 +151,16 @@ pub enum PromptHistoryFailure {
     #[error("Native prompt history is unsupported")]
     Unsupported,
 }
-pub type PromptHistoryResult = std::result::Result<Vec<NativePrompt>, PromptHistoryFailure>;
+/// Complete native history with separate contracts for fork planning and recovery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePromptHistory {
+    /// Codex's globally unique prompt index and latest known native turn IDs.
+    pub prompts: Vec<NativePrompt>,
+    /// Manager replay order: removes consecutive duplicates only. Use this for judgment.
+    pub replay_prompt_ids: Vec<String>,
+}
+pub type PromptHistoryResult = std::result::Result<NativePromptHistory, PromptHistoryFailure>;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     ReadPromptHistory {

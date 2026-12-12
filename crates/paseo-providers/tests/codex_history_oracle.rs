@@ -19,7 +19,7 @@ fn released_reader_mapper_and_index_match_without_native_side_effects() {
     ))
     .unwrap();
     let cases = fixture["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 47);
+    assert_eq!(cases.len(), 51);
     for case in cases {
         let input = &case["input"];
         let mut codec = initialized();
@@ -86,12 +86,20 @@ fn released_reader_mapper_and_index_match_without_native_side_effects() {
             input["name"]
         );
         match result {
-            Ok(prompts) => assert_eq!(
-                serde_json::to_value(prompts).unwrap(),
-                case["output"]["prompts"],
-                "{}",
-                input["name"]
-            ),
+            Ok(history) => {
+                assert_eq!(
+                    serde_json::to_value(history.prompts).unwrap(),
+                    case["output"]["prompts"],
+                    "{}",
+                    input["name"]
+                );
+                assert_eq!(
+                    serde_json::to_value(history.replay_prompt_ids).unwrap(),
+                    case["output"]["replayPromptIds"],
+                    "{}",
+                    input["name"]
+                );
+            }
             Err(error) => assert_eq!(error, PromptHistoryFailure::Unavailable),
         }
         assert_eq!(codec.thread_id(), Some("source"));
@@ -120,11 +128,16 @@ fn budgets_reject_complete_container_index_and_duplicate_turn_growth() {
     assert!(history_result(json!({"thread":{"turns":vec![json!({});65537]}})).is_err());
     assert!(history_result(json!({"thread":{"turns":[{"items":(0..65537).map(|_| Value::Null).collect::<Vec<_>>() }]}})).is_err());
     assert!(history_result(json!({"thread":{"turns":[{"items":(0..8193).map(|i| json!({"type":"userMessage","id":format!("m{i}")})).collect::<Vec<_>>() }]}})).is_err());
-    let items: Vec<_> = (0..3000)
-        .map(|i| json!({"type":"userMessage","id":format!("m{i}{}", "x".repeat(1000))}))
+    let items: Vec<_> = (0..2200)
+        .map(|i| json!({"type":"userMessage","id":format!("m{i}{}", "x".repeat(900))}))
         .collect();
-    // First index fits; only updating the existing IDs to long turns crosses 4 MiB.
-    assert!(history_result(json!({"thread":{"turns":[{"items":items.clone()},{"id":"t".repeat(1024),"items":items}]}})).is_err());
+    // Replay fits under 4 MiB for both copies. Only updating existing IDs
+    // to 1024-byte turns crosses the independent global index byte cap.
+    assert!(history_result(json!({"thread":{"turns":[{"items":items.iter().flat_map(|item| [item.clone(),item.clone()]).collect::<Vec<_>>()},{"id":"t".repeat(1024),"items":items.into_iter().rev().collect::<Vec<_>>()}]}})).is_err());
+    let repeated: Vec<_> = (0..8193)
+        .map(|i| json!({"type":"userMessage","id":format!("m{}",i%2)}))
+        .collect();
+    assert!(history_result(json!({"thread":{"turns":[{"items":repeated}]}})).is_err());
     assert!(history_result(json!({"thread":{"turns":[{"id":"t1","items":[{"type":"userMessage","id":"m".repeat(1025)}]}]}})).is_err());
 }
 

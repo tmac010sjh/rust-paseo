@@ -3,10 +3,12 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 const root='/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/server';
 const base=`${root}/dist/server/server/agent/providers`;
 const {readCodexThreadHistory}=await import(pathToFileURL(`${base}/codex/thread-history.js`));
+const {AgentManager}=await import(pathToFileURL(`${root}/dist/server/server/agent/agent-manager.js`));
 const {threadItemToTimeline,CodexAppServerAgentSession}=await import(pathToFileURL(`${base}/codex-app-server-agent.js`));
 const version=JSON.parse(await readFile(`${root}/package.json`,'utf8')).version;
 assert.equal(version,'0.21.0');
@@ -18,6 +20,7 @@ const row=(id,turnId='t1')=>({turnId,item:user(id)});
 const cases=[
  legacy('legacy-mode-default',{thread:{turns:basic}}),
  {...legacy('explicit-legacy',{thread:{turns:basic}}),metadata:{thread:{historyMode:'legacy'}}},
+ legacy('legacy-null-response',null),legacy('legacy-array-response',[]),legacy('legacy-scalar-response',42),
  legacy('thread-default',{}),legacy('turns-default',{thread:{}}),legacy('items-default',{thread:{turns:[{}, {id:'empty'}]}}),
  legacy('thread-null',{thread:null}),legacy('turns-null',{thread:{turns:null}}),legacy('turns-object',{thread:{turns:{}}}),
  legacy('turn-null',{thread:{turns:[null]}}),legacy('turn-primitive',{thread:{turns:[42]}}),
@@ -29,6 +32,7 @@ const cases=[
  legacy('opaque-whitespace-ids',{thread:{turns:[{id:' t1 ',items:[user(' m1 ')]}]}}),
  legacy('whitespace-only-id',{thread:{turns:[{id:'t1',items:[user('   ')]}]}}),
  legacy('empty-turn-id',{thread:{turns:[{id:'',items:[user('m1')]}]}}),
+ legacy('nonadjacent-duplicates',{thread:{turns:[{id:'t1',items:[user('m1'),user('m1'),user('m2'),user('m1'),user('m3'),user('m1')]}]}}),
  legacy('duplicate-turn-update',{thread:{turns:[{items:[user('m1'),user('m2')]},{id:'t2',items:[user('m1')]},{id:'t3',items:[user('m1')]},{items:[user('m1')]}]}}),
  paged('two-pages',[{data:[row('m1')],nextCursor:'next'},{data:[row('m2','t2'),row('m3','t2')],nextCursor:null}]),
  paged('cursor-default',[{data:[row('m1')]}]),paged('empty-cursor',[{data:[row('m1')],nextCursor:''},{data:[row('m2')]}]),
@@ -49,7 +53,8 @@ const cases=[
 ];
 const results=[];
 for(const input of cases){
- const calls=[];let page=0,prompts=null,error=false;
+ const calls=[];let page=0,prompts=null,replayPromptIds=null,error=false;
+ const timeline=[];
  const client={async request(method,params){
   const count=calls.length;calls.push(JSON.parse(JSON.stringify({method,params})));
   if(input.failAt===count)throw new Error('synthetic RPC failure');
@@ -64,13 +69,19 @@ for(const input of cases){
   const history=await readCodexThreadHistory(client,'source');
   for await(const row of history.rows){
    const item=await threadItemToTimeline(row.item,{cwd:'/isolated/project'});
-   if(item?.type==='user_message')index.rememberCodexUserMessageTurn(item.messageId,row.turnId);
+   if(item?.type==='user_message'){
+    index.rememberCodexUserMessageTurn(item.messageId,row.turnId);
+    timeline.push({type:'timeline',provider:'codex',item});
+   }
   }
   prompts=index.codexUserMessageTurns().list();
+  replayPromptIds=await AgentManager.prototype.readProviderPromptIds.call({}, {async *streamHistory(){yield* timeline;}});
  }catch{error=true;}
- results.push({input,output:{calls,prompts,error}});
+ results.push({input,output:{calls,prompts,replayPromptIds,error}});
 }
-const output={schema_version:1,reference:version,scope:'released complete native prompt index; fake read-only transport, no manager recovery claim',network:false,external_models:false,cases:results};
+const sources=['codex/thread-history.js','codex-app-server-agent.js','../agent-manager.js'];
+const sourceHashes=Object.fromEntries(await Promise.all(sources.map(async name=>[name,createHash('sha256').update(await readFile(path.resolve(base,name))).digest('hex')])));
+const output={schema_version:1,reference:version,sourceHashes,scope:'released native prompt index and manager replay IDs; fake read-only transport, no manager mutation claim',network:false,external_models:false,cases:results};
 const file=path.resolve('tests/fixtures/rp-3h-v021/codex-history-oracle.json');
 if(process.argv.includes('--write'))await writeFile(file,JSON.stringify(output,null,2)+'\n');
 else assert.deepEqual(output,JSON.parse(await readFile(file,'utf8')));

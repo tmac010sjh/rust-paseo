@@ -129,7 +129,8 @@ impl SessionHandle {
             .map_err(|_| RewindFailure::NotApplied)?;
         result.await.unwrap_or(Err(RewindFailure::Unknown))
     }
-    /// Read the complete current native prompt index without changing its handle.
+    /// Read the complete native index and replay IDs without changing the handle.
+    /// Recovery must use replay_prompt_ids, not the globally unique fork index.
     /// Partial histories never escape this control plane as recovery evidence.
     pub async fn read_prompt_history(&self) -> PromptHistoryResult {
         let (reply, result) = oneshot::channel();

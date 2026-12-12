@@ -20,14 +20,24 @@ fn wire(peer: &Peer) -> Vec<Value> {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
 }
-fn expected() -> Vec<NativePrompt> {
-    [("m1", "t1"), ("m2", "t2"), ("m3", "t2"), ("m4", "t3")]
+fn expected() -> NativePromptHistory {
+    let prompts: Vec<_> = [("m1", "t1"), ("m2", "t2"), ("m3", "t2"), ("m4", "t3")]
         .into_iter()
         .map(|(id, turn)| NativePrompt {
             message_id: id.into(),
             turn_id: Some(turn.into()),
         })
-        .collect()
+        .collect();
+    NativePromptHistory {
+        replay_prompt_ids: prompts.iter().map(|p| p.message_id.clone()).collect(),
+        prompts,
+    }
+}
+fn fork_expected() -> NativePromptHistory {
+    NativePromptHistory {
+        prompts: expected().prompts[..1].to_vec(),
+        replay_prompt_ids: vec!["m1".into()],
+    }
 }
 async fn checkpoint(peer: &Peer, name: &str) {
     timeout(Duration::from_secs(3), async {
@@ -83,7 +93,7 @@ async fn complete_native_index_is_read_only_and_uses_current_or_resumed_fork() {
         let fork = session.rewind_conversation("m3").await.unwrap();
         assert_eq!(
             session.read_prompt_history().await.unwrap(),
-            expected()[..1]
+            fork_expected()
         );
         assert_eq!(session.latest_persistence(), Some(fork.persistence.clone()));
         continue_turn(&mut session).await;
@@ -94,7 +104,7 @@ async fn complete_native_index_is_read_only_and_uses_current_or_resumed_fork() {
         assert_eq!(ready(&mut resumed).await.native_id, "forked");
         assert_eq!(
             resumed.read_prompt_history().await.unwrap(),
-            expected()[..1]
+            fork_expected()
         );
         continue_turn(&mut resumed).await;
         resumed.close().await.unwrap();

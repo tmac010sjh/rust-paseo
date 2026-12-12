@@ -1,7 +1,12 @@
 {
   "schema_version": 1,
   "reference": "0.21.0",
-  "scope": "released complete native prompt index; fake read-only transport, no manager recovery claim",
+  "sourceHashes": {
+    "codex/thread-history.js": "9184c6527d450d45cd8cf5c6e3f8ec9abc160707998ede034ff2fa9697d83e23",
+    "codex-app-server-agent.js": "a10c302277d2535fe93bdbd747485e87fd680a0028c71f66e13afad5a445df06",
+    "../agent-manager.js": "e719f20e50ecc38a5d2e77e88406f72b5d5dfb4b2452d033674afd59a549f2c0"
+  },
+  "scope": "released native prompt index and manager replay IDs; fake read-only transport, no manager mutation claim",
   "network": false,
   "external_models": false,
   "cases": [
@@ -88,6 +93,11 @@
             "messageId": "m3",
             "turnId": "t2"
           }
+        ],
+        "replayPromptIds": [
+          "m1",
+          "m2",
+          "m3"
         ],
         "error": false
       }
@@ -178,7 +188,102 @@
             "turnId": "t2"
           }
         ],
+        "replayPromptIds": [
+          "m1",
+          "m2",
+          "m3"
+        ],
         "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "legacy-null-response",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": null
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "replayPromptIds": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "legacy-array-response",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": []
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "replayPromptIds": null,
+        "error": true
+      }
+    },
+    {
+      "input": {
+        "name": "legacy-scalar-response",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": 42
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": null,
+        "replayPromptIds": null,
+        "error": true
       }
     },
     {
@@ -207,6 +312,7 @@
           }
         ],
         "prompts": [],
+        "replayPromptIds": [],
         "error": false
       }
     },
@@ -238,6 +344,7 @@
           }
         ],
         "prompts": [],
+        "replayPromptIds": [],
         "error": false
       }
     },
@@ -276,6 +383,7 @@
           }
         ],
         "prompts": [],
+        "replayPromptIds": [],
         "error": false
       }
     },
@@ -307,6 +415,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -340,6 +449,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -373,6 +483,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -408,6 +519,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -443,6 +555,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -480,6 +593,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -517,6 +631,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -554,6 +669,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -591,6 +707,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -654,6 +771,9 @@
             "messageId": "m1",
             "turnId": "t1"
           }
+        ],
+        "replayPromptIds": [
+          "m1"
         ],
         "error": false
       }
@@ -741,6 +861,9 @@
             "turnId": null
           }
         ],
+        "replayPromptIds": [
+          "m1"
+        ],
         "error": false
       }
     },
@@ -794,6 +917,9 @@
             "messageId": "m1",
             "turnId": "t1"
           }
+        ],
+        "replayPromptIds": [
+          "m1"
         ],
         "error": false
       }
@@ -849,6 +975,9 @@
             "turnId": " t1 "
           }
         ],
+        "replayPromptIds": [
+          " m1 "
+        ],
         "error": false
       }
     },
@@ -903,6 +1032,9 @@
             "turnId": "t1"
           }
         ],
+        "replayPromptIds": [
+          "   "
+        ],
         "error": false
       }
     },
@@ -956,6 +1088,128 @@
             "messageId": "m1",
             "turnId": null
           }
+        ],
+        "replayPromptIds": [
+          "m1"
+        ],
+        "error": false
+      }
+    },
+    {
+      "input": {
+        "name": "nonadjacent-duplicates",
+        "metadata": {
+          "thread": {}
+        },
+        "legacy": {
+          "thread": {
+            "turns": [
+              {
+                "id": "t1",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m2",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m3",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "userMessage",
+                    "id": "m1",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "synthetic body excluded from output"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "calls": [
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": false
+            }
+          },
+          {
+            "method": "thread/read",
+            "params": {
+              "threadId": "source",
+              "includeTurns": true
+            }
+          }
+        ],
+        "prompts": [
+          {
+            "messageId": "m1",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m2",
+            "turnId": "t1"
+          },
+          {
+            "messageId": "m3",
+            "turnId": "t1"
+          }
+        ],
+        "replayPromptIds": [
+          "m1",
+          "m2",
+          "m1",
+          "m3",
+          "m1"
         ],
         "error": false
       }
@@ -1068,6 +1322,11 @@
             "turnId": null
           }
         ],
+        "replayPromptIds": [
+          "m1",
+          "m2",
+          "m1"
+        ],
         "error": false
       }
     },
@@ -1172,6 +1431,11 @@
             "turnId": "t2"
           }
         ],
+        "replayPromptIds": [
+          "m1",
+          "m2",
+          "m3"
+        ],
         "error": false
       }
     },
@@ -1226,6 +1490,9 @@
             "messageId": "m1",
             "turnId": "t1"
           }
+        ],
+        "replayPromptIds": [
+          "m1"
         ],
         "error": false
       }
@@ -1313,6 +1580,10 @@
             "turnId": "t1"
           }
         ],
+        "replayPromptIds": [
+          "m1",
+          "m2"
+        ],
         "error": false
       }
     },
@@ -1391,6 +1662,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1469,6 +1741,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1525,6 +1798,9 @@
             "turnId": "t1"
           }
         ],
+        "replayPromptIds": [
+          "m1"
+        ],
         "error": false
       }
     },
@@ -1562,6 +1838,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1596,6 +1873,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1632,6 +1910,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1670,6 +1949,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1710,6 +1990,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1769,6 +2050,9 @@
             "turnId": "t1"
           }
         ],
+        "replayPromptIds": [
+          "m1"
+        ],
         "error": false
       }
     },
@@ -1818,6 +2102,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1868,6 +2153,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1919,6 +2205,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -1975,6 +2262,9 @@
             "messageId": "m1",
             "turnId": "t1"
           }
+        ],
+        "replayPromptIds": [
+          "m1"
         ],
         "error": false
       }
@@ -2088,6 +2378,12 @@
             "turnId": "t2"
           }
         ],
+        "replayPromptIds": [
+          "m1",
+          "m2",
+          "m1",
+          "m2"
+        ],
         "error": false
       }
     },
@@ -2111,6 +2407,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2186,6 +2483,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2264,6 +2562,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2288,6 +2587,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2312,6 +2612,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2336,6 +2637,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2356,6 +2658,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2378,6 +2681,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     },
@@ -2400,6 +2704,7 @@
           }
         ],
         "prompts": null,
+        "replayPromptIds": null,
         "error": true
       }
     }

@@ -394,13 +394,13 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 ## 42. 第 26 轮 Codex 原生恢复证据（实现前）
 
-公开 rewind 的未知结果恢复需要独立读取实际原生 prompt 历史；只有 fork/rollback 接口不足以判断，禁止重复执行一次未知的回退来代替恢复。先从 §41 的有界状态机抽出可复用只读操作，直接读取当前已准备/恢复的 Codex thread，使用与 rewind 相同的 metadata → legacy read / paginated items 顺序、typed RPC ID、去重与预算。返回按首次出现顺序的非空原生 userMessage ID/最近可用 turn ID，绝不包含正文、工具输入、凭据；读取不 fork、不 rollback、不修改 persistence。成功只返回完整索引，坏响应、重复游标、超限、超时、取消均不能发布部分结果供 retirement 判断。
+公开 rewind 的未知结果恢复需要独立读取实际原生 prompt 历史；只有 fork/rollback 接口不足以判断，禁止重复执行一次未知的回退来代替恢复。先从 §41 的有界状态机抽出可复用只读操作，直接读取当前已准备/恢复的 Codex thread，使用与 rewind 相同的 metadata → legacy read / paginated items 顺序、typed RPC ID、去重与预算。返回两种独立序列：Codex fork 计划按首次出现全局去重的非空 userMessage ID/最近可用 turn ID，和 AgentManager.readProviderPromptIds 仅折叠相邻重复的原生 replay IDs；恢复判断必须使用后者，不能因全局去重掩盖分歧。两者绝不包含正文、工具输入、凭据；读取不 fork、不 rollback、不修改 persistence。成功只返回完整索引，坏响应、重复游标、超限、超时、取消均不能发布部分结果供 retirement 判断。
 
 metadata 与历史缺省值按发布版 `thread-history.js` 的真实 Zod 语义处理：未声明 historyMode 为 legacy，legacy thread/turns/items 缺省为空，显式 null/错类型拒绝；unknown item 按真实 userMessage mapper 的安全形态检查而非直接索引。分页空字符串 cursor 是有效不透明值，仍必须检查重复与长度；所有 legacy turn（即使 items 为空）、分页数、累计行数、prompt/索引字节都有独立上限，不给空容器无限扫描机会。与 §41 共享同一纯收集器，修正只影响本任务原生内部 API，不增加公开 feature。
 
 控制请求与 rewind 共用单会话有界串行通道，结果走独立 oneshot；正在运行 turn 时拒绝，不允许读取与 fork/发送交错。即使用户事件 FIFO 饱和仍能完成只读控制；超时/取消/关闭回收整个进程组。独立 Node Oracle 直接调用发布 `readCodexThreadHistory` 与原生 prompt index helper，冻结 legacy/paginated/defaults、未知行、重复消息/turn 更新、空/重复 cursor 与错误调用序列；离线进程验证源/fork 两种 handle、互斥、无部分结果和可继续发送。Pi 扩展桥、Claude fork、Daemon 持久恢复/子 Agent 退休与公开 SDK 仍为后续范围；本阶段不开放 `timelineRewindOperations`。
 
-阶段已通过：47 项真实发布 reader/mapper/index 向量、7 项独立进程历史生命周期与原 6 项 rewind 生命周期；Provider all-targets 共 103 项、严格 Clippy/fmt 通过。补验有界空 turn、独立行/prompt/索引预算，重复 prompt 更新 turn 的累计字节与分页到限不额外发第 257 次请求。初次全 Provider 运行因工具 60 秒上限在编译后被中断，已完整重跑成功；Oracle 的首次 --check 暴露 JS undefined cursor 与 JSON 文件比较口径，现记录真实 JSON 线缆序列化后的调用参数，冻结预期未改变。脱敏阶段结果见 `docs/validation/rp-3h-round26-stage.json`，固定 SHA 全树门禁另行归档。
+阶段已通过：初版 47 项真实发布 reader/mapper/index 向量、7 项独立进程历史生命周期与原 6 项 rewind 生命周期；Provider all-targets 共 103 项、严格 Clippy/fmt 通过。后续只读核对发现 manager 的恢复序列仅折叠相邻重复，和 fork 的全局索引不同，已在固定门禁执行期间主动停止（SIGTERM/无测试失败），补独立 replay 字段、第 48 项非相邻重复与 3 项 legacy 顶层坏形态向量后，51 项 Node 对拍和全部 103 项 Provider 测试重新通过。补验有界空 turn、独立行/prompt/索引预算，重复 prompt 更新 turn 的累计字节与分页到限不额外发第 257 次请求。初次全 Provider 运行因工具 60 秒上限在编译后被中断，已完整重跑成功；Oracle 的首次 --check 暴露 JS undefined cursor 与 JSON 文件比较口径，现记录真实 JSON 线缆序列化后的调用参数，冻结预期未改变。脱敏阶段结果见 `docs/validation/rp-3h-round26-stage.json`，固定 SHA 全树门禁另行归档。
 
 ## 11. 第 4 轮队列实现前合同
 

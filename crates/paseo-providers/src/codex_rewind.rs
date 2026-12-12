@@ -14,6 +14,8 @@ pub(super) struct Rewind {
     target: Option<String>,
     stage: Stage,
     prompts: Vec<(String, Option<String>)>,
+    replay_ids: Vec<String>,
+    replay_bytes: usize,
     ids: HashMap<String, usize>,
     cursors: HashSet<String>,
     rows: usize,
@@ -140,6 +142,15 @@ impl Rewind {
                 "Invalid Codex history prompt ID".into(),
             ));
         }
+        if self.target.is_none() && self.replay_ids.last().is_none_or(|last| last != id) {
+            self.replay_bytes = self.replay_bytes.saturating_add(id.len());
+            if self.replay_ids.len() >= MAX_PROMPTS || self.replay_bytes > MAX_INDEX_BYTES {
+                return Err(ProviderError::Protocol(
+                    "Codex recovery replay exceeds budget".into(),
+                ));
+            }
+            self.replay_ids.push(id.to_owned());
+        }
         let turn = turn.filter(|id| !id.is_empty());
         if let Some(&index) = self.ids.get(id) {
             if let Some(turn) = turn {
@@ -194,6 +205,8 @@ impl CodexCodec {
             target,
             stage: Stage::Metadata,
             prompts: vec![],
+            replay_ids: vec![],
+            replay_bytes: 0,
             ids: HashMap::new(),
             cursors: HashSet::new(),
             rows: 0,
@@ -258,6 +271,9 @@ impl CodexCodec {
                 )));
             }
             Stage::Legacy => {
+                if !result.is_object() {
+                    return Err(invalid());
+                }
                 let turns: &[Value] = match result.get("thread") {
                     None => &[],
                     Some(thread) if thread.is_object() => match thread.get("turns") {
@@ -278,6 +294,7 @@ impl CodexCodec {
                         None => None,
                         _ => return Err(invalid()),
                     };
+                    if native.is_some_and(|id| id.len() > 1024) { return Err(invalid()); }
                     if let Some(items) = turn.get("items") {
                         for item in items.as_array().ok_or_else(invalid)? {
                             rewind.collect(item, native)?;
@@ -295,6 +312,7 @@ impl CodexCodec {
                         return Err(invalid());
                     }
                     let turn = row["turnId"].as_str().ok_or_else(invalid)?;
+                    if turn.len() > 1024 { return Err(invalid()); }
                     // Timestamp fields are ignored in the index but still obey
                     // the released page envelope's schema.
                     for key in ["startedAtMs", "completedAtMs"] {
@@ -354,14 +372,17 @@ impl CodexCodec {
         let Some(target) = rewind.target.as_deref() else {
             return Ok(Some(Action::PromptHistoryComplete {
                 request_id: rewind.request_id,
-                result: Ok(rewind
-                    .prompts
-                    .iter()
-                    .map(|(id, turn)| NativePrompt {
-                        message_id: id.clone(),
-                        turn_id: turn.clone(),
-                    })
-                    .collect()),
+                result: Ok(crate::contract::NativePromptHistory {
+                    prompts: rewind
+                        .prompts
+                        .iter()
+                        .map(|(id, turn)| NativePrompt {
+                            message_id: id.clone(),
+                            turn_id: turn.clone(),
+                        })
+                        .collect(),
+                    replay_prompt_ids: rewind.replay_ids.clone(),
+                }),
             }));
         };
         let rollback = self.rollback_available && !matches!(rewind.stage, Stage::Items);
