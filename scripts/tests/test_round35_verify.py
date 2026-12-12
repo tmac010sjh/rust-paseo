@@ -33,6 +33,20 @@ class Round35GateTests(unittest.TestCase):
             gate = runpy.run_path(str(SCRIPT))
         self.assertEqual(Path(gate["ENV"]["CARGO_TARGET_DIR"]), gate["OUT"] / "cargo")
 
+    def test_cargo_graph_is_visible_in_argv_during_test_execution(self):
+        target = "/isolated/cargo target"
+        with patch.dict(os.environ, {"CARGO_TARGET_DIR": target}, clear=True):
+            gate = runpy.run_path(str(SCRIPT))
+        commands = [command for _, command in gate["STEPS"] if command[0] == "cargo"]
+        self.assertEqual(len(commands), 6)
+        for command in commands:
+            with self.subTest(command=command[:2]):
+                if command[1] == "fmt":
+                    self.assertNotIn("--target-dir", command)
+                else:
+                    self.assertEqual(command[command.index("--target-dir") + 1], target)
+                    self.assertEqual(command.count("--target-dir"), 1)
+
     def test_native_consumers_execute_probe_from_absolute_and_relative_caller_targets(self):
         root = SCRIPT.parent.parent
         for name in ("native", "query"):
