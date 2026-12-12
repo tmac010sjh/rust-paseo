@@ -612,3 +612,7 @@ Pi完整恢复从精确session_file只读获取活动ancestry的user IDs，不�
 Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt之前准备同一文件/身份、核验完整history并经单writer Judge/Complete结算，再复用该进程续发。已知cut可直接Complete，不重新读取history、不重投原生rewind；unknown/不完整/错身份/不可读保持intent和全部原始行，回收进程并返回静态冲突，释放单进程预算后允许修复证据重试。不得把其他Agent或旧provider分段的ID当成证据。
 
 验证包含真实Pi与发布reader/adapter的活动分支差分，以及随机回环合成模型API驱动的精确entry身份（重复文本、其他extension改写、steer及无真实外部流量）；离线peer独立覆盖ACK前后捕获、饱和stream、无捕获/错frame、损坏/超预算/特殊文件、known/unchanged/applied/unknown及dispatcher重启。固定提交后串行跑Provider/Daemon消费者、workspace严格Clippy/fmt和Pi原生/既有Oracle门禁，记录SHA与脱敏摘要。子Agent持久历史/退休、公开SDK rewind、其余配置/策略语义及最终workspace/SDK/CLI/Relay/三轮性能仍待独立验收，timelineRewindOperations继续关闭。
+
+固定`909bb15bdd5ba49c08edb17de1652bee5592b772`的12步阶段门禁通过：Provider31组142项、Daemon消费者1组189项，共32组331项，workspace all-targets严格Clippy/fmt、3组真实Pi流程和2个Oracle通过；12份日志和2个probe摘要独立核验，证据`docs/validation/rp-3h-round43-{stage,native}.json`。真实身份3组/14次回环generation、其他HTTP为0；回退12差分/4守卫新增完整branch IDs验证。此结果仅绑定该SHA，不替代后续保护修复或最终全树验收。
+
+收尾只读复核发现Pi的SessionManager会在加载v1/v2时自动迁移并重写源文件；若仅在启动之后严格读取，会在拒绝旧格式前已改变unknown证据。实现前补充收紧：未结算且cut未知的Pi恢复先在启动进程前完整只读验证精确文件，再由新actor再次读取并结算；恢复证据仅接受无需迁移的当前v3（v2与v1均静态冲突），不能允许native启动把不可靠旧格式变成“已验证”格式。known cut仍跳过history不重查。前置拒绝不得启动进程，原始文件/intent/receipt逐字节保持；修复为v3完整证据后，同一进程预算继续可用。补测legacy/malformed/缺祖先/重复ID等在启动前拒绝，空/分歧完整v3仍走原unknown Judge合同。公开feature保持关闭。
