@@ -26,6 +26,9 @@ mod outbound_capture;
 #[path = "support/relay_password.rs"]
 mod password_lifecycle;
 
+#[path = "support/timeline_content.rs"]
+mod timeline_content;
+
 const WAIT: Duration = Duration::from_secs(10);
 const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const AGENT: &str = "00000000-0000-4000-8000-000000000123";
@@ -155,8 +158,16 @@ async fn handshake(
     pair: &KeyPair,
     legacy: bool,
 ) -> (WebSocketTransport<TcpStream>, EncryptedChannel) {
+    handshake_with_limit(socket, pair, legacy, 128 * 1024).await
+}
+async fn handshake_with_limit(
+    socket: Socket,
+    pair: &KeyPair,
+    legacy: bool,
+    max_wire_bytes: usize,
+) -> (WebSocketTransport<TcpStream>, EncryptedChannel) {
     timeout(WAIT, async {
-        let mut transport = WebSocketTransport::new(socket, 128 * 1024, Duration::from_secs(2));
+        let mut transport = WebSocketTransport::new(socket, max_wire_bytes, Duration::from_secs(2));
         let mut handshake = if legacy {
             ClientHandshake::legacy(pair.public_key)
         } else {
@@ -546,7 +557,9 @@ async fn invalid_noise_and_legacy_downgrade_close_only_the_bad_socket() {
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn encrypted_hello_rejections_and_tampered_or_oversize_records_are_session_local() {
-    let fixture = Fixture::standard(true).await;
+    let mut config = SessionServerConfig::default();
+    config.transport.message_bytes = NonZeroUsize::new(64 * 1024).unwrap();
+    let fixture = Fixture::new(true, config, RelayLimits::default()).await;
     let mut control = fixture.socket().await;
     let mut healthy = fixture.healthy(&mut control, "healthy", false).await;
     for (id, token, reason) in [

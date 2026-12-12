@@ -2,7 +2,7 @@
   "reference": "0.21.0",
   "network": false,
   "external_models": false,
-  "scope": "unmodified TimelineProjection raw selection and AgentTimeline served-content digests; Rust checks raw selection, served clipping remains pending",
+  "scope": "unmodified TimelineProjection raw selection and AgentTimeline served-content digests; raw and served are independent comparison vectors",
   "cases": [
     {
       "name": "cold-tool-update-across-retirement",

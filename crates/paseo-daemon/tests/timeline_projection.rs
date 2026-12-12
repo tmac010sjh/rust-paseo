@@ -110,11 +110,10 @@ async fn explicit_assistant_tail_crosses_hot_eviction_and_keeps_cursor_and_fallb
             .await;
         assert_eq!(starts(&prior), (630 - limit..630).collect::<Vec<_>>());
     }
-    let whole = fixture.fetch(json!({"limit":20,"wholeTurns":true})).await;
-    assert_eq!(
-        whole["type"], "rpc_error",
-        "whole turn must not be silently truncated"
-    );
+    let whole = fixture.page(json!({"limit":20,"wholeTurns":true})).await;
+    assert_eq!(starts(&whole), (1..=650).collect::<Vec<_>>());
+    assert_eq!(whole["startCursor"]["seq"], 1);
+    assert_eq!(whole["endCursor"]["seq"], 650);
     rows[649]["item"]["messageId"] = json!("m-649");
     let merged_fixture = Fixture::seed(&rows).await;
     let merged = merged_fixture.page(json!({"limit":20})).await;
@@ -244,7 +243,7 @@ async fn cold_projection_merges_across_hot_eviction_and_restart_resets_epoch() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn oversized_whole_turn_fails_without_truncating_or_poisoning_other_reads() {
-    let rows = (1..=4).map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(16000)},"turnId":"huge"})).collect::<Vec<_>>();
+    let rows = (1..=135).map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(16000)},"turnId":"huge"})).collect::<Vec<_>>();
     let fixture = Fixture::seed(&rows).await;
     let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
     assert_eq!(response["payload"]["code"], "INTERNAL_ERROR");
@@ -253,7 +252,7 @@ async fn oversized_whole_turn_fails_without_truncating_or_poisoning_other_reads(
         "Projected timeline page exceeds response budget"
     );
     let small = fixture.page(json!({"limit":1})).await;
-    assert_eq!(starts(&small), vec![4]);
+    assert_eq!(starts(&small), vec![135]);
     let canonical = fixture
         .page(json!({"projection":"canonical","direction":"after","limit":1}))
         .await;
@@ -371,7 +370,7 @@ async fn spilled_body_history_keeps_full_tail_and_distinct_page_budget_errors() 
         .collect::<Vec<_>>();
     let fixture = Fixture::seed(&rows).await;
     // Total body history exceeds 4 MiB, but immutable cold bodies are not
-    // resident metadata. A huge turn fails only at the unchanged page budget.
+    // resident metadata. A huge turn fails only at the served page budget.
     let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
     assert_eq!(response["payload"]["code"], "INTERNAL_ERROR", "{response}");
     assert_eq!(
@@ -447,13 +446,26 @@ async fn zero_limit_reads_all_matches_and_keeps_directional_coverage() {
 }
 
 #[tokio::test]
-async fn unlimited_and_large_pages_fail_explicitly_instead_of_silently_shrinking() {
+async fn unlimited_and_large_pages_use_served_bytes_and_never_silently_shrink() {
     let rows = (0..600)
         .map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}}))
         .collect::<Vec<_>>();
     let fixture = Fixture::seed(&rows).await;
+    // Above the old 40 KiB limit: these windows now fit the independent
+    // projected response budget and must not be rejected by a row-count cap.
     for limit in [0, 501, 1000] {
-        let response = fixture.fetch(json!({"limit":limit})).await;
+        let page = fixture.page(json!({"limit":limit})).await;
+        let expected = if limit == 501 { 501 } else { 600 };
+        assert_eq!(page["entries"].as_array().unwrap().len(), expected);
+        assert_eq!(page["endCursor"]["seq"], 600);
+    }
+    let oversized = Fixture::seed(
+        &(0..600)
+            .map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(5000)}}))
+            .collect::<Vec<_>>(),
+    ).await;
+    for limit in [0, 501, 1000] {
+        let response = oversized.fetch(json!({"limit":limit})).await;
         assert_eq!(response["payload"]["code"], "INTERNAL_ERROR", "{response}");
         assert_eq!(
             response["payload"]["error"],

@@ -100,13 +100,39 @@ fn released_node_large_body_projection_matches_all_24_page_digests() {
                         16 * 1024 * 1024,
                     )
                     .unwrap();
+                let raw = view
+                    .select_raw(
+                        if reset {
+                            "tail"
+                        } else {
+                            options["direction"].as_str().unwrap()
+                        },
+                        if reset { None } else { cursor },
+                        options["limit"].as_u64().unwrap() as usize,
+                        false,
+                        view.head(),
+                        16 * 1024 * 1024,
+                    )
+                    .unwrap();
+                let raw_digest = format!(
+                    "{:x}",
+                    Sha256::digest(serde_json::to_vec(&stable(&json!(raw.entries))).unwrap())
+                );
+                assert_eq!(
+                    raw_digest, page["result"]["entriesSha256"],
+                    "{} raw {options}",
+                    case["name"]
+                );
                 let digest = format!(
                     "{:x}",
                     Sha256::digest(serde_json::to_vec(&stable(&json!(actual.entries))).unwrap())
                 );
-                // Public selection now implements the released fetch body contract.
+                // Independently compare immutable raw selection and public served content.
                 let mut expected = page["result"].clone();
-                let served = expected.as_object_mut().unwrap().remove("servedEntriesSha256")
+                let served = expected
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("servedEntriesSha256")
                     .unwrap_or_else(|| expected["entriesSha256"].clone());
                 expected["entriesSha256"] = served;
                 assert_eq!(

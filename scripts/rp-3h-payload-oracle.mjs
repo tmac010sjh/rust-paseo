@@ -42,7 +42,7 @@ for(const definition of definitions){
  }
  cases.push({name:definition.name,states});
 }
-const result={reference:'0.21.0',network:false,external_models:false,scope:'unmodified TimelineProjection raw selection and AgentTimeline served-content digests; Rust checks raw selection, served clipping remains pending',cases};
+const result={reference:'0.21.0',network:false,external_models:false,scope:'unmodified TimelineProjection raw selection and AgentTimeline served-content digests; raw and served are independent comparison vectors',cases};
 const text=JSON.stringify(result,null,2)+'\n';
 const file=new URL('../tests/fixtures/rp-3h-v021/payload-oracle.json',import.meta.url);
 if(process.argv.includes('--write'))await writeFile(file,text);else assert.equal(await readFile(file,'utf8'),text);

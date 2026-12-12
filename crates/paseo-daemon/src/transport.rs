@@ -56,7 +56,8 @@ impl Default for LocalTransportConfig {
             max_connections: NonZeroUsize::new(128).unwrap(),
             pending_sessions: NonZeroUsize::new(16).unwrap(),
             channel_capacity: NonZeroUsize::new(32).unwrap(),
-            message_bytes: NonZeroUsize::new(2 * paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES).unwrap(),
+            message_bytes: NonZeroUsize::new(2 * paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)
+                .unwrap(),
             handshake_timeout: Duration::from_secs(5),
             write_timeout: Duration::from_secs(2),
         }

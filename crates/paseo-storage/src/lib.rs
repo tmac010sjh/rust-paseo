@@ -11,7 +11,7 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
-mod timeline_content;
+pub mod timeline_content;
 mod timeline_control;
 mod timeline_payload;
 pub mod timeline_reduce;

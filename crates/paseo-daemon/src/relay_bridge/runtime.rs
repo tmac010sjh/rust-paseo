@@ -48,7 +48,8 @@ impl Default for RelayLimits {
         Self {
             max_sessions: NonZeroUsize::new(128).unwrap(),
             // Reserve Base64 and record overhead for the default application frame.
-            max_wire_bytes: NonZeroUsize::new(4 * paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES).unwrap(),
+            max_wire_bytes: NonZeroUsize::new(4 * paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)
+                .unwrap(),
             max_control_ids: NonZeroUsize::new(256).unwrap(),
             connect_timeout: Duration::from_secs(10),
             data_connect_timeout: Duration::from_secs(15),

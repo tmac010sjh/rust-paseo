@@ -40,6 +40,14 @@ try {
   listen:'127.0.0.1',listenPort:0,relayEnabled:false,hostnames:[],mcpEnabled:false,pluginsEnabled:false,
   auth,agentClients,providerCatalogRefreshTimeoutMs:1000});
  assert(instance.port>0&&instance.port!==6767);
+ if(process.argv[4]==='content-fixture') {
+  // Explicit isolated fixture ingestion; fake clients only, no model turn.
+  const fixture=JSON.parse(await readFile(`${root}/content-fixture.json`,'utf8'));
+  assert.equal(fixture.config.cwd,`${root}/project`);
+  const manager=instance.daemon.agentManager;
+  await manager.createAgent(fixture.config,fixture.agentId,{});
+  await manager.timeline.append({agentId:fixture.agentId},fixture.entries);
+ }
  console.log(JSON.stringify({event:'listening',address:`127.0.0.1:${instance.port}`}));
  await new Promise(resolve=>{process.once('SIGTERM',resolve);process.once('SIGINT',resolve);});
  await instance.close();

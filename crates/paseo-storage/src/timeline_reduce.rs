@@ -586,6 +586,8 @@ impl Projection {
             .map(|(seq, from)| json!({"seq":seq,"retireFromSeq":from}))
             .collect()
     }
+    /// Select a public page, applying the released content rules before its
+    /// independent JSON byte budget. Stored entries and frozen views stay raw.
     pub fn select(
         &self,
         direction: &str,
@@ -594,6 +596,34 @@ impl Projection {
         whole_turns: bool,
         head: u64,
         budget: usize,
+    ) -> Result<Selection> {
+        self.select_content(direction, cursor, limit, whole_turns, head, budget, true)
+    }
+
+    /// Select immutable raw bodies for internal consumers and raw projection
+    /// comparison. Public fetch uses `select` and its own response budget.
+    pub fn select_raw(
+        &self,
+        direction: &str,
+        cursor: Option<u64>,
+        limit: usize,
+        whole_turns: bool,
+        head: u64,
+        budget: usize,
+    ) -> Result<Selection> {
+        self.select_content(direction, cursor, limit, whole_turns, head, budget, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn select_content(
+        &self,
+        direction: &str,
+        cursor: Option<u64>,
+        limit: usize,
+        whole_turns: bool,
+        head: u64,
+        budget: usize,
+        served: bool,
     ) -> Result<Selection> {
         let min = u64::from(head > 0);
         if self.rows.is_empty() && (self.source.is_empty() || direction == "before") {
@@ -739,7 +769,9 @@ impl Projection {
         let mut bytes = 0;
         for index in indexes {
             let mut entry = serde_json::to_value(self.rows[index].as_ref())?;
-            crate::timeline_content::limit_item_content(&mut entry["item"]);
+            if served {
+                crate::timeline_content::limit_item_content(&mut entry["item"]);
+            }
             bytes += serde_json::to_vec(&entry)?.len();
             if bytes > budget {
                 return Err(StorageError::Invalid(

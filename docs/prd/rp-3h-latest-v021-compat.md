@@ -370,6 +370,16 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 阶段实测：`48bef11720af7701f87431a2f70fad4010a1146f` 干净源码下，公开投影分页 15 项、Daemon lib 163 项（含 canonical 固定前缀/原始退休事实与 39 状态/2874 页）、timeline_dispatch/overflow 5 项，共 183 项全部通过；workspace all-targets 严格 Clippy 和 fmt 退出 0。脱敏命令、计数、日志摘要和源码未变检查见 `docs/validation/rp-3h-round23-stage.json`。完整 workspace 与 Node/SDK 门禁必须在此修复之后再跑，不能将 `f6f95a9` 的 52 组部分通过当成最终通过。28 组两版真实 Node 裁剪向量及 Rust 草稿保留在忽略目录 `target/rp-3h-round23-draft/`，尚未作为生产实现提交。
 
+## 40. 第 24 轮公开正文裁剪与真实传输验收（实现前）
+
+已核对第 23 轮固定 `0f849c8af078598a663518a552b9a33b61d80d22` 门禁：104 组/723 项 workspace、严格 Clippy/fmt/build、12 项 Node Oracle、8 组新旧 SDK/CLI 全部通过，源码未变。结果独立归档为 `docs/validation/rp-3h-round23-final.json`，不把它作为蜂群方案 C 或本轮修改的通过证据。当前集成主干 `0806364` 已为祖先，无需重复合并。
+
+在已采纳方案 C 的 helper/独立页预算上补齐两版发布 helper 的完整差分矩阵，正式纳入第 23 轮忽略目录中的 28 项向量及扩展边界：UTF-16/孤立代理正规化、精确半数向上取整的截断标记、ECMAScript 数字键遍历顺序、结构/短字符串导致的负可用预算、typed array 丢弃及重复裁剪。不得改变 raw/served fixture 的口径来绕过失败；原始投影与公开正文分别对照已有原始/served 摘要，保留全部不可变正文和旧快照。helper 不执行插件，仅复现核心历史 item 的纯 JSON 裁剪语义。页预算按裁剪后的精确 JSON UTF-8 字节独立计费；wholeTurns/coverage 不为适应预算而静默缩页。
+
+公开 fetch 需覆盖 ASCII、多字节/JSON escaping、工具输入/输出、超长合并后的真实响应、分页游标及重启，canonical 仍按既有 40 KiB 上限严格拒绝超页。新增真实随机 loopback WS/Noise 测试，在默认本地应用帧 4 MiB、Relay 密文 8 MiB 下返回超过旧 64 KiB 边界的公开页；protected binary 与 legacy Base64 两种路径都应完整返回，预算拒绝后会话/控制心跳仍可用。使用显式较小传输预算另验超过传输上限仅关闭该连接，不能取消健康连接或 durable history。测试证据只记录计数/摘要，不保存凭据或原始超长正文。通过定向测试与严格门禁后提交固定 SHA，再执行完整 workspace/Node/SDK 门禁。Provider 实际 rewind/子 Agent 退休、完整 discovery/config/tool policy 与最终性能仍未完成，不提前宣告相关 feature。
+
+目前已将全部 28 项及 4 项边界向量纳入：两版只读 Node helper 的 32 项输出/重复裁剪摘要完全相同，Rust 逐项通过；另 3 项精确字节准入回归通过。240 条源数据合并成 8 条公开消息的真实 loopback 测试通过本地、protected binary、legacy Base64，响应超过 1 MiB；页拒绝/小应用帧/小密文预算保持健康连接与 durable history。原始/served 大正文 24 页分别对拍通过，冷正文/退休/冻结快照存储共 12 项通过。两版真实 SDK 对 Node/Rust 各 13 页（4 对、52 页）全文摘要、锚点/游标/标志一致，不运行模型。首次 SDK fixture 缺少上游 createAgent options 导致启动失败，已修正夹具并实际重跑通过；不修改上游、不放宽返回预期。这些属于定向阶段结果，最终固定 SHA 完整门禁待跑。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
