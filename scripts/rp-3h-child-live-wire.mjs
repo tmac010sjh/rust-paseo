@@ -40,12 +40,16 @@ try{
   assert.equal(declared.payload.subagent.id,'child');assert.equal(declared.payload.subagent.status,'running');
   const prompt=await modern.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===id&&m.payload.kind==='timeline');
   assert.equal(prompt.payload.item.text,'read local fixtures');assert.equal(prompt.payload.seq,1);
+  await modern.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===id&&m.payload.subagent?.subtitle==='Explore · 1k tokens');
  }
+ await legacy.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subagent?.subtitle==='Explore · 1k tokens');
+ await old.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subagent?.subtitle==='Explore · 1k tokens');
  await legacy.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='timeline');
  await old.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='upsert');
  phase='list-and-page';
  const list=await modern.call({type:'agent.provider_subagents.list.request',requestId:'native-list',parentAgentId:parent});
  assert.equal(list.payload.subagents.length,1);assert.equal(list.payload.subagents[0].id,'child');
+ assert.equal(list.payload.subagents[0].subtitle,'Explore · 1k tokens');
  const page=await modern.call({type:'agent.provider_subagents.timeline.get.request',requestId:'native-page',parentAgentId:parent,subagentId:'child'});
  assert.equal(page.payload.rows[0].item.text,'read local fixtures');
  phase='release';
@@ -60,7 +64,15 @@ try{
  // RPC response fences delivery already enqueued by the same writer; no arbitrary sleep.
  const final=await modern.call({type:'agent.provider_subagents.list.request',requestId:'final-list',parentAgentId:parent});
  assert.equal(final.payload.subagents[0].status,'completed');
- for(const p of [none,old])await p.call({type:'agent.provider_subagents.list.request',requestId:'barrier',parentAgentId:parent});
+ assert.equal(final.payload.subagents[0].subtitle,'Explore · 2k tokens');
+ for(const p of [none,old,legacy])await p.call({type:'agent.provider_subagents.list.request',requestId:'barrier',parentAgentId:parent});
+ const subtitles=(p,id)=>p.inbox.filter(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='upsert'&&m.payload.subagent?.status==='running'&&typeof m.payload.subagent?.subtitle==='string'&&(id===undefined||m.payload.subscriptionId===id)).map(m=>m.payload.subagent.subtitle);
+ const finalUsage=modern.inbox.findIndex(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[1]&&m.payload.subagent?.status==='running'&&m.payload.subagent?.subtitle==='Explore · 2k tokens');
+ const terminalStatus=modern.inbox.findIndex(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[1]&&m.payload.subagent?.status==='completed');
+ assert(finalUsage>=boundary&&finalUsage<terminalStatus);
+ assert.deepEqual(subtitles(modern,owners[0]),['Explore · 1k tokens']);
+ assert.deepEqual(subtitles(modern,owners[1]),['Explore · 1k tokens','Explore · 2k tokens']);
+ for(const p of [old,legacy])assert.deepEqual(subtitles(p),['Explore · 1k tokens','Explore · 2k tokens']);
  assert(!modern.inbox.slice(boundary).some(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[0]));
  assert(!none.inbox.some(m=>m.type==='agent.provider_subagents.update'));
  assert(!old.inbox.some(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='timeline'));
@@ -69,9 +81,9 @@ try{
  for(const [version,root]of [['0.21.0',latest],['0.18.2','/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli']]){
   const req=createRequire(`${root}/package.json`),reference={client:await import(pathToFileURL(req.resolve('@getpaseo/client/node')))};
   const sdk=await connectClient(reference,endpoint,{localCredential:()=>token});
-  try{const listed=await sdk.listProviderSubagents(parent);assert.equal(listed.subagents[0].status,'completed');await assert.rejects(sdk.fetchProviderSubagentTimeline(parent,'child'),/Update the host/);sdkResults.push({version,list:true,featureGuard:true});}finally{await sdk.close();}
+  try{const listed=await sdk.listProviderSubagents(parent);assert.equal(listed.subagents[0].status,'completed');assert.equal(listed.subagents[0].subtitle,'Explore · 2k tokens');await assert.rejects(sdk.fetchProviderSubagentTimeline(parent,'child'),/Update the host/);sdkResults.push({version,list:true,progressSubtitle:true,featureGuard:true});}finally{await sdk.close();}
  }
- console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
+ console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
 }catch(error){
  console.log(JSON.stringify({passed:false,phase,errorType:error.name,operator:error.operator??null,external_models:false,production_access:false}));
  process.exitCode=1;

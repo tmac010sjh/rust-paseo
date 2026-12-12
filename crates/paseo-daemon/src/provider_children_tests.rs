@@ -303,6 +303,9 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
         "isolated child live wire failed: {report}"
     );
     assert_eq!(report["passed"], true);
+    assert_eq!(report["progressSubtitle"], true);
+    assert_eq!(report["subtitleDeduplication"], true);
+    assert_eq!(report["notificationUsageBeforeStatus"], true);
     assert_eq!(report["sdks"].as_array().unwrap().len(), 2);
     println!("child_live_wire_oracle={report}");
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -338,6 +341,10 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
     let restarted = SessionDispatcher::open(home.path()).await.unwrap();
     let listed=restarted.dispatch(json!({"type":"agent.provider_subagents.list.request","requestId":"reopened","parentAgentId":PARENT})).await;
     assert_eq!(listed["payload"]["subagents"][0]["status"], "completed");
+    assert_eq!(
+        listed["payload"]["subagents"][0]["subtitle"],
+        "Explore · 2k tokens"
+    );
     assert!(
         restarted
             .timeline_for_test()

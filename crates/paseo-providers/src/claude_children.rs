@@ -110,46 +110,56 @@ impl Tasks {
             self.tasks.insert(task.into(), id.into());
             return events;
         }
-        if frame["subtype"] == "task_progress" {
-            let Some(id) = self.tasks.get(task) else {
-                return vec![];
-            };
-            let Some(total) = frame["usage"]["total_tokens"].as_f64() else {
-                return vec![];
-            };
-            let mut subtitle = self.titles.get(id).cloned().unwrap_or_default();
-            if total > 0.0 {
-                let tokens = if total < 1000.0 {
-                    format!("{} tokens", total.round())
-                } else {
-                    format!("{}k tokens", (total / 100.0).round() / 10.0)
-                };
-                if !subtitle.is_empty() {
-                    subtitle.push_str(" · ");
-                }
-                subtitle.push_str(&tokens);
-            }
-            if subtitle.is_empty() || self.subtitles.get(id) == Some(&subtitle) {
-                return vec![];
-            }
-            self.subtitles.insert(id.clone(), subtitle.clone());
-            return vec![json!({"type":"upsert","id":id,"subtitle":subtitle})];
-        }
+        let mut events = if matches!(
+            frame["subtype"].as_str(),
+            Some("task_progress" | "task_notification")
+        ) {
+            self.usage(task, &frame["usage"])
+        } else {
+            vec![]
+        };
         let raw = match frame["subtype"].as_str() {
             Some("task_updated") => &frame["patch"]["status"],
             Some("task_notification") => &frame["status"],
-            _ => return vec![],
+            _ => return events,
         };
         let Some(status) = status(raw) else {
-            return vec![];
+            return events;
         };
+        let Some(id) = self.tasks.get(task) else {
+            return events;
+        };
+        if self.statuses.get(id).map(String::as_str) == Some(status) {
+            return events;
+        }
+        self.statuses.insert(id.clone(), status.into());
+        events.push(json!({"type":"upsert","id":id,"status":status}));
+        events
+    }
+    fn usage(&mut self, task: &str, usage: &Value) -> Vec<Value> {
         let Some(id) = self.tasks.get(task) else {
             return vec![];
         };
-        if self.statuses.get(id).map(String::as_str) == Some(status) {
+        let Some(total) = usage["total_tokens"].as_f64() else {
+            return vec![];
+        };
+        let mut subtitle = self.titles.get(id).cloned().unwrap_or_default();
+        if total > 0.0 {
+            let mut number = ryu_js::Buffer::new();
+            let tokens = if total < 1000.0 {
+                format!("{} tokens", number.format(total.round()))
+            } else {
+                format!("{}k tokens", number.format((total / 100.0).round() / 10.0))
+            };
+            if !subtitle.is_empty() {
+                subtitle.push_str(" · ");
+            }
+            subtitle.push_str(&tokens);
+        }
+        if subtitle.is_empty() || self.subtitles.get(id) == Some(&subtitle) {
             return vec![];
         }
-        self.statuses.insert(id.clone(), status.into());
-        vec![json!({"type":"upsert","id":id,"status":status})]
+        self.subtitles.insert(id.clone(), subtitle.clone());
+        vec![json!({"type":"upsert","id":id,"subtitle":subtitle})]
     }
 }

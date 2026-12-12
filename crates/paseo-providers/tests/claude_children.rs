@@ -43,7 +43,7 @@ fn released_native_task_lifecycle_events_match_and_never_become_parent_text() {
         "../../../tests/fixtures/rp-3h-v021/child-live-oracle.json"
     ))
     .unwrap();
-    assert_eq!(fixture["cases"].as_array().unwrap().len(), 15);
+    assert_eq!(fixture["cases"].as_array().unwrap().len(), 16);
     let mut count = 0;
     for case in fixture["cases"].as_array().unwrap() {
         let mut codec = ready();
@@ -59,7 +59,7 @@ fn released_native_task_lifecycle_events_match_and_never_become_parent_text() {
             count += 1;
         }
     }
-    assert_eq!(count, 67);
+    assert_eq!(count, 87);
 }
 #[test]
 fn task_progress_subtitle_is_deduplicated_and_overflow_is_transactional() {
@@ -77,6 +77,10 @@ fn task_progress_subtitle_is_deduplicated_and_overflow_is_transactional() {
     let title = "x".repeat(1012);
     codec.on_frame(start(&title)).unwrap();
     assert!(codec.on_frame(progress(1000)).is_err());
+    let terminal = json!({"type":"system","subtype":"task_notification","task_id":"t","status":"completed","usage":{"total_tokens":1000}});
+    assert!(codec.on_frame(terminal).is_err());
+    // The rejected terminal frame must not claim status either.
+    assert!(child_events(codec.on_frame(json!({"type":"system","subtype":"task_updated","task_id":"t","patch":{"status":"running"}})).unwrap()).is_empty());
     assert!(child_events(codec.on_frame(progress(0)).unwrap()).is_empty());
     assert_eq!(
         child_events(codec.on_frame(progress(1)).unwrap()),
