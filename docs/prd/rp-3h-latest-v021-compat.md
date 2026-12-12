@@ -380,6 +380,16 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 目前已将全部 28 项及 4 项边界向量纳入：两版只读 Node helper 的 32 项输出/重复裁剪摘要完全相同，Rust 逐项通过；另 3 项精确字节准入回归通过。240 条源数据合并成 8 条公开消息的真实 loopback 测试通过本地、protected binary、legacy Base64，响应超过 1 MiB；页拒绝/小应用帧/小密文预算保持健康连接与 durable history。原始/served 大正文 24 页分别对拍通过，冷正文/退休/冻结快照存储共 12 项通过。两版真实 SDK 对 Node/Rust 各 13 页（4 对、52 页）全文摘要、锚点/游标/标志一致，不运行模型。首次 SDK fixture 缺少上游 createAgent options 导致启动失败，已修正夹具并实际重跑通过；不修改上游、不放宽返回预期。这些属于定向阶段结果，最终固定 SHA 完整门禁待跑。
 
+## 41. 第 25 轮 Codex 原生 rewind 内部能力（实现前）
+
+固定 `6c963a5c894cb8db76505a06c01e8e6d453a6dcd` 的 §40 验证已结束：106 组/729 项 workspace、严格 Clippy/fmt/build、13 个 Oracle 和 9 组 SDK/CLI 全通过，源码未变；独立归档为 `docs/validation/rp-3h-round24-final.json`。这些结果不代替本阶段的验收。
+
+只读核对 v0.21 `providers/codex/{rewind,thread-history,app-server-transport}.js`：chat rewind 先读取实际原生 prompt 索引，fork 原线程，在 modern/paginated 分支使用 beforeTurnId，旧版本 legacy 分支 fork 后 rollback；只在所有必要 RPC 成功后切换当前 handle，源线程永不 rollback。steered 消息共用原生 turn，cut 可能早于目标，须返回 after/retainedMessageId；不能假装总为 at_target。Codex 不支持 files/both，本阶段也不扩张这些能力。Pi 树导航扩展、Claude fork、Daemon 预约/持久化/子 Agent 退休及公开 SDK 路由继续作为后续工作。
+
+先补真实可调用的内部 Codex codec/runtime rewind：从 thread/read metadata 选择 legacy 全量读或 thread/items/list 有界分页，仅提取非空 userMessage id/native turn，按首次出现顺序去重；拒绝错形态、重复游标、超出页数/累计条目/索引字节预算和 active-turn 请求，失败前不 fork。按 initialize userAgent 的 0.156.0 边界决定 rollback 是否存在；未知版本沿用官方旧版本分支。fork 参数保留 cwd/model 与核心权限 config，防止目标落回默认配置。所有有副作用 RPC 串行，成功后只发布实际新 handle；fork/rollback 错误保留源 handle，不重复请求。原生控制响应使用独立 oneshot，与有界用户事件 FIFO 分开，具备截止时间、取消/关闭后进程组回收及不确定结果分类；不能让结果被慢事件消费者卡住。
+
+使用独立 Node Oracle 直接驱动发布 helper，冻结 legacy/modern/paginated、共用 turn、缺失 target/turn、typed response 和各 RPC 失败时的调用序列、cut 与 rebind；Rust 对同一矩阵核对。实际 runtime 另用隔离离线 JSONL 进程测试 fork/rollback、成功后下一 turn 的 threadId、失败保留源、超时/取消/关闭及无真实模型调用。该内部阶段不开放 rewind 或 timelineRewindOperations，不将通过声明为三种 Provider/公开 SDK 的完整 rewind。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
