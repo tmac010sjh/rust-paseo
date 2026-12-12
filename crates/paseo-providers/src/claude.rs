@@ -498,10 +498,23 @@ impl Codec for ClaudeCodec {
             return Err(ProviderError::Closed);
         }
         match command {
-            Command::ReadPromptHistory { request_id } => Ok(vec![Action::PromptHistoryComplete {
-                request_id,
-                result: Err(crate::contract::PromptHistoryFailure::Unsupported),
-            }]),
+            Command::ReadPromptHistory { request_id } => {
+                let result = if !self.ready || self.turn.is_some() || !self.permissions.is_empty() {
+                    Err(crate::contract::PromptHistoryFailure::Busy)
+                } else if let Some(id) = self
+                    .native_id
+                    .as_ref()
+                    .or(self.expected_session_id.as_ref())
+                {
+                    return Ok(vec![Action::ReadClaudePromptHistory {
+                        request_id,
+                        session_id: id.clone(),
+                    }]);
+                } else {
+                    Err(crate::contract::PromptHistoryFailure::Unavailable)
+                };
+                Ok(vec![Action::PromptHistoryComplete { request_id, result }])
+            }
             Command::RewindConversation { request_id, .. } => Ok(vec![Action::RewindComplete {
                 request_id,
                 result: Err(crate::contract::RewindFailure::NotApplied),
@@ -516,8 +529,9 @@ impl Codec for ClaudeCodec {
                 if turn_id.is_empty() || turn_id.len() > 1024 {
                     return Err(protocol("turn ID must be nonempty and at most 1024 bytes"));
                 }
+                let message_id = uuid::Uuid::new_v4().to_string();
                 self.turn = Some(Turn {
-                    id: turn_id,
+                    id: turn_id.clone(),
                     message: None,
                     blocks: BTreeMap::new(),
                     tools: BTreeSet::new(),
@@ -525,10 +539,16 @@ impl Codec for ClaudeCodec {
                     bytes: 0,
                     limit: self.state_limit,
                 });
-                Ok(vec![Action::WriteJson(
-                    json!({"type":"user", "session_id":self.native_id.as_deref().or(self.expected_session_id.as_deref()).unwrap_or(""),
-                    "message":{"role":"user", "content":text}, "parent_tool_use_id":null}),
-                )])
+                Ok(vec![
+                    Action::WriteJson(
+                        json!({"type":"user", "uuid":message_id, "session_id":self.native_id.as_deref().or(self.expected_session_id.as_deref()).unwrap_or(""),
+                        "message":{"role":"user", "content":text}, "parent_tool_use_id":null}),
+                    ),
+                    Action::PromptSubmitted {
+                        turn_id,
+                        message_id,
+                    },
+                ])
             }
             Command::ReplyPermission {
                 request_id,

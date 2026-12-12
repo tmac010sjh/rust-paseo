@@ -484,6 +484,16 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 只读核对 bundled SDK 的 `vz/xz/Mp/Pz` 确认：`fold.command` 寻址仅针对 `system/voice_call_talk`；核心steer走 `attachment/queued_command`。本阶段继续有界拒绝未覆盖fold，不实现或宣告语音能力，不将该OOS类型误列为必须开放的核心feature。Daemon恢复事务/原生prompt身份、Pi、新旧公开rewind、其余核心能力与全树/最终性能仍需后续推进。
 
+## 50. 第 34 轮 Claude 原生控制与恢复入场合同（实现前）
+
+先接通公开 rewind 的必要前提：Claude 原生 prompt 身份、完整只读恢复索引，以及 Daemon 在新 receipt 前结算遗留 intent。发布版 `ClaudeAgentSession.toSdkUserMessage` 为每条实际发送的 prompt 分配独立 UUID（不是 assistant message.id、clientMessageId 或 sessionId）；Rust 同样发送 UUID，并在命令成功入原生写队列后报告内部提交身份，不能拿 assistant 响应 ID 冒充用户锚点。接入持久 receipt 时必须经单 writer、run token 和批次关联，保留 client receipt 的防重投身份；没有持久确认的旧 prompt 不得被猜测为已确认。该身份持久接线与私有 fork 的事务合同逐阶段落实并分别验收，不因本轮原生控制通过而开放能力。
+
+`ReadPromptHistory` 复用已有有界 transcript reader / 发布转换器恢复 IDs，走单会话串行 native 控制通道和独立 oneshot，不能在同步 codec 或 Tokio worker 上读文件。仅从 SessionSpec 显式受信的 `CLAUDE_CONFIG_DIR`（或显式 HOME 下的 `.claude`）与 cwd 解析本项目直接文件；不回退宿主机配置、不遍历其他项目目录、不寻找任意同名 UUID。项目名按发布版 UTF-16 非 ASCII 字母数字替换规则；路径无法唯一定位、损坏、未覆盖 metadata、预算超限或 ID 非法均返回 unavailable，绝不提交部分索引。完整 replay IDs 与 fork anchors 仍是不同合同；无原生 turn ID 的 Claude 不伪造 Codex fork index。忙碌、超时、关闭、取消和事件 FIFO 满的控制行为与 Codex 共用现有边界，文件读取在 blocking pool 且独立有界。
+
+Daemon 对带可信 Claude resume 的遗留 rewind，在持久新 user receipt 前准备同一个原生进程，再以完整恢复 IDs 判定 unchanged/applied/unknown；已记录 cut 直接走单 writer 完成，不重新 fork 或读历史。unchanged 放弃预约，applied 退休相同持久边界，unknown/不可读/不完整保留预约、源历史和新 receipt ID；恢复失败须回收进程并释放单进程预算，修复隔离 transcript 后允许同一请求重试。成功后继续发送到刚恢复的同一进程，重启不重复 retirement。测试包括前缀/分歧/空历史/sidechain/相邻与非相邻重复、损坏/预算/符号链接、已知 cut、重启和失败后重试，并用真实 Claude CLI + 随机回环合成 API 补验 runtime 索引与实际写盘 UUID；不消耗外部模型额度。
+
+本节是内部控制及恢复入场阶段，不代表私有 fork 已接入 Daemon 持久 rewind、子 Agent 退休、Pi rewind 或新旧 SDK 公开流程完成；上述门禁及最终全树/性能对比通过前 `timelineRewindOperations` 保持关闭。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

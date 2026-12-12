@@ -168,7 +168,8 @@ pub enum PromptHistoryFailure {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativePromptHistory {
-    /// Codex's globally unique prompt index and latest known native turn IDs.
+    /// Codex's globally unique fork index and latest native turn IDs.
+    /// Claude supplies replay_prompt_ids only; it has no native turn index here.
     pub prompts: Vec<NativePrompt>,
     /// Manager replay order: removes consecutive duplicates only. Use this for judgment.
     pub replay_prompt_ids: Vec<String>,
@@ -252,6 +253,16 @@ pub enum Action {
     /// Internal admission acknowledgement; deliberately absent from public events.
     TurnStarted {
         turn_id: String,
+    },
+    /// Internal prompt identity after the input frame enters the bounded write queue.
+    PromptSubmitted {
+        turn_id: String,
+        message_id: String,
+    },
+    /// A bounded file effect, executed off the codec and Tokio worker.
+    ReadClaudePromptHistory {
+        request_id: u64,
+        session_id: String,
     },
     PromptHistoryComplete {
         request_id: u64,

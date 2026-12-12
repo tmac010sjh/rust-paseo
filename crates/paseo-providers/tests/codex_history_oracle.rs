@@ -142,33 +142,23 @@ fn budgets_reject_complete_container_index_and_duplicate_turn_growth() {
 }
 
 #[test]
-fn unsupported_codecs_reject_history_without_writing_or_changing_state() {
-    for (mut codec, provider) in [
-        (
-            Box::new(paseo_providers::ClaudeCodec::new()) as Box<dyn Codec>,
-            ProviderKind::Claude,
-        ),
-        (
-            Box::new(paseo_providers::AntigravityCodec::new()) as Box<dyn Codec>,
+fn unsupported_codec_rejects_history_without_writing_or_changing_state() {
+    let mut codec = paseo_providers::AntigravityCodec::new();
+    codec
+        .start(&SessionSpec::new(
             ProviderKind::Antigravity,
-        ),
-    ] {
-        codec
-            .start(&SessionSpec::new(
-                provider,
-                "/unused/offline",
-                "/isolated/project",
-            ))
-            .unwrap();
-        let actions = codec
-            .on_command(Command::ReadPromptHistory { request_id: 88 })
-            .unwrap();
-        assert_eq!(
-            actions,
-            vec![Action::PromptHistoryComplete {
-                request_id: 88,
-                result: Err(PromptHistoryFailure::Unsupported)
-            }]
-        );
-    }
+            "/unused/offline",
+            "/isolated/project",
+        ))
+        .unwrap();
+    let actions = codec
+        .on_command(Command::ReadPromptHistory { request_id: 88 })
+        .unwrap();
+    assert_eq!(
+        actions,
+        vec![Action::PromptHistoryComplete {
+            request_id: 88,
+            result: Err(PromptHistoryFailure::Unsupported)
+        }]
+    );
 }

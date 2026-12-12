@@ -173,6 +173,16 @@ impl SessionHandle {
         }
     }
 
+    /// The latest locally submitted native UUID, scoped to its exact turn.
+    /// This is a write-queue acknowledgement, not proof of provider execution.
+    pub fn submitted_prompt_id(&self, turn_id: &str) -> Option<String> {
+        self.turn_started
+            .borrow()
+            .prompt
+            .as_ref()
+            .and_then(|(turn, id)| (turn == turn_id).then(|| id.clone()))
+    }
+
     pub fn latest_persistence(&self) -> Option<ResumeHandle> {
         self.turn_started.borrow().persistence.clone()
     }
@@ -349,6 +359,7 @@ async fn read_frames(
 struct NativeAdmission {
     turn_id: Option<String>,
     persistence: Option<ResumeHandle>,
+    prompt: Option<(String, String)>,
 }
 
 struct Actions {
@@ -361,6 +372,7 @@ struct Actions {
     close: bool,
     turn_started: watch::Sender<NativeAdmission>,
     native: Option<PendingNative>,
+    history_task: Option<JoinHandle<(u64, PromptHistoryResult)>>,
 }
 impl Actions {
     fn emit(&mut self, event: ProviderEvent) {
@@ -390,13 +402,38 @@ impl Actions {
         }
         self.outbox.push_back(event);
     }
-    fn apply(&mut self, actions: Vec<Action>, bound: usize, max_frame_bytes: usize) -> Result<()> {
+    fn apply(&mut self, actions: Vec<Action>, spec: &SessionSpec) -> Result<()> {
+        let bound = spec.queue_capacity;
+        let max_frame_bytes = spec.max_frame_bytes;
         // A codec cannot use one input frame to grow the bounded runtime without limit.
         if self.outbox.len().saturating_add(actions.len()) > bound * 4 + 16 {
             return Err(ProviderError::Backpressure("codec actions"));
         }
         for action in actions {
             match action {
+                Action::ReadClaudePromptHistory {
+                    request_id,
+                    session_id,
+                } => {
+                    if spec.provider != ProviderKind::Claude
+                        || self.history_task.is_some()
+                        || !self.native.as_ref().is_some_and(|pending| {
+                            pending.id == request_id
+                                && matches!(pending.reply, NativeReply::PromptHistory(_))
+                        })
+                    {
+                        return Err(ProviderError::Protocol(
+                            "Unexpected Claude file effect".into(),
+                        ));
+                    }
+                    let spec = spec.clone();
+                    self.history_task = Some(tokio::spawn(async move {
+                        (
+                            request_id,
+                            crate::claude_native::read_history(spec, session_id).await,
+                        )
+                    }));
+                }
                 Action::PromptHistoryComplete { request_id, result } => {
                     if self.native.as_ref().is_some_and(|pending| {
                         pending.id == request_id
@@ -434,6 +471,21 @@ impl Actions {
                         return Err(ProviderError::Backpressure("stdin"));
                     }
                     self.writes.push_back(data);
+                }
+                Action::PromptSubmitted {
+                    turn_id,
+                    message_id,
+                } => {
+                    if !self.active.contains(&turn_id)
+                        || message_id.is_empty()
+                        || message_id.len() > 1024
+                    {
+                        return Err(ProviderError::Protocol(
+                            "Invalid submitted prompt identity".into(),
+                        ));
+                    }
+                    self.turn_started
+                        .send_modify(|state| state.prompt = Some((turn_id, message_id)));
                 }
                 Action::TurnStarted { turn_id } => {
                     if !self.active.contains(&turn_id) {
@@ -506,12 +558,10 @@ async fn run_actor(
         close: false,
         turn_started,
         native: None,
+        history_task: None,
     };
     let mut native_id = 0;
-    let mut error = state
-        .apply(initial, spec.queue_capacity, spec.max_frame_bytes)
-        .err()
-        .map(|e| e.to_string());
+    let mut error = state.apply(initial, &spec).err().map(|e| e.to_string());
     let handshake = Instant::now() + spec.handshake_timeout;
     let mut status: Option<ExitStatus> = None;
     let mut exit_deadline = None;
@@ -547,6 +597,13 @@ async fn run_actor(
             }
             _ = async { if let Some(pending) = &mut state.native { pending.reply.closed().await } else { std::future::pending::<()>().await } } => {
                 Err(ProviderError::Protocol("Native control caller cancelled".into()))
+            }
+            history = async { state.history_task.as_mut().expect("guarded file effect").await }, if state.history_task.is_some() => {
+                state.history_task = None;
+                match history {
+                    Ok((request_id, result)) => Ok(vec![Action::PromptHistoryComplete { request_id, result }]),
+                    Err(_) => Err(ProviderError::Protocol("Claude file effect failed".into())),
+                }
             }
             request = native.recv(), if !native.is_closed() || !native.is_empty() => {
                 match request {
@@ -603,15 +660,16 @@ async fn run_actor(
                 match io_error { Some(message) => Err(ProviderError::Protocol(message)), None => Ok(vec![]) }
             }
         };
-        match actions
-            .and_then(|actions| state.apply(actions, spec.queue_capacity, spec.max_frame_bytes))
-        {
+        match actions.and_then(|actions| state.apply(actions, &spec)) {
             Ok(()) => {}
             Err(e) => error = Some(e.to_string()),
         }
         if state.active.is_empty() {
             interrupt_deadline = None;
         }
+    }
+    if let Some(task) = state.history_task.take() {
+        task.abort();
     }
     commands.close();
     native.close();
