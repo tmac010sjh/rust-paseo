@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 pub(super) struct Tasks {
     tasks: BTreeMap<String, String>,
     statuses: BTreeMap<String, String>,
+    titles: BTreeMap<String, String>,
+    subtitles: BTreeMap<String, String>,
 }
 
 fn text(value: &Value) -> Option<&str> {
@@ -40,11 +42,15 @@ impl Tasks {
                 .tasks
                 .iter()
                 .chain(&candidate.statuses)
+                .chain(&candidate.titles)
+                .chain(&candidate.subtitles)
                 .any(|(id, value)| id.len() > 1024 || value.len() > 1024)
             || candidate
                 .tasks
                 .iter()
                 .chain(&candidate.statuses)
+                .chain(&candidate.titles)
+                .chain(&candidate.subtitles)
                 .map(|(id, value)| id.len() + value.len())
                 .sum::<usize>()
                 > byte_limit
@@ -85,6 +91,8 @@ impl Tasks {
                     text(&frame["subagent_type"])
                 } {
                     declared["title"] = json!(title);
+                    self.titles.insert(id.into(), title.into());
+                    self.subtitles.insert(id.into(), title.into());
                 }
                 if let Some(description) = text(&frame["description"]) {
                     declared["description"] = json!(description);
@@ -101,6 +109,31 @@ impl Tasks {
             }
             self.tasks.insert(task.into(), id.into());
             return events;
+        }
+        if frame["subtype"] == "task_progress" {
+            let Some(id) = self.tasks.get(task) else {
+                return vec![];
+            };
+            let Some(total) = frame["usage"]["total_tokens"].as_f64() else {
+                return vec![];
+            };
+            let mut subtitle = self.titles.get(id).cloned().unwrap_or_default();
+            if total > 0.0 {
+                let tokens = if total < 1000.0 {
+                    format!("{} tokens", total.round())
+                } else {
+                    format!("{}k tokens", (total / 100.0).round() / 10.0)
+                };
+                if !subtitle.is_empty() {
+                    subtitle.push_str(" · ");
+                }
+                subtitle.push_str(&tokens);
+            }
+            if subtitle.is_empty() || self.subtitles.get(id) == Some(&subtitle) {
+                return vec![];
+            }
+            self.subtitles.insert(id.clone(), subtitle.clone());
+            return vec![json!({"type":"upsert","id":id,"subtitle":subtitle})];
         }
         let raw = match frame["subtype"].as_str() {
             Some("task_updated") => &frame["patch"]["status"],

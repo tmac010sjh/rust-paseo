@@ -43,7 +43,7 @@ fn released_native_task_lifecycle_events_match_and_never_become_parent_text() {
         "../../../tests/fixtures/rp-3h-v021/child-live-oracle.json"
     ))
     .unwrap();
-    assert_eq!(fixture["cases"].as_array().unwrap().len(), 14);
+    assert_eq!(fixture["cases"].as_array().unwrap().len(), 15);
     let mut count = 0;
     for case in fixture["cases"].as_array().unwrap() {
         let mut codec = ready();
@@ -59,7 +59,29 @@ fn released_native_task_lifecycle_events_match_and_never_become_parent_text() {
             count += 1;
         }
     }
-    assert_eq!(count, 41);
+    assert_eq!(count, 67);
+}
+#[test]
+fn task_progress_subtitle_is_deduplicated_and_overflow_is_transactional() {
+    let mut codec = ready();
+    let start = |title: &str| json!({"type":"system","subtype":"task_started","task_id":"t","tool_use_id":"child","task_type":"local_agent","subagent_type":title});
+    let progress = |tokens| json!({"type":"system","subtype":"task_progress","task_id":"t","usage":{"total_tokens":tokens}});
+    codec.on_frame(start("Explore")).unwrap();
+    assert_eq!(
+        child_events(codec.on_frame(progress(1000)).unwrap()),
+        vec![json!({"type":"upsert","id":"child","subtitle":"Explore · 1k tokens"})]
+    );
+    assert!(child_events(codec.on_frame(progress(1000)).unwrap()).is_empty());
+    // The rendered subtitle is bounded too; a rejected update cannot poison deduplication.
+    let mut codec = ready();
+    let title = "x".repeat(1012);
+    codec.on_frame(start(&title)).unwrap();
+    assert!(codec.on_frame(progress(1000)).is_err());
+    assert!(child_events(codec.on_frame(progress(0)).unwrap()).is_empty());
+    assert_eq!(
+        child_events(codec.on_frame(progress(1)).unwrap()),
+        vec![json!({"type":"upsert","id":"child","subtitle":format!("{title} · 1 tokens")})]
+    );
 }
 #[test]
 fn task_state_and_ids_are_bounded_and_rejected_frame_does_not_claim_identity() {
