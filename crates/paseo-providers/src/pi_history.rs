@@ -18,7 +18,9 @@ fn invalid() -> ProviderError {
     ProviderError::Protocol("Pi history is not complete recovery evidence".into())
 }
 
-pub(crate) async fn read(
+/// Read complete, current-format Pi recovery evidence without starting Pi.
+/// Older formats must be rejected before SessionManager can migrate the source.
+pub async fn read(
     path: PathBuf,
     session_id: String,
     cwd: PathBuf,
@@ -131,7 +133,7 @@ fn read_file(
             if row["type"] != "session"
                 || row["id"] != session_id
                 || row["cwd"].as_str() != cwd.to_str()
-                || !matches!(row["version"].as_u64(), Some(2 | 3))
+                || row["version"].as_u64() != Some(3)
             {
                 return Err(invalid());
             }

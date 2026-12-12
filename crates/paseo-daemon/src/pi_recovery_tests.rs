@@ -151,6 +151,9 @@ async fn pi_unknown_recovery_preserves_receipts_then_reuses_the_single_process_b
         "missing-parent",
         "broken-json",
         "bad-user",
+        "legacy-v1",
+        "legacy-v2",
+        "cycle",
     ] {
         let f = Fixture::new();
         f.seed().await;
@@ -187,8 +190,24 @@ async fn pi_unknown_recovery_preserves_receipts_then_reuses_the_single_process_b
                     .replace("\"content\":\"same text\"", "\"content\":42");
                 fs::write(f.file(), s).unwrap();
             }
+            "legacy-v1" | "legacy-v2" => {
+                f.native(&["native-a"]);
+                let version = if fault == "legacy-v1" { 1 } else { 2 };
+                let s = fs::read_to_string(f.file())
+                    .unwrap()
+                    .replace("\"version\":3", &format!("\"version\":{version}"));
+                fs::write(f.file(), s).unwrap();
+            }
+            "cycle" => {
+                f.native(&["native-a", "native-b"]);
+                let s = fs::read_to_string(f.file())
+                    .unwrap()
+                    .replace("\"parentId\":null", "\"parentId\":\"native-b\"");
+                fs::write(f.file(), s).unwrap();
+            }
             _ => unreachable!(),
         }
+        let preflight_reject = !matches!(fault, "empty" | "divergent");
         let native = fs::read(f.file()).unwrap();
         let dispatcher = f.open().await;
         let timeline = dispatcher.timeline_for_test();
@@ -209,6 +228,11 @@ async fn pi_unknown_recovery_preserves_receipts_then_reuses_the_single_process_b
             before
         );
         assert!(f.logs().iter().all(|r| r["kind"] != "prompt"));
+        assert_eq!(
+            f.logs().iter().filter(|r| r["kind"] == "spawn").count(),
+            usize::from(!preflight_reject),
+            "{fault}: malformed/legacy evidence must be rejected before native load"
+        );
         f.native(&["native-a"]);
         dispatcher
             .provider_runs()
@@ -221,7 +245,11 @@ async fn pi_unknown_recovery_preserves_receipts_then_reuses_the_single_process_b
         assert_eq!(after.retirements.len(), 1);
         assert_eq!(after.retirements[0].retire_from_seq, 2);
         let logs = f.logs();
-        assert_eq!(logs.iter().filter(|r| r["kind"] == "spawn").count(), 2);
+        assert_eq!(
+            logs.iter().filter(|r| r["kind"] == "spawn").count(),
+            1 + usize::from(!preflight_reject),
+            "{fault}"
+        );
         assert_eq!(logs.iter().filter(|r| r["kind"] == "prompt").count(), 1);
         assert!(f.source().starts_with(&source));
         dispatcher.shutdown().await;

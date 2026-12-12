@@ -131,6 +131,7 @@ async fn recovery_refuses_incomplete_ambiguous_foreign_and_over_budget_evidence(
         "identity",
         "cwd",
         "legacy",
+        "legacy-v2",
         "json",
         "empty",
         "row-budget",
@@ -143,6 +144,7 @@ async fn recovery_refuses_incomplete_ambiguous_foreign_and_over_budget_evidence(
             "identity" => bytes = bytes.replace("fake-session", "foreign"),
             "cwd" => bytes = bytes.replace(&f.config.cwd.to_string_lossy().to_string(), "/foreign"),
             "legacy" => bytes = bytes.replace("\"version\":3", "\"version\":1"),
+            "legacy-v2" => bytes = bytes.replace("\"version\":3", "\"version\":2"),
             "json" => bytes.push_str("{broken\n"),
             "empty" => bytes.clear(),
             "row-budget" => {

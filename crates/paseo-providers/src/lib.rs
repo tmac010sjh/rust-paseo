@@ -24,6 +24,7 @@ pub use catalog::Singleflight;
 pub use launch::PiLaunch;
 pub use native_catalog::discover_native_catalog;
 pub use pi::{PiProvider, ProviderSession};
+pub use pi_history::read as read_pi_prompt_history;
 pub use protocol::PiProtocolAdapter;
 pub use session::{PiSession, PiSessionControl, PiTurn};
 pub use supervisor::ProcessSupervisor;

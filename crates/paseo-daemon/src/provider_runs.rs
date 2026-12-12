@@ -1187,6 +1187,33 @@ impl ProviderRuns {
         if !fresh && let Some(resume) = record.extra.get("providerResume") {
             let handle =
                 crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, resume)?;
+            let pending = self
+                .inner
+                .storage
+                .timelines
+                .control(&record.id)
+                .await?
+                .rewind;
+            if pending.as_ref().is_some_and(|intent| intent.cut.is_none()) {
+                // SessionManager migrates v1/v2 on load. Validate the complete
+                // source before spawning, so unknown evidence stays untouched.
+                let evidence = paseo_providers::read_pi_prompt_history(
+                    file.clone(),
+                    handle["native_id"]
+                        .as_str()
+                        .expect("normalized identity")
+                        .to_owned(),
+                    PathBuf::from(&record.cwd),
+                );
+                if !matches!(
+                    tokio::time::timeout(self.inner.config.startup_timeout, evidence).await,
+                    Ok(Ok(_))
+                ) {
+                    return Err(DispatchError::conflict(
+                        "Agent history operation is pending",
+                    ));
+                }
+            }
             crate::pi_sessions::validate_resume_file(&handle).await?;
         }
         crate::pi_sessions::prepare_file(
