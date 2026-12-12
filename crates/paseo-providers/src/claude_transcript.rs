@@ -19,7 +19,7 @@ use std::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::contract::{ConversationRewindCut, ProviderKind, ResumeHandle};
+use crate::contract::{ConversationRewindCut, ProviderKind, ResumeHandle, SessionSpec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum TranscriptError {
@@ -520,8 +520,25 @@ impl PreparedClaudeTranscript {
     pub fn persistence(&self) -> &ResumeHandle {
         &self.persistence
     }
+    /// Bind a clean host-selected launch spec without committing this fork. The
+    /// owner retains cleanup responsibility until its durable commit boundary.
+    pub fn bind(&self, spec: &mut SessionSpec) -> Result<()> {
+        if spec.provider != ProviderKind::Claude
+            || spec.cwd != self.persistence.cwd
+            || spec.resume.is_some()
+            || spec.fresh_session_id.is_some()
+            || spec.validate().is_err()
+        {
+            return Err(TranscriptError::Invalid);
+        }
+        if self.fresh {
+            spec.fresh_session_id = Some(self.persistence.native_id.clone());
+        } else {
+            spec.resume = Some(self.persistence.clone());
+        }
+        Ok(())
+    }
     /// Fresh identities must be started with --session-id, never --resume.
-    /// This distinction is consumed by the future lifecycle rebind, not the codec yet.
     pub fn is_fresh(&self) -> bool {
         self.fresh
     }

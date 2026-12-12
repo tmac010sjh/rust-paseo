@@ -426,6 +426,16 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 真实原生探针首次发现 fresh 若预建空 JSONL，Claude CLI 的 `--session-id` 会以 already in use 拒绝；先修订 §44 的空会话实现边界：fresh 只生成待提交身份，不创建 transcript 文件，后续由 CLI 首次启动创建；prepared Drop 也只删除自己确实创建的 fork 文件，不能误删 native runtime 新建的文件。此修正须补原生握手与无文件回归，不能绕过 CLI 身份校验。
 
+## 46. 第 29 轮 Claude 实际下一 turn 恢复（实现前）
+
+`ce72874` 已修复 §45 的 fresh 文件归属，8 项 transcript 测试、Provider all-targets 严格 Clippy/fmt、5 组真实 CLI initialize 均重验通过。initialize 返回没有 session_id，因此这些结果仅为握手成功，不能当成恢复历史/绑定身份完成；本轮新增独立的实际 turn 门禁，不改写第28轮探针结果。
+
+为原生 `SessionSpec` 增加受管理的 Claude fresh UUID（与 resume 互斥，其他 Provider 不接受），由 `PreparedClaudeTranscript` 按 fresh/fork 选择 `--session-id` 或 `--resume`，额外 argv 仍不能覆盖身份。启动时身份只作为期望值，不提前发布成已观测 persistence；首次带 session_id 的原生 frame 必须匹配，匹配后才发布真实 handle，错误身份即终止且不承认 turn 已入场。resume 也只在实际观测后发布 handle，首次观测事件与 fresh 共用同一身份栅栏。该绑定不能自动 commit 准备文件；生命周期持久提交仍由调用方负责。
+
+补可重跑实际运行时探针，直接经 Rust `ProviderRegistry/SessionHandle` 恢复准备文件并发送一条合成 prompt。本机真实 Claude CLI 的环境只含显式隔离 home/config、离线合成 key 与随机回环模拟 Anthropic API；本地 API 有界读取并返回合成 assistant SSE，不消耗任何外部模型额度。断言 API 收到准备 fork 的保留历史、未收到退休后缀、fresh 不带源历史，实际 system/init 与完成 turn 的身份一致，原源文件不变；重启同一目标身份再发一条检查持久续接。证据只保留用例/计数/布尔/源码与二进制摘要，不输出请求头、正文或环境。错误响应、错身份、超时与取消继续按 runtime 的进程组回收边界验收。高级 transcript / Daemon rewind 事务与子 Agent 退休 / Pi / 公开 SDK 流程仍为后续范围，`timelineRewindOperations` 保持关闭。
+
+阶段已通过 Provider all-targets 25 组/115 项（0 ignored）、workspace all-targets 严格 Clippy 和 fmt；后者仍报告原有 providers manifest unused `paseo-storage` 提示。实际 Rust runtime + 本机 Claude CLI + 随机回环合成 SSE 覆盖线性/未回答/progress/steer/分支/sidechain/fresh 七组，每组两次启动、14 个合成 turn，逐项验证保留历史/排除后缀/持久续接/源不可变。首次实跑发现 resume 在原生身份首次出现时未发布 persistence，已修复并重跑；新增身份未观测/错误身份拒绝与进程回收回归。初次两次前台 Provider 构建因工具 60 秒上限中断，无失败测试，随后独立后台完整运行成功。该阶段不代表 Daemon rewind 和高级 transcript 已完成，最终固定提交门禁另行执行。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

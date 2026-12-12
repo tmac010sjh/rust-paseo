@@ -51,6 +51,7 @@ pub struct ClaudeCodec {
     closed: bool,
     cwd: PathBuf,
     native_id: Option<String>,
+    expected_session_id: Option<String>,
     controls: BTreeMap<String, Control>,
     permissions: BTreeMap<String, Permission>,
     turn: Option<Turn>,
@@ -82,6 +83,13 @@ impl ClaudeCodec {
         };
         if id.len() > 1024 {
             return Err(protocol("Claude native session ID exceeds limit"));
+        }
+        if self
+            .expected_session_id
+            .as_deref()
+            .is_some_and(|expected| expected != id)
+        {
+            return Err(protocol("Claude expected session ID mismatch"));
         }
         if let Some(previous) = &self.native_id {
             if previous != id {
@@ -452,6 +460,9 @@ impl Codec for ClaudeCodec {
         if let Some(model) = &spec.model {
             spec.args.extend(["--model".into(), model.clone()]);
         }
+        if let Some(id) = &spec.fresh_session_id {
+            spec.args.extend(["--session-id".into(), id.clone()]);
+        }
         if let Some(handle) = &spec.resume {
             spec.args
                 .extend(["--resume".into(), handle.native_id.clone()]);
@@ -471,7 +482,11 @@ impl Codec for ClaudeCodec {
         self.state_limit = spec.max_frame_bytes;
         self.queue_limit = spec.queue_capacity;
         self.cwd = spec.cwd.clone();
-        self.native_id = spec.resume.as_ref().map(|h| h.native_id.clone());
+        self.expected_session_id = spec
+            .resume
+            .as_ref()
+            .map(|h| h.native_id.clone())
+            .or_else(|| spec.fresh_session_id.clone());
         Ok(vec![self.control(
             Control::Initialize,
             json!({"subtype":"initialize"}),
@@ -511,7 +526,7 @@ impl Codec for ClaudeCodec {
                     limit: self.state_limit,
                 });
                 Ok(vec![Action::WriteJson(
-                    json!({"type":"user", "session_id":self.native_id.as_deref().unwrap_or(""),
+                    json!({"type":"user", "session_id":self.native_id.as_deref().or(self.expected_session_id.as_deref()).unwrap_or(""),
                     "message":{"role":"user", "content":text}, "parent_tool_use_id":null}),
                 )])
             }
@@ -578,6 +593,17 @@ impl Codec for ClaudeCodec {
         }
         let mut actions = vec![];
         self.session(&frame, &mut actions)?;
+        if self.expected_session_id.is_some()
+            && self.native_id.is_none()
+            && matches!(
+                frame["type"].as_str(),
+                Some("stream_event" | "assistant" | "result")
+            )
+        {
+            return Err(protocol(
+                "Claude turn output before expected session identity",
+            ));
+        }
         // Child agent text belongs to a separate transcript, never the main turn.
         if frame
             .get("parent_tool_use_id")

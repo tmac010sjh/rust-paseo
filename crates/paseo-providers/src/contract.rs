@@ -52,6 +52,9 @@ pub struct SessionSpec {
     pub add_dirs: Vec<PathBuf>,
     pub permission_mode: PermissionMode,
     pub resume: Option<ResumeHandle>,
+    /// A new Claude UUID reserved without a transcript; mutually exclusive with resume.
+    /// This is an expected identity, not an observed persistence event.
+    pub fresh_session_id: Option<String>,
     pub queue_capacity: usize,
     pub max_frame_bytes: usize,
     pub handshake_timeout: Duration,
@@ -79,6 +82,7 @@ impl SessionSpec {
             add_dirs: vec![],
             permission_mode: PermissionMode::Default,
             resume: None,
+            fresh_session_id: None,
             queue_capacity: 64,
             max_frame_bytes: match provider {
                 ProviderKind::Claude | ProviderKind::Antigravity => 4 * 1024 * 1024,
@@ -94,6 +98,15 @@ impl SessionSpec {
         if self.queue_capacity == 0 || self.max_frame_bytes == 0 || self.request_timeout.is_zero() {
             return Err(ProviderError::Protocol(
                 "queue/frame limits and request timeout must be positive".into(),
+            ));
+        }
+        if let Some(id) = &self.fresh_session_id
+            && (self.provider != ProviderKind::Claude
+                || self.resume.is_some()
+                || !uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == *id))
+        {
+            return Err(ProviderError::Protocol(
+                "fresh session requires an exclusive canonical Claude UUID".into(),
             ));
         }
         if let Some(h) = &self.resume

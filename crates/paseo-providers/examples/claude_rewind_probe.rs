@@ -1,29 +1,134 @@
-//! Offline transcript probe for compat PRD §§44–45; never starts a model/query.
-use paseo_providers::claude_transcript::{ClaudeTranscriptStore, TranscriptLimits};
+//! Isolated native Claude fork/query probe for compat PRD §§44–46.
+use paseo_providers::{
+    ProviderRegistry,
+    claude_transcript::{ClaudeTranscriptStore, TranscriptLimits},
+    contract::{Command, ProviderEvent, ProviderKind, ResumeHandle, SessionSpec, TurnOutcome},
+};
 use serde_json::json;
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
+use tokio::time::timeout;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if args.len() != 4 {
+    if !matches!(args.len(), 4 | 6) {
         return Err(
-            "expected explicit project transcript folder, cwd, source UUID and target ID".into(),
+            "expected project folder, cwd, source UUID, target ID [query|resume-query binary]"
+                .into(),
         );
     }
-    let store = ClaudeTranscriptStore::open(
-        PathBuf::from(&args[0]),
-        PathBuf::from(&args[1]),
-        TranscriptLimits::default(),
-    )
-    .await?;
-    let transcript = store.read(args[2].clone()).await?;
-    let (fork, cut) = transcript.rewind(args[3].clone()).await?;
-    let fresh = fork.is_fresh();
-    let handle = fork.commit();
+    let cwd = PathBuf::from(&args[1]);
+    let mut spec = SessionSpec::new(ProviderKind::Claude, "unused", &cwd);
+    let mut cut = None;
+    let fresh;
+    let handle;
+    if args.get(4).map(String::as_str) == Some("resume-query") {
+        fresh = false;
+        handle = ResumeHandle {
+            provider: ProviderKind::Claude,
+            native_id: args[2].clone(),
+            cwd,
+        };
+        spec.resume = Some(handle.clone());
+    } else {
+        let store =
+            ClaudeTranscriptStore::open(PathBuf::from(&args[0]), cwd, TranscriptLimits::default())
+                .await?;
+        let (fork, resolved_cut) = store
+            .read(args[2].clone())
+            .await?
+            .rewind(args[3].clone())
+            .await?;
+        fresh = fork.is_fresh();
+        fork.bind(&mut spec)?;
+        cut = Some(resolved_cut);
+        handle = fork.commit();
+    }
+    let mut completed = false;
+    let mut observed_identity = false;
+    if args.len() == 6 {
+        if !matches!(args[4].as_str(), "query" | "resume-query") {
+            return Err("unsupported probe mode".into());
+        }
+        // Deliberately require a local fake API and an entirely synthetic key.
+        // Never inherit host credentials or contact an external model from this probe.
+        let api = std::env::var("ANTHROPIC_BASE_URL").map_err(|_| "missing loopback API")?;
+        if !api.starts_with("http://127.0.0.1:") || api.contains(['@', '?', '#']) {
+            return Err("probe requires an explicit loopback API".into());
+        }
+        for key in [
+            "PATH",
+            "LANG",
+            "HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+            "DISABLE_TELEMETRY",
+            "DISABLE_ERROR_REPORTING",
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+            "DISABLE_AUTOUPDATER",
+            "CLAUDE_CODE_REMOTE",
+            "NO_PROXY",
+            "no_proxy",
+        ] {
+            if let Ok(value) = std::env::var(key) {
+                spec.env.insert(key.into(), value);
+            }
+        }
+        if spec.env.get("HOME") != Some(&args[1])
+            || spec.env.get("CLAUDE_CONFIG_DIR") != Some(&format!("{}/.claude", args[1]))
+        {
+            return Err("probe requires an isolated explicit config home".into());
+        }
+        spec.env.insert("ANTHROPIC_BASE_URL".into(), api);
+        spec.env
+            .insert("ANTHROPIC_API_KEY".into(), "offline-synthetic-only".into());
+        spec.binary = PathBuf::from(&args[5]);
+        spec.handshake_timeout = Duration::from_secs(15);
+        spec.shutdown_timeout = Duration::from_secs(2);
+        spec.model = Some("claude-sonnet-4-6".into());
+        let mut session = ProviderRegistry::new()
+            .spawn(spec)
+            .await
+            .map_err(|_| "probe launch failed")?;
+        let run = timeout(Duration::from_secs(30), async {
+            while let Some(event) = session.events.recv().await {
+                match event {
+                    ProviderEvent::Ready => session
+                        .send(Command::Send {
+                            turn_id: "offline-turn".into(),
+                            text: "RP3H_SYNTHETIC_NEXT_PROMPT".into(),
+                        })
+                        .await
+                        .map_err(|_| "probe send failed")?,
+                    ProviderEvent::PersistenceUpdated(ref observed) if *observed == handle => {
+                        observed_identity = true
+                    }
+                    ProviderEvent::PersistenceUpdated(_) => return Err("probe identity mismatch"),
+                    ProviderEvent::TurnFinished {
+                        outcome: TurnOutcome::Completed,
+                        ..
+                    } => return Ok(()),
+                    ProviderEvent::TurnFinished { .. } | ProviderEvent::SessionFailed { .. } => {
+                        return Err("probe turn failed");
+                    }
+                    _ => {}
+                }
+            }
+            Err("probe stream closed")
+        })
+        .await;
+        let report = session.close().await.map_err(|_| "probe cleanup failed")?;
+        run.map_err(|_| "probe query deadline")??;
+        if report.pending_count != 0 || report.error.is_some() {
+            return Err("probe runtime failed".into());
+        }
+        completed = true;
+    }
     println!(
         "{}",
-        json!({"sessionId":handle.native_id,"fresh":fresh,"cut":cut})
+        json!({"sessionId":handle.native_id,"fresh":fresh,"cut":cut,"completed":completed,"observedIdentity":observed_identity})
     );
     Ok(())
 }

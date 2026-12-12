@@ -11,6 +11,10 @@ KIND = os.environ["MOCK_PROVIDER"]
 SCENARIO = os.environ.get("MOCK_SCENARIO", "normal")
 MODE = os.environ.get("MOCK_MODE", "default")
 SESSION = "claude-native" if KIND == "claude" else "codex-native"
+if KIND == "claude" and "--session-id" in sys.argv:
+    SESSION = sys.argv[sys.argv.index("--session-id") + 1]
+    if SCENARIO == "fresh_mismatch":
+        SESSION = "00000000-0000-4000-8000-000000000099"
 
 
 def emit(value):

@@ -284,6 +284,70 @@ async fn actual_transcript_rewind_skips_unanswered_turns_and_fresh_session_is_pr
 }
 
 #[tokio::test]
+async fn binding_a_prepared_session_keeps_identity_and_ownership_explicit() {
+    use paseo_providers::contract::{ProviderKind, ResumeHandle, SessionSpec};
+    let temp = tempfile::tempdir().unwrap();
+    write_source(
+        temp.path(),
+        &[
+            row(1, "user", None),
+            row(2, "assistant", Some(1)),
+            row(3, "user", Some(2)),
+        ],
+    );
+    let store = store(temp.path()).await;
+    for target in [id(1), id(3)] {
+        let (prepared, _) = store
+            .read(SOURCE.into())
+            .await
+            .unwrap()
+            .rewind(target)
+            .await
+            .unwrap();
+        let mut spec = SessionSpec::new(ProviderKind::Claude, "offline", temp.path());
+        prepared.bind(&mut spec).unwrap();
+        spec.validate().unwrap();
+        assert_eq!(spec.resume.is_some(), !prepared.is_fresh());
+        assert_eq!(spec.fresh_session_id.is_some(), prepared.is_fresh());
+        assert_eq!(
+            spec.resume
+                .as_ref()
+                .map(|h| h.native_id.as_str())
+                .or(spec.fresh_session_id.as_deref()),
+            Some(prepared.persistence().native_id.as_str())
+        );
+        assert_eq!(
+            prepared.bind(&mut spec),
+            Err(TranscriptError::Invalid),
+            "no rebinding an occupied launch spec"
+        );
+        for provider in [ProviderKind::Codex, ProviderKind::Antigravity] {
+            let mut bad = SessionSpec::new(provider, "offline", temp.path());
+            assert_eq!(prepared.bind(&mut bad), Err(TranscriptError::Invalid));
+            assert!(bad.resume.is_none());
+            assert!(bad.fresh_session_id.is_none());
+        }
+        let mut foreign =
+            SessionSpec::new(ProviderKind::Claude, "offline", temp.path().join("other"));
+        assert_eq!(prepared.bind(&mut foreign), Err(TranscriptError::Invalid));
+        let mut occupied = SessionSpec::new(ProviderKind::Claude, "offline", temp.path());
+        occupied.resume = Some(ResumeHandle {
+            provider: ProviderKind::Claude,
+            native_id: SOURCE.into(),
+            cwd: temp.path().into(),
+        });
+        assert_eq!(prepared.bind(&mut occupied), Err(TranscriptError::Invalid));
+        let file = temp
+            .path()
+            .join(format!("{}.jsonl", prepared.persistence().native_id));
+        assert_eq!(file.exists(), !prepared.is_fresh());
+        drop(prepared);
+        assert!(!file.exists(), "bind must not implicitly commit the fork");
+    }
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
 async fn transcript_budget_failures_symlinks_and_unsupported_records_never_create_a_fork() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join(format!("{SOURCE}.jsonl"));
