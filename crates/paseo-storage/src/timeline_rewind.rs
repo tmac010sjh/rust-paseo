@@ -218,7 +218,7 @@ impl TimelineStore {
             };
             control.head.rewind = Some(intent.clone());
             super::timeline_control::preflight_retirement(&control)?;
-            super::timeline_control::save(path, &control)?;
+            super::timeline_control::save(path, &mut control)?;
             Ok(intent)
         })
         .await
@@ -243,7 +243,7 @@ impl TimelineStore {
             intent.cut = Some(cut);
             let intent = intent.clone();
             super::timeline_control::preflight_retirement(&control)?;
-            super::timeline_control::save(path, &control)?;
+            super::timeline_control::save(path, &mut control)?;
             Ok(Some(intent))
         })
         .await
@@ -314,7 +314,7 @@ impl TimelineStore {
                 .is_some_and(|intent| intent.id == intent_id)
             {
                 control.head.rewind = None;
-                super::timeline_control::save(path, &control)?;
+                super::timeline_control::save(path, &mut control)?;
             }
             Ok(())
         })

@@ -187,7 +187,7 @@ impl TimelineStore {
             // Reservation/cut already kept a completion reserve. Spending it
             // must remain possible even when there is no room to reserve the
             // *next* operation. save still enforces the hard control limit.
-            crate::timeline_control::save(path, &control)?;
+            crate::timeline_control::save(path, &mut control)?;
             Ok(Some(event))
         })
         .await

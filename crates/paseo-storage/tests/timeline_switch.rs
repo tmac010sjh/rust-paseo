@@ -74,6 +74,101 @@ fn error_name(error: StorageError) -> &'static str {
 }
 
 #[tokio::test]
+async fn control_generation_tracks_commits_and_idempotent_redo() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    source(&store).await;
+    assert_eq!(store.control(AGENT).await.unwrap().generation, 0);
+    store
+        .begin_provider_switch(AGENT, "generation-switch", input())
+        .await
+        .unwrap();
+    assert_eq!(store.control(AGENT).await.unwrap().generation, 1);
+
+    let control_path = home.path().join(format!("{AGENT}.control.json"));
+    assert_eq!(
+        store
+            .commit_provider_switch(AGENT, "generation-switch", marker(), None)
+            .await
+            .unwrap()
+            .unwrap()
+            .seq,
+        2
+    );
+    let persisted: Value = serde_json::from_slice(&std::fs::read(&control_path).unwrap()).unwrap();
+    assert_eq!(persisted["generation"], 2);
+    assert_eq!(persisted["markerRedo"]["generation"], 2);
+
+    let reopened = TimelineStore::new(home.path());
+    let committed = reopened.control(AGENT).await.unwrap();
+    assert_eq!(committed.generation, 2);
+    assert_eq!(committed.provider_switch.unwrap().marker_seq, Some(2));
+    assert_eq!(reopened.tail(AGENT, 10).await.unwrap().rows.len(), 2);
+    assert_eq!(
+        reopened
+            .commit_provider_switch(AGENT, "generation-switch", marker(), None)
+            .await
+            .unwrap()
+            .unwrap()
+            .seq,
+        2
+    );
+    assert_eq!(reopened.control(AGENT).await.unwrap().generation, 2);
+    reopened
+        .complete_provider_switch(AGENT, "generation-switch")
+        .await
+        .unwrap();
+    assert_eq!(reopened.control(AGENT).await.unwrap().generation, 3);
+}
+
+#[tokio::test]
+async fn legacy_control_without_generation_reads_as_zero_and_redo_generation_mismatch_is_rejected()
+{
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    store
+        .begin_provider_switch(AGENT, "legacy", input())
+        .await
+        .unwrap();
+    let control_path = home.path().join(format!("{AGENT}.control.json"));
+    let mut legacy: Value = serde_json::from_slice(&std::fs::read(&control_path).unwrap()).unwrap();
+    legacy.as_object_mut().unwrap().remove("generation");
+    std::fs::write(&control_path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    assert_eq!(
+        TimelineStore::new(home.path())
+            .control(AGENT)
+            .await
+            .unwrap()
+            .generation,
+        0
+    );
+    assert_eq!(
+        store
+            .commit_provider_switch(AGENT, "legacy", marker(), None)
+            .await
+            .unwrap()
+            .unwrap()
+            .seq,
+        1
+    );
+    let mut committed: Value =
+        serde_json::from_slice(&std::fs::read(&control_path).unwrap()).unwrap();
+    committed["generation"] = json!(committed["generation"].as_u64().unwrap() + 1);
+    std::fs::write(&control_path, serde_json::to_vec(&committed).unwrap()).unwrap();
+    let before_history = std::fs::read(home.path().join(format!("{AGENT}.jsonl"))).unwrap();
+    assert!(
+        TimelineStore::new(home.path())
+            .control(AGENT)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        std::fs::read(home.path().join(format!("{AGENT}.jsonl"))).unwrap(),
+        before_history
+    );
+}
+
+#[tokio::test]
 async fn released_node_17_step_switch_transaction_oracle_matches_durable_storage() {
     let home = tempfile::tempdir().unwrap();
     let store = TimelineStore::new(home.path());

@@ -65,6 +65,10 @@ pub struct TimelineRewindIntent {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TimelineControl {
+    /// Monotonic identity for this persisted control snapshot. Ordinary JSONL
+    /// appends do not change it.
+    #[serde(default)]
+    pub generation: u64,
     pub active_segment_start_seq: u64,
     pub provider_switch: Option<ProviderSwitchIntent>,
     pub rewind: Option<TimelineRewindIntent>,
@@ -84,6 +88,8 @@ pub(super) struct ControlFile {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MarkerRedo {
+    #[serde(default)]
+    generation: u64,
     offset: u64,
     row: TimelineRow,
 }
@@ -166,6 +172,15 @@ fn load(path: &Path) -> Result<ControlFile> {
     {
         return Err(StorageError::Invalid("invalid timeline rewind intent"));
     }
+    if control
+        .marker_redo
+        .as_ref()
+        .is_some_and(|redo| redo.generation != control.head.generation)
+    {
+        return Err(StorageError::Invalid(
+            "timeline marker redo generation mismatch",
+        ));
+    }
     if control.marker_redo.is_some()
         && !control
             .head
@@ -188,7 +203,18 @@ pub(super) fn preflight_retirement(control: &ControlFile) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn save(path: &Path, control: &ControlFile) -> Result<()> {
+pub(super) fn save(path: &Path, control: &mut ControlFile) -> Result<()> {
+    control.head.generation =
+        control
+            .head
+            .generation
+            .checked_add(1)
+            .ok_or(StorageError::Invalid(
+                "timeline control generation overflow",
+            ))?;
+    if let Some(redo) = &mut control.marker_redo {
+        redo.generation = control.head.generation;
+    }
     let mut bytes = serde_json::to_vec_pretty(control)?;
     bytes.push(b'\n');
     if bytes.len() as u64 > MAX_CONTROL {
@@ -243,6 +269,11 @@ fn apply_redo(path: &Path, control: &ControlFile) -> Result<()> {
     let Some(redo) = &control.marker_redo else {
         return Ok(());
     };
+    if redo.generation != control.head.generation {
+        return Err(StorageError::Invalid(
+            "timeline marker redo generation mismatch",
+        ));
+    }
     let bytes = row_bytes(&redo.row)?;
     let mut file = open_history(path)?;
     FileExt::lock_exclusive(&file)?;
@@ -337,7 +368,7 @@ impl TimelineStore {
             }
             control.head.provider_switch = Some(intent.clone());
             preflight_retirement(&control)?;
-            save(path, &control)?;
+            save(path, &mut control)?;
             Ok(intent)
         })
         .await
@@ -391,11 +422,12 @@ impl TimelineStore {
             intent.marker_seq = Some(seq);
             control.head.active_segment_start_seq = seq;
             control.marker_redo = Some(MarkerRedo {
+                generation: 0,
                 offset: tail.complete_len,
                 row: row.clone(),
             });
             // This is the only commit point. No row/head/fanout changes precede it.
-            save(path, &control)?;
+            save(path, &mut control)?;
             drop(file);
             apply_redo(path, &control)?;
             Ok(Some(row))
@@ -426,10 +458,95 @@ impl TimelineStore {
             }) {
                 control.head.provider_switch = None;
                 control.marker_redo = None;
-                save(path, &control)?;
+                save(path, &mut control)?;
             }
             Ok(())
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod generation_fault_tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn input() -> ProviderSwitchInput {
+        serde_json::from_value(json!({
+            "messageId":"source-message", "fromProvider":"claude",
+            "fromPersistence":null, "fromModel":null, "toProvider":"codex",
+            "toConfig":{"provider":"codex","cwd":"/offline"},
+            "targetPersistence":{"provider":"codex","sessionId":"target"},
+            "context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}
+        }))
+        .unwrap()
+    }
+
+    fn marker() -> TimelineEntry {
+        TimelineEntry {
+            timestamp: "offline".into(),
+            item: json!({"type":"provider_switch","fromProvider":"claude","toProvider":"codex",
+                "fromModel":null,"toModel":null,"fromSessionId":null,"toSessionId":"target",
+                "context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}}),
+            extra: BTreeMap::from([("provider".into(), json!("codex"))]),
+        }
+    }
+
+    #[tokio::test]
+    async fn control_rename_faults_keep_generation_commit_and_redo_recoverable() {
+        let home = tempfile::tempdir().unwrap();
+        let store = TimelineStore::new(home.path());
+        store
+            .begin_provider_switch("agent", "switch", input())
+            .await
+            .unwrap();
+        let fault = home.path().join("agent.control.atomic-fault");
+        let history = home.path().join("agent.jsonl");
+        std::fs::write(&fault, "before-rename").unwrap();
+        assert!(
+            store
+                .commit_provider_switch("agent", "switch", marker(), None)
+                .await
+                .is_err()
+        );
+        std::fs::remove_file(&fault).unwrap();
+        assert_eq!(store.control("agent").await.unwrap().generation, 1);
+        assert!(store.tail("agent", 10).await.unwrap().rows.is_empty());
+
+        std::fs::write(&fault, "after-rename").unwrap();
+        assert!(
+            store
+                .commit_provider_switch("agent", "switch", marker(), None)
+                .await
+                .is_err()
+        );
+        std::fs::remove_file(&fault).unwrap();
+        let persisted: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(home.path().join("agent.control.json")).unwrap())
+                .unwrap();
+        assert_eq!(persisted["generation"], 2);
+        assert_eq!(persisted["markerRedo"]["generation"], 2);
+        let reopened = TimelineStore::new(home.path());
+        assert_eq!(reopened.control("agent").await.unwrap().generation, 2);
+        assert_eq!(reopened.tail("agent", 10).await.unwrap().rows.len(), 1);
+        assert_eq!(
+            reopened
+                .commit_provider_switch("agent", "switch", marker(), None)
+                .await
+                .unwrap()
+                .unwrap()
+                .seq,
+            1
+        );
+        reopened
+            .complete_provider_switch("agent", "switch")
+            .await
+            .unwrap();
+        assert_eq!(reopened.control("agent").await.unwrap().generation, 3);
+        assert_eq!(
+            std::fs::read_to_string(&history).unwrap().lines().count(),
+            1
+        );
     }
 }
