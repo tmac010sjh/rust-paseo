@@ -76,6 +76,7 @@ pub(crate) struct WorkspaceActivity {
     agents: HashMap<String, Vec<Value>>,
     buckets: HashMap<String, &'static str>,
     prompts: HashMap<String, String>,
+    child_activity_at: HashMap<String, String>,
 }
 impl WorkspaceActivity {
     pub(crate) fn new(agents: Vec<Value>) -> Self {
@@ -137,6 +138,39 @@ impl WorkspaceActivity {
             agents,
             buckets,
             prompts,
+            child_activity_at: HashMap::new(),
+        }
+    }
+    pub(crate) fn apply_children(&mut self, children: Vec<Value>) {
+        let by_id: HashMap<_, _> = self
+            .agents
+            .values()
+            .flatten()
+            .filter_map(|agent| Some((agent["id"].as_str()?, agent)))
+            .collect();
+        for child in children {
+            if child["status"] != "running" {
+                continue;
+            }
+            let Some(parent) = child["parentAgentId"].as_str().and_then(|id| by_id.get(id)) else {
+                continue;
+            };
+            let Some(root) = root(parent, &by_id) else {
+                continue;
+            };
+            let Some(workspace) = root["workspaceId"].as_str() else {
+                continue;
+            };
+            let winning = self.buckets.entry(workspace.into()).or_insert("done");
+            if priority("running") < priority(winning) {
+                *winning = "running";
+            }
+            if let Some(time) = child["updatedAt"].as_str() {
+                let last = self.child_activity_at.entry(workspace.into()).or_default();
+                if time > last.as_str() {
+                    *last = time.into();
+                }
+            }
         }
     }
     pub(crate) fn recency(&self, ws: &Value) -> i64 {
@@ -170,6 +204,15 @@ impl WorkspaceActivity {
                     .or_else(|| agent["updatedAt"].as_str())
             })
             .filter(|at| !at.is_empty())
+            .max();
+        let newest = newest
+            .into_iter()
+            .chain(
+                self.child_activity_at
+                    .get(&id)
+                    .map(String::as_str)
+                    .filter(|_| winning == "running"),
+            )
             .max();
         let entered = history
             .write(&id, |entries| {
@@ -206,6 +249,51 @@ impl WorkspaceActivity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn released_child_activity_40_vectors_match_without_changing_waiting_count() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/rp-3h-v021/child-events-oracle.json"
+        ))
+        .unwrap();
+        let cases = fixture["activity"].as_array().unwrap();
+        assert_eq!(cases.len(), 40);
+        for case in cases {
+            let mut aggregate = WorkspaceActivity::new(vec![case["agent"].clone()]);
+            let before = aggregate
+                .buckets
+                .get("workspace")
+                .copied()
+                .unwrap_or("done");
+            if case["live"] == true {
+                aggregate.apply_children(vec![json!({"parentAgentId":case["agent"]["id"],"status":case["status"],"updatedAt":"2026-01-01T00:00:00.000Z"})]);
+            }
+            assert_eq!(
+                json!(
+                    aggregate
+                        .buckets
+                        .get("workspace")
+                        .copied()
+                        .unwrap_or("done")
+                ),
+                case["expected"]["status"],
+                "{case}"
+            );
+            let mut descriptor = json!({});
+            aggregate
+                .apply(
+                    &json!({"workspaceId":"workspace","createdAt":"2025-01-01T00:00:00.000Z"}),
+                    &mut descriptor,
+                    &History::new(4),
+                    "2026-02-01T00:00:00.000Z",
+                )
+                .await;
+            let expected_waiting = if case["mode"] == "waiting" { 2 } else { 0 };
+            assert_eq!(descriptor["waitingOn"], expected_waiting, "{case}");
+            if before == "done" && case["expected"]["status"] == "running" {
+                assert_eq!(descriptor["statusEnteredAt"], "2026-01-01T00:00:00.000Z");
+            }
+        }
+    }
     #[tokio::test]
     async fn waiting_status_is_mapped_only_after_paging_for_legacy_connections() {
         use crate::{

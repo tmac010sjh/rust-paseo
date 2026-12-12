@@ -1,0 +1,122 @@
+//! Bounded Claude task protocol vocabulary. Full sidechain projection is a separate contract.
+use crate::contract::{ProviderError, Result};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Tasks {
+    tasks: BTreeMap<String, String>,
+    statuses: BTreeMap<String, String>,
+}
+
+fn text(value: &Value) -> Option<&str> {
+    value
+        .as_str()
+        .map(|value| {
+            // Released readString uses String.trim: BOM is whitespace, U+0085 is not.
+            value.trim_matches(|ch| matches!(ch, '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'))
+        })
+        .filter(|s| !s.is_empty())
+}
+fn status(value: &Value) -> Option<&'static str> {
+    match value.as_str()? {
+        "running" | "pending" | "paused" => Some("running"),
+        "completed" => Some("completed"),
+        "failed" => Some("failed"),
+        "stopped" | "killed" => Some("canceled"),
+        _ => None,
+    }
+}
+impl Tasks {
+    pub(super) fn observe(&mut self, frame: &Value, byte_limit: usize) -> Result<Vec<Value>> {
+        if frame["type"] != "system" {
+            return Ok(vec![]);
+        }
+        let mut candidate = self.clone();
+        let events = candidate.apply(frame);
+        if candidate.tasks.len() > 1024
+            || candidate.statuses.len() > 1024
+            || candidate
+                .tasks
+                .iter()
+                .chain(&candidate.statuses)
+                .any(|(id, value)| id.len() > 1024 || value.len() > 1024)
+            || candidate
+                .tasks
+                .iter()
+                .chain(&candidate.statuses)
+                .map(|(id, value)| id.len() + value.len())
+                .sum::<usize>()
+                > byte_limit
+            || serde_json::to_vec(&events).expect("JSON events").len() > byte_limit
+        {
+            return Err(ProviderError::Protocol(
+                "Claude child task state exceeds limit".into(),
+            ));
+        }
+        *self = candidate;
+        Ok(events)
+    }
+    fn apply(&mut self, frame: &Value) -> Vec<Value> {
+        let Some(task) = frame["task_id"].as_str() else {
+            return vec![];
+        };
+        if frame["subtype"] == "task_started" {
+            let Some(tool) = text(&frame["tool_use_id"]) else {
+                return vec![];
+            };
+            let workflow = frame["task_type"] == "local_workflow";
+            let has_type = frame["task_type"].as_str().is_some_and(|s| !s.is_empty());
+            if frame["skip_transcript"] == true
+                || (has_type && frame["task_type"] != "local_agent" && !workflow)
+                || (!has_type && text(&frame["subagent_type"]).is_none())
+            {
+                return vec![];
+            }
+            let existing = self.tasks.get(task).cloned();
+            let id = existing.as_deref().unwrap_or(tool);
+            let mut events = vec![];
+            if existing.is_none() {
+                let mut declared =
+                    json!({"type":"upsert","id":id,"status":"running","toolCallId":id});
+                if let Some(title) = if workflow {
+                    Some("Workflow")
+                } else {
+                    text(&frame["subagent_type"])
+                } {
+                    declared["title"] = json!(title);
+                }
+                if let Some(description) = text(&frame["description"]) {
+                    declared["description"] = json!(description);
+                }
+                events.push(declared);
+            } else if self.statuses.get(id).map(String::as_str) != Some("running") {
+                events.push(json!({"type":"upsert","id":id,"status":"running"}));
+            }
+            self.statuses.insert(id.into(), "running".into());
+            if let Some(prompt) = text(&frame[if workflow { "description" } else { "prompt" }]) {
+                events.push(
+                    json!({"type":"timeline","id":id,"item":{"type":"user_message","text":prompt}}),
+                );
+            }
+            self.tasks.insert(task.into(), id.into());
+            return events;
+        }
+        let raw = match frame["subtype"].as_str() {
+            Some("task_updated") => &frame["patch"]["status"],
+            Some("task_notification") => &frame["status"],
+            _ => return vec![],
+        };
+        let Some(status) = status(raw) else {
+            return vec![];
+        };
+        let Some(id) = self.tasks.get(task) else {
+            return vec![];
+        };
+        if self.statuses.get(id).map(String::as_str) == Some(status) {
+            return vec![];
+        }
+        self.statuses.insert(id.clone(), status.into());
+        vec![json!({"type":"upsert","id":id,"status":status})]
+    }
+}

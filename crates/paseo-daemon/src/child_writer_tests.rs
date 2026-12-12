@@ -1,0 +1,420 @@
+//! Single parent writer ownership for persisted provider subevents.
+use super::*;
+use crate::dispatch::SessionDispatcher;
+use std::time::Duration;
+
+const PARENT: &str = "00000000-0000-4000-8000-000000000123";
+const TIME: &str = "2026-01-01T00:00:00.000Z";
+async fn fixture() -> (tempfile::TempDir, DurableTimeline, RunToken) {
+    let home = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let created=dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":PARENT,"config":{"provider":"claude","cwd":home.path()}})).await;
+    assert_eq!(created["payload"]["error"], Value::Null);
+    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let token=timeline.begin_run(PARENT,json!({"type":"timeline","provider":"claude","turnId":"turn","item":{"type":"user_message","messageId":"target","text":"offline"}}),"input".into()).await.unwrap();
+    (home, timeline, token)
+}
+fn declare(id: &str) -> Value {
+    json!({"type":"upsert","id":id,"toolCallId":"spawn","status":"running","timestamp":TIME})
+}
+#[tokio::test]
+async fn child_writer_commits_before_push_without_consuming_parent_sequence_and_fences_stale_runs()
+{
+    let (_home, timeline, old) = fixture().await;
+    let mut events = timeline.child_events();
+    let before = timeline.storage.timelines.snapshot(PARENT).await.unwrap();
+    timeline
+        .publish_child(PARENT, old, "claude", declare("child"))
+        .await
+        .unwrap();
+    let upsert = events.recv().await.unwrap();
+    assert_eq!(upsert["payload"]["kind"], "upsert");
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("child")
+            .is_some()
+    );
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .snapshot(PARENT)
+            .await
+            .unwrap()
+            .head,
+        before.head
+    );
+    assert_eq!(timeline.child_activity().await.unwrap().len(), 1);
+    assert!(
+        timeline
+            .publish_child(PARENT, old, "codex", declare("wrong-provider"))
+            .await
+            .is_err()
+    );
+    assert!(events.try_recv().is_err());
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("wrong-provider")
+            .is_none()
+    );
+    let item = json!({"type":"timeline","id":"child","timestamp":TIME,"item":{"type":"assistant_message","text":"private child"}});
+    timeline
+        .publish_child(PARENT, old, "claude", item)
+        .await
+        .unwrap();
+    let row = events.recv().await.unwrap();
+    assert_eq!(row["payload"]["seq"], 1);
+    let _: paseo_protocol::ProviderSubagentUpdate = serde_json::from_value((*row).clone()).unwrap();
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .snapshot(PARENT)
+            .await
+            .unwrap()
+            .head,
+        before.head
+    );
+    let restarted = DurableTimeline::new(timeline.storage.clone(), timeline.manager.clone());
+    assert!(restarted.child_activity().await.unwrap().is_empty());
+    assert_eq!(
+        restarted
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("child")
+            .unwrap()["status"],
+        "running"
+    );
+    timeline.cancel_run(PARENT).await.unwrap();
+    assert!(timeline.child_activity().await.unwrap().is_empty());
+    let new=timeline.begin_run(PARENT,json!({"type":"timeline","provider":"claude","turnId":"new","item":{"type":"user_message","text":"next"}}),"next".into()).await.unwrap();
+    assert_eq!(
+        timeline
+            .publish_child(PARENT, old, "claude", declare("late"))
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert!(events.try_recv().is_err());
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("late")
+            .is_none()
+    );
+    timeline
+        .publish_child(PARENT, new, "claude", declare("current"))
+        .await
+        .unwrap();
+    events.recv().await.unwrap();
+    timeline
+        .finish_run(
+            PARENT,
+            new,
+            json!({"type":"turn_completed","provider":"claude"}),
+        )
+        .await
+        .unwrap();
+    assert!(timeline.child_activity().await.unwrap().is_empty());
+}
+#[tokio::test]
+async fn invalid_child_write_never_pushes_and_dropped_reply_still_commits() {
+    let (_home, timeline, token) = fixture().await;
+    let mut events = timeline.child_events();
+    assert!(
+        timeline
+            .publish_child(
+                PARENT,
+                token,
+                "claude",
+                json!({"type":"timeline","id":"bad","item":{"type":"invalid"}})
+            )
+            .await
+            .is_err()
+    );
+    assert!(events.try_recv().is_err());
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("bad")
+            .is_none()
+    );
+    let cell = timeline.cell(PARENT).await.unwrap();
+    let (tx, rx) = oneshot::channel();
+    cell.send(Command::Child(
+        token,
+        "claude".into(),
+        declare("accepted"),
+        tx,
+    ))
+    .await
+    .unwrap();
+    drop(rx);
+    timeline.request(PARENT, Command::Snapshot).await.unwrap();
+    assert_eq!(
+        events.recv().await.unwrap()["payload"]["subagent"]["id"],
+        "accepted"
+    );
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("accepted")
+            .is_some()
+    );
+    // Ordinary file replacement is reversible and affects only this temp home.
+    let path = timeline.storage.home.path().join("timelines");
+    let saved = path.with_extension("child-test-saved");
+    tokio::fs::rename(&path, &saved).await.unwrap();
+    tokio::fs::write(&path, b"block child directory")
+        .await
+        .unwrap();
+    assert!(
+        timeline
+            .publish_child(PARENT, token, "claude", declare("failed"))
+            .await
+            .is_err()
+    );
+    assert!(events.try_recv().is_err());
+    tokio::fs::remove_file(&path).await.unwrap();
+    tokio::fs::rename(&saved, &path).await.unwrap();
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("failed")
+            .is_none()
+    );
+    timeline
+        .publish_child(PARENT, token, "claude", declare("retry"))
+        .await
+        .unwrap();
+    assert_eq!(
+        events.recv().await.unwrap()["payload"]["subagent"]["id"],
+        "retry"
+    );
+}
+#[tokio::test]
+async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_internal_parents_stay_private()
+ {
+    let (_home, timeline, token) = fixture().await;
+    let mut events = timeline.child_events();
+    let mut too_large = declare("oversized");
+    too_large["description"] = json!("x".repeat(EVENT_BYTES));
+    assert_eq!(
+        timeline
+            .publish_child(PARENT, token, "claude", too_large)
+            .await
+            .unwrap_err()
+            .code,
+        "INVALID_REQUEST"
+    );
+    assert!(events.try_recv().is_err());
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .list()
+            .is_empty()
+    );
+
+    // Exercise the same state guard after loading committed pending operations.
+    // The public lifecycle cancels the old run before reserving these operations;
+    // here the still-valid token isolates the history guard from STALE_RUN.
+    timeline
+        .storage
+        .timelines
+        .begin_rewind(PARENT, "pending", "target")
+        .await
+        .unwrap();
+    let blocked = DurableTimeline::new(timeline.storage.clone(), timeline.manager.clone());
+    assert_eq!(
+        blocked
+            .publish_child(PARENT, token, "claude", declare("pending-rewind"))
+            .await
+            .unwrap_err()
+            .code,
+        "CONFLICT"
+    );
+    timeline
+        .storage
+        .timelines
+        .abandon_rewind(PARENT, "pending")
+        .await
+        .unwrap();
+    let input: paseo_storage::ProviderSwitchInput = serde_json::from_value(json!({
+        "messageId":"switch", "fromProvider":"claude", "fromPersistence":null,
+        "fromModel":null,"toProvider":"codex", "toConfig":{"provider":"codex","cwd":"/tmp"},
+        "targetPersistence":null,"context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}
+    })).unwrap();
+    timeline
+        .storage
+        .timelines
+        .begin_provider_switch(PARENT, "pending-switch", input)
+        .await
+        .unwrap();
+    let blocked = DurableTimeline::new(timeline.storage.clone(), timeline.manager.clone());
+    assert_eq!(
+        blocked
+            .publish_child(PARENT, token, "claude", declare("pending-switch"))
+            .await
+            .unwrap_err()
+            .code,
+        "CONFLICT"
+    );
+    timeline
+        .storage
+        .timelines
+        .abandon_provider_switch(PARENT, "pending-switch")
+        .await
+        .unwrap();
+    assert!(events.try_recv().is_err());
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .list()
+            .is_empty()
+    );
+
+    timeline
+        .storage
+        .agents
+        .update(PARENT, |record| {
+            record.extra.insert("internal".into(), json!(true));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    timeline
+        .publish_child(PARENT, token, "claude", declare("private"))
+        .await
+        .unwrap();
+    assert!(events.try_recv().is_err());
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("private")
+            .is_some()
+    );
+    timeline.cancel_run(PARENT).await.unwrap();
+    timeline.manager.archive(PARENT).await.unwrap();
+    assert!(
+        timeline
+            .publish_child(PARENT, token, "claude", declare("after-archive"))
+            .await
+            .is_err()
+    );
+    assert!(events.try_recv().is_err());
+    assert!(timeline.child_activity().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn committed_retirement_pushes_ordered_child_removes_and_rejects_resurrection() {
+    let (_home, timeline, token) = fixture().await;
+    let mut events = timeline.child_events();
+    timeline.publish_run(PARENT,token,json!({"type":"timeline","provider":"claude","turnId":"turn","item":{"type":"tool_call","callId":"spawn","name":"Task","status":"running","error":null,"detail":{"type":"unknown","input":null,"output":null}}})).await.unwrap();
+    timeline
+        .publish_child(PARENT, token, "claude", declare("child"))
+        .await
+        .unwrap();
+    events.recv().await.unwrap();
+    let mut grandchild = declare("grandchild");
+    grandchild["parentSubagentId"] = json!("child");
+    grandchild["toolCallId"] = json!("nested");
+    timeline
+        .publish_child(PARENT, token, "claude", grandchild)
+        .await
+        .unwrap();
+    events.recv().await.unwrap();
+    timeline.cancel_run(PARENT).await.unwrap();
+    use super::retirement::RewindCommand;
+    timeline
+        .request(PARENT, |tx| {
+            Command::Rewind(
+                RewindCommand::Begin {
+                    intent_id: "rewind".into(),
+                    message_id: "target".into(),
+                },
+                tx,
+            )
+        })
+        .await
+        .unwrap();
+    timeline
+        .request(PARENT, |tx| {
+            Command::Rewind(
+                RewindCommand::Cut {
+                    intent_id: "rewind".into(),
+                    cut: paseo_storage::TimelineRewindCut::AtTarget {},
+                },
+                tx,
+            )
+        })
+        .await
+        .unwrap();
+    timeline
+        .request(PARENT, |tx| {
+            Command::Rewind(RewindCommand::Complete("rewind".into()), tx)
+        })
+        .await
+        .unwrap();
+    for id in ["child", "grandchild"] {
+        let remove = tokio::time::timeout(Duration::from_secs(1), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            remove["payload"],
+            json!({"kind":"remove","parentAgentId":PARENT,"subagentId":id})
+        );
+    }
+    assert!(events.try_recv().is_err());
+    let new=timeline.begin_run(PARENT,json!({"type":"timeline","provider":"claude","turnId":"after","item":{"type":"user_message","text":"after rewind"}}),"after".into()).await.unwrap();
+    assert!(
+        !timeline
+            .publish_child(PARENT, new, "claude", declare("child"))
+            .await
+            .unwrap()
+    );
+    assert!(events.try_recv().is_err());
+    assert!(timeline.child_activity().await.unwrap().is_empty());
+}

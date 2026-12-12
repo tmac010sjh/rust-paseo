@@ -227,3 +227,123 @@ async fn released_node_child_pages_match_through_session_dispatch_and_restart() 
         "child_session_oracle_cases=350; variants=7; restarted=true; external_models=false; production_access=false"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_release() {
+    use std::{os::unix::fs::PermissionsExt, process::Stdio};
+    use tokio::io::AsyncWriteExt;
+    let home = tempfile::tempdir().unwrap();
+    let binary = home.path().join("claude-child-peer");
+    let gate = home.path().join("child-test-gate");
+    tokio::fs::write(
+        &binary,
+        include_bytes!("../tests/fixtures/claude_children.py"),
+    )
+    .await
+    .unwrap();
+    tokio::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))
+        .await
+        .unwrap();
+    let dispatcher = SessionDispatcher::open_with_providers(
+        home.path(),
+        crate::provider_runs::ProviderLaunchConfig {
+            claude: binary,
+            supervisor_binary: None,
+            max_processes: 1,
+            env: [(
+                "CHILD_TEST_GATE".into(),
+                gate.to_string_lossy().into_owned(),
+            )]
+            .into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let created = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":PARENT,"config":{"provider":"claude","cwd":home.path()}})).await;
+    assert_eq!(created["payload"]["error"], Value::Null);
+    let server = SessionServer::bind(
+        SessionServerConfig::default(),
+        dispatcher.clone(),
+        LocalCredential::from_token("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_ne!(server.local_addr().port(), 6767);
+    let mut peer = tokio::process::Command::new("node");
+    peer.arg(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scripts/rp-3h-child-live-wire.mjs"),
+    )
+    .env_clear()
+    .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+    .env("HOME", home.path())
+    .env("PASEO_HOME", home.path())
+    .env("XDG_CONFIG_HOME", home.path())
+    .current_dir(home.path())
+    .kill_on_drop(true)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    let mut child = peer.spawn().unwrap();
+    let data = json!({"endpoint":server.local_addr().to_string(),"parent":PARENT,"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","gate":gate});
+    let mut input = child.stdin.take().unwrap();
+    input
+        .write_all(&serde_json::to_vec(&data).unwrap())
+        .await
+        .unwrap();
+    drop(input);
+    let output = tokio::time::timeout(std::time::Duration::from_secs(60), child.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "isolated child live wire failed: {report}"
+    );
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["sdks"].as_array().unwrap().len(), 2);
+    println!("child_live_wire_oracle={report}");
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while dispatcher.manager().get(PARENT).await.unwrap().phase
+        == crate::manager::AgentPhase::Running
+    {
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert!(
+        dispatcher
+            .timeline_for_test()
+            .child_activity()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let rows = dispatcher
+        .storage()
+        .timelines
+        .tail(PARENT, 100)
+        .await
+        .unwrap();
+    assert!(
+        !rows
+            .rows
+            .iter()
+            .any(|row| row.entry.item["text"] == "read local fixtures")
+    );
+    server.shutdown().await.unwrap();
+    dispatcher.shutdown().await;
+    drop(dispatcher);
+    let restarted = SessionDispatcher::open(home.path()).await.unwrap();
+    let listed=restarted.dispatch(json!({"type":"agent.provider_subagents.list.request","requestId":"reopened","parentAgentId":PARENT})).await;
+    assert_eq!(listed["payload"]["subagents"][0]["status"], "completed");
+    assert!(
+        restarted
+            .timeline_for_test()
+            .child_activity()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

@@ -376,6 +376,9 @@ async fn serve_session(
         .projected_subagent_timeline
         .set(session.hello.projected_subagent_timeline);
     let _ = context
+        .provider_subagents
+        .set(session.hello.provider_subagents);
+    let _ = context
         .timeline_notifications
         .set(session.hello.timeline_notifications);
     let _ = context.client_id.set(registration.id.clone());

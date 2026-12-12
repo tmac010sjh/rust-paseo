@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// Rust starts the seeded random-loopback server. The token exists on stdin only.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {assertEndpoint, withinDeadline} from '../tests/node_compat/harness.mjs';
+import {connectClient} from '../tests/node_compat/oracle.mjs';
+let input='';for await(const chunk of process.stdin)input+=chunk;
+const {endpoint,token,parent,gate}=JSON.parse(input);assertEndpoint(endpoint);
+const latest='/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/cli';
+const require=createRequire(`${latest}/package.json`),{WebSocket}=require('ws');
+const sockets=[];
+async function peer(modern,projected,cap=true){
+ const socket=new WebSocket(`ws://${endpoint}/ws`),inbox=[],waiters=new Set();
+ const wait=p=>withinDeadline(new Promise(resolve=>{const old=inbox.find(p);if(old)resolve(old);else waiters.add({p,resolve});}),10000);
+ socket.on('message',data=>{const frame=JSON.parse(String(data));if(frame.type!=='session')return;inbox.push(frame.message);for(const w of waiters)if(w.p(frame.message)){waiters.delete(w);w.resolve(frame.message);}});
+ await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
+ socket.send(JSON.stringify({type:'hello',clientId:`child-live-${modern}-${projected}-${cap}`,clientType:'cli',protocolVersion:1,auth:{kind:'localCredential',token},capabilities:{owned_subscriptions:modern,provider_subagents:cap,projected_subagent_timeline:projected}}));
+ const status=await wait(m=>m.type==='status');assert.notEqual(status.payload.features.providerSubagents,true);assert.notEqual(status.payload.features.projectedSubagentTimeline,true);
+ const send=message=>socket.send(JSON.stringify({type:'session',message}));
+ const call=async message=>{send(message);return wait(m=>m.payload?.requestId===message.requestId);};
+ const result={socket,inbox,wait,send,call};sockets.push(result);return result;
+}
+let phase='connect';
+try{
+ const modern=await peer(true,true),legacy=await peer(false,true),old=await peer(false,false),none=await peer(false,true,false);
+ phase='subscribe';
+ const owners=[];
+ for(const id of ['owner-a','owner-b']){
+  const ack=await modern.call({type:'session.events.set_subscription.request',requestId:id,events:['agent.provider_subagents.update']});
+  assert.equal(ack.type,'session.events.set_subscription.response');owners.push(ack.payload.subscriptionId);
+ }
+ phase='send';
+ const sent=await modern.call({type:'send_agent_message_request',requestId:'start-child',agentId:parent,messageId:'start-child',text:'offline child lifecycle'});
+ assert.equal(sent.payload.accepted,true);
+ phase='native-upsert-and-prompt';
+ for(const id of owners){
+  const declared=await modern.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===id&&m.payload.kind==='upsert');
+  assert.equal(declared.payload.subagent.id,'child');assert.equal(declared.payload.subagent.status,'running');
+  const prompt=await modern.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===id&&m.payload.kind==='timeline');
+  assert.equal(prompt.payload.item.text,'read local fixtures');assert.equal(prompt.payload.seq,1);
+ }
+ await legacy.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='timeline');
+ await old.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='upsert');
+ phase='list-and-page';
+ const list=await modern.call({type:'agent.provider_subagents.list.request',requestId:'native-list',parentAgentId:parent});
+ assert.equal(list.payload.subagents.length,1);assert.equal(list.payload.subagents[0].id,'child');
+ const page=await modern.call({type:'agent.provider_subagents.timeline.get.request',requestId:'native-page',parentAgentId:parent,subagentId:'child'});
+ assert.equal(page.payload.rows[0].item.text,'read local fixtures');
+ phase='release';
+ const released=await modern.call({type:'subscription.release.request',requestId:'release-a',subscriptionId:owners[0]});
+ assert.equal(released.type,'subscription.release.response');
+ const boundary=modern.inbox.length;
+ phase='native-completion';
+ await writeFile(gate,'complete\n',{mode:0o600});
+ await modern.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[1]&&m.payload.subagent?.status==='completed');
+ await legacy.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subagent?.status==='completed');
+ await old.wait(m=>m.type==='agent.provider_subagents.update'&&m.payload.subagent?.status==='completed');
+ // RPC response fences delivery already enqueued by the same writer; no arbitrary sleep.
+ const final=await modern.call({type:'agent.provider_subagents.list.request',requestId:'final-list',parentAgentId:parent});
+ assert.equal(final.payload.subagents[0].status,'completed');
+ for(const p of [none,old])await p.call({type:'agent.provider_subagents.list.request',requestId:'barrier',parentAgentId:parent});
+ assert(!modern.inbox.slice(boundary).some(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[0]));
+ assert(!none.inbox.some(m=>m.type==='agent.provider_subagents.update'));
+ assert(!old.inbox.some(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='timeline'));
+ phase='feature-guards';
+ const sdkResults=[];
+ for(const [version,root]of [['0.21.0',latest],['0.18.2','/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli']]){
+  const req=createRequire(`${root}/package.json`),reference={client:await import(pathToFileURL(req.resolve('@getpaseo/client/node')))};
+  const sdk=await connectClient(reference,endpoint,{localCredential:()=>token});
+  try{const listed=await sdk.listProviderSubagents(parent);assert.equal(listed.subagents[0].status,'completed');await assert.rejects(sdk.fetchProviderSubagentTimeline(parent,'child'),/Update the host/);sdkResults.push({version,list:true,featureGuard:true});}finally{await sdk.close();}
+ }
+ console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
+}catch(error){
+ console.log(JSON.stringify({passed:false,phase,errorType:error.name,operator:error.operator??null,external_models:false,production_access:false}));
+ process.exitCode=1;
+}finally{for(const peer of sockets)peer.socket.terminate();}

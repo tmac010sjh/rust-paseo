@@ -88,6 +88,9 @@ impl State {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
+        // Each runtime owns a fresh activity vocabulary; persisted descriptors
+        // with status=running are history, not evidence of a live process.
+        self.running_children.clear();
         self.turn_id = turn_id;
         let provider = storage
             .agents
@@ -117,6 +120,7 @@ impl State {
             .validate_run(id, token)
             .await
             .map_err(manager_error)?;
+        self.running_children.clear();
         let outcome = if event["type"] == "turn_failed" {
             "error"
         } else {
@@ -140,6 +144,7 @@ impl State {
         // Invalidate first, including when a disk failure makes acknowledgement
         // impossible. All later output commands observe this fence.
         manager.cancel(id).await.map_err(manager_error)?;
+        self.running_children.clear();
         if state.archived {
             return Ok(());
         }

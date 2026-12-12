@@ -59,6 +59,7 @@ pub struct ClaudeCodec {
     results: VecDeque<String>,
     state_limit: usize,
     queue_limit: usize,
+    children: crate::claude_children::Tasks,
 }
 
 impl ClaudeCodec {
@@ -630,6 +631,14 @@ impl Codec for ClaudeCodec {
             .is_some_and(|id| !id.is_null())
         {
             return Ok(actions);
+        }
+        if let Some(turn) = &self.turn {
+            for event in self.children.observe(&frame, self.state_limit)? {
+                actions.push(Action::Emit(ProviderEvent::ProviderSubagent {
+                    turn_id: turn.id.clone(),
+                    event,
+                }));
+            }
         }
         actions.extend(match required_str(&frame, "type")? {
             "control_response" => self.response(&frame)?,

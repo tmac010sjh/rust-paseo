@@ -58,6 +58,8 @@ enum Command {
     ),
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
     ConfirmPrompt(RunToken, String, String, oneshot::Sender<Result<bool>>),
+    Child(RunToken, String, Value, oneshot::Sender<Result<bool>>),
+    ChildActivity(oneshot::Sender<Result<Vec<Value>>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
     CanonicalSnapshot(oneshot::Sender<Result<CanonicalSnapshot>>),
@@ -81,6 +83,8 @@ struct State {
     control: paseo_storage::TimelineControl,
     view: Arc<crate::timeline_projection::Projection>,
     manifest: Option<paseo_storage::TimelineSnapshot>,
+    child_updates: Option<broadcast::Sender<Arc<Value>>>,
+    running_children: BTreeMap<String, Value>,
 }
 
 impl State {
@@ -103,6 +107,8 @@ impl State {
                 "unknown".into(),
             )),
             manifest: None,
+            child_updates: None,
+            running_children: BTreeMap::new(),
         }
     }
 
@@ -221,6 +227,16 @@ impl State {
         self.loaded = true;
         for event in &self.control.retirements {
             if event.seq > previous_head {
+                for child in self
+                    .manifest
+                    .as_ref()
+                    .expect("loaded manifest")
+                    .children
+                    .retired_at(event.seq)
+                {
+                    self.running_children.remove(child);
+                    self.fanout_child(storage, id, &json!({"type":"remove","subagentId":child}));
+                }
                 recovered.push((
                     event.seq,
                     reply(
@@ -396,6 +412,7 @@ pub(crate) struct DurableTimeline {
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
     readers: Arc<Semaphore>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    child_updates: broadcast::Sender<Arc<Value>>,
 }
 
 pub(crate) struct LiveTimeline {
@@ -435,6 +452,7 @@ impl DurableTimeline {
             cells: ShardedIndex::new(32),
             readers: Arc::new(Semaphore::new(2)),
             owner,
+            child_updates: broadcast::channel(LIVE_EVENTS).0,
         }
     }
 
@@ -455,6 +473,7 @@ impl DurableTimeline {
                             id.to_owned(),
                             rx,
                             self.owner.clone(),
+                            self.child_updates.clone(),
                         ));
                         tx
                     })
@@ -878,6 +897,10 @@ mod pi_recovery_tests;
 mod codex_recovery_tests;
 
 #[cfg(test)]
+#[path = "child_writer_tests.rs"]
+mod child_writer_tests;
+
+#[cfg(test)]
 #[path = "durable_retirement_tests.rs"]
 mod durable_retirement_tests;
 
@@ -887,12 +910,17 @@ async fn run_writer(
     id: String,
     mut commands: mpsc::Receiver<Command>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    child_updates: broadcast::Sender<Arc<Value>>,
 ) {
     let mut state = State::new(owner);
+    state.child_updates = Some(child_updates);
     while let Some(command) = commands.recv().await {
         // Raw reads remain available even when projection metadata exceeds its
         // independent budget. All other commands still require admitted state.
-        let loaded = if matches!(&command, Command::CanonicalSnapshot(_)) {
+        let loaded = if matches!(
+            &command,
+            Command::CanonicalSnapshot(_) | Command::ChildActivity(_)
+        ) {
             Ok(())
         } else {
             state.load(&storage, &id).await
@@ -907,7 +935,11 @@ async fn run_writer(
                 }
                 Command::Receipt(_, _, tx)
                 | Command::Attention(_, tx)
-                | Command::ConfirmPrompt(_, _, _, tx) => {
+                | Command::ConfirmPrompt(_, _, _, tx)
+                | Command::Child(_, _, _, tx) => {
+                    let _ = tx.send(Err(error));
+                }
+                Command::ChildActivity(tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Begin(_, tx) => {
@@ -929,6 +961,20 @@ async fn run_writer(
             continue;
         }
         match command {
+            Command::ChildActivity(tx) => {
+                let _ = tx.send(Ok(state.running_children.values().cloned().collect()));
+            }
+            Command::Child(token, provider, event, tx) => {
+                let result = async {
+                    manager
+                        .validate_run(&id, token)
+                        .await
+                        .map_err(runs::manager_error)?;
+                    state.publish_child(&storage, &id, &provider, event).await
+                }
+                .await;
+                let _ = tx.send(result);
+            }
             Command::CanonicalSnapshot(tx) => {
                 let _ = tx.send(state.canonical_snapshot(&storage, &id).await);
             }

@@ -1657,6 +1657,15 @@ async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<
             };
             let value = match event {
                 CodecEvent::Ready => continue,
+                CodecEvent::ProviderSubagent { turn_id, event } => {
+                    if turn_id != run.turn_id {
+                        continue;
+                    }
+                    run.timeline
+                        .publish_child(&run.agent_id, run.token, &run.provider_name, event)
+                        .await?;
+                    continue;
+                }
                 CodecEvent::PersistenceUpdated(handle) => {
                     let handle = serde_json::to_value(handle).expect("resume handle");
                     run.timeline

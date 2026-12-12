@@ -245,6 +245,11 @@ pub enum ProviderEvent {
     SessionFailed {
         message: String,
     },
+    /// Native child event; the daemon persists it on the parent run's writer.
+    ProviderSubagent {
+        turn_id: String,
+        event: Value,
+    },
     PersistenceUpdated(ResumeHandle),
 }
 pub type Event = ProviderEvent;

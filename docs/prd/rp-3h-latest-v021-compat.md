@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第46轮正式迭代；`1a3841d` 的14步公开子历史读取门禁已独立核验归档（workspace 132组849项、350响应、50页真实WS及两版SDK）。本轮接通子事件单writer栅栏/推送与原生任务生命周期；公开rewind、完整discovery与配置/工具合同仍待完成。
+- 状态：第47轮正式迭代；`1a3841d` 的14步公开子历史读取门禁已独立核验归档（workspace 132组849项、350响应、50页真实WS及两版SDK）。接续上一轮未提交的子事件单writer栅栏/推送与原生任务生命周期实现，补齐待完成历史操作、内部父隔离、掉队关闭及ACK/释放顺序验证；公开rewind、完整discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -652,5 +652,7 @@ Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt�
 子更新经独立有界共享广播提供给连接的现有`session.events`所有权管理。现代连接每个显式订阅独立tag/释放、ACK先于push；旧连接按`provider_subagents`能力单次广播，显式旧events订阅沿发布单槽替换合同；缺少`projected_subagent_timeline`不得收到原始子timeline，notification/provider_switch继续各自门控。内部父不外发，掉队/满输出只关自身，连接停止与release共享短锁栅栏。公开rewind退休成功后按Storage记录顺序发送remove，失败不伪造remove；恢复时依据已提交事实补发。
 
 活动来源只包含本次进程已明确报告running且仍在当前runtime中的child，不以磁盘旧running描述符猜测活动；取消、完成、退休与重启清除相应runtime集合。Workspace沿发布helper的优先级、父根/循环/归档/background隔离及真实updatedAt聚合，不改变waitingOn计数。新增独立Oracle冻结原始session推送与activity语义后接线。
+
+第47轮接续实施：先独立复跑冻结的12类37步任务生命周期与120推送/40活动向量，再新增ECMAScript BOM/U+0085文本边界，总14类41步。针对父writer增加pending rewind/provider-switch、内部父不可外发、超限不提交/不推送、取消及退休后不复活的回归；连接层须真实驱动control的ACK/释放共锁、广播掉队只关闭本连接，不能只用直接改owners内存的测试代替控制请求。原生任务解析本阶段仅限发布`ClaudeTaskProtocolSource`的声明、prompt、状态去重及Task/Workflow过滤；完整sidechain文本/工具、presentation、恢复映射和跨turn背景任务仍未验收，providerSubagents/projectedSubagentTimeline/timelineRewindOperations继续关闭。固定源码后由`scripts/rp-3h-round47-verify.py`跑19步workspace、严格Clippy/fmt及新旧SDK公开列表/feature guard和真实WS任务生命周期门禁，阶段通过不替代最终核心合同总验收。
 
 本阶段先接通Claude原生`task_started`/`task_updated`/`task_notification`的声明、prompt、状态及重宣告，用发布`ClaudeTaskProtocolSource`+`foldSubagentObservations`逐项对拍；local_bash/skip_transcript和未知task不能生成描述符。状态表、ID与总字节必须有界。完整sidechain增量/工具映射、恢复历史、嵌套归属、model/effort/usage subtitle以及原生background存续仍单独列为后续，不能把任务生命周期子集宣告为完整Provider子Agent能力。此阶段`providerSubagents`/`projectedSubagentTimeline`/`providerSubagentNesting`/`timelineRewindOperations`继续关闭；真正未经修改SDK的完整对拍与最终workspace/CLI/Relay/三轮性能门禁在全部接线后重跑。

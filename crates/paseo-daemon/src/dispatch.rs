@@ -360,6 +360,17 @@ impl SessionDispatcher {
             context.stopping.clone(),
             legacy,
         );
+        context.checkout_events.start_children(
+            self.timeline.child_events(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+            crate::checkout_events::ChildCapabilities {
+                provider_subagents: context.provider_subagents.get() == Some(&true),
+                projected: context.projected_subagent_timeline.get() == Some(&true),
+                notifications: context.timeline_notifications.get() == Some(&true),
+                switches: context.timeline_provider_switches.get() == Some(&true),
+            },
+        );
     }
 
     pub(crate) async fn dispatch_session(
@@ -2426,7 +2437,9 @@ impl SessionDispatcher {
         for record in self.storage().agents.list_all() {
             snapshots.push(self.agent_snapshot(&record).await?);
         }
-        Ok(crate::workspace_activity::WorkspaceActivity::new(snapshots))
+        let mut activity = crate::workspace_activity::WorkspaceActivity::new(snapshots);
+        activity.apply_children(self.timeline.child_activity().await?);
+        Ok(activity)
     }
 
     async fn list_workspaces(&self, request: &Value) -> Result<Value> {

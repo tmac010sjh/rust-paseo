@@ -229,6 +229,10 @@ impl State {
                     ));
                 }
                 self.control = manifest.control.clone();
+                for child in manifest.children.retired_at(committed.seq) {
+                    self.running_children.remove(child);
+                    self.fanout_child(storage, id, &json!({"type":"remove","subagentId":child}));
+                }
                 self.manifest = Some(manifest);
                 self.view = Arc::new(candidate);
                 self.head = committed.seq;

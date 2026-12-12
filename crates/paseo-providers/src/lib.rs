@@ -34,6 +34,7 @@ pub use types::*;
 pub mod antigravity;
 pub mod antigravity_catalog;
 pub mod claude;
+mod claude_children;
 mod claude_history;
 mod claude_metadata;
 mod claude_native;
