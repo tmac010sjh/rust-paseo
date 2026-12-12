@@ -526,6 +526,8 @@ Daemon 在已持久 receipt 的 run token 下关联准确 turn，仅对同一 tu
 
 阶段实现通过存储13项单测（含单条/批次各三个原子写故障点）、6项独立批次回归、既有身份/退休/rewind的19项集成回归、Daemon 5项身份测试（含真实离线native三receipt一次发送、逐条防重投、unchanged/earlier prefix重启恢复）和整个workspace all-targets严格Clippy/fmt。新增Node Oracle三组批次133项judge/97项cut逐项匹配，明确按原生批次规范化的口径。初次编译的Rust 2024 peek引用模式错误已修正并重编译；不把它写作通过。门禁新增批次Oracle及末尾workspace doctest，共50步，固定提交后从头执行；完整结果和日志摘要实际收尾后单独归档。
 
+固定 `e7322bb658761ac51ed7cb1260fd75ac00d2a068` 的50步完整门禁已在第38轮实际结束且独立复核：workspace all-targets 126组/800项（零失败/忽略）、前后两次workspace doctest各9组/2项、严格all-targets Clippy/fmt、构建、28个Oracle、9组SDK/CLI及5组Claude原生门禁全部通过。50份实际日志SHA-256、同一probe/CLI摘要、源码未变和两版Relay互通测试名均核验；原生29场景共100次随机回环合成generation，其他HTTP为零。证据独立归档于 `docs/validation/rp-3h-round37-{final,native}.json`，不覆盖此前失败证据，不替代尚未完成的公开rewind和最终性能。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
