@@ -59,6 +59,7 @@ enum Command {
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
+    CanonicalSnapshot(oneshot::Sender<Result<CanonicalSnapshot>>),
     ProviderSwitch(switches::SwitchCommand, oneshot::Sender<Result<Value>>),
     #[cfg_attr(
         not(test),
@@ -148,6 +149,30 @@ impl State {
         Ok(())
     }
 
+    async fn canonical_snapshot(&self, storage: &Storage, id: &str) -> Result<CanonicalSnapshot> {
+        // A raw read needs a pinned source prefix, not an admitted projection.
+        // Preserve the installed writer version when it is already available.
+        let manifest = if self.loaded {
+            self.manifest.clone().expect("loaded snapshot manifest")
+        } else {
+            storage
+                .timelines
+                .snapshot(id)
+                .await
+                .map_err(crate::timeline_projection::error)?
+        };
+        Ok(CanonicalSnapshot {
+            manifest,
+            epoch: self.epoch.clone(),
+            rows: if self.loaded {
+                self.rows.iter().cloned().collect()
+            } else {
+                vec![]
+            },
+            decoded_rows: self.decoded_rows.clone(),
+        })
+    }
+
     async fn load(&mut self, storage: &Storage, id: &str) -> Result<()> {
         if self.loaded {
             return Ok(());
@@ -175,7 +200,8 @@ impl State {
             ))
         })
         .await
-        .map_err(|_| DispatchError::internal("Timeline reader failed"))??;
+        .map_err(|_| DispatchError::internal("Timeline reader failed"))?
+        .map_err(crate::timeline_projection::error)?;
         let head = manifest.head;
         let control = manifest.control.clone();
         let previous_head = self.head;
@@ -338,6 +364,13 @@ impl State {
                 )));
         }
     }
+}
+
+struct CanonicalSnapshot {
+    manifest: paseo_storage::TimelineSnapshot,
+    epoch: String,
+    rows: Vec<FrozenRow>,
+    decoded_rows: Arc<AtomicUsize>,
 }
 
 struct Snapshot {
@@ -624,26 +657,47 @@ impl DurableTimeline {
                 "Whole-turn paging requires projected history",
             ));
         }
-        let Snapshot {
-            view,
-            manifest,
-            epoch,
-            head,
-            active_segment_start_seq,
-            rows,
-            #[cfg(test)]
-                typed_tail: _,
-            decoded_rows,
-            #[cfg(test)]
-                retained_capacity: _,
-            #[cfg(test)]
-                retained_bytes: _,
-            #[cfg(test)]
-                shadow_rows: _,
-            #[cfg(test)]
-                shadow_capacity: _,
-        } = self.request(id, Command::Snapshot).await?;
-        let retirement_count = view.retirement_count();
+        let (view, manifest, epoch, head, active_segment_start_seq, rows, decoded_rows) =
+            if projection == "canonical" {
+                let snapshot = self.request(id, Command::CanonicalSnapshot).await?;
+                let head = snapshot.manifest.head;
+                let active = snapshot.manifest.control.active_segment_start_seq;
+                (
+                    None,
+                    snapshot.manifest,
+                    snapshot.epoch,
+                    head,
+                    active,
+                    snapshot.rows,
+                    snapshot.decoded_rows,
+                )
+            } else {
+                let Snapshot {
+                    view,
+                    manifest,
+                    epoch,
+                    head,
+                    active_segment_start_seq,
+                    rows,
+                    decoded_rows,
+                    ..
+                } = self.request(id, Command::Snapshot).await?;
+                (
+                    Some(view),
+                    manifest,
+                    epoch,
+                    head,
+                    active_segment_start_seq,
+                    rows,
+                    decoded_rows,
+                )
+            };
+        let retirement_count = manifest.control.retirements.len();
+        let canonical_retirements = if projection == "canonical" {
+            manifest.control.retirements.clone()
+        } else {
+            vec![]
+        };
         let cursor = request.get("cursor");
         let direction = request["direction"]
             .as_str()
@@ -670,7 +724,7 @@ impl DurableTimeline {
                 .try_acquire_owned()
                 .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
             let direction = actual_direction.to_owned();
-            let read_view = view.clone();
+            let read_view = view.as_ref().expect("projected read version").clone();
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 read_view
@@ -741,7 +795,14 @@ impl DurableTimeline {
             (entries, start, end, has_older, has_newer)
         };
         let retirement_values = match (start, end) {
-            (Some(start), Some(end)) => view.retirement_values(start, end),
+            (Some(start), Some(end)) => match &view {
+                Some(view) => view.retirement_values(start, end),
+                None => canonical_retirements
+                    .iter()
+                    .filter(|event| event.seq >= start && event.seq <= end)
+                    .map(|event| json!({"seq":event.seq,"retireFromSeq":event.retire_from_seq}))
+                    .collect(),
+            },
             _ => vec![],
         };
         let cursor_value = |seq| json!({"epoch":epoch,"seq":seq});
@@ -787,8 +848,15 @@ async fn run_writer(
 ) {
     let mut state = State::new(owner);
     while let Some(command) = commands.recv().await {
+        // Raw reads remain available even when projection metadata exceeds its
+        // independent budget. All other commands still require admitted state.
+        let loaded = if matches!(&command, Command::CanonicalSnapshot(_)) {
+            Ok(())
+        } else {
+            state.load(&storage, &id).await
+        };
         // Failure never latches an empty history. Subsequent commands may retry.
-        if let Err(error) = state.load(&storage, &id).await {
+        if let Err(error) = loaded {
             match command {
                 Command::Publish(_, _, tx)
                 | Command::ProviderSwitch(_, tx)
@@ -810,10 +878,16 @@ async fn run_writer(
                 Command::Snapshot(tx) => {
                     let _ = tx.send(Err(error));
                 }
+                Command::CanonicalSnapshot(tx) => {
+                    let _ = tx.send(Err(error));
+                }
             }
             continue;
         }
         match command {
+            Command::CanonicalSnapshot(tx) => {
+                let _ = tx.send(state.canonical_snapshot(&storage, &id).await);
+            }
             Command::Rewind(operation, tx) => {
                 let result = state.rewind(&storage, &id, operation).await;
                 if result.is_err() {

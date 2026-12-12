@@ -337,33 +337,62 @@ async fn empty_turn_ids_are_absent_and_mixed_ids_use_visible_trigger_boundaries(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn projection_working_set_limits_fail_explicitly_and_keep_canonical_history_readable() {
-    let histories = [
-        (0..8193).map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}})).collect::<Vec<_>>(),
-        (0..270).map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(16000)}})).collect::<Vec<_>>(),
-    ];
-    for rows in histories {
-        let fixture = Fixture::seed(&rows).await;
-        // A complete turn still needs the complete projection and must honor
-        // its working-set budget. An independent assistant tail can now avoid
-        // that allocation; total source-file bytes are not a memory budget.
-        let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
-        assert_eq!(response["payload"]["code"], "INTERNAL_ERROR");
-        assert_eq!(
-            response["payload"]["error"],
-            "Timeline projection exceeds working-set budget"
-        );
-        if rows.last().unwrap()["item"]["type"] == "assistant_message" {
-            let tail = fixture.page(json!({"limit":1})).await;
-            assert_eq!(starts(&tail), vec![rows.len() as u64]);
-            assert_eq!(tail["entries"][0]["item"], rows.last().unwrap()["item"]);
-        }
-        let canonical = fixture
-            .page(json!({"projection":"canonical","limit":1}))
-            .await;
-        assert_eq!(starts(&canonical), vec![rows.len() as u64]);
-        assert_eq!(canonical["window"]["maxSeq"], rows.len());
-    }
+async fn projection_row_metadata_limit_keeps_canonical_history_readable() {
+    let rows = (0..8193)
+        .map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}}))
+        .collect::<Vec<_>>();
+    let fixture = Fixture::seed(&rows).await;
+    let history = fixture.home.path().join(format!("timelines/{AGENT}.jsonl"));
+    let before = tokio::fs::read(&history).await.unwrap();
+    // A cold canonical read must not allocate the over-budget projection.
+    let canonical = fixture
+        .page(json!({"projection":"canonical","limit":1}))
+        .await;
+    assert_eq!(starts(&canonical), vec![8193]);
+    assert_eq!(canonical["window"]["maxSeq"], 8193);
+    let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
+    assert_eq!(response["payload"]["code"], "INTERNAL_ERROR", "{response}");
+    assert_eq!(
+        response["payload"]["error"],
+        "Timeline projection exceeds working-set budget"
+    );
+    // Failure cannot replace the pinned raw history with an empty/partial view.
+    let after = fixture
+        .page(json!({"projection":"canonical","limit":1}))
+        .await;
+    assert_eq!(after, canonical);
+    assert_eq!(tokio::fs::read(&history).await.unwrap(), before);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spilled_body_history_keeps_full_tail_and_distinct_page_budget_errors() {
+    let rows = (0..270)
+        .map(|n| json!({"item":{"type":"assistant_message","messageId":format!("m-{n}"),"text":"x".repeat(16000)}}))
+        .collect::<Vec<_>>();
+    let fixture = Fixture::seed(&rows).await;
+    // Total body history exceeds 4 MiB, but immutable cold bodies are not
+    // resident metadata. A huge turn fails only at the unchanged page budget.
+    let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
+    assert_eq!(response["payload"]["code"], "INTERNAL_ERROR", "{response}");
+    assert_eq!(
+        response["payload"]["error"],
+        "Projected timeline page exceeds response budget"
+    );
+    let tail = fixture.page(json!({"limit":1})).await;
+    assert_eq!(starts(&tail), vec![270]);
+    assert_eq!(tail["entries"][0]["item"], rows.last().unwrap()["item"]);
+    let first = fixture.page(json!({"direction":"after","limit":1})).await;
+    assert_eq!(starts(&first), vec![1]);
+    assert_eq!(first["entries"][0]["item"], rows[0]["item"]);
+    let canonical = fixture
+        .page(json!({"projection":"canonical","limit":1}))
+        .await;
+    assert_eq!(starts(&canonical), vec![270]);
+    assert_eq!(
+        canonical["entries"][0]["item"],
+        rows.last().unwrap()["item"]
+    );
+    assert_eq!(canonical["window"]["maxSeq"], 270);
 }
 
 #[tokio::test]

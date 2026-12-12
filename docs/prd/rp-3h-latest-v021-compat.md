@@ -360,6 +360,14 @@ storage 提供唯一的纯投影归约器，Daemon 单 writer 常驻同一归约
 
 先提交已验证的 Oracle 修正，并用 `scripts/rp-3h-round22-verify.py` 在干净固定 SHA 上串行执行全 workspace、严格 all-targets Clippy/fmt、build、12 项 Oracle 和 8 项真实 SDK/CLI 差分；把命令、退出码、测试数、日志摘要与源码未变检查归档到独立 `docs/validation/rp-3h-round23-*.json`，不修改历史失败证据。完成后再推进公开正文语义：只读核对上游 `limitAgentTimelineItemContent` 的各 item 分支、UTF-16 限制及裁剪标识，冻结真实 helper 向量；保留原始不可变正文与旧快照，只在投影公开返回层裁剪。对比 raw/served 两组摘要并测试公开 fetch，不能用提高 40 KiB 响应预算掩盖差异。任何新改动均需独立编译与门禁，不将固定基线结果冒用为后续实现结果；此阶段仍不开放 rewind/discovery/config 等未完成 feature。
 
+## 39. 第 23 轮全树发现的预算分类与 canonical 读隔离（实现前）
+
+固定提交 `f6f95a9055aa47e385c045264393af99d544a570` 的 workspace 门禁执行 899.011 秒，完成 52 组/452 项通过、1 项失败，源码未变；失败于 `timeline_projection::projection_working_set_limits_fail_explicitly_and_keep_canonical_history_readable`。本次没有执行后续 Clippy/SDK 门禁，摘要独立归档于 `docs/validation/rp-3h-round23-baseline-failed.json`。慢连接隔离及私有溢出创建失败事务在该全树顺序中已通过。
+
+失败包含两个需要分开处理的合同：8193 个独立投影行仍应按 §37 的元数据上限明确拒绝，错误属于服务端投影容量，不能走通用 persisted-resource 路径变成客户端 INVALID_REQUEST；270 条各 16000 字节的消息应通过溢出完成投影，其 whole-turn fetch 若超过 40 KiB，必须报告页响应预算而非驻留预算。测试保持原有负载，分别验收两者。canonical 是原始持久历史读，应使用单 writer 固定的 manifest/源前缀，不依赖成功构建完整投影；投影超限不能封死原始末页。为 canonical 增加独立 writer 读版本命令，已加载时复用安装版本及热行，未加载时只固定 manifest，再在 blocking pool 有界选页。retirementCount 来自该 manifest；canonical 页返回范围内原始退休事实，保留全部持久事件，不以 projected 的合并退休结果替代原始记录。坏原始选中行仍严格拒绝，不忽略损坏、不扩大任何行数/字节预算。
+
+该修复与 §38 的裁剪草稿分别验收；优先完成全树阻断修复、提交与固定 SHA 复测，裁剪 helper/独立选页尚未正式纳入时只记录预研结果，不能宣称公开 fetch 已对齐。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

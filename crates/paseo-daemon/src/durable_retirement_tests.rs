@@ -48,6 +48,63 @@ async fn rewind(timeline: &DurableTimeline, id: &str, target: &str) -> Value {
         .unwrap()
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn canonical_read_version_pins_raw_prefix_and_unmerged_retirement_facts() {
+    let (_home, timeline) = fixture().await;
+    for id in ["a", "b"] {
+        timeline.publish(AGENT, user(id)).await.unwrap();
+    }
+    let old = timeline
+        .request(AGENT, Command::CanonicalSnapshot)
+        .await
+        .unwrap();
+    assert_eq!(old.manifest.head, 2);
+    assert_eq!(old.rows.len(), 2);
+    assert!(old.manifest.control.retirements.is_empty());
+    rewind(&timeline, "r1", "b").await;
+    rewind(&timeline, "r2", "a").await;
+    timeline.publish(AGENT, user("new")).await.unwrap();
+    let mut prefix = vec![];
+    old.manifest
+        .scan(|row| {
+            prefix.push(row.seq);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(prefix, vec![1, 2]);
+    assert!(old.manifest.control.retirements.is_empty());
+    let cold = DurableTimeline::new(timeline.storage.clone(), timeline.manager.clone());
+    let raw = cold
+        .request(AGENT, Command::CanonicalSnapshot)
+        .await
+        .unwrap();
+    assert!(raw.rows.is_empty());
+    assert_eq!(raw.manifest.head, 5);
+    assert_eq!(raw.manifest.control.retirements.len(), 2);
+    let page = cold
+        .fetch(
+            &json!({"agentId":AGENT,"projection":"canonical","limit":20}),
+            json!({"provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page["payload"]["retirementCount"], 2);
+    assert_eq!(
+        page["payload"]["retirements"],
+        json!([{"seq":3,"retireFromSeq":2},{"seq":4,"retireFromSeq":1}])
+    );
+    assert_eq!(
+        page["payload"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["seqStart"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        vec![1, 2, 5]
+    );
+    assert_eq!(raw.decoded_rows.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn actual_writer_fixed_snapshot_barrier_covers_view_manifest_inode_and_old_prefix() {
     let (_home, timeline) = fixture().await;
     for id in ["a", "b"] {
