@@ -17,6 +17,8 @@ const {realClaudeRewindSdk}=await import(pathToFileURL(`${upstream}/rewind.js`))
 const {ClaudeAgentClient}=await import(pathToFileURL(`${upstream}/agent.js`));
 const repeatRewind=process.argv.includes('--repeat-rewind');
 const metadataCases=process.argv.includes('--metadata');
+const compactionCases=process.argv.includes('--compaction');
+assert(!(metadataCases&&compactionCases),'Choose a single native fixture matrix');
 const logger={child(){return this;},info(){},warn(){},error(){},debug(){},trace(){}};
 const target='/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat';
 const probe=path.join(target,'debug/examples/claude_rewind_probe');
@@ -43,6 +45,17 @@ if(metadataCases){
   {name:'metadata-suppressed',entries:[...linear,meta('history-suppression',{cause:'synthetic'}),meta('content-replacement',{replacements:[{uuid:id(2),text:'synthetic replacement'}]}),meta('relocated',{relocatedCwd:'@synthetic-home'}),meta('atis-latch',{atis:'synthetic-valid'})],target:id(5),retained:[1,2,3,4],excluded:[5]},
   {name:'metadata-incomplete',entries:[...linear,meta('data-flow-records',{v:1,records:[null,{event_id:'synthetic-event',tool_name:'Read'}]}),meta('derived-from',{v:1,sessions:[null,{type:'claude_code_session',id:id(901),via:'branch'}]}),meta('tools-used',{tools:[]})],target:id(5),retained:[1,2,3,4],excluded:[5]},
  );
+}
+if(compactionCases){
+ const boundary=(metadata={trigger:'auto'})=>row(3,'system',null,{subtype:'compact_boundary',logicalParentUuid:id(2),compactMetadata:metadata});
+ const compactCases=[];
+ for(const mode of ['simple','segment','messages','micro']){
+  const metadata=mode==='simple'?{trigger:'auto'}:mode==='segment'?{preservedSegment:{anchorUuid:id(3),headUuid:id(1),tailUuid:id(2)}}:{...(mode==='micro'?{durationMs:0}:{}),preservedMessages:{anchorUuid:id(3),uuids:[id(1),id(2)],allUuids:[id(1),id(2)]},postTokens:42,runningTurnSends:[id(1)]};
+  compactCases.push({name:`compact-${mode}`,entries:[...linear.slice(0,2),boundary(metadata),row(4,'user',3,{isCompactSummary:true}),row(5,'assistant',4),row(6,'user',5)],target:id(6),retained:mode==='simple'?[4,5]:[1,2,4,5],excluded:mode==='simple'?[1,2,6]:[6]});
+ }
+ compactCases.push({name:'compact-stale-branch',entries:[...linear.slice(0,2),boundary(),row(4,'user',3,{isCompactSummary:true}),row(5,'assistant',4),row(6,'user',2),row(7,'assistant',6),row(8,'user',7)],target:id(8),retained:[1,2,6,7],excluded:[4,5,8]});
+ for(const micro of [false,true])compactCases.push({name:`compact-trailing-${micro?'micro':'ordinary'}`,entries:[...linear.slice(0,2),boundary({...(micro?{durationMs:0}:{}),preservedMessages:{anchorUuid:id(3),uuids:[id(1),id(2)]}}),row(6,'attachment',3,{attachment:{type:'queued_command',commandMode:'prompt',source_uuid:id(7),prompt:token(7)}})],target:id(7),retained:[1,2],excluded:[7]});
+ cases.splice(0,cases.length,...compactCases);
 }
 const temp=await mkdtemp(path.join(os.tmpdir(),'rp3h-claude-query-'));
 const children=new Set();
@@ -156,7 +169,7 @@ try{
    const entries=await compareRecovery(dir,home,first,null);
    assert.equal(first.fresh,initialOracle.fresh);assert.deepEqual(first.cut,initialOracle.cut);
    assert.deepEqual(normalizeIds(first.preparedPromptIds,entries),initialOracle.ids);
-   if(metadataCases){
+   if(metadataCases||compactionCases){
     const title=entries.findIndex(row=>row.type==='custom-title');assert(title>=0);
     assert(isDeepStrictEqual(metadataProjection(entries.slice(0,title),first.sessionId),initialOracle.metadata),'initial metadata vs official SDK');
    }
@@ -188,7 +201,7 @@ try{
     for(const n of input.retained)assert(context.includes(token(n)),`${input.name}: preserve selected native branch`);
     for(const n of input.excluded)assert(!context.includes(token(n)),`${input.name}: excluded branch stays absent`);
     for(const [file,snapshot] of snapshots)assert((await readFile(file,'utf8'))===snapshot,'rewind must not mutate any source');
-    rewinds.push({iteration:turn-1,fresh:next.fresh,cut:next.cut,providerRecoveryIds:next.providerPromptIds.length,officialSdkIdsMatch:true,...(metadataCases?{officialSdkMetadataMatch:true}:{}),sourceLatchInherited:true,observedIdentity:true,retainedFirstNativeTurn:true,retiredSuffixAbsent:true,allSourcesUnchanged:true});
+    rewinds.push({iteration:turn-1,fresh:next.fresh,cut:next.cut,providerRecoveryIds:next.providerPromptIds.length,officialSdkIdsMatch:true,...(metadataCases||compactionCases?{officialSdkMetadataMatch:true}:{}),sourceLatchInherited:true,observedIdentity:true,retainedFirstNativeTurn:true,retiredSuffixAbsent:true,allSourcesUnchanged:true});
     current=next;
    }
    if(input.name==='fresh'){
@@ -211,8 +224,8 @@ try{
   assert.equal(await readFile(sourceFile,'utf8'),bytes);
   results.push({case:input.name,fresh:first.fresh,cut:first.cut,retainedMessages:input.retained.length,excludedMessages:input.excluded.length,completed:true,observedIdentity:true,restartedSameIdentity:true,persistedContinuation:true,sourceUnchanged:true,generationRequests:requests.length-offset,...(repeatRewind?{rewinds,finalRestartIdsMatch:true}: {})});
  }
- const out={reference_prd:metadataCases?'docs/prd/rp-3h-latest-v021-compat.md §48':repeatRewind?'docs/prd/rp-3h-latest-v021-compat.md §47':'docs/prd/rp-3h-latest-v021-compat.md §46',revision:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cliSha256:await sha256(cli),probeSha256:await sha256(probe),scope:repeatRewind?'Rust runtime and real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE':'Rust ProviderRegistry/SessionHandle resumes prepared forks through real Claude CLI, synthetic loopback SSE, subsequent restart',external_models:false,production_access:false,temporary_home:true,passed:true,localGenerationRequests:requests.length,otherLocalRequests:otherRequests,cases:results,limitations:[...(repeatRewind?[metadataCases?'Session-wide metadata covered; compaction/fold and Daemon rewind transaction are not covered':'Only atis-latch metadata is covered; compaction/data-flow and Daemon rewind transaction are not covered']:['Advanced transcript metadata and Daemon query rebind/rewind transaction are not covered']),'Synthetic local API only; no external model or performance measurement']};
- const evidence=process.env.RP3H_CLAUDE_QUERY_EVIDENCE??(metadataCases?'docs/validation/rp-3h-round31-native.json':repeatRewind?'docs/validation/rp-3h-round30-chain.json':'docs/validation/rp-3h-round29-query.json');
+ const out={reference_prd:compactionCases?'docs/prd/rp-3h-latest-v021-compat.md §49':metadataCases?'docs/prd/rp-3h-latest-v021-compat.md §48':repeatRewind?'docs/prd/rp-3h-latest-v021-compat.md §47':'docs/prd/rp-3h-latest-v021-compat.md §46',revision:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cliSha256:await sha256(cli),probeSha256:await sha256(probe),scope:repeatRewind?'Rust runtime and real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE':'Rust ProviderRegistry/SessionHandle resumes prepared forks through real Claude CLI, synthetic loopback SSE, subsequent restart',external_models:false,production_access:false,temporary_home:true,passed:true,localGenerationRequests:requests.length,otherLocalRequests:otherRequests,cases:results,limitations:[...(repeatRewind?[compactionCases?'Selected compaction topology covered; fold, target aliases and Daemon rewind transaction are not covered':metadataCases?'Session-wide metadata covered; compaction/fold and Daemon rewind transaction are not covered':'Only atis-latch metadata is covered; compaction/data-flow and Daemon rewind transaction are not covered']:['Advanced transcript metadata and Daemon query rebind/rewind transaction are not covered']),'Synthetic local API only; no external model or performance measurement']};
+ const evidence=process.env.RP3H_CLAUDE_QUERY_EVIDENCE??(compactionCases?'docs/validation/rp-3h-round33-native.json':metadataCases?'docs/validation/rp-3h-round31-native.json':repeatRewind?'docs/validation/rp-3h-round30-chain.json':'docs/validation/rp-3h-round29-query.json');
  if(process.argv.includes('--write'))await writeFile(evidence,JSON.stringify(out,null,2)+'\n');
  console.log(JSON.stringify(out));
 }finally{
