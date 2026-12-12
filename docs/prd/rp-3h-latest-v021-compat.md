@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 29 轮正式迭代；`379c084` 固定提交的 111 组/763 项 workspace、严格 Clippy/fmt、25 个 Oracle 与 9 组 SDK/CLI 全部通过，42 步日志摘要已独立复核并归档。Claude 私有 fork 的真实原生下一 turn / 重启续接通过七组（14 个本地合成 turn）；高级 transcript、公开 Provider rewind、完整 discovery 与配置/工具合同仍待完成。
+- 状态：第 30 轮正式迭代；`379c084` 固定提交的 111 组/763 项 workspace、严格 Clippy/fmt、25 个 Oracle 与 9 组 SDK/CLI 全部通过，42 步日志摘要已独立复核并归档。`eaa71e7` 已按发布 SDK 继承会话级 atis-latch；本轮验真实 turn 后连续 rewind 与独立恢复 prompt IDs。高级 transcript、公开 Provider rewind、完整 discovery 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -438,7 +438,15 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 固定提交 `379c08496d0829fc9c98e341f759dbde72a0def1` 的 42 步门禁全部通过：111 组/763 项 workspace（0 ignored）、严格 all-targets Clippy/fmt/build、25 个 Oracle、9 组新旧 SDK/CLI，以及七组 Claude 实际恢复和五组 initialize。源码未变，42 份实际日志 SHA-256 独立核验通过；证据为 `docs/validation/rp-3h-round29-{final,query,stage}.json`。这次完整结果覆盖本轮实现，不冒充剩余公开 rewind 或最终性能完成。
 
-只读补验发现当前实际 CLI 每次 turn 均写 `atis-latch`，现有有界 reader 仍拒绝该 metadata，因此“续接后再次 rewind”暂未支持，必须下一阶段按真实 SDK 规则补齐后再接入公开流程。忽略目录 `target/rp-3h-round29/draft/` 保存 14 个高级 metadata/compaction 新向量（合并旧矩阵共36个、32成功/4拒绝，连续两次SDK检查通过）、原生字段种类探针与 `notes.json`；这些只读草稿不计为 Rust 支持。published server replay 的原始主文件行序与实际 CLI 选中祖先链是不同合同，恢复证据需另验转换后的 prompt IDs，不能复用 fork planner anchors 冒充完整恢复。
+第 29 轮只读补验发现当前实际 CLI 每次 turn 均写 `atis-latch`，当时有界 reader 拒绝该 metadata。“续接后再次 rewind”须独立验收；第 30 轮已采用 `eaa71e7fdf8f0bd4e1e271e0ffd2458f6e366075`：继承整个源文件最后一个属于源 sessionId 的合法 atis（允许空串，其余只接受 ASCII 0x21..0x7e），非法/异会话记录不能覆盖旧值；fork 重绑定 sessionId 并将 latch 放在 custom-title 前。此修正只涵盖 latch，不代表其余高级 metadata 已支持。忽略目录 `target/rp-3h-round29/draft/` 保存 14 个高级 metadata/compaction 新向量（合并旧矩阵共36个、32成功/4拒绝，连续两次SDK检查通过）、原生字段种类探针与 `notes.json`；除上述 latch 外只读草稿不计为 Rust 支持。published server replay 的原始主文件行序与实际 CLI 选中祖先链是不同合同，恢复证据需另验转换后的 prompt IDs，不能复用 fork planner anchors 冒充完整恢复。
+
+## 47. 第 30 轮真实 turn 后连续 rewind 与 Claude 恢复索引（实现前）
+
+按 §46 先补独立有界恢复索引：对已完整读取并验证的主 transcript 快照，按发布 `convertClaudeHistoryEntry` / `AgentManager.readProviderPromptIds` 的转换合同提取 user_message IDs，只折叠相邻重复，不全局去重，不按 CLI 当前分支裁剪。保留现有 `anchors()` 用于 fork 规划，二者不可互换。主文件按 isSidechain 真值过滤，synthetic/meta/noCommandRan/toolUseResult 与 tool_result 例外、compact summary、噪音占位/本地命令输出、command prompt、queued_command 的 prompt 模式和 task notification 均逐项对照发布转换器。恢复索引不返回正文，在 blocking pool 计算，独立限制条数与 ID 字节；任何不完整读取/超限/未支持 metadata 不能提供部分证据。
+
+新增真实发布转换器与 manager 的离线 Oracle，冻结分支、非相邻重复、steer、混合工具结果和噪音边界；Rust 逐项对同一矩阵验证。latch 新增官方 SDK 文件向量覆盖有效/非法/空值、目标之后全文件选值、错会话与输出顺序。
+
+扩展原生探针与随机回环合成 API 门禁：真实 CLI 已写出 latch 的会话再次读取并连续两次 rewind，每次以刚完成的原生 prompt UUID 为目标；断言新身份、cut、fork 后的官方 SDK/发布 manager 恢复 IDs、实际 API 的保留前缀/排除退休后缀、latch 重绑定、源文件逐字节不变、重启续接与临时文件清理。首 prompt 的 fresh 边界单独覆盖。只保留计数/布尔/摘要，不保存真实请求/响应/凭据或 latch 原值。该阶段不接 Daemon 公共 rewind，不开放 timelineRewindOperations；compaction、data-flow 等仍严格拒绝，后续需独立实现和验收。
 
 ## 11. 第 4 轮队列实现前合同
 

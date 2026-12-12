@@ -207,7 +207,7 @@ async fn real_claude_sdk_fork_files_match_including_remapping_and_source_immutab
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
         checked += 1;
     }
-    assert_eq!(checked, 22);
+    assert_eq!(checked, 30);
 }
 
 #[tokio::test]
@@ -608,7 +608,7 @@ async fn released_sdk_replays_rust_forks_without_a_query_or_model() {
     );
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["passed"], true);
-    assert_eq!(result["cases"].as_array().unwrap().len(), 18);
+    assert_eq!(result["cases"].as_array().unwrap().len(), 26);
     drop(prepared);
 }
 

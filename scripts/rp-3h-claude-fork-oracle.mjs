@@ -32,6 +32,16 @@ cases.push({name:'deferred-announcements',entries:[entry(1,'user',null),entry(2,
 cases.push({name:'refusal-and-request-session',entries:[entry(1,'user',null),entry(2,'assistant',1,{forkedFrom:{sessionId:'original-ancestor',messageUuid:'ancestor-message'}}),entry(3,'system',2,{subtype:'model_refusal_fallback'})],target:id(3)});
 cases.push({name:'custom-title',entries:[...linear,{type:'custom-title',customTitle:'Synthetic title',sessionId}],target:id(4)});
 cases.push({name:'ai-title',entries:[...linear,{type:'ai-title',aiTitle:'Synthetic AI title',sessionId}],target:id(4)});
+for(const [name,values] of [
+ ['last-valid',['synthetic-valid','new-value']],
+ ['empty',['valid','']],
+ ['invalid-only',['contains space']],
+ ['invalid-after-valid',['valid','contains space',42]],
+ ['ascii-boundaries',['!~']],
+ ['non-ascii',['é']],
+ ['control-characters',['valid','\u0000','\t','\n','\u007f']],
+])cases.push({name:`atis-${name}`,entries:[...linear,...values.map(atis=>({type:'atis-latch',sessionId,atis})),{type:'atis-latch',sessionId:id(99),atis:'foreign'},{type:'atis-latch',atis:'missing-session'},{type:'custom-title',sessionId,customTitle:'Synthetic latch title'}],target:id(2)});
+cases.push({name:'atis-before-and-after-target',entries:[{type:'atis-latch',sessionId,atis:'before'},...linear,{type:'atis-latch',sessionId,atis:'after'}],target:id(2)});
 const temp=await mkdtemp(path.join(os.tmpdir(),'rp3h-claude-fork-'));
 const results=[];
 try{

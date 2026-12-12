@@ -1,0 +1,4494 @@
+{
+  "reference": "@getpaseo/server@0.21.0 Claude streamHistory / convertClaudeHistoryEntry / AgentManager.readProviderPromptIds",
+  "scope": "complete raw main-file replay IDs, adjacent duplicate collapse only, no query/model",
+  "external_models": false,
+  "network": false,
+  "cases": [
+    {
+      "input": {
+        "name": "file-order-keeps-abandoned-branch",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000005",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000006",
+            "parentUuid": "00000000-0000-4000-8000-000000000005",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000003",
+        "00000000-0000-4000-8000-000000000004",
+        "00000000-0000-4000-8000-000000000005"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "adjacent-only-duplicates",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000003",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "summary-truthy",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": false
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": true
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": 1
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": "yes"
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000005",
+            "parentUuid": "00000000-0000-4000-8000-000000000004",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": []
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000006",
+            "parentUuid": "00000000-0000-4000-8000-000000000005",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": {}
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000007",
+            "parentUuid": "00000000-0000-4000-8000-000000000006",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": 0
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000008",
+            "parentUuid": "00000000-0000-4000-8000-000000000007",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": ""
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000009",
+            "parentUuid": "00000000-0000-4000-8000-000000000008",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isCompactSummary": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000007",
+        "00000000-0000-4000-8000-000000000008",
+        "00000000-0000-4000-8000-000000000009"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "sidechain-truthy",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": false
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": true
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": 1
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000004",
+            "parentUuid": "00000000-0000-4000-8000-000000000003",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": "yes"
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000005",
+            "parentUuid": "00000000-0000-4000-8000-000000000004",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": []
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000006",
+            "parentUuid": "00000000-0000-4000-8000-000000000005",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": {}
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000007",
+            "parentUuid": "00000000-0000-4000-8000-000000000006",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": 0
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000008",
+            "parentUuid": "00000000-0000-4000-8000-000000000007",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": ""
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000009",
+            "parentUuid": "00000000-0000-4000-8000-000000000008",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            },
+            "isSidechain": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000007",
+        "00000000-0000-4000-8000-000000000008",
+        "00000000-0000-4000-8000-000000000009"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-false-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-false-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-true-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": true
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-true-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": true
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-0-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-0-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-1-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-1-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-\"\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-\"\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-\"yes\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-\"yes\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-null-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-null-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-[]-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-[]-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-{}-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isSynthetic": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isSynthetic-{}-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isSynthetic": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-false-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-false-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-true-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": true
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-true-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": true
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-0-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-0-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-1-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-1-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-\"\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-\"\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-\"yes\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-\"yes\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-null-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-null-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-[]-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-[]-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-{}-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "isMeta": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "isMeta-{}-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "isMeta": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-false-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-false-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-true-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": true
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-true-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": true
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-0-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-0-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-1-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-1-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-\"\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-\"\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-\"yes\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-\"yes\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-null-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-null-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-[]-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-[]-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-{}-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "noCommandRan": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "noCommandRan-{}-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "noCommandRan": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-false-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-false-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": false
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-true-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": true
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-true-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": true
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-0-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-0-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": 0
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-1-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": 1
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-1-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": 1
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-\"\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-\"\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": ""
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-\"yes\"-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": "yes"
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-\"yes\"-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": "yes"
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-null-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-null-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": null
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-[]-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": []
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-[]-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": []
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-{}-tool-false",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary user text"
+            },
+            "toolUseResult": {}
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "toolUseResult-{}-tool-true",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept mixed user text"
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "synthetic",
+                  "content": "offline"
+                }
+              ]
+            },
+            "toolUseResult": {}
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-0",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": null
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-1",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": 42
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-2",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": {}
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-3",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": []
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-4",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                "text"
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-5",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                null
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-6",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": true
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-7",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": ""
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-8",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "   "
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-9",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "﻿"
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-10",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": ""
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-11",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "ordinary text"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-12",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "[Request interrupted by user]"
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-13",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "[Request interrupted by user for tool use]"
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-14",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "[Request interrupted by user] suffix"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-15",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "[Request interrupted by user]extra]"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-16",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "No response requested."
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-17",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<local-command-stdout>offline</local-command-stdout>"
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-18",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "  <local-command-stdout>offline\noutput</local-command-stdout>  "
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-19",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<command-message></command-message>"
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-20",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<command-message> </command-message><command-name>valid</command-name>"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-21",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<command-message>echo</command-message><command-args>offline</command-args>"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-22",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<command-message>missing close"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-23",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "offline",
+                  "content": "not user text"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-24",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "image",
+                  "source": {
+                    "type": "base64",
+                    "data": "synthetic"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-25",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "No response requested."
+                },
+                {
+                  "type": "text",
+                  "text": "ordinary text"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-26",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "No response requested."
+                },
+                {
+                  "type": "text",
+                  "text": "[Request interrupted by user]"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-27",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "",
+                  "input": "fallback input"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-28",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "No response requested.",
+                  "input": "ignored input"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-29",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "unknown",
+                  "input": "kept input"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-30",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "text": 42,
+                  "input": "kept fallback"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-31",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<task-notification><task-id>offline</task-id></task-notification>"
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-32",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "<TASK-NOTIFICATION>case sensitive marker</TASK-NOTIFICATION>"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-33",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-notification>offline</task-notification>"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-34",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "text": "ordinary text",
+                  "input": "<task-notification>offline</task-notification>"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-35",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "text": "<task-notification>offline</task-notification>"
+                },
+                null
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "content-36",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "text": "<task-notification>offline</task-notification>",
+                  "input": 42
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-undefined-steered prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "source_uuid": "  steered-id  ",
+              "prompt": "steered prompt"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-undefined-",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "source_uuid": "  steered-id  ",
+              "prompt": ""
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-undefined-No response requested.",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "source_uuid": "  steered-id  ",
+              "prompt": "No response requested."
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-undefined-<task-notification>synthetic</task-notification>",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "source_uuid": "  steered-id  ",
+              "prompt": "<task-notification>synthetic</task-notification>"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-prompt-steered prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "  steered-id  ",
+              "prompt": "steered prompt"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "steered-id"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-prompt-",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "  steered-id  ",
+              "prompt": ""
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-prompt-No response requested.",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "  steered-id  ",
+              "prompt": "No response requested."
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-prompt-<task-notification>synthetic</task-notification>",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "  steered-id  ",
+              "prompt": "<task-notification>synthetic</task-notification>"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "steered-id"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-task-notification-steered prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "task-notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": "steered prompt"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-task-notification-",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "task-notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": ""
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-task-notification-No response requested.",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "task-notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": "No response requested."
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-task-notification-<task-notification>synthetic</task-notification>",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "task-notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": "<task-notification>synthetic</task-notification>"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-notification-steered prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": "steered prompt"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-notification-",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": ""
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-notification-No response requested.",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": "No response requested."
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-notification-<task-notification>synthetic</task-notification>",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "notification",
+              "source_uuid": "  steered-id  ",
+              "prompt": "<task-notification>synthetic</task-notification>"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer--steered prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "",
+              "source_uuid": "  steered-id  ",
+              "prompt": "steered prompt"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer--",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "",
+              "source_uuid": "  steered-id  ",
+              "prompt": ""
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer--No response requested.",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "",
+              "source_uuid": "  steered-id  ",
+              "prompt": "No response requested."
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer--<task-notification>synthetic</task-notification>",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "",
+              "source_uuid": "  steered-id  ",
+              "prompt": "<task-notification>synthetic</task-notification>"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-null-steered prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": null,
+              "source_uuid": "  steered-id  ",
+              "prompt": "steered prompt"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-null-",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": null,
+              "source_uuid": "  steered-id  ",
+              "prompt": ""
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-null-No response requested.",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": null,
+              "source_uuid": "  steered-id  ",
+              "prompt": "No response requested."
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-null-<task-notification>synthetic</task-notification>",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "parentUuid": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "attachment",
+              "content": "offline synthetic"
+            },
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": null,
+              "source_uuid": "  steered-id  ",
+              "prompt": "<task-notification>synthetic</task-notification>"
+            }
+          },
+          {
+            "type": "assistant",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "assistant",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "steer-without-uuid-and-duplicate",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "attachment",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "attachment": {
+              "type": "queued_command",
+              "commandMode": "prompt",
+              "source_uuid": "00000000-0000-4000-8000-000000000001",
+              "prompt": "same ID"
+            }
+          },
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000003",
+            "parentUuid": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000003"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "user-raw-id-keeps-whitespace",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": " whitespace-id ",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          }
+        ]
+      },
+      "ids": [
+        " whitespace-id "
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    },
+    {
+      "input": {
+        "name": "metadata-no-prompt",
+        "entries": [
+          {
+            "type": "user",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "parentUuid": null,
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "message": {
+              "role": "user",
+              "content": "offline synthetic"
+            }
+          },
+          {
+            "type": "atis-latch",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "atis": "offline-valid"
+          },
+          {
+            "type": "custom-title",
+            "sessionId": "00000000-0000-4000-8000-000000000100",
+            "customTitle": "offline"
+          },
+          {
+            "type": "api-request-blob",
+            "message": {
+              "content": "not a prompt"
+            }
+          }
+        ]
+      },
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "publishedSessionMatches": true,
+      "sourceUnchanged": true
+    }
+  ]
+}

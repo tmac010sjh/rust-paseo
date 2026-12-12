@@ -176,6 +176,7 @@ impl ClaudeTranscriptStore {
         let mut title = None;
         let mut ai_title = None;
         let mut atis_latch = None;
+        let mut prompts = crate::claude_history::PromptIndex::default();
         loop {
             line.clear();
             let n = (&mut reader)
@@ -206,6 +207,7 @@ impl ClaudeTranscriptStore {
             if let Some(value) = entry["aiTitle"].as_str().filter(|s| !s.is_empty()) {
                 ai_title = Some(value.to_owned());
             }
+            prompts.observe(&entry)?;
             // Latch state is session-wide, including rows after the fork target.
             if kind == "atis-latch"
                 && entry["sessionId"] == session_id
@@ -250,6 +252,7 @@ impl ClaudeTranscriptStore {
             entries,
             title: title.or(ai_title),
             atis_latch,
+            prompt_ids: prompts.finish(),
         })
     }
 }
@@ -261,6 +264,7 @@ pub struct ClaudeTranscript {
     entries: Vec<Value>,
     title: Option<String>,
     atis_latch: Option<String>,
+    prompt_ids: Vec<String>,
 }
 impl std::fmt::Debug for ClaudeTranscript {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -296,6 +300,12 @@ impl ClaudeTranscript {
             }
         }
         anchors
+    }
+
+    /// Complete replay IDs for recovery, independent of fork-planning anchors.
+    /// Computed by the bounded reader in its blocking task; never returns bodies.
+    pub fn provider_prompt_ids(&self) -> &[String] {
+        &self.prompt_ids
     }
 
     pub fn plan(&self, target: &str) -> Result<ClaudeRewindPlan> {
