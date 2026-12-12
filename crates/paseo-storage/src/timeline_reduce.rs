@@ -41,9 +41,18 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_message_id: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    provider_prompt_batch_start_seq: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     provider_prompt_text: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rejected: Option<Value>,
+}
+
+pub(crate) struct UserPrompt<'a> {
+    pub seq: u64,
+    pub item: &'a Value,
+    pub provider_message_id: Option<&'a Value>,
+    pub batch_start_seq: Option<u64>,
 }
 
 impl Entry {
@@ -100,6 +109,11 @@ impl Entry {
             }],
             collapsed: vec![],
             provider_message_id: row.entry.extra.get("providerMessageId").cloned(),
+            provider_prompt_batch_start_seq: row
+                .entry
+                .extra
+                .get("providerPromptBatchStartSeq")
+                .and_then(Value::as_u64),
             provider_prompt_text: row.entry.extra.get("providerPromptText").cloned(),
             rejected: row.entry.extra.get("rejected").cloned(),
         })
@@ -448,11 +462,16 @@ impl Projection {
     }
     /// Borrow only prompt metadata; rewind bookkeeping must not serialize or
     /// clone every projected payload just to identify the active prefix.
-    pub(crate) fn user_prompts(&self) -> impl Iterator<Item = (u64, &Value, Option<&Value>)> {
+    pub(crate) fn user_prompts(&self) -> impl Iterator<Item = UserPrompt<'_>> {
         self.rows
             .iter()
             .filter(|row| row.kind() == "user_message")
-            .map(|row| (row.seq_start, &*row.item, row.provider_message_id.as_ref()))
+            .map(|row| UserPrompt {
+                seq: row.seq_start,
+                item: &row.item,
+                provider_message_id: row.provider_message_id.as_ref(),
+                batch_start_seq: row.provider_prompt_batch_start_seq,
+            })
     }
     /// Materialize all rows only for offline comparisons. Serving uses select.
     pub fn rows(&self) -> Result<Vec<Value>> {

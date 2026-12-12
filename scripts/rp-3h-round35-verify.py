@@ -15,7 +15,7 @@ OUT = ROOT / "target/rp-3h-round35/gates"
 # Keep Cargo gates on one artifact graph. Never override an isolated caller target
 # with the historical shared target, whose daemon may reference missing rlibs.
 ENV = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=os.environ.get("CARGO_TARGET_DIR") or "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat", RUST_TEST_THREADS="1")
-ORACLES = ["prompt-identity", "claude-history", "claude-fork", "claude-rewind", "codex-history", "codex-rewind", "content", "payload", "retirement", "rewind", "attention", "discovery", "workspace-activity", "behavior", "switch-handoff", "switch-lifecycle", "switch-retry", "switch-legacy", "switch-intent", "directory", "queue", "switch-queue", "switch-timeline", "password", "agent-config", "admission-v021", "cli-help"]
+ORACLES = ["prompt-batch", "prompt-identity", "claude-history", "claude-fork", "claude-rewind", "codex-history", "codex-rewind", "content", "payload", "retirement", "rewind", "attention", "discovery", "workspace-activity", "behavior", "switch-handoff", "switch-lifecycle", "switch-retry", "switch-legacy", "switch-intent", "directory", "queue", "switch-queue", "switch-timeline", "password", "agent-config", "admission-v021", "cli-help"]
 
 
 def cargo(*args):
@@ -41,6 +41,7 @@ STEPS = [
     *[(name + "-oracle", ["node", "scripts/rp-3h-" + name + "-oracle.mjs", "--check"]) for name in ORACLES],
     *[(name + "-sdk", ["node", "scripts/rp-3h-" + name + "-e2e.mjs"]) for name in ["content", "attention", "discovery", "directory", "switch", "queue", "owned", "clients"]],
     ("password-sdk", ["node", "scripts/rp-3h-password-e2e.mjs", "--sdk"]),
+    ("workspace-doctest-final", cargo("test", "--offline", "--locked", "--workspace", "--doc", "-j", "1")),
 ]
 
 
@@ -85,7 +86,7 @@ if __name__ == "__main__":
         raise SystemExit("Fixed-revision gates require committed sources")
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, interrupted)
-    result.update(schema_version=1, reference_prd="docs/prd/rp-3h-latest-v021-compat.md §51", scope="Durable single-receipt native prompt identity, frozen metadata/source snapshots, fenced writer and failure/restart admission, real Node enrichment oracle and prior native/client gates; combined receipt groups/private fork transaction/subagent retirement/Pi/public rewind remain incomplete", revision=revision(), network="random loopback only; offline peers use stdio", external_models=False, production_access=False, steps=[], running=True)
+    result.update(schema_version=1, reference_prd="docs/prd/rp-3h-latest-v021-compat.md §52", scope="Durable native prompt identity including proven receipt batches, frozen metadata/source snapshots, fenced writer and failure/restart admission, real Node enrichment and normalized native batch oracle and prior native/client gates; private fork transaction/subagent retirement/Pi/public rewind remain incomplete", revision=revision(), network="random loopback only; offline peers use stdio", external_models=False, production_access=False, steps=[], running=True)
     for name, command in STEPS:
         if revision() != result["revision"] or not clean():
             result.update(running=False, passed=False, failed="source_changed_during_gates")

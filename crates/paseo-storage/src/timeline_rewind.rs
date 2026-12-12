@@ -46,11 +46,16 @@ pub enum TimelineRewindVerdict {
 struct Prompt {
     seq: u64,
     message_id: String,
+    batch_message_ids: Vec<String>,
+    batch_start_seq: Option<u64>,
     provider_message_id: Option<String>,
     submitted: bool,
 }
 
 impl Prompt {
+    fn is_target(&self, message_id: &str) -> bool {
+        self.message_id == message_id || self.batch_message_ids.iter().any(|id| id == message_id)
+    }
     fn provider_key(&self) -> &str {
         self.provider_message_id
             .as_deref()
@@ -66,24 +71,39 @@ fn prompts(path: &Path, control: &TimelineControl) -> Result<Vec<Prompt>> {
 }
 
 fn active_prompts(view: &crate::timeline_reduce::Projection) -> Result<Vec<Prompt>> {
-    let mut prompts = Vec::new();
+    let mut prompts: Vec<Prompt> = Vec::new();
     let mut bytes = 0;
-    for (seq, item, provider_message_id) in view.user_prompts() {
-        let Some(id) = item["messageId"].as_str() else {
+    for prompt in view.user_prompts() {
+        let Some(id) = prompt.item["messageId"].as_str() else {
             continue;
         };
-        let provider = provider_message_id
+        let provider = prompt
+            .provider_message_id
             .and_then(serde_json::Value::as_str)
             .filter(|id| !id.is_empty());
         bytes += id.len() + provider.map_or(0, str::len);
         if prompts.len() >= MAX_PROMPTS || bytes > MAX_PROMPT_BYTES {
             return Err(StorageError::Invalid("rewind prompt index exceeds budget"));
         }
+        if let Some(start) = prompt.batch_start_seq {
+            if let Some(previous) = prompts.last_mut()
+                && previous.batch_start_seq == Some(start)
+                && previous.provider_message_id.as_deref() == provider
+            {
+                previous.batch_message_ids.push(id.into());
+                continue;
+            }
+            if start != prompt.seq || provider.is_none() {
+                return Err(StorageError::Invalid("incomplete active prompt batch"));
+            }
+        }
         prompts.push(Prompt {
-            seq,
+            seq: prompt.seq,
             message_id: id.into(),
+            batch_message_ids: Vec::new(),
+            batch_start_seq: prompt.batch_start_seq,
             provider_message_id: provider.map(str::to_owned),
-            submitted: item.get("clientMessageId").is_some(),
+            submitted: prompt.item.get("clientMessageId").is_some(),
         });
     }
     Ok(prompts)
@@ -126,7 +146,7 @@ fn judge(
     }
     let target = known
         .iter()
-        .position(|prompt| prompt.message_id == intent.message_id);
+        .position(|prompt| prompt.is_target(&intent.message_id));
     if target.is_none_or(|target| provider_prompt_ids.len() > target) {
         return unknown("The provider history ends after the rewind target");
     }
@@ -142,7 +162,10 @@ fn resolve(intent: &TimelineRewindIntent, prompts: &[Prompt]) -> Result<u64> {
         "cannot complete rewind before its provider outcome",
     ))?;
     let retire_from = match cut {
-        TimelineRewindCut::AtTarget {} => Some(intent.target_seq),
+        TimelineRewindCut::AtTarget {} => prompts
+            .iter()
+            .find(|prompt| prompt.is_target(&intent.message_id))
+            .map(|prompt| prompt.seq),
         TimelineRewindCut::After {
             retained_message_id: None,
         } => prompts.first().map(|prompt| prompt.seq),
@@ -181,7 +204,7 @@ impl TimelineStore {
             }
             let target_seq = prompts(path, &control.head)?
                 .iter()
-                .find(|prompt| prompt.message_id == message_id)
+                .find(|prompt| prompt.is_target(&message_id))
                 .map(|prompt| prompt.seq)
                 .ok_or(StorageError::TimelineRewindTarget)?;
             if target_seq <= control.head.active_segment_start_seq {

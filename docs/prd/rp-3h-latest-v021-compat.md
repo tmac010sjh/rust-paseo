@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 31 轮正式迭代；`8a6a9be` 固定提交的 112 组/767 项 workspace、严格 Clippy/fmt、26 个 Oracle、9 组 SDK/CLI 与三组 Claude 原生门禁全部通过，44 份日志摘要已独立核验。继续补全 Claude 高级 transcript；公开 Provider rewind、完整 discovery 与配置/工具合同仍待完成。
+- 状态：第 37 轮正式迭代；`2d52a01` 固定提交的 125组/793项 workspace 测试通过，严格 Clippy 失败已独立归档，修复后正在新提交验收。已补齐合并队列原生 prompt 身份与批次恢复边界；私有 fork 的 Daemon 持久事务、Pi/公开 rewind、完整 discovery 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -523,6 +523,8 @@ Daemon 在已持久 receipt 的 run token 下关联准确 turn，仅对同一 tu
 发布 `provider-history.js` 明确允许 bundled rows 各持有独立 clientMessageId 并共享 provider ID；发布 manager 的恢复 ID 读取则折叠相邻相同 ID。因此 Rust 恢复判定须把带显式批次证明的完整 receipts 视为一个原生 prompt，恢复 cut 落在整个批次边界；不能把未知重复 ID 也全局去重、把批次中间一条当作独立 native prompt，或在 `after` 保留批次首条却错误退休其余已保留成员。独立 Node Oracle 同时核对逐 receipt enrichment、真实 manager 相邻 ID 读取、规范化后真实 timeline 的 judge/cut 和 provider-history 批次合同，明确不把发布 helper 直接接收未展开 raw IDs 的歧义当成已支持语义。
 
 验收包含2/3条合并批次、重复确认、不同批次/turn的UUID冲突、部分/伪造组拒绝、原子写故障与取消、旧快照与原始字节不变、重启恢复 unchanged/earlier prefix、落在批次内目标的完整退休边界、真实离线 native 队列仅一次发送及客户端重试不重投。私有 fork 的 Daemon 持久事务、子 Agent 退休、Pi 与公开 SDK rewind 尚未接通，`timelineRewindOperations` 继续关闭；最终全树/SDK/CLI/Relay与三轮性能仍按独立门禁验收。
+
+阶段实现通过存储13项单测（含单条/批次各三个原子写故障点）、6项独立批次回归、既有身份/退休/rewind的19项集成回归、Daemon 5项身份测试（含真实离线native三receipt一次发送、逐条防重投、unchanged/earlier prefix重启恢复）和整个workspace all-targets严格Clippy/fmt。新增Node Oracle三组批次133项judge/97项cut逐项匹配，明确按原生批次规范化的口径。初次编译的Rust 2024 peek引用模式错误已修正并重编译；不把它写作通过。门禁新增批次Oracle及末尾workspace doctest，共50步，固定提交后从头执行；完整结果和日志摘要实际收尾后单独归档。
 
 ## 11. 第 4 轮队列实现前合同
 

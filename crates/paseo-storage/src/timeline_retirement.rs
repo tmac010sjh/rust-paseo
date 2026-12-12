@@ -85,6 +85,7 @@ impl TimelineSnapshot {
         };
         let mut logical = 0;
         let mut confirmed = 0;
+        let mut batches = crate::timeline_prompts::BatchValidator::new(&self.prompt_bindings)?;
         let mut source = 0;
         let mut retirements = self.control.retirements.iter().peekable();
         let mut reader = BufReader::new(Prefix {
@@ -109,6 +110,7 @@ impl TimelineSnapshot {
                 &self.prompt_bindings,
                 &mut row,
             )?);
+            batches.observe(&row)?;
             while retirements.peek().is_some_and(|event| event.seq < row.seq) {
                 let event = retirements.next().unwrap();
                 if event.seq != logical + 1 || event.applied_after_seq != source {

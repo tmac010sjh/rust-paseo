@@ -29,6 +29,8 @@ class Round35GateTests(unittest.TestCase):
             self.assertTrue({"--workspace", "--doc", "--offline", "--locked"} <= set(command))
             self.assertIn("--all-targets", dict(steps)["workspace"])
             self.assertNotIn("--all-targets", command)
+            self.assertEqual(steps[-1][0], "workspace-doctest-final")
+            self.assertEqual(steps[-1][1], command)
         with patch.dict(os.environ, {}, clear=True):
             gate = runpy.run_path(str(SCRIPT))
         self.assertEqual(Path(gate["ENV"]["CARGO_TARGET_DIR"]), Path("/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat"))
@@ -38,7 +40,7 @@ class Round35GateTests(unittest.TestCase):
         with patch.dict(os.environ, {"CARGO_TARGET_DIR": target}, clear=True):
             gate = runpy.run_path(str(SCRIPT))
         commands = [command for _, command in gate["STEPS"] if command[0] == "cargo"]
-        self.assertEqual(len(commands), 6)
+        self.assertEqual(len(commands), 7)
         for command in commands:
             with self.subTest(command=command[:2]):
                 if command[1] == "fmt":

@@ -199,22 +199,39 @@ async fn confirmation_pins_identity_without_rewriting_receipt_or_consuming_a_seq
 }
 
 #[tokio::test]
-async fn combined_receipts_remain_unconfirmed_instead_of_manufacturing_duplicate_native_ids() {
+async fn combined_receipts_share_one_proven_native_batch_without_rewriting_source() {
     let home = tempfile::tempdir().unwrap();
     let store = TimelineStore::new(home.path());
     store.append(AGENT, entry("batch", "a")).await.unwrap();
     store.append(AGENT, entry("batch", "b")).await.unwrap();
+    let before = store.snapshot(AGENT).await.unwrap();
+    let source = fs::read(home.path().join(format!("{AGENT}.jsonl"))).unwrap();
+    for _ in 0..2 {
+        assert!(
+            store
+                .confirm_submitted_prompt(AGENT, "batch", "native-batch", 2)
+                .await
+                .unwrap()
+        );
+    }
+    assert!(home.path().join(format!("{AGENT}.prompts.json")).exists());
     assert!(
-        !store
-            .confirm_submitted_prompt(AGENT, "batch", "native-batch", 2)
-            .await
-            .unwrap()
-    );
-    assert!(!home.path().join(format!("{AGENT}.prompts.json")).exists());
-    assert!(
-        rows(&store.snapshot(AGENT).await.unwrap())
+        rows(&before)
             .iter()
             .all(|row| row.get("providerMessageId").is_none())
+    );
+    let after = store.snapshot(AGENT).await.unwrap();
+    for row in rows(&after) {
+        assert_eq!(row["providerMessageId"], "native-batch");
+        assert_eq!(row["providerPromptBatchStartSeq"], 1);
+    }
+    assert_eq!(
+        fs::read(home.path().join(format!("{AGENT}.jsonl"))).unwrap(),
+        source
+    );
+    assert_eq!(
+        public(before.replay("claude".into()).unwrap().rows().unwrap()),
+        public(after.replay("claude".into()).unwrap().rows().unwrap())
     );
 }
 

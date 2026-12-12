@@ -155,7 +155,8 @@ async fn writer_confirmation_is_fenced_idempotent_and_does_not_emit_or_mutate_re
 }
 
 #[tokio::test]
-async fn accepted_confirmation_survives_a_lost_response_and_combined_receipts_stay_unknown() {
+async fn accepted_confirmation_survives_a_lost_response_and_combined_receipts_share_a_native_batch()
+{
     let home = tempfile::tempdir().unwrap();
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
     create(&dispatcher, home.path()).await;
@@ -201,18 +202,31 @@ async fn accepted_confirmation_survives_a_lost_response_and_combined_receipts_st
         )
         .await
         .unwrap();
+    let (tx, rx) = oneshot::channel();
+    timeline
+        .cell(AGENT)
+        .await
+        .unwrap()
+        .send(Command::ConfirmPrompt(
+            token,
+            "batch".into(),
+            "native-batch".into(),
+            tx,
+        ))
+        .await
+        .unwrap();
+    drop(rx);
     assert!(
-        !timeline
+        timeline
             .confirm_prompt(AGENT, token, "batch", "native-batch")
             .await
             .unwrap()
     );
     let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
-    assert!(
-        identities(&snapshot.manifest)[1..]
-            .iter()
-            .all(|row| row.get("providerMessageId").is_none())
-    );
+    for row in &identities(&snapshot.manifest)[1..] {
+        assert_eq!(row["providerMessageId"], "native-batch");
+        assert_eq!(row["providerPromptBatchStartSeq"], 2);
+    }
     dispatcher.shutdown().await;
 }
 
@@ -437,4 +451,163 @@ async fn failed_prompt_confirmation_joins_the_process_and_keeps_the_receipt_non_
     assert_eq!(identities(&snapshot).len(), 2);
     assert!(identities(&snapshot)[1]["providerMessageId"].is_string());
     dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_after_restart() {
+    use crate::durable_queue::QueuedTurn;
+    for retired in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let binary = home.path().join("claude-peer");
+        fs::write(
+            &binary,
+            include_str!("../../paseo-providers/tests/fixtures/history_claude.py"),
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let config = ProviderLaunchConfig {
+            claude: binary,
+            max_processes: 1,
+            startup_timeout: Duration::from_secs(3),
+            shutdown_timeout: Duration::from_millis(100),
+            ..Default::default()
+        };
+        let dispatcher = SessionDispatcher::open_with_providers(home.path(), config.clone())
+            .await
+            .unwrap();
+        create(&dispatcher, home.path()).await;
+        let runs = dispatcher.provider_runs();
+        runs.send(&request("prefix")).await.unwrap();
+        idle(&dispatcher).await;
+        for id in ["a", "b", "c"] {
+            let mut fingerprint = request(id);
+            fingerprint.as_object_mut().unwrap().remove("messageId");
+            fingerprint["activeTurnBehavior"] = json!("interrupt");
+            runs.queue()
+                .enqueue(
+                    AGENT,
+                    QueuedTurn {
+                        id: id.into(),
+                        seq: 0,
+                        enqueued_at: "offline".into(),
+                        text: "offline".into(),
+                        message_id: Some(id.into()),
+                        images: vec![],
+                        fingerprint: paseo_storage::request_fingerprint(&fingerprint),
+                        sender: json!({"kind":"user"}),
+                        held: false,
+                        dispatching: false,
+                        urgent: false,
+                        provider_switch: None,
+                        session_mode: None,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        let promoted = runs
+            .promote_queue(
+                &json!({"agentId":AGENT,"messageId":"c","activeTurnBehavior":"interrupt"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(promoted["dispatchedIds"], json!(["a", "b", "c"]));
+        idle(&dispatcher).await;
+        assert!(runs.queue().list(AGENT).await.unwrap().is_empty());
+        let wire_path = home.path().join("provider-home/wire.jsonl");
+        let wire: Vec<Value> = fs::read_to_string(&wire_path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .filter(|row: &Value| row["type"] == "user")
+            .collect();
+        assert_eq!(
+            wire.len(),
+            2,
+            "three receipts travel as one real native prompt"
+        );
+        let timeline = dispatcher.timeline_for_test();
+        let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+        let rows = identities(&snapshot.manifest);
+        assert_eq!(rows.len(), 4);
+        let batch_start = rows[1]["seq"].as_u64().unwrap();
+        for row in &rows[1..] {
+            assert_eq!(row["providerMessageId"], wire[1]["uuid"]);
+            assert_eq!(row["providerPromptBatchStartSeq"], batch_start);
+        }
+        let before_retry = fs::read(&wire_path).unwrap();
+        for id in ["a", "b", "c"] {
+            assert!(matches!(
+                runs.send(&request(id)).await.unwrap(),
+                crate::provider_runs::SendOutcome::Replayed
+            ));
+        }
+        assert_eq!(fs::read(&wire_path).unwrap(), before_retry);
+        timeline
+            .request(AGENT, |tx| {
+                Command::Rewind(
+                    retirement::RewindCommand::Begin {
+                        intent_id: "pending-batch".into(),
+                        message_id: "c".into(),
+                    },
+                    tx,
+                )
+            })
+            .await
+            .unwrap();
+        dispatcher.shutdown().await;
+        let encoded: String = home
+            .path()
+            .to_str()
+            .unwrap()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let transcript = home
+            .path()
+            .join("provider-home/.claude/projects")
+            .join(encoded)
+            .join(format!("{SOURCE}.jsonl"));
+        let raw = fs::read_to_string(&transcript).unwrap();
+        assert_eq!(raw.lines().count(), 2);
+        if retired {
+            fs::write(&transcript, format!("{}\n", raw.lines().next().unwrap())).unwrap();
+        }
+        let restarted = SessionDispatcher::open_with_providers(home.path(), config)
+            .await
+            .unwrap();
+        restarted
+            .provider_runs()
+            .send(&request("after-recovery"))
+            .await
+            .unwrap();
+        idle(&restarted).await;
+        let control = restarted.storage().timelines.control(AGENT).await.unwrap();
+        assert!(control.rewind.is_none());
+        assert_eq!(control.retirements.len(), usize::from(retired));
+        if retired {
+            assert_eq!(control.retirements[0].retire_from_seq, batch_start);
+        }
+        let current = restarted.storage().timelines.snapshot(AGENT).await.unwrap();
+        let page = current.replay("claude".into()).unwrap().rows().unwrap();
+        let clients: Vec<_> = page
+            .iter()
+            .filter(|r| r["item"]["type"] == "user_message")
+            .map(|r| r["item"]["clientMessageId"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            clients,
+            if retired {
+                vec!["prefix", "after-recovery"]
+            } else {
+                vec!["prefix", "a", "b", "c", "after-recovery"]
+            }
+        );
+        assert_eq!(
+            identities(&snapshot.manifest),
+            rows,
+            "old frozen snapshot retains all confirmed receipts"
+        );
+        restarted.shutdown().await;
+    }
 }
