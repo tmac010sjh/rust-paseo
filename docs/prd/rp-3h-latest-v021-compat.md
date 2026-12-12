@@ -480,6 +480,10 @@ Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.sta
 
 初次真实 CLI 阶段已覆盖七场景（普通、segment、messages、micro、旧分支、普通/micro尾部边界），每组初次恢复、重启、连续两次 rewind 和最终重启均成功；共35次随机回环合成 generation 请求，其他 HTTP 请求为零。保留上下文/退休后缀、cut、SDK/manager恢复 IDs、元数据继承、实际身份与所有源文件不变均通过。新增 `--compaction` 原生门禁及 `scripts/rp-3h-round33-verify.py`，固定提交后运行 Provider all-targets、workspace严格 Clippy/fmt、三个 Oracle 和四组原生门禁；本阶段不把全 Provider/Clippy替代全 workspace 测试。
 
+固定提交 `a5cc3b2382da10d2e6fc45a0e4bcf94b4a9d08d1` 的11步阶段门禁全部通过，期间源码保持不变，11份日志SHA-256独立核验一致：Provider all-targets 26组123项、整个workspace all-targets严格Clippy、fmt、探针build、154组SDK文件/140组历史IDs/目标规划Oracle、7组压缩CLI链式场景、3组metadata、7组既有链式及5组initialize。三组带turn的门禁分别产生35/15/36次随机回环合成请求，其他HTTP请求均为零；证据为 `docs/validation/rp-3h-round33-{stage,native}.json`。初次扩矩阵的Rust差分暴露过时边界与同一原生response片段保护差异，均已修复；负零输入序列化为JSON后丢失符号，Oracle输入按实际文件JSON规范化后复验通过，未改变SDK输出合同。
+
+只读核对 bundled SDK 的 `vz/xz/Mp/Pz` 确认：`fold.command` 寻址仅针对 `system/voice_call_talk`；核心steer走 `attachment/queued_command`。本阶段继续有界拒绝未覆盖fold，不实现或宣告语音能力，不将该OOS类型误列为必须开放的核心feature。Daemon恢复事务/原生prompt身份、Pi、新旧公开rewind、其余核心能力与全树/最终性能仍需后续推进。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。
