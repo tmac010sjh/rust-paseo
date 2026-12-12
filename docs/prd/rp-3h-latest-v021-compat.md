@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 41 轮正式迭代；Storage 固定 `5939a38` 的11步门禁已归档，Daemon fork恢复/fresh启动已提交 `7160140`（53组435项Daemon回归及workspace严格Clippy/fmt通过）。继续补强fresh可恢复证据与连续fork验收；子Agent退休、Pi/公开rewind、完整discovery与配置/工具合同仍待完成。
+- 状态：第42轮正式迭代；`357c88b` 的14步Daemon fork/fresh阶段门禁已独立核验（98组666项），Pi内部同文件回退已提交 `c63b789` 并完成9步固定门禁（30组324项、真实Pi12组发布adapter差分及4组守卫、workspace严格Clippy/fmt）。子Agent退休、Pi原生ID捕获/Daemon持久恢复、公开rewind、完整discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -598,3 +598,7 @@ RPC prompt ACK只表示命令接收；actor须等待带本次requestId的extensi
 本阶段只交付Provider内部Pi能力及可复现门禁，须通过Provider all-targets、workspace严格Clippy/fmt与实际Pi差分后固定提交归档。Daemon持久intent/原生ID捕获/恢复/子Agent退休与新旧公开SDK rewind仍独立待完成，`timelineRewindOperations`保持关闭；不得由此宣称最终workspace/51步/三轮性能已通过。
 
 初次定向验证：Pi会话13项、Provider全目标29组138项（零失败/忽略）通过；第一版真实Pi门禁12个发布adapter差分与3个Rust守卫场景通过，原始prefix/同文件身份/marker/直接Pi get_messages重启均核验。随后补强取消结果必须核对旧leaf未变，并新增取消钩子先写入状态的第4个守卫；所有最终源码仍须固定SHA的9步阶段门禁重新验收。未经持久导航确认的原始错误消息不返回上层，以静态错误避免泄露extension诊断。
+
+固定 `c63b789dd3f152ff50b08e31e80406850d5a13e6` 的9步阶段门禁已完成且源码未变：Provider 29组138项、Daemon消费者1组186项，共30组324项，0失败/忽略；workspace all-targets严格Clippy/fmt、Pi rewind/preparation探针build、真实Pi回退/准备与既有rewind Oracle全部通过。真实回退包含12组与发布v0.21 adapter差分和4组额外守卫，两个未知leaf场景均无rewind marker且回收进程；16场景均用独立Pi get_messages重启复核上下文，未调用模型。9份日志SHA-256、实际probe SHA与完整原生结果已独立核验，归档 `docs/validation/rp-3h-round42-{stage,native}.json`。原manifest unused paseo-storage提示仍是Cargo提示，不属于严格Clippy诊断；本阶段不计为完整workspace/51步总验收。
+
+只读下一阶段核对发现：`ProviderRuns::prepare_pi`尚无pending rewind结算，`send_prepared`的Pi分支仅等prompt ACK、未绑定真实user entry ID；需沿发布extension的原生message对象关联捕获精确ID，不能以发送文本/assistant ID/列表尾项猜测。Pi只读恢复应返回完整活动branch IDs（不是全树targets），沿用有界/不可读拒绝及旧空历史unknown合同，再接入新receipt前恢复和同进程续发。子Agent参考草稿10场景已重复Node验收，但Rust子描述符/历史/retirement仍未实现，结果仅在忽略目录保留。配置/工具策略及script tunnel仍按§4/§8明确未完成，不因纯helper Oracle通过而宣告features。
