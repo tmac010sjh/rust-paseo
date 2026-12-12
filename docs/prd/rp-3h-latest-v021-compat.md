@@ -656,3 +656,11 @@ Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt�
 第47轮接续实施：先独立复跑冻结的12类37步任务生命周期与120推送/40活动向量，再新增ECMAScript BOM/U+0085文本边界，总14类41步。针对父writer增加pending rewind/provider-switch、内部父不可外发、超限不提交/不推送、取消及退休后不复活的回归；连接层须真实驱动control的ACK/释放共锁、广播掉队只关闭本连接，不能只用直接改owners内存的测试代替控制请求。原生任务解析本阶段仅限发布`ClaudeTaskProtocolSource`的声明、prompt、状态去重及Task/Workflow过滤；完整sidechain文本/工具、presentation、恢复映射和跨turn背景任务仍未验收，providerSubagents/projectedSubagentTimeline/timelineRewindOperations继续关闭。固定源码后由`scripts/rp-3h-round47-verify.py`跑19步workspace、严格Clippy/fmt及新旧SDK公开列表/feature guard和真实WS任务生命周期门禁，阶段通过不替代最终核心合同总验收。
 
 本阶段先接通Claude原生`task_started`/`task_updated`/`task_notification`的声明、prompt、状态及重宣告，用发布`ClaudeTaskProtocolSource`+`foldSubagentObservations`逐项对拍；local_bash/skip_transcript和未知task不能生成描述符。状态表、ID与总字节必须有界。完整sidechain增量/工具映射、恢复历史、嵌套归属、model/effort/usage subtitle以及原生background存续仍单独列为后续，不能把任务生命周期子集宣告为完整Provider子Agent能力。此阶段`providerSubagents`/`projectedSubagentTimeline`/`providerSubagentNesting`/`timelineRewindOperations`继续关闭；真正未经修改SDK的完整对拍与最终workspace/CLI/Relay/三轮性能门禁在全部接线后重跑。
+
+## 63. 第48轮进度subtitle与公共复现补全（实现前）
+
+蜂群#10公共`fault_packet.json.minimal_repro`在`subprocess.run(cmd,check=`截断，四路均未执行断言，不能据此评分或宣称候选通过。本轮保留原故障包，只在当前worktree新增完整≤30行的独立复现脚本：先语法编译，再从指定Git SHA读取`claude_children.rs`，用任务指定磁盘target依赖编译，逐帧调用官方v0.21.0发布source/fold生成期望并断言实际相等。报告绑定worktree、target、源码SHA与probe摘要；基线`a0d456b`必须在第二帧缺失subtitle的断言处失败，候选A `a510c9abbff053682502a2da5cf1fcee49e58fbd`只有同一验证器客观通过后才采纳。无需重建已被清理的蜂群槽位，也不修改槽位或生产目录。
+
+本阶段补齐`task_progress.usage.total_tokens`：仅已声明的任务可发subtitle，正值按发布helper的Math.round及k单位格式，零/负数退回已保存title；按最终渲染字符串去重，重宣告不得改原title。缺省/null/非数字usage忽略，无title仍可显示tokens，Workflow沿用Workflow标题。title与最后subtitle进入现有clone-validate-commit限额，超限不污染去重状态。保留原14类41步Oracle，扩展至少15类67步并同步本阶段验证器的计数，不篡改已归档历史14/41结果。完整model/effort、sidechain、恢复与背景生命周期以及公开rewind继续独立待验收，相关feature仍关闭。
+
+`a0d456b86fd92b7ba1cb17321efa90593e4d47ab`原19步门禁已在本轮逐一重算19份日志SHA-256并检查退出码、source_unchanged：workspace133组861项（零失败/忽略）、严格Clippy/fmt、350响应/50页WS、新旧SDK列表与feature guard、原生任务WS、14类41步及120推送/40活动向量全部通过。归档仅绑定原SHA，不冒充新实现验收。新的固定SHA门禁须独立报告，最终workspace/SDK/CLI/Relay与三轮性能仍待完整接线后重跑。
