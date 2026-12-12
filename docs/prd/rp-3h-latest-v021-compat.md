@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第44轮正式迭代；`909bb15` 的12步Pi身份/恢复门禁已归档（32组331项），启动前只读保护修复已提交 `dc7b80a`。正在实现子Agent持久描述符/历史与退休基础；公开rewind、完整discovery与配置/工具合同仍待完成。
+- 状态：第45轮正式迭代；`8224587` 的14步子历史/Pi恢复门禁已独立核验归档（50组434项）。本轮修复子Agent公开列表验证入口并接通持久读取；公开rewind、完整discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -630,3 +630,13 @@ Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt�
 独立Oracle从发布模块实际生成至少10场景描述符/导入/退休矩阵；Rust逐项对照，补timeline-before-descriptor、显式null/省略、provider-less工具、重开/固定旧快照、跨store竞争、取消、三处原子提交故障与坏引用/预算。阶段通过后提交固定SHA，串行Provider/Storage/Daemon消费者与workspace严格Clippy/fmt；最终全部workspace、SDK/CLI/Relay和三轮性能仍独立待验收。
 
 初次阶段实测：发布Node17场景与Rust描述符/历史/退休ID顺序逐项一致，Storage全目标18组101项、workspace严格Clippy/fmt通过；随后新增两项取消父退休及迟到子事件竞态，5项child故障/预算/取消回归全通过。初次历史对拍误把Node `readRows`的投影结果与Rust原始行比较，失败保留在忽略目录；修正探针为同一公共投影层后17场景完整重跑通过，不改Oracle预期。本轮引入的snapshot固定child Arc，control提交同时更新父退休与子墓碑/退休ID顺序，原始父JSONL和子历史保持不变；Daemon接线尚未开始，不能冒充公开SDK通过。固定SHA14步阶段门禁脚本为`scripts/rp-3h-round44-verify.py`，完成后独立归档摘要。
+
+固定 `822458765c4619362934a4fbbeaa1493e6ac7a79` 的14步门禁已独立核验：Storage18组103项、Provider31组142项、Daemon消费者1组189项，共50组434项，零失败/忽略；workspace all-targets严格Clippy/fmt、两组Pi原生流程和5个Oracle通过。14份日志及2个实际probe SHA-256逐一复核，身份流程3组14次本地generation/其他HTTP零，回退12差分/4守卫，child Oracle17场景。归档 `docs/validation/rp-3h-round44-{stage,native}.json`；不替代最终全树/SDK/CLI/Relay/性能验收。
+
+## 61. 第45轮子Agent公开持久读取与客观复验（实现前）
+
+蜂群#9四路均因截断的shell字符串而未执行验证，不能当作实现失败或成功。候选A `4911ac4e5c9b135908443957513397161bc5d423` 为53行列表路由/回归补丁；原候选工作树已清理，本轮在当前任务worktree采纳该提交并以任务指定target重建，用完整独立 `.mjs` 脚本直接执行Node Oracle/真实WebSocket对照，禁止再执行截断的 `python -c` / `minimal_repro`。归档结果必须绑定实际HEAD、daemon摘要、完整复现源码摘要与命令参数，保留原客观验收未运行的结论。
+
+`agent.provider_subagents.list.request` 读取持久子描述符，按发布v0.21.0的typed envelope返回请求ID、父ID、列表与nullable error。已归档父仍可读；缺失父/internal父按发布文案拒绝，持久读取错误只返回静态脱敏信息。列表必须复用Storage的排序和退休过滤，不用空列表伪造成功；重开dispatcher仍返回同一结果。缺少原生事件/推送/历史回放接线时，`providerSubagents` 与 `timelineRewindOperations` 均继续关闭。
+
+后续本轮若推进子历史公开分页，先对照发布 `handleProviderSubagentTimelineRequest` 的direction/limit默认值、投影字段、游标/epoch复位、descriptor可见性及旧连接升级提示，再使用同一有界投影内核读取。退休或无descriptor的子history只能内部保留，不能经公共RPC泄露。仅有列表/分页不宣告子Agent完整feature；Provider原生事件、writer fencing、session.events所有权推送和公开rewind继续单独验收。所有验证使用临时home、离线Provider和随机回环端口。
