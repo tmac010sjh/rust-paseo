@@ -1,0 +1,96 @@
+{
+  "reference": "0.21.0",
+  "scope": "AgentTimeline.attachProviderMessageId known single receipt enrichment and retry; immutable Rust storage/fences/faults verified independently",
+  "network": false,
+  "external_models": false,
+  "entries": [
+    {
+      "provider": "claude",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "turnId": "turn-a",
+      "item": {
+        "type": "user_message",
+        "messageId": "a",
+        "clientMessageId": "a",
+        "text": "offline"
+      }
+    },
+    {
+      "provider": "claude",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "turnId": "turn-b",
+      "item": {
+        "type": "user_message",
+        "messageId": "b",
+        "clientMessageId": "b",
+        "text": "offline"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "turnId": "turn-a",
+      "providerMessageId": "native-a",
+      "head": 2,
+      "prompts": [
+        {
+          "seq": 1,
+          "messageId": "a",
+          "clientMessageId": "a",
+          "providerMessageId": "native-a"
+        },
+        {
+          "seq": 2,
+          "messageId": "b",
+          "clientMessageId": "b"
+        }
+      ],
+      "sameHead": true,
+      "publicPageUnchanged": true,
+      "confirmed": true
+    },
+    {
+      "turnId": "turn-a",
+      "providerMessageId": "native-a",
+      "head": 2,
+      "prompts": [
+        {
+          "seq": 1,
+          "messageId": "a",
+          "clientMessageId": "a",
+          "providerMessageId": "native-a"
+        },
+        {
+          "seq": 2,
+          "messageId": "b",
+          "clientMessageId": "b"
+        }
+      ],
+      "sameHead": true,
+      "publicPageUnchanged": true,
+      "confirmed": true
+    },
+    {
+      "turnId": "turn-b",
+      "providerMessageId": "native-b",
+      "head": 2,
+      "prompts": [
+        {
+          "seq": 1,
+          "messageId": "a",
+          "clientMessageId": "a",
+          "providerMessageId": "native-a"
+        },
+        {
+          "seq": 2,
+          "messageId": "b",
+          "clientMessageId": "b",
+          "providerMessageId": "native-b"
+        }
+      ],
+      "sameHead": true,
+      "publicPageUnchanged": true,
+      "confirmed": true
+    }
+  ]
+}

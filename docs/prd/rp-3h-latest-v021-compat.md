@@ -498,6 +498,18 @@ Daemon 对带可信 Claude resume 的遗留 rewind，在持久新 user receipt �
 
 本节是内部控制及恢复入场阶段，不代表私有 fork 已接入 Daemon 持久 rewind、子 Agent 退休、Pi rewind 或新旧 SDK 公开流程完成；上述门禁及最终全树/性能对比通过前 `timelineRewindOperations` 保持关闭。
 
+## 51. 第 35 轮原生 prompt 身份的持久确认（实现前）
+
+第 34 轮固定 `8a5fce8` 全树门禁未通过：104 组/779 项测试通过后，CLI doctest 编译报 E0463 找不到 `paseo_daemon`，其余 45 步没有执行。独立核验日志摘要后归档 `docs/validation/rp-3h-round34-failed.json`，不得写作完整 workspace 成功；本轮单独复验该构建故障，再于新固定提交重跑门禁。
+
+按 §50 与发布 `AgentTimeline.attachProviderMessageId` / `TimelineProjection.enrichSubmittedUserMessage`，native UUID 补充只改变内部 prompt 身份，不增加公开行、seq、receipt 或广播。Rust 使用每 Agent 私有原子身份文件，在 timeline 同一 keyed lock / 稳定 sidecar 文件锁内验证并提交；文件独立限制记录数、ID 与总字节，用源行 SHA-256 与 turn/seq 绑定并拒绝重复原生 UUID，磁盘读写在 blocking pool。快照固定源文件前缀与身份表版本，旧快照不随补充改变；新快照重放将 UUID 加到对应 source seq 的内部 metadata，保留原始 JSONL、用户 messageId/clientMessageId、指纹、时间及来源范围。损坏、孤儿、错 turn、原生身份冲突与超预算一律拒绝，不发布部分身份或猜测旧 receipt 已获确认。
+
+Daemon 在已持久 receipt 的 run token 下关联准确 turn，仅对同一 turn 中能唯一关联的一条 user receipt 确认 `submitted_prompt_id`，成功后才交给流消费任务；该确认表示 prompt 已进入原生写队列，不宣称已执行/落盘。缺少 UUID 的 Provider/旧 receipt 继续未确认。合并批次含多条 receipt 时一个 UUID 不能冒充多条独立原生 prompt，本阶段保持未确认，公开 rewind 仍关闭，后续须单独补齐批次分组与真实恢复证据。入场失败若已经产生 UUID，也须尝试持久保存实际提交身份；磁盘失败须关闭/join进程且保留原 receipt，不能当新请求重投。所有写命令由单 writer 完成并校验 generation fence，调用者取消不能取消已受理写入。
+
+验收覆盖离线 native 进程的实际 wire UUID 与持久身份相等、客户端请求重试不重复 receipt/发送、重启恢复判定、旧快照固定、JSONL 逐字节不变、补充幂等与冲突、陈旧 token/错 turn、无 UUID 与合并批次保持未知、原子写失败与修复重试；独立 `scripts/rp-3h-prompt-identity-oracle.mjs` 直接驱动发布 AgentTimeline/MemoryBackend，并用真实 `AgentTimelineEntryPayloadSchema` 验证补充前后公开字段不变，Rust 对同一冻结输入逐步核对。测试不连接外部模型或生产路径。私有 fork 的持久切换、子 Agent 退休、Pi 与新旧 SDK 公开 rewind、最终全树与三轮性能仍为后续范围，本阶段不开放 `timelineRewindOperations`。
+
+本阶段初次定向测试发现直接比较内部 projection（包含 providerMessageId）和缺省 feature 的 null/false 口径不当；修正为真实协议序列化后的公开字段比较、feature 不为 true，并重新验证。最终定向 15 项通过：Storage 6 项、原子写三故障注入 1 项、Daemon 身份 4 项及旧 Claude 恢复 4 项；单独 CLI doctest 重建复验通过，原 E0463 未再现。真实 Node enrichment 三步连续 `--write` / `--check` 相等。固定新提交后执行 `scripts/rp-3h-round35-verify.py` 的47步完整门禁（新增身份Oracle），日志摘要/实际结果独立归档后才能宣称整树通过。
+
 ## 11. 第 4 轮队列实现前合同
 
 对照 `agent-messages/{delivery,internal/queue-state}.js`、`session/agent-queue-source.js` 与 `sync/{memory-collection,versioned-collection,handler}.js`：现有 Rust 的进程内 FIFO 缺少公开 ID/入队时间、磁盘记录、held/dispatching 状态及同步版本；且 Stop 会清空队列，与新版 Node 保留并暂停相冲突。本阶段先修正这些差异。每个 Agent 独立串行修改、分片索引；队列保存成功后才确认，先持久化 dispatching 再将提示词交给 Provider，持久 timeline receipt 成为防止重投的依据。重启对 dispatching 项按 receipt 核对；不确定或未提交的项保持可见而不静默丢弃。队列文件私有、原子替换、磁盘操作使用 blocking pool；沿用有界队列容量，满队列明确拒绝。

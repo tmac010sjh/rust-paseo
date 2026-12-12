@@ -1143,6 +1143,19 @@ impl ProviderRuns {
             let _ = prepared.handle.close().await;
             return Err(error);
         }
+        // Native submission is a distinct internal confirmation: preserve the
+        // client receipt and never infer the UUID from an assistant response.
+        // This also records a locally queued prompt if native admission failed.
+        if let Some(prompt_id) = prepared.handle.submitted_prompt_id(turn_id)
+            && let Err(error) = self
+                .inner
+                .timeline
+                .confirm_prompt(&record.id, token, turn_id, &prompt_id)
+                .await
+        {
+            let _ = prepared.handle.close().await;
+            return Err(error);
+        }
         if !matches!(accepted, Ok(Ok(()))) {
             let _ = prepared.handle.close().await;
             return Err(DispatchError::internal(

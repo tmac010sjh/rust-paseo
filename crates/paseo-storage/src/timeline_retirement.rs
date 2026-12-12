@@ -24,6 +24,7 @@ pub struct TimelineSnapshot {
     pub control: TimelineControl,
     pub head: u64,
     pub complete_len: u64,
+    pub(super) prompt_bindings: Arc<crate::timeline_prompts::Bindings>,
     file: Option<Arc<File>>,
 }
 
@@ -77,12 +78,13 @@ impl TimelineSnapshot {
     }
     pub fn scan(&self, mut consume: impl FnMut(&TimelineRow) -> Result<()>) -> Result<()> {
         let Some(file) = &self.file else {
-            if self.head != 0 {
+            if self.head != 0 || !self.prompt_bindings.is_empty() {
                 return Err(StorageError::Invalid("retirement source frontier missing"));
             }
             return Ok(());
         };
         let mut logical = 0;
+        let mut confirmed = 0;
         let mut source = 0;
         let mut retirements = self.control.retirements.iter().peekable();
         let mut reader = BufReader::new(Prefix {
@@ -102,7 +104,11 @@ impl TimelineSnapshot {
             if n > 4 * 1024 * 1024 + 1 || line.last() != Some(&b'\n') {
                 return Err(StorageError::Invalid("invalid snapshot source record"));
             }
-            let row: TimelineRow = serde_json::from_slice(&line)?;
+            let mut row: TimelineRow = serde_json::from_slice(&line)?;
+            confirmed += usize::from(crate::timeline_prompts::apply(
+                &self.prompt_bindings,
+                &mut row,
+            )?);
             while retirements.peek().is_some_and(|event| event.seq < row.seq) {
                 let event = retirements.next().unwrap();
                 if event.seq != logical + 1 || event.applied_after_seq != source {
@@ -127,8 +133,8 @@ impl TimelineSnapshot {
             }
             logical = event.seq;
         }
-        if logical != self.head {
-            return Err(StorageError::Invalid("snapshot manifest head mismatch"));
+        if logical != self.head || confirmed != self.prompt_bindings.len() {
+            return Err(StorageError::Invalid("snapshot identity or head mismatch"));
         }
         Ok(())
     }
@@ -137,27 +143,7 @@ impl TimelineSnapshot {
 impl TimelineStore {
     pub async fn snapshot(&self, agent_id: &str) -> Result<TimelineSnapshot> {
         self.control_operation(agent_id, |path, control| {
-            let mut file = match File::open(path) {
-                Ok(file) => file,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                    return Ok(TimelineSnapshot {
-                        head: control.head.retirements.last().map_or(0, |r| r.seq),
-                        control: control.head,
-                        complete_len: 0,
-                        file: None,
-                    });
-                }
-                Err(e) => return Err(e.into()),
-            };
-            let tail = crate::timeline::read_tail(&mut file, 1)?;
-            let physical = tail.rows.last().map_or(0, |row| row.seq);
-            let head = logical_head(&control.head, physical)?;
-            Ok(TimelineSnapshot {
-                control: control.head,
-                head,
-                complete_len: tail.complete_len,
-                file: Some(Arc::new(file)),
-            })
+            snapshot_locked(path, control.head)
         })
         .await
     }
@@ -210,6 +196,7 @@ pub(super) fn snapshot_locked(
     path: &std::path::Path,
     control: TimelineControl,
 ) -> Result<TimelineSnapshot> {
+    let prompt_bindings = crate::timeline_prompts::load(path)?;
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -217,6 +204,7 @@ pub(super) fn snapshot_locked(
                 head: control.retirements.last().map_or(0, |r| r.seq),
                 control,
                 complete_len: 0,
+                prompt_bindings,
                 file: None,
             });
         }
@@ -229,6 +217,7 @@ pub(super) fn snapshot_locked(
         control,
         head,
         complete_len: tail.complete_len,
+        prompt_bindings,
         file: Some(Arc::new(file)),
     })
 }

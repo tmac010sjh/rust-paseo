@@ -57,6 +57,7 @@ enum Command {
         oneshot::Sender<Result<bool>>,
     ),
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
+    ConfirmPrompt(RunToken, String, String, oneshot::Sender<Result<bool>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
     CanonicalSnapshot(oneshot::Sender<Result<CanonicalSnapshot>>),
@@ -637,6 +638,20 @@ impl DurableTimeline {
             .await
     }
 
+    /// Internal native identity confirmation. It does not add a public event.
+    pub(crate) async fn confirm_prompt(
+        &self,
+        id: &str,
+        token: RunToken,
+        turn_id: &str,
+        provider_message_id: &str,
+    ) -> Result<bool> {
+        self.request(id, |reply| {
+            Command::ConfirmPrompt(token, turn_id.into(), provider_message_id.into(), reply)
+        })
+        .await
+    }
+
     pub(crate) async fn subscribe(&self, id: &str, cursor: Option<&Value>) -> Result<LiveTimeline> {
         self.request(id, |reply| Command::Subscribe(cursor.cloned(), reply))
             .await
@@ -839,6 +854,10 @@ mod runs;
 mod switches;
 
 #[cfg(test)]
+#[path = "prompt_identity_tests.rs"]
+mod prompt_identity_tests;
+
+#[cfg(test)]
 #[path = "claude_recovery_tests.rs"]
 mod claude_recovery_tests;
 #[cfg(test)]
@@ -873,7 +892,9 @@ async fn run_writer(
                 | Command::Rewind(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Receipt(_, _, tx) | Command::Attention(_, tx) => {
+                Command::Receipt(_, _, tx)
+                | Command::Attention(_, tx)
+                | Command::ConfirmPrompt(_, _, _, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Begin(_, tx) => {
@@ -954,6 +975,31 @@ async fn run_writer(
                         })
                         .await?;
                     Ok(())
+                }
+                .await;
+                let _ = tx.send(result);
+            }
+            Command::ConfirmPrompt(token, turn_id, prompt_id, tx) => {
+                let result = async {
+                    manager
+                        .validate_run(&id, token)
+                        .await
+                        .map_err(runs::manager_error)?;
+                    if state.turn_id.as_deref() != Some(&turn_id) {
+                        return Err(DispatchError::conflict(
+                            "Submitted prompt turn is no longer current",
+                        ));
+                    }
+                    let confirmed = storage
+                        .timelines
+                        .confirm_submitted_prompt(&id, &turn_id, &prompt_id, state.head)
+                        .await;
+                    // An atomic rename may have committed even if fsync reported
+                    // failure. Never leave the writer on an older identity map.
+                    state.loaded = false;
+                    let confirmed = confirmed?;
+                    state.load(&storage, &id).await?;
+                    Ok(confirmed)
                 }
                 .await;
                 let _ = tx.send(result);
