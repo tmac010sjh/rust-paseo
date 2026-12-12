@@ -602,3 +602,13 @@ RPC prompt ACK只表示命令接收；actor须等待带本次requestId的extensi
 固定 `c63b789dd3f152ff50b08e31e80406850d5a13e6` 的9步阶段门禁已完成且源码未变：Provider 29组138项、Daemon消费者1组186项，共30组324项，0失败/忽略；workspace all-targets严格Clippy/fmt、Pi rewind/preparation探针build、真实Pi回退/准备与既有rewind Oracle全部通过。真实回退包含12组与发布v0.21 adapter差分和4组额外守卫，两个未知leaf场景均无rewind marker且回收进程；16场景均用独立Pi get_messages重启复核上下文，未调用模型。9份日志SHA-256、实际probe SHA与完整原生结果已独立核验，归档 `docs/validation/rp-3h-round42-{stage,native}.json`。原manifest unused paseo-storage提示仍是Cargo提示，不属于严格Clippy诊断；本阶段不计为完整workspace/51步总验收。
 
 只读下一阶段核对发现：`ProviderRuns::prepare_pi`尚无pending rewind结算，`send_prepared`的Pi分支仅等prompt ACK、未绑定真实user entry ID；需沿发布extension的原生message对象关联捕获精确ID，不能以发送文本/assistant ID/列表尾项猜测。Pi只读恢复应返回完整活动branch IDs（不是全树targets），沿用有界/不可读拒绝及旧空历史unknown合同，再接入新receipt前恢复和同进程续发。子Agent参考草稿10场景已重复Node验收，但Rust子描述符/历史/retirement仍未实现，结果仅在忽略目录保留。配置/工具策略及script tunnel仍按§4/§8明确未完成，不因纯helper Oracle通过而宣告features。
+
+## 59. 第43轮 Pi原生prompt身份与完整恢复入场（实现前）
+
+延续§58，Pi私有extension在原生user `message_end`保存该message对象，在assistant `message_start`/`turn_end`/`agent_end`后以引用相等查找SessionManager已落盘entry。只输出精确ID，不输出文本/路径/凭据；不从文本、assistant ID、最后一条或全树顺序推算。一个actor只允许一个主prompt活动，首个精确捕获通过该turn独立watch交付（控制与stream背压分离），其余steer user不改写主receipt身份；原生user落盘与捕获均先于terminal。没有捕获时保留未确认，不伪造身份。Daemon在接收stream时先经run token/turn关联的confirm_prompt持久绑定，再发布正文/终结；保留原始receipt/clientMessageId与JSONL。ACK仍只表示接收，不当作entry身份。
+
+Pi完整恢复从精确session_file只读获取活动ancestry的user IDs，不能用全树targets或get_messages裁剪后的model context。异步接口在blocking任务中完整有界读取：普通文件、O_NOFOLLOW/O_NONBLOCK、精确sessionId/cwd/header版本、16MiB文件/1MiB行/8192节点、单ID1024字节；拒绝损坏JSON/重复ID/活动链缺祖先/环/不合法消息，不修改native文件。沿用发布v0.21 transcript reader对ID-less title后新root、model_change、branch/compaction/custom rewind marker的选链规则。legacy缺可靠树身份不能作为恢复证据；空完整history仍按Storage现有unknown合同处理，不能猜成root成功。解析器只为内部恢复，不替代公开history显示实现。
+
+Pi有pending rewind且已有providerResume时，必须在admit_batch/新receipt之前准备同一文件/身份、核验完整history并经单writer Judge/Complete结算，再复用该进程续发。已知cut可直接Complete，不重新读取history、不重投原生rewind；unknown/不完整/错身份/不可读保持intent和全部原始行，回收进程并返回静态冲突，释放单进程预算后允许修复证据重试。不得把其他Agent或旧provider分段的ID当成证据。
+
+验证包含真实Pi与发布reader/adapter的活动分支差分，以及随机回环合成模型API驱动的精确entry身份（重复文本、其他extension改写、steer及无真实外部流量）；离线peer独立覆盖ACK前后捕获、饱和stream、无捕获/错frame、损坏/超预算/特殊文件、known/unchanged/applied/unknown及dispatcher重启。固定提交后串行跑Provider/Daemon消费者、workspace严格Clippy/fmt和Pi原生/既有Oracle门禁，记录SHA与脱敏摘要。子Agent持久历史/退休、公开SDK rewind、其余配置/策略语义及最终workspace/SDK/CLI/Relay/三轮性能仍待独立验收，timelineRewindOperations继续关闭。

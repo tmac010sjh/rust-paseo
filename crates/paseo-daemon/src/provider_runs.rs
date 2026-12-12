@@ -600,7 +600,7 @@ impl ProviderRuns {
         // A pending rewind blocks begin_run: resume and settle before admitting
         // the next receipt, then reuse that same native session for the send.
         let pending = self.inner.storage.timelines.control(id).await?.rewind;
-        let recovered = if matches!(record.provider.as_str(), "codex" | "claude")
+        let recovered = if matches!(record.provider.as_str(), "codex" | "claude" | "pi")
             && record.extra.contains_key("providerResume")
             && (pending.is_some() || record.extra.contains_key("providerFreshSessionId"))
         {
@@ -1097,6 +1097,8 @@ impl ProviderRuns {
             }
             return Ok(RunningProvider::Pi {
                 session: Box::new(prepared.session),
+                prompt_identity: turn.prompt_identity(),
+                identity_pending: true,
                 turn: Box::new(turn),
             });
         }
@@ -1266,6 +1268,17 @@ impl ProviderRuns {
             let _ = session.close().await;
             return Err(DispatchError::internal("Pi preparation failed"));
         }
+        if !fresh
+            && record.extra.contains_key("providerResume")
+            && let Err(error) = self
+                .inner
+                .timeline
+                .settle_pi_rewind(&record.id, &session.control())
+                .await
+        {
+            let _ = session.close().await;
+            return Err(error);
+        }
         Ok(PreparedPi {
             session,
             persistence,
@@ -1414,6 +1427,8 @@ enum RunningProvider {
     Pi {
         session: Box<PiSession>,
         turn: Box<PiTurn>,
+        prompt_identity: watch::Receiver<Option<String>>,
+        identity_pending: bool,
     },
     Codec(SessionHandle),
 }
@@ -1576,12 +1591,27 @@ async fn reap_pi_group(pgid: i32) {
 
 async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<Value>> {
     match provider {
-        RunningProvider::Pi { turn, .. } => loop {
-            let Some(event) = turn
+        RunningProvider::Pi {
+            turn,
+            prompt_identity,
+            identity_pending,
+            ..
+        } => loop {
+            let event = turn
                 .recv_protocol_event()
                 .await
-                .map_err(|_| DispatchError::internal("Invalid Pi stream"))?
-            else {
+                .map_err(|_| DispatchError::internal("Invalid Pi stream"))?;
+            // Do not race identity notifications against protocol translation:
+            // translation can materialize images asynchronously and must not be
+            // canceled by a capture arriving midway through that event.
+            let identity = prompt_identity.borrow_and_update().clone();
+            if *identity_pending && let Some(identity) = identity {
+                run.timeline
+                    .confirm_prompt(&run.agent_id, run.token, &run.turn_id, &identity)
+                    .await?;
+                *identity_pending = false;
+            }
+            let Some(event) = event else {
                 return Ok(None);
             };
             let mut event = serde_json::to_value(event).expect("protocol event");

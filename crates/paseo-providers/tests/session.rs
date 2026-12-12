@@ -580,3 +580,77 @@ async fn legacy_clear_queue_rejection_still_aborts_and_resumes() {
     );
     session.close().await.unwrap();
 }
+
+fn identity_peer(h: &Harness) {
+    let peer = include_str!("fixtures/fake_pi.py").replace(
+        "    elif kind == \"prompt\":",
+        r#"    elif kind == "prompt" and case.startswith("identity"):
+        record(os.environ.get("FAKE_PROMPT_LOG"), command["message"])
+        def capture(identity):
+            send({"type":"extension_ui_request", "method":"notify", "message":
+                "paseo_submitted_user_entry " + json.dumps({"id": identity})})
+        if case == "identity_before_ack": capture("native-exact")
+        response(command, {"agentInvoked": True})
+        if case == "identity_after_ack": capture("native-exact")
+        if case == "identity_malformed":
+            send({"type":"extension_ui_request", "method":"notify", "message":"paseo_submitted_user_entry {private"})
+            continue
+        for n in range(4):
+            send({"type":"message_update", "assistantMessageEvent":{"type":"text_delta", "delta":"offline"}})
+        if case == "identity_at_end": capture("native-exact")
+        if case != "identity_absent": capture("native-steer")
+        send({"type":"agent_end", "willRetry":False, "messages":[]})
+        send({"type":"agent_settled"})
+    elif kind == "prompt":"#,
+    );
+    fs::write(h.root.join("fake pi"), peer).unwrap();
+}
+
+#[tokio::test]
+async fn exact_prompt_identity_survives_ack_order_stream_pressure_and_later_steers() {
+    for case in [
+        "identity_before_ack",
+        "identity_after_ack",
+        "identity_at_end",
+        "identity_absent",
+    ] {
+        let h = Harness::new(case, 1);
+        identity_peer(&h);
+        let mut session = h.provider.open_session(h.config.clone()).await.unwrap();
+        let mut turn = session.send("identical text").await.unwrap();
+        let mut identity = turn.prompt_identity();
+        turn.wait_started().await.unwrap();
+        if matches!(case, "identity_before_ack" | "identity_after_ack") {
+            timeout(Duration::from_secs(3), async {
+                while identity.borrow().is_none() {
+                    identity.changed().await.unwrap();
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(identity.borrow().as_deref(), Some("native-exact"));
+        }
+        terminal(&collect(&mut turn).await, TurnStatus::Completed);
+        assert_eq!(
+            identity.borrow().as_deref(),
+            if case == "identity_absent" {
+                None
+            } else {
+                Some("native-exact")
+            }
+        );
+        session.close().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn malformed_identity_is_static_failure_and_reclaims_process() {
+    let h = Harness::new("identity_malformed", 8);
+    identity_peer(&h);
+    let mut session = h.provider.open_session(h.config.clone()).await.unwrap();
+    let mut turn = session.send("same text").await.unwrap();
+    terminal(&collect(&mut turn).await, TurnStatus::Failed);
+    assert!(turn.prompt_identity().borrow().is_none());
+    stopped(session.pid()).await;
+    session.close().await.unwrap();
+}

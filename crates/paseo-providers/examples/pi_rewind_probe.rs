@@ -65,8 +65,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         {
             return Err("probe did not reopen the same file/identity".into());
         }
+        let replay_prompt_ids = reopened
+            .control()
+            .read_prompt_history()
+            .await?
+            .replay_prompt_ids;
         reopened.close().await?;
         Ok::<_, Box<dyn Error>>(json!({"outcomes":outcomes,"appendOnly":true,
+            "replayPromptIds":replay_prompt_ids,
             "stableIdentity":true,"reopened":true,"unknownProcessReclaimed":unknown}))
     })
     .await??;

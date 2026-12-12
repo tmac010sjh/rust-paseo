@@ -868,6 +868,10 @@ mod claude_fork_recovery_tests;
 mod claude_recovery_tests;
 
 #[cfg(test)]
+#[path = "pi_recovery_tests.rs"]
+mod pi_recovery_tests;
+
+#[cfg(test)]
 #[path = "codex_recovery_tests.rs"]
 mod codex_recovery_tests;
 

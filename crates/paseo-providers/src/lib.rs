@@ -9,6 +9,7 @@ mod images;
 mod launch;
 mod native_catalog;
 mod pi;
+mod pi_history;
 mod process;
 mod protocol;
 mod session;

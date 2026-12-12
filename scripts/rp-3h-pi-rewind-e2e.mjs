@@ -82,7 +82,7 @@ async function nodeWorker(cwd,file,name){
   for await(const e of session.streamHistory())if(e.type==='timeline'&&e.item.type==='user_message')ids.push(e.item.messageId);
   assert.deepEqual(ids,input.retained);assert.equal(session.describePersistence().sessionId,sessionId);
   assert((await readFile(file)).subarray(0,persisted.length).equals(persisted));
-  return {outcomes,appendOnly:true,stableIdentity:true,reopened:true,unknownProcessReclaimed:false};
+  return {outcomes,replayPromptIds:ids,appendOnly:true,stableIdentity:true,reopened:true,unknownProcessReclaimed:false};
  } finally {await session?.close();}
 }
 
@@ -131,6 +131,7 @@ if(process.argv[2]==='--node-worker'){
      const finalTarget=input.targets.at(-1);const entry=rows.find(x=>x.id===finalTarget);
      assert.equal(markers.at(-1).data.targetId,finalTarget);assert.equal(markers.at(-1).parentId,entry.parentId);
     }
+    assert.deepEqual(observed.replayPromptIds,input.retained,`${kind}/${input.name}: full active branch`);
     assert.deepEqual(readPiTranscript(persisted.toString('utf8')).userEntries.map(x=>x.id),input.retained);
     // Independent real Pi reload + get_messages confirms actual future context, beyond file shape.
     const reopened=await runProcess(process.execPath,[script,'--restart-worker',cwd,file],{sandbox,timeoutMs:15000});

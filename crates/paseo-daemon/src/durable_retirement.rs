@@ -30,6 +30,37 @@ pub(super) enum RewindCommand {
     ReconcileClaude,
 }
 impl DurableTimeline {
+    pub(crate) async fn settle_pi_rewind(
+        &self,
+        id: &str,
+        control: &paseo_providers::PiSessionControl,
+    ) -> Result<()> {
+        let Some(intent) = self.storage.timelines.control(id).await?.rewind else {
+            return Ok(());
+        };
+        let operation = if intent.cut.is_some() {
+            RewindCommand::Complete(intent.id)
+        } else {
+            let prompts = control
+                .read_prompt_history()
+                .await
+                .map_err(|_| DispatchError::conflict("Agent history operation is pending"))?
+                .replay_prompt_ids;
+            RewindCommand::Judge {
+                intent_id: intent.id,
+                prompts,
+            }
+        };
+        self.request(id, |tx| Command::Rewind(operation, tx))
+            .await?;
+        if self.storage.timelines.control(id).await?.rewind.is_some() {
+            return Err(DispatchError::conflict(
+                "Agent history operation is pending",
+            ));
+        }
+        Ok(())
+    }
+
     /// The handle must be freshly resumed and must not have received a new prompt.
     pub(crate) async fn settle_rewind(
         &self,

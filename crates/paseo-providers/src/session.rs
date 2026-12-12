@@ -29,6 +29,9 @@ enum Command {
         message_id: String,
         reply: Reply,
     },
+    ReadHistory {
+        reply: oneshot::Sender<Result<crate::contract::NativePromptHistory, ProviderError>>,
+    },
     Request {
         kind: &'static str,
         fields: Value,
@@ -83,6 +86,18 @@ impl PiSessionControl {
                 message_id: message_id.into(),
                 reply,
             })
+            .await
+            .map_err(|_| ProviderError::TaskStopped)?;
+        rx.await.map_err(|_| ProviderError::TaskStopped)?
+    }
+
+    /// Full persisted active ancestry, serialized against all native mutations.
+    pub async fn read_prompt_history(
+        &self,
+    ) -> Result<crate::contract::NativePromptHistory, ProviderError> {
+        let (reply, rx) = oneshot::channel();
+        self.commands
+            .send(Command::ReadHistory { reply })
             .await
             .map_err(|_| ProviderError::TaskStopped)?;
         rx.await.map_err(|_| ProviderError::TaskStopped)?
@@ -156,6 +171,7 @@ impl PiSession {
         // The actor owns the process before the first await. Dropping/canceling
         // open sends stop through the temporary owner below and still joins
         // bounded teardown, including adopted descendants during a handshake.
+        let actor_config = config.clone();
         let task = tokio::spawn(async move {
             let _extension = extension;
             let mut process = process;
@@ -168,7 +184,16 @@ impl PiSession {
                 Ok(state) => {
                     info_tx.send_replace(RuntimeInfo::from_state(&state));
                     if ready.send(Ok(())).is_ok() {
-                        return run(process, attachment_dir, limits, rx, stopped, info_tx).await;
+                        return run(
+                            process,
+                            actor_config,
+                            attachment_dir,
+                            limits,
+                            rx,
+                            stopped,
+                            info_tx,
+                        )
+                        .await;
                     }
                 }
                 Err(error) => {
@@ -281,6 +306,7 @@ pub struct PiTurn {
     admission: oneshot::Receiver<Result<Value, ProviderError>>,
     rx: mpsc::Receiver<ProviderEvent>,
     status: watch::Receiver<Option<TurnStatus>>,
+    prompt_identity: watch::Receiver<Option<String>>,
     terminal_seen: bool,
     protocol: PiProtocolAdapter,
     protocol_pending: VecDeque<AgentStreamEvent>,
@@ -296,6 +322,12 @@ impl PiTurn {
             return Err(ProviderError::Rpc("Pi prompt started no turn".into()));
         }
         Ok(())
+    }
+
+    /// First exact native user entry captured for this send. Steers never replace it.
+    /// A separate watch keeps identity available even when the event queue is full.
+    pub fn prompt_identity(&self) -> watch::Receiver<Option<String>> {
+        self.prompt_identity.clone()
     }
 
     pub fn id(&self) -> &str {
@@ -330,6 +362,7 @@ struct Active {
     id: String,
     tx: mpsc::Sender<ProviderEvent>,
     status: watch::Sender<Option<TurnStatus>>,
+    prompt_identity: watch::Sender<Option<String>>,
     translator: PiEventTranslator,
     queued: VecDeque<ProviderEvent>,
     interrupted: Option<Instant>,
@@ -365,6 +398,24 @@ struct Pending {
 
 const PI_REWIND_EXTENSION: &str = r#"
 export default function(pi) {
+  const submitted = [];
+  function capture(ctx) {
+    const entries = ctx.sessionManager.getEntries();
+    for (let i = 0; i < submitted.length; i++) {
+      const entry = entries.find(e => e.type === "message" && e.message === submitted[i]);
+      if (!entry) continue;
+      submitted.splice(i--, 1);
+      ctx.ui.notify("paseo_submitted_user_entry " + JSON.stringify({ id: entry.id }), "info");
+    }
+  }
+  pi.on("message_end", event => {
+    if (event.message?.role === "user") submitted.push(event.message);
+  });
+  pi.on("message_start", (event, ctx) => {
+    if (event.message?.role === "assistant") capture(ctx);
+  });
+  pi.on("turn_end", (_event, ctx) => capture(ctx));
+  pi.on("agent_end", (_event, ctx) => capture(ctx));
   pi.registerCommand("paseo_rewind", { handler: async (args, ctx) => {
     const { targetId, requestId } = JSON.parse(Buffer.from(args, "base64url").toString("utf8"));
     let result;
@@ -401,6 +452,7 @@ async fn stop_signal(stop: &mut watch::Receiver<bool>) {
 
 async fn run(
     mut process: PiProcess,
+    config: SessionConfig,
     attachment_dir: PathBuf,
     limits: ProviderLimits,
     mut commands: mpsc::Receiver<Command>,
@@ -502,11 +554,27 @@ async fn run(
                         let _ = reply.send(result);
                         if let Some(error) = fatal { failure = Some(error); break; }
                     }
+                    Command::ReadHistory { reply } => {
+                        let persistence = config.session_file.clone().zip(info.borrow().session_id.clone());
+                        let result = if active.is_some() || !pending.is_empty() {
+                            Err(ProviderError::Rpc("Pi session is busy".into()))
+                        } else if let Some((path, session_id)) = persistence {
+                            tokio::select! {
+                                biased;
+                                _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
+                                result = timeout(limits.request_timeout, crate::pi_history::read(path, session_id, config.cwd.clone())) => result.unwrap_or(Err(ProviderError::Timeout)),
+                            }
+                        } else {
+                            Err(ProviderError::Config("Pi has no persistent identity".into()))
+                        };
+                        let _ = reply.send(result);
+                    }
                     Command::Send { message, reply } => {
                         if active.is_some() { let _ = reply.send(Err(ProviderError::Rpc("Pi session already has an active turn".into()))); continue; }
                         let turn_id = format!("pi-{}-{sequence}", process.pid());
                         let (tx, rx) = mpsc::channel(limits.event_capacity);
                         let (status, status_rx) = watch::channel(None);
+                        let (prompt_identity, prompt_identity_rx) = watch::channel(None);
                         let mut protocol = PiProtocolAdapter::new(attachment_dir.clone());
                         protocol.set_turn_id(turn_id.clone());
                         let started = AgentStreamEvent::TurnStarted(Box::new(paseo_protocol::AgentStreamEventTurnStarted {
@@ -514,12 +582,12 @@ async fn run(
                             provider: "pi".into(), turn_id: turn_id.clone().into(),
                         }));
                         let (ack, admission) = oneshot::channel();
-                        let turn = PiTurn { id: turn_id.clone(), admission, rx, status: status_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
+                        let turn = PiTurn { id: turn_id.clone(), admission, rx, status: status_rx, prompt_identity: prompt_identity_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
                         let frame = json!({"id":id, "type":"prompt", "message":message, "streamingBehavior":"followUp"});
                         if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
                             let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
                         }
-                        active = Some(Active { id: id.clone(), tx, status, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None });
+                        active = Some(Active { id: id.clone(), tx, status, prompt_identity, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None });
                         let sent = tokio::select! {
                             biased;
                             _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
@@ -579,6 +647,20 @@ async fn run(
                         }
                     }
                     Ok(Some(frame)) => {
+                        if frame["type"] == "extension_ui_request" && frame["method"] == "notify"
+                            && let Some(payload) = frame["message"].as_str().and_then(|s| s.strip_prefix("paseo_submitted_user_entry "))
+                        {
+                            let entry = serde_json::from_str::<Value>(payload).ok();
+                            let id = entry.as_ref().and_then(|e| e["id"].as_str()).filter(|id| !id.is_empty() && id.len() <= 1024);
+                            let Some(id) = id else {
+                                failure = Some(ProviderError::Protocol("Invalid Pi prompt identity".into()));
+                                break;
+                            };
+                            if let Some(turn) = &active && turn.prompt_identity.borrow().is_none() {
+                                turn.prompt_identity.send_replace(Some(id.to_owned()));
+                            }
+                            continue;
+                        }
                         if frame["type"] == "thinking_level_changed" {
                             let mut state = info.borrow().clone(); state.thinking_option_id = frame["level"].as_str().map(str::to_owned); info.send_replace(state);
                         }
@@ -618,6 +700,9 @@ async fn run(
     while let Some(command) = commands.recv().await {
         match command {
             Command::Send { reply, .. } => {
+                let _ = reply.send(Err(error.clone()));
+            }
+            Command::ReadHistory { reply } => {
                 let _ = reply.send(Err(error.clone()));
             }
             Command::Rewind { reply, .. } | Command::Request { reply, .. } => {
