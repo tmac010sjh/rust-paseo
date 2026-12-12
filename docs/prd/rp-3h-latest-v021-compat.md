@@ -566,3 +566,15 @@ fresh无文件/无保留prompt，仍记录来源session身份，映射为空；p
 新增内部 Claude rewind 提交：输入固定 source/target handle、fresh、cut、expected head/control generation 与 prepared 映射；先验证 source/target provider/cwd/不同session、fresh空映射、cut/投影/预算，再落不可变身份文件，最后 control 同次提交 cut、身份引用及 fork redo。redo保存源/目标handle、fresh、退休起点和请求摘要，绑定提交代次。提交前失败源状态不变；提交后错误必须重读 control 后前向恢复，不能 abandon 或替换 cut。同一intent/相同输入重试幂等，不消耗新代次；陈旧输入拒绝。后续 Daemon须先修复 AgentRecord 的目标resume/fresh，再调用退休完成；Storage退休提交同次清 intent/redo、保留身份引用，不能依据重映射后的UUID误解析旧cut。本阶段仅提供该基础，不宣称已接通多文件Daemon恢复。
 
 验证覆盖旧home迁移、导入/receipt/合并批次、两次fork后再确认新prompt、旧快照/原始字节不变、跨store竞争、提交点前后故障/重开/幂等、损坏或缺失身份文件、预算与marker/退休边界。真实prepared文件映射直接接入Storage的独立测试，其fork原语另由160场景/320次SDK Oracle差分验收，不用映射自身生成预期。通过定向Storage/Provider/Daemon消费者及workspace严格Clippy/fmt后提交阶段成果；最终workspace/51步总门禁及三轮性能仍须另跑，`timelineRewindOperations`保持关闭。
+
+固定 `5939a38`（完整 SHA 见阶段 JSON）的11步门禁已通过，独立复核11份日志SHA-256及源码未变：Storage 17组94项、Provider 28组134项、Daemon消费者1组177项，共46组405项，0失败/忽略，workspace all-targets严格Clippy/fmt与6个Oracle全部退出0。首轮 `7ead3d2` 在同样405项测试通过后因新增测试single_match写法严格Clippy失败，修复仅改为if let、不更改断言；首次失败与完整重验分别保存在 `docs/validation/rp-3h-round39-{first-failed,stage}.json`。该阶段仍不替代最终workspace/SDK/CLI/Relay和性能验收。
+
+## 56. 第40轮 Daemon 单 writer 的 Claude fork 恢复与 fresh 持久启动（实现前）
+
+沿用 §§53–55 的 prepared 文件/不可变身份/control redo，新增内部单 writer 命令接管 `PreparedClaudeTranscript` 的所有权；命令进入有界队列后，即使响应接收方取消，文件也必须保留到提交结论确定。对提交错误重读 control：确认为本目标 redo 时提交文件所有权，明确未提交才由 Drop 清理；无法读取 control 时保留文件并返回错误，不删除可能已提交的目标。每个成功/不确定 control 变更后失效 writer 快照，重新加载实际身份视图，再做 AgentRecord 修复与退休。进入命令前须验证 Agent idle、非归档、source provider/cwd/UUID 与 prepared 来源一致；禁止运行期间、跨 cwd 或旧 source 提交。
+
+服务启动在 manager cell/Provider/外部入口建立前结算已提交 Claude redo；运行中重试使用同一 writer 流程。先完整 snapshot/replay 验证身份引用与源 head，再原子修复 AgentRecord 的 `providerResume` 为 target；当前记录只能是 redo 的精确 source 或精确 target，其他 provider/cwd/UUID/fresh 状态拒绝，保留 redo。修复保留标签/元数据/用户配置，清理旧 importedHandleId 与原生 controls/runtimeInfo/sessionMetrics。记录落盘后才完成一次退休和同次清 redo/intent；原 JSONL、源 native 文件、旧快照均不改。失败后继续向前恢复，不能 abandon、更换 cut、重复 fork 或补投 prompt。启动恢复不启动 Provider、不消耗模型额度；公共 rewind 仍关闭，子 Agent 退休另行验收。
+
+fresh target 在同一 AgentRecord 写 `providerFreshSessionId`，严格绑定 Claude target UUID/provider/cwd；首次实际启动使用 `--session-id`，无源 resume、不预建空文件。若进程已建目标 transcript 但持久 fresh 标记尚未清理，重启仅在受信 home/cwd 的精确目标文件完整有界可读时改用 `--resume`，防止二次 `--session-id` 冲突；missing 使用 fresh，symlink/非普通文件/损坏/超预算拒绝，不扫描其他目录。原生 persistence 只允许与 fresh 目标一致，且仅在目标 transcript 已可恢复时清标记；仍无文件则保留标记，避免 initialize 先于落文件的崩溃窗口。普通 persistence 更新继续受 run token 栅栏。切换 Provider 必须清掉 fresh 字段，不可把 Claude 身份带到目标。
+
+验收使用隔离真实 prepared 文件与离线 native peer，覆盖普通/fresh、两次 fork、writer/启动恢复、目标重复恢复、错 provider/cwd/UUID/fresh 拒绝、AgentRecord 写失败及修复重试、调用方取消、control 提交前后不确定结果、一次退休/旧快照固定/原字节不变；fresh 首 prompt/已落文件但未清标记重启/错身份回收/后续确认写入不可变代次均须验证。Storage 故障回归与真实 CLI 随机回环 API 门禁按独立阶段保留，不以本轮定向测试冒充最终全树/51步/三轮性能通过。`timelineRewindOperations` 保持关闭。
