@@ -21,6 +21,40 @@ pub(super) enum RewindCommand {
     },
     Complete(String),
 }
+impl DurableTimeline {
+    /// The handle must be freshly resumed and must not have received a new prompt.
+    pub(crate) async fn settle_rewind(
+        &self,
+        id: &str,
+        handle: &paseo_providers::SessionHandle,
+    ) -> Result<()> {
+        let Some(intent) = self.storage.timelines.control(id).await?.rewind else {
+            return Ok(());
+        };
+        let operation = if intent.cut.is_some() {
+            RewindCommand::Complete(intent.id)
+        } else {
+            let prompts = handle
+                .read_prompt_history()
+                .await
+                .map_err(|_| DispatchError::conflict("Agent history operation is pending"))?
+                .replay_prompt_ids;
+            RewindCommand::Judge {
+                intent_id: intent.id,
+                prompts,
+            }
+        };
+        self.request(id, |tx| Command::Rewind(operation, tx))
+            .await?;
+        if self.storage.timelines.control(id).await?.rewind.is_some() {
+            return Err(DispatchError::conflict(
+                "Agent history operation is pending",
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl State {
     pub(super) async fn rewind(
         &mut self,
@@ -28,6 +62,32 @@ impl State {
         id: &str,
         operation: RewindCommand,
     ) -> Result<Value> {
+        let operation = if let RewindCommand::Judge { intent_id, prompts } = operation {
+            use paseo_storage::TimelineRewindVerdict;
+            let verdict = storage
+                .timelines
+                .judge_rewind(id, &intent_id, prompts)
+                .await?;
+            match verdict {
+                TimelineRewindVerdict::Unchanged => {
+                    storage.timelines.abandon_rewind(id, &intent_id).await?;
+                    let manifest = storage.timelines.snapshot(id).await?;
+                    self.control = manifest.control.clone();
+                    self.manifest = Some(manifest);
+                    return Ok(json!({"kind":"unchanged"}));
+                }
+                TimelineRewindVerdict::Applied { cut } => {
+                    storage
+                        .timelines
+                        .record_rewind_cut(id, &intent_id, cut)
+                        .await?;
+                    RewindCommand::Complete(intent_id)
+                }
+                _ => return Ok(serde_json::to_value(verdict).expect("verdict")),
+            }
+        } else {
+            operation
+        };
         match operation {
             RewindCommand::Begin {
                 intent_id,
@@ -48,13 +108,7 @@ impl State {
                 self.control = storage.timelines.control(id).await?;
                 Ok(serde_json::to_value(intent).expect("cut"))
             }
-            RewindCommand::Judge { intent_id, prompts } => Ok(serde_json::to_value(
-                storage
-                    .timelines
-                    .judge_rewind(id, &intent_id, prompts)
-                    .await?,
-            )
-            .expect("verdict")),
+            RewindCommand::Judge { .. } => unreachable!("judged above"),
             RewindCommand::Complete(intent_id) => {
                 let Some(from) = storage
                     .timelines

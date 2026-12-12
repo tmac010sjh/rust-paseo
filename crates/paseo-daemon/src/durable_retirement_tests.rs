@@ -48,6 +48,84 @@ async fn rewind(timeline: &DurableTimeline, id: &str, target: &str) -> Value {
         .unwrap()
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn resumed_codex_settles_unknown_rewind_before_admitting_a_new_turn() {
+    use crate::provider_runs::ProviderLaunchConfig;
+    use std::{os::unix::fs::PermissionsExt, time::Duration};
+    for (history, retired, open) in [("a,b,c", 0, false), ("a", 1, false), ("foreign", 0, true)] {
+        let (home, timeline) = fixture().await;
+        let binary = home.path().join("codex-peer");
+        let messages = history
+            .split(',')
+            .map(|id| format!("('{id}', 't-{id}')"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let peer = include_str!("../../paseo-providers/tests/fixtures/history_codex.py")
+            .replace(
+                "scenario = os.environ['MOCK_SCENARIO']",
+                "scenario = 'legacy'",
+            )
+            .replace(
+                "messages = [('m1', 't1'), ('m2', 't2'), ('m3', 't2'), ('m4', 't3')]",
+                &format!("messages = [{messages}]"),
+            );
+        std::fs::write(&binary, peer).unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+        timeline
+            .storage
+            .agents
+            .update(AGENT, |record| {
+                record.provider = "codex".into();
+                record.extra.insert(
+                    "providerResume".into(),
+                    json!({"provider":"codex","native_id":"source","cwd":record.cwd}),
+                );
+                Ok(())
+            })
+            .await
+            .unwrap();
+        for id in ["a", "b", "c"] {
+            let mut event = user(id);
+            event["provider"] = json!("codex");
+            event["providerMessageId"] = json!(id);
+            timeline.publish(AGENT, event).await.unwrap();
+        }
+        timeline
+            .storage
+            .timelines
+            .begin_rewind(AGENT, "unknown", "c")
+            .await
+            .unwrap();
+        let dispatcher = crate::dispatch::SessionDispatcher::open_with_providers(
+            home.path(),
+            ProviderLaunchConfig {
+                codex: binary,
+                startup_timeout: Duration::from_secs(3),
+                shutdown_timeout: Duration::from_millis(100),
+                ..ProviderLaunchConfig::default()
+            },
+        )
+        .await
+        .unwrap();
+        let timeline = dispatcher.timeline_for_test();
+        let runs = dispatcher.provider_runs();
+        let result = runs
+            .send(&json!({"agentId":AGENT,"messageId":"new","text":"offline"}))
+            .await;
+        assert_eq!(result.is_ok(), !open, "history {history}: {result:?}");
+        runs.shutdown().await;
+        let control = timeline.storage.timelines.control(AGENT).await.unwrap();
+        assert_eq!(control.rewind.is_some(), open, "{history}");
+        assert_eq!(control.retirements.len(), retired, "{history}");
+        let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+        assert_eq!(control, snapshot.manifest.control);
+        let wire = std::fs::read_to_string(home.path().join("wire.jsonl")).unwrap();
+        assert!(wire.contains("thread/resume") && wire.contains("thread/read"));
+        assert_eq!(wire.contains("turn/start"), !open, "{history}");
+        assert!(!wire.contains("thread/fork") && !wire.contains("thread/rollback"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn canonical_read_version_pins_raw_prefix_and_unmerged_retirement_facts() {
     let (_home, timeline) = fixture().await;
     for id in ["a", "b"] {

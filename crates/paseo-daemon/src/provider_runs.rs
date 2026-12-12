@@ -596,12 +596,37 @@ impl ProviderRuns {
             .clone()
             .try_acquire_owned()
             .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
-        let (token, turn_id, provider_prompt) = self.admit_batch(&record, batch).await?;
-        // User admission is durable before any prompt can reach a provider.
-        let provider = match self
-            .launch(&record, &provider_prompt, &turn_id, token)
-            .await
+        // A pending rewind blocks begin_run: resume and settle before admitting
+        // the next receipt, then reuse that same native session for the send.
+        let pending = self.inner.storage.timelines.control(id).await?.rewind;
+        let recovered = if record.provider == "codex"
+            && record.extra.contains_key("providerResume")
+            && pending.is_some()
         {
+            Some(self.prepare(&record).await?)
+        } else {
+            None
+        };
+        let (token, turn_id, provider_prompt) = match self.admit_batch(&record, batch).await {
+            Ok(admitted) => admitted,
+            Err(error) => {
+                if let Some(prepared) = recovered {
+                    prepared.close().await;
+                }
+                return Err(error);
+            }
+        };
+        // User admission is durable before any prompt can reach a provider.
+        let launched = async {
+            let prepared = match recovered {
+                Some(prepared) => prepared,
+                None => self.prepare(&record).await?,
+            };
+            self.send_prepared(&record, prepared, &provider_prompt, &turn_id, token)
+                .await
+        }
+        .await;
+        let provider = match launched {
             Ok(provider) => provider,
             Err(_) => {
                 let _ = self
@@ -1015,13 +1040,7 @@ impl ProviderRuns {
         while tasks.join_next().await.is_some() {}
     }
 
-    async fn launch(
-        &self,
-        record: &AgentRecord,
-        text: &str,
-        turn_id: &str,
-        token: RunToken,
-    ) -> Result<RunningProvider> {
+    async fn prepare(&self, record: &AgentRecord) -> Result<PreparedTarget> {
         let provider_home = self.inner.storage.home.path().join("provider-home");
         tokio::fs::create_dir_all(&provider_home)
             .await
@@ -1036,8 +1055,7 @@ impl ProviderRuns {
         } else {
             PreparedTarget::Codec(self.prepare_codec(record, provider_home, agent_env).await?)
         };
-        self.send_prepared(record, prepared, text, turn_id, token)
-            .await
+        Ok(prepared)
     }
 
     async fn send_prepared(
@@ -1319,6 +1337,13 @@ impl ProviderRuns {
         if !matches!(ready, Ok(Ok(()))) {
             let _ = handle.close().await;
             return Err(DispatchError::internal("Provider handshake failed"));
+        }
+        if kind == ProviderKind::Codex
+            && record.extra.contains_key("providerResume")
+            && let Err(error) = self.inner.timeline.settle_rewind(&record.id, &handle).await
+        {
+            let _ = handle.close().await;
+            return Err(error);
         }
         Ok(PreparedCodec {
             handle,
