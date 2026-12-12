@@ -61,10 +61,6 @@ enum Command {
     Snapshot(oneshot::Sender<Result<Snapshot>>),
     CanonicalSnapshot(oneshot::Sender<Result<CanonicalSnapshot>>),
     ProviderSwitch(switches::SwitchCommand, oneshot::Sender<Result<Value>>),
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "public provider rewind lifecycle remains gated")
-    )]
     Rewind(retirement::RewindCommand, oneshot::Sender<Result<Value>>),
 }
 
@@ -841,6 +837,10 @@ mod retirement;
 mod runs;
 #[path = "durable_switches.rs"]
 mod switches;
+
+#[cfg(test)]
+#[path = "codex_recovery_tests.rs"]
+mod codex_recovery_tests;
 
 #[cfg(test)]
 #[path = "durable_retirement_tests.rs"]

@@ -294,7 +294,9 @@ impl CodexCodec {
                         None => None,
                         _ => return Err(invalid()),
                     };
-                    if native.is_some_and(|id| id.len() > 1024) { return Err(invalid()); }
+                    if native.is_some_and(|id| id.len() > 1024) {
+                        return Err(invalid());
+                    }
                     if let Some(items) = turn.get("items") {
                         for item in items.as_array().ok_or_else(invalid)? {
                             rewind.collect(item, native)?;
@@ -312,7 +314,9 @@ impl CodexCodec {
                         return Err(invalid());
                     }
                     let turn = row["turnId"].as_str().ok_or_else(invalid)?;
-                    if turn.len() > 1024 { return Err(invalid()); }
+                    if turn.len() > 1024 {
+                        return Err(invalid());
+                    }
                     // Timestamp fields are ignored in the index but still obey
                     // the released page envelope's schema.
                     for key in ["startedAtMs", "completedAtMs"] {

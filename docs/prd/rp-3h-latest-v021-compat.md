@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第 26 轮正式迭代；`6c963a5` 公开正文固定门禁已归档（106 组/729 项 workspace、严格 Clippy/fmt、13 个 Oracle 与 9 组 SDK/CLI）；Codex 内部 rewind 和独立原生历史读取定向门禁通过，准备在新固定 SHA 重跑全树。`providerSwitching` 已开放；完整 discovery、公开 Provider rewind 与配置/工具合同仍待完成。
+- 状态：第 27 轮正式迭代；`6c963a5` 公开正文固定门禁已归档（106 组/729 项 workspace、严格 Clippy/fmt、13 个 Oracle 与 9 组 SDK/CLI）；Codex 内部 rewind、原生历史读取与新 turn 前持久恢复定向门禁通过，准备在新固定 SHA 重跑全树。`providerSwitching` 已开放；完整 discovery、公开 Provider rewind 与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -401,6 +401,14 @@ metadata 与历史缺省值按发布版 `thread-history.js` 的真实 Zod 语义
 控制请求与 rewind 共用单会话有界串行通道，结果走独立 oneshot；正在运行 turn 时拒绝，不允许读取与 fork/发送交错。即使用户事件 FIFO 饱和仍能完成只读控制；超时/取消/关闭回收整个进程组。独立 Node Oracle 直接调用发布 `readCodexThreadHistory` 与原生 prompt index helper，冻结 legacy/paginated/defaults、未知行、重复消息/turn 更新、空/重复 cursor 与错误调用序列；离线进程验证源/fork 两种 handle、互斥、无部分结果和可继续发送。Pi 扩展桥、Claude fork、Daemon 持久恢复/子 Agent 退休与公开 SDK 仍为后续范围；本阶段不开放 `timelineRewindOperations`。
 
 阶段已通过：初版 47 项真实发布 reader/mapper/index 向量、7 项独立进程历史生命周期与原 6 项 rewind 生命周期；Provider all-targets 共 103 项、严格 Clippy/fmt 通过。后续只读核对发现 manager 的恢复序列仅折叠相邻重复，和 fork 的全局索引不同，已在固定门禁执行期间主动停止（SIGTERM/无测试失败），补独立 replay 字段、第 48 项非相邻重复与 3 项 legacy 顶层坏形态向量后，51 项 Node 对拍和全部 103 项 Provider 测试重新通过。补验有界空 turn、独立行/prompt/索引预算，重复 prompt 更新 turn 的累计字节与分页到限不额外发第 257 次请求。初次全 Provider 运行因工具 60 秒上限在编译后被中断，已完整重跑成功；Oracle 的首次 --check 暴露 JS undefined cursor 与 JSON 文件比较口径，现记录真实 JSON 线缆序列化后的调用参数，冻结预期未改变。脱敏阶段结果见 `docs/validation/rp-3h-round26-stage.json`，固定 SHA 全树门禁另行归档。
+
+## 43. 第 27 轮 Codex 恢复入场边界与固定门禁（实现前）
+
+已采纳恢复补丁 `f914f7e`，按 §34/§36/§42 在新 turn 的 `begin_run` 前恢复原生会话并结算未完成 rewind：完整 replay 一致则 abandon，目标之前的真前缀则记录 cut 后退休，空/分歧/无法完整读取保持 pending；使用同一个已恢复进程承接后续 turn，绝不重复 fork/rollback。单 writer 必须同步 control 与固定 manifest，保证恢复后的 admission 读取同一版本。删除已经进入非测试运行路径的 `Command::Rewind` 过时 dead_code 标注；保留尚未接通的内部变体标注，不开放公开 feature。集成主干 `0806364` 已为祖先，无额外合并。
+
+本阶段补验 Daemon 实际接线的失败与恢复边界：分页失败/循环游标/坏页/空历史/非相邻重复不得发布部分证据、不得写新 receipt 或退休；错误只返回固定脱敏冲突。已记录 cut 直接完成，不能再次读取原生历史或重试 rewind；已完成的退休重启后不得重复。真实 providerMessageId 与可见 messageId 分离，退休边界按 provider ID 找保留锚点。失败保持原 control/history，修正原生历史后可在同一 home 重试。每个被拒绝的恢复都须关闭并 join 原生进程，归还共享 process 容量，未知证据不得阻塞其他 Agent。
+
+Codex 的握手和恢复原生只读控制共用可信 `ProviderLaunchConfig.startup_timeout` 预算；不另增公开旗标，不能握手设置短超时而恢复仍静默等待默认 15 秒。用隔离 offline peer 卡住历史读取，验证配置截止、进程回收、原 history/control 保留及修复后重试。测试不消耗外部模型、不访问生产目录。定向门禁通过并提交后，串行运行固定 SHA 完整 workspace、严格 all-targets Clippy/fmt、只读 Oracle 与新旧 SDK/CLI，证据独立写 `docs/validation/rp-3h-round27-*.json`；不能把旧固定结果或仅 Node helper 的通过替代本次 Rust 接线门禁。Pi/Claude rewind、子 Agent 退休、公开 SDK rewind、完整 discovery/config/tool policy 与最终性能仍为剩余范围。
 
 ## 11. 第 4 轮队列实现前合同
 

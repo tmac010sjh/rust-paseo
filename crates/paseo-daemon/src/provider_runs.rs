@@ -1307,6 +1307,7 @@ impl ProviderRuns {
             .map(str::to_owned);
         spec.max_frame_bytes = 1024 * 1024;
         spec.handshake_timeout = self.inner.config.startup_timeout;
+        spec.request_timeout = self.inner.config.startup_timeout;
         spec.shutdown_timeout = self.inner.config.shutdown_timeout;
         if let Some(resume) = record.extra.get("providerResume") {
             spec.resume = Some(
