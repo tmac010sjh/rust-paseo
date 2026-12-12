@@ -175,6 +175,7 @@ impl ClaudeTranscriptStore {
         let mut entries = Vec::new();
         let mut title = None;
         let mut ai_title = None;
+        let mut atis_latch = None;
         loop {
             line.clear();
             let n = (&mut reader)
@@ -205,6 +206,15 @@ impl ClaudeTranscriptStore {
             if let Some(value) = entry["aiTitle"].as_str().filter(|s| !s.is_empty()) {
                 ai_title = Some(value.to_owned());
             }
+            // Latch state is session-wide, including rows after the fork target.
+            if kind == "atis-latch"
+                && entry["sessionId"] == session_id
+                && let Some(value) = entry["atis"]
+                    .as_str()
+                    .filter(|s| s.bytes().all(|b| (0x21..=0x7e).contains(&b)))
+            {
+                atis_latch = Some(value.to_owned());
+            }
             if !matches!(
                 kind,
                 "user" | "assistant" | "attachment" | "system" | "progress"
@@ -215,7 +225,6 @@ impl ClaudeTranscriptStore {
                     kind,
                     "history-suppression"
                         | "content-replacement"
-                        | "atis-latch"
                         | "tools-used"
                         | "data-flow-records"
                         | "data-flow-incomplete"
@@ -240,6 +249,7 @@ impl ClaudeTranscriptStore {
             session_id: session_id.into(),
             entries,
             title: title.or(ai_title),
+            atis_latch,
         })
     }
 }
@@ -250,6 +260,7 @@ pub struct ClaudeTranscript {
     session_id: String,
     entries: Vec<Value>,
     title: Option<String>,
+    atis_latch: Option<String>,
 }
 impl std::fmt::Debug for ClaudeTranscript {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -446,6 +457,9 @@ impl ClaudeTranscript {
             .title
             .or_else(|| output.iter().find_map(first_prompt_text))
             .unwrap_or_else(|| "Forked session".into());
+        if let Some(atis) = self.atis_latch {
+            output.push(json!({"type":"atis-latch","sessionId":fork_id,"atis":atis}));
+        }
         output.push(json!({"type":"custom-title","sessionId":fork_id,"customTitle":format!("{title} (fork)"),"uuid":Uuid::new_v4().to_string(),"timestamp":now}));
         PreparedClaudeTranscript::create_with_id(self.store, fork_id, &output)
     }

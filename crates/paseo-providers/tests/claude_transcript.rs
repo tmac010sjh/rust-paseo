@@ -348,6 +348,73 @@ async fn binding_a_prepared_session_keeps_identity_and_ownership_explicit() {
 }
 
 #[tokio::test]
+async fn atis_latch_forks_inherit_the_last_valid_source_value() {
+    for (values, expected) in [
+        (
+            json!(["synthetic-valid", "new-value"]),
+            json!(["new-value"]),
+        ),
+        (json!(["valid", ""]), json!([""])),
+        (json!(["contains space"]), json!([])),
+        (json!(["valid", "contains space"]), json!(["valid"])),
+        (json!(["valid", 42]), json!(["valid"])),
+        (json!(["!~"]), json!(["!~"])),
+        (json!(["é"]), json!([])),
+        (
+            json!(["valid", "\u{0000}", "\t", "\n", "\u{007f}"]),
+            json!(["valid"]),
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut entries = vec![row(1, "user", None), row(2, "assistant", Some(1))];
+        entries.extend(
+            values
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|atis| json!({"type":"atis-latch","sessionId":SOURCE,"atis":atis})),
+        );
+        entries.extend([
+            json!({"type":"atis-latch","sessionId":id(99),"atis":"foreign"}),
+            json!({"type":"atis-latch","atis":"missing-session"}),
+        ]);
+        let bytes = write_source(temp.path(), &entries);
+        let fork = store(temp.path())
+            .await
+            .read(SOURCE.into())
+            .await
+            .unwrap()
+            .fork(Some(id(2)))
+            .await
+            .unwrap();
+        let output = fork_entries(temp.path(), &fork.persistence().native_id);
+        let latches: Vec<_> = output
+            .iter()
+            .filter(|e| e["type"] == "atis-latch")
+            .collect();
+        assert_eq!(
+            json!(latches.iter().map(|e| &e["atis"]).collect::<Vec<_>>()),
+            expected
+        );
+        assert!(latches.iter().all(|e| **e
+            == json!({
+                "type":"atis-latch","sessionId":fork.persistence().native_id,"atis":e["atis"]
+            })));
+        assert_eq!(output.len(), 3 + latches.len());
+        assert_eq!(output.last().unwrap()["type"], "custom-title");
+        if !latches.is_empty() {
+            assert_eq!(output[output.len() - 2]["type"], "atis-latch");
+        }
+        drop(fork);
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read(temp.path().join(format!("{SOURCE}.jsonl"))).unwrap(),
+            bytes
+        );
+    }
+}
+
+#[tokio::test]
 async fn transcript_budget_failures_symlinks_and_unsupported_records_never_create_a_fork() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join(format!("{SOURCE}.jsonl"));
@@ -381,7 +448,6 @@ async fn transcript_budget_failures_symlinks_and_unsupported_records_never_creat
     for kind in [
         "content-replacement",
         "history-suppression",
-        "atis-latch",
         "tools-used",
         "data-flow-records",
         "data-flow-incomplete",
