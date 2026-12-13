@@ -49,7 +49,15 @@ cargo fmt --all -- --check
 
 第二轮实现与测试固定在 `4819925b79fe0f6a5403e1aad8a3ebaf36c6e086`。移除本任务条目后，版本化并行配置与 `ff0aa60` 按 JSON 比较完全一致。
 
-- 最新构建的 `workspace_scripts::tunnel::tests` 通过 2 项。双向流在 close 后返回 EOF，重复关闭可并发等待。暂停 Tokio 时钟验证等待取消、30 秒超时、清理重试及已退役实例拒绝再次打开。
+- 第二轮构建的 `workspace_scripts::tunnel::tests` 通过 2 项。双向流在 close 后返回 EOF，重复关闭可并发等待。暂停 Tokio 时钟验证等待取消、30 秒超时、清理重试及已退役实例拒绝再次打开。
 - `workspace_script_tunnels` 含官方 SDK 共 5 项通过。额外连续 3 轮执行默认 4 个 Rust 用例，12 次通过。覆盖未授权及坏配置零启动、目录替换、命令权限变更、并发 open 仅一份转发、连接中与 ready 推送、重连、进程退出、归档和重启。其他进程占用目标端口时没有收到探测，服务恢复监听后可再打开。
 - 早期整工作区首跑在 `provider_dispatch.rs:429` 的时间线条数断言失败，实际 3 条，预期 4 条。同一构建单独复跑通过。未修改该测试或 Provider 代码。
 - 第二轮整工作区在 `prompt_identity_tests.rs:514` 首跑缺少批次第一项。`4819925` 对应的完整复测退出码为 0，123 组共 879 项通过、0 失败，默认忽略 1 项 Node 对照，含该项的专项另跑通过。两处此前失败的断言本次均通过。整工作区严格 Clippy 和 fmt 退出码均为 0。Cargo 另报 `paseo-providers` 清单中既有的 `paseo-storage` 未使用警告。
+
+### 第三轮
+
+Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 对照夹具的提交为 `cf55ee51bcdee60e6684923520bb0f4d6ca27eef`。工作区根配置和宿主策略各限 64 KiB。读取工作区配置时同时最多执行 2 次磁盘读取，每次含排队最多等待 5 秒。启动服务总是使用本次读取结果和可执行文件身份检查。配置移除后仍允许运行中的服务关闭隧道，停止服务后按上游返回找不到状态记录，恢复配置后可再次获取已停止的状态。
+
+- `cargo check --locked -p paseo-daemon -j 1`、整工作区严格 Clippy、fmt 均退出 0。Clippy 仍有上述 Cargo 清单警告。
+- 专项首跑的 5 个 Rust 用例通过。Node 对照首次在运行中移除配置时失败。上游 `worktree-bootstrap.js` 注册运行记录时写入 `exitCode: null`，无配置时 `script-status-projection.js` 原样使用此字段。`cf55ee5` 补齐夹具遗漏的字段，保留逐字段断言。`r3-sdk-retest.log` 共 6 项通过、0 失败、0 忽略。额外对同一测试程序串行执行 `--test-threads=1 --include-ignored` 三轮，18 次均通过。
+- 专属 target 中 `r3-sdk-retest.log` 的 SHA-256 为 `b63c515a7d4439c7d2bef7671f231e03aae627e44f1302c3547c0d164c6ae834`，`r3-strict.log` 的 SHA-256 为 `5813dc52381c03849e694b577f6008bfe232aacc3bcf5a2886bf89d471133197`。
