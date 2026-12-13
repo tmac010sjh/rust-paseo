@@ -21,6 +21,11 @@ v0.21.2 直连首测已能列出已有工作区和会话。打开会话还会发
 - Rust 测试覆盖边界、UTF-8、多连接、过滤、快照/事件、取消及重连，所有构建限定项目规则中的独立磁盘 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1`、`-j 1`。执行 fmt、Clippy 和 `cargo test --locked -p paseo-daemon -j 1`。
 - 使用临时 home、随机回环端口、离线 Provider 预建项目、工作区、会话。Playwright 从全新浏览器访问 `https://app.paseo.sh`，分别直连和通过隔离 protected Noise Relay，核对已有内容、新增与状态更新、侧边栏 RPC 无 UNSUPPORTED。保存可复跑脚本和脱敏结果，禁止触达生产与真实模型。
 
+## 回归测试时序
+
+- 目录状态的两路观察者独立发布，测试分别核对工作区与会话的运行、结束消息。归档取消可能先提交一次空闲更新，最终必须收到同一会话的移除事件。
+- `tests/provider_dispatch.rs` 的取消与归档用例要求取消后保留首轮输出。离线子进程已启动时，daemon 仍可能尚未保存 `ready`，实测此时取消会使最后的四行断言只读到三行。验收先有界等待首轮输出可读，再发起取消，保留四行断言和进程回收检查。
+
 ## 复跑与证据
 
 在本工作树执行。`--sidebar` 使用指定 target 的 debug 二进制，留空目标目录会终止测试。报告以独占方式创建，重复验收请换用新的输出路径。
