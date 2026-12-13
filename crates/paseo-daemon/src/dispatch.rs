@@ -2540,10 +2540,22 @@ impl SessionDispatcher {
         ))
     }
 
+    // A weak cross-shard read can straddle creation or removal of the live
+    // cell. The next storage/manager invalidation reconciles that one row.
+    async fn directory_agent(&self, record: &AgentRecord) -> Result<Option<Value>> {
+        match self.agent_snapshot(record).await {
+            Ok(snapshot) => Ok(Some(snapshot)),
+            Err(error) if error.code == "NOT_FOUND" => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     async fn workspace_activity(&self) -> Result<crate::workspace_activity::WorkspaceActivity> {
         let mut snapshots = Vec::new();
         for record in self.storage().agents.list_all() {
-            snapshots.push(self.agent_snapshot(&record).await?);
+            if let Some(snapshot) = self.directory_agent(&record).await? {
+                snapshots.push(snapshot);
+            }
         }
         let mut activity = crate::workspace_activity::WorkspaceActivity::new(snapshots);
         activity.apply_children(self.timeline.child_activity().await?);
@@ -2673,7 +2685,9 @@ impl SessionDispatcher {
             {
                 continue;
             }
-            let agent = self.agent_snapshot(&record).await?;
+            let Some(agent) = self.directory_agent(&record).await? else {
+                continue;
+            };
             let workspace = record
                 .workspace_id
                 .as_deref()

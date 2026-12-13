@@ -150,6 +150,132 @@ async fn directory_sync_requests_fall_back_to_full_snapshot_without_claiming_syn
     dispatcher.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn legacy_directory_replacement_release_and_storage_removals() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let agent_id = "00000000-0000-4000-8000-000000000883";
+    let created = dispatcher
+        .dispatch(json!({
+            "type":"agent.create.request","requestId":"seed","agentId":agent_id,
+            "config":{"provider":"pi","cwd":cwd.path(),"title":"Seed"}
+        }))
+        .await;
+    assert_eq!(created["type"], "agent.create.response");
+    let workspace = &created["payload"]["agent"]["workspaceId"];
+    let (output, mut rx) = SessionOutput::channel(16);
+    let context = SessionContext::new(output, false);
+    for (id, filter, size) in [
+        ("legacy:1", json!({}), 1),
+        ("legacy:2", json!({"workspaceId":"different"}), 0),
+        ("legacy:2", json!({}), 1),
+    ] {
+        assert!(
+            dispatcher
+                .dispatch_session(
+                    json!({
+                        "type":"fetch_agents_request","requestId":"list","filter":filter,
+                        "subscribe":{"subscriptionId":id}
+                    }),
+                    &context
+                )
+                .await
+                .is_none()
+        );
+        let result = json(rx.recv().await.unwrap());
+        assert_eq!(result["payload"]["subscriptionId"], id);
+        assert_eq!(result["payload"]["entries"].as_array().unwrap().len(), size);
+        assert_eq!(context.directories.lock().unwrap().len(), 1);
+    }
+    assert!(dispatcher.dispatch_session(json!({
+        "type":"fetch_workspaces_request","requestId":"ws","subscribe":{"subscriptionId":"legacy:ws"}
+    }), &context).await.is_none());
+    let response = json(rx.recv().await.unwrap());
+    assert_eq!(response["payload"]["entries"][0]["id"], *workspace);
+    dispatcher.storage().agents.remove(agent_id).await.unwrap();
+    let event = json(
+        timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(
+        event,
+        json!({"type":"agent_update","payload":{"kind":"remove","agentId":agent_id}})
+    );
+    dispatcher
+        .storage()
+        .workspaces
+        .remove(workspace.as_str().unwrap())
+        .await
+        .unwrap();
+    let event = json(
+        timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(event["type"], "workspace_update");
+    assert_eq!(event["payload"]["kind"], "remove");
+    assert_eq!(event["payload"]["id"], *workspace);
+    assert!(event["payload"].get("subscriptionId").is_none());
+    for id in ["legacy:ws", "legacy:2"] {
+        assert!(context.release(&json!({"type":"subscription.release.request","requestId":"release","subscriptionId":id})).unwrap());
+        assert_eq!(
+            json(rx.recv().await.unwrap())["payload"]["subscriptionId"],
+            id
+        );
+    }
+    assert!(context.directories.lock().unwrap().is_empty());
+    context.shutdown();
+    dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn directory_capacity_is_checked_before_ack_and_recovered_on_release() {
+    let home = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let (output, mut rx) = SessionOutput::channel(2);
+    let context = SessionContext::with_ownership(output, false, true);
+    let request =
+        json!({"type":"workspace.label.list.request","requestId":"labels","subscribe":{}});
+    let mut last = Value::Null;
+    for _ in 0..32 {
+        assert!(
+            dispatcher
+                .dispatch_session(request.clone(), &context)
+                .await
+                .is_none()
+        );
+        last = json(rx.recv().await.unwrap())["payload"]["subscriptionId"].clone();
+    }
+    let error = dispatcher
+        .dispatch_session(request.clone(), &context)
+        .await
+        .unwrap();
+    assert_eq!(error["payload"]["code"], "CONFLICT");
+    assert!(rx.try_recv().is_err());
+    assert!(context.release(&json!({"type":"subscription.release.request","requestId":"release","subscriptionId":last})).unwrap());
+    assert_eq!(
+        json(rx.recv().await.unwrap())["type"],
+        "subscription.release.response"
+    );
+    assert!(
+        dispatcher
+            .dispatch_session(request, &context)
+            .await
+            .is_none()
+    );
+    assert_eq!(
+        json(rx.recv().await.unwrap())["type"],
+        "workspace.label.list.response"
+    );
+    context.shutdown();
+    assert!(context.directories.lock().unwrap().is_empty());
+    dispatcher.shutdown().await;
+}
+
 #[test]
 fn legacy_rewind_cursors_decode_only_the_released_positive_decimal_suffix() {
     let (output, _rx) = SessionOutput::channel(1);

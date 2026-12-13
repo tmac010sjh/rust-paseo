@@ -20,3 +20,28 @@ v0.21.2 直连首测已能列出已有工作区和会话。打开会话还会发
 
 - Rust 测试覆盖边界、UTF-8、多连接、过滤、快照/事件、取消及重连，所有构建限定项目规则中的独立磁盘 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1`、`-j 1`。执行 fmt、Clippy 和 `cargo test --locked -p paseo-daemon -j 1`。
 - 使用临时 home、随机回环端口、离线 Provider 预建项目、工作区、会话。Playwright 从全新浏览器访问 `https://app.paseo.sh`，分别直连和通过隔离 protected Noise Relay，核对已有内容、新增与状态更新、侧边栏 RPC 无 UNSUPPORTED。保存可复跑脚本和脱敏结果，禁止触达生产与真实模型。
+
+## 复跑与证据
+
+在本工作树执行。`--sidebar` 使用指定 target 的 debug 二进制，留空目标目录会终止测试。报告以独占方式创建，重复验收请换用新的输出路径。
+
+```sh
+export CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1
+export CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3j-directory-subscriptions-and-prompt-limit
+cargo fmt --check
+cargo clippy --locked -p paseo-daemon --all-targets -j 1
+cargo test --locked -p paseo-protocol -j 1
+cargo test --locked -p paseo-daemon -j 1
+node crates/paseo-protocol/tools/export-oracle.mjs --check
+cargo build --locked -p paseo-daemon -j 1
+mkdir -p target/rp-3j
+for mode in direct relay
+do
+  node tests/cutover_official_page.mjs /tmp/rust-atool-playwright/node_modules/playwright/index.mjs "$mode" --report "target/rp-3j/${mode}-$(date +%s).json" --sidebar || exit 1
+done
+```
+
+- 官方 v0.21.2 页面已通过[直连](../validation/rp-3j/direct.json)和[受保护 Relay](../validation/rp-3j/relay.json)检查。浏览器启动前由独立 SDK 建立项目、工作区和会话。另一条 SDK 连接新增工作区和会话、开始和取消离线任务、改名、归档。页面无需刷新，随后可重新打开原会话。截图见[直连](../validation/rp-3j/direct.webp)与[Relay](../validation/rp-3j/relay.webp)。
+- 两份报告均观察到两种目录快照和两种更新，无 `rpc_error`、未捕获页面异常、HTTP 4xx/5xx。每次隔离策略都在连接前拦截一次页面默认端口尝试以及一次站外 HTTP 请求，后者计入 `failed_requests`。Relay 的 WebSocket 仅出现加密握手类型，测试在浏览器解析消息时只计协议类型及错误码，不保存消息内容。
+- 核心版对标签、项目脚本、命令、计划任务和图标提供空视图。未接入增量日志、标签编辑、恢复归档或外部 Forge。`directorySync` 为 `false`，携带 `sync` 仍返回当前筛选的完整快照。无连接的本地分发器不分配观察 ID。订阅监听存储提交以及运行时变更，快速连续写入可能合并为最新状态。删除事件验证针对目录记录移除，未扩大历史数据清理权限。
+- 初始文本上限按 UTF-8 字节计算。JSON 转义后另受 2 MiB 时间线单页预算限制，预留 32 KiB 给事件信封。测试使用离线 Pi 复核 128 KiB 多字节文本与 1 MiB ASCII 的送达和回读。

@@ -197,6 +197,106 @@ async fn rename(dispatcher: &SessionDispatcher, cwd: &Path, branch: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn directory_observers_track_membership_beyond_page_and_isolate_connection_release() {
+    let (home, repo, dispatcher, server) = fixture().await;
+    let ws = workspace(&dispatcher, repo.path()).await;
+    let mut browser = tcp(&server, Some(true)).await;
+    let mut peer = unix(home.path(), Some(true)).await;
+    let mut writer = tcp(&server, Some(true)).await;
+    let mut ids = vec![];
+    for name in ["Alpha", "Bravo"] {
+        let created = writer
+            .call(
+                json!({"type":"agent.create.request","requestId":name,"workspaceId":ws,
+            "config":{"provider":"pi","cwd":repo.path(),"title":name}}),
+            )
+            .await;
+        ids.push(created["agent"]["id"].as_str().unwrap().to_owned());
+    }
+    let query = json!({"type":"fetch_agents_request","requestId":"init","subscribe":{"subscriptionId":"client-id"},
+        "sync":{"generation":"stale","afterSeq":9},"page":{"limit":1},"sort":[{"key":"title","direction":"asc"}],"filter":{"workspaceId":ws}});
+    let initial = browser.call(query.clone()).await;
+    assert_eq!(initial["entries"][0]["agent"]["id"], ids[0]);
+    assert_eq!(initial["pageInfo"]["hasMore"], true);
+    let owner = initial["subscriptionId"].as_str().unwrap();
+    assert_ne!(owner, "client-id");
+    let mut filtered = query;
+    filtered["filter"]["labels"] = json!({"scope":"visible"});
+    let other = peer.call(filtered).await;
+    assert_eq!(other["entries"], json!([]));
+    let peer_owner = other["subscriptionId"].as_str().unwrap();
+    assert_ne!(owner, peer_owner);
+    peer.release(owner).await;
+    writer.call(json!({"type":"update_agent_request","requestId":"rename","agentId":ids[1],"name":"Charlie","labels":{"scope":"visible"}})).await;
+    for (event, expected) in [
+        (browser.next().await, owner),
+        (peer.next().await, peer_owner),
+    ] {
+        assert_eq!(event["type"], "agent_update", "{event}");
+        assert_eq!(event["payload"]["subscriptionId"], expected);
+        assert_eq!(event["payload"]["agent"]["id"], ids[1]);
+        assert_eq!(event["payload"]["agent"]["title"], "Charlie");
+    }
+    browser.release(owner).await;
+    writer
+        .call(
+            json!({"type":"update_agent_request","requestId":"hide","agentId":ids[1],"labels":{}}),
+        )
+        .await;
+    assert_eq!(
+        peer.next().await,
+        json!({"type":"agent_update","payload":{"kind":"remove","agentId":ids[1],"subscriptionId":peer_owner}})
+    );
+    peer.release(peer_owner).await;
+    browser.quiet().await;
+    let labels = browser
+        .call(json!({"type":"workspace.label.list.request","requestId":"labels","subscribe":{}}))
+        .await;
+    assert_eq!(labels["labels"], json!([]));
+    assert_eq!(labels["sync"]["mode"], "snapshot");
+    browser
+        .release(labels["subscriptionId"].as_str().unwrap())
+        .await;
+    let snapshot = browser
+        .call(json!({"type":"fetch_workspaces_request","requestId":"workspaces","subscribe":{}}))
+        .await;
+    let workspace_owner = &snapshot["subscriptionId"];
+    let project = &snapshot["entries"][0]["projectId"];
+    writer.call(json!({"type":"workspace.title.set.request","requestId":"title","workspaceId":ws,"title":"  Changed  "})).await;
+    let update = browser.next().await;
+    assert_eq!(update["payload"]["subscriptionId"], *workspace_owner);
+    assert_eq!(update["payload"]["workspace"]["name"], "Changed");
+    writer
+        .call(json!({"type":"archive_workspace_request","workspaceId":ws,"requestId":"archive"}))
+        .await;
+    let removal = timeout(WAIT, async {
+        loop {
+            let event = browser.next().await;
+            if event["payload"]["kind"] == "remove" {
+                break event;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(removal["type"], "workspace_update");
+    assert_eq!(removal["payload"]["id"], ws);
+    assert_eq!(removal["payload"]["emptyProject"]["projectId"], *project);
+    browser.close().await;
+    let mut reconnect = tcp(&server, Some(true)).await;
+    let after = reconnect
+        .call(json!({"type":"fetch_workspaces_request","requestId":"reconnect","subscribe":{}}))
+        .await;
+    assert_eq!(after["entries"], json!([]));
+    assert_eq!(after["emptyProjects"][0]["projectId"], *project);
+    assert_ne!(after["subscriptionId"], *workspace_owner);
+    reconnect.close().await;
+    peer.close().await;
+    writer.close().await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn negotiated_owned_events_have_two_ids_source_isolation_and_release_fences() {
     let (home, repo, dispatcher, server) = fixture().await;
     workspace(&dispatcher, repo.path()).await;

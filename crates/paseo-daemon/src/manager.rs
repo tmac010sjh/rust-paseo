@@ -132,7 +132,8 @@ impl AgentManager {
             generation: 0,
             timeline: Timeline::new(self.limits),
         }));
-        self.agents
+        let created = self
+            .agents
             .write(&snapshot.id, |shard| {
                 match shard.entry(snapshot.id.clone()) {
                     Entry::Vacant(entry) => {
@@ -142,7 +143,11 @@ impl AgentManager {
                     Entry::Occupied(_) => Err(ManagerError::AlreadyExists),
                 }
             })
-            .await
+            .await?;
+        // Storage commits before the live cell is installed. A racing observer
+        // that skipped the incomplete pair gets another wakeup here.
+        let _ = self.phases.send(());
+        Ok(created)
     }
 
     async fn cell(&self, id: &str) -> Result<Arc<Mutex<AgentCell>>, ManagerError> {

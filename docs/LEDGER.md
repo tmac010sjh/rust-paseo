@@ -28,7 +28,7 @@
 | W10 PR 检出后端 | `rp-3f-pr-worktree-checkout` | `crates/paseo-daemon/src/persistent_directory.rs`、`crates/paseo-git/` | `workspace.create.request` 有界 PR fetch/checkout 后端（已 `done` 合入） |
 | W10 托管客户端兼容 | `rp-3g-hosted-client-compat` | `crates/paseo-daemon/`、`tests/rp-3g-*.mjs` | `paseo.bearer` 子协议回选、`projectAdd` 与 `stableProjectIdentity` 修复及 `app.paseo.sh` v0.21.0 页面验收（已 `done` 合入） |
 | W10 最新版 v0.21.0 对齐 | `rp-3h-latest-v021-compat` | `crates/paseo-{protocol,relay,daemon,cli}/`、`target/upstream-ref/latest` | 跟随最新 `@getpaseo/*` v0.21.0 核心收口（§67）：Relay `binaryCiphertext`、v0.21.0 核心协议/RPC/队列/密码/Provider 切换（113 组 871 项测试 + Clippy/fmt 全绿；未开放长尾剥离 Wave 11，已 `done` 合入 `403b291`） |
-| W11 目录订阅与初始 Prompt | `rp-3j-directory-subscriptions-and-prompt-limit` | [PRD](prd/rp-3j-directory-subscriptions-and-prompt-limit.md)、`crates/paseo-daemon/{src,tests}/`、`crates/paseo-storage/src/agents.rs`、`crates/paseo-protocol/tools/export-oracle.mjs` 与协议生成物、`tests/cutover_official_page.mjs --sidebar` | 预存会话可见、目录变化与释放、1 MiB 初始文本、官方页面直连及隔离 Relay 验收 |
+| W11 目录订阅与初始 Prompt | `rp-3j-directory-subscriptions-and-prompt-limit` | [PRD](prd/rp-3j-directory-subscriptions-and-prompt-limit.md)、`crates/paseo-daemon/{src,tests}/`、`crates/paseo-storage/src/agents.rs`、`crates/paseo-protocol/tools/export-oracle.mjs` 与协议生成物、`tests/cutover_official_page.mjs --sidebar`、`docs/validation/rp-3j/` | 预存会话可见、目录变化与释放、1 MiB 初始文本、官方页面直连及隔离 Relay 验收 |
 | W10 Provider 目录解阻 | `rp-3i-provider-catalog-compat` | `crates/paseo-daemon/src/provider_catalog.rs`、`crates/paseo-providers/` | 补齐 `listProviderModels`/`listProviderModes`/available/snapshot 公共目录 RPC 与四 Provider 真实无 prompt 发现（已 `done` 合入） |
 
 ---
