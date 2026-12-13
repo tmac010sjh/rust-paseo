@@ -1,0 +1,371 @@
+//! Real WS, PTY and TCP. Only the synthetic peer and temporary state are used.
+use futures_util::{SinkExt, StreamExt};
+use paseo_daemon::{
+    auth::{LocalCredential, SessionAdmission},
+    auth_admission::AdmissionPolicy,
+    dispatch::SessionDispatcher,
+    server::{SessionServer, SessionServerConfig},
+};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    net::SocketAddr,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+use tempfile::TempDir;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    time::{sleep, timeout},
+};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
+
+type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+const WORKSPACE: &str = "wks_0123456789abcdef";
+const SYNTHETIC: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+struct Fixture {
+    _root: TempDir,
+    home: PathBuf,
+    cwd: PathBuf,
+    program: PathBuf,
+}
+impl Fixture {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let cwd = root.path().join("workspace");
+        fs::create_dir(&home).unwrap();
+        fs::create_dir(&cwd).unwrap();
+        let program = root.path().join("service");
+        fs::write(&program, include_bytes!("workspace_script_tunnels/peer.py")).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        let policy = home.join("workspace-services.json");
+        fs::write(
+            &policy,
+            json!([{"workspaceId":WORKSPACE,"cwd":cwd,"scriptName":"web","argv":[program]}])
+                .to_string(),
+        )
+        .unwrap();
+        fs::set_permissions(&policy, fs::Permissions::from_mode(0o600)).unwrap();
+        fs::write(
+            cwd.join("paseo.json"),
+            json!({"scripts":{"web":{"type":"service","command":program}}}).to_string(),
+        )
+        .unwrap();
+        Self {
+            _root: root,
+            home,
+            cwd,
+            program,
+        }
+    }
+
+    async fn serve(&self) -> SessionServer {
+        let dispatcher = SessionDispatcher::open(&self.home).await.unwrap();
+        let created = dispatcher.dispatch(json!({"type":"workspace.create.request","requestId":"create","workspaceId":WORKSPACE,"source":{"kind":"directory","path":self.cwd}})).await;
+        assert_eq!(
+            created["payload"]["workspace"]["id"], WORKSPACE,
+            "{created}"
+        );
+        let denied = dispatcher.dispatch(call("tunnel.open")).await;
+        assert_eq!(denied["payload"]["code"], "access_denied");
+        let admission = SessionAdmission::NodeCompatible(AdmissionPolicy::new(
+            None,
+            Some(LocalCredential::from_token(SYNTHETIC).unwrap()),
+            1.try_into().unwrap(),
+        ));
+        let mut cfg = SessionServerConfig::default();
+        cfg.transport.listen = "127.0.0.1:0".parse().unwrap();
+        SessionServer::bind_with_admission(cfg, dispatcher, Arc::new(admission), None)
+            .await
+            .unwrap()
+    }
+
+    async fn start(&self, socket: &mut Socket) -> Value {
+        let _ = fs::remove_file(self.cwd.join("ready"));
+        let started = rpc(socket, call("start")).await;
+        assert_eq!(started["script"]["lifecycle"], "running", "{started}");
+        assert!(started["script"]["tunnel"].is_null());
+        let port = started["script"]["port"].to_string();
+        timeout(Duration::from_secs(5), async {
+            while fs::read_to_string(self.cwd.join("ready")).ok().as_ref() != Some(&port) {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("peer did not bind its assigned port");
+        started["script"].clone()
+    }
+}
+
+async fn connect(server: &SessionServer, auth: bool) -> Socket {
+    let (mut socket, _) = connect_async(format!("ws://{}/ws", server.local_addr()))
+        .await
+        .unwrap();
+    let mut hello = json!({"type":"hello","protocolVersion":1,"clientType":"browser","clientId":uuid::Uuid::new_v4().to_string(),"capabilities":{"owned_subscriptions":true}});
+    if auth {
+        hello["auth"] = json!({"kind":"localCredential","token":SYNTHETIC});
+    }
+    socket.send(Message::text(hello.to_string())).await.unwrap();
+    let info = receive(&mut socket, |m| m["payload"]["status"] == "server_info").await;
+    if !auth {
+        assert!(
+            info["payload"]["features"]
+                .get("workspaceScriptTunnels")
+                .is_none()
+        );
+    }
+    socket
+}
+
+fn call(action: &str) -> Value {
+    let mut request = json!({"type":format!("workspace.script.{action}.request"),"workspaceId":WORKSPACE,"requestId":uuid::Uuid::new_v4().to_string()});
+    if action != "list" {
+        request["scriptName"] = json!("web");
+    }
+    if action == "tunnel.open" {
+        request["providerId"] = json!("loopback");
+    }
+    request
+}
+
+async fn receive(socket: &mut Socket, predicate: impl Fn(&Value) -> bool) -> Value {
+    timeout(Duration::from_secs(8), async {
+        loop {
+            if let Message::Text(text) = socket.next().await.unwrap().unwrap() {
+                assert!(paseo_protocol::decode_daemon(text.as_bytes()).is_ok());
+                let frame: Value = serde_json::from_str(&text).unwrap();
+                let message = &frame["message"];
+                if predicate(message) {
+                    return message.clone();
+                }
+            }
+        }
+    })
+    .await
+    .expect("missing response")
+}
+async fn rpc(socket: &mut Socket, message: Value) -> Value {
+    socket
+        .send(Message::text(
+            json!({"type":"session","message":message}).to_string(),
+        ))
+        .await
+        .unwrap();
+    let received = receive(socket, |m| {
+        m["payload"]["requestId"] == message["requestId"]
+    })
+    .await;
+    if received["type"] != "rpc_error" {
+        assert_eq!(
+            received["type"],
+            message["type"]
+                .as_str()
+                .unwrap()
+                .replace("request", "response")
+        );
+    }
+    received["payload"].clone()
+}
+fn address(payload: &Value) -> SocketAddr {
+    let script = &payload["script"];
+    let tunnel = &script["tunnel"];
+    assert_eq!(tunnel["state"], "ready", "{payload}");
+    assert_eq!(tunnel["exposureId"], format!("service:{WORKSPACE}:web"));
+    assert_eq!(tunnel["stability"], "ephemeral");
+    assert_eq!(tunnel["providerId"], "loopback");
+    assert_eq!(tunnel["url"], script["proxyUrl"]);
+    assert_eq!(tunnel["url"], script["publicProxyUrl"]);
+    assert!(script["localProxyUrl"].is_null());
+    let addr: SocketAddr = tunnel["url"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("http://")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(addr.ip().is_loopback());
+    assert_ne!(addr.port(), script["port"].as_u64().unwrap() as u16);
+    addr
+}
+async fn echo(addr: SocketAddr) {
+    timeout(Duration::from_secs(3), async {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(b"sample").await.unwrap();
+        let mut output = [0; 11];
+        stream.read_exact(&mut output).await.unwrap();
+        assert_eq!(&output, b"echo-sample");
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut first = connect(&server, true).await;
+    let mut other = connect(&server, true).await;
+    let mut observer = connect(&server, true).await;
+    let sub=rpc(&mut observer,json!({"type":"session.events.set_subscription.request","requestId":"events","events":["script_status_update"]})).await;
+    let started = f.start(&mut first).await;
+    assert_eq!(
+        rpc(&mut other, call("start")).await["error"],
+        "Script 'web' is already running"
+    );
+    let mut unknown = call("tunnel.open");
+    unknown["providerId"] = json!("unknown");
+    assert_eq!(
+        rpc(&mut other, unknown).await["error"],
+        "Unknown tunnel provider: unknown"
+    );
+    let (a, b) = tokio::join!(
+        rpc(&mut first, call("tunnel.open")),
+        rpc(&mut other, call("tunnel.open"))
+    );
+    let (ok, duplicate) = if a["error"].is_null() { (a, b) } else { (b, a) };
+    assert_eq!(
+        duplicate["error"],
+        format!("Tunnel exposure \"service:{WORKSPACE}:web\" is already active")
+    );
+    let addr = address(&ok);
+    let update = receive(&mut observer, |m| {
+        m["type"] == "script_status_update"
+            && m["payload"]["scripts"][0]["tunnel"]["state"] == "ready"
+    })
+    .await;
+    assert_eq!(update["payload"]["subscriptionId"], sub["subscriptionId"]);
+    assert_eq!(update["payload"]["scripts"][0], ok["script"]);
+    first.close(None).await.unwrap();
+    other.close(None).await.unwrap();
+    echo(addr).await;
+    let mut rejoined = connect(&server, true).await;
+    assert_eq!(
+        rpc(&mut rejoined, call("list")).await["scripts"][0],
+        ok["script"]
+    );
+    for _ in 0..2 {
+        let closed = rpc(&mut rejoined, call("tunnel.close")).await;
+        assert_eq!(closed["script"], started);
+        assert!(TcpStream::connect(addr).await.is_err());
+    }
+    let addr = address(&rpc(&mut rejoined, call("tunnel.open")).await);
+    echo(addr).await;
+    assert_eq!(
+        rpc(&mut rejoined, call("stop")).await["script"]["lifecycle"],
+        "stopped"
+    );
+    assert!(TcpStream::connect(addr).await.is_err());
+    assert_eq!(fs::read_to_string(f.cwd.join("starts")).unwrap(), "start\n");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn rejected_auth_identity_config_and_malformed_inputs_do_not_launch() {
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut guest = connect(&server, false).await;
+    for op in ["start", "tunnel.open", "tunnel.close", "list", "stop"] {
+        assert_eq!(rpc(&mut guest, call(op)).await["code"], "access_denied");
+    }
+    let mut owner = connect(&server, true).await;
+    for (field, value) in [
+        ("providerId", json!("")),
+        ("providerId", json!("x".repeat(257))),
+        ("scriptName", json!("../other")),
+        ("workspaceId", json!("a:b")),
+    ] {
+        let mut invalid = call("tunnel.open");
+        invalid[field] = value;
+        assert_eq!(rpc(&mut owner, invalid).await["code"], "INVALID_REQUEST");
+    }
+    let mut missing = call("start");
+    missing["workspaceId"] = json!("elsewhere");
+    assert_eq!(
+        rpc(&mut owner, missing).await["error"],
+        "Workspace not found: elsewhere"
+    );
+    assert_eq!(
+        rpc(&mut owner, call("tunnel.open")).await["error"],
+        "Service 'web' is not running"
+    );
+    let config = f.cwd.join("paseo.json");
+    let outside = f.home.join("elsewhere");
+    fs::rename(&config, &outside).unwrap();
+    symlink(&outside, &config).unwrap();
+    assert!(rpc(&mut owner, call("start")).await["error"].is_string());
+    fs::remove_file(&config).unwrap();
+    for command in [format!("{} ; exit", f.program.display()), "x".repeat(65536)] {
+        fs::write(
+            &config,
+            json!({"scripts":{"web":{"command":command,"type":"service"}}}).to_string(),
+        )
+        .unwrap();
+        assert!(rpc(&mut owner, call("start")).await["error"].is_string());
+    }
+    assert!(!f.cwd.join("starts").exists());
+    assert!(rpc(&mut owner, call("list")).await["scripts"][0]["terminalId"].is_null());
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn service_exit_restart_and_archive_remove_all_exposures() {
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut socket = connect(&server, true).await;
+    f.start(&mut socket).await;
+    let addr = address(&rpc(&mut socket, call("tunnel.open")).await);
+    TcpStream::connect(addr)
+        .await
+        .unwrap()
+        .write_all(b"exit")
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let list = rpc(&mut socket, call("list")).await;
+            if list["scripts"][0]["lifecycle"] == "stopped" {
+                assert_eq!(list["scripts"][0]["exitCode"].as_f64(), Some(17.0));
+                assert!(list["scripts"][0]["tunnel"].is_null());
+                break;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(TcpStream::connect(addr).await.is_err());
+    let started = f.start(&mut socket).await;
+    let addr = address(&rpc(&mut socket, call("tunnel.open")).await);
+    server.shutdown().await.unwrap();
+    assert!(TcpStream::connect(addr).await.is_err());
+    assert!(
+        TcpStream::connect(("127.0.0.1", started["port"].as_u64().unwrap() as u16))
+            .await
+            .is_err()
+    );
+    let server = f.serve().await;
+    let mut socket = connect(&server, true).await;
+    assert_eq!(
+        rpc(&mut socket, call("tunnel.open")).await["error"],
+        "Service 'web' is not running"
+    );
+    f.start(&mut socket).await;
+    let addr = address(&rpc(&mut socket, call("tunnel.open")).await);
+    let result = rpc(
+        &mut socket,
+        json!({"type":"archive_workspace_request","requestId":"archive","workspaceId":WORKSPACE}),
+    )
+    .await;
+    assert!(result["error"].is_null());
+    assert!(TcpStream::connect(addr).await.is_err());
+    assert_eq!(
+        rpc(&mut socket, call("start")).await["error"],
+        format!("Workspace not found: {WORKSPACE}")
+    );
+    server.shutdown().await.unwrap();
+}

@@ -1,0 +1,24 @@
+#!/usr/bin/python3 -I
+"""Single-process local echo peer. Does not read configuration or credentials."""
+import os
+import socket
+
+port = int(os.environ['PASEO_PORT'])
+assert os.environ['HOST'] == '127.0.0.1'
+assert os.environ['PASEO_SERVICE_WEB_PORT'] == str(port)
+assert os.environ['PASEO_URL'] == f'http://localhost:{port}'
+with open('starts', 'a', encoding='ascii') as out:
+    out.write('start\n')
+with socket.socket() as server:
+    server.bind(('127.0.0.1', port))
+    server.listen(8)
+    with open('ready', 'w', encoding='ascii') as ready:
+        ready.write(str(port))
+    while True:
+        stream, _ = server.accept()
+        with stream:
+            data = stream.recv(128)
+            if data == b'exit':
+                raise SystemExit(17)
+            if data:
+                stream.sendall(b'echo-' + data)
