@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='progress-repro-', dir=root/'target') as
     src = folder/'probe.rs'; src.write_text(rust); exe = folder/'probe'
     cmd = ['rustc','--edition=2024','-Awarnings',str(src),'--extern','serde_json='+str(lib),'-o',str(exe)]
     for dependency in [target/'debug/deps', *target.glob('debug/build/*/*/out')]: cmd += ['-L','dependency='+str(dependency)]
-    for name in ['ryu_js']:
+    for name in ['ryu_js', 'serde']:
         dependency = max([*target.glob('debug/deps/lib'+name+'-*.rlib'), *target.glob('debug/build/'+name.replace('_','-')+'/*/out/lib'+name+'-*.rlib')], key=lambda p:p.stat().st_mtime); cmd += ['--extern',name+'='+str(dependency)]
     subprocess.run(cmd, check=True)
     actual = [json.loads(s) for s in subprocess.check_output([str(exe)], text=True).splitlines()]

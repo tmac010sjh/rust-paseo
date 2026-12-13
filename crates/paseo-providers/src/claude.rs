@@ -59,7 +59,7 @@ pub struct ClaudeCodec {
     results: VecDeque<String>,
     state_limit: usize,
     queue_limit: usize,
-    children: crate::claude_children::Tasks,
+    children: crate::claude_sidechain::Children,
 }
 
 impl ClaudeCodec {
@@ -625,11 +625,16 @@ impl Codec for ClaudeCodec {
                 "Claude turn output before expected session identity",
             ));
         }
-        // Child agent text belongs to a separate transcript, never the main turn.
-        if frame
-            .get("parent_tool_use_id")
-            .is_some_and(|id| !id.is_null())
-        {
+        if frame["type"] == "assistant" && frame["parent_tool_use_id"].is_null() {
+            // Validate the child input cache before touching parent snapshot/tool state.
+            // Commit it only after the parent frame itself has been accepted.
+            let mut children = self.children.clone();
+            if self.turn.is_some() {
+                children.observe(&frame, self.state_limit)?;
+            }
+            let mut parent_actions = self.assistant(&frame)?;
+            self.children = children;
+            actions.append(&mut parent_actions);
             return Ok(actions);
         }
         if let Some(turn) = &self.turn {
@@ -639,6 +644,13 @@ impl Codec for ClaudeCodec {
                     event,
                 }));
             }
+        }
+        // Child frames are reduced above, and never enter the parent text/tool state.
+        if frame
+            .get("parent_tool_use_id")
+            .is_some_and(|id| !id.is_null())
+        {
+            return Ok(actions);
         }
         actions.extend(match required_str(&frame, "type")? {
             "control_response" => self.response(&frame)?,

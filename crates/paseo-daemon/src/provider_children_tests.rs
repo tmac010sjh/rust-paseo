@@ -306,6 +306,16 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
     assert_eq!(report["progressSubtitle"], true);
     assert_eq!(report["subtitleDeduplication"], true);
     assert_eq!(report["notificationUsageBeforeStatus"], true);
+    for field in [
+        "sidechainCanonicalAlias",
+        "sidechainText",
+        "sidechainReasoning",
+        "sidechainTools",
+        "sidechainHandback",
+        "sidechainProjectedPage",
+    ] {
+        assert_eq!(report[field], true, "{field}");
+    }
     assert_eq!(report["sdks"].as_array().unwrap().len(), 2);
     println!("child_live_wire_oracle={report}");
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -329,11 +339,20 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
         .tail(PARENT, 100)
         .await
         .unwrap();
+    for text in [
+        "read local fixtures",
+        "child final",
+        "child reasoning",
+        " child report ",
+        "filtered shell text",
+    ] {
+        assert!(!rows.rows.iter().any(|row| row.entry.item["text"] == text));
+    }
     assert!(
         !rows
             .rows
             .iter()
-            .any(|row| row.entry.item["text"] == "read local fixtures")
+            .any(|row| matches!(row.entry.item["callId"].as_str(), Some("read" | "handback")))
     );
     server.shutdown().await.unwrap();
     dispatcher.shutdown().await;
@@ -344,6 +363,52 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
     assert_eq!(
         listed["payload"]["subagents"][0]["subtitle"],
         "Explore · 2k tokens"
+    );
+    let children = restarted
+        .storage()
+        .timelines
+        .children_snapshot(PARENT)
+        .await
+        .unwrap();
+    assert_eq!(
+        children.list().len(),
+        1,
+        "canonical alias must not create another descriptor"
+    );
+    let child_rows = children.rows("child").unwrap();
+    assert_eq!(
+        child_rows
+            .iter()
+            .filter(|r| r.entry.item["text"] == "child final")
+            .count(),
+        1
+    );
+    assert_eq!(
+        child_rows
+            .iter()
+            .filter(|r| r.entry.item["text"] == "child reasoning")
+            .count(),
+        1
+    );
+    assert_eq!(
+        child_rows
+            .iter()
+            .filter(|r| r.entry.item["text"] == " child report ")
+            .count(),
+        1
+    );
+    assert_eq!(
+        child_rows
+            .iter()
+            .filter(|r| r.entry.item["callId"] == "read" && r.entry.item["status"] == "completed")
+            .count(),
+        1
+    );
+    assert!(
+        !child_rows
+            .iter()
+            .any(|r| r.entry.item["callId"] == "handback"
+                || r.entry.item["text"] == "filtered shell text")
     );
     assert!(
         restarted

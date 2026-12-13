@@ -76,6 +76,23 @@ try{
  assert(!modern.inbox.slice(boundary).some(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[0]));
  assert(!none.inbox.some(m=>m.type==='agent.provider_subagents.update'));
  assert(!old.inbox.some(m=>m.type==='agent.provider_subagents.update'&&m.payload.kind==='timeline'));
+ const childItems=modern.inbox.filter(m=>m.type==='agent.provider_subagents.update'&&m.payload.subscriptionId===owners[1]&&m.payload.kind==='timeline').map(m=>m.payload.item);
+ assert.equal(childItems.filter(i=>i.type==='assistant_message'&&i.text==='child final').length,1);
+ assert.equal(childItems.filter(i=>i.type==='reasoning'&&i.text==='child reasoning').length,1);
+ assert.equal(childItems.filter(i=>i.type==='assistant_message'&&i.text===' child report ').length,1);
+ const readCalls=childItems.filter(i=>i.type==='tool_call'&&i.callId==='read');
+ assert.deepEqual(readCalls.map(i=>i.status),['running','running','completed']);
+ assert.equal(readCalls[2].detail.content,'first\nsecond');assert.equal(readCalls[2].detail.offset,7);
+ assert(!childItems.some(i=>i.callId==='handback'||i.text==='filtered shell text'));
+ const finalPage=await modern.call({type:'agent.provider_subagents.timeline.get.request',requestId:'completed-page',parentAgentId:parent,subagentId:'child'});
+ const finalItems=finalPage.payload.rows.map(r=>r.item);
+ assert.equal(finalItems.filter(i=>i.type==='tool_call'&&i.callId==='read').length,1);
+ assert.equal(finalItems.find(i=>i.callId==='read').status,'completed');
+ assert.equal(finalItems.find(i=>i.callId==='read').detail.content,'first\nsecond');
+ assert(finalItems.some(i=>i.type==='assistant_message'&&i.text==='child final'));
+ assert(finalItems.some(i=>i.type==='reasoning'&&i.text==='child reasoning'));
+ assert(finalItems.some(i=>i.type==='assistant_message'&&i.text===' child report '));
+ assert(!finalItems.some(i=>i.callId==='handback'||i.text==='filtered shell text'));
  phase='feature-guards';
  const sdkResults=[];
  for(const [version,root]of [['0.21.0',latest],['0.18.2','/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli']]){
@@ -83,7 +100,7 @@ try{
   const sdk=await connectClient(reference,endpoint,{localCredential:()=>token});
   try{const listed=await sdk.listProviderSubagents(parent);assert.equal(listed.subagents[0].status,'completed');assert.equal(listed.subagents[0].subtitle,'Explore · 2k tokens');await assert.rejects(sdk.fetchProviderSubagentTimeline(parent,'child'),/Update the host/);sdkResults.push({version,list:true,progressSubtitle:true,featureGuard:true});}finally{await sdk.close();}
  }
- console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
+ console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,sidechainCanonicalAlias:true,sidechainText:true,sidechainReasoning:true,sidechainTools:true,sidechainHandback:true,sidechainProjectedPage:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
 }catch(error){
  console.log(JSON.stringify({passed:false,phase,errorType:error.name,operator:error.operator??null,external_models:false,production_access:false}));
  process.exitCode=1;

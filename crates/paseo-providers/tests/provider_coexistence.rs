@@ -33,6 +33,7 @@ async fn codec_turn(session: &mut SessionHandle, kind: ProviderKind, id: &str) {
         .await
         .unwrap();
     let mut text = String::new();
+    let mut child_declarations = 0;
     loop {
         match next(session).await {
             CodecEvent::TextDelta {
@@ -67,6 +68,15 @@ async fn codec_turn(session: &mut SessionHandle, kind: ProviderKind, id: &str) {
                 panic!("unexpected denial in coexistence fixture")
             }
             CodecEvent::ToolResult { turn_id, .. } => assert_eq!(turn_id, id),
+            CodecEvent::ProviderSubagent { turn_id, event } => {
+                assert_eq!(kind, ProviderKind::Claude);
+                assert_eq!(turn_id, id);
+                assert_eq!(
+                    event,
+                    serde_json::json!({"type":"upsert","id":"child-tool","title":"Claude subagent","description":null,"status":"running","toolCallId":"child-tool"})
+                );
+                child_declarations += 1;
+            }
             CodecEvent::TurnFinished { turn_id, outcome } => {
                 assert_eq!(turn_id, id);
                 assert_eq!(outcome, TurnOutcome::Completed);
@@ -76,6 +86,7 @@ async fn codec_turn(session: &mut SessionHandle, kind: ProviderKind, id: &str) {
         }
     }
     assert_eq!(text, "Hello 🌏\u{2028}\n done");
+    assert!(child_declarations <= 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

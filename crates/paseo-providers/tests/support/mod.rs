@@ -166,6 +166,14 @@ pub async fn conversation(peer: &Peer, deny: bool) -> ResumeHandle {
                     assert_eq!(outcome, TurnOutcome::Completed);
                     break;
                 }
+                ProviderEvent::ProviderSubagent { turn_id, event } => {
+                    assert_eq!(peer.spec.provider, ProviderKind::Claude);
+                    assert_eq!(turn_id, id);
+                    assert_eq!(
+                        event,
+                        serde_json::json!({"type":"upsert","id":"child-tool","title":"Claude subagent","description":null,"status":"running","toolCallId":"child-tool"})
+                    );
+                }
                 event => panic!("unexpected conversation event: {event:?}"),
             }
         }

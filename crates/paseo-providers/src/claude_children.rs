@@ -1,9 +1,10 @@
 //! Bounded Claude task protocol vocabulary. Full sidechain projection is a separate contract.
 use crate::contract::{ProviderError, Result};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub(super) struct Tasks {
     tasks: BTreeMap<String, String>,
     statuses: BTreeMap<String, String>,
@@ -11,14 +12,15 @@ pub(super) struct Tasks {
     subtitles: BTreeMap<String, String>,
 }
 
-fn text(value: &Value) -> Option<&str> {
-    value
-        .as_str()
-        .map(|value| {
-            // Released readString uses String.trim: BOM is whitespace, U+0085 is not.
-            value.trim_matches(|ch| matches!(ch, '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'))
-        })
-        .filter(|s| !s.is_empty())
+pub(super) fn trim(value: &str) -> &str {
+    // ECMAScript String.trim / /\s/: BOM is whitespace, U+0085 is not.
+    value.trim_matches(is_space)
+}
+pub(super) fn is_space(ch: char) -> bool {
+    matches!(ch, '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+}
+pub(super) fn text(value: &Value) -> Option<&str> {
+    value.as_str().map(trim).filter(|s| !s.is_empty())
 }
 fn status(value: &Value) -> Option<&'static str> {
     match value.as_str()? {
@@ -30,12 +32,37 @@ fn status(value: &Value) -> Option<&'static str> {
     }
 }
 impl Tasks {
+    pub(super) fn accepts_start(frame: &Value) -> bool {
+        let has_type = frame["task_type"].as_str().is_some_and(|s| !s.is_empty());
+        text(&frame["tool_use_id"]).is_some()
+            && frame["skip_transcript"] != true
+            && if has_type {
+                matches!(
+                    frame["task_type"].as_str(),
+                    Some("local_agent" | "local_workflow")
+                )
+            } else {
+                text(&frame["subagent_type"]).is_some()
+            }
+    }
+    pub(super) fn id(&self, task: &str) -> Option<&str> {
+        self.tasks.get(task).map(String::as_str)
+    }
     pub(super) fn observe(&mut self, frame: &Value, byte_limit: usize) -> Result<Vec<Value>> {
+        self.observe_with_context(frame, byte_limit, None, None)
+    }
+    pub(super) fn observe_with_context(
+        &mut self,
+        frame: &Value,
+        byte_limit: usize,
+        name: Option<&str>,
+        parent: Option<&str>,
+    ) -> Result<Vec<Value>> {
         if frame["type"] != "system" {
             return Ok(vec![]);
         }
         let mut candidate = self.clone();
-        let events = candidate.apply(frame);
+        let events = candidate.apply(frame, name, parent);
         if candidate.tasks.len() > 1024
             || candidate.statuses.len() > 1024
             || candidate
@@ -63,7 +90,7 @@ impl Tasks {
         *self = candidate;
         Ok(events)
     }
-    fn apply(&mut self, frame: &Value) -> Vec<Value> {
+    fn apply(&mut self, frame: &Value, name: Option<&str>, parent: Option<&str>) -> Vec<Value> {
         let Some(task) = frame["task_id"].as_str() else {
             return vec![];
         };
@@ -72,11 +99,7 @@ impl Tasks {
                 return vec![];
             };
             let workflow = frame["task_type"] == "local_workflow";
-            let has_type = frame["task_type"].as_str().is_some_and(|s| !s.is_empty());
-            if frame["skip_transcript"] == true
-                || (has_type && frame["task_type"] != "local_agent" && !workflow)
-                || (!has_type && text(&frame["subagent_type"]).is_none())
-            {
+            if !Self::accepts_start(frame) {
                 return vec![];
             }
             let existing = self.tasks.get(task).cloned();
@@ -88,7 +111,7 @@ impl Tasks {
                 if let Some(title) = if workflow {
                     Some("Workflow")
                 } else {
-                    text(&frame["subagent_type"])
+                    name.or_else(|| text(&frame["subagent_type"]))
                 } {
                     declared["title"] = json!(title);
                     self.titles.insert(id.into(), title.into());
@@ -96,6 +119,9 @@ impl Tasks {
                 }
                 if let Some(description) = text(&frame["description"]) {
                     declared["description"] = json!(description);
+                }
+                if let Some(parent) = parent {
+                    declared["parentSubagentId"] = json!(parent);
                 }
                 events.push(declared);
             } else if self.statuses.get(id).map(String::as_str) != Some("running") {
