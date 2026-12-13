@@ -94,21 +94,65 @@ async fn owned_directory_subscriptions_snapshot_stream_updates_and_release() {
     assert_eq!(update["payload"]["kind"], "upsert");
     assert_eq!(update["payload"]["subscriptionId"], agent_subscription);
 
-    dispatcher.manager().begin_run(agent_id).await.unwrap();
-    let status = tokio::time::timeout(Duration::from_secs(2), async {
+    // Agent and workspace observers run independently. Drain both before
+    // asserting anything about the next ACK on the shared connection.
+    let token = dispatcher.manager().begin_run(agent_id).await.unwrap();
+    for (agent_status, workspace_status) in [("running", "running"), ("idle", "done")] {
+        if agent_status == "idle" {
+            dispatcher
+                .manager()
+                .finish_run(agent_id, token)
+                .await
+                .unwrap();
+        }
+        timeout(Duration::from_secs(3), async {
+            let (mut agent_seen, mut workspace_seen) = (false, false);
+            while !agent_seen || !workspace_seen {
+                let message = json(rx.recv().await.unwrap());
+                let payload = &message["payload"];
+                match message["type"].as_str() {
+                    Some("agent_update") => {
+                        assert_eq!(payload["subscriptionId"], agent_subscription);
+                        assert_eq!(payload["agent"]["id"], agent_id);
+                        assert_eq!(payload["agent"]["status"], agent_status);
+                        agent_seen = true;
+                    }
+                    Some("workspace_update") => {
+                        assert_eq!(payload["subscriptionId"], workspace_subscription);
+                        assert_eq!(payload["workspace"]["id"], workspace["id"]);
+                        assert_eq!(payload["workspace"]["status"], workspace_status);
+                        workspace_seen = true;
+                    }
+                    _ => panic!("unexpected directory message: {message}"),
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+    let archived = dispatcher
+        .dispatch(json!({
+            "type":"archive_agent_request","requestId":"archive","agentId":agent_id
+        }))
+        .await;
+    assert_eq!(archived["type"], "agent_archived");
+    // Archival first cancels outstanding work. The observer can see that
+    // intermediate idle commit before the durable archive marker.
+    let removed = timeout(Duration::from_secs(3), async {
         loop {
             let message = json(rx.recv().await.unwrap());
-            if message["type"] == "agent_update"
-                && message["payload"]["agent"]["id"] == agent_id
-                && message["payload"]["agent"]["status"] == "running"
-            {
+            assert_eq!(message["type"], "agent_update");
+            assert_eq!(message["payload"]["subscriptionId"], agent_subscription);
+            if message["payload"]["kind"] == "remove" {
                 break message;
             }
+            assert_eq!(message["payload"]["agent"]["id"], agent_id);
+            assert_eq!(message["payload"]["agent"]["status"], "idle");
         }
     })
     .await
     .unwrap();
-    assert_eq!(status["payload"]["subscriptionId"], agent_subscription);
+    assert_eq!(removed["payload"]["agentId"], agent_id);
 
     assert!(dispatcher.dispatch_session(json!({
         "type":"subscription.release.request","requestId":"release","subscriptionId":agent_subscription
