@@ -15,7 +15,7 @@
 
 - 只读发布包 `protocol/dist/frame-transport.js` 的 SHA-256 为 `493a116d32bab13db9a82beb7a898d6a6806b57a1a799c1c59990d86e3b2c17a`，`node-frame-codec.js` 为 `f54adab211a385b39338e30d4f6254fce0f780c0d4bd0ef9fac0db6f97af95f3`。历史 SDK 位于 `.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/client`。两版均仅读取发布代码，测试进程使用临时 HOME，不依赖用户登录和本机常驻服务。
 - `cargo test --locked -p paseo-protocol --test frame_transport -j 1` 覆盖 1023/1024 字节、不可压缩回退、UTF-8 跨片、类型隔离、非法标志与序列、截断和解压硬限额。合成 1 MiB 输出在等长限额内成功，少一个字节就拒绝。Rust 使用纯 Rust `miniz_oxide` level 4，互操作按双方解码后的内容和类型判断，不要求与 zlib 逐字节相同。
-- `cargo test --locked -p paseo-daemon --test relay_bridge_e2ee -j 1 frame_codecs` 在声明前后均通过 4 项。隔离回环数据连接使用合成握手密钥。384 KiB 合成请求 ID 在 96 KiB 密文预算下，双向均至少 3 个 ENCODED 应用帧，首个应用帧超过单个 Noise 块容量，逐帧认证解密后复原原文，后续小 RPC 正常。另测无 codec 的 protected 客户端、仅 codec、仅分片、未知 ID、损坏或超限时单连接关闭。
+- `cargo test --locked -p paseo-daemon --test relay_bridge_e2ee -j 1 frame_codecs` 在声明前后均通过 4 项，补入 Base64 交叉验证后共 5 项。隔离回环数据连接使用合成握手密钥。384 KiB 合成请求 ID 在 96 KiB 密文预算下，双向均至少 3 个 ENCODED 应用帧，首个应用帧超过单个 Noise 块容量，逐帧认证解密后复原原文，后续小 RPC 正常。另测无 codec 的 protected 客户端、仅 codec、仅分片、未知 ID、损坏或超限时单连接关闭。
 - `cargo test --locked -p paseo-daemon --test frame_codecs -j 1` 的真实 Node SDK 直连测试通过 4 种配置。v0.21.0 显式协商时验证 1200 KiB 合成 ID 的压缩分片和禁用分片时的 flags=7 单帧，默认本地连接保持文本。v0.18.2 还原无压缩位的原始分片。观察器只检查帧类型和头部，首个 hello、server_info 及后续小消息均为文本。
 - `cargo test --locked -p paseo-daemon --lib -j 1 transport::framing` 用受控 LocalServer 验证二进制 JSON、预序列化推送和普通消息有序交付、提前封装拒绝、服务端未声明时回退，以及编解码并发名额耗尽时关闭连接、丢弃半包。每个连接只等待当前消息，最多 4 个阻塞池作业。取消后已开始的 CPU 作业保留名额至完成，结果随连接丢弃。原有会话通道仍按条数限流，帧层没有另建等待解码的消息队列。
 
@@ -27,7 +27,7 @@
 
 ## 工作区最终验收结果
 
-- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出码 0；887 项通过、0 项失败，覆盖 124 个测试套件/文档测试结果。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出码 0。补入 Base64 用例后的代码提交 `5a465cffaf2a560e7279f6741a1d1c83c488d033` 在 124 个测试套件和文档测试中共 888 项通过、0 项失败、0 项忽略。该次耗时 744 秒，其中 Cargo 编译检查耗时 0.38 秒，超出外层 600 秒限时。
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings` 退出码 0。Cargo 输出一条清单提示：`paseo-providers` 声明了未使用的 `paseo-storage` 依赖。
 - `cargo fmt --all -- --check` 退出码 0。
 
