@@ -443,14 +443,7 @@ impl SessionDispatcher {
                     {
                         context.normalize_timeline_cursor(cursor);
                     }
-                    if matches!(
-                        request["type"].as_str(),
-                        Some(
-                            "fetch_workspaces_request"
-                                | "fetch_agents_request"
-                                | "workspace.label.list.request"
-                        )
-                    ) && request.get("subscribe").is_some()
+                    if is_directory_subscription(&request)
                         && let Some(context) = context
                     {
                         return match context
@@ -2788,6 +2781,18 @@ fn visible(record: &Value, request: &Value) -> bool {
         && (record["background"] != true
             || request["filter"]["includeBackground"] == true
             || request["includeBackground"] == true)
+}
+
+pub(crate) fn is_directory_subscription(request: &Value) -> bool {
+    request.get("subscribe").is_some()
+        && matches!(
+            request["type"].as_str(),
+            Some(
+                "fetch_workspaces_request"
+                    | "fetch_agents_request"
+                    | "workspace.label.list.request"
+            )
+        )
 }
 
 pub(crate) fn reply(kind: &str, payload: Value) -> Value {

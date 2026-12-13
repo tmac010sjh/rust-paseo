@@ -297,6 +297,47 @@ async fn directory_observers_track_membership_beyond_page_and_isolate_connection
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pipelined_legacy_directory_replacement_and_release_follow_socket_order() {
+    let (_home, repo, dispatcher, server) = fixture().await;
+    let workspace_id = workspace(&dispatcher, repo.path()).await;
+    let mut client = tcp(&server, Some(false)).await;
+    client.status_update("main", 1).await;
+
+    // Legacy clients know the ID before the snapshot arrives. They can replace
+    // a query and release the replacement without waiting for either response.
+    for id in ["first", "replacement"] {
+        client
+            .send(json!({
+                "type":"fetch_agents_request", "requestId":id,
+                "subscribe":{"subscriptionId":id}, "filter":{"workspaceId":workspace_id}
+            }))
+            .await;
+    }
+    client.send(json!({
+        "type":"subscription.release.request", "requestId":"release", "subscriptionId":"replacement"
+    })).await;
+    for (request, subscription) in [
+        ("first", "first"),
+        ("replacement", "replacement"),
+        ("release", "replacement"),
+    ] {
+        let message = client.next().await;
+        assert_eq!(message["payload"]["requestId"], request, "{message}");
+        assert_eq!(message["payload"]["subscriptionId"], subscription);
+    }
+    let created = dispatcher
+        .dispatch(json!({
+            "type":"agent.create.request", "requestId":"after-release", "workspaceId":workspace_id,
+            "config":{"provider":"pi", "cwd":repo.path(), "title":"After release"}
+        }))
+        .await;
+    assert_eq!(created["type"], "agent.create.response", "{created}");
+    client.quiet().await;
+    client.close().await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn negotiated_owned_events_have_two_ids_source_isolation_and_release_fences() {
     let (home, repo, dispatcher, server) = fixture().await;
     workspace(&dispatcher, repo.path()).await;
