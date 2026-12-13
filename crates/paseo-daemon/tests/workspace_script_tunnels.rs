@@ -307,6 +307,75 @@ async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
 }
 
 #[tokio::test]
+async fn host_policy_rejects_unsafe_grants_and_enforces_size_and_count_limits() {
+    async fn rejected(f: &Fixture) {
+        let Err(error) = SessionDispatcher::open(&f.home).await else {
+            panic!("invalid policy admitted");
+        };
+        assert_eq!(error.code, "INVALID_REQUEST");
+        assert_eq!(error.message, "Invalid workspace service policy");
+        assert!(!f.cwd.join("starts").exists());
+    }
+
+    let f = Fixture::new();
+    let policy = f.home.join("workspace-services.json");
+    let saved = f.home.join("original.json");
+    fs::set_permissions(&policy, fs::Permissions::from_mode(0o644)).unwrap();
+    rejected(&f).await;
+    fs::set_permissions(&policy, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::rename(&policy, &saved).unwrap();
+    symlink(&saved, &policy).unwrap();
+    rejected(&f).await;
+    fs::remove_file(&policy).unwrap();
+    fs::rename(saved, &policy).unwrap();
+
+    let grant = json!({"workspaceId":WORKSPACE,"cwd":f.cwd,"scriptName":"web","argv":[f.program]});
+    let other = f.cwd.join("subdir");
+    fs::create_dir(&other).unwrap();
+    let mut conflicting = grant.clone();
+    conflicting["scriptName"] = json!("other");
+    conflicting["cwd"] = json!(other);
+    for second in [grant.clone(), conflicting] {
+        fs::write(&policy, json!([grant, second]).to_string()).unwrap();
+        rejected(&f).await;
+    }
+
+    // Both copies are the inert test peer. One is inside the repo, the other
+    // has a forbidden shell name outside it. Neither should ever be launched.
+    let local = f.cwd.join("service");
+    let shell = f.program.with_file_name("sh");
+    fs::copy(&f.program, &local).unwrap();
+    fs::copy(&f.program, &shell).unwrap();
+    for argv in [json!([local]), json!([shell]), json!([f.program, ";"])] {
+        let mut invalid = grant.clone();
+        invalid["argv"] = argv;
+        fs::write(&policy, json!([invalid]).to_string()).unwrap();
+        rejected(&f).await;
+    }
+
+    let mut grants = Vec::new();
+    for i in 0..17 {
+        let mut item = grant.clone();
+        item["scriptName"] = json!(format!("web{i}"));
+        grants.push(item);
+    }
+    fs::write(&policy, serde_json::to_vec(&grants).unwrap()).unwrap();
+    rejected(&f).await;
+    grants.pop();
+    let mut bytes = serde_json::to_vec(&grants).unwrap();
+    bytes.resize(64 * 1024 + 1, b' ');
+    fs::write(&policy, &bytes).unwrap();
+    rejected(&f).await;
+    fs::write(&policy, &bytes[..64 * 1024]).unwrap();
+    SessionDispatcher::open(&f.home)
+        .await
+        .unwrap()
+        .shutdown()
+        .await;
+    assert!(!f.cwd.join("starts").exists());
+}
+
+#[tokio::test]
 async fn rejected_auth_identity_config_and_malformed_inputs_do_not_launch() {
     let f = Fixture::new();
     let server = f.serve().await;
