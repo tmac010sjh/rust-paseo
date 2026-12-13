@@ -335,10 +335,21 @@ impl SessionDispatcher {
         }})
     }
 
+    pub(crate) async fn directory_snapshot(&self, request: &Value) -> Value {
+        let id = request["requestId"].as_str().unwrap_or("invalid-request");
+        let kind = request["type"].as_str().unwrap_or("invalid");
+        let result = if kind == "fetch_workspaces_request" {
+            self.list_workspaces(request).await
+        } else {
+            self.list_agents(request).await
+        };
+        result.unwrap_or_else(|error| rpc_error(id, kind, error))
+    }
+
     /// Both ingress and egress pass the same schemas as the official Node client.
     /// Unsupported requests fail explicitly and do not perform a partial side effect.
     pub async fn dispatch(&self, request: Value) -> Value {
-        self.dispatch_inner(request, None)
+        self.dispatch_inner(request, None, None)
             .await
             .expect("standalone response")
     }
@@ -374,17 +385,19 @@ impl SessionDispatcher {
     }
 
     pub(crate) async fn dispatch_session(
-        &self,
+        self: &Arc<Self>,
         request: Value,
-        context: &crate::session_context::SessionContext,
+        context: &Arc<crate::session_context::SessionContext>,
     ) -> Option<Value> {
-        self.dispatch_inner(request, Some(context)).await
+        self.dispatch_inner(request, Some(context), Some(self.clone()))
+            .await
     }
 
     async fn dispatch_inner(
         &self,
         request: Value,
-        context: Option<&crate::session_context::SessionContext>,
+        context: Option<&Arc<crate::session_context::SessionContext>>,
+        dispatcher: Option<Arc<Self>>,
     ) -> Option<Value> {
         if context.is_some_and(|context| {
             context
@@ -418,6 +431,31 @@ impl SessionDispatcher {
                     {
                         context.normalize_timeline_cursor(cursor);
                     }
+                    if request["type"] == "workspace.label.list.request"
+                        && let Some(context) = context
+                    {
+                        return match context.subscribe_labels(&request).await {
+                            Ok(()) => None,
+                            Err(error) => Some(rpc_error(&request_id, &request_type, error)),
+                        };
+                    }
+                    if matches!(
+                        request["type"].as_str(),
+                        Some("fetch_workspaces_request" | "fetch_agents_request")
+                    ) && request.get("subscribe").is_some()
+                        && let Some(context) = context
+                    {
+                        return match context
+                            .subscribe_directory(
+                                dispatcher.clone().expect("live dispatcher"),
+                                &request,
+                            )
+                            .await
+                        {
+                            Ok(()) => None,
+                            Err(error) => Some(rpc_error(&request_id, &request_type, error)),
+                        };
+                    }
                     if context.is_some_and(|context| context.owned)
                         && matches!(
                             request["type"].as_str(),
@@ -434,7 +472,7 @@ impl SessionDispatcher {
                     } else if request["type"] == "daemon.auth.password.set.request" {
                         crate::password_management::set(
                             self.password_store.get(),
-                            context,
+                            context.map(Arc::as_ref),
                             &request,
                         )
                         .await
@@ -730,6 +768,10 @@ impl SessionDispatcher {
                     json!({"requestId":id,"projects":projects}),
                 ))
             }
+            "workspace.label.list.request" => Ok(reply(
+                "workspace.label.list.response",
+                json!({"requestId":id,"labels":[],"sync":{"mode":"snapshot","generation":Uuid::new_v4().to_string(),"headSeq":0,"removals":[]}}),
+            )),
             "project.add.request" => {
                 let result = self.directory.add_project(text(request, "cwd")?).await;
                 let (project, error, code) = match result {
@@ -2629,9 +2671,9 @@ fn visible(record: &Value, request: &Value) -> bool {
 }
 
 fn reject_subscriptions(request: &Value) -> Result<()> {
-    if request.get("subscribe").is_some() || request.get("sync").is_some() {
+    if request.get("subscribe").is_some() {
         Err(DispatchError::unsupported(
-            "Directory subscriptions and incremental sync are not integrated yet",
+            "Directory subscriptions require a live session",
         ))
     } else {
         Ok(())

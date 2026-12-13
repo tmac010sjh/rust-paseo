@@ -16,6 +16,140 @@ fn json(frame: SessionFrame) -> Value {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owned_directory_subscriptions_snapshot_stream_updates_and_release() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let workspace = dispatcher
+        .dispatch(json!({
+            "type":"workspace.create.request","requestId":"workspace",
+            "source":{"kind":"directory","path":cwd.path()},"title":"before"
+        }))
+        .await["payload"]["workspace"]
+        .clone();
+    let agent_id = "00000000-0000-4000-8000-000000000881";
+    let created = dispatcher
+        .dispatch(json!({
+            "type":"agent.create.request","requestId":"agent","agentId":agent_id,
+            "workspaceId":workspace["id"],"config":{"provider":"pi","cwd":cwd.path(),"title":"seed"}
+        }))
+        .await;
+    assert_eq!(created["type"], "agent.create.response", "{created}");
+
+    let (output, mut rx) = SessionOutput::channel(32);
+    let context = SessionContext::with_ownership(output, false, true);
+    assert!(
+        dispatcher
+            .dispatch_session(
+                json!({
+                    "type":"fetch_agents_request","requestId":"agents","subscribe":{},
+                    "filter":{"workspaceId":workspace["id"]}
+                }),
+                &context
+            )
+            .await
+            .is_none()
+    );
+    let agents = json(rx.recv().await.unwrap());
+    assert_eq!(agents["type"], "fetch_agents_response");
+    assert_eq!(agents["payload"]["entries"].as_array().unwrap().len(), 1);
+    let agent_subscription = agents["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert!(dispatcher.dispatch_session(json!({
+        "type":"fetch_workspaces_request","requestId":"workspaces","subscribe":{"subscriptionId":"legacy-value"}
+    }), &context).await.is_none());
+    let workspaces = json(rx.recv().await.unwrap());
+    assert_eq!(workspaces["type"], "fetch_workspaces_response");
+    assert_eq!(workspaces["payload"]["entries"][0]["id"], workspace["id"]);
+    let workspace_subscription = workspaces["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(
+        workspace_subscription, "legacy-value",
+        "owned hosts assign subscription IDs"
+    );
+
+    let second = dispatcher.dispatch(json!({
+        "type":"agent.create.request","requestId":"second","agentId":"00000000-0000-4000-8000-000000000882",
+        "workspaceId":workspace["id"],"config":{"provider":"pi","cwd":cwd.path(),"title":"arrived"}
+    })).await;
+    assert_eq!(second["type"], "agent.create.response", "{second}");
+    let update = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let message = json(rx.recv().await.unwrap());
+            if message["type"] == "agent_update"
+                && message["payload"]["agent"]["id"] == "00000000-0000-4000-8000-000000000882"
+            {
+                break message;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(update["payload"]["kind"], "upsert");
+    assert_eq!(update["payload"]["subscriptionId"], agent_subscription);
+
+    dispatcher.manager().begin_run(agent_id).await.unwrap();
+    let status = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let message = json(rx.recv().await.unwrap());
+            if message["type"] == "agent_update"
+                && message["payload"]["agent"]["id"] == agent_id
+                && message["payload"]["agent"]["status"] == "running"
+            {
+                break message;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(status["payload"]["subscriptionId"], agent_subscription);
+
+    assert!(dispatcher.dispatch_session(json!({
+        "type":"subscription.release.request","requestId":"release","subscriptionId":agent_subscription
+    }), &context).await.is_none());
+    let released = json(rx.recv().await.unwrap());
+    assert_eq!(
+        released,
+        json!({"type":"subscription.release.response","payload":{"requestId":"release","subscriptionId":agent_subscription}})
+    );
+    context.shutdown();
+    dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn directory_sync_requests_fall_back_to_full_snapshot_without_claiming_sync_support() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let created = dispatcher
+        .dispatch(json!({
+            "type":"workspace.create.request","requestId":"workspace",
+            "source":{"kind":"directory","path":cwd.path()}
+        }))
+        .await;
+    assert_eq!(created["type"], "workspace.create.response");
+    let response = dispatcher
+        .dispatch(json!({
+            "type":"fetch_workspaces_request","requestId":"sync",
+            "sync":{"generation":"expired","afterSeq":42}
+        }))
+        .await;
+    assert_eq!(response["type"], "fetch_workspaces_response", "{response}");
+    assert_eq!(response["payload"]["entries"].as_array().unwrap().len(), 1);
+    assert!(response["payload"]["sync"].is_null());
+    assert_eq!(
+        dispatcher.initial_state()["payload"]["features"]["directorySync"],
+        false
+    );
+    dispatcher.shutdown().await;
+}
+
 #[test]
 fn legacy_rewind_cursors_decode_only_the_released_positive_decimal_suffix() {
     let (output, _rx) = SessionOutput::channel(1);

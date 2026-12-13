@@ -210,6 +210,251 @@ impl SessionContext {
         }
     }
 
+    pub async fn subscribe_labels(self: &Arc<Self>, request: &Value) -> Result<()> {
+        let requested = request["subscribe"]["subscriptionId"]
+            .as_str()
+            .map(str::trim)
+            .filter(|id| !id.is_empty());
+        let id = format!("sub_{}", uuid::Uuid::new_v4().simple());
+        let response_id = if self.owned {
+            id.clone()
+        } else {
+            requested.unwrap_or(&id).to_owned()
+        };
+        let mut payload = json!({
+            "requestId":request["requestId"], "labels":[],
+            "sync":{"mode":"snapshot","generation":uuid::Uuid::new_v4().to_string(),"headSeq":0,"removals":[]}
+        });
+        if request.get("subscribe").is_some() {
+            payload["subscriptionId"] = json!(response_id);
+        }
+        self.outbound
+            .try_send(reply("workspace.label.list.response", payload))
+            .map_err(|_| {
+                self.stopping.send_replace(true);
+                DispatchError::conflict("Session output queue is full")
+            })?;
+        if request.get("subscribe").is_some() {
+            let mut tasks = self.tasks.lock().unwrap();
+            tasks.retain(|_, values| values.iter().any(|task| !task.is_finished()));
+            if self.closed.load(Ordering::Acquire) || tasks.len() >= 32 {
+                return Err(DispatchError::conflict("Too many directory subscriptions"));
+            }
+            if !self.owned {
+                let keys: Vec<_> = tasks
+                    .keys()
+                    .filter(|key| key.starts_with("directory:") && key.ends_with(":labels"))
+                    .cloned()
+                    .collect();
+                for key in keys {
+                    if let Some(prior) = tasks.remove(&key) {
+                        for task in prior {
+                            task.abort();
+                        }
+                    }
+                }
+            }
+            let task_id = format!("directory:{id}:labels");
+            let stopping = self.stopping.clone();
+            let mut stop = stopping.subscribe();
+            let task = tokio::spawn(async move {
+                let _ = stop.changed().await;
+            });
+            tasks.entry(task_id).or_default().push(task);
+            drop(tasks);
+        }
+        Ok(())
+    }
+
+    pub async fn subscribe_directory(
+        self: &Arc<Self>,
+        dispatcher: Arc<crate::dispatch::SessionDispatcher>,
+        request: &Value,
+    ) -> Result<()> {
+        let kind = request["type"]
+            .as_str()
+            .expect("validated directory request");
+        let family = if kind == "fetch_workspaces_request" {
+            "workspaces"
+        } else {
+            "agents"
+        };
+        let requested = request["subscribe"]["subscriptionId"]
+            .as_str()
+            .map(str::trim)
+            .filter(|id| !id.is_empty());
+        let id = format!("sub_{}", uuid::Uuid::new_v4().simple());
+        let response_id = if self.owned {
+            id.clone()
+        } else {
+            requested.unwrap_or(&id).to_owned()
+        };
+        let mut initial_request = request.clone();
+        initial_request
+            .as_object_mut()
+            .expect("validated request")
+            .remove("subscribe");
+        // Incremental directory cursors are deliberately not advertised. A request
+        // carrying an old cursor receives the current protocol-valid snapshot.
+        initial_request
+            .as_object_mut()
+            .expect("validated request")
+            .remove("sync");
+        let mut snapshot = dispatcher.directory_snapshot(&initial_request).await;
+        if snapshot["type"] == "rpc_error" {
+            self.outbound
+                .try_send(snapshot)
+                .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+            return Ok(());
+        }
+        let payload = snapshot
+            .get_mut("payload")
+            .expect("directory response payload");
+        payload["subscriptionId"] = json!(response_id);
+        self.outbound.try_send(snapshot.clone()).map_err(|_| {
+            self.stopping.send_replace(true);
+            DispatchError::conflict("Session output queue is full")
+        })?;
+
+        let mut tasks = self.tasks.lock().unwrap();
+        tasks.retain(|_, values| values.iter().any(|task| !task.is_finished()));
+        // Legacy clients replace subscriptions per family; unrelated observations stay live.
+        if !self.owned {
+            let keys: Vec<_> = tasks
+                .keys()
+                .filter(|key| key.starts_with("directory:") && key.ends_with(&format!(":{family}")))
+                .cloned()
+                .collect();
+            for key in keys {
+                if let Some(prior) = tasks.remove(&key) {
+                    for task in prior {
+                        task.abort();
+                    }
+                }
+            }
+        }
+        if self.closed.load(Ordering::Acquire) || tasks.len() >= 32 {
+            return Err(DispatchError::conflict("Too many directory subscriptions"));
+        }
+        let mut previous = snapshot["payload"].clone();
+        // Never put directory reads or socket writes under the registry lock.
+        let output = self.outbound.clone();
+        let stopping = self.stopping.clone();
+        let mut stop = stopping.subscribe();
+        let owners = Arc::downgrade(&self.tasks);
+        let owned = self.owned;
+        let task_id = format!("directory:{id}:{family}");
+        let producer_task_id = task_id.clone();
+        let handle = tokio::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(150));
+            interval.tick().await;
+            loop {
+                tokio::select! { biased; _ = stop.changed() => break, _ = interval.tick() => {} }
+                let current = dispatcher.directory_snapshot(&initial_request).await;
+                if current["type"]
+                    != if family == "workspaces" {
+                        "fetch_workspaces_response"
+                    } else {
+                        "fetch_agents_response"
+                    }
+                {
+                    continue;
+                }
+                let current = current["payload"].clone();
+                let previous_entries = previous["entries"].as_array().cloned().unwrap_or_default();
+                let current_entries = current["entries"].as_array().cloned().unwrap_or_default();
+                let key = |entry: &Value| {
+                    if family == "workspaces" {
+                        entry["id"].as_str().unwrap_or("").to_owned()
+                    } else {
+                        entry["agent"]["id"].as_str().unwrap_or("").to_owned()
+                    }
+                };
+                let old: std::collections::BTreeMap<_, _> = previous_entries
+                    .iter()
+                    .map(|entry| (key(entry).to_owned(), entry))
+                    .collect();
+                let new: std::collections::BTreeMap<_, _> = current_entries
+                    .iter()
+                    .map(|entry| (key(entry).to_owned(), entry))
+                    .collect();
+                let mut events = Vec::new();
+                for (entry_id, entry) in &new {
+                    if old.get(entry_id).is_none_or(|previous| *previous != *entry) {
+                        let mut payload = if family == "workspaces" {
+                            json!({"kind":"upsert","workspace":entry})
+                        } else {
+                            json!({"kind":"upsert","agent":entry["agent"],"project":entry["project"]})
+                        };
+                        if owned {
+                            payload["subscriptionId"] = json!(response_id);
+                        }
+                        events.push(reply(
+                            if family == "workspaces" {
+                                "workspace_update"
+                            } else {
+                                "agent_update"
+                            },
+                            payload,
+                        ));
+                    }
+                }
+                for entry_id in old.keys().filter(|entry_id| !new.contains_key(*entry_id)) {
+                    let mut payload = if family == "workspaces" {
+                        let workspace = old.get(entry_id).expect("removed snapshot row");
+                        let project_id = workspace["projectId"].as_str().unwrap_or("");
+                        let empty_project =
+                            current["emptyProjects"].as_array().and_then(|projects| {
+                                projects
+                                    .iter()
+                                    .find(|project| project["projectId"] == project_id)
+                            });
+                        let mut payload = json!({"kind":"remove","id":entry_id});
+                        if let Some(empty_project) = empty_project {
+                            payload["emptyProject"] = empty_project.clone();
+                        }
+                        payload
+                    } else {
+                        json!({"kind":"remove","agentId":entry_id})
+                    };
+                    if owned {
+                        payload["subscriptionId"] = json!(response_id);
+                    }
+                    events.push(reply(
+                        if family == "workspaces" {
+                            "workspace_update"
+                        } else {
+                            "agent_update"
+                        },
+                        payload,
+                    ));
+                }
+                let empty_changed =
+                    family == "workspaces" && previous["emptyProjects"] != current["emptyProjects"];
+                if !events.is_empty() || empty_changed {
+                    let Some(owners) = owners.upgrade() else {
+                        break;
+                    };
+                    let owners = owners.lock().unwrap();
+                    if !owners.contains_key(&producer_task_id) {
+                        break;
+                    }
+                    drop(owners);
+                    for event in events {
+                        if output.try_send(event).is_err() {
+                            stopping.send_replace(true);
+                            return;
+                        }
+                    }
+                    previous = current;
+                }
+            }
+        });
+        tasks.entry(task_id).or_default().push(handle);
+        drop(tasks);
+        Ok(())
+    }
+
     pub async fn subscribe(&self, timeline: &DurableTimeline, request: &Value) -> Result<()> {
         let _serial = self.serial.lock().await;
         let ids = request["agentIds"]
@@ -437,8 +682,12 @@ impl SessionContext {
             .expect("validated subscription ID");
         for owners in [&self.tasks, &self.creation_tasks] {
             let mut owners = owners.lock().unwrap();
-            if let Some(tasks) = owners.remove(id) {
-                for task in tasks {
+            let key = owners
+                .keys()
+                .find(|key| *key == id || key.starts_with(&format!("directory:{id}:")))
+                .cloned();
+            if let Some(key) = key.and_then(|key| owners.remove(&key).map(|tasks| (key, tasks))) {
+                for task in key.1 {
                     task.abort();
                 }
                 self.release_ack(request)?;
