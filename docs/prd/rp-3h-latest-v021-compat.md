@@ -676,3 +676,11 @@ Provider全目标首跑在旧`provider_coexistence`夹具处准确失败：旧he
 本轮已扩展独立Node向量至31类105步，额外覆盖heartbeat不派生child、被过滤重宣告不增加alias、null结果仍完成及legacy摘要160个UTF-16单元截断；缓存仅按实际parent assistant输入更新，不能把sidechain工具输入当作Agent全局cache证据。JS截断恰好分裂代理对时Rust/JSON不能表示孤立surrogate，本阶段明确拒绝并保留原状态，不用替换字符冒充相等。Provider新增容量/别名/超大正文/Unicode拒绝后可重试回归。真实WS增强已通过当前阶段构建，固定新SHA仍须完整复验；本阶段常用Read/Shell映射未覆盖所有XML输出或特殊schema，只能称为已冻结向量范围。
 
 全部新增别名、工具输入、owner、活动sidechain、running/completed调用、legacy描述符均纳入每会话1024项/标识1024字节及总字节限额，按clone→apply→validate→commit拒绝超限，错误不得毒化身份/去重。task终态清除对应sidechain工具状态，但保留会话canonical别名；turn清理和跨turn背景生命周期、磁盘恢复映射、model/effort完整presentation、Workflow文件结果及父Task合成/settled卡仍需独立验收。此阶段仅确认child事件，不能以过滤掉父卡后的Oracle称为完整AgentSession等价；最终真实WS验证须确认正文/工具持久读取与父正文隔离。providerSubagents/projectedSubagentTimeline/providerSubagentNesting/timelineRewindOperations继续关闭。
+
+## 65. 第51轮生命周期回归收口与child Edit detail（实现前）
+
+蜂群圆桌#11已采纳`584517a`的Write专用映射，冻结矩阵为32类108步。旧`200508e`的22步固定门禁实际在workspace第二步失败：`w22_runtime`的completed EOF/exit/crash夹具包含legacy child stream delta，发布tracker会产生一条默认描述符，旧断言却拒绝所有ProviderSubagent。与§64一致，修复只允许Claude/completed阶段、当前turn、精确child-tool默认upsert，并要求恰好一次；Codex和idle/running不得出现，父文本、尾帧、失败/完成次数、pending清空及进程回收继续严格断言。旧门禁失败记录和摘要保留，不能将200508e说成已通过。新的本轮固定门禁使用当前32/108而非旧31/105计数，源码变化须重新固定SHA验证。
+
+继续补齐核心文件编辑工具的child-only detail：按发布`ToolEditInputSchema`/`ToolEditOutputSchema`/`toEditToolDetail`覆盖Edit、MultiEdit、multi_edit、edit、apply_patch、apply_diff、str_replace_editor七个名称，保持path/file_path/filePath的路径优先级、ECMAScript trim、old/new/diff别名优先级。输出可为path对象、非空files数组（逐项验证但只选第一项）或无path的文本字段对象；字符串output不属于发布Edit schema，必须回退unknown，不能自行解析成功文案。input/output可null；流式参数未齐时显示空edit，真正结果到达后严格按schema选择detail或保留原始unknown。输入优先于输出，即使空白路径会使转换失败，也不得偷偷改用输出路径。
+
+独立Node Oracle先冻结所有七个别名的运行/完成/失败、stream参数补全、path/output/files/字段优先级和坏类型回退，再由Rust codec逐步对拍。diff按发布helper的12000个UTF-16单元上限截断并追加实际剩余单元数；正好切开surrogate的JSON无法无损表示，沿§64明确拒绝整帧且保留旧状态，补重试测试，不能用替换字符冒充等价。扩展后需真实WS验证编辑detail持久读取与父正文隔离，随后在干净固定提交上跑workspace/all-targets、严格Clippy/fmt及两版SDK/child门禁，独立核验日志摘要后归档。此阶段不包含完整search/fetch/其他专用卡、presentation、恢复/跨turn背景与公开rewind，相关feature继续关闭；最终SDK/CLI/Relay总门禁及三轮性能仍待完成。
