@@ -28,4 +28,23 @@
 
 ## 验收
 
-在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。无外网、真实模型、生产 Relay、生产 home 或 6767。固定 `CARGO_INCREMENTAL=0`、`CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels`、`RUST_TEST_THREADS=1`。执行 `cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check`。提交 SHA 和脱敏结果随交接提供。
+在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。无外网、真实模型、生产 Relay、生产 home 或 6767。
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_NET_OFFLINE=true RUST_TEST_THREADS=1
+export CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels
+cargo test --locked --workspace -j 1
+cargo test --locked --workspace --test workspace_script_tunnels -j 1 -- --include-ignored
+cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings
+cargo fmt --all -- --check
+```
+
+第二条命令包含默认忽略的 Node 专项，依赖本机只读的上游 0.21.0 安装。Rust 测试创建临时 home、目录、合成服务和随机回环监听，通过私有测试准入启动两次 daemon，分别验证缺少策略和显式启用。`sdk.mjs` 清空继承环境后使用官方 SDK，经真实 WebSocket 请求 Rust。官方 `WorkspaceScriptsService` 用临时 `paseo.json`、同一个服务进程的运行记录和 SDK 打开的实际监听地址投影状态。逐字段比较运行、就绪和关闭的 script，对照权限、未运行、未知 provider、重复打开和重复关闭。真实字节经第二个回环端口往返。全程不启动 Node daemon。
+
+## 脱敏验证记录
+
+实现与测试固定在 `4819925b79fe0f6a5403e1aad8a3ebaf36c6e086`。后续仅补台账及本节记录。移除本任务条目后，版本化并行配置与 `ff0aa60` 按 JSON 比较完全一致。
+
+- 最新构建的 `workspace_scripts::tunnel::tests` 通过 2 项。双向流在 close 后返回 EOF，重复关闭可并发等待。暂停 Tokio 时钟验证等待取消、30 秒超时、清理重试及已退役实例拒绝再次打开。
+- `workspace_script_tunnels` 含官方 SDK 共 5 项通过。额外连续 3 轮执行默认 4 个 Rust 用例，12 次通过。覆盖未授权及坏配置零启动、目录替换、命令权限变更、并发 open 仅一份转发、连接中与 ready 推送、重连、进程退出、归档和重启。其他进程占用目标端口时没有收到探测，服务恢复监听后可再打开。
+- 早期整工作区首跑在 `provider_dispatch.rs:429` 的时间线条数断言失败，实际 3 条，预期 4 条。同一构建单独复跑通过。未修改该测试或 Provider 代码。
