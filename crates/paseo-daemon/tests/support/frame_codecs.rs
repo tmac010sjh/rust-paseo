@@ -73,6 +73,9 @@ async fn protected_chunks_are_individually_sealed_and_obey_the_ciphertext_budget
     assert_eq!(info.kind, FrameKind::Text);
     let initial: Value = serde_json::from_slice(&info.data).unwrap();
     assert_eq!(initial["message"]["payload"]["status"], "server_info");
+    let features = &initial["message"]["payload"]["features"];
+    assert_eq!(features["frameCodecs"], json!(["deflate-raw"]));
+    assert_eq!(features["binaryChunkingV1"], true);
 
     let maximum = 1024 * 1024;
     let frame_bytes = max_secured_plaintext_byte_length(WIRE as u64) as usize;
