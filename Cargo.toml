@@ -15,6 +15,10 @@ members = [
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
+description = "Pure-Rust, wire-compatible Paseo daemon, relay transport, and CLI."
+repository = "https://github.com/tmac010sjh/rust-paseo"
+keywords = ["paseo", "tokio", "websocket", "daemon"]
+categories = ["command-line-utilities", "network-programming"]
 
 [workspace.dependencies]
 paseo-protocol = { path = "crates/paseo-protocol" }
@@ -24,3 +28,6 @@ paseo-git = { path = "crates/paseo-git" }
 paseo-pty = { path = "crates/paseo-pty" }
 paseo-providers = { path = "crates/paseo-providers" }
 paseo-daemon = { path = "crates/paseo-daemon" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = { version = "1", default-features = false, features = ["std", "perf"] }

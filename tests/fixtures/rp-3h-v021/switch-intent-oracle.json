@@ -1,0 +1,249 @@
+{
+  "reference": "0.21.0",
+  "scope": "released AgentTimeline + memory backend switch intent/commit operations, not disk crash recovery",
+  "network": false,
+  "external_models": false,
+  "cases": [
+    {
+      "name": "initial-source",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "begin-reserves-without-consuming-sequence",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "preparing",
+          "messageId": "switch-message",
+          "toProvider": "codex"
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "second-switch-rejected",
+      "error": "TimelineProviderSwitchPendingError",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "preparing",
+          "messageId": "switch-message",
+          "toProvider": "codex"
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "rewind-rejected-while-preparing",
+      "error": "TimelineProviderSwitchPendingError",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "preparing",
+          "messageId": "switch-message",
+          "toProvider": "codex"
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "wrong-id-cleanup-is-no-op",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "preparing",
+          "messageId": "switch-message",
+          "toProvider": "codex"
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "wrong-id-commit-is-absent",
+      "result": "absent",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "preparing",
+          "messageId": "switch-message",
+          "toProvider": "codex"
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "backend-failure-keeps-preparing-and-sequence",
+      "error": "Error",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "preparing",
+          "messageId": "switch-message",
+          "toProvider": "codex"
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "abandon-preparing-keeps-history",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "switch-rejected-while-rewinding",
+      "error": "TimelineRewindPendingError",
+      "head": {
+        "seq": 1,
+        "size": 1,
+        "activeSegmentStartSeq": 0,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": true
+      }
+    },
+    {
+      "name": "commit-advances-marker-and-segment-before-publication",
+      "result": "committed",
+      "published": 1,
+      "head": {
+        "seq": 2,
+        "size": 2,
+        "activeSegmentStartSeq": 2,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "marker_committed",
+          "messageId": "switch-message",
+          "toProvider": "codex",
+          "markerSeq": 2
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "abandon-cannot-erase-committed-switch",
+      "head": {
+        "seq": 2,
+        "size": 2,
+        "activeSegmentStartSeq": 2,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "marker_committed",
+          "messageId": "switch-message",
+          "toProvider": "codex",
+          "markerSeq": 2
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "rewind-rejected-while-committed",
+      "error": "TimelineProviderSwitchPendingError",
+      "head": {
+        "seq": 2,
+        "size": 2,
+        "activeSegmentStartSeq": 2,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "marker_committed",
+          "messageId": "switch-message",
+          "toProvider": "codex",
+          "markerSeq": 2
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "complete-only-clears-intent",
+      "head": {
+        "seq": 2,
+        "size": 2,
+        "activeSegmentStartSeq": 2,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "complete-is-idempotent",
+      "head": {
+        "seq": 2,
+        "size": 2,
+        "activeSegmentStartSeq": 2,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "source-rewind-rejected-after-switch",
+      "error": "TimelineRewindSegmentBoundaryError",
+      "head": {
+        "seq": 2,
+        "size": 2,
+        "activeSegmentStartSeq": 2,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "publish-failure-does-not-rollback-marker",
+      "result": "unpublished",
+      "head": {
+        "seq": 3,
+        "size": 3,
+        "activeSegmentStartSeq": 3,
+        "retirementCount": 0,
+        "switch": {
+          "phase": "marker_committed",
+          "messageId": "switch-again",
+          "toProvider": "pi",
+          "markerSeq": 3
+        },
+        "rewindOpen": false
+      }
+    },
+    {
+      "name": "publish-failure-can-complete",
+      "head": {
+        "seq": 3,
+        "size": 3,
+        "activeSegmentStartSeq": 3,
+        "retirementCount": 0,
+        "switch": null,
+        "rewindOpen": false
+      }
+    }
+  ]
+}

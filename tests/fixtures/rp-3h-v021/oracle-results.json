@@ -1,0 +1,1162 @@
+[
+  {
+    "name": "hello optional new capabilities",
+    "schema": "WSHelloMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "hello",
+          "clientId": "fixture-client",
+          "clientType": "cli",
+          "protocolVersion": 1,
+          "capabilities": {
+            "frame_codecs": [
+              "deflate-raw"
+            ],
+            "timeline_rewind_operations": true,
+            "timeline_provider_switches": true
+          }
+        }
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "hello",
+          "clientId": "fixture-client",
+          "clientType": "cli",
+          "protocolVersion": 1,
+          "clientInfo": {
+            "name": "fixture client",
+            "appKind": "fixture"
+          },
+          "capabilities": {
+            "timeline_rewind_operations": true,
+            "timeline_provider_switches": true,
+            "frame_codecs": [
+              "deflate-raw"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "hello invalid codec id",
+    "schema": "WSHelloMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "hello",
+          "clientId": "fixture-client",
+          "clientType": "cli",
+          "protocolVersion": 1,
+          "capabilities": {
+            "frame_codecs": [
+              ""
+            ]
+          }
+        }
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "capabilities",
+              "frame_codecs",
+              0
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "evolvable hello rejection",
+    "schema": "WSHelloRejectedMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "reason"
+            ]
+          },
+          {
+            "code": "invalid_value",
+            "path": [
+              "accepts",
+              0
+            ]
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "hello.rejected",
+          "reason": "future_reason",
+          "accepts": [
+            "future_auth"
+          ],
+          "message": "fixture rejection"
+        }
+      }
+    }
+  },
+  {
+    "name": "hello rejection accepts is optional",
+    "schema": "WSHelloRejectedMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "accepts"
+            ]
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "hello.rejected",
+          "reason": "incompatible_protocol"
+        }
+      }
+    }
+  },
+  {
+    "name": "hello rejection empty reason rejected",
+    "schema": "WSHelloRejectedMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "reason"
+            ]
+          },
+          {
+            "code": "invalid_type",
+            "path": [
+              "accepts"
+            ]
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "reason"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fetch one workspace",
+    "schema": "FetchWorkspaceRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "fetch_workspace_request",
+          "requestId": "fixture-r",
+          "workspaceId": "fixture-w"
+        }
+      }
+    }
+  },
+  {
+    "name": "fetch workspace missing id",
+    "schema": "FetchWorkspaceRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "workspaceId"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fetch workspace strips unsupported forceRefresh",
+    "schema": "FetchWorkspaceRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "fetch_workspace_request",
+          "requestId": "fixture-r",
+          "workspaceId": "fixture-w"
+        }
+      }
+    }
+  },
+  {
+    "name": "archive list bounded query",
+    "schema": "WorkspaceArchiveListRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "workspace.archive.list.request",
+          "requestId": "fixture-r",
+          "limit": 200,
+          "query": "中文",
+          "workspaceId": "fixture-w",
+          "includeBackground": false
+        }
+      }
+    }
+  },
+  {
+    "name": "archive list limit is required",
+    "schema": "WorkspaceArchiveListRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "limit"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "archive list limit overflow",
+    "schema": "WorkspaceArchiveListRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_big",
+            "path": [
+              "limit"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "archive list zero limit",
+    "schema": "WorkspaceArchiveListRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "limit"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "archive list response",
+    "schema": "WorkspaceArchiveListResponseSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "workspace.archive.list.response",
+          "payload": {
+            "requestId": "fixture-r",
+            "workspaces": [
+              {
+                "workspaceId": "fixture-w",
+                "projectId": "fixture-p",
+                "projectName": "fixture",
+                "name": "fixture",
+                "branch": null,
+                "archivedAt": "2026-01-01T00:00:00Z",
+                "agents": [
+                  {
+                    "id": "fixture-a",
+                    "title": null,
+                    "provider": "pi"
+                  }
+                ]
+              }
+            ],
+            "hasMore": false
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "archive response requires hasMore",
+    "schema": "WorkspaceArchiveListResponseSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "payload",
+              "hasMore"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "archived agents discovery",
+    "schema": "FetchAgentsRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "sort",
+              0,
+              "key"
+            ]
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "fetch_agents_request",
+          "requestId": "fixture-r",
+          "filter": {
+            "query": "fixture",
+            "archivedOnly": true,
+            "excludeSubagents": true
+          },
+          "order": "attention",
+          "sort": [
+            {
+              "key": "archived_at",
+              "direction": "desc"
+            }
+          ],
+          "page": {
+            "limit": 200
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "archived history search",
+    "schema": "FetchAgentHistoryRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "sort",
+              0,
+              "key"
+            ]
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "fetch_agent_history_request",
+          "requestId": "fixture-r",
+          "filter": {
+            "archivedOnly": true,
+            "excludeSubagents": true
+          },
+          "search": "fixture",
+          "sort": [
+            {
+              "key": "archived_at",
+              "direction": "desc"
+            }
+          ],
+          "page": {
+            "limit": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "directory page overflow",
+    "schema": "FetchAgentsRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_big",
+            "path": [
+              "page",
+              "limit"
+            ]
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_big",
+            "path": [
+              "page",
+              "limit"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "queue sync args envelope",
+    "schema": "AgentQueueSyncRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.queue.sync.request",
+          "requestId": "fixture-r",
+          "args": {
+            "agentId": "fixture-a"
+          },
+          "subscribe": {},
+          "sync": {
+            "epoch": "fixture-e",
+            "afterSeq": 0
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "queue sync rejects flat agent id",
+    "schema": "AgentQueueSyncRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "args"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "queue promote",
+    "schema": "AgentQueuePromoteRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.queue.promote.request",
+          "agentId": "fixture-a",
+          "messageId": "fixture-m",
+          "activeTurnBehavior": "interrupt",
+          "requestId": "fixture-r"
+        }
+      }
+    }
+  },
+  {
+    "name": "queue promote requires active behavior",
+    "schema": "AgentQueuePromoteRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "activeTurnBehavior"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "queue promote cannot enqueue again",
+    "schema": "AgentQueuePromoteRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "activeTurnBehavior"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "queue withdraw",
+    "schema": "AgentQueueWithdrawRequestMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.queue.withdraw.request",
+          "agentId": "fixture-a",
+          "messageId": "fixture-m",
+          "requestId": "fixture-r"
+        }
+      }
+    }
+  },
+  {
+    "name": "queue withdraw already dispatching",
+    "schema": "AgentQueueWithdrawResponseMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.queue.withdraw.response",
+          "payload": {
+            "requestId": "fixture-r",
+            "agentId": "fixture-a",
+            "messageId": "fixture-m",
+            "withdrawn": false,
+            "reason": "already_dispatching",
+            "error": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "queue promote missing item",
+    "schema": "AgentQueuePromoteResponseMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.queue.promote.response",
+          "payload": {
+            "requestId": "fixture-r",
+            "agentId": "fixture-a",
+            "messageId": "fixture-m",
+            "promoted": false,
+            "reason": "not_found",
+            "error": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "queue promote invalid miss reason",
+    "schema": "AgentQueuePromoteResponseMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "payload",
+              "reason"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "provider switch minimal",
+    "schema": "AgentProviderSwitchRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.provider.switch.request",
+          "requestId": "fixture-r",
+          "agentId": "fixture-a",
+          "provider": "pi",
+          "text": "fixture prompt",
+          "messageId": "fixture-m"
+        }
+      }
+    }
+  },
+  {
+    "name": "provider switch nullable config and queue",
+    "schema": "AgentProviderSwitchRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.provider.switch.request",
+          "requestId": "fixture-r",
+          "agentId": "fixture-a",
+          "provider": "claude",
+          "model": null,
+          "modeId": null,
+          "thinkingOptionId": null,
+          "providerOptions": {
+            "fixture": true
+          },
+          "text": "fixture prompt",
+          "messageId": "fixture-m",
+          "activeTurnBehavior": "queue"
+        }
+      }
+    }
+  },
+  {
+    "name": "provider switch rejects empty message id",
+    "schema": "AgentProviderSwitchRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "messageId"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "provider switch does not accept interrupt",
+    "schema": "AgentProviderSwitchRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_value",
+            "path": [
+              "activeTurnBehavior"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "provider switch queued response",
+    "schema": "AgentProviderSwitchResponseMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.provider.switch.response",
+          "payload": {
+            "requestId": "fixture-r",
+            "agentId": "fixture-a",
+            "accepted": true,
+            "error": null,
+            "deliveryStatus": "queued",
+            "messageId": "fixture-m"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "provider switch timeline marker",
+    "schema": "AgentTimelineItemPayloadSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_union",
+            "path": []
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "provider_switch",
+          "fromProvider": "pi",
+          "toProvider": "claude",
+          "fromModel": null,
+          "toSessionId": null,
+          "context": {
+            "includedItems": 2,
+            "truncated": false,
+            "charCount": 24,
+            "budgetChars": 1000,
+            "omittedReasons": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "provider switch marker refuses negative context",
+    "schema": "AgentTimelineItemPayloadSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_union",
+            "path": []
+          }
+        ]
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "context",
+              "includedItems"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "timeline rewind event",
+    "schema": "AgentTimelineRewindMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "agent.timeline.rewind",
+          "payload": {
+            "agentId": "fixture-a",
+            "epoch": "fixture-e",
+            "seq": 12,
+            "retireFromSeq": 8
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "timeline rewind invalid seq",
+    "schema": "AgentTimelineRewindMessageSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "payload",
+              "seq"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "password removal contains no credential",
+    "schema": "DaemonAuthPasswordSetRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "daemon.auth.password.set.request",
+          "requestId": "fixture-r",
+          "password": null
+        }
+      }
+    }
+  },
+  {
+    "name": "password omission is not removal",
+    "schema": "DaemonAuthPasswordSetRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "password"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "password response contains counts only",
+    "schema": "DaemonAuthPasswordSetResponseSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "daemon.auth.password.set.response",
+          "payload": {
+            "requestId": "fixture-r",
+            "passwordConfigured": false,
+            "disconnectedSessionCount": 2
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "password response negative session count",
+    "schema": "DaemonAuthPasswordSetResponseSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "too_small",
+            "path": [
+              "payload",
+              "disconnectedSessionCount"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "connected clients observation",
+    "schema": "DaemonClientsListRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "daemon.clients.list.request",
+          "requestId": "fixture-r",
+          "observe": true,
+          "includeInternal": false
+        }
+      }
+    }
+  },
+  {
+    "name": "connected clients invalid observation",
+    "schema": "DaemonClientsListRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "observe"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tool config patch preserves extensibility",
+    "schema": "MutableDaemonConfigPatchSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": true,
+        "output": {
+          "tools": {
+            "enabled": true,
+            "groups": {
+              "orchestration": false,
+              "changeRequests": true,
+              "fixtureFutureGroup": false
+            }
+          },
+          "fixtureFutureField": 1
+        }
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "tools": {
+            "enabled": true,
+            "groups": {
+              "orchestration": false,
+              "changeRequests": true,
+              "fixtureFutureGroup": false
+            }
+          },
+          "fixtureFutureField": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "tool config patch rejects wrong enabled type",
+    "schema": "MutableDaemonConfigPatchSchema",
+    "results": {
+      "0.18.2": {
+        "available": true,
+        "success": true,
+        "output": {
+          "tools": {
+            "enabled": "yes"
+          }
+        }
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "tools",
+              "enabled"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "script tunnel open",
+    "schema": "WorkspaceScriptTunnelOpenRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "workspace.script.tunnel.open.request",
+          "workspaceId": "fixture-w",
+          "scriptName": "fixture-script",
+          "providerId": "fixture-provider",
+          "requestId": "fixture-r"
+        }
+      }
+    }
+  },
+  {
+    "name": "script tunnel close",
+    "schema": "WorkspaceScriptTunnelCloseRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": true,
+        "output": {
+          "type": "workspace.script.tunnel.close.request",
+          "workspaceId": "fixture-w",
+          "scriptName": "fixture-script",
+          "requestId": "fixture-r"
+        }
+      }
+    }
+  },
+  {
+    "name": "script tunnel requires script name",
+    "schema": "WorkspaceScriptTunnelOpenRequestSchema",
+    "results": {
+      "0.18.2": {
+        "available": false
+      },
+      "0.21.0": {
+        "available": true,
+        "success": false,
+        "issues": [
+          {
+            "code": "invalid_type",
+            "path": [
+              "scriptName"
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

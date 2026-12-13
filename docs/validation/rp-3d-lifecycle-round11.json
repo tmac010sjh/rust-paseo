@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "prd": "docs/prd/rp-3d-daemon-lifecycle-supervisor.md",
+  "implementationCommit": "a0dd9c3dc61402020a25fea4cc1529069192d98c",
+  "rustcVersion": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "passed": true,
+  "checks": [
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli",
+      "exitCode": 0,
+      "testsPassed": 327,
+      "testsFailed": 0
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-providers",
+      "exitCode": 0,
+      "testsPassed": 84,
+      "testsFailed": 0
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo clippy -p paseo-daemon -p paseo-cli --all-targets -- -D warnings",
+      "exitCode": 0
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo fmt --all --check",
+      "exitCode": 0
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo build --release -j 2 -p paseo-daemon -p paseo-cli --bins",
+      "exitCode": 0
+    }
+  ],
+  "oracles": [
+    {
+      "report": "docs/validation/rp-3d-lifecycle-round11-helper-oracle.json",
+      "checksPassed": 8,
+      "command": "node scripts/lifecycle_oracle.mjs --rust-probe /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor/debug/examples/lifecycle_oracle --report docs/validation/rp-3d-lifecycle-round11-helper-oracle.json"
+    },
+    {
+      "report": "docs/validation/rp-3d-lifecycle-round11-runtime-oracle.json",
+      "checksPassed": 6,
+      "command": "node scripts/lifecycle_runtime_oracle.mjs --daemon /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor/release/paseo-daemon --report docs/validation/rp-3d-lifecycle-round11-runtime-oracle.json"
+    },
+    {
+      "report": "docs/validation/rp-3d-lifecycle-round11-cli-oracle.json",
+      "checksPassed": 30,
+      "command": "node scripts/cli_live_oracle.mjs /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor/release/rust-paseo docs/validation/rp-3d-lifecycle-round11-cli-oracle.json"
+    }
+  ],
+  "releaseBinariesSha256": {
+    "paseo-daemon": "8f19a4b68f73ee0eac1b4575a76cf0e250909c0ea291284a947580630b5e8a79",
+    "rust-paseo": "f2fd65b6baf49958d808e3471d4f2b671078cbaf99088c07a8f12a902776dbb7"
+  },
+  "benchmarkReport": "docs/validation/rp-3d-lifecycle-round11-bench.json",
+  "benchmarkCommand": "node scripts/lifecycle_bench.mjs --daemon /home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor/release/paseo-daemon --report docs/validation/rp-3d-lifecycle-round11-bench.json",
+  "benchmarkSummary": {
+    "rust": {
+      "rounds": 3,
+      "totalRequests": 15000,
+      "startupMedianMs": 44.87086799999997,
+      "shutdownMedianMs": 42.687584000000015,
+      "pooledP50Ms": 5.202248000000509,
+      "pooledP99Ms": 17.489306999999826,
+      "p99ByRoundMs": [
+        18.888349000000062,
+        16.96978500000023,
+        8.618412999998327
+      ],
+      "idleRssMedianMiB": 9.0703125,
+      "idleRssByRoundMiB": [
+        9.0703125,
+        9.0859375,
+        9.0546875
+      ],
+      "loadedRssByRoundMiB": [
+        19.765625,
+        19.6640625,
+        19.21875
+      ],
+      "highWaterByRoundMiB": [
+        19.765625,
+        19.6640625,
+        19.21875
+      ]
+    },
+    "node": {
+      "rounds": 3,
+      "totalRequests": 15000,
+      "startupMedianMs": 2117.555066,
+      "shutdownMedianMs": 67.42726100000073,
+      "pooledP50Ms": 7.757970999999088,
+      "pooledP99Ms": 24.5019970000003,
+      "p99ByRoundMs": [
+        33.02169000000049,
+        15.676542999999583,
+        16.559105000000272
+      ],
+      "idleRssMedianMiB": 251.92578125,
+      "idleRssByRoundMiB": [
+        250.50390625,
+        264.26953125,
+        251.92578125
+      ],
+      "loadedRssByRoundMiB": [
+        272.1953125,
+        278.58984375,
+        272.3828125
+      ],
+      "highWaterByRoundMiB": [
+        272.1953125,
+        278.58984375,
+        272.3828125
+      ]
+    }
+  },
+  "comparison": {
+    "pooledP99ReductionPercent": 28.620891595082597,
+    "idleMedianRssReductionPercent": 96.39960925991969,
+    "rustEveryRoundPingP99Below50ms": true,
+    "rustEveryRoundIdleRssBelow35MiB": true
+  },
+  "coverage": [
+    "Exclusive PID ownership and safe CLI start/stop/restart/foreground/force with identity checks",
+    "JSONL 10 MiB rotation, bounded logging, partial-tail recovery and shutdown sync",
+    "SIGTERM/SIGINT and a first-request 15-second process shutdown deadline",
+    "Execution-scoped durable running-to-error recovery and unchanged timeline across SIGKILL",
+    "Real executable Pi/Claude/Codex and PTY descendants reaped after daemon SIGKILL or graceful stop",
+    "Authenticated shared-listener health and repeated storage TTL cleanup with active lease protection"
+  ],
+  "acceptanceNotes": [
+    "Two Clippy findings introduced by supervisor integration were fixed without lint exemptions; final strict Clippy passes.",
+    "Provider 84-test regression ran after the actor ownership refactor; the subsequent main initializer-only change is covered by final daemon/CLI tests.",
+    "Final runtime/CLI Oracle runs use the release binaries; helper probe exercises unchanged PID/log code.",
+    "The first release CLI Oracle exposed asynchronous self-host serverId discovery between sequential reads; the existing disable check now runs before comparison, keeping serverId and all prior assertions. The original failure is retained in rp-3d-lifecycle-round11-cli-oracle-initial-failure.json.",
+    "All homes and listeners are temporary and isolated; no production daemon, home or installed Node source was changed."
+  ],
+  "limitations": [
+    "Local WS ping only, no inference or relay",
+    "5000 requests per service/round, not a 5-minute mixed Agent workload",
+    "Shared host scheduling and client-side JS can affect timings",
+    "RSS includes daemon process only; no active Provider or PTY children",
+    "Node startup includes official test fixture setup and deterministic provider registry; not an identical feature set",
+    "Startup and shutdown measure wall time until ready and actual process exit"
+  ]
+}

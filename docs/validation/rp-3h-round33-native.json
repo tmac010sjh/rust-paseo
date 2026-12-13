@@ -1,0 +1,355 @@
+{
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §49",
+  "revision": "a5cc3b2382da10d2e6fc45a0e4bcf94b4a9d08d1",
+  "cliSha256": "98fbb6645712107686cffc5813b1cf9048611ebf5b7dcc2fe843cebf95ff75b2",
+  "probeSha256": "79760a5e835334fc8cb8c6cdde426b10d80032179b5bd7e6594dcd6cd3abed4c",
+  "scope": "Rust runtime and real Claude CLI: two consecutive rewinds after native turns, SDK cut/replay-ID differential, fresh reset and final restart, synthetic loopback SSE",
+  "external_models": false,
+  "production_access": false,
+  "temporary_home": true,
+  "passed": true,
+  "localGenerationRequests": 35,
+  "otherLocalRequests": 0,
+  "cases": [
+    {
+      "case": "compact-simple",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 2,
+      "excludedMessages": 3,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    },
+    {
+      "case": "compact-segment",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 4,
+      "excludedMessages": 1,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    },
+    {
+      "case": "compact-messages",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 4,
+      "excludedMessages": 1,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    },
+    {
+      "case": "compact-micro",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 4,
+      "excludedMessages": 1,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    },
+    {
+      "case": "compact-stale-branch",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 4,
+      "excludedMessages": 3,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 4,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 4,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    },
+    {
+      "case": "compact-trailing-ordinary",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 2,
+      "excludedMessages": 1,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    },
+    {
+      "case": "compact-trailing-micro",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "retainedMessages": 2,
+      "excludedMessages": 1,
+      "completed": true,
+      "observedIdentity": true,
+      "restartedSameIdentity": true,
+      "persistedContinuation": true,
+      "sourceUnchanged": true,
+      "generationRequests": 5,
+      "rewinds": [
+        {
+          "iteration": 1,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        },
+        {
+          "iteration": 2,
+          "fresh": false,
+          "cut": {
+            "kind": "at_target"
+          },
+          "providerRecoveryIds": 3,
+          "officialSdkIdsMatch": true,
+          "officialSdkMetadataMatch": true,
+          "sourceLatchInherited": true,
+          "observedIdentity": true,
+          "retainedFirstNativeTurn": true,
+          "retiredSuffixAbsent": true,
+          "allSourcesUnchanged": true
+        }
+      ],
+      "finalRestartIdsMatch": true
+    }
+  ],
+  "limitations": [
+    "Selected compaction topology covered; fold, target aliases and Daemon rewind transaction are not covered",
+    "Synthetic local API only; no external model or performance measurement"
+  ]
+}

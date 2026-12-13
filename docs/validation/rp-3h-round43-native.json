@@ -1,0 +1,785 @@
+{
+  "identity": {
+    "passed": true,
+    "reference": "0.21.0",
+    "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §59",
+    "cases": [
+      {
+        "name": "plain",
+        "observations": [
+          {
+            "kind": "rust",
+            "exactIdentities": true,
+            "primaryPrompts": 2,
+            "steerPrompts": 0,
+            "localGenerations": 2,
+            "rewoundAndReopened": true
+          },
+          {
+            "kind": "node",
+            "exactIdentities": true,
+            "primaryPrompts": 2,
+            "steerPrompts": 0,
+            "localGenerations": 2
+          }
+        ]
+      },
+      {
+        "name": "rewrite",
+        "observations": [
+          {
+            "kind": "rust",
+            "exactIdentities": true,
+            "primaryPrompts": 2,
+            "steerPrompts": 0,
+            "localGenerations": 2,
+            "rewoundAndReopened": true
+          },
+          {
+            "kind": "node",
+            "exactIdentities": true,
+            "primaryPrompts": 2,
+            "steerPrompts": 0,
+            "localGenerations": 2
+          }
+        ]
+      },
+      {
+        "name": "steer",
+        "observations": [
+          {
+            "kind": "rust",
+            "exactIdentities": true,
+            "primaryPrompts": 2,
+            "steerPrompts": 1,
+            "localGenerations": 3,
+            "rewoundAndReopened": true
+          },
+          {
+            "kind": "node",
+            "exactIdentities": true,
+            "primaryPrompts": 2,
+            "steerPrompts": 1,
+            "localGenerations": 3
+          }
+        ]
+      }
+    ],
+    "localGenerationRequests": 14,
+    "otherLocalRequests": 0,
+    "probeSha256": "c8b16f7fc87bb2fa7777afeb91d4b6fdb613c101f239123de00f61e9cdef4960",
+    "piSha256": "da0c6a49fe94aadc9765cc7afc6ba6b17e553eed0247d0385c160bc188f5cfbb",
+    "referencePackageSha256": "337c94d108ac6bbdaadb625f00b372ccc1c90d6c806f0136c44f85d947bd5192",
+    "external_models": false,
+    "production_access": false,
+    "scope": "internal Pi native identity, bounded branch recovery, exact rewind and same-file restart; public feature remains disabled"
+  },
+  "rewind": {
+    "passed": true,
+    "reference": "0.21.0",
+    "referencePackageSha256": "337c94d108ac6bbdaadb625f00b372ccc1c90d6c806f0136c44f85d947bd5192",
+    "piSha256": "da0c6a49fe94aadc9765cc7afc6ba6b17e553eed0247d0385c160bc188f5cfbb",
+    "probeSha256": "9611d11ce263b44e147944c37f87d6550a8417fc6b54219c101d504f58dec717",
+    "actualPi": true,
+    "rustControl": true,
+    "differentialCases": 12,
+    "rustGuardCases": 4,
+    "cases": [
+      {
+        "name": "last-user",
+        "retained": [
+          "u1",
+          "u2"
+        ],
+        "markerCount": 1,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "middle-user",
+        "retained": [
+          "u1"
+        ],
+        "markerCount": 1,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [
+              "u1"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "first-user",
+        "retained": [],
+        "markerCount": 1,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "branch-user",
+        "retained": [
+          "u1"
+        ],
+        "markerCount": 1,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [
+              "u1"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "earlier-branch-user",
+        "retained": [
+          "u1",
+          "u2"
+        ],
+        "markerCount": 1,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "repeat",
+        "retained": [
+          "u1"
+        ],
+        "markerCount": 2,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              },
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              },
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [
+              "u1"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "repeat-same-target",
+        "retained": [
+          "u1"
+        ],
+        "markerCount": 2,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              },
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              },
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "replayPromptIds": [
+              "u1"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "missing-user",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "whitespace-user",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "empty-user",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "assistant-entry",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "command-injection-id",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": true,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          },
+          {
+            "kind": "node",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "appendOnly": true,
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "cancelled-navigation",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": false,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "cancel-then-retry",
+        "retained": [
+          "u1",
+          "u2"
+        ],
+        "markerCount": 1,
+        "differential": false,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "not_applied"
+              },
+              {
+                "cut": {
+                  "kind": "at_target"
+                }
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": false
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "wrong-leaf",
+        "retained": [
+          "u1",
+          "u2"
+        ],
+        "markerCount": 0,
+        "differential": false,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "unknown"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": true
+          }
+        ],
+        "restartedCut": true
+      },
+      {
+        "name": "cancel-with-mutation",
+        "retained": [
+          "u1",
+          "u2",
+          "u3"
+        ],
+        "markerCount": 0,
+        "differential": false,
+        "observations": [
+          {
+            "kind": "rust",
+            "outcomes": [
+              {
+                "rejection": "unknown"
+              }
+            ],
+            "appendOnly": true,
+            "replayPromptIds": [
+              "u1",
+              "u2",
+              "u3"
+            ],
+            "stableIdentity": true,
+            "reopened": true,
+            "unknownProcessReclaimed": true
+          }
+        ],
+        "restartedCut": true
+      }
+    ],
+    "external_models": false,
+    "production_access": false,
+    "scope": "Provider internal control only; public timeline rewind feature remains disabled"
+  },
+  "revision": "909bb15bdd5ba49c08edb17de1652bee5592b772"
+}

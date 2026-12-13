@@ -1,0 +1,81 @@
+{
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §43",
+  "base_revision": "f914f7e718f7723514afa316780c428f4e95107f",
+  "scope": "Codex Daemon recovery before turn admission; configured history deadline; no public rewind capability",
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+    "RUST_TEST_THREADS": "1",
+    "offline": true,
+    "temporary_home": true,
+    "external_models": false,
+    "production_access": false
+  },
+  "steps": [
+    {
+      "name": "daemon-clippy",
+      "command": "cargo clippy --offline --locked -p paseo-daemon --lib -j 2 -- -D warnings",
+      "exit_code": 0,
+      "log_sha256": "30d4afd0005c030056bf19f5ffa0e095ea3fd0139dfe007b77f5f82d6e0bf7ae"
+    },
+    {
+      "name": "codex-recovery",
+      "command": "cargo test --offline --locked -p paseo-daemon --lib resumed_codex_settles_unknown_rewind_before_admitting_a_new_turn -j 2",
+      "exit_code": 0,
+      "log_sha256": "e93ceedcd2473b3eb6ed0c0902fb6e4b12279e6297825fc38801042ef13c794a"
+    },
+    {
+      "name": "codex-recovery-expanded",
+      "command": "cargo test --offline --locked -p paseo-daemon --lib resumed_codex -j 2",
+      "exit_code": 0,
+      "log_sha256": "0e0deb153c1e2f78b47252511f4a71ba2d2e72c0156e79168d7c6d08074c26a3"
+    },
+    {
+      "name": "daemon-all-targets-clippy",
+      "command": "cargo clippy --offline --locked -p paseo-daemon --all-targets -j 2 -- -D warnings",
+      "exit_code": 0,
+      "log_sha256": "253c6fed653c41b823ff0b3381f435f4707d10e16824dd96b300bc05dfa12898"
+    },
+    {
+      "name": "fmt",
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "tests": {
+    "rust_tests": 5,
+    "failures": 0,
+    "run_seconds": 2.61,
+    "expanded_scenarios": [
+      "metadata_error",
+      "partial_page_error",
+      "repeat_cursor",
+      "malformed_page",
+      "empty_history",
+      "nonadjacent_duplicate",
+      "foreign_prefix",
+      "known_at_target_cut",
+      "known_after_native_id",
+      "known_empty_prefix",
+      "recorded_cut_restart_idempotence",
+      "500ms_read_deadline",
+      "process_join_and_capacity_reuse",
+      "other_agent_after_failed_recovery",
+      "repair_then_same_receipt_retry",
+      "queued_message_held_then_promoted"
+    ]
+  },
+  "limitations": [
+    "Full fixed-SHA gates run after commit; stage results apply only to listed commands",
+    "Public rewind, Pi/Claude rewind and child retirement remain incomplete",
+    "No final performance/RSS sample"
+  ],
+  "prior_fixed_gate": {
+    "revision": "0c7c4b53ef2c19cb901a7e8df46ea855f3652b19",
+    "state": "interrupted",
+    "signal": 15,
+    "completed_steps": 0,
+    "claimed_pass": false
+  }
+}

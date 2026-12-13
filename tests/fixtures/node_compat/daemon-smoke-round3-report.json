@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "mode": "integration",
+  "status": "passed",
+  "fullInterop": false,
+  "checks": [
+    {
+      "id": "reference.packages",
+      "status": "passed",
+      "durationMs": 1156
+    },
+    {
+      "id": "rust-daemon.isolated-project",
+      "status": "passed",
+      "durationMs": 44
+    },
+    {
+      "id": "rust-daemon.start",
+      "status": "passed",
+      "durationMs": 53
+    },
+    {
+      "id": "rust-daemon.auth-required",
+      "status": "passed",
+      "durationMs": 159
+    },
+    {
+      "id": "rust-daemon.auth-incorrect",
+      "status": "passed",
+      "durationMs": 18
+    },
+    {
+      "id": "node-client-to-rust.hello",
+      "status": "passed",
+      "durationMs": 59
+    },
+    {
+      "id": "node-client-to-rust.ping",
+      "status": "passed",
+      "durationMs": 54
+    },
+    {
+      "id": "node-client-to-rust.empty-projects",
+      "status": "passed",
+      "durationMs": 7
+    },
+    {
+      "id": "node-client-to-rust.project-create",
+      "status": "passed",
+      "durationMs": 34
+    },
+    {
+      "id": "node-client-to-rust.inspect-missing",
+      "status": "passed",
+      "durationMs": 12
+    },
+    {
+      "id": "rust-daemon.cli-discovery-adapter",
+      "status": "passed",
+      "durationMs": 4
+    },
+    {
+      "id": "node-cli-to-rust.project-list",
+      "status": "passed",
+      "durationMs": 321
+    },
+    {
+      "id": "node-cli-to-rust.workspace-list",
+      "status": "passed",
+      "durationMs": 313
+    },
+    {
+      "id": "node-cli-to-rust.agent-list",
+      "status": "passed",
+      "durationMs": 457
+    },
+    {
+      "id": "node-cli-to-rust.inspect-missing",
+      "status": "passed",
+      "durationMs": 336
+    },
+    {
+      "id": "node-cli-to-rust.project-delete",
+      "status": "passed",
+      "durationMs": 358
+    },
+    {
+      "id": "rust-daemon.healthy",
+      "status": "passed",
+      "durationMs": 1
+    },
+    {
+      "id": "rust-daemon.shutdown",
+      "status": "passed",
+      "durationMs": 5
+    },
+    {
+      "id": "rust-daemon.sandbox-cleanup",
+      "status": "passed",
+      "durationMs": 30
+    }
+  ],
+  "pending": [
+    "node-client-to-rust-daemon",
+    "node-cli-to-rust-daemon",
+    "rust-cli-to-node-daemon"
+  ],
+  "summary": {
+    "passed": 19,
+    "failed": 0
+  },
+  "metrics": {
+    "performanceComparison": null,
+    "memoryComparison": null
+  },
+  "referenceVersions": {
+    "cli": "0.18.2",
+    "client": "0.18.2",
+    "protocol": "0.18.2"
+  },
+  "scope": "daemon-smoke",
+  "adapters": [
+    "test-owned local CLI discovery record (paseo.pid)"
+  ],
+  "compatibilityGaps": [
+    {
+      "code": "FEATURE_UNAVAILABLE",
+      "feature": "daemonStatusRpc"
+    },
+    {
+      "code": "FEATURE_UNAVAILABLE",
+      "feature": "workspaceMultiplicity"
+    },
+    {
+      "code": "FEATURE_UNAVAILABLE",
+      "feature": "creationLifecycle"
+    },
+    {
+      "code": "NATIVE_CLI_DISCOVERY_UNAVAILABLE"
+    }
+  ],
+  "daemonVersion": "0.1.0"
+}

@@ -1,3 +1,62 @@
 //! Multi-threaded high-concurrency Paseo daemon core.
+//!
+//! Local transport, sharded state and validated persistent session dispatch.
+
+mod agent_attention;
+pub mod auth;
+pub mod auth_admission;
+mod checkout_events;
+pub mod checkout_pipeline;
+mod client_observations;
+mod connected_clients;
+pub mod daemon_password;
+mod diff_subscriptions;
+pub mod directory;
+mod directory_v021;
+mod discovery_page;
+#[cfg(test)]
+#[path = "discovery_page_tests.rs"]
+mod discovery_page_tests;
+mod discovery_query;
+pub mod dispatch;
+mod durable_queue;
+mod durable_timeline;
+pub mod git_execution;
+mod git_mutations;
+mod git_routes;
+mod hosts;
+pub mod manager;
+mod password_management;
+mod persistent_directory;
+mod pi_sessions;
+mod provider_catalog;
+#[cfg(test)]
+mod provider_children_tests;
+mod provider_handoff;
+pub mod provider_runs;
+mod queue_observations;
+mod resource_locks;
+pub mod server;
+mod session_context;
+mod sharded;
+pub mod singleflight;
+pub mod stream_capsule;
+mod terminal_collections;
+mod terminal_model;
+mod terminal_screen;
+mod terminal_service;
+mod terminal_streams;
+mod terminal_wrap;
+pub mod timeline;
+mod timeline_projection;
+pub mod transport;
+mod transport_http;
+mod workspace_activity;
+
+pub mod relay_bridge;
 
 pub const DAEMON_NAME: &str = "rust-paseo-daemon";
+
+/// Linux lifecycle ownership and primitives, reusable by daemon and CLI entries.
+#[cfg(target_os = "linux")]
+pub mod lifecycle;

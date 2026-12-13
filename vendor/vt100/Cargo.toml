@@ -1,0 +1,21 @@
+# Local xterm-compatible kernel fork of vt100 0.18.1 (MIT).
+[package]
+name = "vt100"
+version = "0.18.1"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Local vt100 screen kernel with xterm BCE and incoming-wrap ownership"
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["std"]
+std = ["vte/std"]
+
+[dependencies]
+embedded-io = { version = "0.7.1", optional = true }
+itoa = "1.0.18"
+unicode-width = "0.2.2"
+vte = { version = "0.15.0", default-features = false }

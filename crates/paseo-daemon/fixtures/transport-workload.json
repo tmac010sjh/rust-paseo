@@ -1,0 +1,6 @@
+{
+  "clients": 50,
+  "rounds_per_client": 64,
+  "payload_bytes": 128,
+  "timeout_seconds": 30
+}

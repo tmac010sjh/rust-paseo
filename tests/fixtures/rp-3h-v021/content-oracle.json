@@ -1,0 +1,730 @@
+{
+  "reference": "0.21.0",
+  "legacy_reference": "0.18.2",
+  "helper_sha256": "81cdacd0b8f87f8095f9fc8a96287255d3741a3b16c1a49291c549b3f76f0a5c",
+  "network": false,
+  "external_models": false,
+  "scope": "unmodified limitAgentTimelineItemContent from both releases; lone UTF-16 surrogates normalized to U+FFFD for legal Rust strings; no plugin execution",
+  "cases": [
+    {
+      "name": "small-core-item",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": "hello 中🦀"
+      },
+      "result": {
+        "inputSha256": "55adfa84b32987c3fd823bd7ca19c5ea8467c80cbb47bb36ac0716169030175b",
+        "outputSha256": "55adfa84b32987c3fd823bd7ca19c5ea8467c80cbb47bb36ac0716169030175b",
+        "secondPassSha256": "55adfa84b32987c3fd823bd7ca19c5ea8467c80cbb47bb36ac0716169030175b",
+        "unchanged": true,
+        "normalizedOutputBytes": 72
+      }
+    },
+    {
+      "name": "assistant-ascii-262000",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": {
+          "$repeat": "x",
+          "count": 262000
+        }
+      },
+      "result": {
+        "inputSha256": "42690fc0b8be70aa7e5a33e96bfd29c821efd844aac6a22f04e11826b4fdf75b",
+        "outputSha256": "42690fc0b8be70aa7e5a33e96bfd29c821efd844aac6a22f04e11826b4fdf75b",
+        "secondPassSha256": "42690fc0b8be70aa7e5a33e96bfd29c821efd844aac6a22f04e11826b4fdf75b",
+        "unchanged": true,
+        "normalizedOutputBytes": 262059
+      }
+    },
+    {
+      "name": "assistant-ascii-262100",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": {
+          "$repeat": "x",
+          "count": 262100
+        }
+      },
+      "result": {
+        "inputSha256": "a8b0818a9c445adc390b677115b5e4880dd6042995f0e608c817f9d392b675a1",
+        "outputSha256": "9ecb745c38a5bc66af7f94a06b2e15d6fadb54d85472615c3dc9f277426826ff",
+        "secondPassSha256": "9ecb745c38a5bc66af7f94a06b2e15d6fadb54d85472615c3dc9f277426826ff",
+        "unchanged": false,
+        "normalizedOutputBytes": 245737
+      }
+    },
+    {
+      "name": "assistant-ascii-262144",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": {
+          "$repeat": "x",
+          "count": 262144
+        }
+      },
+      "result": {
+        "inputSha256": "d60c78e908ca3846965171c5f03d89965cb59095fe7031372c7d10ecdbe770e1",
+        "outputSha256": "9ecb745c38a5bc66af7f94a06b2e15d6fadb54d85472615c3dc9f277426826ff",
+        "secondPassSha256": "9ecb745c38a5bc66af7f94a06b2e15d6fadb54d85472615c3dc9f277426826ff",
+        "unchanged": false,
+        "normalizedOutputBytes": 245737
+      }
+    },
+    {
+      "name": "assistant-ascii-262145",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": {
+          "$repeat": "x",
+          "count": 262145
+        }
+      },
+      "result": {
+        "inputSha256": "8aecac2f25cc55a1bc6ee49423440a764977870e336e43c930fb1fc2045a0b34",
+        "outputSha256": "9ecb745c38a5bc66af7f94a06b2e15d6fadb54d85472615c3dc9f277426826ff",
+        "secondPassSha256": "9ecb745c38a5bc66af7f94a06b2e15d6fadb54d85472615c3dc9f277426826ff",
+        "unchanged": false,
+        "normalizedOutputBytes": 245737
+      }
+    },
+    {
+      "name": "assistant-ascii-300000",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": {
+          "$repeat": "x",
+          "count": 300000
+        }
+      },
+      "result": {
+        "inputSha256": "4242c09b236f03bbc3cd6726148218f6dde6801b5563733d8bbafe285ff008fe",
+        "outputSha256": "e5fad98225c563c5492db3ae2136a7890ab96e6075dd07c194a4681d416a7353",
+        "secondPassSha256": "e5fad98225c563c5492db3ae2136a7890ab96e6075dd07c194a4681d416a7353",
+        "unchanged": false,
+        "normalizedOutputBytes": 245737
+      }
+    },
+    {
+      "name": "assistant-ascii-2097152",
+      "input": {
+        "type": "assistant_message",
+        "messageId": "stable",
+        "text": {
+          "$repeat": "x",
+          "count": 2097152
+        }
+      },
+      "result": {
+        "inputSha256": "53dd4673b722850c3a09767ece2acdbee966985f481392f29edf2ef57d2d6a67",
+        "outputSha256": "324f542e4c9973787aa3f2d7396bb2d270a50d74e0a436bc8d894e7399706404",
+        "secondPassSha256": "324f542e4c9973787aa3f2d7396bb2d270a50d74e0a436bc8d894e7399706404",
+        "unchanged": false,
+        "normalizedOutputBytes": 245736
+      }
+    },
+    {
+      "name": "reasoning-merged",
+      "input": {
+        "type": "reasoning",
+        "text": {
+          "$repeat": "r",
+          "count": 300000
+        }
+      },
+      "result": {
+        "inputSha256": "0f6961abcb925f54c1079ec1af5ce306b956fb13d8312a21f8981d40937a3ee1",
+        "outputSha256": "ada5777a81ddf4634099a354d13ca563b609496ffc302f1c1d6727fdc5b32b99",
+        "secondPassSha256": "ada5777a81ddf4634099a354d13ca563b609496ffc302f1c1d6727fdc5b32b99",
+        "unchanged": false,
+        "normalizedOutputBytes": 245739
+      }
+    },
+    {
+      "name": "user-large",
+      "input": {
+        "type": "user_message",
+        "messageId": "u",
+        "text": {
+          "$repeat": "q",
+          "count": 300000
+        }
+      },
+      "result": {
+        "inputSha256": "e60b9664fcd7082c6c5d74b1dbded86b7aa8fe43a56d4117a05aaa53d0e9d7cd",
+        "outputSha256": "88518a5b3c1d290cd7e1c6c89afb295d7b7dd34a11ce3a75c1d7767b0edbdf20",
+        "secondPassSha256": "88518a5b3c1d290cd7e1c6c89afb295d7b7dd34a11ce3a75c1d7767b0edbdf20",
+        "unchanged": false,
+        "normalizedOutputBytes": 245737
+      }
+    },
+    {
+      "name": "tool-ascii-65000",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "command": "offline"
+          },
+          "output": {
+            "$repeat": "o",
+            "count": 65000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "2b0e1f6ac2e5e04d4cfb244c52252683757e724d12d80efca0465dd1fb3ab26e",
+        "outputSha256": "2b0e1f6ac2e5e04d4cfb244c52252683757e724d12d80efca0465dd1fb3ab26e",
+        "secondPassSha256": "2b0e1f6ac2e5e04d4cfb244c52252683757e724d12d80efca0465dd1fb3ab26e",
+        "unchanged": true,
+        "normalizedOutputBytes": 65152
+      }
+    },
+    {
+      "name": "tool-ascii-65536",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "command": "offline"
+          },
+          "output": {
+            "$repeat": "o",
+            "count": 65536
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "b885390858227395e3c544ce8807b6258f0a317d984bba12083a1907dfc92cba",
+        "outputSha256": "979c09e9eaa773a03cd1d8adfa71a2b33f65b55349b23246f1c43a8aefd8fb27",
+        "secondPassSha256": "979c09e9eaa773a03cd1d8adfa71a2b33f65b55349b23246f1c43a8aefd8fb27",
+        "unchanged": false,
+        "normalizedOutputBytes": 61402
+      }
+    },
+    {
+      "name": "tool-ascii-100000",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "command": "offline"
+          },
+          "output": {
+            "$repeat": "o",
+            "count": 100000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "57892f60c8360dff7efbfb02721edfcc12c6f6901b25631488a03c5ee8ad02d1",
+        "outputSha256": "231a083e419b7a84a51d44840440a6e564afec0e3ef57eebe3a439dc7e943254",
+        "secondPassSha256": "231a083e419b7a84a51d44840440a6e564afec0e3ef57eebe3a439dc7e943254",
+        "unchanged": false,
+        "normalizedOutputBytes": 61403
+      }
+    },
+    {
+      "name": "data-url-dropped",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$repeat": "data:png,",
+          "count": 40000
+        }
+      },
+      "result": {
+        "inputSha256": "c5bfab1ce0c358568a3c801cf7ad6479b108bdda90f5dfe09fca505d42d32d4c",
+        "outputSha256": "3b58fdbf7e4d11dd7d2f164d241b1539a9f3861d6f29027bef84c35dd33d3d1e",
+        "secondPassSha256": "3b58fdbf7e4d11dd7d2f164d241b1539a9f3861d6f29027bef84c35dd33d3d1e",
+        "unchanged": false,
+        "normalizedOutputBytes": 61
+      }
+    },
+    {
+      "name": "non-prefix-data-kept",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$repeat": " data:",
+          "count": 50000
+        }
+      },
+      "result": {
+        "inputSha256": "7c358e909df56e2025e4f0e8d9cc5eb199b7ac140d21dfb56f14d68323208064",
+        "outputSha256": "f34ba548054362a3abe63de61a737cfbb528e8cc566c43c4428b5266d061227a",
+        "secondPassSha256": "f34ba548054362a3abe63de61a737cfbb528e8cc566c43c4428b5266d061227a",
+        "unchanged": false,
+        "normalizedOutputBytes": 245739
+      }
+    },
+    {
+      "name": "emoji-surrogate-boundary",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$repeat": "🦀",
+          "count": 160000
+        }
+      },
+      "result": {
+        "inputSha256": "bb5e40ae09c899086947f4ae6573344875fd51b5a3b3676c3598f65a6aea6c66",
+        "outputSha256": "6ac601c42584b14633a1e77f4e12c92feb22b8ab526831c3d5d470b47ecdbcff",
+        "secondPassSha256": "6ac601c42584b14633a1e77f4e12c92feb22b8ab526831c3d5d470b47ecdbcff",
+        "unchanged": false,
+        "normalizedOutputBytes": 491419
+      }
+    },
+    {
+      "name": "multibyte-units",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$repeat": "中",
+          "count": 300000
+        }
+      },
+      "result": {
+        "inputSha256": "1e89b64fd4a0214dc2bebdf6a73595cf45d6bc799d935ec09d94df3f419c1663",
+        "outputSha256": "c08972dd4635c6acea90db75573390d2ec35fe93359d32f18337eb969e42a3b3",
+        "secondPassSha256": "c08972dd4635c6acea90db75573390d2ec35fe93359d32f18337eb969e42a3b3",
+        "unchanged": false,
+        "normalizedOutputBytes": 737097
+      }
+    },
+    {
+      "name": "balanced-long-strings",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "failed",
+        "error": {
+          "$repeat": "e",
+          "count": 30000
+        },
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "body": {
+              "$repeat": "a",
+              "count": 50000
+            },
+            "path": {
+              "$repeat": "p",
+              "count": 1024
+            }
+          },
+          "output": {
+            "$repeat": "b",
+            "count": 100000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "6d7305aa763d36a1ced349576ac8c2003f1fe8d62b316a3510b71c24ca193d9f",
+        "outputSha256": "12d79997167382c3470d0de81296cd24067a76062db6822441956bbb3a3feeaa",
+        "secondPassSha256": "12d79997167382c3470d0de81296cd24067a76062db6822441956bbb3a3feeaa",
+        "unchanged": false,
+        "normalizedOutputBytes": 61377
+      }
+    },
+    {
+      "name": "typed-array-drops-without-marker",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": null,
+          "output": {
+            "$array": "entry",
+            "count": 14000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "af8c5b0d6e31ac52a0b617d54bc6ce417fbe042f7211e49dfcf4e3b20550f199",
+        "outputSha256": "1e3ea092b29236b985fd633a60f87aa36304d38b86c266c8f3a7241213607ea9",
+        "secondPassSha256": "1e3ea092b29236b985fd633a60f87aa36304d38b86c266c8f3a7241213607ea9",
+        "unchanged": false,
+        "normalizedOutputBytes": 40366
+      }
+    },
+    {
+      "name": "short-strings-array",
+      "input": {
+        "type": "assistant_message",
+        "text": "short",
+        "extra": {
+          "$array": {
+            "$repeat": "a",
+            "count": 1024
+          },
+          "count": 400
+        }
+      },
+      "result": {
+        "inputSha256": "a7b4d4e3b8b8eedcca2e112dd1eb7d52358ff4a099cd3b4832b5bf689b11540e",
+        "outputSha256": "31ea402d072fc268c82f2fba5177a1f94c8cd396a7c42730bccfad076107f916",
+        "secondPassSha256": "31ea402d072fc268c82f2fba5177a1f94c8cd396a7c42730bccfad076107f916",
+        "unchanged": false,
+        "normalizedOutputBytes": 259884
+      }
+    },
+    {
+      "name": "object-array-remainder",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "$array": {
+              "key": {
+                "$repeat": "s",
+                "count": 1500
+              },
+              "value": 42
+            },
+            "count": 160
+          },
+          "output": {
+            "$repeat": "t",
+            "count": 100000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "fbb0e8f634320b6fd177aa2609f6e5475303beadcb816d1e211bae20f47b6fd1",
+        "outputSha256": "c45246bcd7592865e8ab2a502ec7b2e95341ae2e31f8e3ae3930b3e707ff8f79",
+        "secondPassSha256": "057666e15f8d6d8682d092be536dd4083b43ddb4775d61b82746bfede5ae92f2",
+        "unchanged": false,
+        "normalizedOutputBytes": 65138
+      }
+    },
+    {
+      "name": "wide-object-retains-keys",
+      "input": {
+        "type": "assistant_message",
+        "text": "short",
+        "extra": {
+          "$wide": 9000,
+          "value": "v"
+        }
+      },
+      "result": {
+        "inputSha256": "54f8cdc66bf2547a796065ea574e5ad9bee533325feaff4838b98ffbc9b14da2",
+        "outputSha256": "54f8cdc66bf2547a796065ea574e5ad9bee533325feaff4838b98ffbc9b14da2",
+        "secondPassSha256": "54f8cdc66bf2547a796065ea574e5ad9bee533325feaff4838b98ffbc9b14da2",
+        "unchanged": true,
+        "normalizedOutputBytes": 133943
+      }
+    },
+    {
+      "name": "depth-63",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "$depth": 63,
+          "value": "leaf"
+        }
+      },
+      "result": {
+        "inputSha256": "61a77ede856272cc2614057cffe973cedcacf1df734847c5fde770f2b2cd65e8",
+        "outputSha256": "61a77ede856272cc2614057cffe973cedcacf1df734847c5fde770f2b2cd65e8",
+        "secondPassSha256": "61a77ede856272cc2614057cffe973cedcacf1df734847c5fde770f2b2cd65e8",
+        "unchanged": true,
+        "normalizedOutputBytes": 791
+      }
+    },
+    {
+      "name": "depth-64",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "$depth": 64,
+          "value": "leaf"
+        }
+      },
+      "result": {
+        "inputSha256": "ef6146590309d62a1b9854d7a524aaf7958ab18d9a408f9c7ebb660155964845",
+        "outputSha256": "b18ef08b8d3fe51f96eaef5c9454908d631bbd716c7244e15cc9cc43e01f02b7",
+        "secondPassSha256": "b18ef08b8d3fe51f96eaef5c9454908d631bbd716c7244e15cc9cc43e01f02b7",
+        "unchanged": false,
+        "normalizedOutputBytes": 812
+      }
+    },
+    {
+      "name": "depth-65",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "$depth": 65,
+          "value": "leaf"
+        }
+      },
+      "result": {
+        "inputSha256": "5f019ce8d1ee3b47b9179b0b582eafc4819610f3b162cb92cead74c136786a22",
+        "outputSha256": "b18ef08b8d3fe51f96eaef5c9454908d631bbd716c7244e15cc9cc43e01f02b7",
+        "secondPassSha256": "b18ef08b8d3fe51f96eaef5c9454908d631bbd716c7244e15cc9cc43e01f02b7",
+        "unchanged": false,
+        "normalizedOutputBytes": 812
+      }
+    },
+    {
+      "name": "depth-66",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "$depth": 66,
+          "value": "leaf"
+        }
+      },
+      "result": {
+        "inputSha256": "780eceda74bf1ad261c98a229c88b546044a09f89f322e4edf33ff36f5b39e38",
+        "outputSha256": "b18ef08b8d3fe51f96eaef5c9454908d631bbd716c7244e15cc9cc43e01f02b7",
+        "secondPassSha256": "b18ef08b8d3fe51f96eaef5c9454908d631bbd716c7244e15cc9cc43e01f02b7",
+        "unchanged": false,
+        "normalizedOutputBytes": 812
+      }
+    },
+    {
+      "name": "escaped-text-counts-units",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$repeat": "\u0000\"\\\n",
+          "count": 80000
+        }
+      },
+      "result": {
+        "inputSha256": "5d234000fbb67834232afd3e344dd8d4466ce7588336687fb0bff0cf809c7466",
+        "outputSha256": "a571eecde62f528211b6644b454344df064dcb06bc83007b2d49c013d304cffa",
+        "secondPassSha256": "a571eecde62f528211b6644b454344df064dcb06bc83007b2d49c013d304cffa",
+        "unchanged": false,
+        "normalizedOutputBytes": 737098
+      }
+    },
+    {
+      "name": "id-and-query-retained",
+      "input": {
+        "type": "tool_call",
+        "callId": {
+          "$repeat": "i",
+          "count": 1024
+        },
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "path": {
+              "$repeat": "p",
+              "count": 1000
+            },
+            "query": {
+              "$repeat": "q",
+              "count": 1024
+            }
+          },
+          "output": {
+            "$repeat": "o",
+            "count": 100000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "aba1b90176b0be1edbcf35624fd8a34f3ec1a4ecc9c58669ca338fcecc346fa2",
+        "outputSha256": "d48398b53ea35b341a6f2173b6c0e3d7b7f54647d0ea6e6daf9e195c4f977760",
+        "secondPassSha256": "d48398b53ea35b341a6f2173b6c0e3d7b7f54647d0ea6e6daf9e195c4f977760",
+        "unchanged": false,
+        "normalizedOutputBytes": 61401
+      }
+    },
+    {
+      "name": "numeric-key-order",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "3": {
+              "$array": "b",
+              "count": 5000
+            },
+            "20": {
+              "$array": "a",
+              "count": 5000
+            },
+            "01": {
+              "$array": "c",
+              "count": 5000
+            }
+          },
+          "output": {
+            "$repeat": "d",
+            "count": 90000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "ce84666b8b20fafb65572ccd96c04ba933967f9f7d2851d3236d0e41077b87b7",
+        "outputSha256": "fa89a37b693b74c2484205022bc8b4ef412cb6ac3a596bc4e09054b18ae92f56",
+        "secondPassSha256": "fa89a37b693b74c2484205022bc8b4ef412cb6ac3a596bc4e09054b18ae92f56",
+        "unchanged": false,
+        "normalizedOutputBytes": 42836
+      }
+    },
+    {
+      "name": "marker-kb-half-rounds-up",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$data": 307456
+        }
+      },
+      "result": {
+        "inputSha256": "b1f42708e8f4f8460454aba01a6ea8da2f5650f42b4e87a0f62804876e76cfa3",
+        "outputSha256": "fea9b105879b663f1aec9e899f353072c37c52f3e9952786a2d2fc31d9899cf8",
+        "secondPassSha256": "fea9b105879b663f1aec9e899f353072c37c52f3e9952786a2d2fc31d9899cf8",
+        "unchanged": false,
+        "normalizedOutputBytes": 61
+      }
+    },
+    {
+      "name": "marker-mb-half-rounds-up",
+      "input": {
+        "type": "assistant_message",
+        "text": {
+          "$data": 2359296
+        }
+      },
+      "result": {
+        "inputSha256": "b2a98e945669976aa2d24a25da3e98439b934c758e40a698465995b204426e3a",
+        "outputSha256": "71346b8396c080d9469dc83c2d02cee9950320bbc60c540ce44234d3786ecebe",
+        "secondPassSha256": "71346b8396c080d9469dc83c2d02cee9950320bbc60c540ce44234d3786ecebe",
+        "unchanged": false,
+        "normalizedOutputBytes": 59
+      }
+    },
+    {
+      "name": "negative-string-availability",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "$array": {
+              "$repeat": "s",
+              "count": 1100
+            },
+            "count": 3000
+          },
+          "output": null
+        }
+      },
+      "result": {
+        "inputSha256": "d2fbbe3a8ebb7aa899e6d5a86d027f688b2b6397b9747c2718c5363dface08e2",
+        "outputSha256": "3174e0364b1bf88af1efec6fef3062aafe17281a5ce1555dca93136e8a9cd475",
+        "secondPassSha256": "3174e0364b1bf88af1efec6fef3062aafe17281a5ce1555dca93136e8a9cd475",
+        "unchanged": false,
+        "normalizedOutputBytes": 64986
+      }
+    },
+    {
+      "name": "array-index-boundaries",
+      "input": {
+        "type": "tool_call",
+        "callId": "c",
+        "name": "shell",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "0": {
+              "$array": "d",
+              "count": 5000
+            },
+            "4294967294": {
+              "$array": "b",
+              "count": 5000
+            },
+            "4294967295": {
+              "$array": "a",
+              "count": 5000
+            },
+            "00": {
+              "$array": "c",
+              "count": 5000
+            }
+          },
+          "output": {
+            "$repeat": "e",
+            "count": 90000
+          }
+        }
+      },
+      "result": {
+        "inputSha256": "863c59a182edcb7b5c07e341770686ad2272eec0859a31f1de0a07f0a554ef9f",
+        "outputSha256": "f968c478a3f20d3d6d54a44339cb76cbfcd745a5911b66c0074ec155b1a5def3",
+        "secondPassSha256": "f968c478a3f20d3d6d54a44339cb76cbfcd745a5911b66c0074ec155b1a5def3",
+        "unchanged": false,
+        "normalizedOutputBytes": 37856
+      }
+    }
+  ]
+}

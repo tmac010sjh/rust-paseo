@@ -1,0 +1,184 @@
+use super::*;
+use crate::dispatch::SessionDispatcher;
+use crate::transport::{SessionFrame, SessionOutput};
+use std::time::Duration;
+use tokio::time::timeout;
+
+fn json(frame: SessionFrame) -> Value {
+    match frame {
+        SessionFrame::Json(value) => value,
+        SessionFrame::Stream(stream) => {
+            let mut envelope: Value =
+                serde_json::from_str(&stream.render(usize::MAX).unwrap()).unwrap();
+            envelope["message"].take()
+        }
+        SessionFrame::Binary(_) => panic!("unexpected binary frame"),
+    }
+}
+
+#[test]
+fn legacy_rewind_cursors_decode_only_the_released_positive_decimal_suffix() {
+    let (output, _rx) = SessionOutput::channel(1);
+    let context = SessionContext::new(output, false);
+    for (epoch, expected, count) in [
+        ("offline", "offline", 0),
+        ("offline.r1", "offline", 1),
+        ("offline.r12", "offline", 12),
+        ("offline.r1.r2", "offline.r1", 2),
+        ("offline.r0", "offline.r0", 0),
+        ("offline.r01", "offline.r01", 0),
+        ("offline.r+1", "offline.r+1", 0),
+        ("offline.r-1", "offline.r-1", 0),
+    ] {
+        let mut cursor = json!({"epoch":epoch,"seq":4});
+        context.normalize_timeline_cursor(&mut cursor);
+        assert_eq!(
+            cursor,
+            json!({"epoch":expected,"seq":4,"retirementCount":count})
+        );
+    }
+    context.timeline_rewind_operations.set(true).unwrap();
+    let mut modern = json!({"epoch":"offline.r12","seq":4});
+    context.normalize_timeline_cursor(&mut modern);
+    assert_eq!(modern, json!({"epoch":"offline.r12","seq":4}));
+}
+
+#[tokio::test]
+async fn c2_ack_binary_and_shared_stream_use_one_fifo() {
+    let (_home, timeline) = fixture().await;
+    let (a_tx, mut a_rx) = SessionOutput::channel(8);
+    let a = SessionContext::new(a_tx.clone(), false);
+    let (b_tx, mut b_rx) = SessionOutput::channel(8);
+    let b = SessionContext::new(b_tx, false);
+    a.subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    b.subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    a_tx.try_send_binary(vec![1, 2, 3]).unwrap();
+    timeline.publish(AGENT, event()).await.unwrap();
+    assert!(matches!(a_rx.recv().await.unwrap(), SessionFrame::Json(_)));
+    assert!(matches!(
+        a_rx.recv().await.unwrap(),
+        SessionFrame::Binary(_)
+    ));
+    assert!(matches!(b_rx.recv().await.unwrap(), SessionFrame::Json(_)));
+    let SessionFrame::Stream(a_frame) = a_rx.recv().await.unwrap() else {
+        panic!("stream")
+    };
+    let SessionFrame::Stream(b_frame) = b_rx.recv().await.unwrap() else {
+        panic!("stream")
+    };
+    assert!(Arc::ptr_eq(&a_frame.capsule, &b_frame.capsule));
+    assert!(!Arc::ptr_eq(&a_frame.subscription, &b_frame.subscription));
+    let weak = Arc::downgrade(&a_frame.capsule);
+    drop((a_frame, b_frame));
+    a.shutdown();
+    b.shutdown();
+    assert!(weak.upgrade().is_none());
+}
+
+const AGENT: &str = "00000000-0000-4000-8000-000000000888";
+async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let response = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":AGENT,"config":{"provider":"pi","cwd":cwd.path()}})).await;
+    assert_eq!(response["type"], "agent.create.response", "{response}");
+    (
+        home,
+        DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone()),
+    )
+}
+fn subscribe(ids: Value) -> Value {
+    json!({"type":"agent.timeline.set_subscription.request","requestId":"subscribe","agentIds":ids})
+}
+fn event() -> Value {
+    json!({"type":"timeline","provider":"pi","item":{"type":"assistant_message","text":"hello"}})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saturated_session_stops_without_blocking_healthy_session_or_writer() {
+    let (_home, timeline) = fixture().await;
+    let (slow_tx, _slow_rx) = SessionOutput::channel(1);
+    let slow = SessionContext::new(slow_tx, false);
+    let mut stopped = slow.stopping.subscribe();
+    slow.subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    // The unread ack occupies its entire queue. Delivery of the next event
+    // closes this owner instead of waiting for that client to start reading.
+    let (fast_tx, mut fast_rx) = SessionOutput::channel(8);
+    let fast = SessionContext::new(fast_tx, false);
+    fast.subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    let ack = json(fast_rx.recv().await.unwrap());
+    timeline.publish(AGENT, event()).await.unwrap();
+    timeout(Duration::from_secs(3), stopped.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(*stopped.borrow());
+    let row = json(
+        timeout(Duration::from_secs(3), fast_rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(
+        row["payload"]["subscriptionId"],
+        ack["payload"]["subscriptionId"]
+    );
+    assert_eq!(row["payload"]["seq"], 1);
+    assert!(!*fast.stopping.borrow());
+    slow.shutdown();
+    assert!(slow.tasks.lock().unwrap().is_empty());
+    timeline.publish(AGENT, event()).await.unwrap();
+    assert_eq!(json(fast_rx.recv().await.unwrap())["payload"]["seq"], 2);
+    fast.shutdown();
+    assert!(fast.tasks.lock().unwrap().is_empty());
+    drop(fast);
+    assert!(
+        timeout(Duration::from_secs(3), fast_rx.recv())
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failed_replacement_preserves_old_owner_and_shutdown_rejects_new_tasks() {
+    let (_home, timeline) = fixture().await;
+    let (output, mut rx) = SessionOutput::channel(8);
+    let context = SessionContext::new(output, false);
+    context
+        .subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap();
+    let ack = json(rx.recv().await.unwrap());
+    let error = context
+        .subscribe(&timeline, &subscribe(json!([AGENT, "missing-agent"])))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "NOT_FOUND");
+    timeline.publish(AGENT, event()).await.unwrap();
+    let row = json(
+        timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(
+        row["payload"]["subscriptionId"],
+        ack["payload"]["subscriptionId"]
+    );
+    context.shutdown();
+    let error = context
+        .subscribe(&timeline, &subscribe(json!([AGENT])))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "CONFLICT");
+    assert!(context.tasks.lock().unwrap().is_empty());
+}

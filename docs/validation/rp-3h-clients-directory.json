@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "prd": "docs/prd/rp-3h-latest-v021-compat.md",
+  "reference": "@getpaseo/*@0.21.0",
+  "checks": [
+    {"name":"directory SDK/CLI Node/Rust differential", "sdk_cases_per_daemon":8, "cli_cases_per_daemon":1, "passed":true, "source":"target/rp-3h-round2/directory-e2e.json"},
+    {"name":"connected client SDK/list and wire observation differential", "sdk_cases_per_daemon":10, "wire_cases_per_daemon":4, "passed":true, "differential_equal":true, "source":"target/rp-3h-round3/clients-e2e.json"},
+    {"name":"connected client unit replay", "passed":true, "tests":4, "source":"target/rp-3h-round4/clients-unit.log"},
+    {"name":"daemon lib", "passed":true, "tests":87, "source":"target/rp-3h-round3/daemon-lib.log"},
+    {"name":"transport/auth regression", "passed":true, "tests":12, "source":"target/rp-3h-round3/transport-auth.log"},
+    {"name":"Protocol/Daemon/CLI strict all-targets Clippy", "passed":true, "source":"target/rp-3h-round3/clippy-final.log"}
+  ],
+  "features_released":["workspaceArchiveList","archivedAgentsFilter"],
+  "connectedClients_released":false,
+  "limitation":"Official SDK observeConnectedClients needs ownedSubscriptions. Listing and raw ACK/update/release pass; SDK observation remains gated until all core owned subscription families are integrated.",
+  "safety":{"network":"random loopback only","home":"disposable sandbox","provider":"offline fixture","production_access":false,"credentials_recorded":false},
+  "performance":"not measured; no gain claimed"
+}

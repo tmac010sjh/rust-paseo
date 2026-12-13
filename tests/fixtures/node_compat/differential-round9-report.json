@@ -1,0 +1,312 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "mode": "differential",
+  "status": "passed",
+  "fullInterop": false,
+  "checks": [
+    {
+      "id": "reference.packages",
+      "status": "passed",
+      "durationMs": 765
+    },
+    {
+      "id": "node-client.hello",
+      "status": "passed",
+      "durationMs": 141
+    },
+    {
+      "id": "node-client.status",
+      "status": "passed",
+      "durationMs": 14
+    },
+    {
+      "id": "node-client.project",
+      "status": "passed",
+      "durationMs": 21
+    },
+    {
+      "id": "node-client.workspace",
+      "status": "passed",
+      "durationMs": 19
+    },
+    {
+      "id": "node-client.create",
+      "status": "passed",
+      "durationMs": 25
+    },
+    {
+      "id": "node-client.inspect",
+      "status": "passed",
+      "durationMs": 11
+    },
+    {
+      "id": "node-client.logs",
+      "status": "passed",
+      "durationMs": 38
+    },
+    {
+      "id": "node-client.send",
+      "status": "passed",
+      "durationMs": 14
+    },
+    {
+      "id": "node-client.stop",
+      "status": "passed",
+      "durationMs": 34
+    },
+    {
+      "id": "node-client.archive",
+      "status": "passed",
+      "durationMs": 51
+    },
+    {
+      "id": "node-client.missing-agent",
+      "status": "passed",
+      "durationMs": 1
+    },
+    {
+      "id": "node-client.workspace-archive",
+      "status": "passed",
+      "durationMs": 16
+    },
+    {
+      "id": "node-client.modern-hello",
+      "status": "passed",
+      "durationMs": 15
+    },
+    {
+      "id": "node-client.modern-create",
+      "status": "passed",
+      "durationMs": 52
+    },
+    {
+      "id": "node-client.modern-events",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "id": "node-client.modern-inspect",
+      "status": "passed",
+      "durationMs": 14
+    },
+    {
+      "id": "node-cli.status",
+      "status": "passed",
+      "durationMs": 691
+    },
+    {
+      "id": "node-cli.project-list",
+      "status": "passed",
+      "durationMs": 306
+    },
+    {
+      "id": "node-cli.project-create",
+      "status": "passed",
+      "durationMs": 251
+    },
+    {
+      "id": "node-cli.project-list-after-create",
+      "status": "passed",
+      "durationMs": 270
+    },
+    {
+      "id": "node-cli.project-delete",
+      "status": "passed",
+      "durationMs": 282
+    },
+    {
+      "id": "node-cli.project-list-after-delete",
+      "status": "passed",
+      "durationMs": 279
+    },
+    {
+      "id": "node-cli.workspace-list",
+      "status": "passed",
+      "durationMs": 348
+    },
+    {
+      "id": "node-cli.list",
+      "status": "passed",
+      "durationMs": 285
+    },
+    {
+      "id": "node-cli.inspect",
+      "status": "passed",
+      "durationMs": 332
+    },
+    {
+      "id": "node-cli.logs",
+      "status": "passed",
+      "durationMs": 322
+    },
+    {
+      "id": "node-cli.send",
+      "status": "passed",
+      "durationMs": 296
+    },
+    {
+      "id": "node-cli.logs-after-send",
+      "status": "passed",
+      "durationMs": 324
+    },
+    {
+      "id": "node-cli.stop",
+      "status": "passed",
+      "durationMs": 348
+    },
+    {
+      "id": "node-cli.inspect-after-stop",
+      "status": "passed",
+      "durationMs": 264
+    },
+    {
+      "id": "node-cli.archive",
+      "status": "passed",
+      "durationMs": 271
+    },
+    {
+      "id": "node-cli.inspect-after-archive",
+      "status": "passed",
+      "durationMs": 294
+    },
+    {
+      "id": "node-cli.list-after-archive",
+      "status": "passed",
+      "durationMs": 216
+    },
+    {
+      "id": "node-cli.inspect-missing",
+      "status": "passed",
+      "durationMs": 261
+    },
+    {
+      "id": "node-cli.workspace-archive",
+      "status": "passed",
+      "durationMs": 305
+    },
+    {
+      "id": "node-cli.workspace-list-after-archive",
+      "status": "passed",
+      "durationMs": 263
+    },
+    {
+      "id": "rust-cli.status",
+      "status": "passed",
+      "durationMs": 75
+    },
+    {
+      "id": "rust-cli.project-list",
+      "status": "passed",
+      "durationMs": 73
+    },
+    {
+      "id": "rust-cli.project-create",
+      "status": "passed",
+      "durationMs": 59
+    },
+    {
+      "id": "rust-cli.project-list-after-create",
+      "status": "passed",
+      "durationMs": 38
+    },
+    {
+      "id": "rust-cli.project-delete",
+      "status": "passed",
+      "durationMs": 46
+    },
+    {
+      "id": "rust-cli.project-list-after-delete",
+      "status": "passed",
+      "durationMs": 38
+    },
+    {
+      "id": "rust-cli.workspace-list",
+      "status": "passed",
+      "durationMs": 39
+    },
+    {
+      "id": "rust-cli.list",
+      "status": "passed",
+      "durationMs": 52
+    },
+    {
+      "id": "rust-cli.inspect",
+      "status": "passed",
+      "durationMs": 38
+    },
+    {
+      "id": "rust-cli.logs",
+      "status": "passed",
+      "durationMs": 41
+    },
+    {
+      "id": "rust-cli.send",
+      "status": "passed",
+      "durationMs": 39
+    },
+    {
+      "id": "rust-cli.logs-after-send",
+      "status": "passed",
+      "durationMs": 80
+    },
+    {
+      "id": "rust-cli.stop",
+      "status": "passed",
+      "durationMs": 76
+    },
+    {
+      "id": "rust-cli.inspect-after-stop",
+      "status": "passed",
+      "durationMs": 71
+    },
+    {
+      "id": "rust-cli.archive",
+      "status": "passed",
+      "durationMs": 78
+    },
+    {
+      "id": "rust-cli.inspect-after-archive",
+      "status": "passed",
+      "durationMs": 74
+    },
+    {
+      "id": "rust-cli.list-after-archive",
+      "status": "passed",
+      "durationMs": 76
+    },
+    {
+      "id": "rust-cli.inspect-missing",
+      "status": "passed",
+      "durationMs": 76
+    },
+    {
+      "id": "rust-cli.workspace-archive",
+      "status": "passed",
+      "durationMs": 78
+    },
+    {
+      "id": "rust-cli.workspace-list-after-archive",
+      "status": "passed",
+      "durationMs": 71
+    }
+  ],
+  "pending": [
+    "node-client-to-rust-daemon",
+    "node-cli-to-rust-daemon",
+    "rust-cli-to-node-daemon"
+  ],
+  "summary": {
+    "passed": 57,
+    "failed": 0
+  },
+  "metrics": {
+    "performanceComparison": null,
+    "memoryComparison": null
+  },
+  "referenceVersions": {
+    "cli": "0.18.2",
+    "client": "0.18.2",
+    "protocol": "0.18.2"
+  }
+}

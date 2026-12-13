@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "round": 7,
+  "commit": "666864d",
+  "scope": "isolated real WS/CLI adapter contract probe; pre-research only",
+  "environment": {
+    "worktree": "rp-4b-high-concurrency-bench",
+    "target_dir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench",
+    "production_endpoint_touched": false,
+    "production_home_touched": false,
+    "production_node_install_modified": false,
+    "temporary_loopback_only": true
+  },
+  "checks": {
+    "release_build": "passed",
+    "python_bench_tests": {"passed": 48, "failed": 0, "warnings": 0},
+    "real_probe": {
+      "measurement_kind": "paseo_adapter_probe",
+      "passed": true,
+      "node": {
+        "passed": true,
+        "stream_injection": "upstream_test_manager_over_owned_stdio",
+        "authenticated_sessions": 3,
+        "idle_agents": 1,
+        "subscriptions": 2,
+        "timeline_appends": 3,
+        "stream_deliveries": 6,
+        "validated_rpcs": 8,
+        "validated_cli_commands": 4,
+        "version_checked": true,
+        "daemon_reaped": true,
+        "temporary_root_removed": true
+      },
+      "rust": {
+        "passed": true,
+        "stream_injection": "agent.timeline.append.request",
+        "authenticated_sessions": 3,
+        "idle_agents": 1,
+        "subscriptions": 2,
+        "timeline_appends": 3,
+        "stream_deliveries": 6,
+        "validated_rpcs": 8,
+        "validated_cli_commands": 4,
+        "version_checked": true,
+        "daemon_reaped": true,
+        "temporary_root_removed": true
+      }
+    },
+    "fixture_quick": {
+      "measurement_kind": "fixture_self_test",
+      "self_test_passed": true,
+      "persistent_offered": 100,
+      "persistent_succeeded": 100,
+      "cli_offered": 40,
+      "cli_succeeded": 40,
+      "stream_events": 2100,
+      "stream_gaps": 0,
+      "stream_duplicates": 0,
+      "stream_out_of_order": 0,
+      "stream_invalid": 0,
+      "stream_errors": 0,
+      "acceptance_eligible": false,
+      "acceptance_passed": false
+    }
+  },
+  "adapter_guards": [
+    "loopback ws://127.0.0.1:<temporary-port>/ws only; production port 6767 rejected",
+    "HTTP Upgrade/Connection/Accept, reserved bits, masking, control frames, fragmentation and UTF-8 validated",
+    "bounded 16 MiB frame/message and pending/event queues",
+    "wrong response type, RPC error, invalid content, EOF and queue overflow fail closed",
+    "owned daemon process groups and temporary roots reaped on success, failure and cancellation",
+    "Node plugin timeline injection uses only the isolated upstream test manager because external plugin client identity is reserved"
+  ],
+  "acceptance": {
+    "eligible": false,
+    "passed": false,
+    "reason": "Probe has no sustained high-concurrency workload and no active mock Provider streams; lifecycle and CLI prerequisites are not both done."
+  },
+  "perf_gain": null,
+  "mem_reduction": null,
+  "metrics_note": "No Node/Rust latency, throughput, CPU, RSS, cold-start or 300-second comparison claimed. The fixture quick counters are harness self-test only; probe counters are contract checks only."
+}

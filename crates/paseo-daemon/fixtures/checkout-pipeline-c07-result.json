@@ -1,0 +1,8 @@
+{
+  "id": "C",
+  "success": false,
+  "summary": "提交 One-Pump Checkout v3 未验收候选：registry 同 writes 队列 branch-only Arc CAS、批量一次持久化、CRUD 共序列有界增量；独立事实采集/磁盘 sink 与 event owner 接入骨架。原 900s 时间盒内未完成。",
+  "tests_run": "rustfmt 与 git diff --check 通过；编辑前 cargo build --release -p paseo-daemon 耗时 13m41s；指定 checkout_pipeline release 测试在等待锁及编译阶段终止，0 项执行；storage branch_batch release 测试编译阶段 40s 超时（exit 124），0 项执行。未执行 Node/SDK Oracle 或性能基准。",
+  "risks": "修改后编译未验证；owner 未驱动 producer 生命周期；epoch 到 sink 等待队列存在竞争；有界有序目录增量未接入连接；无真实 TCP/Unix/Node/SDK/50 客户端及三轮串行性能证据；不可合并或记作验收通过。",
+  "lessons": "独立 worktree 的冷 release 预热耗尽绝大部分时间盒；应先完成可执行的最小 CAS 与竞争测试，再扩展连接及事实泵；必须将过期预热构建与修改后验证区分。"
+}

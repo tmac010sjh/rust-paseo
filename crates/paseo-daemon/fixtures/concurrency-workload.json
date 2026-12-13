@@ -1,0 +1,9 @@
+{
+  "agents": 16,
+  "events_per_agent": 1024,
+  "subscribers_per_agent": 2,
+  "payload_bytes": 128,
+  "shards": 32,
+  "history_entries": 512,
+  "broadcast_entries": 2048
+}

@@ -1,0 +1,649 @@
+{
+  "reference": "0.21.0",
+  "scope": "released Session page/live handlers with in-memory manager; Rust capability gates still pending",
+  "network": false,
+  "cases": [
+    {
+      "name": "switches-true-rewinds-true-marker-only",
+      "capabilities": {
+        "timelineProviderSwitches": true,
+        "timelineRewindOperations": true
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch",
+          "seq": 10
+        },
+        "endCursor": {
+          "epoch": "offline-epoch",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "retirements": [
+          {
+            "seq": 11,
+            "retireFromSeq": 5
+          }
+        ],
+        "activeSegmentStartSeq": 10,
+        "entries": [
+          {
+            "provider": "codex",
+            "item": {
+              "type": "provider_switch",
+              "fromProvider": "claude",
+              "toProvider": "codex",
+              "fromModel": null,
+              "toModel": null,
+              "fromSessionId": null,
+              "toSessionId": null,
+              "context": {
+                "includedItems": 1,
+                "truncated": false,
+                "charCount": 100,
+                "budgetChars": 100000
+              }
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 10,
+            "seqEnd": 10,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 10,
+                "endSeq": 10
+              }
+            ],
+            "collapsed": []
+          }
+        ],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 10,
+          "epoch": "offline-epoch",
+          "type": "timeline"
+        },
+        {
+          "seq": 11,
+          "epoch": "offline-epoch",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-true-rewinds-true-mixed-page",
+      "capabilities": {
+        "timelineProviderSwitches": true,
+        "timelineRewindOperations": true
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch",
+          "seq": 9
+        },
+        "endCursor": {
+          "epoch": "offline-epoch",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "retirements": [
+          {
+            "seq": 11,
+            "retireFromSeq": 5
+          }
+        ],
+        "activeSegmentStartSeq": 10,
+        "entries": [
+          {
+            "provider": "claude",
+            "item": {
+              "type": "assistant_message",
+              "text": "offline response"
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 9,
+            "seqEnd": 9,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 9,
+                "endSeq": 9
+              }
+            ],
+            "collapsed": []
+          },
+          {
+            "provider": "codex",
+            "item": {
+              "type": "provider_switch",
+              "fromProvider": "claude",
+              "toProvider": "codex",
+              "fromModel": null,
+              "toModel": null,
+              "fromSessionId": null,
+              "toSessionId": null,
+              "context": {
+                "includedItems": 1,
+                "truncated": false,
+                "charCount": 100,
+                "budgetChars": 100000
+              }
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 10,
+            "seqEnd": 10,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 10,
+                "endSeq": 10
+              }
+            ],
+            "collapsed": []
+          }
+        ],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 10,
+          "epoch": "offline-epoch",
+          "type": "timeline"
+        },
+        {
+          "seq": 11,
+          "epoch": "offline-epoch",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-true-rewinds-false-marker-only",
+      "capabilities": {
+        "timelineProviderSwitches": true,
+        "timelineRewindOperations": false
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11,
+        "retirementCount": 2
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch.r2",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 10
+        },
+        "endCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "activeSegmentStartSeq": 10,
+        "entries": [
+          {
+            "provider": "codex",
+            "item": {
+              "type": "provider_switch",
+              "fromProvider": "claude",
+              "toProvider": "codex",
+              "fromModel": null,
+              "toModel": null,
+              "fromSessionId": null,
+              "toSessionId": null,
+              "context": {
+                "includedItems": 1,
+                "truncated": false,
+                "charCount": 100,
+                "budgetChars": 100000
+              }
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 10,
+            "seqEnd": 10,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 10,
+                "endSeq": 10
+              }
+            ],
+            "collapsed": []
+          }
+        ],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 10,
+          "epoch": "offline-epoch.r2",
+          "type": "timeline"
+        },
+        {
+          "seq": 11,
+          "epoch": "offline-epoch.r2",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-true-rewinds-false-mixed-page",
+      "capabilities": {
+        "timelineProviderSwitches": true,
+        "timelineRewindOperations": false
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11,
+        "retirementCount": 2
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch.r2",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 9
+        },
+        "endCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "activeSegmentStartSeq": 10,
+        "entries": [
+          {
+            "provider": "claude",
+            "item": {
+              "type": "assistant_message",
+              "text": "offline response"
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 9,
+            "seqEnd": 9,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 9,
+                "endSeq": 9
+              }
+            ],
+            "collapsed": []
+          },
+          {
+            "provider": "codex",
+            "item": {
+              "type": "provider_switch",
+              "fromProvider": "claude",
+              "toProvider": "codex",
+              "fromModel": null,
+              "toModel": null,
+              "fromSessionId": null,
+              "toSessionId": null,
+              "context": {
+                "includedItems": 1,
+                "truncated": false,
+                "charCount": 100,
+                "budgetChars": 100000
+              }
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 10,
+            "seqEnd": 10,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 10,
+                "endSeq": 10
+              }
+            ],
+            "collapsed": []
+          }
+        ],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 10,
+          "epoch": "offline-epoch.r2",
+          "type": "timeline"
+        },
+        {
+          "seq": 11,
+          "epoch": "offline-epoch.r2",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-false-rewinds-true-marker-only",
+      "capabilities": {
+        "timelineProviderSwitches": false,
+        "timelineRewindOperations": true
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch",
+          "seq": 10
+        },
+        "endCursor": {
+          "epoch": "offline-epoch",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "retirements": [
+          {
+            "seq": 11,
+            "retireFromSeq": 5
+          }
+        ],
+        "activeSegmentStartSeq": 10,
+        "entries": [],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 11,
+          "epoch": "offline-epoch",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-false-rewinds-true-mixed-page",
+      "capabilities": {
+        "timelineProviderSwitches": false,
+        "timelineRewindOperations": true
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch",
+          "seq": 9
+        },
+        "endCursor": {
+          "epoch": "offline-epoch",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "retirements": [
+          {
+            "seq": 11,
+            "retireFromSeq": 5
+          }
+        ],
+        "activeSegmentStartSeq": 10,
+        "entries": [
+          {
+            "provider": "claude",
+            "item": {
+              "type": "assistant_message",
+              "text": "offline response"
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 9,
+            "seqEnd": 9,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 9,
+                "endSeq": 9
+              }
+            ],
+            "collapsed": []
+          }
+        ],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 11,
+          "epoch": "offline-epoch",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-false-rewinds-false-marker-only",
+      "capabilities": {
+        "timelineProviderSwitches": false,
+        "timelineRewindOperations": false
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11,
+        "retirementCount": 2
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch.r2",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 10
+        },
+        "endCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "activeSegmentStartSeq": 10,
+        "entries": [],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 11,
+          "epoch": "offline-epoch.r2",
+          "type": "turn_completed"
+        }
+      ]
+    },
+    {
+      "name": "switches-false-rewinds-false-mixed-page",
+      "capabilities": {
+        "timelineProviderSwitches": false,
+        "timelineRewindOperations": false
+      },
+      "managerCursor": {
+        "epoch": "offline-epoch",
+        "seq": 11,
+        "retirementCount": 2
+      },
+      "response": {
+        "requestId": "page",
+        "agentId": "offline-agent",
+        "agent": {
+          "id": "offline-agent",
+          "provider": "codex"
+        },
+        "direction": "before",
+        "projection": "projected",
+        "epoch": "offline-epoch.r2",
+        "reset": false,
+        "staleCursor": false,
+        "gap": false,
+        "window": {
+          "minSeq": 1,
+          "maxSeq": 12,
+          "nextSeq": 13
+        },
+        "startCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 9
+        },
+        "endCursor": {
+          "epoch": "offline-epoch.r2",
+          "seq": 10
+        },
+        "hasOlder": true,
+        "hasNewer": true,
+        "mergeWindow": true,
+        "activeSegmentStartSeq": 10,
+        "entries": [
+          {
+            "provider": "claude",
+            "item": {
+              "type": "assistant_message",
+              "text": "offline response"
+            },
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "seqStart": 9,
+            "seqEnd": 9,
+            "sourceSeqRanges": [
+              {
+                "startSeq": 9,
+                "endSeq": 9
+              }
+            ],
+            "collapsed": []
+          }
+        ],
+        "error": null
+      },
+      "live": [
+        {
+          "seq": 11,
+          "epoch": "offline-epoch.r2",
+          "type": "turn_completed"
+        }
+      ]
+    }
+  ]
+}

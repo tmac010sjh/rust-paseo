@@ -1,0 +1,16 @@
+{
+  "schema_version":1,
+  "prd":"docs/prd/rp-3h-latest-v021-compat.md §11",
+  "reference":"@getpaseo/server@0.21.0",
+  "checks":[
+    {"name":"real Node in-memory queue store + sync backend oracle","cases":26,"passed":true,"command":"node scripts/rp-3h-queue-oracle.mjs --check"},
+    {"name":"durable queue / Node vector parity / persistence / capacity / claim race / tombstones","tests":4,"passed":true,"source":"target/rp-3h-round4/queue-unit.log"},
+    {"name":"daemon lib including durable queue","tests":92,"passed":true,"source":"target/rp-3h-round4/queue-provider-final.log"},
+    {"name":"offline Pi/Claude/Codex provider lifecycle integration","tests":11,"passed":true,"source":"target/rp-3h-round4/queue-provider-final.log"}
+  ],
+  "behavior_changes":["Stop holds pending messages instead of discarding them","compatible FIFO messages batch into one provider prompt with separate durable receipts","queue mutations atomically persist before visible version updates","withdraw returns original item or an explicit miss","promote releases the FIFO prefix without removing suffix","sync uses independent epoch and value-version sequence with bounded tombstones"],
+  "feature_agentMessageQueue":false,
+  "limitations":["Official SDK queue observation requires the global ownedSubscriptions integration; feature remains gated","Queue state transitions and offline lifecycle pass; full latest and historical SDK/CLI matrix and final workspace gates remain pending","Task-specific queue end-to-end runner is being verified; not claimed by this evidence"],
+  "safety":{"home":"tempfile only","network":"random loopback only","provider":"offline fixtures","production_access":false,"credentials_recorded":false},
+  "performance":"not measured"
+}

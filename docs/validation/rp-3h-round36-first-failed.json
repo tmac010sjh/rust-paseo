@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §51",
+  "scope": "Durable single-receipt native prompt identity, frozen metadata/source snapshots, fenced writer and failure/restart admission, real Node enrichment oracle and prior native/client gates; combined receipt groups/private fork transaction/subagent retirement/Pi/public rewind remain incomplete",
+  "revision": "98d1b91312cef2f190762ae8ffc24bc0a7ed05c3",
+  "network": "random loopback only; offline peers use stdio",
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "workspace-doctest",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--doc",
+        "-j",
+        "2"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 120.87,
+      "log_sha256": "321887f7582db501b6c5dd8b8b681597248410403bf8c270c535ef0a111ab48e"
+    },
+    {
+      "name": "workspace",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "2"
+      ],
+      "passed": false,
+      "exit_code": 101,
+      "elapsed_seconds": 844.965,
+      "log_sha256": "1175411c8c1dcfd85e188be670aa77880d4e7574953324f4f653857b28fcdecb",
+      "suites": 124,
+      "passed_tests": 792,
+      "failed_tests": 0,
+      "ignored": 0
+    }
+  ],
+  "running": false,
+  "current": "workspace",
+  "current_elapsed_seconds": 841.4,
+  "passed": false,
+  "failed": "workspace",
+  "source_unchanged": true,
+  "independent_log_digest_verification": true,
+  "reason": "124 suites / 792 tests passed; the final vt100 unit test binary was missing and never executed (exit 101). Host guardian round545 explicitly deleted that exact hash directory while task_status=running. Subsequent 46 gates were not executed.",
+  "artifact_cleanup_evidence": {
+    "capture_method": "Sanitized structured fields extracted from live latest.json in this session before rotation; full raw report and its digest were not retained. Exact deleted path was observed in tool output.",
+    "source": "/home/ubuntu/.local/state/host-disk-guardian/latest.json",
+    "round": 545,
+    "started_at": "2026-12-12T12:32:58.440661+00:00",
+    "completed_at": "2026-12-12T12:33:00.952527+00:00",
+    "target": {
+      "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+      "task_status": "running",
+      "allocated_bytes": 24460394496,
+      "retained_bytes": 24378040320,
+      "reason": "pressure policy; above budget: protected, recent or locked history retained",
+      "pressure": true,
+      "over_budget": true,
+      "age_sec": 3600,
+      "keep_per_package": 2
+    },
+    "deleted": [
+      {
+        "category": "cargo_history",
+        "path": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat/debug/build/vt100/c1cd0bcb1086eed7",
+        "bytes": 7712768,
+        "reason": "pressure history",
+        "dry_run": false
+      }
+    ]
+  },
+  "directed_vt100_rebuild": {
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "vt100",
+      "--lib",
+      "-j",
+      "2",
+      "-vv"
+    ],
+    "exit_code": 0,
+    "passed_tests": 1,
+    "log_sha256": "fb6dfef8076740a470532877b0eb91ae737f2fcbc4ea2ba28d26598511bbfa78"
+  },
+  "limitations": [
+    "The deletion is proven for this round36 missing vt100 binary; no causal attribution is made for previous E0463 failures."
+  ]
+}

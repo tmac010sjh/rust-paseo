@@ -1,0 +1,100 @@
+{
+  "scope": "W3.2 daemon relay bridge; round 13",
+  "prd": "docs/prd/rp-3b-daemon-relay-bridge.md",
+  "full_task_done": false,
+  "isolation": {
+    "network": "Only 127.0.0.1:0 listeners / ephemeral assigned ports; no production relay or port 6767",
+    "home": "Private disposable homes only; production ~/.paseo not read or changed",
+    "node_modules": "Installed @getpaseo v0.18.2 code read only",
+    "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge",
+    "unrelated_existing_changes": "checkout_subscriptions.rs and vendor/vt100 edits inherited on entry; not modified or included in this task's commits"
+  },
+  "verification": {
+    "daemon_tests": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo test -p paseo-daemon",
+      "exit_code": 0,
+      "passed": 192,
+      "failed": 0,
+      "suite_result_lines_including_zero_test_targets": 24
+    },
+    "tls_noise_dispatcher": {
+      "test": "relay_bridge::config::tests::tls_noise_and_public_dispatcher_form_one_trusted_loopback_path",
+      "passed": true,
+      "path": "in-memory CA -> validated TLS -> WebSocket -> protected Noise -> localCredential hello -> project.list -> control pong -> shutdown EOF",
+      "root_injection": "cfg(test) only; no production bypass or custom roots API"
+    },
+    "formal_binary_negative_tests": {
+      "test_target": "relay_bridge_binary",
+      "passed": 2,
+      "coverage": [
+        "disabled relay ignores and preserves invalid E2EE key material",
+        "invalid endpoint and invalid/mismatched keypairs fail before readiness",
+        "legacy missing-enabled config enters identity validation",
+        "startup errors sanitized and invalid identity never replaced"
+      ]
+    },
+    "node_e2ee_sdk": {
+      "command": "PASEO_RELAY_DAEMON=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge/release/paseo-daemon node scripts/relay_bridge_e2ee_oracle.mjs",
+      "exit_code": 0,
+      "result": "crates/paseo-daemon/fixtures/relay-bridge/e2ee-oracle-result.json",
+      "coverage": "Real v0.18.2 Node protected/legacy crypto, strict SDK, five remotes, credential rejection isolation, control reconnect, timeline replay/live restore, SIGTERM, downgrade/malformed handshake rejection and disabled relay"
+    },
+    "offline_contract_oracle": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge node scripts/relay_bridge_oracle.mjs",
+      "exit_code": 0,
+      "url_cases": 8,
+      "control_cases": 14,
+      "routing_events": 5,
+      "metadata_cases": 4,
+      "timers_after_stop": 0
+    },
+    "format": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo fmt --all -- --check",
+      "exit_code": 0
+    },
+    "clippy_including_dependencies": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings",
+      "exit_code": 101,
+      "blockers": [
+        "pre-existing vendor/vt100/src/screen.rs unnested_or_patterns at 1407/1441",
+        "cargo_common_metadata missing description/repository/keywords/categories across existing workspace packages"
+      ]
+    },
+    "clippy_daemon_without_dependencies": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo clippy --offline --locked -p paseo-daemon --all-targets --no-deps -- -D warnings",
+      "exit_code": 0,
+      "fix": "Removed one needless borrow in relay_bridge/secure.rs rejection response"
+    },
+    "javascript_syntax_and_git_diff_check": {
+      "passed": true,
+      "scope": "Changed task files only; no assertion about inherited unrelated diff"
+    }
+  },
+  "release_measurement": {
+    "build_command": "CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge cargo build --offline --locked --release -p paseo-daemon --bin paseo-daemon",
+    "initial": {
+      "result": "crates/paseo-daemon/fixtures/relay-bridge/release-measurements.json",
+      "note": "Initial round overlapped task Clippy work; raw samples preserved",
+      "concurrent_relay_p99_ms": [93.112073, 40.166426, 30.52917],
+      "all_three_below_50ms": false
+    },
+    "serial_recheck": {
+      "command": "PASEO_RELAY_DAEMON=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3b-daemon-relay-bridge/release/paseo-daemon node scripts/relay_bridge_bench.mjs --output release-measurements-serial-recheck.json",
+      "result": "crates/paseo-daemon/fixtures/relay-bridge/release-measurements-serial-recheck.json",
+      "note": "Same release binary, no simultaneous builds/checks from this task; other host workloads not controlled",
+      "serial_rounds": 3,
+      "timed_rpcs": 12000,
+      "concurrent_relay_p99_ms": [23.371039, 16.818428, 13.885623],
+      "concurrent_local_p99_ms": [9.376496, 4.181207, 7.999813],
+      "relay_peak_rss_kib": [24288, 24284, 24316],
+      "relay_total_wall_ms": [1457.941935, 1287.296572, 1135.18428],
+      "all_three_below_50ms_and_35mib_for_this_workload": true
+    },
+    "method": "Each round uses fresh homes and serial local/relay processes of same release binary; each mode 1000 sequential + 50 clients x 20 RPCs; Node client perf.now end-to-end decrypted reply; nearest-rank P99; daemon-only /proc RSS; no Node/mock memory included",
+    "limits": "Local versus relay overhead only, not Node-daemon speedup, TLS performance, five-minute mixed Provider/PTY load or production acceptance"
+  },
+  "remaining_external_dependencies": [
+    "Official no-credential pairing is refused by shared daemon authenticate_hello/localCredential-only policy; Node without passwordHash permits it. PRD sections 11/13 prohibit loosening relay-only auth. Public admission policy must be aligned before claiming official UI compatibility.",
+    "Strict full-dependency Clippy requires vendor/workspace metadata corrections outside this subproject scope."
+  ]
+}

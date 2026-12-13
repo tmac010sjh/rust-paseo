@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "oldExecution": "fixture-old-daemon",
+  "sessions": [
+    {"id": "running-old", "lastStatus": "running", "ownerExecution": "fixture-old-daemon"},
+    {"id": "running-new", "lastStatus": "running", "ownerExecution": "fixture-new-daemon"},
+    {"id": "closed-old", "lastStatus": "closed", "ownerExecution": "fixture-old-daemon"},
+    {"id": "error-old", "lastStatus": "error", "ownerExecution": "fixture-old-daemon"},
+    {"id": "owner-unknown", "lastStatus": "running", "ownerExecution": null}
+  ],
+  "expectedRecoveryIds": ["running-old"],
+  "gcNowMs": 10000,
+  "gcTtlMs": 1000,
+  "gcEntries": [
+    {"name": "expired.json", "kind": "file", "modifiedMs": 8999, "inode": 1, "size": 32, "active": false},
+    {"name": "boundary.json", "kind": "file", "modifiedMs": 9000, "inode": 2, "size": 32, "active": false},
+    {"name": "fresh.json", "kind": "file", "modifiedMs": 9001, "inode": 3, "size": 32, "active": false},
+    {"name": "future.json", "kind": "file", "modifiedMs": 11000, "inode": 4, "size": 32, "active": false},
+    {"name": "active.json", "kind": "file", "modifiedMs": 100, "inode": 5, "size": 32, "active": true},
+    {"name": "unknown.json", "kind": "file", "modifiedMs": null, "inode": 6, "size": 32, "active": false},
+    {"name": "link.json", "kind": "symlink", "modifiedMs": 100, "inode": 7, "size": 32, "active": false},
+    {"name": "directory", "kind": "directory", "modifiedMs": 100, "inode": 8, "size": 32, "active": false},
+    {"name": "../outside.json", "kind": "file", "modifiedMs": 100, "inode": 9, "size": 32, "active": false},
+    {"name": "/outside.json", "kind": "file", "modifiedMs": 100, "inode": 10, "size": 32, "active": false},
+    {"name": ".", "kind": "file", "modifiedMs": 100, "inode": 11, "size": 32, "active": false},
+    {"name": "nul\u0000.json", "kind": "file", "modifiedMs": 100, "inode": 12, "size": 32, "active": false},
+    {"name": "", "kind": "file", "modifiedMs": 100, "inode": 13, "size": 32, "active": false}
+  ],
+  "expectedGcNames": ["expired.json", "boundary.json"],
+  "benchmarkCorpus": {
+    "sessionCounts": [1, 50, 10000],
+    "creationCounts": [0, 1, 256, 257, 9172],
+    "logBoundaryBytes": [10485759, 10485760, 10485761],
+    "purpose": "Deterministic workload sizes for later integrated benchmarks; no performance claims."
+  }
+}

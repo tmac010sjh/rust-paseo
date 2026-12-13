@@ -3,6 +3,14 @@ name = "paseo-pty"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
-paseo-protocol = { workspace = true }
+libc = "0.2"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "round": 3,
+  "prd": "docs/prd/rp-3d-daemon-lifecycle-supervisor.md",
+  "stage": "pre_research_done_waiting_deps",
+  "dependencyStatus": {
+    "rp-3a-daemon-ws-core": { "done": true, "integratedInThisWorktree": false },
+    "rp-3c-rust-cli": { "done": false, "preResearchDone": true }
+  },
+  "change": {
+    "path": "scripts/lifecycle_oracle.mjs",
+    "description": "Fix the default probe build to use the authorized disk target instead of the obsolete /dev/shm path.",
+    "cargoTargetDir": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor",
+    "cargoIncremental": "0",
+    "overridesInheritedTarget": true
+  },
+  "rustTests": {
+    "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli",
+    "passed": 33,
+    "failed": 0,
+    "suites": {
+      "daemon_unit": 3,
+      "lifecycle_log": 8,
+      "lifecycle_log_worker": 6,
+      "lifecycle_pid": 7,
+      "lifecycle_plans": 5,
+      "lifecycle_runtime": 4
+    },
+    "cliBehaviorTests": 0,
+    "warnings": "Existing placeholder manifest unused-dependency warnings remain."
+  },
+  "nodeOracle": {
+    "command": "node scripts/lifecycle_oracle.mjs",
+    "defaultBuildBranchExercised": true,
+    "prebuiltProbeProvided": false,
+    "baseline": "@getpaseo/server 0.18.2, read-only installed helpers",
+    "checksPassed": 8,
+    "checks": [
+      "node_reads_live_rust_lock",
+      "live_rust_owner_rejects_node_and_rust_contenders",
+      "default_log_path_ten_mib_three_archives",
+      "pino_json_record_contract",
+      "graceful_release_and_restart",
+      "isolated_process_crash_lock_recovery",
+      "rust_refuses_live_node_owner_without_start_ticks",
+      "rust_and_node_agree_on_previous_boot"
+    ]
+  },
+  "staticChecks": {
+    "diffCheck": { "command": "git diff --check", "passed": true },
+    "clippy": "Not rerun: no Rust implementation or dependency changes in round 3."
+  },
+  "isolation": {
+    "explicitTemporaryHomes": true,
+    "networkListenersStarted": false,
+    "productionHomeAccessed": false,
+    "productionDaemonInterrupted": false,
+    "installedNodeModified": false,
+    "devShmBuildsRun": false,
+    "priorValidationReportsModified": false,
+    "rawLogsOrDynamicIdentifiersInReport": false
+  },
+  "limitations": [
+    "CLI dependency remains incomplete; formal daemon, CLI, storage and Provider/PTY entry points have not been synchronized into this worktree.",
+    "The 33 Rust tests cover offline lifecycle primitives; the eight oracle checks cover isolated helper contracts, including PID-lock SIGKILL recovery only.",
+    "Actual SIGTERM/SIGINT service shutdown, persisted session recovery, orphan signalling, authenticated health HTTP and scheduled storage TTL deletion await integration.",
+    "No full daemon P99 latency, RSS, speedup or memory-reduction measurement was made."
+  ],
+  "supervisorAction": "Keep progress at 50, pre_research_done=true and done=false; enter waiting_deps until rp-3c-rust-cli is done and public entry points are synchronized."
+}

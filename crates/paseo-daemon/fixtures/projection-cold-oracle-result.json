@@ -1,0 +1,16 @@
+{
+  "baseline": "0.18.2",
+  "passed": true,
+  "cases": 1,
+  "source_rows": 531,
+  "projected_pages": 272,
+  "projected_budget_rejections": 0,
+  "canonical_extension_pages": 68,
+  "schema_checked_frames": 343,
+  "scope": "read-only v0.18.2 Node TimelineProjection and canonicalization vs isolated Rust WS; one 531-row cold identity fixture beyond the 512-row hot window; all directions, default/zero/1/2/4/500/501/1000 limits, wholeTurns, discontiguous source coverage, cursor boundaries; no oversized page or empty-history validation in this fixture, no performance baseline",
+  "probe_only": false,
+  "exhaustive_limits": true,
+  "fixture_names": [
+    "cold-identity"
+  ]
+}

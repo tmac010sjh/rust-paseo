@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "scope": "rp-3i-provider-catalog-final",
+  "status": "passed",
+  "task_implementation_complete": true,
+  "ready_for_production": false,
+  "prd": "docs/prd/rp-3i-provider-catalog-compat.md",
+  "baseline": "c7ab283",
+  "implementation_commit": "9861608c28b411533fad8832d8b541582d41e5c1",
+  "delivery_note": "Subsequent delivery commit contains only this task documentation/evidence; external handoff identifies the final branch SHA.",
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3i-provider-catalog-compat",
+    "RUST_TEST_THREADS": "1",
+    "jobs": 1
+  },
+  "rust": {
+    "command": "cargo test --locked -p paseo-daemon -p paseo-providers -j 1",
+    "status": "passed",
+    "suite_summaries": 55,
+    "passed": 405,
+    "failed": 0,
+    "ignored": 0,
+    "catalog_integration_cases": 19,
+    "catalog_unit_cases": 4,
+    "singleflight_force_refresh_cases": 1
+  },
+  "clippy": {
+    "command": "cargo clippy --locked -p paseo-daemon -p paseo-providers --all-targets -j 1 -- -D warnings",
+    "status": "passed",
+    "inherited_manifest_note": "Cargo reports unused paseo-storage dependency in paseo-providers; no Clippy diagnostic."
+  },
+  "fmt": {
+    "command": "cargo fmt --all -- --check",
+    "status": "passed"
+  },
+  "build": {
+    "command": "cargo build --locked -p paseo-daemon --bin paseo-daemon -j 1",
+    "status": "passed",
+    "binary_sha256": "7eae9b9d2fecb55ec1296a4eabe7dcc6bd2d81de32af5b85aef7288feaf52953"
+  },
+  "node": {
+    "command": "RP3I_NATIVE_CATALOG=1 RP3I_SNAPSHOT_CATALOG=1 node tests/rp-3i-node-catalog.mjs",
+    "status": "passed",
+    "sdk_versions": [
+      "0.18.2",
+      "0.21.0"
+    ],
+    "direct_relay_combinations": 4,
+    "evidence": "docs/validation/rp-3i-node-catalog-final.json",
+    "pi_codex_claude_real_server_readers": true,
+    "antigravity": "Rust explicit fixture only; default agy absent in Node isolated PATH",
+    "pending_query_rejected_on_sdk_disconnect": true,
+    "shutdown_probe_and_descendants_reaped": true,
+    "temporary_node_sandboxes_remaining": 0,
+    "owned_node_processes_remaining": 0
+  },
+  "resource_checks": {
+    "rust_same_key_concurrent_requests": 24,
+    "same_key_probe_processes": 1,
+    "sdk_same_key_concurrent_refreshes": 12,
+    "refresh_probe_processes": 1,
+    "cwd_config_isolation": true,
+    "failure_retry": true,
+    "invalid_input_zero_spawn": true,
+    "cancel_one_waiter_retains_shared_success": true,
+    "timeout_output_and_descendant_bounds": true,
+    "catalog_and_agents_share_budget": true,
+    "cache_active_lease_capacity": true,
+    "shutdown_admission_budget_race": true,
+    "slow_and_stopped_connection_isolation": true,
+    "older_snapshot_publication_fenced": true
+  },
+  "covered_messages": [
+    "list_provider_models_request",
+    "list_provider_modes_request",
+    "list_available_providers_request",
+    "get_providers_snapshot_request",
+    "refresh_providers_snapshot_request",
+    "providers_snapshot_update",
+    "list_provider_features_request",
+    "provider.controls.list.request"
+  ],
+  "advertised_features": [
+    "providersSnapshot",
+    "providersSnapshotCwd"
+  ],
+  "provider_support": {
+    "pi": "get_state/get_available_models; upstream modes and controls are empty",
+    "antigravity": "models/help; implemented native mode subset; controls explicitly unsupported",
+    "claude": "SDK initialize supportedModels; plan/default/acceptEdits/bypassPermissions; curated manifest/classifier auto/effort excluded",
+    "codex": "app-server initialize/model-list/config reader, pagination; auto only; full-access/auto-review/effort excluded"
+  },
+  "configuration": {
+    "file": "scripts/pi_parallel_rust_paseo.json",
+    "sha256": "d86eeea76faca4d0bd261466a9cc1f0e26ef4942abb29083b926f5d8065e78d2",
+    "only_added_id": "rp-3i-provider-catalog-compat",
+    "all_existing_entries_identical_to_c7ab283": true
+  },
+  "regressions": {
+    "disconnect_failure_before_fix": "docs/validation/rp-3i-node-catalog-disconnect-before-fix.json",
+    "fix": "Cancel only catalog waiter on session stop; cache-owned bounded loaders and other request domains remain unchanged.",
+    "final_four_sdk_combinations_passed": true
+  },
+  "integration": {
+    "agent_did_not_merge": true,
+    "requires_supervisor_independent_verification": true,
+    "requires_explicit_config_containing_this_id_for_plan": true,
+    "handoff": "docs/validation/rp-3i-handoff.md"
+  },
+  "uncovered": [
+    "Claude curated manifest/settings/classifier auto and native effort controls",
+    "Codex full-access/auto-review and native effort controls",
+    "snapshot compact/hash/reference, providerOptionControls",
+    "provider diagnostics/installation/update",
+    "full official page Playwright lifecycle (rp-4c)",
+    "production cutover",
+    "P99/RSS or performance/memory improvement measurements"
+  ],
+  "raw_logs": [
+    {
+      "path": "target/rp-3i-round4/cargo-test-delivery.log",
+      "sha256": "5f94d5852f0a97de2980fd97e04990024e8b8452c3de7acef47aaaadecfc3e52"
+    },
+    {
+      "path": "target/rp-3i-round4/cargo-clippy-delivery.log",
+      "sha256": "bda1cc81306fc73c7e0b9422b40fbe0c5a8100436c774be40c040c211bb11211"
+    },
+    {
+      "path": "target/rp-3i-round4/cargo-fmt-delivery.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target/rp-3i-round4/cargo-build-final.log",
+      "sha256": "05cf81b7564c2f0fd8af52154ce6f69ef76794729b23c874299fd43bf45b28f4"
+    },
+    {
+      "path": "target/rp-3i-round4/node-catalog-final.log",
+      "sha256": "5aae8e1aeadae761c882186966535a4db5cdfe6d01c1593ca367f525b01b7ff4"
+    }
+  ],
+  "performance": null,
+  "memory": null
+}

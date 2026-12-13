@@ -1,0 +1,222 @@
+"""Exercise integration decisions and gate failures without starting services."""
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location(
+    "integration_gate", Path(__file__).resolve().parents[1] / "integration_gate.py"
+)
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+
+def project(name, dependencies=()):
+    return {"id": name, "depends_on": list(dependencies)}
+
+
+def done(name, **changes):
+    return dict({"id": name, "status": "done", "last_verify_status": "✅ 通过（01:02:03）",
+                 "branch": f"pi-dev/{name}", "blocked": False}, **changes)
+
+
+class PlanTests(unittest.TestCase):
+    def plan(self, projects, statuses, integrated=(), missing=()):
+        return gate.integration_plan(
+            {"subprojects": projects}, {"subprojects": statuses},
+            lambda branch: None if branch.removeprefix("pi-dev/") in missing else branch + "-sha",
+            lambda sha: sha.removeprefix("pi-dev/").removesuffix("-sha") in integrated,
+        )
+
+    def test_reversed_config_is_ordered_and_shared_dependency_is_merged_once(self):
+        projects = [project("leaf", ["left", "right"]), project("right", ["base"]),
+                    project("left", ["base"]), project("base")]
+        result = self.plan(projects, [done(p["id"]) for p in projects])
+        self.assertEqual([p["id"] for p in result["ready"]], ["base", "left", "right", "leaf"])
+        self.assertEqual(result["ready"][0]["sha"], "pi-dev/base-sha")
+
+    def test_self_reported_done_cannot_bypass_supervisor_verification(self):
+        result = self.plan([project("source"), project("leaf", ["source"])],
+                           [done("source", last_verify_status="❌ 未通过", done=True), done("leaf")])
+        self.assertEqual(result["ready"], [])
+        self.assertEqual(result["waiting"][1]["unmet"], ["source"])
+
+    def test_running_blocked_missing_and_unverified_sources_are_excluded(self):
+        changes = [{"status": "running"}, {"blocked": True}, {"last_verify_status": "未运行"},
+                   {"last_verify_status": "❌ 未通过（之前 ✅ 通过）"}]
+        for change in changes:
+            with self.subTest(change=change):
+                self.assertEqual(self.plan([project("a")], [done("a", **change)])["ready"], [])
+        self.assertEqual(self.plan([project("a")], [done("a")], missing=["a"])["ready"], [])
+        self.assertEqual(self.plan([project("a")], [])["ready"], [])
+
+    def test_ancestor_is_not_remerged_but_satisfies_dependencies(self):
+        result = self.plan([project("b", ["a"]), project("a")], [done("a"), done("b")], ["a"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["b"])
+        self.assertEqual([p["id"] for p in result["already_integrated"]], ["a"])
+
+    def test_unverified_ancestor_is_reported_without_unlocking_dependants(self):
+        projects = [project("leaf", ["source"]), project("source")]
+        for changes, reason in [
+            ({"last_verify_status": "未运行"}, "independent supervisor verification has not passed"),
+            ({"last_verify_status": "❌ 未通过"}, "independent supervisor verification has not passed"),
+            ({"status": "running"}, "not done"),
+            ({"blocked": True}, "supervisor reports blocked"),
+        ]:
+            with self.subTest(changes=changes):
+                source = done("source", **changes)
+                result = self.plan(projects, [source, done("leaf")], integrated=["source"])
+                self.assertEqual(result["ready"], [])
+                self.assertEqual(result["already_integrated"], [])
+                self.assertEqual(result["waiting"], [
+                    {"id": "source", "reason": reason},
+                    {"id": "leaf", "reason": "dependencies not ready", "unmet": ["source"]},
+                ])
+                self.assertEqual(result["unverified_in_head"], [{
+                    "id": "source", "branch": "pi-dev/source", "sha": "pi-dev/source-sha",
+                    "reason": reason, "status": source["status"],
+                    "verification": source["last_verify_status"],
+                }])
+
+    def test_unverified_branches_outside_head_are_only_waiting(self):
+        statuses = [done("source", last_verify_status="未运行")]
+        for missing in [[], ["source"]]:
+            with self.subTest(missing=missing):
+                result = self.plan([project("source")], statuses, missing=missing)
+                self.assertEqual(result["ready"], [])
+                self.assertEqual(result["unverified_in_head"], [])
+                self.assertEqual(len(result["waiting"]), 1)
+
+    def test_verified_ancestor_clears_warning_and_unlocks_dependants(self):
+        result = self.plan([project("leaf", ["source"]), project("source")],
+                           [done("source"), done("leaf")], integrated=["source"])
+        self.assertEqual(result["unverified_in_head"], [])
+        self.assertEqual([p["id"] for p in result["already_integrated"]], ["source"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["leaf"])
+
+    def test_invalid_graphs_and_stale_state_fail_closed(self):
+        examples = [
+            ([project("a", ["absent"])], []),
+            ([project("a", ["b"]), project("b", ["a"])], []),
+            ([project("a"), project("a")], []),
+            ([project("a")], [done("a"), done("a")]),
+            ([project("a")], [done("unexpected")]),
+            ([project("a")], [done("a", depends_on=["b"])]),
+            ([project("a")], [done("a", branch="main")]),
+        ]
+        for projects, statuses in examples:
+            with self.subTest(projects=projects, statuses=statuses):
+                with self.assertRaises(gate.IntegrationError):
+                    self.plan(projects, statuses)
+
+    def test_explicit_non_source_tasks_are_reported_without_resolving_a_branch(self):
+        projects = [dict(project("guardian"), worktree=False), project("source")]
+        statuses = [done("guardian", branch=""), done("source")]
+        with patch.object(gate, "resolve", return_value="source-sha") as resolve:
+            result = gate.integration_plan({"subprojects": projects}, {"subprojects": statuses},
+                                           resolve, lambda _: False)
+        self.assertEqual(result["non_sources"], ["guardian"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["source"])
+        resolve.assert_called_once_with("pi-dev/source")
+        # A branchless entry in state cannot authorize bypassing versioned config.
+        with self.assertRaisesRegex(gate.IntegrationError, "absent from config: guardian"):
+            self.plan([project("source")], statuses)
+        with self.assertRaisesRegex(gate.IntegrationError, "depends on non-source task"):
+            self.plan([projects[0], project("source", ["guardian"])], statuses)
+
+    def test_cli_uses_explicit_snapshot_and_records_exact_input_hashes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "config.json"
+            state = root / "state.json"
+            config.write_text(json.dumps({"subprojects": [project("source")]}))
+            state.write_text(json.dumps({"subprojects": [done("source")]}))
+            argv = ["integration_gate.py", "plan", "--config", str(config), "--state", str(state)]
+            output = io.StringIO()
+            with patch.object(gate.sys, "argv", argv), contextlib.redirect_stdout(output), \
+                    patch.object(gate, "resolve", return_value="source-sha"), \
+                    patch.object(gate, "is_ancestor", return_value=False):
+                self.assertEqual(gate.main(), 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["ready"][0]["sha"], "source-sha")
+            self.assertEqual(result["config_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
+            self.assertEqual(result["state_sha256"], hashlib.sha256(state.read_bytes()).hexdigest())
+
+    def test_integrator_is_never_a_source(self):
+        result = self.plan([project(gate.INTEGRATOR)], [done(gate.INTEGRATOR)])
+        self.assertEqual(result["ready"], [])
+
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.report = self.root / "target/integration/result.json"
+        self.branch = "pi-dev/merge-integration-main"
+        self.conflicts = ""
+        self.untracked = ""
+        self.unstaged = ""
+        for patcher in [patch.object(gate, "ROOT", self.root),
+                        patch.object(gate, "TARGET", self.root / "build"),
+                        patch.object(gate, "git", side_effect=self.git),
+                        patch.object(gate, "fingerprint", return_value="same-tree")]:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def git(self, *args, **kwargs):
+        output = {("branch", "--show-current"): self.branch,
+                  ("diff", "--name-only", "--diff-filter=U"): self.conflicts,
+                  ("ls-files", "--others", "--exclude-standard"): self.untracked,
+                  ("diff", "--name-only"): self.unstaged,
+                  ("rev-parse", "HEAD"): "head-sha"}[args]
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+    def test_failed_workspace_tests_stop_before_clippy_and_write_failed_report(self):
+        def execute(command, **kwargs):
+            self.assertEqual(kwargs["env"]["CARGO_INCREMENTAL"], "0")
+            self.assertEqual(kwargs["env"]["CARGO_TARGET_DIR"], str(self.root / "build"))
+            return subprocess.CompletedProcess(command, 23 if command[:2] == ["cargo", "test"] else 0)
+        with patch.object(gate.subprocess, "run", side_effect=execute) as run:
+            self.assertEqual(gate.run_gate(self.report), 23)
+        report = json.loads(self.report.read_text())
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["checks"][-1]["command"], ["cargo", "test", "--locked", "--workspace"])
+        self.assertFalse(any(c.args[0][:2] == ["cargo", "clippy"] for c in run.call_args_list))
+
+    def test_success_requires_strict_clippy_and_stable_tree(self):
+        with patch.object(gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+            self.assertEqual(gate.run_gate(self.report), 0)
+        report = json.loads(self.report.read_text())
+        self.assertTrue(report["passed"])
+        self.assertIn(["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"],
+                      [check["command"] for check in report["checks"]])
+        with patch.object(gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                patch.object(gate, "fingerprint", side_effect=["before", "after"]):
+            with self.assertRaisesRegex(gate.IntegrationError, "changed during gate"):
+                gate.run_gate(self.report)
+        self.assertFalse(json.loads(self.report.read_text())["passed"])
+
+    def test_wrong_branch_conflicts_untracked_or_external_report_never_run_commands(self):
+        with patch.object(gate.subprocess, "run") as run:
+            for attr, value in [("branch", "main"), ("conflicts", "Cargo.lock"),
+                                ("untracked", "new.rs"), ("unstaged", "old.rs")]:
+                previous = getattr(self, attr)
+                setattr(self, attr, value)
+                with self.assertRaises(gate.IntegrationError):
+                    gate.run_gate(self.report)
+                setattr(self, attr, previous)
+            with self.assertRaises(gate.IntegrationError):
+                gate.run_gate(self.root / "outside.json")
+            run.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

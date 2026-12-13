@@ -1,0 +1,7 @@
+{
+  "baseline": "0.18.2",
+  "core_hello_differential_vectors": 20,
+  "node_only_session_contract_vectors": 29,
+  "passed": true,
+  "scope": "core hello schema acceptance; session contracts are Node-only, no Rust request routing or production daemon tested"
+}
