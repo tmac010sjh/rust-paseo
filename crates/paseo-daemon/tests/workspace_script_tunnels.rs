@@ -372,6 +372,53 @@ async fn rejected_auth_identity_config_and_malformed_inputs_do_not_launch() {
 }
 
 #[tokio::test]
+async fn removed_config_only_projects_a_service_while_it_is_running() {
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut owner = connect(&server, true).await;
+    let config = f.cwd.join("paseo.json");
+    let saved = f.cwd.join("saved.json");
+    let stopped = rpc(&mut owner, call("tunnel.close")).await;
+    assert_eq!(stopped["script"]["lifecycle"], "stopped");
+    fs::rename(&config, &saved).unwrap();
+    let missing = "Script 'web' did not produce a status record";
+    let closed = rpc(&mut owner, call("tunnel.close")).await;
+    assert_eq!(closed["error"], missing);
+    assert!(closed["script"].is_null());
+    assert_eq!(rpc(&mut owner, call("list")).await["scripts"], json!([]));
+    assert!(rpc(&mut owner, call("start")).await["error"].is_string());
+    assert!(!f.cwd.join("starts").exists());
+    fs::rename(&saved, &config).unwrap();
+    let started = f.start(&mut owner).await;
+    let opened = rpc(&mut owner, call("tunnel.open")).await;
+    let addr = address(&opened);
+    fs::rename(&config, &saved).unwrap();
+    assert_eq!(
+        rpc(&mut owner, call("list")).await["scripts"][0],
+        opened["script"]
+    );
+    assert_eq!(
+        rpc(&mut owner, call("tunnel.close")).await["script"],
+        started
+    );
+    assert!(TcpStream::connect(addr).await.is_err());
+    let stopped = rpc(&mut owner, call("stop")).await;
+    assert_eq!(stopped["error"], missing);
+    assert!(stopped["script"].is_null());
+    assert!(
+        TcpStream::connect(("127.0.0.1", started["port"].as_u64().unwrap() as u16))
+            .await
+            .is_err()
+    );
+    assert_eq!(rpc(&mut owner, call("list")).await["scripts"], json!([]));
+    fs::rename(&saved, &config).unwrap();
+    let restored = rpc(&mut owner, call("tunnel.close")).await;
+    assert_eq!(restored["script"]["lifecycle"], "stopped");
+    assert_eq!(restored["script"]["terminalId"], started["terminalId"]);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn another_listener_on_the_assigned_port_never_receives_a_probe() {
     let f = Fixture::new();
     fs::write(f.cwd.join("wait-for-bind"), b"").unwrap();

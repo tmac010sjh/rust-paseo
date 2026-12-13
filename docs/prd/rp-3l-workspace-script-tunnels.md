@@ -26,6 +26,10 @@
 
 只读 `bootstrap.js` 还会监听 `exposure.changed` 后重建 `script_status_update`。首轮 Rust 仅在成功 open 和显式 close 推送。补齐连接中、取消、失败、意外关闭等变化，确保关闭等待监听和活动连接释放。与官方客户端及 `createWorkspaceScriptsService` 对照启用条件、授权表、错误和状态投影。上游 `openServiceTunnel` 先连接再交给 manager 校验 provider。Rust 对未知 provider 提前拒绝，以免错误输入主动连接服务。运行期服务仍属 daemon，按 stop、归档或关闭回收。宿主策略绑定同一 workspace 的唯一 cwd，复查可执行文件身份和权限，通用终端变更不能绕过脚本授权。
 
+## 第三轮配置变化边界
+
+对照 `script-status-projection.js`、`workspace-scripts-service.js`、`utils/paseo-config-file.js` 发现，`4819925` 把宿主批准名单直接当作已配置脚本。上游只展示当前配置和仍在运行的记录。若 `paseo.json` 已移除该服务且进程已停止，列表应省略它，close 应返回 `script: null` 及 `Script '…' did not produce a status record`。若删除配置时服务还在运行，已经批准并实际启动的进程仍能关闭隧道和停止。按此修正，保留配置大小、目录、授权和命令检查，用临时配置删除、恢复及官方服务逐字段对照验收。
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。无外网、真实模型、生产 Relay、生产 home 或 6767。
@@ -43,8 +47,9 @@ cargo fmt --all -- --check
 
 ## 脱敏验证记录
 
-实现与测试固定在 `4819925b79fe0f6a5403e1aad8a3ebaf36c6e086`。后续仅补台账及本节记录。移除本任务条目后，版本化并行配置与 `ff0aa60` 按 JSON 比较完全一致。
+第二轮实现与测试固定在 `4819925b79fe0f6a5403e1aad8a3ebaf36c6e086`。移除本任务条目后，版本化并行配置与 `ff0aa60` 按 JSON 比较完全一致。
 
 - 最新构建的 `workspace_scripts::tunnel::tests` 通过 2 项。双向流在 close 后返回 EOF，重复关闭可并发等待。暂停 Tokio 时钟验证等待取消、30 秒超时、清理重试及已退役实例拒绝再次打开。
 - `workspace_script_tunnels` 含官方 SDK 共 5 项通过。额外连续 3 轮执行默认 4 个 Rust 用例，12 次通过。覆盖未授权及坏配置零启动、目录替换、命令权限变更、并发 open 仅一份转发、连接中与 ready 推送、重连、进程退出、归档和重启。其他进程占用目标端口时没有收到探测，服务恢复监听后可再打开。
 - 早期整工作区首跑在 `provider_dispatch.rs:429` 的时间线条数断言失败，实际 3 条，预期 4 条。同一构建单独复跑通过。未修改该测试或 Provider 代码。
+- 第二轮整工作区在 `prompt_identity_tests.rs:514` 首跑缺少批次第一项。`4819925` 对应的完整复测退出码为 0，123 组共 879 项通过、0 失败，默认忽略 1 项 Node 对照，含该项的专项另跑通过。两处此前失败的断言本次均通过。整工作区严格 Clippy 和 fmt 退出码均为 0。Cargo 另报 `paseo-providers` 清单中既有的 `paseo-storage` 未使用警告。

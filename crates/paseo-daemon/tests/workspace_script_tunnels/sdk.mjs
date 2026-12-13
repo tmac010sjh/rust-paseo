@@ -1,7 +1,7 @@
 // Optional offline check. The harness supplies a fresh authenticated
 // daemon and a single temporary service executable. Never start a Node daemon.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'node:net';
 import { once } from 'node:events';
@@ -72,6 +72,18 @@ async function checkEnabled() {
   const stopped = await sdk.openWorkspaceScriptTunnel(open, 'before');
   await assert.rejects(service.openTunnel(open), error => error.message === stopped.error);
   assert.equal(stopped.script, null);
+  step = 'missing-config';
+  const before = await sdk.closeWorkspaceScriptTunnel(input);
+  assert.deepEqual(before.script, await service.closeTunnel(input));
+  await rename('paseo.json', 'saved.json');
+  try {
+    const removed = await sdk.closeWorkspaceScriptTunnel(input);
+    assert.equal(removed.script, null);
+    await assert.rejects(service.closeTunnel(input), error => error.message === removed.error);
+    assert.deepEqual((await sdk.listWorkspaceScripts(workspaceId)).scripts, await service.list(workspaceId));
+  } finally {
+    await rename('saved.json', 'paseo.json');
+  }
   step = 'start';
   const started = await sdk.startWorkspaceScriptWithStatus(workspaceId, scriptName);
   assert.equal(started.script.lifecycle, 'running');
@@ -135,6 +147,9 @@ async function checkEnabled() {
   } finally {
     peer.destroy();
   }
+  step = 'orphan-running';
+  await rename('paseo.json', 'saved.json');
+  assert.deepEqual((await sdk.listWorkspaceScripts(workspaceId)).scripts, await service.list(workspaceId));
   step = 'close';
   for (let i = 0; i < 2; ++i) {
     const projection = await service.closeTunnel(input);
@@ -146,6 +161,7 @@ async function checkEnabled() {
   }
   assert.deepEqual(states, ['connecting', 'ready', 'closed']);
   assert.deepEqual(manager.listExposures(), []);
+  await rename('saved.json', 'paseo.json');
   step = 'stop';
   assert.equal((await sdk.stopWorkspaceScript(workspaceId, scriptName)).script.lifecycle, 'stopped');
 }

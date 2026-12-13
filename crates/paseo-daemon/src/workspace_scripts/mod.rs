@@ -28,11 +28,14 @@ pub(crate) struct Scripts {
     services: Vec<Arc<Service>>,
     terminals: Arc<TerminalService>,
     updates: broadcast::Sender<Arc<Value>>,
+    config_reads: Arc<tokio::sync::Semaphore>,
     closed: AtomicBool,
 }
 
 struct Service {
     grant: Arc<Approved>,
+    // Last workspace projection for synchronous tunnel notifications only.
+    configured: AtomicBool,
     lifecycle: tokio::sync::Mutex<()>,
     status: Mutex<Status>,
 }
@@ -55,16 +58,30 @@ impl Service {
         self.status.lock().unwrap().run.clone()
     }
 
-    fn snapshot(&self) -> Value {
+    fn snapshot(&self) -> Option<Value> {
         let status = self.status.lock().unwrap();
         let run = status.run.as_ref();
+        if run.is_none() && !self.configured.load(Ordering::Acquire) {
+            return None;
+        }
         let tunnel = run.map_or(Value::Null, |run| run.tunnel.snapshot());
         let url = &tunnel["url"];
-        json!({"scriptName":self.grant.name, "type":"service", "hostname":self.grant.name,
+        Some(
+            json!({"scriptName":self.grant.name, "type":"service", "hostname":self.grant.name,
             "port":run.map(|run| run.target.port).or(self.grant.port), "localProxyUrl":null,
             "publicProxyUrl":url,"proxyUrl":url,"tunnel":tunnel,
             "lifecycle": if run.is_some() {"running"} else {"stopped"},
-            "health":null, "exitCode": status.exit_code, "terminalId":status.terminal_id})
+            "health":null, "exitCode": status.exit_code, "terminalId":status.terminal_id}),
+        )
+    }
+
+    fn response(&self) -> Result<Value, String> {
+        self.snapshot().ok_or_else(|| {
+            format!(
+                "Script '{}' did not produce a status record",
+                self.grant.name
+            )
+        })
     }
 }
 
@@ -114,6 +131,7 @@ impl Scripts {
             .map(|grant| {
                 Arc::new(Service {
                     grant: Arc::new(grant),
+                    configured: AtomicBool::new(false),
                     lifecycle: Default::default(),
                     status: Default::default(),
                 })
@@ -123,6 +141,7 @@ impl Scripts {
             services,
             terminals,
             updates: broadcast::channel(32).0,
+            config_reads: Arc::new(tokio::sync::Semaphore::new(2)),
             closed: AtomicBool::new(false),
         }))
     }
@@ -135,12 +154,41 @@ impl Scripts {
         self.updates.subscribe()
     }
 
+    // Policy loading guarantees one root per workspace. Read it once for all
+    // approved names. A stalled filesystem retains its slot after the timeout.
+    async fn refresh_config(&self, grant: &Arc<Approved>) -> Value {
+        let source = grant.clone();
+        let reads = self.config_reads.clone();
+        let read = async move {
+            let permit = reads.acquire_owned().await.ok()?;
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                source.read_config().ok()
+            })
+            .await
+            .ok()?
+        };
+        let document = tokio::time::timeout(std::time::Duration::from_secs(5), read)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        for service in &self.services {
+            if service.grant.workspace == grant.workspace {
+                service
+                    .configured
+                    .store(service.grant.configured(&document), Ordering::Release);
+            }
+        }
+        document
+    }
+
     fn list(&self, workspace: &str) -> Value {
         Value::Array(
             self.services
                 .iter()
                 .filter(|s| s.grant.workspace == workspace)
-                .map(|s| s.snapshot())
+                .filter_map(|s| s.snapshot())
                 .collect(),
         )
     }
@@ -230,9 +278,10 @@ impl Scripts {
                 && ws["workspaceId"] == workspace
         };
         if kind == LIST {
-            if !self.services.iter().any(|s| permitted(&s)) {
+            let Some(service) = self.services.iter().find(permitted) else {
                 return Err(format!("Workspace not found: {workspace}"));
-            }
+            };
+            self.refresh_config(&service.grant).await;
             return Ok(self.list(workspace));
         }
         let not_running = || format!("Service '{name}' is not running");
@@ -296,10 +345,11 @@ impl Scripts {
                 if let Some(run) = service.running() {
                     run.tunnel.close().await;
                 }
+                self.refresh_config(&service.grant).await;
             }
             _ => unreachable!(),
         }
-        Ok(service.snapshot())
+        service.response()
     }
 
     async fn start(
@@ -312,10 +362,12 @@ impl Scripts {
         if service.running().is_some() {
             return Err(format!("Script '{}' is already running", grant.name));
         }
+        // Only a fresh read can authorize launch. Cached flags are for display.
         let check = grant.clone();
-        if !tokio::task::spawn_blocking(move || check.check())
-            .await
-            .is_ok_and(|r| r.is_ok())
+        if !grant.configured(&self.refresh_config(grant).await)
+            || !tokio::task::spawn_blocking(move || check.check_executable())
+                .await
+                .is_ok_and(|r| r.is_ok())
         {
             return Err(format!(
                 "Script '{}' is not configured in paseo.json",
@@ -373,7 +425,7 @@ impl Scripts {
                 scripts.finish(&watched, Some(&run)).await;
             }
         });
-        Ok(service.snapshot())
+        service.response()
     }
 
     async fn finish(&self, service: &Service, expected: Option<&Arc<Run>>) -> bool {
@@ -387,6 +439,9 @@ impl Scripts {
         run.tunnel.retire().await;
         self.terminals.close_record(&run.terminal).await;
         let code = run.terminal.session.wait().await.code;
+        if self.enabled() {
+            self.refresh_config(&service.grant).await;
+        }
         *service.status.lock().unwrap() = Status {
             run: None,
             terminal_id: Some(run.terminal.id.clone()),

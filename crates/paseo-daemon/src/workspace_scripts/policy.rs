@@ -169,23 +169,27 @@ pub(super) fn load(home: &Path) -> io::Result<Vec<Approved>> {
 }
 
 impl Approved {
-    pub fn check(&self) -> io::Result<()> {
+    pub fn read_config(&self) -> io::Result<Value> {
         let root = pinned(&self.root);
-        // A pinned inode alone does not cover in-place edits or chmod.
-        let info = self.executable.metadata()?;
-        if (info.ctime(), info.ctime_nsec()) != self.executable_change
-            || root.read_link()? != self.cwd
-            || self.cwd.canonicalize()? != self.cwd
-            || pinned(&self.executable).read_link()? != Path::new(&self.argv[0])
-        {
+        if root.read_link()? != self.cwd || self.cwd.canonicalize()? != self.cwd {
             return Err(io::Error::other(INVALID));
         }
         let bytes = config(open(&root.join("paseo.json"))?, false)?;
-        let document: Value = serde_json::from_slice(&bytes)?;
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    pub fn configured(&self, document: &Value) -> bool {
         let script = &document["scripts"][&self.name];
-        if script["type"] != "service"
-            || script["command"].as_str().map(str::trim) != Some(self.argv.join(" ").as_str())
-            || script["port"] != serde_json::json!(self.port)
+        script["type"] == "service"
+            && script["command"].as_str().map(str::trim) == Some(self.argv.join(" ").as_str())
+            && script["port"] == serde_json::json!(self.port)
+    }
+
+    pub fn check_executable(&self) -> io::Result<()> {
+        // A pinned inode alone does not cover in-place edits or chmod.
+        let info = self.executable.metadata()?;
+        if (info.ctime(), info.ctime_nsec()) != self.executable_change
+            || pinned(&self.executable).read_link()? != Path::new(&self.argv[0])
         {
             return Err(io::Error::other(INVALID));
         }
