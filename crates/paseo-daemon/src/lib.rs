@@ -52,6 +52,7 @@ mod timeline_projection;
 pub mod transport;
 mod transport_http;
 mod workspace_activity;
+mod workspace_scripts;
 
 pub mod relay_bridge;
 

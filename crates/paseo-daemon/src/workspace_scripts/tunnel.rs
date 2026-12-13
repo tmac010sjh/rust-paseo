@@ -1,0 +1,269 @@
+//! A service owns one exposure. Only a daemon-launched process can supply its target.
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    io::{self, BufRead, BufReader, Read},
+    net::{Ipv4Addr, SocketAddrV4},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::watch,
+    task::JoinSet,
+    time::timeout,
+};
+
+pub(super) const PROVIDER: &str = "loopback";
+const READY_LIMIT: Duration = Duration::from_secs(30);
+const CONNECTION_LIMIT: usize = 8;
+const CONNECTION_LIFETIME: Duration = Duration::from_secs(300);
+const CANCELLED: &str = "Tunnel closed before becoming ready";
+
+#[derive(Clone, Copy)]
+pub(super) struct Target {
+    pub pid: u32,
+    pub port: u16,
+}
+
+impl Target {
+    // A port number alone is not proof of ownership. Restrict forwarding to a
+    // loopback listener held by the service leader, even after a port is reused.
+    fn owns_listener(self) -> io::Result<bool> {
+        let mut sockets = HashSet::new();
+        for file in std::fs::read_dir(format!("/proc/{}/fd", self.pid))?.take(1024) {
+            let Ok(link) = std::fs::read_link(file?.path()) else {
+                continue;
+            };
+            if let Some(inode) = link
+                .to_str()
+                .and_then(|s| s.strip_prefix("socket:["))
+                .and_then(|s| s.strip_suffix(']'))
+            {
+                sockets.insert(inode.to_owned());
+            }
+        }
+        let local = format!(
+            "{:08X}:{:04X}",
+            u32::from_ne_bytes(Ipv4Addr::LOCALHOST.octets()),
+            self.port
+        );
+        let table = std::fs::File::open(format!("/proc/{}/net/tcp", self.pid))?;
+        for row in BufReader::new(table.take(2 * 1024 * 1024)).lines() {
+            let row = row?;
+            let mut fields = row.split_ascii_whitespace();
+            if fields.nth(1) == Some(&local) && fields.nth(1) == Some("0A") {
+                return Ok(fields.nth(5).is_some_and(|inode| sockets.contains(inode)));
+            }
+        }
+        Ok(false)
+    }
+
+    async fn verify(self) -> io::Result<()> {
+        if tokio::task::spawn_blocking(move || self.owns_listener()).await?? {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::ConnectionRefused.into())
+        }
+    }
+
+    async fn connect(self) -> io::Result<TcpStream> {
+        self.verify().await?;
+        let stream = TcpStream::connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.port)).await?;
+        self.verify().await?;
+        Ok(stream)
+    }
+
+    async fn prepare(self, name: &str) -> Result<TcpListener, String> {
+        self.connect().await.map_err(|_| {
+            format!(
+                "Service '{name}' is not accepting connections on port {}",
+                self.port
+            )
+        })?;
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .map_err(|_| "Failed to open tunnel".into())
+    }
+}
+
+struct Entry {
+    stop: watch::Sender<bool>,
+    url: Option<String>,
+}
+
+pub(super) struct Tunnel {
+    id: String,
+    current: Mutex<Option<Entry>>,
+}
+
+// An unfinished open owns the reservation until the forwarding task takes over.
+// Dropping the request (including timeout or disconnect) releases it immediately.
+struct Lease(Arc<Tunnel>);
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.0.current.lock().unwrap().take();
+    }
+}
+
+impl Tunnel {
+    pub fn new(workspace: &str, name: &str) -> Arc<Self> {
+        Arc::new(Self {
+            id: format!("service:{workspace}:{name}"),
+            current: Mutex::new(None),
+        })
+    }
+
+    pub fn snapshot(&self) -> Value {
+        let current = self.current.lock().unwrap();
+        let Some(entry) = current.as_ref() else {
+            return Value::Null;
+        };
+        let ready = entry.url.is_some();
+        json!({"exposureId": self.id, "providerId": PROVIDER,
+            "state": if ready {"ready"} else {"connecting"}, "url": entry.url,
+            "stability": ready.then_some("ephemeral"), "detail":null, "error":null})
+    }
+
+    pub async fn open(self: &Arc<Self>, target: Target, name: &str) -> Result<(), String> {
+        self.open_with(target, target.prepare(name)).await
+    }
+
+    async fn open_with(
+        self: &Arc<Self>,
+        target: Target,
+        prepare: impl Future<Output = Result<TcpListener, String>>,
+    ) -> Result<(), String> {
+        let (stop, mut stopped) = watch::channel(false);
+        {
+            let mut current = self.current.lock().unwrap();
+            if current.is_some() {
+                return Err(format!("Tunnel exposure \"{}\" is already active", self.id));
+            }
+            *current = Some(Entry { stop, url: None });
+        }
+        let lease = Lease(self.clone());
+        let listener = tokio::select! {
+            biased;
+            _ = stopped.changed() => return Err(CANCELLED.into()),
+            result = timeout(READY_LIMIT, prepare) => result.map_err(|_| format!("Timed out waiting for tunnel provider \"{PROVIDER}\" to become ready"))??,
+        };
+        let address = listener.local_addr().map_err(|_| "Failed to open tunnel")?;
+        {
+            let mut current = self.current.lock().unwrap();
+            if *stopped.borrow() {
+                return Err(CANCELLED.into());
+            }
+            current.as_mut().unwrap().url = Some(format!("http://{address}"));
+        }
+        tokio::spawn(async move {
+            forward(listener, target, &mut stopped).await;
+            drop(lease);
+            drop(stopped);
+        });
+        Ok(())
+    }
+
+    pub async fn close(&self) {
+        let stop = {
+            let current = self.current.lock().unwrap();
+            let Some(entry) = current.as_ref() else {
+                return;
+            };
+            entry.stop.send_replace(true);
+            entry.stop.clone()
+        };
+        stop.closed().await;
+    }
+}
+
+async fn forward(listener: TcpListener, target: Target, stopped: &mut watch::Receiver<bool>) {
+    let mut connections = JoinSet::new();
+    loop {
+        tokio::select! {
+            biased;
+            _ = stopped.changed() => break,
+            Some(_) = connections.join_next(), if !connections.is_empty() => {},
+            accepted = listener.accept(), if connections.len() < CONNECTION_LIMIT => {
+                let Ok((mut client, _)) = accepted else { break };
+                connections.spawn(async move {
+                    let _ = timeout(CONNECTION_LIFETIME, async {
+                        let mut peer = target.connect().await?;
+                        tokio::io::copy_bidirectional(&mut client, &mut peer).await
+                    }).await;
+                });
+            }
+        }
+    }
+    drop(listener);
+    connections.shutdown().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn forwards_real_bytes_and_close_joins_all_streams() {
+        let service = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let target = Target {
+            pid: std::process::id(),
+            port: service.local_addr().unwrap().port(),
+        };
+        let tunnel = Tunnel::new("ws", "demo");
+        tunnel.open(target, "demo").await.unwrap();
+        assert_eq!(
+            tunnel.open(target, "demo").await.unwrap_err(),
+            "Tunnel exposure \"service:ws:demo\" is already active"
+        );
+        drop(service.accept().await.unwrap()); // readiness probe
+        let ready = tunnel.snapshot();
+        let addr = ready["url"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("http://")
+            .unwrap();
+        let mut client = TcpStream::connect(addr).await.unwrap();
+        let (mut server, _) = timeout(Duration::from_secs(2), service.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        client.write_all(b"request").await.unwrap();
+        let mut buf = [0; 7];
+        server.read_exact(&mut buf).await.unwrap();
+        assert_eq!(&buf, b"request");
+        server.write_all(b"replied").await.unwrap();
+        client.read_exact(&mut buf).await.unwrap();
+        assert_eq!(&buf, b"replied");
+        tokio::join!(tunnel.close(), tunnel.close());
+        assert_eq!(client.read(&mut buf).await.unwrap(), 0);
+        assert_eq!(server.read(&mut buf).await.unwrap(), 0);
+        assert!(TcpStream::connect(addr).await.is_err());
+        assert!(tunnel.snapshot().is_null());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pending_exposure_is_exclusive_cancellable_and_retryable() {
+        let target = Target {
+            pid: std::process::id(),
+            port: 0,
+        };
+        let tunnel = Tunnel::new("ws", "demo");
+        let open = || tunnel.open_with(target, std::future::pending());
+        let (result, ()) = tokio::join!(biased; open(), async {
+            assert_eq!(tunnel.snapshot()["state"], "connecting");
+            assert!(open().await.unwrap_err().contains("already active"));
+            tunnel.close().await;
+        });
+        assert_eq!(result.unwrap_err(), CANCELLED);
+        assert!(tunnel.snapshot().is_null());
+        assert!(timeout(Duration::from_secs(1), open()).await.is_err());
+        assert!(tunnel.snapshot().is_null());
+        assert_eq!(
+            open().await.unwrap_err(),
+            "Timed out waiting for tunnel provider \"loopback\" to become ready"
+        );
+        assert!(tunnel.snapshot().is_null());
+    }
+}
