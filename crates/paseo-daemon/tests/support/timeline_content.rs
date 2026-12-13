@@ -125,6 +125,9 @@ async fn large_served_fetch_crosses_local_protected_binary_and_legacy_base64_wit
     let fixture = Fixture::standard(false).await;
     let (history, expected) = seed_large_history(&fixture).await;
     let mut control = fixture.socket().await;
+    // Complete control readiness before the expensive local projection. The
+    // bridge otherwise counts this unrelated fetch against its ready deadline.
+    pong(&mut control).await;
     let (mut local, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
     assert_eq!(
         initial.unwrap()["message"]["payload"]["status"],

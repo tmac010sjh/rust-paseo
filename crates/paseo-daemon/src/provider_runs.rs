@@ -403,13 +403,23 @@ impl ProviderRuns {
 
     /// Caller holds only this agent's request lock through admission/launch.
     pub(crate) async fn send(&self, request: &Value) -> Result<SendOutcome> {
-        let id = request["agentId"].as_str().expect("validated request");
         let text = request["text"].as_str().expect("validated request");
         if text.is_empty() || text.len() > 16 * 1024 {
             return Err(DispatchError::invalid(
                 "Message must contain 1..16384 text bytes",
             ));
         }
+        self.send_validated(request).await
+    }
+
+    /// Creation already checked the initial prompt before reserving resources.
+    pub(crate) async fn send_initial(&self, request: &Value) -> Result<SendOutcome> {
+        self.send_validated(request).await
+    }
+
+    async fn send_validated(&self, request: &Value) -> Result<SendOutcome> {
+        let id = request["agentId"].as_str().expect("validated request");
+        let text = request["text"].as_str().expect("validated request");
         let behavior = match request["activeTurnBehavior"].as_str() {
             None if request.get("sourceAgentId").is_some() => TurnBehavior::Steer,
             None | Some("interrupt") => TurnBehavior::Interrupt,
@@ -1251,6 +1261,7 @@ impl ProviderRuns {
             .map(str::to_owned);
         config.session_file = Some(file);
         let limits = ProviderLimits {
+            max_frame_bytes: paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
             request_timeout: self.inner.config.startup_timeout,
             shutdown_grace: self
                 .inner
@@ -1362,7 +1373,7 @@ impl ProviderRuns {
             .get("thinkingOptionId")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        spec.max_frame_bytes = 1024 * 1024;
+        spec.max_frame_bytes = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES;
         spec.handshake_timeout = self.inner.config.startup_timeout;
         spec.request_timeout = self.inner.config.startup_timeout;
         spec.shutdown_timeout = self.inner.config.shutdown_timeout;

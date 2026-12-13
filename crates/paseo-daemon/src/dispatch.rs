@@ -335,10 +335,25 @@ impl SessionDispatcher {
         }})
     }
 
+    pub(crate) fn child_events(&self) -> tokio::sync::broadcast::Receiver<Arc<Value>> {
+        self.timeline.child_events()
+    }
+
+    pub(crate) async fn directory_rows(
+        &self,
+        request: &Value,
+    ) -> Result<(Vec<crate::discovery_page::Candidate>, Vec<Value>)> {
+        if request["type"] == "fetch_workspaces_request" {
+            self.workspace_rows(request).await
+        } else {
+            Ok((self.agent_rows(request).await?, vec![]))
+        }
+    }
+
     /// Both ingress and egress pass the same schemas as the official Node client.
     /// Unsupported requests fail explicitly and do not perform a partial side effect.
     pub async fn dispatch(&self, request: Value) -> Value {
-        self.dispatch_inner(request, None)
+        self.dispatch_inner(request, None, None)
             .await
             .expect("standalone response")
     }
@@ -348,8 +363,12 @@ impl SessionDispatcher {
         context: &crate::session_context::SessionContext,
         legacy: bool,
     ) {
-        // Both event families use the authenticated session output and stop signal.
-        // Catalog pushes follow the same broadcast-era profile (OWNED=false).
+        context.checkout_events.start_directory(
+            self.storage().projects.subscribe_commits(),
+            self.provider_catalog.subscribe(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+        );
         if legacy {
             self.provider_catalog
                 .attach(context.outbound.clone(), context.stopping.clone());
@@ -374,17 +393,19 @@ impl SessionDispatcher {
     }
 
     pub(crate) async fn dispatch_session(
-        &self,
+        self: &Arc<Self>,
         request: Value,
-        context: &crate::session_context::SessionContext,
+        context: &Arc<crate::session_context::SessionContext>,
     ) -> Option<Value> {
-        self.dispatch_inner(request, Some(context)).await
+        self.dispatch_inner(request, Some(context), Some(self.clone()))
+            .await
     }
 
     async fn dispatch_inner(
         &self,
         request: Value,
-        context: Option<&crate::session_context::SessionContext>,
+        context: Option<&Arc<crate::session_context::SessionContext>>,
+        dispatcher: Option<Arc<Self>>,
     ) -> Option<Value> {
         if context.is_some_and(|context| {
             context
@@ -412,11 +433,29 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(mut request) => {
+                    if request["type"] == "client_heartbeat" && context.is_some() {
+                        // Presence hints are one-way and do not carry a requestId.
+                        return None;
+                    }
                     if request["type"] == "fetch_agent_timeline_request"
                         && let Some(context) = context
                         && let Some(cursor) = request.get_mut("cursor")
                     {
                         context.normalize_timeline_cursor(cursor);
+                    }
+                    if is_directory_subscription(&request)
+                        && let Some(context) = context
+                    {
+                        return match context
+                            .subscribe_directory(
+                                dispatcher.clone().expect("live dispatcher"),
+                                &request,
+                            )
+                            .await
+                        {
+                            Ok(()) => None,
+                            Err(error) => Some(rpc_error(&request_id, &request_type, error)),
+                        };
                     }
                     if context.is_some_and(|context| context.owned)
                         && matches!(
@@ -434,7 +473,7 @@ impl SessionDispatcher {
                     } else if request["type"] == "daemon.auth.password.set.request" {
                         crate::password_management::set(
                             self.password_store.get(),
-                            context,
+                            context.map(Arc::as_ref),
                             &request,
                         )
                         .await
@@ -717,6 +756,51 @@ impl SessionDispatcher {
                 }
                 Ok(reply("pong", payload))
             }
+            // The core profile has no MCP injection, project scripts, icons,
+            // authenticated forge integration or provider slash-command catalog.
+            // Return the corresponding empty views without exposing config.json.
+            "get_daemon_config_request" => Ok(reply(
+                "get_daemon_config_response",
+                json!({
+                    "requestId":id, "config":{"mcp":{"enabled":false,"injectIntoAgents":false}}
+                }),
+            )),
+            "read_project_config_request" => Ok(reply(
+                "read_project_config_response",
+                json!({
+                    "requestId":id,"repoRoot":request["repoRoot"],"ok":true,"config":null,"revision":null
+                }),
+            )),
+            "project_icon_request" => Ok(reply(
+                "project_icon_response",
+                json!({
+                    "requestId":id,"cwd":request["cwd"],"icon":null,"error":null
+                }),
+            )),
+            "checkout_pr_status_request" => Ok(reply(
+                "checkout_pr_status_response",
+                json!({
+                    "requestId":id,"cwd":request["cwd"],"status":null,"githubFeaturesEnabled":false,"error":null
+                }),
+            )),
+            "list_commands_request" => Ok(reply(
+                "list_commands_response",
+                json!({
+                    "requestId":id,"agentId":request["agentId"],"commands":[],"error":null
+                }),
+            )),
+            "workspace.script.list.request" => Ok(reply(
+                "workspace.script.list.response",
+                json!({
+                    "requestId":id,"workspaceId":request["workspaceId"],"scripts":[],"error":null
+                }),
+            )),
+            "schedule/list" => Ok(reply(
+                "schedule/list/response",
+                json!({
+                    "requestId":id,"schedules":[],"error":null
+                }),
+            )),
             "project.list.request" => {
                 let projects: Vec<_> = self
                     .storage()
@@ -730,6 +814,7 @@ impl SessionDispatcher {
                     json!({"requestId":id,"projects":projects}),
                 ))
             }
+            "workspace.label.list.request" => Ok(Self::labels_snapshot(request)),
             "project.add.request" => {
                 let result = self.directory.add_project(text(request, "cwd")?).await;
                 let (project, error, code) = match result {
@@ -765,7 +850,10 @@ impl SessionDispatcher {
                 }
                 Ok(reply("workspace.create.response", payload))
             }
-            "fetch_workspaces_request" => self.list_workspaces(request).await,
+            "fetch_workspaces_request" | "fetch_agents_request" => {
+                let (rows, empty) = self.directory_rows(request).await?;
+                Self::directory_page(request, rows, empty)
+            }
             "fetch_workspace_request" => {
                 let workspace_id = text(request, "workspaceId")?.trim();
                 let workspace = self
@@ -805,6 +893,30 @@ impl SessionDispatcher {
                 payload["requestId"] = json!(id);
                 Ok(reply("workspace.archive.list.response", payload))
             }
+            "workspace.title.set.request" => {
+                let ws_id = text(request, "workspaceId")?;
+                let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
+                let title = request["title"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let next = json!(title);
+                self.storage()
+                    .workspaces
+                    .update(ws_id, move |ws| {
+                        ws["title"] = next;
+                        ws["updatedAt"] = json!(now());
+                        Ok(())
+                    })
+                    .await?
+                    .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                Ok(reply(
+                    "workspace.title.set.response",
+                    json!({
+                        "requestId":id,"workspaceId":ws_id,"accepted":true,"title":title,"error":null
+                    }),
+                ))
+            }
             "archive_workspace_request" => {
                 let ws_id = text(request, "workspaceId")?;
                 let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
@@ -842,7 +954,6 @@ impl SessionDispatcher {
                 }
                 Ok(reply("agent.create.response", payload))
             }
-            "fetch_agents_request" => self.list_agents(request).await,
             "fetch_agent_request" => {
                 let record = self.storage().agents.get(text(request, "agentId")?);
                 let (agent, project, error) = if let Some(record) = record {
@@ -1158,6 +1269,7 @@ impl SessionDispatcher {
         // Resolve the relative agent placement before allocating any resource.
         // A compound create must never silently move a nested cwd to the root.
         let relative_agent_cwd = if let Some(agent) = request.get("agent") {
+            initial_prompt(agent)?;
             let source_key = if request["source"]["kind"] == "directory" {
                 "path"
             } else {
@@ -1273,18 +1385,7 @@ impl SessionDispatcher {
                 "PR worktree checkout is not integrated yet",
             ));
         }
-        let initial_prompt = match request.get("initialPrompt") {
-            Some(v) => {
-                let prompt = v
-                    .as_str()
-                    .filter(|s| !s.is_empty() && s.len() <= 16 * 1024)
-                    .ok_or_else(|| {
-                        DispatchError::invalid("Initial prompt must contain 1..16384 text bytes")
-                    })?;
-                Some(prompt.to_owned())
-            }
-            None => None,
-        };
+        let initial_prompt = initial_prompt(request)?;
         let _ = validate_images(request.get("images"))?;
         let env_map = validate_env(request.get("env"))?;
 
@@ -1470,7 +1571,7 @@ impl SessionDispatcher {
             if let Some(images) = request.get("images") {
                 send_req["images"] = images.clone();
             }
-            if let Err(err) = self.providers.send(&send_req).await {
+            if let Err(err) = self.providers.send_initial(&send_req).await {
                 let _ = self.storage().agents.remove(&agent_id).await;
                 self.manager.remove(&agent_id).await;
                 return Err(err);
@@ -2432,18 +2533,76 @@ impl SessionDispatcher {
         ))
     }
 
+    // A weak cross-shard read can straddle creation or removal of the live
+    // cell. The next storage/manager invalidation reconciles that one row.
+    async fn directory_agent(&self, record: &AgentRecord) -> Result<Option<Value>> {
+        match self.agent_snapshot(record).await {
+            Ok(snapshot) => Ok(Some(snapshot)),
+            Err(error) if error.code == "NOT_FOUND" => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     async fn workspace_activity(&self) -> Result<crate::workspace_activity::WorkspaceActivity> {
         let mut snapshots = Vec::new();
         for record in self.storage().agents.list_all() {
-            snapshots.push(self.agent_snapshot(&record).await?);
+            if let Some(snapshot) = self.directory_agent(&record).await? {
+                snapshots.push(snapshot);
+            }
         }
         let mut activity = crate::workspace_activity::WorkspaceActivity::new(snapshots);
         activity.apply_children(self.timeline.child_activity().await?);
         Ok(activity)
     }
 
-    async fn list_workspaces(&self, request: &Value) -> Result<Value> {
-        reject_subscriptions(request)?;
+    pub(crate) fn labels_snapshot(request: &Value) -> Value {
+        reply(
+            "workspace.label.list.response",
+            json!({"requestId":request["requestId"],"labels":[],
+            "sync":{"mode":"snapshot","generation":"empty-labels-v1","headSeq":0,"removals":[]}}),
+        )
+    }
+
+    pub(crate) fn directory_page(
+        request: &Value,
+        rows: Vec<crate::discovery_page::Candidate>,
+        empty: Vec<Value>,
+    ) -> Result<Value> {
+        use crate::discovery_page::{Family, page};
+        // directorySync is false. Even when a stale cursor is supplied, return
+        // the normal full snapshot without claiming a journal generation.
+        let workspaces = request["type"] == "fetch_workspaces_request";
+        let (entries, page) = page(
+            rows,
+            request,
+            if workspaces {
+                Family::Workspace
+            } else {
+                Family::Agent
+            },
+        )?;
+        let mut payload = json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page});
+        if workspaces {
+            payload["emptyProjects"] = if request["page"]["cursor"].is_null() {
+                Value::Array(empty)
+            } else {
+                json!([])
+            };
+        }
+        Ok(reply(
+            if workspaces {
+                "fetch_workspaces_response"
+            } else {
+                "fetch_agents_response"
+            },
+            payload,
+        ))
+    }
+
+    async fn workspace_rows(
+        &self,
+        request: &Value,
+    ) -> Result<(Vec<crate::discovery_page::Candidate>, Vec<Value>)> {
         let mut filter = request["filter"].clone();
         if request["includeBackground"] == true {
             if !filter.is_object() {
@@ -2479,37 +2638,26 @@ impl SessionDispatcher {
                 recency,
             });
         }
-        let (entries, page) = crate::discovery_page::page(
-            entries,
-            request,
-            crate::discovery_page::Family::Workspace,
-        )?;
         let empty: Vec<_> = self
             .storage()
             .projects
             .list_active()
             .into_iter()
             .filter(|project| {
-                request["page"]["cursor"].is_null()
-                    && !active_workspaces.iter().any(|ws| {
-                        ws["projectId"] == project["projectId"]
-                            && (filter["includeBackground"] == true || ws["background"] != true)
-                    })
-                    && !filter["projectId"].as_str().is_some_and(|id| {
-                        let id = id.trim();
-                        !id.is_empty() && project["projectId"] != id
-                    })
+                !active_workspaces.iter().any(|ws| {
+                    ws["projectId"] == project["projectId"]
+                        && (filter["includeBackground"] == true || ws["background"] != true)
+                }) && !filter["projectId"].as_str().is_some_and(|id| {
+                    let id = id.trim();
+                    !id.is_empty() && project["projectId"] != id
+                })
             })
             .map(|p| PersistentDirectory::project_descriptor(&p))
             .collect();
-        Ok(reply(
-            "fetch_workspaces_response",
-            json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"emptyProjects":empty,"pageInfo":page}),
-        ))
+        Ok((entries, empty))
     }
 
-    async fn list_agents(&self, request: &Value) -> Result<Value> {
-        reject_subscriptions(request)?;
+    async fn agent_rows(&self, request: &Value) -> Result<Vec<crate::discovery_page::Candidate>> {
         let filter = &request["filter"];
         let mut entries = Vec::new();
         for record in self.storage().agents.list_all() {
@@ -2530,7 +2678,9 @@ impl SessionDispatcher {
             {
                 continue;
             }
-            let agent = self.agent_snapshot(&record).await?;
+            let Some(agent) = self.directory_agent(&record).await? else {
+                continue;
+            };
             let workspace = record
                 .workspace_id
                 .as_deref()
@@ -2607,12 +2757,7 @@ impl SessionDispatcher {
                 recency,
             });
         }
-        let (entries, page) =
-            crate::discovery_page::page(entries, request, crate::discovery_page::Family::Agent)?;
-        Ok(reply(
-            "fetch_agents_response",
-            json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page}),
-        ))
+        Ok(entries)
     }
 }
 
@@ -2638,14 +2783,16 @@ fn visible(record: &Value, request: &Value) -> bool {
             || request["includeBackground"] == true)
 }
 
-fn reject_subscriptions(request: &Value) -> Result<()> {
-    if request.get("subscribe").is_some() || request.get("sync").is_some() {
-        Err(DispatchError::unsupported(
-            "Directory subscriptions and incremental sync are not integrated yet",
-        ))
-    } else {
-        Ok(())
-    }
+pub(crate) fn is_directory_subscription(request: &Value) -> bool {
+    request.get("subscribe").is_some()
+        && matches!(
+            request["type"].as_str(),
+            Some(
+                "fetch_workspaces_request"
+                    | "fetch_agents_request"
+                    | "workspace.label.list.request"
+            )
+        )
 }
 
 pub(crate) fn reply(kind: &str, payload: Value) -> Value {
@@ -2681,6 +2828,31 @@ fn safe_id(id: &str) -> Result<()> {
     } else {
         Ok(())
     }
+}
+
+const INITIAL_PROMPT_BYTES: usize = 1024 * 1024;
+
+fn initial_prompt(request: &Value) -> Result<Option<&str>> {
+    let Some(value) = request.get("initialPrompt") else {
+        return Ok(None);
+    };
+    let prompt = value
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= INITIAL_PROMPT_BYTES)
+        .ok_or_else(|| {
+            DispatchError::invalid("Initial prompt must contain 1..1048576 text bytes")
+        })?;
+    // Control characters may expand sixfold. Leave room for the turn envelope,
+    // IDs and attachment metadata within one provider frame and timeline page.
+    let budget = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
+    if prompt.len() * 6 + 2 > budget
+        && serde_json::to_vec(prompt).expect("JSON text").len() > budget
+    {
+        return Err(DispatchError::invalid(
+            "Initial prompt exceeds encoded frame budget",
+        ));
+    }
+    Ok(Some(prompt))
 }
 
 fn validate_env(value: Option<&Value>) -> Result<Option<BTreeMap<String, String>>> {

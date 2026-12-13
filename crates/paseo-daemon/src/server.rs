@@ -463,7 +463,12 @@ async fn serve_session(
                         if terminal_input.try_send(request).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
                         if diff_input.try_send(request).is_err() { break; }
-                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request")) {
+                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request"))
+                        || (!owned && crate::dispatch::is_directory_subscription(&request))
+                    {
+                        // Legacy clients can replace or release a known directory
+                        // ID before its snapshot arrives. Use the release lane so
+                        // a late bootstrap cannot resurrect the old subscription.
                         if events_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();

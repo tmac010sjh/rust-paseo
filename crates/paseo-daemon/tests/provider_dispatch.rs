@@ -392,6 +392,29 @@ async fn cancel_and_archive_reap_process_groups_and_permit_a_new_turn() {
                 .await,
         );
         fixture.wait_logs("descendant", index * 2 + 1).await;
+        // The peer logs its child immediately after writing "ready". Wait for
+        // the daemon to commit that output before cancellation fences the run.
+        timeout(Duration::from_secs(15), async {
+            loop {
+                let tail = fixture
+                    .dispatcher
+                    .storage()
+                    .timelines
+                    .tail(&agent, 1)
+                    .await
+                    .unwrap();
+                if tail
+                    .rows
+                    .last()
+                    .is_some_and(|row| row.entry.item["text"] == "ready")
+                {
+                    break;
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("first provider output was not committed");
         // A replay must leave the active run and process untouched.
         accepted(
             &fixture
