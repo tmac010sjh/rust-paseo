@@ -37,6 +37,9 @@
 - 固定代码 `5a465cffaf2a560e7279f6741a1d1c83c488d033`，后续至 `a261cc2` 仅更新本 PRD。复核上游四包版本与两份 codec 文件摘要均与基线一致。版本化配置中去除本任务后，剩余 18 项任务及全局设置与 `ff0aa60` 完全相同。
 - 专用 target 的 `round5.Li7wr5vB/verify.result` 记录退出码 124、耗时 600 秒。Cargo 准备阶段 5.38 秒，无重新编译。已完成 112 组、870 项通过，0 失败、忽略或过滤，运行到 `paseo-storage` 的 `timeline_rewind` 时超时。15 项帧专项均已通过，含 5 项 Protocol、4 项 Daemon 单测、1 项双版本 SDK 测试和 5 项 direct / Relay 集成。该次超时单独记录，888 项全量通过来自同目录的 `test.result`。对应 `verify.log` 和 `test.log` 的 SHA-256 分别为 `8715685fc661a46f0e9048b4089320bca1d5bd8b73c8e9ebb80b7d0e353e16c6`、`9bda745dbae821cc0017db3771bb8656d14bbe355b44237a07aab1e32c80854e`。
 - 第六轮首次执行时，前轮 `cache.log` 所列 `debug/build/vt100/c1cd0bcb1086eed7/out/vt100-c1cd0bcb1086eed7` 已缺失，Cargo 重新编译 `vt100`、`paseo-daemon` 和 `paseo-cli`。未确认缓存失效原因。独立临时 HOME 使用同一专用 target，可先用 `cargo test --target-dir "$CARGO_TARGET_DIR" --locked --workspace -j 1 --no-run` 补齐产物，再按原命令和 600 秒限时复验。预编译不计为测试通过。
+- 第六轮结果保存在专用 target 的 `round6.zrHaP0dr/`。首次 `verify.result` 在编译阶段达到 600 秒，退出 124。随后 `compile.result` 用 142 秒补齐 115 个测试程序，退出 0。在提交 `5454d0b4e297948444d6425a04368f06a5ea1da9` 换用新临时 HOME 执行原命令，Cargo 准备耗时 1.06 秒，未重新编译。`accept.result` 记录 600 秒退出 124。`accept.log` 的 SHA-256 为 `7d346e75624e6d30024274c9e81cf0a59b31ecd8de636dcd8a70e9b5b28c6c5d`。已结束的 110 组累计 594.85 秒，共 859 项通过，含全部 15 项帧专项。超时时正在运行 `paseo-storage` 的 `timeline_prompts`。
+- 单独补跑 `-p paseo-storage --test timeline_prompts --test timeline_retirement --test timeline_rewind --test timeline_switch`、`-p vt100 --lib`、`--workspace --doc`，三次均用 `cargo test --target-dir "$CARGO_TARGET_DIR" --locked -j 1` 和 `RUST_TEST_THREADS=1`。`tail-storage.result`、`tail-vt.result`、`tail-doc.result` 均退出 0，分别通过 26、1、2 项。仅统计完整套件，排除超时前 `timeline_prompts` 已通过的 3 项重复记录。逐组核对套件、测试名和结果，110 组与补跑的 14 组合计 888 项通过，与第五轮单次完整成功记录一致。分次结果不代表限时验收通过。
+- 阻塞项为工作区单线程测试在共享主机上的 600 秒时限。保留原命令、线程数、用例和全局配置。恢复验收需要在低负载且专用 target 产物可复用的窗口执行一次完整命令，或由监督器负责人另行授权调整时限。
 
 ## 验收
 
