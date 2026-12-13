@@ -30,6 +30,7 @@
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出码 0。补入 Base64 用例后的代码提交 `5a465cffaf2a560e7279f6741a1d1c83c488d033` 在 124 个测试套件和文档测试中共 888 项通过、0 项失败、0 项忽略。该次耗时 744 秒，其中 Cargo 编译检查耗时 0.38 秒，超出外层 600 秒限时。
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings` 退出码 0。Cargo 输出一条清单提示：`paseo-providers` 声明了未使用的 `paseo-storage` 依赖。
 - `cargo fmt --all -- --check` 退出码 0。
+- 第五轮中，外层限时前仍在编译。沿用原专用 target 补编译 7 个工作区包，原命令共耗时 1122 秒，退出码 0。编译阶段 9 分 51 秒，124 组结果（含 9 组文档测试）报告的耗时合计 517.53 秒，888 项全部通过，未过滤或忽略用例。严格 Clippy、fmt 均再次退出 0。Clippy 完成后，在默认 Cargo 环境用相同参数附加 `--no-run` 检查缓存，Cargo 报告 0.57 秒，无需编译。脱敏退出码与耗时保存在专用 target 的 `round5.Li7wr5vB/{test,clippy,fmt,cache}.result`。
 
 ## 验收
 
