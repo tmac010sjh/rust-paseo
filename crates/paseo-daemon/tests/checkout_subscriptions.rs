@@ -357,7 +357,7 @@ async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery()
     client.release(ids.iter().next().unwrap()).await;
     workspace(&dispatcher, repo.path()).await;
     client.status_update("main", 1).await;
-    client.send(json!({"type":"session.events.set_subscription.request","requestId":"unsupported","events":["project.update"]})).await;
+    client.send(json!({"type":"session.events.set_subscription.request","requestId":"unsupported","events":["plugin.notification"]})).await;
     let error = client.next().await;
     assert_eq!(error["type"], "rpc_error");
     assert_eq!(error["payload"]["code"], "UNSUPPORTED_REQUEST");

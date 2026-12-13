@@ -14,6 +14,8 @@
 
 v0.21.2 直连首测已能列出已有工作区和会话。打开会话还会发出 `session.events.set_subscription.request`（组合事件）、`client_heartbeat`、`get_daemon_config_request`、`project_icon_request`、`checkout_pr_status_request`、`read_project_config_request` 和 `list_commands_request`。基线有拒绝和协议缺口，造成首屏额外错误。按官方 schema 补齐此次首屏相关的只读响应和心跳单向语义，缺省功能按未启用、无图标、无命令或明确的类型化错误返回，不读取凭据或启动外部服务。工作区标题通过 `workspace.title.set.request` 修改或清空。目录观察由存储提交与运行状态变更驱动，响应分页不限制后续更新，标签留空且不宣告编辑能力。
 
+页面还会独立注册 `project.update`、`providers_snapshot_update`、`status.daemon_config_changed`、`script_status_update`，并在打开工作区时请求 `schedule/list`。接入现有项目和提供商通知源。核心版没有计划任务和脚本执行器，限定为空列表读取和静默观察。保留其余非核心动作排除规则。
+
 ## 验收
 
 - Rust 测试覆盖边界、UTF-8、多连接、过滤、快照/事件、取消及重连，所有构建限定项目规则中的独立磁盘 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1`、`-j 1`。执行 fmt、Clippy 和 `cargo test --locked -p paseo-daemon -j 1`。

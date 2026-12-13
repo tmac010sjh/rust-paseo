@@ -359,8 +359,12 @@ impl SessionDispatcher {
         context: &crate::session_context::SessionContext,
         legacy: bool,
     ) {
-        // Both event families use the authenticated session output and stop signal.
-        // Catalog pushes follow the same broadcast-era profile (OWNED=false).
+        context.checkout_events.start_directory(
+            self.storage().projects.subscribe_commits(),
+            self.provider_catalog.subscribe(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+        );
         if legacy {
             self.provider_catalog
                 .attach(context.outbound.clone(), context.stopping.clone());
@@ -790,6 +794,18 @@ impl SessionDispatcher {
                 "list_commands_response",
                 json!({
                     "requestId":id,"agentId":request["agentId"],"commands":[],"error":null
+                }),
+            )),
+            "workspace.script.list.request" => Ok(reply(
+                "workspace.script.list.response",
+                json!({
+                    "requestId":id,"workspaceId":request["workspaceId"],"scripts":[],"error":null
+                }),
+            )),
+            "schedule/list" => Ok(reply(
+                "schedule/list/response",
+                json!({
+                    "requestId":id,"schedules":[],"error":null
                 }),
             )),
             "project.list.request" => {

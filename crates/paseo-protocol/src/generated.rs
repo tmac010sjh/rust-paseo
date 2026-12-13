@@ -4321,6 +4321,17 @@ wire_struct! { CaptureTerminalRequest, 1931, {
     request_id: String,
 } }
 
+wire_literals! { ClientSessionMessageScheduleListType {
+    "schedule/list" => ScheduleList,
+} }
+
+wire_struct! { ClientSessionMessageScheduleList, 1941, {
+    #[serde(rename = "type")]
+    r#type: ClientSessionMessageScheduleListType,
+    #[serde(rename = "requestId")]
+    request_id: String,
+} }
+
 wire_messages! { ClientSessionMessage, "type", {
     "daemon.clients.list.request" => DaemonClientsListRequest(DaemonClientsListRequest),
     "hosts.list.request" => HostsListRequest(HostsListRequest),
@@ -4481,6 +4492,7 @@ wire_messages! { ClientSessionMessage, "type", {
     "terminal_input" => TerminalInput(TerminalInput),
     "kill_terminal_request" => KillTerminalRequest(KillTerminalRequest),
     "capture_terminal_request" => CaptureTerminalRequest(CaptureTerminalRequest),
+    "schedule/list" => ScheduleList(ClientSessionMessageScheduleList),
 } }
 
 wire_struct! { ClientSessionEnvelope, 109, {
@@ -4502,7 +4514,7 @@ wire_literals! { WSPongType {
     "pong" => Pong,
 } }
 
-wire_struct! { WSPong, 1942, {
+wire_struct! { WSPong, 1945, {
     #[serde(rename = "type")]
     r#type: WSPongType,
 } }
@@ -4526,7 +4538,7 @@ wire_literals! { DaemonSessionIpSource {
     "relay" => Relay,
 } }
 
-wire_struct! { DaemonSessionSummary, 1954, {
+wire_struct! { DaemonSessionSummary, 1957, {
     #[serde(rename = "sessionId")]
     session_id: String,
     #[serde(rename = "deviceKey")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -4573,7 +4585,7 @@ wire_struct! { DaemonSessionSummary, 1954, {
     socket_count: i64,
 } }
 
-wire_struct! { DaemonClientsListResponsePayload, 1949, {
+wire_struct! { DaemonClientsListResponsePayload, 1952, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -4582,7 +4594,7 @@ wire_struct! { DaemonClientsListResponsePayload, 1949, {
     sessions: Vec<DaemonSessionSummary>,
 } }
 
-wire_struct! { DaemonClientsListResponse, 1947, {
+wire_struct! { DaemonClientsListResponse, 1950, {
     #[serde(rename = "type")]
     r#type: DaemonClientsListResponseType,
     #[serde(rename = "payload")]
@@ -4593,14 +4605,14 @@ wire_literals! { DaemonClientsChangedType {
     "daemon.clients.changed" => DaemonClientsChanged,
 } }
 
-wire_struct! { DaemonClientsChangedPayload, 2000, {
+wire_struct! { DaemonClientsChangedPayload, 2003, {
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
     #[serde(rename = "sessions")]
     sessions: Vec<DaemonSessionSummary>,
 } }
 
-wire_struct! { DaemonClientsChanged, 1998, {
+wire_struct! { DaemonClientsChanged, 2001, {
     #[serde(rename = "type")]
     r#type: DaemonClientsChangedType,
     #[serde(rename = "payload")]
@@ -4611,14 +4623,14 @@ wire_literals! { HostsListResponseType {
     "hosts.list.response" => HostsListResponse,
 } }
 
-wire_struct! { HostDirectorySelf, 2008, {
+wire_struct! { HostDirectorySelf, 2011, {
     #[serde(rename = "serverId")]
     server_id: String,
     #[serde(rename = "label")]
     label: String,
 } }
 
-wire_struct! { HostSummarySource, 2018, {
+wire_struct! { HostSummarySource, 2021, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "key")]
@@ -4633,14 +4645,14 @@ wire_literals! { HostSummaryStatus {
     "disabled" => Disabled,
 } }
 
-wire_struct! { HostSummaryError, 2029, {
+wire_struct! { HostSummaryError, 2032, {
     #[serde(rename = "code")]
     code: String,
     #[serde(rename = "message")]
     message: String,
 } }
 
-wire_struct! { HostSummary, 2012, {
+wire_struct! { HostSummary, 2015, {
     #[serde(rename = "registrationId")]
     registration_id: String,
     #[serde(rename = "serverId")]
@@ -4671,14 +4683,14 @@ wire_struct! { HostSummary, 2012, {
     connected_at: Optional<Nullable<String>>,
 } }
 
-wire_struct! { HostDirectory, 2007, {
+wire_struct! { HostDirectory, 2010, {
     #[serde(rename = "self")]
     self_: HostDirectorySelf,
     #[serde(rename = "hosts")]
     hosts: Vec<HostSummary>,
 } }
 
-wire_struct! { HostsListResponsePayload, 2005, {
+wire_struct! { HostsListResponsePayload, 2008, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "directory")]
@@ -4687,7 +4699,7 @@ wire_struct! { HostsListResponsePayload, 2005, {
     subscription_id: Optional<String>,
 } }
 
-wire_struct! { HostsListResponse, 2003, {
+wire_struct! { HostsListResponse, 2006, {
     #[serde(rename = "type")]
     r#type: HostsListResponseType,
     #[serde(rename = "payload")]
@@ -4698,14 +4710,14 @@ wire_literals! { HostsChangedType {
     "hosts.changed" => HostsChanged,
 } }
 
-wire_struct! { HostsChangedPayload, 2044, {
+wire_struct! { HostsChangedPayload, 2047, {
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
     #[serde(rename = "directory")]
     directory: HostDirectory,
 } }
 
-wire_struct! { HostsChanged, 2042, {
+wire_struct! { HostsChanged, 2045, {
     #[serde(rename = "type")]
     r#type: HostsChangedType,
     #[serde(rename = "payload")]
@@ -4716,14 +4728,14 @@ wire_literals! { HostsAddResponseType {
     "hosts.add.response" => HostsAddResponse,
 } }
 
-wire_struct! { HostsAddResponsePayload, 2048, {
+wire_struct! { HostsAddResponsePayload, 2051, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "host")]
     host: HostSummary,
 } }
 
-wire_struct! { HostsAddResponse, 2046, {
+wire_struct! { HostsAddResponse, 2049, {
     #[serde(rename = "type")]
     r#type: HostsAddResponseType,
     #[serde(rename = "payload")]
@@ -4734,7 +4746,7 @@ wire_literals! { HostsUpdateResponseType {
     "hosts.update.response" => HostsUpdateResponse,
 } }
 
-wire_struct! { HostsUpdateResponse, 2050, {
+wire_struct! { HostsUpdateResponse, 2053, {
     #[serde(rename = "type")]
     r#type: HostsUpdateResponseType,
     #[serde(rename = "payload")]
@@ -4745,12 +4757,12 @@ wire_literals! { HostsRemoveResponseType {
     "hosts.remove.response" => HostsRemoveResponse,
 } }
 
-wire_struct! { HostsRemoveResponsePayload, 2056, {
+wire_struct! { HostsRemoveResponsePayload, 2059, {
     #[serde(rename = "requestId")]
     request_id: String,
 } }
 
-wire_struct! { HostsRemoveResponse, 2054, {
+wire_struct! { HostsRemoveResponse, 2057, {
     #[serde(rename = "type")]
     r#type: HostsRemoveResponseType,
     #[serde(rename = "payload")]
@@ -4761,7 +4773,7 @@ wire_literals! { HostsLinkOpenResponseType {
     "hosts.link.open.response" => HostsLinkOpenResponse,
 } }
 
-wire_struct! { HostsLinkOpenResponsePayload, 2060, {
+wire_struct! { HostsLinkOpenResponsePayload, 2063, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "routeId")]
@@ -4770,7 +4782,7 @@ wire_struct! { HostsLinkOpenResponsePayload, 2060, {
     flow_control: Optional<bool>,
 } }
 
-wire_struct! { HostsLinkOpenResponse, 2058, {
+wire_struct! { HostsLinkOpenResponse, 2061, {
     #[serde(rename = "type")]
     r#type: HostsLinkOpenResponseType,
     #[serde(rename = "payload")]
@@ -4781,14 +4793,14 @@ wire_literals! { HostsRouteOpenResponseType {
     "hosts.route.open.response" => HostsRouteOpenResponse,
 } }
 
-wire_struct! { HostsRouteOpenResponsePayload, 2067, {
+wire_struct! { HostsRouteOpenResponsePayload, 2070, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "routeId")]
     route_id: String,
 } }
 
-wire_struct! { HostsRouteOpenResponse, 2065, {
+wire_struct! { HostsRouteOpenResponse, 2068, {
     #[serde(rename = "type")]
     r#type: HostsRouteOpenResponseType,
     #[serde(rename = "payload")]
@@ -4799,7 +4811,7 @@ wire_literals! { HostsRouteFrameType {
     "hosts.route.frame" => HostsRouteFrame,
 } }
 
-wire_struct! { HostsRouteFramePayload, 2072, {
+wire_struct! { HostsRouteFramePayload, 2075, {
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
     #[serde(rename = "data")]
@@ -4808,7 +4820,7 @@ wire_struct! { HostsRouteFramePayload, 2072, {
     binary: False,
 } }
 
-wire_struct! { HostsRouteFrame, 2070, {
+wire_struct! { HostsRouteFrame, 2073, {
     #[serde(rename = "type")]
     r#type: HostsRouteFrameType,
     #[serde(rename = "payload")]
@@ -4819,7 +4831,7 @@ wire_literals! { HostsRouteClosedType {
     "hosts.route.closed" => HostsRouteClosed,
 } }
 
-wire_struct! { HostsRouteClosedPayload, 2078, {
+wire_struct! { HostsRouteClosedPayload, 2081, {
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
     #[serde(rename = "code")]
@@ -4828,7 +4840,7 @@ wire_struct! { HostsRouteClosedPayload, 2078, {
     message: String,
 } }
 
-wire_struct! { HostsRouteClosed, 2076, {
+wire_struct! { HostsRouteClosed, 2079, {
     #[serde(rename = "type")]
     r#type: HostsRouteClosedType,
     #[serde(rename = "payload")]
@@ -4839,14 +4851,14 @@ wire_literals! { SubscriptionReleaseResponseType {
     "subscription.release.response" => SubscriptionReleaseResponse,
 } }
 
-wire_struct! { SubscriptionReleaseResponsePayload, 2084, {
+wire_struct! { SubscriptionReleaseResponsePayload, 2087, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
 } }
 
-wire_struct! { SubscriptionReleaseResponse, 2082, {
+wire_struct! { SubscriptionReleaseResponse, 2085, {
     #[serde(rename = "type")]
     r#type: SubscriptionReleaseResponseType,
     #[serde(rename = "payload")]
@@ -4857,14 +4869,14 @@ wire_literals! { SessionEventsSetSubscriptionResponseType {
     "session.events.set_subscription.response" => SessionEventsSetSubscriptionResponse,
 } }
 
-wire_struct! { SessionEventsSetSubscriptionResponsePayload, 2089, {
+wire_struct! { SessionEventsSetSubscriptionResponsePayload, 2092, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
 } }
 
-wire_struct! { SessionEventsSetSubscriptionResponse, 2087, {
+wire_struct! { SessionEventsSetSubscriptionResponse, 2090, {
     #[serde(rename = "type")]
     r#type: SessionEventsSetSubscriptionResponseType,
     #[serde(rename = "payload")]
@@ -4875,7 +4887,7 @@ wire_literals! { AgentTimelineAppendResponseType {
     "agent.timeline.append.response" => AgentTimelineAppendResponse,
 } }
 
-wire_struct! { AgentTimelineAppendResponsePayload, 2095, {
+wire_struct! { AgentTimelineAppendResponsePayload, 2098, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "seq")]
@@ -4884,7 +4896,7 @@ wire_struct! { AgentTimelineAppendResponsePayload, 2095, {
     epoch: String,
 } }
 
-wire_struct! { AgentTimelineAppendResponse, 2093, {
+wire_struct! { AgentTimelineAppendResponse, 2096, {
     #[serde(rename = "type")]
     r#type: AgentTimelineAppendResponseType,
     #[serde(rename = "payload")]
@@ -4895,12 +4907,12 @@ wire_literals! { AssistantChunkType {
     "assistant_chunk" => AssistantChunk,
 } }
 
-wire_struct! { AssistantChunkPayload, 2101, {
+wire_struct! { AssistantChunkPayload, 2104, {
     #[serde(rename = "chunk")]
     chunk: String,
 } }
 
-wire_struct! { AssistantChunk, 2099, {
+wire_struct! { AssistantChunk, 2102, {
     #[serde(rename = "type")]
     r#type: AssistantChunkType,
     #[serde(rename = "payload")]
@@ -4911,21 +4923,21 @@ wire_literals! { StatusType {
     "status" => Status,
 } }
 
-wire_struct! { StatusPayload, 2105, {
+wire_struct! { StatusPayload, 2108, {
     #[serde(rename = "status")]
     status: String,
     #[serde(flatten)]
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { Status, 2103, {
+wire_struct! { Status, 2106, {
     #[serde(rename = "type")]
     r#type: StatusType,
     #[serde(rename = "payload")]
     payload: StatusPayload,
 } }
 
-wire_struct! { PongPayload, 2110, {
+wire_struct! { PongPayload, 2113, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "clientSentAt")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -4936,7 +4948,7 @@ wire_struct! { PongPayload, 2110, {
     server_sent_at: i64,
 } }
 
-wire_struct! { Pong, 2108, {
+wire_struct! { Pong, 2111, {
     #[serde(rename = "type")]
     r#type: WSPongType,
     #[serde(rename = "payload")]
@@ -4947,7 +4959,7 @@ wire_literals! { RpcErrorType {
     "rpc_error" => RpcError,
 } }
 
-wire_struct! { RpcErrorPayload, 2118, {
+wire_struct! { RpcErrorPayload, 2121, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "requestType")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -4958,7 +4970,7 @@ wire_struct! { RpcErrorPayload, 2118, {
     code: Optional<String>,
 } }
 
-wire_struct! { RpcError, 2116, {
+wire_struct! { RpcError, 2119, {
     #[serde(rename = "type")]
     r#type: RpcErrorType,
     #[serde(rename = "payload")]
@@ -4976,7 +4988,7 @@ wire_literals! { ArtifactPayloadType {
     "code" => Code,
 } }
 
-wire_struct! { ArtifactPayload, 2127, {
+wire_struct! { ArtifactPayload, 2130, {
     #[serde(rename = "type")]
     r#type: ArtifactPayloadType,
     #[serde(rename = "id")]
@@ -4989,7 +5001,7 @@ wire_struct! { ArtifactPayload, 2127, {
     is_base64: bool,
 } }
 
-wire_struct! { Artifact, 2125, {
+wire_struct! { Artifact, 2128, {
     #[serde(rename = "type")]
     r#type: ArtifactType,
     #[serde(rename = "payload")]
@@ -5008,7 +5020,7 @@ wire_literals! { AgentFeatureToggleType {
     "toggle" => Toggle,
 } }
 
-wire_struct! { AgentFeatureToggle, 2150, {
+wire_struct! { AgentFeatureToggle, 2153, {
     #[serde(rename = "type")]
     r#type: AgentFeatureToggleType,
     #[serde(rename = "id")]
@@ -5034,7 +5046,7 @@ wire_literals! { AgentFeatureSelectDesktopTrigger {
     "label" => Label,
 } }
 
-wire_struct! { AgentFeatureSelectOptionsItem, 2176, {
+wire_struct! { AgentFeatureSelectOptionsItem, 2179, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "label")]
@@ -5047,7 +5059,7 @@ wire_struct! { AgentFeatureSelectOptionsItem, 2176, {
     metadata: Optional<BTreeMap<String, JsonValue>>,
 } }
 
-wire_struct! { AgentFeatureSelect, 2161, {
+wire_struct! { AgentFeatureSelect, 2164, {
     #[serde(rename = "type")]
     r#type: AgentFeatureSelectType,
     #[serde(rename = "id")]
@@ -5073,7 +5085,7 @@ wire_messages! { AgentFeature, "type", {
     "select" => Select(AgentFeatureSelect),
 } }
 
-wire_struct! { AgentOptionToggleControl, 2191, {
+wire_struct! { AgentOptionToggleControl, 2194, {
     #[serde(rename = "type")]
     r#type: AgentFeatureToggleType,
     #[serde(rename = "key")]
@@ -5090,7 +5102,7 @@ wire_struct! { AgentOptionToggleControl, 2191, {
     default_value: Optional<bool>,
 } }
 
-wire_struct! { AgentOptionChoice, 2218, {
+wire_struct! { AgentOptionChoice, 2221, {
     #[serde(rename = "value")]
     value: String,
     #[serde(rename = "label")]
@@ -5099,7 +5111,7 @@ wire_struct! { AgentOptionChoice, 2218, {
     description: Optional<String>,
 } }
 
-wire_struct! { AgentOptionSelectControl, 2203, {
+wire_struct! { AgentOptionSelectControl, 2206, {
     #[serde(rename = "type")]
     r#type: AgentFeatureSelectType,
     #[serde(rename = "key")]
@@ -5125,7 +5137,7 @@ wire_messages! { AgentOptionControl, "type", {
     "select" => Select(AgentOptionSelectControl),
 } }
 
-wire_struct! { AgentBackgroundWorkSummary, 2234, {
+wire_struct! { AgentBackgroundWorkSummary, 2237, {
     #[serde(rename = "count")]
     count: i64,
     #[serde(rename = "runningCount")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -5134,14 +5146,14 @@ wire_struct! { AgentBackgroundWorkSummary, 2234, {
     heartbeat_count: Optional<i64>,
 } }
 
-wire_struct! { AgentSnapshotActiveTurn, 2244, {
+wire_struct! { AgentSnapshotActiveTurn, 2247, {
     #[serde(rename = "turnId")]
     turn_id: String,
     #[serde(rename = "startedAt")]
     started_at: Nullable<String>,
 } }
 
-wire_struct! { AgentCapabilities, 2250, {
+wire_struct! { AgentCapabilities, 2253, {
     #[serde(rename = "supportsStreaming")]
     supports_streaming: bool,
     #[serde(rename = "supportsSessionPersistence")]
@@ -5166,7 +5178,7 @@ wire_struct! { AgentCapabilities, 2250, {
     extra: BTreeMap<String, bool>,
 } }
 
-wire_struct! { AgentSnapshotAvailableModesItem, 2272, {
+wire_struct! { AgentSnapshotAvailableModesItem, 2275, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "label")]
@@ -5181,7 +5193,7 @@ wire_struct! { AgentSnapshotAvailableModesItem, 2272, {
     is_unattended: Optional<bool>,
 } }
 
-wire_struct! { AgentPermissionRequestMcp, 2288, {
+wire_struct! { AgentPermissionRequestMcp, 2291, {
     #[serde(rename = "server")]
     server: String,
     #[serde(rename = "tool")]
@@ -5206,7 +5218,7 @@ wire_literals! { AgentPermissionRequestDetailWorktreeSetupCommandsItemStatus {
     "failed" => Failed,
 } }
 
-wire_struct! { AgentPermissionRequestDetailWorktreeSetupCommandsItem, 2309, {
+wire_struct! { AgentPermissionRequestDetailWorktreeSetupCommandsItem, 2312, {
     #[serde(rename = "index")]
     index: i64,
     #[serde(rename = "command")]
@@ -5223,7 +5235,7 @@ wire_struct! { AgentPermissionRequestDetailWorktreeSetupCommandsItem, 2309, {
     duration_ms: Optional<f64>,
 } }
 
-wire_struct! { AgentPermissionRequestDetailWorktreeSetup, 2303, {
+wire_struct! { AgentPermissionRequestDetailWorktreeSetup, 2306, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailWorktreeSetupType,
     #[serde(rename = "worktreePath")]
@@ -5242,7 +5254,7 @@ wire_literals! { AgentPermissionRequestDetailShellType {
     "shell" => Shell,
 } }
 
-wire_struct! { AgentPermissionRequestDetailShell, 2323, {
+wire_struct! { AgentPermissionRequestDetailShell, 2326, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailShellType,
     #[serde(rename = "command")]
@@ -5259,7 +5271,7 @@ wire_literals! { AgentPermissionRequestDetailReadType {
     "read" => Read,
 } }
 
-wire_struct! { AgentPermissionRequestDetailRead, 2333, {
+wire_struct! { AgentPermissionRequestDetailRead, 2336, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailReadType,
     #[serde(rename = "filePath")]
@@ -5276,7 +5288,7 @@ wire_literals! { AgentPermissionRequestDetailEditType {
     "edit" => Edit,
 } }
 
-wire_struct! { AgentPermissionRequestDetailEdit, 2342, {
+wire_struct! { AgentPermissionRequestDetailEdit, 2345, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailEditType,
     #[serde(rename = "filePath")]
@@ -5293,7 +5305,7 @@ wire_literals! { AgentPermissionRequestDetailWriteType {
     "write" => Write,
 } }
 
-wire_struct! { AgentPermissionRequestDetailWrite, 2351, {
+wire_struct! { AgentPermissionRequestDetailWrite, 2354, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailWriteType,
     #[serde(rename = "filePath")]
@@ -5313,7 +5325,7 @@ wire_literals! { AgentPermissionRequestDetailSearchToolName {
     "web_search" => WebSearch,
 } }
 
-wire_struct! { AgentPermissionRequestDetailSearchWebResultsItem, 2368, {
+wire_struct! { AgentPermissionRequestDetailSearchWebResultsItem, 2371, {
     #[serde(rename = "title")]
     title: String,
     #[serde(rename = "url")]
@@ -5326,7 +5338,7 @@ wire_literals! { AgentPermissionRequestDetailSearchMode {
     "count" => Count,
 } }
 
-wire_struct! { AgentPermissionRequestDetailSearch, 2356, {
+wire_struct! { AgentPermissionRequestDetailSearch, 2359, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailSearchType,
     #[serde(rename = "query")]
@@ -5359,7 +5371,7 @@ wire_literals! { AgentPermissionRequestDetailFetchType {
     "fetch" => Fetch,
 } }
 
-wire_struct! { AgentPermissionRequestDetailFetch, 2386, {
+wire_struct! { AgentPermissionRequestDetailFetch, 2389, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailFetchType,
     #[serde(rename = "url")]
@@ -5382,7 +5394,7 @@ wire_literals! { AgentPermissionRequestDetailSubAgentType {
     "sub_agent" => SubAgent,
 } }
 
-wire_struct! { AgentPermissionRequestDetailSubAgentActionsItem, 2413, {
+wire_struct! { AgentPermissionRequestDetailSubAgentActionsItem, 2416, {
     #[serde(rename = "index")]
     index: i64,
     #[serde(rename = "toolName")]
@@ -5391,7 +5403,7 @@ wire_struct! { AgentPermissionRequestDetailSubAgentActionsItem, 2413, {
     summary: Optional<String>,
 } }
 
-wire_struct! { AgentPermissionRequestDetailSubAgent, 2401, {
+wire_struct! { AgentPermissionRequestDetailSubAgent, 2404, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailSubAgentType,
     #[serde(rename = "subAgentType")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -5422,7 +5434,7 @@ wire_literals! { AgentPermissionRequestDetailPlainTextIcon {
     "mic_vocal" => MicVocal,
 } }
 
-wire_struct! { AgentPermissionRequestDetailPlainText, 2418, {
+wire_struct! { AgentPermissionRequestDetailPlainText, 2421, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailPlainTextType,
     #[serde(rename = "label")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -5437,7 +5449,7 @@ wire_literals! { AgentPermissionRequestDetailPlanType {
     "plan" => Plan,
 } }
 
-wire_struct! { AgentPermissionRequestDetailPlan, 2426, {
+wire_struct! { AgentPermissionRequestDetailPlan, 2429, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailPlanType,
     #[serde(rename = "text")]
@@ -5448,12 +5460,12 @@ wire_literals! { AgentPermissionRequestDetailUnknownType {
     "unknown" => Unknown,
 } }
 
-wire_struct! { AgentPermissionRequestDetailUnknownInputVariant6, 2438, {
+wire_struct! { AgentPermissionRequestDetailUnknownInputVariant6, 2441, {
     #[serde(flatten)]
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_union! { AgentPermissionRequestDetailUnknownInput, 2431, {
+wire_union! { AgentPermissionRequestDetailUnknownInput, 2434, {
     Variant1(()),
     Variant2(bool),
     Variant3(f64),
@@ -5462,7 +5474,7 @@ wire_union! { AgentPermissionRequestDetailUnknownInput, 2431, {
     Variant6(AgentPermissionRequestDetailUnknownInputVariant6),
 } }
 
-wire_struct! { AgentPermissionRequestDetailUnknown, 2429, {
+wire_struct! { AgentPermissionRequestDetailUnknown, 2432, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequestDetailUnknownType,
     #[serde(rename = "input")]
@@ -5502,7 +5514,7 @@ wire_literals! { AgentPermissionRequestActionsItemIntent {
     "dismiss" => Dismiss,
 } }
 
-wire_struct! { AgentPermissionRequestActionsItem, 2444, {
+wire_struct! { AgentPermissionRequestActionsItem, 2447, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "label")]
@@ -5515,7 +5527,7 @@ wire_struct! { AgentPermissionRequestActionsItem, 2444, {
     intent: Optional<AgentPermissionRequestActionsItemIntent>,
 } }
 
-wire_struct! { AgentPermissionRequest, 2284, {
+wire_struct! { AgentPermissionRequest, 2287, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "provider")]
@@ -5542,7 +5554,7 @@ wire_struct! { AgentPermissionRequest, 2284, {
     metadata: Optional<BTreeMap<String, JsonValue>>,
 } }
 
-wire_struct! { AgentSnapshotRuntimeInfo, 2458, {
+wire_struct! { AgentSnapshotRuntimeInfo, 2461, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "sessionId")]
@@ -5557,7 +5569,7 @@ wire_struct! { AgentSnapshotRuntimeInfo, 2458, {
     extra: Optional<BTreeMap<String, JsonValue>>,
 } }
 
-wire_struct! { AgentSnapshotLastUsage, 2477, {
+wire_struct! { AgentSnapshotLastUsage, 2480, {
     #[serde(rename = "inputTokens")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     input_tokens: Optional<f64>,
     #[serde(rename = "cachedInputTokens")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -5579,7 +5591,7 @@ wire_literals! { AgentMetricTone {
     "danger" => Danger,
 } }
 
-wire_struct! { AgentMetric, 2492, {
+wire_struct! { AgentMetric, 2495, {
     #[serde(rename = "label")]
     label: String,
     #[serde(rename = "value")]
@@ -5594,7 +5606,7 @@ wire_literals! { AgentSnapshotAttentionReason {
     "permission" => Permission,
 } }
 
-wire_struct! { AgentSnapshot, 2140, {
+wire_struct! { AgentSnapshot, 2143, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "provider")]
@@ -5673,7 +5685,7 @@ wire_struct! { AgentSnapshot, 2140, {
     background: Optional<bool>,
 } }
 
-wire_struct! { ProjectCheckoutLiteNotGit, 2532, {
+wire_struct! { ProjectCheckoutLiteNotGit, 2535, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "isGit")]
@@ -5690,7 +5702,7 @@ wire_struct! { ProjectCheckoutLiteNotGit, 2532, {
     main_repo_root: (),
 } }
 
-wire_struct! { ProjectCheckoutLiteGitNonPaseo, 2542, {
+wire_struct! { ProjectCheckoutLiteGitNonPaseo, 2545, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "isGit")]
@@ -5707,7 +5719,7 @@ wire_struct! { ProjectCheckoutLiteGitNonPaseo, 2542, {
     main_repo_root: Nullable<String>,
 } }
 
-wire_struct! { ProjectCheckoutLiteGitPaseo, 2557, {
+wire_struct! { ProjectCheckoutLiteGitPaseo, 2560, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "isGit")]
@@ -5724,13 +5736,13 @@ wire_struct! { ProjectCheckoutLiteGitPaseo, 2557, {
     main_repo_root: String,
 } }
 
-wire_union! { ProjectCheckoutLite, 2531, {
+wire_union! { ProjectCheckoutLite, 2534, {
     Variant1(ProjectCheckoutLiteNotGit),
     Variant2(ProjectCheckoutLiteGitNonPaseo),
     Variant3(ProjectCheckoutLiteGitPaseo),
 } }
 
-wire_struct! { ProjectPlacement, 2525, {
+wire_struct! { ProjectPlacement, 2528, {
     #[serde(rename = "projectKey")]
     project_key: String,
     #[serde(rename = "projectName")]
@@ -5741,7 +5753,7 @@ wire_struct! { ProjectPlacement, 2525, {
     checkout: ProjectCheckoutLite,
 } }
 
-wire_struct! { AgentUpdatePayloadUpsert, 2136, {
+wire_struct! { AgentUpdatePayloadUpsert, 2139, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -5760,7 +5772,7 @@ wire_literals! { AgentUpdatePayloadRemoveKind {
     "remove" => Remove,
 } }
 
-wire_struct! { AgentUpdatePayloadRemove, 2573, {
+wire_struct! { AgentUpdatePayloadRemove, 2576, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -5778,7 +5790,7 @@ wire_messages! { AgentUpdatePayload, "kind", {
     "remove" => Remove(AgentUpdatePayloadRemove),
 } }
 
-wire_struct! { AgentUpdate, 2133, {
+wire_struct! { AgentUpdate, 2136, {
     #[serde(rename = "type")]
     r#type: AgentUpdateType,
     #[serde(rename = "payload")]
@@ -5818,7 +5830,7 @@ wire_literals! { WorkspaceDescriptorStatus {
     "done" => Done,
 } }
 
-wire_struct! { WorkspaceDescriptorDiffStat, 2657, {
+wire_struct! { WorkspaceDescriptorDiffStat, 2660, {
     #[serde(rename = "additions")]
     additions: f64,
     #[serde(rename = "deletions")]
@@ -5843,7 +5855,7 @@ wire_literals! { TunnelStability {
     "stable" => Stable,
 } }
 
-wire_struct! { WorkspaceScriptTunnel, 2682, {
+wire_struct! { WorkspaceScriptTunnel, 2685, {
     #[serde(rename = "exposureId")]
     exposure_id: String,
     #[serde(rename = "providerId")]
@@ -5870,7 +5882,7 @@ wire_literals! { WorkspaceScriptHealth {
     "unhealthy" => Unhealthy,
 } }
 
-wire_struct! { WorkspaceScript, 2662, {
+wire_struct! { WorkspaceScript, 2665, {
     #[serde(rename = "scriptName")]
     script_name: String,
     #[serde(rename = "type")]
@@ -5897,14 +5909,14 @@ wire_struct! { WorkspaceScript, 2662, {
     terminal_id: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceDescriptorGitRuntimeAheadBehind, 2721, {
+wire_struct! { WorkspaceDescriptorGitRuntimeAheadBehind, 2724, {
     #[serde(rename = "ahead")]
     ahead: f64,
     #[serde(rename = "behind")]
     behind: f64,
 } }
 
-wire_struct! { WorkspaceDescriptorGitRuntime, 2707, {
+wire_struct! { WorkspaceDescriptorGitRuntime, 2710, {
     #[serde(rename = "currentBranch")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     current_branch: Optional<Nullable<String>>,
     #[serde(rename = "remoteUrl")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -5935,7 +5947,7 @@ wire_literals! { WorkspaceDescriptorGithubRuntimePullRequestChecksItemStatus {
     "cancelled" => Cancelled,
 } }
 
-wire_struct! { WorkspaceDescriptorGithubRuntimePullRequestChecksItem, 2753, {
+wire_struct! { WorkspaceDescriptorGithubRuntimePullRequestChecksItem, 2756, {
     #[serde(rename = "name")]
     name: String,
     #[serde(rename = "status")]
@@ -5963,7 +5975,7 @@ wire_literals! { WorkspaceDescriptorGithubRuntimePullRequestReviewDecision {
     "pending" => Pending,
 } }
 
-wire_struct! { WorkspaceDescriptorGithubRuntimePullRequest, 2737, {
+wire_struct! { WorkspaceDescriptorGithubRuntimePullRequest, 2740, {
     #[serde(rename = "number")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     number: Optional<f64>,
     #[serde(rename = "url")]
@@ -5996,12 +6008,12 @@ wire_struct! { WorkspaceDescriptorGithubRuntimePullRequest, 2737, {
     github: Optional<JsonValue>,
 } }
 
-wire_struct! { WorkspaceDescriptorGithubRuntimeError, 2778, {
+wire_struct! { WorkspaceDescriptorGithubRuntimeError, 2781, {
     #[serde(rename = "message")]
     message: String,
 } }
 
-wire_struct! { WorkspaceDescriptorGithubRuntime, 2732, {
+wire_struct! { WorkspaceDescriptorGithubRuntime, 2735, {
     #[serde(rename = "featuresEnabled")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     features_enabled: Optional<bool>,
     #[serde(rename = "pullRequest")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -6012,14 +6024,14 @@ wire_struct! { WorkspaceDescriptorGithubRuntime, 2732, {
     refreshed_at: Optional<Nullable<String>>,
 } }
 
-wire_struct! { ForgeWeb, 2786, {
+wire_struct! { ForgeWeb, 2789, {
     #[serde(rename = "host")]
     host: String,
     #[serde(rename = "referenceRepository")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     reference_repository: Optional<String>,
 } }
 
-wire_struct! { WorkspaceDescriptor, 2589, {
+wire_struct! { WorkspaceDescriptor, 2592, {
     #[serde(rename = "parentWorkspaceId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     parent_workspace_id: Optional<String>,
     #[serde(rename = "id")]
@@ -6098,7 +6110,7 @@ wire_struct! { WorkspaceDescriptor, 2589, {
     sync_seq: Optional<i64>,
 } }
 
-wire_struct! { WorkspaceUpdatePayloadUpsert, 2585, {
+wire_struct! { WorkspaceUpdatePayloadUpsert, 2588, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -6111,7 +6123,7 @@ wire_struct! { WorkspaceUpdatePayloadUpsert, 2585, {
     seq: Optional<i64>,
 } }
 
-wire_struct! { ProjectDescriptor, 2803, {
+wire_struct! { ProjectDescriptor, 2806, {
     #[serde(rename = "projectId")]
     project_id: String,
     #[serde(rename = "projectKey")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -6132,7 +6144,7 @@ wire_struct! { ProjectDescriptor, 2803, {
     sync_seq: Optional<i64>,
 } }
 
-wire_struct! { WorkspaceUpdatePayloadRemove, 2797, {
+wire_struct! { WorkspaceUpdatePayloadRemove, 2800, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -6154,7 +6166,7 @@ wire_messages! { WorkspaceUpdatePayload, "kind", {
     "remove" => Remove(WorkspaceUpdatePayloadRemove),
 } }
 
-wire_struct! { WorkspaceUpdate, 2582, {
+wire_struct! { WorkspaceUpdate, 2585, {
     #[serde(rename = "type")]
     r#type: WorkspaceUpdateType,
     #[serde(rename = "payload")]
@@ -6170,14 +6182,14 @@ wire_literals! { WorkspaceLabelListResponsePayloadSyncMode {
     "changes" => Changes,
 } }
 
-wire_struct! { WorkspaceLabelListResponsePayloadSyncRemovalsItem, 2838, {
+wire_struct! { WorkspaceLabelListResponsePayloadSyncRemovalsItem, 2841, {
     #[serde(rename = "name")]
     name: String,
     #[serde(rename = "seq")]
     seq: i64,
 } }
 
-wire_struct! { WorkspaceLabelListResponsePayloadSync, 2833, {
+wire_struct! { WorkspaceLabelListResponsePayloadSync, 2836, {
     #[serde(rename = "mode")]
     mode: WorkspaceLabelListResponsePayloadSyncMode,
     #[serde(rename = "generation")]
@@ -6188,7 +6200,7 @@ wire_struct! { WorkspaceLabelListResponsePayloadSync, 2833, {
     removals: Vec<WorkspaceLabelListResponsePayloadSyncRemovalsItem>,
 } }
 
-wire_struct! { WorkspaceLabelListResponsePayload, 2828, {
+wire_struct! { WorkspaceLabelListResponsePayload, 2831, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -6199,7 +6211,7 @@ wire_struct! { WorkspaceLabelListResponsePayload, 2828, {
     sync: WorkspaceLabelListResponsePayloadSync,
 } }
 
-wire_struct! { WorkspaceLabelListResponse, 2826, {
+wire_struct! { WorkspaceLabelListResponse, 2829, {
     #[serde(rename = "type")]
     r#type: WorkspaceLabelListResponseType,
     #[serde(rename = "payload")]
@@ -6210,7 +6222,7 @@ wire_literals! { WorkspaceLabelUpdateType {
     "workspace.label.update" => WorkspaceLabelUpdate,
 } }
 
-wire_struct! { WorkspaceLabelUpdatePayloadUpsert, 2844, {
+wire_struct! { WorkspaceLabelUpdatePayloadUpsert, 2847, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -6225,7 +6237,7 @@ wire_struct! { WorkspaceLabelUpdatePayloadUpsert, 2844, {
     seq: i64,
 } }
 
-wire_struct! { WorkspaceLabelUpdatePayloadRemove, 2852, {
+wire_struct! { WorkspaceLabelUpdatePayloadRemove, 2855, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -6243,7 +6255,7 @@ wire_messages! { WorkspaceLabelUpdatePayload, "kind", {
     "remove" => Remove(WorkspaceLabelUpdatePayloadRemove),
 } }
 
-wire_struct! { WorkspaceLabelUpdate, 2841, {
+wire_struct! { WorkspaceLabelUpdate, 2844, {
     #[serde(rename = "type")]
     r#type: WorkspaceLabelUpdateType,
     #[serde(rename = "payload")]
@@ -6254,7 +6266,7 @@ wire_literals! { WorkspaceLabelAssignmentSetResponseType {
     "workspace.label.assignment.set.response" => WorkspaceLabelAssignmentSetResponse,
 } }
 
-wire_struct! { WorkspaceLabelAssignmentSetResponsePayload, 2861, {
+wire_struct! { WorkspaceLabelAssignmentSetResponsePayload, 2864, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "label")]
@@ -6263,7 +6275,7 @@ wire_struct! { WorkspaceLabelAssignmentSetResponsePayload, 2861, {
     workspace_labels: Vec<String>,
 } }
 
-wire_struct! { WorkspaceLabelAssignmentSetResponse, 2859, {
+wire_struct! { WorkspaceLabelAssignmentSetResponse, 2862, {
     #[serde(rename = "type")]
     r#type: WorkspaceLabelAssignmentSetResponseType,
     #[serde(rename = "payload")]
@@ -6274,7 +6286,7 @@ wire_literals! { WorkspaceLabelUpdateResponseType {
     "workspace.label.update.response" => WorkspaceLabelUpdateResponse,
 } }
 
-wire_struct! { WorkspaceLabelUpdateResponsePayload, 2867, {
+wire_struct! { WorkspaceLabelUpdateResponsePayload, 2870, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "label")]
@@ -6283,7 +6295,7 @@ wire_struct! { WorkspaceLabelUpdateResponsePayload, 2867, {
     affected_workspace_count: i64,
 } }
 
-wire_struct! { WorkspaceLabelUpdateResponse, 2865, {
+wire_struct! { WorkspaceLabelUpdateResponse, 2868, {
     #[serde(rename = "type")]
     r#type: WorkspaceLabelUpdateResponseType,
     #[serde(rename = "payload")]
@@ -6294,14 +6306,14 @@ wire_literals! { WorkspaceLabelDeleteResponseType {
     "workspace.label.delete.response" => WorkspaceLabelDeleteResponse,
 } }
 
-wire_struct! { WorkspaceLabelDeleteResponsePayload, 2872, {
+wire_struct! { WorkspaceLabelDeleteResponsePayload, 2875, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "affectedWorkspaceCount")]
     affected_workspace_count: i64,
 } }
 
-wire_struct! { WorkspaceLabelDeleteResponse, 2870, {
+wire_struct! { WorkspaceLabelDeleteResponse, 2873, {
     #[serde(rename = "type")]
     r#type: WorkspaceLabelDeleteResponseType,
     #[serde(rename = "payload")]
@@ -6312,7 +6324,7 @@ wire_literals! { WorkspaceLabelDeleteInspectResponseType {
     "workspace.label.delete.inspect.response" => WorkspaceLabelDeleteInspectResponse,
 } }
 
-wire_struct! { WorkspaceLabelDeleteInspectResponse, 2875, {
+wire_struct! { WorkspaceLabelDeleteInspectResponse, 2878, {
     #[serde(rename = "type")]
     r#type: WorkspaceLabelDeleteInspectResponseType,
     #[serde(rename = "payload")]
@@ -6323,7 +6335,7 @@ wire_literals! { ProjectUpdateType {
     "project.update" => ProjectUpdate,
 } }
 
-wire_struct! { ProjectUpdatePayloadUpsert, 2883, {
+wire_struct! { ProjectUpdatePayloadUpsert, 2886, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -6336,7 +6348,7 @@ wire_struct! { ProjectUpdatePayloadUpsert, 2883, {
     seq: Optional<i64>,
 } }
 
-wire_struct! { ProjectUpdatePayloadRemove, 2891, {
+wire_struct! { ProjectUpdatePayloadRemove, 2894, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -6354,7 +6366,7 @@ wire_messages! { ProjectUpdatePayload, "kind", {
     "remove" => Remove(ProjectUpdatePayloadRemove),
 } }
 
-wire_struct! { ProjectUpdate, 2880, {
+wire_struct! { ProjectUpdate, 2883, {
     #[serde(rename = "type")]
     r#type: ProjectUpdateType,
     #[serde(rename = "payload")]
@@ -6372,14 +6384,14 @@ wire_literals! { ProjectListResponsePayloadSyncReason {
     "changes_too_large" => ChangesTooLarge,
 } }
 
-wire_struct! { ProjectListResponsePayloadSyncRemovalsItem, 2913, {
+wire_struct! { ProjectListResponsePayloadSyncRemovalsItem, 2916, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "seq")]
     seq: i64,
 } }
 
-wire_struct! { ProjectListResponsePayloadSync, 2906, {
+wire_struct! { ProjectListResponsePayloadSync, 2909, {
     #[serde(rename = "generation")]
     generation: String,
     #[serde(rename = "headSeq")]
@@ -6392,7 +6404,7 @@ wire_struct! { ProjectListResponsePayloadSync, 2906, {
     removals: Vec<ProjectListResponsePayloadSyncRemovalsItem>,
 } }
 
-wire_struct! { ProjectListResponsePayload, 2902, {
+wire_struct! { ProjectListResponsePayload, 2905, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "projects")]
@@ -6401,7 +6413,7 @@ wire_struct! { ProjectListResponsePayload, 2902, {
     sync: Optional<ProjectListResponsePayloadSync>,
 } }
 
-wire_struct! { ProjectListResponse, 2900, {
+wire_struct! { ProjectListResponse, 2903, {
     #[serde(rename = "type")]
     r#type: ProjectListResponseType,
     #[serde(rename = "payload")]
@@ -6412,7 +6424,7 @@ wire_literals! { ProjectSuggestionsResponseType {
     "project.suggestions.response" => ProjectSuggestionsResponse,
 } }
 
-wire_struct! { ProjectSuggestion, 2921, {
+wire_struct! { ProjectSuggestion, 2924, {
     #[serde(rename = "rootPath")]
     root_path: String,
     #[serde(rename = "displayName")]
@@ -6425,14 +6437,14 @@ wire_struct! { ProjectSuggestion, 2921, {
     last_activity_at: String,
 } }
 
-wire_struct! { ProjectSuggestionsResponsePayloadProviderErrorsItem, 2929, {
+wire_struct! { ProjectSuggestionsResponsePayloadProviderErrorsItem, 2932, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "message")]
     message: String,
 } }
 
-wire_struct! { ProjectSuggestionsResponsePayload, 2918, {
+wire_struct! { ProjectSuggestionsResponsePayload, 2921, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "suggestions")]
@@ -6441,7 +6453,7 @@ wire_struct! { ProjectSuggestionsResponsePayload, 2918, {
     provider_errors: Vec<ProjectSuggestionsResponsePayloadProviderErrorsItem>,
 } }
 
-wire_struct! { ProjectSuggestionsResponse, 2916, {
+wire_struct! { ProjectSuggestionsResponse, 2919, {
     #[serde(rename = "type")]
     r#type: ProjectSuggestionsResponseType,
     #[serde(rename = "payload")]
@@ -6452,7 +6464,7 @@ wire_literals! { ScriptStatusUpdateType {
     "script_status_update" => ScriptStatusUpdate,
 } }
 
-wire_struct! { ScriptStatusUpdatePayload, 2934, {
+wire_struct! { ScriptStatusUpdatePayload, 2937, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "workspaceId")]
@@ -6461,7 +6473,7 @@ wire_struct! { ScriptStatusUpdatePayload, 2934, {
     scripts: Vec<WorkspaceScript>,
 } }
 
-wire_struct! { ScriptStatusUpdate, 2932, {
+wire_struct! { ScriptStatusUpdate, 2935, {
     #[serde(rename = "type")]
     r#type: ScriptStatusUpdateType,
     #[serde(rename = "payload")]
@@ -6472,7 +6484,7 @@ wire_literals! { WorkspaceSetupProgressType {
     "workspace_setup_progress" => WorkspaceSetupProgress,
 } }
 
-wire_struct! { WorkspaceSetupProgressPayloadBlockedSource, 2949, {
+wire_struct! { WorkspaceSetupProgressPayloadBlockedSource, 2952, {
     #[serde(rename = "kind")]
     kind: ChangeRequestCheckoutSourceKind,
     #[serde(rename = "forge")]
@@ -6483,7 +6495,7 @@ wire_struct! { WorkspaceSetupProgressPayloadBlockedSource, 2949, {
     head_repository: String,
 } }
 
-wire_struct! { WorkspaceSetupProgressPayload, 2941, {
+wire_struct! { WorkspaceSetupProgressPayload, 2944, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "workspaceId")]
@@ -6498,7 +6510,7 @@ wire_struct! { WorkspaceSetupProgressPayload, 2941, {
     blocked_source: Optional<WorkspaceSetupProgressPayloadBlockedSource>,
 } }
 
-wire_struct! { WorkspaceSetupProgress, 2939, {
+wire_struct! { WorkspaceSetupProgress, 2942, {
     #[serde(rename = "type")]
     r#type: WorkspaceSetupProgressType,
     #[serde(rename = "payload")]
@@ -6509,7 +6521,7 @@ wire_literals! { WorkspaceSetupStatusResponseType {
     "workspace_setup_status_response" => WorkspaceSetupStatusResponse,
 } }
 
-wire_struct! { WorkspaceSetupSnapshot, 2960, {
+wire_struct! { WorkspaceSetupSnapshot, 2963, {
     #[serde(rename = "status")]
     status: WorkspaceDescriptorSetupStatus,
     #[serde(rename = "detail")]
@@ -6520,7 +6532,7 @@ wire_struct! { WorkspaceSetupSnapshot, 2960, {
     blocked_source: Optional<WorkspaceSetupProgressPayloadBlockedSource>,
 } }
 
-wire_struct! { WorkspaceSetupStatusResponsePayload, 2956, {
+wire_struct! { WorkspaceSetupStatusResponsePayload, 2959, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -6529,7 +6541,7 @@ wire_struct! { WorkspaceSetupStatusResponsePayload, 2956, {
     snapshot: Nullable<WorkspaceSetupSnapshot>,
 } }
 
-wire_struct! { WorkspaceSetupStatusResponse, 2954, {
+wire_struct! { WorkspaceSetupStatusResponse, 2957, {
     #[serde(rename = "type")]
     r#type: WorkspaceSetupStatusResponseType,
     #[serde(rename = "payload")]
@@ -6540,7 +6552,7 @@ wire_literals! { WorkspaceSetupSubscribeResponseType {
     "workspace.setup.subscribe.response" => WorkspaceSetupSubscribeResponse,
 } }
 
-wire_struct! { WorkspaceSetupSubscribeResponsePayload, 2972, {
+wire_struct! { WorkspaceSetupSubscribeResponsePayload, 2975, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -6551,7 +6563,7 @@ wire_struct! { WorkspaceSetupSubscribeResponsePayload, 2972, {
     snapshot: Nullable<WorkspaceSetupSnapshot>,
 } }
 
-wire_struct! { WorkspaceSetupSubscribeResponse, 2970, {
+wire_struct! { WorkspaceSetupSubscribeResponse, 2973, {
     #[serde(rename = "type")]
     r#type: WorkspaceSetupSubscribeResponseType,
     #[serde(rename = "payload")]
@@ -6562,7 +6574,7 @@ wire_literals! { WorkspaceSetupRunResponseType {
     "workspace.setup.run.response" => WorkspaceSetupRunResponse,
 } }
 
-wire_struct! { WorkspaceSetupRunResponsePayload, 2980, {
+wire_struct! { WorkspaceSetupRunResponsePayload, 2983, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -6573,7 +6585,7 @@ wire_struct! { WorkspaceSetupRunResponsePayload, 2980, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceSetupRunResponse, 2978, {
+wire_struct! { WorkspaceSetupRunResponse, 2981, {
     #[serde(rename = "type")]
     r#type: WorkspaceSetupRunResponseType,
     #[serde(rename = "payload")]
@@ -6588,7 +6600,7 @@ wire_literals! { AgentStreamEventThreadStartedType {
     "thread_started" => ThreadStarted,
 } }
 
-wire_struct! { AgentStreamEventThreadStarted, 2993, {
+wire_struct! { AgentStreamEventThreadStarted, 2996, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventThreadStartedType,
     #[serde(rename = "sessionId")]
@@ -6601,7 +6613,7 @@ wire_literals! { AgentStreamEventTurnStartedType {
     "turn_started" => TurnStarted,
 } }
 
-wire_struct! { AgentStreamEventTurnStarted, 2996, {
+wire_struct! { AgentStreamEventTurnStarted, 2999, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventTurnStartedType,
     #[serde(rename = "provider")]
@@ -6614,7 +6626,7 @@ wire_literals! { AgentStreamEventTurnCompletedType {
     "turn_completed" => TurnCompleted,
 } }
 
-wire_struct! { AgentStreamEventTurnCompleted, 3000, {
+wire_struct! { AgentStreamEventTurnCompleted, 3003, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventTurnCompletedType,
     #[serde(rename = "provider")]
@@ -6633,7 +6645,7 @@ wire_literals! { AgentStreamEventTurnFailedType {
     "turn_failed" => TurnFailed,
 } }
 
-wire_struct! { AgentStreamEventTurnFailed, 3009, {
+wire_struct! { AgentStreamEventTurnFailed, 3012, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventTurnFailedType,
     #[serde(rename = "provider")]
@@ -6652,7 +6664,7 @@ wire_literals! { AgentStreamEventTurnCanceledType {
     "turn_canceled" => TurnCanceled,
 } }
 
-wire_struct! { AgentStreamEventTurnCanceled, 3018, {
+wire_struct! { AgentStreamEventTurnCanceled, 3021, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventTurnCanceledType,
     #[serde(rename = "provider")]
@@ -6673,7 +6685,7 @@ wire_literals! { AgentTimelineItemVariant1Type {
     "user_message" => UserMessage,
 } }
 
-wire_struct! { UploadedImage, 3037, {
+wire_struct! { UploadedImage, 3040, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "fileName")]
@@ -6686,7 +6698,7 @@ wire_struct! { UploadedImage, 3037, {
     path: String,
 } }
 
-wire_struct! { AgentTimelineItemVariant1, 3028, {
+wire_struct! { AgentTimelineItemVariant1, 3031, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant1Type,
     #[serde(rename = "text")]
@@ -6703,7 +6715,7 @@ wire_literals! { AgentTimelineItemVariant2Type {
     "assistant_message" => AssistantMessage,
 } }
 
-wire_struct! { AgentTimelineItemVariant2, 3043, {
+wire_struct! { AgentTimelineItemVariant2, 3046, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant2Type,
     #[serde(rename = "text")]
@@ -6716,7 +6728,7 @@ wire_literals! { AgentTimelineItemVariant3Type {
     "reasoning" => Reasoning,
 } }
 
-wire_struct! { AgentTimelineItemVariant3, 3048, {
+wire_struct! { AgentTimelineItemVariant3, 3051, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant3Type,
     #[serde(rename = "text")]
@@ -6731,7 +6743,7 @@ wire_literals! { AgentTimelineItemVariant4RunningAgentMessageEvent {
     "closed" => Closed,
 } }
 
-wire_struct! { AgentTimelineItemVariant4RunningAgentMessageSender, 3056, {
+wire_struct! { AgentTimelineItemVariant4RunningAgentMessageSender, 3059, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "serverId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -6740,7 +6752,7 @@ wire_struct! { AgentTimelineItemVariant4RunningAgentMessageSender, 3056, {
     title: Optional<String>,
 } }
 
-wire_struct! { AgentTimelineItemVariant4RunningAgentMessage, 3054, {
+wire_struct! { AgentTimelineItemVariant4RunningAgentMessage, 3057, {
     #[serde(rename = "event")]
     event: AgentTimelineItemVariant4RunningAgentMessageEvent,
     #[serde(rename = "sender")]
@@ -6757,7 +6769,7 @@ wire_literals! { AgentTimelineItemVariant4RunningStatus {
     "running" => Running,
 } }
 
-wire_struct! { AgentTimelineItemVariant4Running, 3052, {
+wire_struct! { AgentTimelineItemVariant4Running, 3055, {
     #[serde(rename = "agentMessage")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     agent_message: Optional<AgentTimelineItemVariant4RunningAgentMessage>,
     #[serde(rename = "type")]
@@ -6782,7 +6794,7 @@ wire_literals! { AgentTimelineItemVariant4CompletedStatus {
     "completed" => Completed,
 } }
 
-wire_struct! { AgentTimelineItemVariant4Completed, 3073, {
+wire_struct! { AgentTimelineItemVariant4Completed, 3076, {
     #[serde(rename = "agentMessage")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     agent_message: Optional<AgentTimelineItemVariant4RunningAgentMessage>,
     #[serde(rename = "type")]
@@ -6807,7 +6819,7 @@ wire_literals! { AgentTimelineItemVariant4FailedStatus {
     "failed" => Failed,
 } }
 
-wire_union! { AgentTimelineItemVariant4FailedError, 3078, {
+wire_union! { AgentTimelineItemVariant4FailedError, 3081, {
     Variant1(bool),
     Variant2(f64),
     Variant3(String),
@@ -6815,7 +6827,7 @@ wire_union! { AgentTimelineItemVariant4FailedError, 3078, {
     Variant5(AgentPermissionRequestDetailUnknownInputVariant6),
 } }
 
-wire_struct! { AgentTimelineItemVariant4Failed, 3076, {
+wire_struct! { AgentTimelineItemVariant4Failed, 3079, {
     #[serde(rename = "agentMessage")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     agent_message: Optional<AgentTimelineItemVariant4RunningAgentMessage>,
     #[serde(rename = "type")]
@@ -6840,7 +6852,7 @@ wire_literals! { AgentTimelineItemVariant4CanceledStatus {
     "canceled" => Canceled,
 } }
 
-wire_struct! { AgentTimelineItemVariant4Canceled, 3086, {
+wire_struct! { AgentTimelineItemVariant4Canceled, 3089, {
     #[serde(rename = "agentMessage")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     agent_message: Optional<AgentTimelineItemVariant4RunningAgentMessage>,
     #[serde(rename = "type")]
@@ -6878,7 +6890,7 @@ wire_literals! { AgentTimelineItemVariant5ItemsItemStatus {
     "completed" => Completed,
 } }
 
-wire_struct! { AgentTimelineItemVariant5ItemsItem, 3092, {
+wire_struct! { AgentTimelineItemVariant5ItemsItem, 3095, {
     #[serde(rename = "text")]
     text: String,
     #[serde(rename = "completed")]
@@ -6891,7 +6903,7 @@ wire_struct! { AgentTimelineItemVariant5ItemsItem, 3092, {
     active_form: Optional<String>,
 } }
 
-wire_struct! { AgentTimelineItemVariant5, 3089, {
+wire_struct! { AgentTimelineItemVariant5, 3092, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant5Type,
     #[serde(rename = "items")]
@@ -6902,7 +6914,7 @@ wire_literals! { AgentTimelineItemVariant6Type {
     "error" => Error,
 } }
 
-wire_struct! { AgentTimelineItemVariant6, 3101, {
+wire_struct! { AgentTimelineItemVariant6, 3104, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant6Type,
     #[serde(rename = "message")]
@@ -6919,7 +6931,7 @@ wire_literals! { AgentTimelineItemVariant7Level {
     "error" => Error,
 } }
 
-wire_struct! { AgentTimelineItemVariant7, 3104, {
+wire_struct! { AgentTimelineItemVariant7, 3107, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant7Type,
     #[serde(rename = "level")]
@@ -6942,7 +6954,7 @@ wire_literals! { AgentTimelineItemVariant8Trigger {
     "manual" => Manual,
 } }
 
-wire_struct! { AgentTimelineItemVariant8, 3108, {
+wire_struct! { AgentTimelineItemVariant8, 3111, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant8Type,
     #[serde(rename = "status")]
@@ -6953,7 +6965,7 @@ wire_struct! { AgentTimelineItemVariant8, 3108, {
     pre_tokens: Optional<f64>,
 } }
 
-wire_struct! { AgentTimelineItemVariant9, 3115, {
+wire_struct! { AgentTimelineItemVariant9, 3118, {
     #[serde(rename = "type")]
     r#type: AgentTimelineAppendRequestItemType,
     #[serde(rename = "id")]
@@ -6972,7 +6984,7 @@ wire_literals! { AgentTimelineItemVariant10Type {
     "provider_switch" => ProviderSwitch,
 } }
 
-wire_struct! { AgentTimelineItemVariant10Context, 3134, {
+wire_struct! { AgentTimelineItemVariant10Context, 3137, {
     #[serde(rename = "includedItems")]
     included_items: i64,
     #[serde(rename = "truncated")]
@@ -6985,7 +6997,7 @@ wire_struct! { AgentTimelineItemVariant10Context, 3134, {
     omitted_reasons: Optional<Vec<String>>,
 } }
 
-wire_struct! { AgentTimelineItemVariant10, 3120, {
+wire_struct! { AgentTimelineItemVariant10, 3123, {
     #[serde(rename = "type")]
     r#type: AgentTimelineItemVariant10Type,
     #[serde(rename = "fromProvider")]
@@ -7004,7 +7016,7 @@ wire_struct! { AgentTimelineItemVariant10, 3120, {
     context: AgentTimelineItemVariant10Context,
 } }
 
-wire_union! { AgentTimelineItem, 3027, {
+wire_union! { AgentTimelineItem, 3030, {
     Variant1(AgentTimelineItemVariant1),
     Variant2(AgentTimelineItemVariant2),
     Variant3(AgentTimelineItemVariant3),
@@ -7017,7 +7029,7 @@ wire_union! { AgentTimelineItem, 3027, {
     Variant10(AgentTimelineItemVariant10),
 } }
 
-wire_struct! { AgentStreamEventTimeline, 3025, {
+wire_struct! { AgentStreamEventTimeline, 3028, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventTimelineType,
     #[serde(rename = "provider")]
@@ -7034,7 +7046,7 @@ wire_literals! { AgentStreamEventPermissionRequestedType {
     "permission_requested" => PermissionRequested,
 } }
 
-wire_struct! { AgentStreamEventPermissionRequested, 3146, {
+wire_struct! { AgentStreamEventPermissionRequested, 3149, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventPermissionRequestedType,
     #[serde(rename = "provider")]
@@ -7047,7 +7059,7 @@ wire_literals! { AgentStreamEventPermissionResolvedType {
     "permission_resolved" => PermissionResolved,
 } }
 
-wire_struct! { AgentStreamEventPermissionResolved, 3148, {
+wire_struct! { AgentStreamEventPermissionResolved, 3151, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventPermissionResolvedType,
     #[serde(rename = "provider")]
@@ -7062,7 +7074,7 @@ wire_literals! { AgentStreamEventAttentionRequiredType {
     "attention_required" => AttentionRequired,
 } }
 
-wire_struct! { AgentStreamEventAttentionRequiredNotificationData, 3160, {
+wire_struct! { AgentStreamEventAttentionRequiredNotificationData, 3163, {
     #[serde(rename = "serverId")]
     server_id: String,
     #[serde(rename = "workspaceId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -7073,7 +7085,7 @@ wire_struct! { AgentStreamEventAttentionRequiredNotificationData, 3160, {
     reason: AgentSnapshotAttentionReason,
 } }
 
-wire_struct! { AgentStreamEventAttentionRequiredNotification, 3157, {
+wire_struct! { AgentStreamEventAttentionRequiredNotification, 3160, {
     #[serde(rename = "title")]
     title: String,
     #[serde(rename = "body")]
@@ -7082,7 +7094,7 @@ wire_struct! { AgentStreamEventAttentionRequiredNotification, 3157, {
     data: AgentStreamEventAttentionRequiredNotificationData,
 } }
 
-wire_struct! { AgentStreamEventAttentionRequired, 3151, {
+wire_struct! { AgentStreamEventAttentionRequired, 3154, {
     #[serde(rename = "type")]
     r#type: AgentStreamEventAttentionRequiredType,
     #[serde(rename = "provider")]
@@ -7109,7 +7121,7 @@ wire_messages! { AgentStreamEvent, "type", {
     "attention_required" => AttentionRequired(AgentStreamEventAttentionRequired),
 } }
 
-wire_struct! { AgentStreamPayload, 2988, {
+wire_struct! { AgentStreamPayload, 2991, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -7124,7 +7136,7 @@ wire_struct! { AgentStreamPayload, 2988, {
     epoch: Optional<String>,
 } }
 
-wire_struct! { AgentStream, 2986, {
+wire_struct! { AgentStream, 2989, {
     #[serde(rename = "type")]
     r#type: AgentStreamType,
     #[serde(rename = "payload")]
@@ -7135,7 +7147,7 @@ wire_literals! { AgentStatus2Type {
     "agent_status" => AgentStatus,
 } }
 
-wire_struct! { AgentStatus2Payload, 3173, {
+wire_struct! { AgentStatus2Payload, 3176, {
     #[serde(rename = "agentId")]
     agent_id: String,
     #[serde(rename = "status")]
@@ -7144,7 +7156,7 @@ wire_struct! { AgentStatus2Payload, 3173, {
     info: AgentSnapshot,
 } }
 
-wire_struct! { AgentStatus2, 3171, {
+wire_struct! { AgentStatus2, 3174, {
     #[serde(rename = "type")]
     r#type: AgentStatus2Type,
     #[serde(rename = "payload")]
@@ -7162,21 +7174,21 @@ wire_literals! { AgentSearchMatchField {
     "project" => Project,
 } }
 
-wire_struct! { AgentSearchMatchRangesItem, 3192, {
+wire_struct! { AgentSearchMatchRangesItem, 3195, {
     #[serde(rename = "start")]
     start: i64,
     #[serde(rename = "length")]
     length: i64,
 } }
 
-wire_struct! { AgentSearchMatch, 3189, {
+wire_struct! { AgentSearchMatch, 3192, {
     #[serde(rename = "field")]
     field: AgentSearchMatchField,
     #[serde(rename = "ranges")]
     ranges: Vec<AgentSearchMatchRangesItem>,
 } }
 
-wire_struct! { FetchAgentsResponsePayloadEntriesItem, 3184, {
+wire_struct! { FetchAgentsResponsePayloadEntriesItem, 3187, {
     #[serde(rename = "agent")]
     agent: AgentSnapshot,
     #[serde(rename = "project")]
@@ -7189,7 +7201,7 @@ wire_struct! { FetchAgentsResponsePayloadEntriesItem, 3184, {
     sync_seq: Optional<i64>,
 } }
 
-wire_struct! { FetchAgentsResponsePayloadPageInfo, 3197, {
+wire_struct! { FetchAgentsResponsePayloadPageInfo, 3200, {
     #[serde(rename = "nextCursor")]
     next_cursor: Nullable<String>,
     #[serde(rename = "prevCursor")]
@@ -7200,7 +7212,7 @@ wire_struct! { FetchAgentsResponsePayloadPageInfo, 3197, {
     total_count: Optional<i64>,
 } }
 
-wire_struct! { FetchAgentsResponsePayload, 3178, {
+wire_struct! { FetchAgentsResponsePayload, 3181, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -7213,7 +7225,7 @@ wire_struct! { FetchAgentsResponsePayload, 3178, {
     sync: Optional<ProjectListResponsePayloadSync>,
 } }
 
-wire_struct! { FetchAgentsResponse, 3176, {
+wire_struct! { FetchAgentsResponse, 3179, {
     #[serde(rename = "type")]
     r#type: FetchAgentsResponseType,
     #[serde(rename = "payload")]
@@ -7224,7 +7236,7 @@ wire_literals! { FetchAgentHistoryResponseType {
     "fetch_agent_history_response" => FetchAgentHistoryResponse,
 } }
 
-wire_struct! { FetchAgentHistoryResponsePayload, 3208, {
+wire_struct! { FetchAgentHistoryResponsePayload, 3211, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "entries")]
@@ -7235,7 +7247,7 @@ wire_struct! { FetchAgentHistoryResponsePayload, 3208, {
     search_truncated: Optional<bool>,
 } }
 
-wire_struct! { FetchAgentHistoryResponse, 3206, {
+wire_struct! { FetchAgentHistoryResponse, 3209, {
     #[serde(rename = "type")]
     r#type: FetchAgentHistoryResponseType,
     #[serde(rename = "payload")]
@@ -7246,7 +7258,7 @@ wire_literals! { FetchRecentProviderSessionsResponseType {
     "fetch_recent_provider_sessions_response" => FetchRecentProviderSessionsResponse,
 } }
 
-wire_struct! { RecentProviderSessionDescriptor, 3218, {
+wire_struct! { RecentProviderSessionDescriptor, 3221, {
     #[serde(rename = "providerId")]
     provider_id: String,
     #[serde(rename = "providerLabel")]
@@ -7265,7 +7277,7 @@ wire_struct! { RecentProviderSessionDescriptor, 3218, {
     last_activity_at: String,
 } }
 
-wire_struct! { FetchRecentProviderSessionsResponsePayload, 3215, {
+wire_struct! { FetchRecentProviderSessionsResponsePayload, 3218, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "entries")]
@@ -7276,7 +7288,7 @@ wire_struct! { FetchRecentProviderSessionsResponsePayload, 3215, {
     provider_errors: Optional<Vec<ProjectSuggestionsResponsePayloadProviderErrorsItem>>,
 } }
 
-wire_struct! { FetchRecentProviderSessionsResponse, 3213, {
+wire_struct! { FetchRecentProviderSessionsResponse, 3216, {
     #[serde(rename = "type")]
     r#type: FetchRecentProviderSessionsResponseType,
     #[serde(rename = "payload")]
@@ -7287,7 +7299,7 @@ wire_literals! { FetchWorkspacesResponseType {
     "fetch_workspaces_response" => FetchWorkspacesResponse,
 } }
 
-wire_struct! { FetchWorkspacesResponsePayload, 3239, {
+wire_struct! { FetchWorkspacesResponsePayload, 3242, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -7302,7 +7314,7 @@ wire_struct! { FetchWorkspacesResponsePayload, 3239, {
     sync: Optional<ProjectListResponsePayloadSync>,
 } }
 
-wire_struct! { FetchWorkspacesResponse, 3237, {
+wire_struct! { FetchWorkspacesResponse, 3240, {
     #[serde(rename = "type")]
     r#type: FetchWorkspacesResponseType,
     #[serde(rename = "payload")]
@@ -7313,7 +7325,7 @@ wire_literals! { FetchWorkspaceResponseType {
     "fetch_workspace_response" => FetchWorkspaceResponse,
 } }
 
-wire_struct! { FetchWorkspaceResponsePayload, 3259, {
+wire_struct! { FetchWorkspaceResponsePayload, 3262, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspace")]
@@ -7322,7 +7334,7 @@ wire_struct! { FetchWorkspaceResponsePayload, 3259, {
     error: Nullable<String>,
 } }
 
-wire_struct! { FetchWorkspaceResponse, 3257, {
+wire_struct! { FetchWorkspaceResponse, 3260, {
     #[serde(rename = "type")]
     r#type: FetchWorkspaceResponseType,
     #[serde(rename = "payload")]
@@ -7337,7 +7349,7 @@ wire_literals! { ProjectAddResponsePayloadErrorCode {
     "directory_not_found" => DirectoryNotFound,
 } }
 
-wire_struct! { ProjectAddResponsePayload, 3266, {
+wire_struct! { ProjectAddResponsePayload, 3269, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "project")]
@@ -7348,7 +7360,7 @@ wire_struct! { ProjectAddResponsePayload, 3266, {
     error_code: Optional<Nullable<ProjectAddResponsePayloadErrorCode>>,
 } }
 
-wire_struct! { ProjectAddResponse, 3264, {
+wire_struct! { ProjectAddResponse, 3267, {
     #[serde(rename = "type")]
     r#type: ProjectAddResponseType,
     #[serde(rename = "payload")]
@@ -7359,7 +7371,7 @@ wire_literals! { ProjectCreateDirectoryResponseType {
     "project.create_directory.response" => ProjectCreateDirectoryResponse,
 } }
 
-wire_struct! { ProjectCreateDirectoryResponsePayload, 3277, {
+wire_struct! { ProjectCreateDirectoryResponsePayload, 3280, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "directoryPath")]
@@ -7372,7 +7384,7 @@ wire_struct! { ProjectCreateDirectoryResponsePayload, 3277, {
     error_code: Nullable<String>,
 } }
 
-wire_struct! { ProjectCreateDirectoryResponse, 3275, {
+wire_struct! { ProjectCreateDirectoryResponse, 3278, {
     #[serde(rename = "type")]
     r#type: ProjectCreateDirectoryResponseType,
     #[serde(rename = "payload")]
@@ -7383,7 +7395,7 @@ wire_literals! { OpenProjectResponseType {
     "open_project_response" => OpenProjectResponse,
 } }
 
-wire_struct! { OpenProjectResponsePayload, 3288, {
+wire_struct! { OpenProjectResponsePayload, 3291, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspace")]
@@ -7394,7 +7406,7 @@ wire_struct! { OpenProjectResponsePayload, 3288, {
     error_code: Optional<Nullable<ProjectAddResponsePayloadErrorCode>>,
 } }
 
-wire_struct! { OpenProjectResponse, 3286, {
+wire_struct! { OpenProjectResponse, 3289, {
     #[serde(rename = "type")]
     r#type: OpenProjectResponseType,
     #[serde(rename = "payload")]
@@ -7405,7 +7417,7 @@ wire_literals! { StartWorkspaceScriptResponseType {
     "start_workspace_script_response" => StartWorkspaceScriptResponse,
 } }
 
-wire_struct! { StartWorkspaceScriptResponsePayload, 3299, {
+wire_struct! { StartWorkspaceScriptResponsePayload, 3302, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -7418,7 +7430,7 @@ wire_struct! { StartWorkspaceScriptResponsePayload, 3299, {
     error: Nullable<String>,
 } }
 
-wire_struct! { StartWorkspaceScriptResponse, 3297, {
+wire_struct! { StartWorkspaceScriptResponse, 3300, {
     #[serde(rename = "type")]
     r#type: StartWorkspaceScriptResponseType,
     #[serde(rename = "payload")]
@@ -7429,7 +7441,7 @@ wire_literals! { WorkspaceScriptListResponseType {
     "workspace.script.list.response" => WorkspaceScriptListResponse,
 } }
 
-wire_struct! { WorkspaceScriptListResponsePayload, 3309, {
+wire_struct! { WorkspaceScriptListResponsePayload, 3312, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -7444,7 +7456,7 @@ wire_struct! { WorkspaceScriptListResponsePayload, 3309, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceScriptListResponse, 3307, {
+wire_struct! { WorkspaceScriptListResponse, 3310, {
     #[serde(rename = "type")]
     r#type: WorkspaceScriptListResponseType,
     #[serde(rename = "payload")]
@@ -7455,7 +7467,7 @@ wire_literals! { WorkspaceScriptStartResponseType {
     "workspace.script.start.response" => WorkspaceScriptStartResponse,
 } }
 
-wire_struct! { WorkspaceScriptStartResponse, 3320, {
+wire_struct! { WorkspaceScriptStartResponse, 3323, {
     #[serde(rename = "type")]
     r#type: WorkspaceScriptStartResponseType,
     #[serde(rename = "payload")]
@@ -7466,7 +7478,7 @@ wire_literals! { WorkspaceScriptStopResponseType {
     "workspace.script.stop.response" => WorkspaceScriptStopResponse,
 } }
 
-wire_struct! { WorkspaceScriptStopResponse, 3322, {
+wire_struct! { WorkspaceScriptStopResponse, 3325, {
     #[serde(rename = "type")]
     r#type: WorkspaceScriptStopResponseType,
     #[serde(rename = "payload")]
@@ -7477,7 +7489,7 @@ wire_literals! { WorkspaceScriptTunnelOpenResponseType {
     "workspace.script.tunnel.open.response" => WorkspaceScriptTunnelOpenResponse,
 } }
 
-wire_struct! { WorkspaceScriptTunnelOpenResponse, 3324, {
+wire_struct! { WorkspaceScriptTunnelOpenResponse, 3327, {
     #[serde(rename = "type")]
     r#type: WorkspaceScriptTunnelOpenResponseType,
     #[serde(rename = "payload")]
@@ -7488,7 +7500,7 @@ wire_literals! { WorkspaceScriptTunnelCloseResponseType {
     "workspace.script.tunnel.close.response" => WorkspaceScriptTunnelCloseResponse,
 } }
 
-wire_struct! { WorkspaceScriptTunnelCloseResponse, 3326, {
+wire_struct! { WorkspaceScriptTunnelCloseResponse, 3329, {
     #[serde(rename = "type")]
     r#type: WorkspaceScriptTunnelCloseResponseType,
     #[serde(rename = "payload")]
@@ -7499,14 +7511,14 @@ wire_literals! { ArchiveWorkspaceResponseType {
     "archive_workspace_response" => ArchiveWorkspaceResponse,
 } }
 
-wire_struct! { ArchiveWorkspaceResponsePayloadDirectoryLeftBehind, 3340, {
+wire_struct! { ArchiveWorkspaceResponsePayloadDirectoryLeftBehind, 3343, {
     #[serde(rename = "path")]
     path: String,
     #[serde(rename = "reason")]
     reason: String,
 } }
 
-wire_struct! { ArchiveWorkspaceResponsePayload, 3330, {
+wire_struct! { ArchiveWorkspaceResponsePayload, 3333, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -7523,7 +7535,7 @@ wire_struct! { ArchiveWorkspaceResponsePayload, 3330, {
     canceled: Optional<bool>,
 } }
 
-wire_struct! { ArchiveWorkspaceResponse, 3328, {
+wire_struct! { ArchiveWorkspaceResponse, 3331, {
     #[serde(rename = "type")]
     r#type: ArchiveWorkspaceResponseType,
     #[serde(rename = "payload")]
@@ -7534,7 +7546,7 @@ wire_literals! { FetchAgentResponseType {
     "fetch_agent_response" => FetchAgentResponse,
 } }
 
-wire_struct! { FetchAgentResponsePayload, 3347, {
+wire_struct! { FetchAgentResponsePayload, 3350, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agent")]
@@ -7545,7 +7557,7 @@ wire_struct! { FetchAgentResponsePayload, 3347, {
     error: Nullable<String>,
 } }
 
-wire_struct! { FetchAgentResponse, 3345, {
+wire_struct! { FetchAgentResponse, 3348, {
     #[serde(rename = "type")]
     r#type: FetchAgentResponseType,
     #[serde(rename = "payload")]
@@ -7556,7 +7568,7 @@ wire_literals! { FetchAgentTimelineResponseType {
     "fetch_agent_timeline_response" => FetchAgentTimelineResponse,
 } }
 
-wire_struct! { FetchAgentTimelineResponsePayloadWindow, 3366, {
+wire_struct! { FetchAgentTimelineResponsePayloadWindow, 3369, {
     #[serde(rename = "minSeq")]
     min_seq: i64,
     #[serde(rename = "maxSeq")]
@@ -7565,7 +7577,7 @@ wire_struct! { FetchAgentTimelineResponsePayloadWindow, 3366, {
     next_seq: i64,
 } }
 
-wire_struct! { AgentTimelineEntrySourceSeqRangesItem, 3384, {
+wire_struct! { AgentTimelineEntrySourceSeqRangesItem, 3387, {
     #[serde(rename = "startSeq")]
     start_seq: i64,
     #[serde(rename = "endSeq")]
@@ -7579,7 +7591,7 @@ wire_literals! { AgentTimelineEntryCollapsedItem {
     "identity" => Identity,
 } }
 
-wire_struct! { AgentTimelineEntry, 3377, {
+wire_struct! { AgentTimelineEntry, 3380, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "item")]
@@ -7600,14 +7612,14 @@ wire_struct! { AgentTimelineEntry, 3377, {
     turn_metrics: Optional<Vec<AgentMetric>>,
 } }
 
-wire_struct! { AgentTimelineRetirement, 3393, {
+wire_struct! { AgentTimelineRetirement, 3396, {
     #[serde(rename = "seq")]
     seq: i64,
     #[serde(rename = "retireFromSeq")]
     retire_from_seq: i64,
 } }
 
-wire_struct! { FetchAgentTimelineResponsePayload, 3356, {
+wire_struct! { FetchAgentTimelineResponsePayload, 3359, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -7648,7 +7660,7 @@ wire_struct! { FetchAgentTimelineResponsePayload, 3356, {
     error: Nullable<String>,
 } }
 
-wire_struct! { FetchAgentTimelineResponse, 3354, {
+wire_struct! { FetchAgentTimelineResponse, 3357, {
     #[serde(rename = "type")]
     r#type: FetchAgentTimelineResponseType,
     #[serde(rename = "payload")]
@@ -7659,7 +7671,7 @@ wire_literals! { AgentTimelineReplacementType {
     "agent.timeline.replacement" => AgentTimelineReplacement,
 } }
 
-wire_struct! { AgentTimelineReplacementPayload, 3402, {
+wire_struct! { AgentTimelineReplacementPayload, 3405, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -7668,7 +7680,7 @@ wire_struct! { AgentTimelineReplacementPayload, 3402, {
     epoch: String,
 } }
 
-wire_struct! { AgentTimelineReplacement, 3400, {
+wire_struct! { AgentTimelineReplacement, 3403, {
     #[serde(rename = "type")]
     r#type: AgentTimelineReplacementType,
     #[serde(rename = "payload")]
@@ -7679,7 +7691,7 @@ wire_literals! { AgentTimelineRewindType {
     "agent.timeline.rewind" => AgentTimelineRewind,
 } }
 
-wire_struct! { AgentTimelineRewindPayload, 3409, {
+wire_struct! { AgentTimelineRewindPayload, 3412, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -7692,7 +7704,7 @@ wire_struct! { AgentTimelineRewindPayload, 3409, {
     retire_from_seq: i64,
 } }
 
-wire_struct! { AgentTimelineRewind, 3407, {
+wire_struct! { AgentTimelineRewind, 3410, {
     #[serde(rename = "type")]
     r#type: AgentTimelineRewindType,
     #[serde(rename = "payload")]
@@ -7708,7 +7720,7 @@ wire_literals! { AgentTimelineSearchResponsePayloadLocationsItemRole {
     "assistant" => Assistant,
 } }
 
-wire_struct! { AgentTimelineSearchResponsePayloadLocationsItem, 3423, {
+wire_struct! { AgentTimelineSearchResponsePayloadLocationsItem, 3426, {
     #[serde(rename = "seq")]
     seq: i64,
     #[serde(rename = "role")]
@@ -7717,7 +7729,7 @@ wire_struct! { AgentTimelineSearchResponsePayloadLocationsItem, 3423, {
     count: Optional<i64>,
 } }
 
-wire_struct! { AgentTimelineSearchResponsePayload, 3418, {
+wire_struct! { AgentTimelineSearchResponsePayload, 3421, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -7732,7 +7744,7 @@ wire_struct! { AgentTimelineSearchResponsePayload, 3418, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentTimelineSearchResponse, 3416, {
+wire_struct! { AgentTimelineSearchResponse, 3419, {
     #[serde(rename = "type")]
     r#type: AgentTimelineSearchResponseType,
     #[serde(rename = "payload")]
@@ -7743,7 +7755,7 @@ wire_literals! { AgentTimelineListPromptsResponseType {
     "agent.timeline.list_prompts.response" => AgentTimelineListPromptsResponse,
 } }
 
-wire_struct! { AgentTimelineListPromptsResponsePayloadPromptsItem, 3439, {
+wire_struct! { AgentTimelineListPromptsResponsePayloadPromptsItem, 3442, {
     #[serde(rename = "seq")]
     seq: i64,
     #[serde(rename = "timestamp")]
@@ -7752,7 +7764,7 @@ wire_struct! { AgentTimelineListPromptsResponsePayloadPromptsItem, 3439, {
     preview: String,
 } }
 
-wire_struct! { AgentTimelineListPromptsResponsePayload, 3434, {
+wire_struct! { AgentTimelineListPromptsResponsePayload, 3437, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -7765,7 +7777,7 @@ wire_struct! { AgentTimelineListPromptsResponsePayload, 3434, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentTimelineListPromptsResponse, 3432, {
+wire_struct! { AgentTimelineListPromptsResponse, 3435, {
     #[serde(rename = "type")]
     r#type: AgentTimelineListPromptsResponseType,
     #[serde(rename = "payload")]
@@ -7783,7 +7795,7 @@ wire_literals! { ProviderSubagentDescriptorStatus {
     "canceled" => Canceled,
 } }
 
-wire_struct! { ProviderSubagentDescriptor, 3451, {
+wire_struct! { ProviderSubagentDescriptor, 3454, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "parentAgentId")]
@@ -7810,7 +7822,7 @@ wire_struct! { ProviderSubagentDescriptor, 3451, {
     subtitle: Optional<Nullable<String>>,
 } }
 
-wire_struct! { ProviderSubagentListResponsePayload, 3447, {
+wire_struct! { ProviderSubagentListResponsePayload, 3450, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "parentAgentId")]
@@ -7821,7 +7833,7 @@ wire_struct! { ProviderSubagentListResponsePayload, 3447, {
     error: Nullable<String>,
 } }
 
-wire_struct! { ProviderSubagentListResponse, 3445, {
+wire_struct! { ProviderSubagentListResponse, 3448, {
     #[serde(rename = "type")]
     r#type: ProviderSubagentListResponseType,
     #[serde(rename = "payload")]
@@ -7836,7 +7848,7 @@ wire_literals! { ProviderSubagentTimelineResponsePayloadProjection {
     "projected" => Projected,
 } }
 
-wire_struct! { ProviderSubagentTimelineResponsePayloadRowsItem, 3499, {
+wire_struct! { ProviderSubagentTimelineResponsePayloadRowsItem, 3502, {
     #[serde(rename = "item")]
     item: AgentTimelineItem,
     #[serde(rename = "timestamp")]
@@ -7851,7 +7863,7 @@ wire_struct! { ProviderSubagentTimelineResponsePayloadRowsItem, 3499, {
     source_seq_ranges: Optional<Vec<AgentTimelineEntrySourceSeqRangesItem>>,
 } }
 
-wire_struct! { ProviderSubagentTimelineResponsePayload, 3476, {
+wire_struct! { ProviderSubagentTimelineResponsePayload, 3479, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "parentAgentId")]
@@ -7888,7 +7900,7 @@ wire_struct! { ProviderSubagentTimelineResponsePayload, 3476, {
     error: Nullable<String>,
 } }
 
-wire_struct! { ProviderSubagentTimelineResponse, 3474, {
+wire_struct! { ProviderSubagentTimelineResponse, 3477, {
     #[serde(rename = "type")]
     r#type: ProviderSubagentTimelineResponseType,
     #[serde(rename = "payload")]
@@ -7899,7 +7911,7 @@ wire_literals! { ProviderSubagentUpdateType {
     "agent.provider_subagents.update" => AgentProviderSubagentsUpdate,
 } }
 
-wire_struct! { ProviderSubagentUpdatePayloadUpsert, 3516, {
+wire_struct! { ProviderSubagentUpdatePayloadUpsert, 3519, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -7908,7 +7920,7 @@ wire_struct! { ProviderSubagentUpdatePayloadUpsert, 3516, {
     subagent: ProviderSubagentDescriptor,
 } }
 
-wire_struct! { ProviderSubagentUpdatePayloadTimeline, 3520, {
+wire_struct! { ProviderSubagentUpdatePayloadTimeline, 3523, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -7929,7 +7941,7 @@ wire_struct! { ProviderSubagentUpdatePayloadTimeline, 3520, {
     epoch: String,
 } }
 
-wire_struct! { ProviderSubagentUpdatePayloadRemove, 3529, {
+wire_struct! { ProviderSubagentUpdatePayloadRemove, 3532, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "kind")]
@@ -7946,7 +7958,7 @@ wire_messages! { ProviderSubagentUpdatePayload, "kind", {
     "remove" => Remove(ProviderSubagentUpdatePayloadRemove),
 } }
 
-wire_struct! { ProviderSubagentUpdate, 3513, {
+wire_struct! { ProviderSubagentUpdate, 3516, {
     #[serde(rename = "type")]
     r#type: ProviderSubagentUpdateType,
     #[serde(rename = "payload")]
@@ -7957,7 +7969,7 @@ wire_literals! { AgentBackgroundWorkListResponseType {
     "agent.background_work.list.response" => AgentBackgroundWorkListResponse,
 } }
 
-wire_struct! { AgentBackgroundWorkItem, 3541, {
+wire_struct! { AgentBackgroundWorkItem, 3544, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "kind")]
@@ -7974,7 +7986,7 @@ wire_struct! { AgentBackgroundWorkItem, 3541, {
     stop_token: Optional<String>,
 } }
 
-wire_struct! { AgentBackgroundWorkListResponsePayload, 3537, {
+wire_struct! { AgentBackgroundWorkListResponsePayload, 3540, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -7985,7 +7997,7 @@ wire_struct! { AgentBackgroundWorkListResponsePayload, 3537, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentBackgroundWorkListResponse, 3535, {
+wire_struct! { AgentBackgroundWorkListResponse, 3538, {
     #[serde(rename = "type")]
     r#type: AgentBackgroundWorkListResponseType,
     #[serde(rename = "payload")]
@@ -7996,7 +8008,7 @@ wire_literals! { AgentBackgroundWorkStopResponseType {
     "agent.background_work.stop.response" => AgentBackgroundWorkStopResponse,
 } }
 
-wire_struct! { AgentBackgroundWorkStopResponsePayload, 3557, {
+wire_struct! { AgentBackgroundWorkStopResponsePayload, 3560, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8007,7 +8019,7 @@ wire_struct! { AgentBackgroundWorkStopResponsePayload, 3557, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentBackgroundWorkStopResponse, 3555, {
+wire_struct! { AgentBackgroundWorkStopResponse, 3558, {
     #[serde(rename = "type")]
     r#type: AgentBackgroundWorkStopResponseType,
     #[serde(rename = "payload")]
@@ -8018,7 +8030,7 @@ wire_literals! { AgentBackgroundWorkUpdateType {
     "agent.background_work.update" => AgentBackgroundWorkUpdate,
 } }
 
-wire_struct! { AgentBackgroundWorkUpdatePayload, 3565, {
+wire_struct! { AgentBackgroundWorkUpdatePayload, 3568, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -8027,7 +8039,7 @@ wire_struct! { AgentBackgroundWorkUpdatePayload, 3565, {
     items: Vec<AgentBackgroundWorkItem>,
 } }
 
-wire_struct! { AgentBackgroundWorkUpdate, 3563, {
+wire_struct! { AgentBackgroundWorkUpdate, 3566, {
     #[serde(rename = "type")]
     r#type: AgentBackgroundWorkUpdateType,
     #[serde(rename = "payload")]
@@ -8045,7 +8057,7 @@ wire_literals! { AgentQueueSyncResponsePayloadSyncReason {
     "changes_too_large" => ChangesTooLarge,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayloadSync, 3577, {
+wire_struct! { AgentQueueSyncResponsePayloadSync, 3580, {
     #[serde(rename = "mode")]
     mode: WorkspaceLabelListResponsePayloadSyncMode,
     #[serde(rename = "epoch")]
@@ -8066,7 +8078,7 @@ wire_literals! { QueuedMessageSenderUserKind {
     "user" => User,
 } }
 
-wire_struct! { QueuedMessageSenderUser, 3602, {
+wire_struct! { QueuedMessageSenderUser, 3605, {
     #[serde(rename = "kind")]
     kind: QueuedMessageSenderUserKind,
 } }
@@ -8075,7 +8087,7 @@ wire_literals! { QueuedMessageSenderAgentMessageKind {
     "agent_message" => AgentMessage,
 } }
 
-wire_struct! { QueuedMessageSenderAgentMessage, 3604, {
+wire_struct! { QueuedMessageSenderAgentMessage, 3607, {
     #[serde(rename = "kind")]
     kind: QueuedMessageSenderAgentMessageKind,
     #[serde(rename = "agentId")]
@@ -8097,7 +8109,7 @@ wire_literals! { QueuedMessageSenderAgentNotificationEvent {
     "closed" => Closed,
 } }
 
-wire_struct! { QueuedMessageSenderAgentNotification, 3611, {
+wire_struct! { QueuedMessageSenderAgentNotification, 3614, {
     #[serde(rename = "kind")]
     kind: QueuedMessageSenderAgentNotificationKind,
     #[serde(rename = "agentId")]
@@ -8114,7 +8126,7 @@ wire_literals! { QueuedMessageSenderChangeRequestUpdateKind {
     "change_request_update" => ChangeRequestUpdate,
 } }
 
-wire_struct! { QueuedMessageSenderChangeRequestUpdate, 3619, {
+wire_struct! { QueuedMessageSenderChangeRequestUpdate, 3622, {
     #[serde(rename = "kind")]
     kind: QueuedMessageSenderChangeRequestUpdateKind,
     #[serde(rename = "url")]
@@ -8133,7 +8145,7 @@ wire_literals! { QueuedAgentMessageState {
     "dispatching" => Dispatching,
 } }
 
-wire_struct! { QueuedProviderSwitch, 3625, {
+wire_struct! { QueuedProviderSwitch, 3628, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8146,7 +8158,7 @@ wire_struct! { QueuedProviderSwitch, 3625, {
     provider_options: Optional<BTreeMap<String, JsonValue>>,
 } }
 
-wire_struct! { QueuedAgentMessage, 3594, {
+wire_struct! { QueuedAgentMessage, 3597, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "seq")]
@@ -8167,33 +8179,33 @@ wire_struct! { QueuedAgentMessage, 3594, {
     provider_switch: Optional<QueuedProviderSwitch>,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayloadSnapshotItemsItem, 3592, {
+wire_struct! { AgentQueueSyncResponsePayloadSnapshotItemsItem, 3595, {
     #[serde(rename = "seq")]
     seq: i64,
     #[serde(rename = "value")]
     value: QueuedAgentMessage,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayloadSnapshotMeta, 3639, {
+wire_struct! { AgentQueueSyncResponsePayloadSnapshotMeta, 3642, {
     #[serde(rename = "held")]
     held: bool,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayloadSnapshot, 3590, {
+wire_struct! { AgentQueueSyncResponsePayloadSnapshot, 3593, {
     #[serde(rename = "items")]
     items: Vec<AgentQueueSyncResponsePayloadSnapshotItemsItem>,
     #[serde(rename = "meta")]
     meta: AgentQueueSyncResponsePayloadSnapshotMeta,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayloadDeltaRemovalsItem, 3644, {
+wire_struct! { AgentQueueSyncResponsePayloadDeltaRemovalsItem, 3647, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "seq")]
     seq: i64,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayloadDelta, 3642, {
+wire_struct! { AgentQueueSyncResponsePayloadDelta, 3645, {
     #[serde(rename = "upserts")]
     upserts: Vec<AgentQueueSyncResponsePayloadSnapshotItemsItem>,
     #[serde(rename = "removals")]
@@ -8202,7 +8214,7 @@ wire_struct! { AgentQueueSyncResponsePayloadDelta, 3642, {
     meta: Optional<AgentQueueSyncResponsePayloadSnapshotMeta>,
 } }
 
-wire_struct! { AgentQueueSyncResponsePayload, 3572, {
+wire_struct! { AgentQueueSyncResponsePayload, 3575, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8217,7 +8229,7 @@ wire_struct! { AgentQueueSyncResponsePayload, 3572, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentQueueSyncResponse, 3570, {
+wire_struct! { AgentQueueSyncResponse, 3573, {
     #[serde(rename = "type")]
     r#type: AgentQueueSyncResponseType,
     #[serde(rename = "payload")]
@@ -8233,7 +8245,7 @@ wire_literals! { AgentQueueMissReason {
     "already_dispatching" => AlreadyDispatching,
 } }
 
-wire_struct! { AgentQueueWithdrawResponsePayload, 3652, {
+wire_struct! { AgentQueueWithdrawResponsePayload, 3655, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8250,7 +8262,7 @@ wire_struct! { AgentQueueWithdrawResponsePayload, 3652, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentQueueWithdrawResponse, 3650, {
+wire_struct! { AgentQueueWithdrawResponse, 3653, {
     #[serde(rename = "type")]
     r#type: AgentQueueWithdrawResponseType,
     #[serde(rename = "payload")]
@@ -8261,7 +8273,7 @@ wire_literals! { AgentQueuePromoteResponseType {
     "agent.queue.promote.response" => AgentQueuePromoteResponse,
 } }
 
-wire_struct! { AgentQueuePromoteResponsePayload, 3666, {
+wire_struct! { AgentQueuePromoteResponsePayload, 3669, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8278,7 +8290,7 @@ wire_struct! { AgentQueuePromoteResponsePayload, 3666, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentQueuePromoteResponse, 3664, {
+wire_struct! { AgentQueuePromoteResponse, 3667, {
     #[serde(rename = "type")]
     r#type: AgentQueuePromoteResponseType,
     #[serde(rename = "payload")]
@@ -8289,7 +8301,7 @@ wire_literals! { AgentQueueUpdateType {
     "agent.queue.update" => AgentQueueUpdate,
 } }
 
-wire_struct! { AgentQueueUpdatePayload, 3680, {
+wire_struct! { AgentQueueUpdatePayload, 3683, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "epoch")]
@@ -8302,7 +8314,7 @@ wire_struct! { AgentQueueUpdatePayload, 3680, {
     event: AgentQueueSyncResponsePayloadDelta,
 } }
 
-wire_struct! { AgentQueueUpdate, 3678, {
+wire_struct! { AgentQueueUpdate, 3681, {
     #[serde(rename = "type")]
     r#type: AgentQueueUpdateType,
     #[serde(rename = "payload")]
@@ -8318,7 +8330,7 @@ wire_literals! { TimelineFreshness {
     "behind" => Behind,
 } }
 
-wire_struct! { SetAgentTimelineSubscriptionResponsePayload, 3688, {
+wire_struct! { SetAgentTimelineSubscriptionResponsePayload, 3691, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentIds")]
@@ -8331,7 +8343,7 @@ wire_struct! { SetAgentTimelineSubscriptionResponsePayload, 3688, {
     agents: Optional<BTreeMap<String, AgentSnapshot>>,
 } }
 
-wire_struct! { SetAgentTimelineSubscriptionResponse, 3686, {
+wire_struct! { SetAgentTimelineSubscriptionResponse, 3689, {
     #[serde(rename = "type")]
     r#type: SetAgentTimelineSubscriptionResponseType,
     #[serde(rename = "payload")]
@@ -8342,7 +8354,7 @@ wire_literals! { AgentAttentionRequiredType {
     "agent_attention_required" => AgentAttentionRequired,
 } }
 
-wire_struct! { AgentAttentionRequiredPayload, 3703, {
+wire_struct! { AgentAttentionRequiredPayload, 3706, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -8357,7 +8369,7 @@ wire_struct! { AgentAttentionRequiredPayload, 3703, {
     notification: Optional<AgentStreamEventAttentionRequiredNotification>,
 } }
 
-wire_struct! { AgentAttentionRequired, 3701, {
+wire_struct! { AgentAttentionRequired, 3704, {
     #[serde(rename = "type")]
     r#type: AgentAttentionRequiredType,
     #[serde(rename = "payload")]
@@ -8368,7 +8380,7 @@ wire_literals! { AgentForkContextResponseType {
     "agent.fork_context.response" => AgentForkContextResponse,
 } }
 
-wire_struct! { AgentForkContextResponsePayload, 3722, {
+wire_struct! { AgentForkContextResponsePayload, 3725, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8385,7 +8397,7 @@ wire_struct! { AgentForkContextResponsePayload, 3722, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentForkContextResponse, 3720, {
+wire_struct! { AgentForkContextResponse, 3723, {
     #[serde(rename = "type")]
     r#type: AgentForkContextResponseType,
     #[serde(rename = "payload")]
@@ -8396,7 +8408,7 @@ wire_literals! { CancelAgentResponseType {
     "cancel_agent_response" => CancelAgentResponse,
 } }
 
-wire_struct! { CancelAgentResponsePayload, 3735, {
+wire_struct! { CancelAgentResponsePayload, 3738, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8407,7 +8419,7 @@ wire_struct! { CancelAgentResponsePayload, 3735, {
     error: Optional<Nullable<String>>,
 } }
 
-wire_struct! { CancelAgentResponse, 3733, {
+wire_struct! { CancelAgentResponse, 3736, {
     #[serde(rename = "type")]
     r#type: CancelAgentResponseType,
     #[serde(rename = "payload")]
@@ -8418,7 +8430,7 @@ wire_literals! { ClearAgentAttentionResponseType {
     "clear_agent_attention_response" => ClearAgentAttentionResponse,
 } }
 
-wire_struct! { ClearAgentAttentionResponsePayload, 3744, {
+wire_struct! { ClearAgentAttentionResponsePayload, 3747, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8427,7 +8439,7 @@ wire_struct! { ClearAgentAttentionResponsePayload, 3744, {
     agents: Vec<AgentSnapshot>,
 } }
 
-wire_struct! { ClearAgentAttentionResponse, 3742, {
+wire_struct! { ClearAgentAttentionResponse, 3745, {
     #[serde(rename = "type")]
     r#type: ClearAgentAttentionResponseType,
     #[serde(rename = "payload")]
@@ -8453,7 +8465,7 @@ wire_literals! { CreationSnapshotFailedStage {
     "prompt" => Prompt,
 } }
 
-wire_struct! { CreationSnapshot, 3756, {
+wire_struct! { CreationSnapshot, 3759, {
     #[serde(rename = "kind")]
     kind: CreationSubscribeRequestKind,
     #[serde(rename = "idempotencyKey")]
@@ -8482,7 +8494,7 @@ wire_struct! { CreationSnapshot, 3756, {
     outcome_unknown: Optional<bool>,
 } }
 
-wire_struct! { WorkspaceCreateResponsePayload, 3753, {
+wire_struct! { WorkspaceCreateResponsePayload, 3756, {
     #[serde(rename = "agent")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     agent: Optional<AgentSnapshot>,
     #[serde(rename = "creation")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8501,7 +8513,7 @@ wire_struct! { WorkspaceCreateResponsePayload, 3753, {
     request_id: String,
 } }
 
-wire_struct! { WorkspaceCreateResponse, 3751, {
+wire_struct! { WorkspaceCreateResponse, 3754, {
     #[serde(rename = "type")]
     r#type: WorkspaceCreateResponseType,
     #[serde(rename = "payload")]
@@ -8512,7 +8524,7 @@ wire_literals! { AgentCreateResponseType {
     "agent.create.response" => AgentCreateResponse,
 } }
 
-wire_struct! { AgentCreateResponsePayload, 3789, {
+wire_struct! { AgentCreateResponsePayload, 3792, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agent")]
@@ -8523,7 +8535,7 @@ wire_struct! { AgentCreateResponsePayload, 3789, {
     creation: Optional<CreationSnapshot>,
 } }
 
-wire_struct! { AgentCreateResponse, 3787, {
+wire_struct! { AgentCreateResponse, 3790, {
     #[serde(rename = "type")]
     r#type: AgentCreateResponseType,
     #[serde(rename = "payload")]
@@ -8534,7 +8546,7 @@ wire_literals! { WorkspaceCreationUpdateType {
     "workspace.create.update" => WorkspaceCreateUpdate,
 } }
 
-wire_struct! { WorkspaceCreationUpdatePayload, 3797, {
+wire_struct! { WorkspaceCreationUpdatePayload, 3800, {
     #[serde(rename = "kind")]
     kind: CreationSubscribeRequestKind,
     #[serde(rename = "idempotencyKey")]
@@ -8565,7 +8577,7 @@ wire_struct! { WorkspaceCreationUpdatePayload, 3797, {
     subscription_id: Optional<String>,
 } }
 
-wire_struct! { WorkspaceCreationUpdate, 3795, {
+wire_struct! { WorkspaceCreationUpdate, 3798, {
     #[serde(rename = "type")]
     r#type: WorkspaceCreationUpdateType,
     #[serde(rename = "payload")]
@@ -8576,7 +8588,7 @@ wire_literals! { AgentCreationUpdateType {
     "agent.create.update" => AgentCreateUpdate,
 } }
 
-wire_struct! { AgentCreationUpdate, 3800, {
+wire_struct! { AgentCreationUpdate, 3803, {
     #[serde(rename = "type")]
     r#type: AgentCreationUpdateType,
     #[serde(rename = "payload")]
@@ -8587,7 +8599,7 @@ wire_literals! { CreationSubscribeResponseType {
     "creation.subscribe.response" => CreationSubscribeResponse,
 } }
 
-wire_struct! { CreationSubscribeResponsePayload, 3804, {
+wire_struct! { CreationSubscribeResponsePayload, 3807, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8598,7 +8610,7 @@ wire_struct! { CreationSubscribeResponsePayload, 3804, {
     error: Nullable<String>,
 } }
 
-wire_struct! { CreationSubscribeResponse, 3802, {
+wire_struct! { CreationSubscribeResponse, 3805, {
     #[serde(rename = "type")]
     r#type: CreationSubscribeResponseType,
     #[serde(rename = "payload")]
@@ -8609,7 +8621,7 @@ wire_literals! { WorkspaceClearAttentionResponseType {
     "workspace.clear_attention.response" => WorkspaceClearAttentionResponse,
 } }
 
-wire_struct! { WorkspaceClearAttentionResponsePayloadResultsItem, 3822, {
+wire_struct! { WorkspaceClearAttentionResponsePayloadResultsItem, 3825, {
     #[serde(rename = "workspaceId")]
     workspace_id: String,
     #[serde(rename = "clearedAgentIds")]
@@ -8620,7 +8632,7 @@ wire_struct! { WorkspaceClearAttentionResponsePayloadResultsItem, 3822, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceClearAttentionResponsePayload, 3813, {
+wire_struct! { WorkspaceClearAttentionResponsePayload, 3816, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -8635,7 +8647,7 @@ wire_struct! { WorkspaceClearAttentionResponsePayload, 3813, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceClearAttentionResponse, 3811, {
+wire_struct! { WorkspaceClearAttentionResponse, 3814, {
     #[serde(rename = "type")]
     r#type: WorkspaceClearAttentionResponseType,
     #[serde(rename = "payload")]
@@ -8646,7 +8658,7 @@ wire_literals! { WorkspaceMarkUnreadResponseType {
     "workspace.mark_unread.response" => WorkspaceMarkUnreadResponse,
 } }
 
-wire_struct! { WorkspaceMarkUnreadResponsePayload, 3834, {
+wire_struct! { WorkspaceMarkUnreadResponsePayload, 3837, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -8659,7 +8671,7 @@ wire_struct! { WorkspaceMarkUnreadResponsePayload, 3834, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceMarkUnreadResponse, 3832, {
+wire_struct! { WorkspaceMarkUnreadResponse, 3835, {
     #[serde(rename = "type")]
     r#type: WorkspaceMarkUnreadResponseType,
     #[serde(rename = "payload")]
@@ -8674,7 +8686,7 @@ wire_literals! { SendAgentMessageResponsePayloadDeliveryStatus {
     "queued" => Queued,
 } }
 
-wire_struct! { SendAgentMessageResponsePayload, 3844, {
+wire_struct! { SendAgentMessageResponsePayload, 3847, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8693,7 +8705,7 @@ wire_struct! { SendAgentMessageResponsePayload, 3844, {
     error: Nullable<String>,
 } }
 
-wire_struct! { SendAgentMessageResponse, 3842, {
+wire_struct! { SendAgentMessageResponse, 3845, {
     #[serde(rename = "type")]
     r#type: SendAgentMessageResponseType,
     #[serde(rename = "payload")]
@@ -8704,7 +8716,7 @@ wire_literals! { AgentProviderSwitchResponseType {
     "agent.provider.switch.response" => AgentProviderSwitchResponse,
 } }
 
-wire_struct! { AgentProviderSwitchResponsePayload, 3859, {
+wire_struct! { AgentProviderSwitchResponsePayload, 3862, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -8721,7 +8733,7 @@ wire_struct! { AgentProviderSwitchResponsePayload, 3859, {
     message_id: Optional<String>,
 } }
 
-wire_struct! { AgentProviderSwitchResponse, 3857, {
+wire_struct! { AgentProviderSwitchResponse, 3860, {
     #[serde(rename = "type")]
     r#type: AgentProviderSwitchResponseType,
     #[serde(rename = "payload")]
@@ -8744,7 +8756,7 @@ wire_literals! { DaemonGetStatusResponsePayloadTailscaleLockedBy {
     "launch" => Launch,
 } }
 
-wire_struct! { DaemonGetStatusResponsePayloadTailscale, 3886, {
+wire_struct! { DaemonGetStatusResponsePayloadTailscale, 3889, {
     #[serde(rename = "ip")]
     ip: Nullable<String>,
     #[serde(rename = "address")]
@@ -8764,14 +8776,14 @@ wire_literals! { DaemonGetStatusResponsePayloadExtraListenersItemState {
     "listening" => Listening,
 } }
 
-wire_struct! { DaemonGetStatusResponsePayloadExtraListenersItem, 3900, {
+wire_struct! { DaemonGetStatusResponsePayloadExtraListenersItem, 3903, {
     #[serde(rename = "address")]
     address: String,
     #[serde(rename = "state")]
     state: DaemonGetStatusResponsePayloadExtraListenersItemState,
 } }
 
-wire_struct! { DaemonGetStatusResponsePayloadRelay, 3905, {
+wire_struct! { DaemonGetStatusResponsePayloadRelay, 3908, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(rename = "endpoint")]
@@ -8784,7 +8796,7 @@ wire_struct! { DaemonGetStatusResponsePayloadRelay, 3905, {
     public_use_tls: bool,
 } }
 
-wire_struct! { DaemonGetStatusResponsePayloadProvidersItem, 3912, {
+wire_struct! { DaemonGetStatusResponsePayloadProvidersItem, 3915, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "available")]
@@ -8793,7 +8805,7 @@ wire_struct! { DaemonGetStatusResponsePayloadProvidersItem, 3912, {
     error: Optional<Nullable<String>>,
 } }
 
-wire_struct! { DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem, 3920, {
+wire_struct! { DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem, 3923, {
     #[serde(rename = "pid")]
     pid: f64,
     #[serde(rename = "role")]
@@ -8804,7 +8816,7 @@ wire_struct! { DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem, 392
     detail: String,
 } }
 
-wire_struct! { DaemonGetStatusResponsePayload, 3872, {
+wire_struct! { DaemonGetStatusResponsePayload, 3875, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "serverId")]
@@ -8839,7 +8851,7 @@ wire_struct! { DaemonGetStatusResponsePayload, 3872, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { DaemonGetStatusResponse, 3870, {
+wire_struct! { DaemonGetStatusResponse, 3873, {
     #[serde(rename = "type")]
     r#type: DaemonGetStatusResponseType,
     #[serde(rename = "payload")]
@@ -8850,7 +8862,7 @@ wire_literals! { DaemonGetPairingOfferResponseType {
     "daemon.get_pairing_offer.response" => DaemonGetPairingOfferResponse,
 } }
 
-wire_struct! { DaemonGetPairingOfferResponsePayload, 3934, {
+wire_struct! { DaemonGetPairingOfferResponsePayload, 3937, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "url")]
@@ -8863,7 +8875,7 @@ wire_struct! { DaemonGetPairingOfferResponsePayload, 3934, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { DaemonGetPairingOfferResponse, 3932, {
+wire_struct! { DaemonGetPairingOfferResponse, 3935, {
     #[serde(rename = "type")]
     r#type: DaemonGetPairingOfferResponseType,
     #[serde(rename = "payload")]
@@ -8874,7 +8886,7 @@ wire_literals! { DaemonConfigReloadResponseType {
     "daemon.config.reload.response" => DaemonConfigReloadResponse,
 } }
 
-wire_struct! { DaemonConfigReloadResponsePayload, 3944, {
+wire_struct! { DaemonConfigReloadResponsePayload, 3947, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "appliedPaths")]
@@ -8887,7 +8899,7 @@ wire_struct! { DaemonConfigReloadResponsePayload, 3944, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { DaemonConfigReloadResponse, 3942, {
+wire_struct! { DaemonConfigReloadResponse, 3945, {
     #[serde(rename = "type")]
     r#type: DaemonConfigReloadResponseType,
     #[serde(rename = "payload")]
@@ -8898,7 +8910,7 @@ wire_literals! { DaemonAuthPasswordSetResponseType {
     "daemon.auth.password.set.response" => DaemonAuthPasswordSetResponse,
 } }
 
-wire_struct! { DaemonAuthPasswordSetResponsePayload, 3955, {
+wire_struct! { DaemonAuthPasswordSetResponsePayload, 3958, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "passwordConfigured")]
@@ -8907,7 +8919,7 @@ wire_struct! { DaemonAuthPasswordSetResponsePayload, 3955, {
     disconnected_session_count: i64,
 } }
 
-wire_struct! { DaemonAuthPasswordSetResponse, 3953, {
+wire_struct! { DaemonAuthPasswordSetResponse, 3956, {
     #[serde(rename = "type")]
     r#type: DaemonAuthPasswordSetResponseType,
     #[serde(rename = "payload")]
@@ -8918,7 +8930,7 @@ wire_literals! { GetDaemonConfigResponseType {
     "get_daemon_config_response" => GetDaemonConfigResponse,
 } }
 
-wire_struct! { MutableDaemonConfigRelay, 3965, {
+wire_struct! { MutableDaemonConfigRelay, 3968, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(rename = "requireProtectedSecurity")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8927,7 +8939,7 @@ wire_struct! { MutableDaemonConfigRelay, 3965, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigMcp, 3966, {
+wire_struct! { MutableDaemonConfigMcp, 3969, {
     #[serde(rename = "enabled")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     enabled: Optional<bool>,
     #[serde(rename = "injectIntoAgents")]
@@ -8936,7 +8948,7 @@ wire_struct! { MutableDaemonConfigMcp, 3966, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonToolsConfig, 3972, {
+wire_struct! { MutableDaemonToolsConfig, 3975, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(rename = "groups")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8945,38 +8957,38 @@ wire_struct! { MutableDaemonToolsConfig, 3972, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_union! { MutableDaemonConfigHostnames, 3977, {
+wire_union! { MutableDaemonConfigHostnames, 3980, {
     Variant1(True),
     Variant2(Vec<String>),
 } }
 
-wire_struct! { MutableDaemonConfigCors, 3982, {
+wire_struct! { MutableDaemonConfigCors, 3985, {
     #[serde(rename = "allowedOrigins")]
     allowed_origins: Vec<String>,
     #[serde(flatten)]
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigGit, 3992, {
+wire_struct! { MutableDaemonConfigGit, 3995, {
     #[serde(rename = "maxProcessesPerSecond")]
     max_processes_per_second: i64,
     #[serde(rename = "maxProcessConcurrency")]
     max_process_concurrency: i64,
 } }
 
-wire_struct! { MutableDaemonConfigApp, 3996, {
+wire_struct! { MutableDaemonConfigApp, 3999, {
     #[serde(rename = "baseUrl")]
     base_url: String,
 } }
 
-wire_struct! { MutableDaemonConfigBrowserTools, 4004, {
+wire_struct! { MutableDaemonConfigBrowserTools, 4007, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(flatten)]
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigProvidersValue, 4008, {
+wire_struct! { MutableDaemonConfigProvidersValue, 4011, {
     #[serde(rename = "paseoTools")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     paseo_tools: Optional<MutableDaemonConfigPatchProvidersValuePaseoTools>,
     #[serde(rename = "enabled")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -8989,7 +9001,7 @@ wire_struct! { MutableDaemonConfigProvidersValue, 4008, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigMetadataGeneration, 4011, {
+wire_struct! { MutableDaemonConfigMetadataGeneration, 4014, {
     #[serde(rename = "providers")]
     providers: Vec<MutableDaemonConfigPatchMetadataGenerationProvidersItem>,
     #[serde(rename = "instructions")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9002,7 +9014,7 @@ wire_literals! { AgentSkillSelectionAllMode {
     "all" => All,
 } }
 
-wire_struct! { AgentSkillSelectionAll, 4037, {
+wire_struct! { AgentSkillSelectionAll, 4040, {
     #[serde(rename = "mode")]
     mode: AgentSkillSelectionAllMode,
 } }
@@ -9011,7 +9023,7 @@ wire_literals! { AgentSkillSelectionCustomMode {
     "custom" => Custom,
 } }
 
-wire_struct! { AgentSkillSelectionCustom, 4039, {
+wire_struct! { AgentSkillSelectionCustom, 4042, {
     #[serde(rename = "mode")]
     mode: AgentSkillSelectionCustomMode,
     #[serde(rename = "skills")]
@@ -9023,12 +9035,12 @@ wire_messages! { AgentSkillSelection, "mode", {
     "custom" => Custom(AgentSkillSelectionCustom),
 } }
 
-wire_struct! { MutableDaemonConfigSkills, 4034, {
+wire_struct! { MutableDaemonConfigSkills, 4037, {
     #[serde(rename = "selection")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     selection: Optional<AgentSkillSelection>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant1, 4052, {
+wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant1, 4055, {
     #[serde(rename = "provider")]
     provider: MutableDaemonConfigPatchFeaturesDictationSttVariant1Provider,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9039,7 +9051,7 @@ wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant1, 4052, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant2, 4059, {
+wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant2, 4062, {
     #[serde(rename = "provider")]
     provider: MutableDaemonConfigPatchFeaturesDictationSttVariant2Provider,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9056,7 +9068,7 @@ wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant2, 4059, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant3, 4069, {
+wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant3, 4072, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9065,13 +9077,13 @@ wire_struct! { MutableDaemonConfigFeaturesDictationSttVariant3, 4069, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_union! { MutableDaemonConfigFeaturesDictationStt, 4051, {
+wire_union! { MutableDaemonConfigFeaturesDictationStt, 4054, {
     Variant1(MutableDaemonConfigFeaturesDictationSttVariant1),
     Variant2(MutableDaemonConfigFeaturesDictationSttVariant2),
     Variant3(MutableDaemonConfigFeaturesDictationSttVariant3),
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesDictation, 4049, {
+wire_struct! { MutableDaemonConfigFeaturesDictation, 4052, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(rename = "stt")]
@@ -9080,7 +9092,7 @@ wire_struct! { MutableDaemonConfigFeaturesDictation, 4049, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesVoiceModeTtsVariant1, 4076, {
+wire_struct! { MutableDaemonConfigFeaturesVoiceModeTtsVariant1, 4079, {
     #[serde(rename = "provider")]
     provider: MutableDaemonConfigPatchFeaturesDictationSttVariant1Provider,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9093,7 +9105,7 @@ wire_struct! { MutableDaemonConfigFeaturesVoiceModeTtsVariant1, 4076, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesVoiceModeTtsVariant2, 4083, {
+wire_struct! { MutableDaemonConfigFeaturesVoiceModeTtsVariant2, 4086, {
     #[serde(rename = "provider")]
     provider: MutableDaemonConfigPatchFeaturesDictationSttVariant2Provider,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9108,13 +9120,13 @@ wire_struct! { MutableDaemonConfigFeaturesVoiceModeTtsVariant2, 4083, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_union! { MutableDaemonConfigFeaturesVoiceModeTts, 4075, {
+wire_union! { MutableDaemonConfigFeaturesVoiceModeTts, 4078, {
     Variant1(MutableDaemonConfigFeaturesVoiceModeTtsVariant1),
     Variant2(MutableDaemonConfigFeaturesVoiceModeTtsVariant2),
     Variant3(MutableDaemonConfigFeaturesDictationSttVariant3),
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesVoiceModeLlm, 4092, {
+wire_struct! { MutableDaemonConfigFeaturesVoiceModeLlm, 4095, {
     #[serde(rename = "provider")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     provider: Optional<String>,
     #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -9123,14 +9135,14 @@ wire_struct! { MutableDaemonConfigFeaturesVoiceModeLlm, 4092, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesVoiceModeTurnDetection, 4099, {
+wire_struct! { MutableDaemonConfigFeaturesVoiceModeTurnDetection, 4102, {
     #[serde(rename = "provider")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     provider: Optional<String>,
     #[serde(flatten)]
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeaturesVoiceMode, 4073, {
+wire_struct! { MutableDaemonConfigFeaturesVoiceMode, 4076, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(rename = "stt")]
@@ -9145,7 +9157,7 @@ wire_struct! { MutableDaemonConfigFeaturesVoiceMode, 4073, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfigFeatures, 4048, {
+wire_struct! { MutableDaemonConfigFeatures, 4051, {
     #[serde(rename = "dictation")]
     dictation: MutableDaemonConfigFeaturesDictation,
     #[serde(rename = "voiceMode")]
@@ -9154,7 +9166,7 @@ wire_struct! { MutableDaemonConfigFeatures, 4048, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { MutableDaemonConfig, 3963, {
+wire_struct! { MutableDaemonConfig, 3966, {
     #[serde(rename = "relay")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     relay: Optional<MutableDaemonConfigRelay>,
     #[serde(rename = "mcp")]
@@ -9211,7 +9223,7 @@ wire_struct! { MutableDaemonConfig, 3963, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { GetDaemonConfigResponsePayload, 3961, {
+wire_struct! { GetDaemonConfigResponsePayload, 3964, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "config")]
@@ -9220,7 +9232,7 @@ wire_struct! { GetDaemonConfigResponsePayload, 3961, {
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { GetDaemonConfigResponse, 3959, {
+wire_struct! { GetDaemonConfigResponse, 3962, {
     #[serde(rename = "type")]
     r#type: GetDaemonConfigResponseType,
     #[serde(rename = "payload")]
@@ -9231,7 +9243,7 @@ wire_literals! { SetDaemonConfigResponseType {
     "set_daemon_config_response" => SetDaemonConfigResponse,
 } }
 
-wire_struct! { SetDaemonConfigResponse, 4111, {
+wire_struct! { SetDaemonConfigResponse, 4114, {
     #[serde(rename = "type")]
     r#type: SetDaemonConfigResponseType,
     #[serde(rename = "payload")]
@@ -9242,7 +9254,7 @@ wire_literals! { DaemonSessionMessageReadProjectConfigResponseType {
     "read_project_config_response" => ReadProjectConfigResponse,
 } }
 
-wire_struct! { DaemonSessionMessageReadProjectConfigResponsePayload, 4118, {
+wire_struct! { DaemonSessionMessageReadProjectConfigResponsePayload, 4121, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "repoRoot")]
@@ -9257,7 +9269,7 @@ wire_struct! { DaemonSessionMessageReadProjectConfigResponsePayload, 4118, {
     has_uncommitted_worktree_setup_changes: Optional<bool>,
 } }
 
-wire_struct! { DaemonSessionMessageReadProjectConfigResponse, 4116, {
+wire_struct! { DaemonSessionMessageReadProjectConfigResponse, 4119, {
     #[serde(rename = "type")]
     r#type: DaemonSessionMessageReadProjectConfigResponseType,
     #[serde(rename = "payload")]
@@ -9272,7 +9284,7 @@ wire_literals! { SetAgentModeResponsePayloadNoticeInfoType {
     "info" => Info,
 } }
 
-wire_struct! { SetAgentModeResponsePayloadNoticeInfo, 4137, {
+wire_struct! { SetAgentModeResponsePayloadNoticeInfo, 4140, {
     #[serde(rename = "type")]
     r#type: SetAgentModeResponsePayloadNoticeInfoType,
     #[serde(rename = "message")]
@@ -9283,7 +9295,7 @@ wire_literals! { SetAgentModeResponsePayloadNoticeWarningType {
     "warning" => Warning,
 } }
 
-wire_struct! { SetAgentModeResponsePayloadNoticeWarning, 4140, {
+wire_struct! { SetAgentModeResponsePayloadNoticeWarning, 4143, {
     #[serde(rename = "type")]
     r#type: SetAgentModeResponsePayloadNoticeWarningType,
     #[serde(rename = "message")]
@@ -9296,7 +9308,7 @@ wire_messages! { SetAgentModeResponsePayloadNotice, "type", {
     "error" => Error(AgentTimelineItemVariant6),
 } }
 
-wire_struct! { SetAgentModeResponsePayload, 4128, {
+wire_struct! { SetAgentModeResponsePayload, 4131, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -9309,7 +9321,7 @@ wire_struct! { SetAgentModeResponsePayload, 4128, {
     notice: Optional<Nullable<SetAgentModeResponsePayloadNotice>>,
 } }
 
-wire_struct! { SetAgentModeResponse, 4126, {
+wire_struct! { SetAgentModeResponse, 4129, {
     #[serde(rename = "type")]
     r#type: SetAgentModeResponseType,
     #[serde(rename = "payload")]
@@ -9320,7 +9332,7 @@ wire_literals! { SetAgentModelResponseType {
     "set_agent_model_response" => SetAgentModelResponse,
 } }
 
-wire_struct! { SetAgentModelResponse, 4146, {
+wire_struct! { SetAgentModelResponse, 4149, {
     #[serde(rename = "type")]
     r#type: SetAgentModelResponseType,
     #[serde(rename = "payload")]
@@ -9331,7 +9343,7 @@ wire_literals! { SetAgentThinkingResponseType {
     "set_agent_thinking_response" => SetAgentThinkingResponse,
 } }
 
-wire_struct! { SetAgentThinkingResponse, 4148, {
+wire_struct! { SetAgentThinkingResponse, 4151, {
     #[serde(rename = "type")]
     r#type: SetAgentThinkingResponseType,
     #[serde(rename = "payload")]
@@ -9342,7 +9354,7 @@ wire_literals! { SetAgentFeatureResponseType {
     "set_agent_feature_response" => SetAgentFeatureResponse,
 } }
 
-wire_struct! { SetAgentFeatureResponse, 4150, {
+wire_struct! { SetAgentFeatureResponse, 4153, {
     #[serde(rename = "type")]
     r#type: SetAgentFeatureResponseType,
     #[serde(rename = "payload")]
@@ -9353,7 +9365,7 @@ wire_literals! { AgentConfigApplyResponseType {
     "agent.config.apply.response" => AgentConfigApplyResponse,
 } }
 
-wire_struct! { AgentConfigApplyResponse, 4152, {
+wire_struct! { AgentConfigApplyResponse, 4155, {
     #[serde(rename = "type")]
     r#type: AgentConfigApplyResponseType,
     #[serde(rename = "payload")]
@@ -9364,7 +9376,7 @@ wire_literals! { AgentDetachResponseType {
     "agent.detach.response" => AgentDetachResponse,
 } }
 
-wire_struct! { AgentDetachResponse, 4154, {
+wire_struct! { AgentDetachResponse, 4157, {
     #[serde(rename = "type")]
     r#type: AgentDetachResponseType,
     #[serde(rename = "payload")]
@@ -9375,7 +9387,7 @@ wire_literals! { AgentRewindResponseType {
     "agent.rewind.response" => AgentRewindResponse,
 } }
 
-wire_struct! { AgentRewindResponsePayload, 4158, {
+wire_struct! { AgentRewindResponsePayload, 4161, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -9386,7 +9398,7 @@ wire_struct! { AgentRewindResponsePayload, 4158, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentRewindResponse, 4156, {
+wire_struct! { AgentRewindResponse, 4159, {
     #[serde(rename = "type")]
     r#type: AgentRewindResponseType,
     #[serde(rename = "payload")]
@@ -9397,7 +9409,7 @@ wire_literals! { UpdateAgentResponseType {
     "update_agent_response" => UpdateAgentResponse,
 } }
 
-wire_struct! { UpdateAgentResponse, 4164, {
+wire_struct! { UpdateAgentResponse, 4167, {
     #[serde(rename = "type")]
     r#type: UpdateAgentResponseType,
     #[serde(rename = "payload")]
@@ -9408,7 +9420,7 @@ wire_literals! { ProjectRenameResponseType {
     "project.rename.response" => ProjectRenameResponse,
 } }
 
-wire_struct! { ProjectRenameResponse2, 4168, {
+wire_struct! { ProjectRenameResponse2, 4171, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "projectId")]
@@ -9421,7 +9433,7 @@ wire_struct! { ProjectRenameResponse2, 4168, {
     error: Nullable<String>,
 } }
 
-wire_struct! { ProjectRenameResponse, 4166, {
+wire_struct! { ProjectRenameResponse, 4169, {
     #[serde(rename = "type")]
     r#type: ProjectRenameResponseType,
     #[serde(rename = "payload")]
@@ -9432,7 +9444,7 @@ wire_literals! { ProjectIconSetResponseType {
     "project.icon.set.response" => ProjectIconSetResponse,
 } }
 
-wire_struct! { ProjectIconSetResponsePayload, 4178, {
+wire_struct! { ProjectIconSetResponsePayload, 4181, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "projectId")]
@@ -9443,7 +9455,7 @@ wire_struct! { ProjectIconSetResponsePayload, 4178, {
     error: Nullable<String>,
 } }
 
-wire_struct! { ProjectIconSetResponse, 4176, {
+wire_struct! { ProjectIconSetResponse, 4179, {
     #[serde(rename = "type")]
     r#type: ProjectIconSetResponseType,
     #[serde(rename = "payload")]
@@ -9454,7 +9466,7 @@ wire_literals! { ProjectRemoveResponseType {
     "project.remove.response" => ProjectRemoveResponse,
 } }
 
-wire_struct! { ProjectRemoveResponse2, 4186, {
+wire_struct! { ProjectRemoveResponse2, 4189, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "projectId")]
@@ -9467,7 +9479,7 @@ wire_struct! { ProjectRemoveResponse2, 4186, {
     error: Nullable<String>,
 } }
 
-wire_struct! { ProjectRemoveResponse, 4184, {
+wire_struct! { ProjectRemoveResponse, 4187, {
     #[serde(rename = "type")]
     r#type: ProjectRemoveResponseType,
     #[serde(rename = "payload")]
@@ -9478,7 +9490,7 @@ wire_literals! { WorkspaceTitleSetResponseType {
     "workspace.title.set.response" => WorkspaceTitleSetResponse,
 } }
 
-wire_struct! { WorkspaceTitleSetResponse2, 4197, {
+wire_struct! { WorkspaceTitleSetResponse2, 4200, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -9491,7 +9503,7 @@ wire_struct! { WorkspaceTitleSetResponse2, 4197, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceTitleSetResponse, 4195, {
+wire_struct! { WorkspaceTitleSetResponse, 4198, {
     #[serde(rename = "type")]
     r#type: WorkspaceTitleSetResponseType,
     #[serde(rename = "payload")]
@@ -9502,7 +9514,7 @@ wire_literals! { AgentMetadataUpdateResponseType {
     "agent.metadata.update.response" => AgentMetadataUpdateResponse,
 } }
 
-wire_struct! { AgentMetadataUpdateResponsePayload, 4207, {
+wire_struct! { AgentMetadataUpdateResponsePayload, 4210, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "agentId")]
@@ -9515,7 +9527,7 @@ wire_struct! { AgentMetadataUpdateResponsePayload, 4207, {
     error: Nullable<String>,
 } }
 
-wire_struct! { AgentMetadataUpdateResponse, 4205, {
+wire_struct! { AgentMetadataUpdateResponse, 4208, {
     #[serde(rename = "type")]
     r#type: AgentMetadataUpdateResponseType,
     #[serde(rename = "payload")]
@@ -9526,7 +9538,7 @@ wire_literals! { WorkspaceMetadataUpdateResponseType {
     "workspace.metadata.update.response" => WorkspaceMetadataUpdateResponse,
 } }
 
-wire_struct! { WorkspaceMetadataUpdateResponsePayload, 4216, {
+wire_struct! { WorkspaceMetadataUpdateResponsePayload, 4219, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -9539,7 +9551,7 @@ wire_struct! { WorkspaceMetadataUpdateResponsePayload, 4216, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceMetadataUpdateResponse, 4214, {
+wire_struct! { WorkspaceMetadataUpdateResponse, 4217, {
     #[serde(rename = "type")]
     r#type: WorkspaceMetadataUpdateResponseType,
     #[serde(rename = "payload")]
@@ -9550,7 +9562,7 @@ wire_literals! { WorkspacePinSetResponseType {
     "workspace.pin.set.response" => WorkspacePinSetResponse,
 } }
 
-wire_struct! { WorkspacePinSetResponse2, 4225, {
+wire_struct! { WorkspacePinSetResponse2, 4228, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -9563,7 +9575,7 @@ wire_struct! { WorkspacePinSetResponse2, 4225, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspacePinSetResponse, 4223, {
+wire_struct! { WorkspacePinSetResponse, 4226, {
     #[serde(rename = "type")]
     r#type: WorkspacePinSetResponseType,
     #[serde(rename = "payload")]
@@ -9574,7 +9586,7 @@ wire_literals! { WorkspaceBaseBranchSetResponseType {
     "workspace.base_branch.set.response" => WorkspaceBaseBranchSetResponse,
 } }
 
-wire_struct! { WorkspaceBaseBranchSetResponsePayload, 4235, {
+wire_struct! { WorkspaceBaseBranchSetResponsePayload, 4238, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -9587,7 +9599,7 @@ wire_struct! { WorkspaceBaseBranchSetResponsePayload, 4235, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceBaseBranchSetResponse, 4233, {
+wire_struct! { WorkspaceBaseBranchSetResponse, 4236, {
     #[serde(rename = "type")]
     r#type: WorkspaceBaseBranchSetResponseType,
     #[serde(rename = "payload")]
@@ -9602,7 +9614,7 @@ wire_literals! { WorkspaceRecoveryStateRecoverableKind {
     "recoverable" => Recoverable,
 } }
 
-wire_struct! { WorkspaceRecoveryStateRecoverable, 4248, {
+wire_struct! { WorkspaceRecoveryStateRecoverable, 4251, {
     #[serde(rename = "kind")]
     kind: WorkspaceRecoveryStateRecoverableKind,
     #[serde(rename = "workspaceId")]
@@ -9619,7 +9631,7 @@ wire_literals! { WorkspaceRecoveryStateUnavailableKind {
     "unavailable" => Unavailable,
 } }
 
-wire_struct! { WorkspaceRecoveryStateUnavailable, 4255, {
+wire_struct! { WorkspaceRecoveryStateUnavailable, 4258, {
     #[serde(rename = "kind")]
     kind: WorkspaceRecoveryStateUnavailableKind,
     #[serde(rename = "workspaceId")]
@@ -9635,14 +9647,14 @@ wire_messages! { WorkspaceRecoveryState, "kind", {
     "unavailable" => Unavailable(WorkspaceRecoveryStateUnavailable),
 } }
 
-wire_struct! { WorkspaceRecoveryInspectResponsePayload, 4245, {
+wire_struct! { WorkspaceRecoveryInspectResponsePayload, 4248, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "state")]
     state: WorkspaceRecoveryState,
 } }
 
-wire_struct! { WorkspaceRecoveryInspectResponse, 4243, {
+wire_struct! { WorkspaceRecoveryInspectResponse, 4246, {
     #[serde(rename = "type")]
     r#type: WorkspaceRecoveryInspectResponseType,
     #[serde(rename = "payload")]
@@ -9653,7 +9665,7 @@ wire_literals! { WorkspaceRecoveryRestoreResponseType {
     "workspace.recovery.restore.response" => WorkspaceRecoveryRestoreResponse,
 } }
 
-wire_struct! { WorkspaceRecoveryRestoreResponsePayload, 4262, {
+wire_struct! { WorkspaceRecoveryRestoreResponsePayload, 4265, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaceId")]
@@ -9664,7 +9676,7 @@ wire_struct! { WorkspaceRecoveryRestoreResponsePayload, 4262, {
     error: Nullable<String>,
 } }
 
-wire_struct! { WorkspaceRecoveryRestoreResponse, 4260, {
+wire_struct! { WorkspaceRecoveryRestoreResponse, 4263, {
     #[serde(rename = "type")]
     r#type: WorkspaceRecoveryRestoreResponseType,
     #[serde(rename = "payload")]
@@ -9675,7 +9687,7 @@ wire_literals! { WorkspaceArchiveListResponseType {
     "workspace.archive.list.response" => WorkspaceArchiveListResponse,
 } }
 
-wire_struct! { ArchivedWorkspaceAgentsItem, 4282, {
+wire_struct! { ArchivedWorkspaceAgentsItem, 4285, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "title")]
@@ -9684,7 +9696,7 @@ wire_struct! { ArchivedWorkspaceAgentsItem, 4282, {
     provider: String,
 } }
 
-wire_struct! { ArchivedWorkspace, 4273, {
+wire_struct! { ArchivedWorkspace, 4276, {
     #[serde(rename = "workspaceId")]
     workspace_id: String,
     #[serde(rename = "projectId")]
@@ -9701,7 +9713,7 @@ wire_struct! { ArchivedWorkspace, 4273, {
     agents: Vec<ArchivedWorkspaceAgentsItem>,
 } }
 
-wire_struct! { WorkspaceArchiveListResponsePayload, 4270, {
+wire_struct! { WorkspaceArchiveListResponsePayload, 4273, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "workspaces")]
@@ -9710,7 +9722,7 @@ wire_struct! { WorkspaceArchiveListResponsePayload, 4270, {
     has_more: bool,
 } }
 
-wire_struct! { WorkspaceArchiveListResponse, 4268, {
+wire_struct! { WorkspaceArchiveListResponse, 4271, {
     #[serde(rename = "type")]
     r#type: WorkspaceArchiveListResponseType,
     #[serde(rename = "payload")]
@@ -9721,7 +9733,7 @@ wire_literals! { WorkspaceArchiveUndoResponseType {
     "workspace.archive.undo.response" => WorkspaceArchiveUndoResponse,
 } }
 
-wire_struct! { WorkspaceArchiveUndoResponse, 4288, {
+wire_struct! { WorkspaceArchiveUndoResponse, 4291, {
     #[serde(rename = "type")]
     r#type: WorkspaceArchiveUndoResponseType,
     #[serde(rename = "payload")]
@@ -9739,7 +9751,7 @@ wire_literals! { WaitForFinishResponsePayloadStatus {
     "timeout" => Timeout,
 } }
 
-wire_struct! { WaitForFinishResponsePayload, 4298, {
+wire_struct! { WaitForFinishResponsePayload, 4301, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "status")]
@@ -9752,7 +9764,7 @@ wire_struct! { WaitForFinishResponsePayload, 4298, {
     last_message: Nullable<String>,
 } }
 
-wire_struct! { WaitForFinishResponse, 4296, {
+wire_struct! { WaitForFinishResponse, 4299, {
     #[serde(rename = "type")]
     r#type: WaitForFinishResponseType,
     #[serde(rename = "payload")]
@@ -9763,7 +9775,7 @@ wire_literals! { AgentPermissionRequest2Type {
     "agent_permission_request" => AgentPermissionRequest,
 } }
 
-wire_struct! { AgentPermissionRequest2Payload, 4308, {
+wire_struct! { AgentPermissionRequest2Payload, 4311, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -9772,7 +9784,7 @@ wire_struct! { AgentPermissionRequest2Payload, 4308, {
     request: AgentPermissionRequest,
 } }
 
-wire_struct! { AgentPermissionRequest2, 4306, {
+wire_struct! { AgentPermissionRequest2, 4309, {
     #[serde(rename = "type")]
     r#type: AgentPermissionRequest2Type,
     #[serde(rename = "payload")]
@@ -9783,7 +9795,7 @@ wire_literals! { AgentPermissionResolvedType {
     "agent_permission_resolved" => AgentPermissionResolved,
 } }
 
-wire_struct! { AgentPermissionResolvedPayload, 4314, {
+wire_struct! { AgentPermissionResolvedPayload, 4317, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "agentId")]
@@ -9794,7 +9806,7 @@ wire_struct! { AgentPermissionResolvedPayload, 4314, {
     resolution: AgentPermissionResponse2,
 } }
 
-wire_struct! { AgentPermissionResolved, 4312, {
+wire_struct! { AgentPermissionResolved, 4315, {
     #[serde(rename = "type")]
     r#type: AgentPermissionResolvedType,
     #[serde(rename = "payload")]
@@ -9805,14 +9817,14 @@ wire_literals! { AgentDeletedType {
     "agent_deleted" => AgentDeleted,
 } }
 
-wire_struct! { AgentDeletedPayload, 4321, {
+wire_struct! { AgentDeletedPayload, 4324, {
     #[serde(rename = "agentId")]
     agent_id: String,
     #[serde(rename = "requestId")]
     request_id: String,
 } }
 
-wire_struct! { AgentDeleted, 4319, {
+wire_struct! { AgentDeleted, 4322, {
     #[serde(rename = "type")]
     r#type: AgentDeletedType,
     #[serde(rename = "payload")]
@@ -9823,7 +9835,7 @@ wire_literals! { AgentArchivedType {
     "agent_archived" => AgentArchived,
 } }
 
-wire_struct! { AgentArchivedPayload, 4326, {
+wire_struct! { AgentArchivedPayload, 4329, {
     #[serde(rename = "agentId")]
     agent_id: String,
     #[serde(rename = "archivedAt")]
@@ -9832,7 +9844,7 @@ wire_struct! { AgentArchivedPayload, 4326, {
     request_id: String,
 } }
 
-wire_struct! { AgentArchived, 4324, {
+wire_struct! { AgentArchived, 4327, {
     #[serde(rename = "type")]
     r#type: AgentArchivedType,
     #[serde(rename = "payload")]
@@ -9843,21 +9855,21 @@ wire_literals! { CloseItemsResponseType {
     "close_items_response" => CloseItemsResponse,
 } }
 
-wire_struct! { CloseItemsResponsePayloadAgentsItem, 4334, {
+wire_struct! { CloseItemsResponsePayloadAgentsItem, 4337, {
     #[serde(rename = "agentId")]
     agent_id: String,
     #[serde(rename = "archivedAt")]
     archived_at: String,
 } }
 
-wire_struct! { CloseItemsResponsePayloadTerminalsItem, 4338, {
+wire_struct! { CloseItemsResponsePayloadTerminalsItem, 4341, {
     #[serde(rename = "terminalId")]
     terminal_id: String,
     #[serde(rename = "success")]
     success: bool,
 } }
 
-wire_struct! { CloseItemsResponsePayload, 4332, {
+wire_struct! { CloseItemsResponsePayload, 4335, {
     #[serde(rename = "agents")]
     agents: Vec<CloseItemsResponsePayloadAgentsItem>,
     #[serde(rename = "terminals")]
@@ -9866,7 +9878,7 @@ wire_struct! { CloseItemsResponsePayload, 4332, {
     request_id: String,
 } }
 
-wire_struct! { CloseItemsResponse, 4330, {
+wire_struct! { CloseItemsResponse, 4333, {
     #[serde(rename = "type")]
     r#type: CloseItemsResponseType,
     #[serde(rename = "payload")]
@@ -9885,14 +9897,14 @@ wire_literals! { DiffErrorCode {
     "UNKNOWN" => Unknown,
 } }
 
-wire_struct! { DiffError, 4349, {
+wire_struct! { DiffError, 4352, {
     #[serde(rename = "code")]
     code: DiffErrorCode,
     #[serde(rename = "message")]
     message: String,
 } }
 
-wire_struct! { DiffSubscribeResponsePayload, 4344, {
+wire_struct! { DiffSubscribeResponsePayload, 4347, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "subscriptionId")]
@@ -9903,7 +9915,7 @@ wire_struct! { DiffSubscribeResponsePayload, 4344, {
     error: Nullable<DiffError>,
 } }
 
-wire_struct! { DiffSubscribeResponse, 4342, {
+wire_struct! { DiffSubscribeResponse, 4345, {
     #[serde(rename = "type")]
     r#type: DiffSubscribeResponseType,
     #[serde(rename = "payload")]
@@ -9921,14 +9933,14 @@ wire_literals! { CheckoutErrorCode {
     "UNKNOWN" => Unknown,
 } }
 
-wire_struct! { CheckoutError, 4358, {
+wire_struct! { CheckoutError, 4361, {
     #[serde(rename = "code")]
     code: CheckoutErrorCode,
     #[serde(rename = "message")]
     message: String,
 } }
 
-wire_struct! { CheckoutStatusResponsePayloadVariant1BaseRefBranch, 4373, {
+wire_struct! { CheckoutStatusResponsePayloadVariant1BaseRefBranch, 4376, {
     #[serde(rename = "branch")]
     branch: String,
     #[serde(rename = "remote")]
@@ -9944,7 +9956,7 @@ wire_literals! { CheckoutStatusResponsePayloadVariant1UpstreamState {
     "unknown" => Unknown,
 } }
 
-wire_struct! { CheckoutStatusResponsePayloadVariant1, 4355, {
+wire_struct! { CheckoutStatusResponsePayloadVariant1, 4358, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "error")]
@@ -9995,7 +10007,7 @@ wire_struct! { CheckoutStatusResponsePayloadVariant1, 4355, {
     remote_url: (),
 } }
 
-wire_struct! { CheckoutStatusResponsePayloadVariant2, 4404, {
+wire_struct! { CheckoutStatusResponsePayloadVariant2, 4407, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "error")]
@@ -10048,7 +10060,7 @@ wire_struct! { CheckoutStatusResponsePayloadVariant2, 4404, {
     remote_url: Nullable<String>,
 } }
 
-wire_struct! { CheckoutStatusResponsePayloadVariant3, 4428, {
+wire_struct! { CheckoutStatusResponsePayloadVariant3, 4431, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "error")]
@@ -10101,13 +10113,13 @@ wire_struct! { CheckoutStatusResponsePayloadVariant3, 4428, {
     remote_url: Nullable<String>,
 } }
 
-wire_union! { CheckoutStatusResponsePayload, 4354, {
+wire_union! { CheckoutStatusResponsePayload, 4357, {
     Variant1(CheckoutStatusResponsePayloadVariant1),
     Variant2(CheckoutStatusResponsePayloadVariant2),
     Variant3(CheckoutStatusResponsePayloadVariant3),
 } }
 
-wire_struct! { CheckoutStatusResponse, 4352, {
+wire_struct! { CheckoutStatusResponse, 4355, {
     #[serde(rename = "type")]
     r#type: CheckoutStatusResponseType,
     #[serde(rename = "payload")]
@@ -10118,7 +10130,7 @@ wire_literals! { CheckoutStatusUpdateType {
     "checkout_status_update" => CheckoutStatusUpdate,
 } }
 
-wire_struct! { CheckoutPrStatusChecksItem, 4480, {
+wire_struct! { CheckoutPrStatusChecksItem, 4483, {
     #[serde(rename = "name")]
     name: String,
     #[serde(rename = "status")]
@@ -10137,7 +10149,7 @@ wire_struct! { CheckoutPrStatusChecksItem, 4480, {
     traits: Optional<Vec<String>>,
 } }
 
-wire_struct! { CheckoutPrStatusGithubAutoMergeRequest, 4514, {
+wire_struct! { CheckoutPrStatusGithubAutoMergeRequest, 4517, {
     #[serde(rename = "enabledAt")]
     enabled_at: Nullable<String>,
     #[serde(rename = "mergeMethod")]
@@ -10146,7 +10158,7 @@ wire_struct! { CheckoutPrStatusGithubAutoMergeRequest, 4514, {
     enabled_by: Nullable<String>,
 } }
 
-wire_struct! { CheckoutPrStatusGithubRepository, 4541, {
+wire_struct! { CheckoutPrStatusGithubRepository, 4544, {
     #[serde(rename = "autoMergeAllowed")]
     auto_merge_allowed: bool,
     #[serde(rename = "mergeCommitAllowed")]
@@ -10159,7 +10171,7 @@ wire_struct! { CheckoutPrStatusGithubRepository, 4541, {
     viewer_default_merge_method: Nullable<String>,
 } }
 
-wire_struct! { CheckoutPrStatusGithub, 4506, {
+wire_struct! { CheckoutPrStatusGithub, 4509, {
     #[serde(rename = "mergeStateStatus")]
     merge_state_status: Nullable<String>,
     #[serde(rename = "autoMergeRequest")]
@@ -10180,7 +10192,7 @@ wire_struct! { CheckoutPrStatusGithub, 4506, {
     is_in_merge_queue: bool,
 } }
 
-wire_struct! { CheckoutPrStatus, 4456, {
+wire_struct! { CheckoutPrStatus, 4459, {
     #[serde(rename = "forge")]
     forge: String,
     #[serde(rename = "projectPath")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -10219,7 +10231,7 @@ wire_struct! { CheckoutPrStatus, 4456, {
     forge_specific: Optional<JsonValue>,
 } }
 
-wire_struct! { CheckoutStatusUpdatePayloadRightPrStatus, 4453, {
+wire_struct! { CheckoutStatusUpdatePayloadRightPrStatus, 4456, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "status")]
@@ -10236,21 +10248,21 @@ wire_struct! { CheckoutStatusUpdatePayloadRightPrStatus, 4453, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutStatusUpdatePayloadRight, 4449, {
+wire_struct! { CheckoutStatusUpdatePayloadRight, 4452, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "prStatus")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     pr_status: Optional<CheckoutStatusUpdatePayloadRightPrStatus>,
 } }
 
-wire_struct! { CheckoutStatusUpdatePayload, 4447, {
+wire_struct! { CheckoutStatusUpdatePayload, 4450, {
     #[serde(flatten)]
     left: CheckoutStatusResponsePayload,
     #[serde(flatten)]
     right: CheckoutStatusUpdatePayloadRight,
 } }
 
-wire_struct! { CheckoutStatusUpdate, 4445, {
+wire_struct! { CheckoutStatusUpdate, 4448, {
     #[serde(rename = "type")]
     r#type: CheckoutStatusUpdateType,
     #[serde(rename = "payload")]
@@ -10268,14 +10280,14 @@ wire_literals! { ParsedDiffFileHunksItemLinesItemType {
     "header" => Header,
 } }
 
-wire_struct! { ParsedDiffFileHunksItemLinesItemTokensItem, 4599, {
+wire_struct! { ParsedDiffFileHunksItemLinesItemTokensItem, 4602, {
     #[serde(rename = "text")]
     text: String,
     #[serde(rename = "style")]
     style: Nullable<String>,
 } }
 
-wire_struct! { ParsedDiffFileHunksItemLinesItem, 4594, {
+wire_struct! { ParsedDiffFileHunksItemLinesItem, 4597, {
     #[serde(rename = "type")]
     r#type: ParsedDiffFileHunksItemLinesItemType,
     #[serde(rename = "content")]
@@ -10284,7 +10296,7 @@ wire_struct! { ParsedDiffFileHunksItemLinesItem, 4594, {
     tokens: Optional<Vec<ParsedDiffFileHunksItemLinesItemTokensItem>>,
 } }
 
-wire_struct! { ParsedDiffFileHunksItem, 4588, {
+wire_struct! { ParsedDiffFileHunksItem, 4591, {
     #[serde(rename = "oldStart")]
     old_start: f64,
     #[serde(rename = "oldCount")]
@@ -10303,7 +10315,7 @@ wire_literals! { ParsedDiffFileStatus {
     "binary" => Binary,
 } }
 
-wire_struct! { ParsedDiffFile, 4579, {
+wire_struct! { ParsedDiffFile, 4582, {
     #[serde(rename = "path")]
     path: String,
     #[serde(rename = "oldPath")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -10322,7 +10334,7 @@ wire_struct! { ParsedDiffFile, 4579, {
     status: Optional<ParsedDiffFileStatus>,
 } }
 
-wire_struct! { CheckoutDiffGetResponsePayload, 4576, {
+wire_struct! { CheckoutDiffGetResponsePayload, 4579, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "files")]
@@ -10335,7 +10347,7 @@ wire_struct! { CheckoutDiffGetResponsePayload, 4576, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutDiffGetResponse, 4574, {
+wire_struct! { CheckoutDiffGetResponse, 4577, {
     #[serde(rename = "type")]
     r#type: CheckoutDiffGetResponseType,
     #[serde(rename = "payload")]
@@ -10346,7 +10358,7 @@ wire_literals! { SubscribeCheckoutDiffResponseType {
     "subscribe_checkout_diff_response" => SubscribeCheckoutDiffResponse,
 } }
 
-wire_struct! { SubscribeCheckoutDiffResponsePayload, 4611, {
+wire_struct! { SubscribeCheckoutDiffResponsePayload, 4614, {
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
     #[serde(rename = "cwd")]
@@ -10361,7 +10373,7 @@ wire_struct! { SubscribeCheckoutDiffResponsePayload, 4611, {
     request_id: String,
 } }
 
-wire_struct! { SubscribeCheckoutDiffResponse, 4609, {
+wire_struct! { SubscribeCheckoutDiffResponse, 4612, {
     #[serde(rename = "type")]
     r#type: SubscribeCheckoutDiffResponseType,
     #[serde(rename = "payload")]
@@ -10372,7 +10384,7 @@ wire_literals! { CheckoutDiffUpdateType {
     "checkout_diff_update" => CheckoutDiffUpdate,
 } }
 
-wire_struct! { CheckoutDiffUpdatePayload, 4616, {
+wire_struct! { CheckoutDiffUpdatePayload, 4619, {
     #[serde(rename = "subscriptionId")]
     subscription_id: String,
     #[serde(rename = "cwd")]
@@ -10385,7 +10397,7 @@ wire_struct! { CheckoutDiffUpdatePayload, 4616, {
     diff_too_large: Optional<bool>,
 } }
 
-wire_struct! { CheckoutDiffUpdate, 4614, {
+wire_struct! { CheckoutDiffUpdate, 4617, {
     #[serde(rename = "type")]
     r#type: CheckoutDiffUpdateType,
     #[serde(rename = "payload")]
@@ -10396,7 +10408,7 @@ wire_literals! { CheckoutCommitResponseType {
     "checkout_commit_response" => CheckoutCommitResponse,
 } }
 
-wire_struct! { CheckoutCommitResponsePayload, 4619, {
+wire_struct! { CheckoutCommitResponsePayload, 4622, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "success")]
@@ -10407,7 +10419,7 @@ wire_struct! { CheckoutCommitResponsePayload, 4619, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutCommitResponse, 4617, {
+wire_struct! { CheckoutCommitResponse, 4620, {
     #[serde(rename = "type")]
     r#type: CheckoutCommitResponseType,
     #[serde(rename = "payload")]
@@ -10418,7 +10430,7 @@ wire_literals! { CheckoutMergeResponseType {
     "checkout_merge_response" => CheckoutMergeResponse,
 } }
 
-wire_struct! { CheckoutMergeResponse, 4624, {
+wire_struct! { CheckoutMergeResponse, 4627, {
     #[serde(rename = "type")]
     r#type: CheckoutMergeResponseType,
     #[serde(rename = "payload")]
@@ -10429,7 +10441,7 @@ wire_literals! { CheckoutMergeFromBaseResponseType {
     "checkout_merge_from_base_response" => CheckoutMergeFromBaseResponse,
 } }
 
-wire_struct! { CheckoutMergeFromBaseResponse, 4631, {
+wire_struct! { CheckoutMergeFromBaseResponse, 4634, {
     #[serde(rename = "type")]
     r#type: CheckoutMergeFromBaseResponseType,
     #[serde(rename = "payload")]
@@ -10440,7 +10452,7 @@ wire_literals! { CheckoutPullResponseType {
     "checkout_pull_response" => CheckoutPullResponse,
 } }
 
-wire_struct! { CheckoutPullResponse, 4638, {
+wire_struct! { CheckoutPullResponse, 4641, {
     #[serde(rename = "type")]
     r#type: CheckoutPullResponseType,
     #[serde(rename = "payload")]
@@ -10451,7 +10463,7 @@ wire_literals! { CheckoutPushResponseType {
     "checkout_push_response" => CheckoutPushResponse,
 } }
 
-wire_struct! { CheckoutPushResponse, 4645, {
+wire_struct! { CheckoutPushResponse, 4648, {
     #[serde(rename = "type")]
     r#type: CheckoutPushResponseType,
     #[serde(rename = "payload")]
@@ -10462,7 +10474,7 @@ wire_literals! { CheckoutRefreshResponseType {
     "checkout.refresh.response" => CheckoutRefreshResponse,
 } }
 
-wire_struct! { CheckoutRefreshResponse, 4652, {
+wire_struct! { CheckoutRefreshResponse, 4655, {
     #[serde(rename = "type")]
     r#type: CheckoutRefreshResponseType,
     #[serde(rename = "payload")]
@@ -10473,7 +10485,7 @@ wire_literals! { CheckoutDiscardChangesResponseType {
     "checkout.discard_changes.response" => CheckoutDiscardChangesResponse,
 } }
 
-wire_struct! { CheckoutDiscardChangesResponse, 4659, {
+wire_struct! { CheckoutDiscardChangesResponse, 4662, {
     #[serde(rename = "type")]
     r#type: CheckoutDiscardChangesResponseType,
     #[serde(rename = "payload")]
@@ -10484,7 +10496,7 @@ wire_literals! { CheckoutPrCreateResponseType {
     "checkout_pr_create_response" => CheckoutPrCreateResponse,
 } }
 
-wire_struct! { CheckoutPrCreateResponsePayload, 4668, {
+wire_struct! { CheckoutPrCreateResponsePayload, 4671, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "url")]
@@ -10497,7 +10509,7 @@ wire_struct! { CheckoutPrCreateResponsePayload, 4668, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutPrCreateResponse, 4666, {
+wire_struct! { CheckoutPrCreateResponse, 4669, {
     #[serde(rename = "type")]
     r#type: CheckoutPrCreateResponseType,
     #[serde(rename = "payload")]
@@ -10508,7 +10520,7 @@ wire_literals! { CheckoutPrMergeResponseType {
     "checkout_pr_merge_response" => CheckoutPrMergeResponse,
 } }
 
-wire_struct! { CheckoutPrMergeResponse, 4676, {
+wire_struct! { CheckoutPrMergeResponse, 4679, {
     #[serde(rename = "type")]
     r#type: CheckoutPrMergeResponseType,
     #[serde(rename = "payload")]
@@ -10519,7 +10531,7 @@ wire_literals! { CheckoutForgeSetAutoMergeResponseType {
     "checkout.forge.set_auto_merge.response" => CheckoutForgeSetAutoMergeResponse,
 } }
 
-wire_struct! { CheckoutForgeSetAutoMergeResponsePayload, 4685, {
+wire_struct! { CheckoutForgeSetAutoMergeResponsePayload, 4688, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "enabled")]
@@ -10532,7 +10544,7 @@ wire_struct! { CheckoutForgeSetAutoMergeResponsePayload, 4685, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutForgeSetAutoMergeResponse, 4683, {
+wire_struct! { CheckoutForgeSetAutoMergeResponse, 4686, {
     #[serde(rename = "type")]
     r#type: CheckoutForgeSetAutoMergeResponseType,
     #[serde(rename = "payload")]
@@ -10543,7 +10555,7 @@ wire_literals! { CheckoutGithubSetAutoMergeResponseType {
     "checkout.github.set_auto_merge.response" => CheckoutGithubSetAutoMergeResponse,
 } }
 
-wire_struct! { CheckoutGithubSetAutoMergeResponse, 4691, {
+wire_struct! { CheckoutGithubSetAutoMergeResponse, 4694, {
     #[serde(rename = "type")]
     r#type: CheckoutGithubSetAutoMergeResponseType,
     #[serde(rename = "payload")]
@@ -10561,7 +10573,7 @@ wire_literals! { CheckoutCommitsListResponsePayloadCommitsItemFilesItemStatus {
     "renamed" => Renamed,
 } }
 
-wire_struct! { CheckoutCommitsListResponsePayloadCommitsItemFilesItem, 4716, {
+wire_struct! { CheckoutCommitsListResponsePayloadCommitsItemFilesItem, 4719, {
     #[serde(rename = "path")]
     path: String,
     #[serde(rename = "additions")]
@@ -10572,7 +10584,7 @@ wire_struct! { CheckoutCommitsListResponsePayloadCommitsItemFilesItem, 4716, {
     status: Optional<CheckoutCommitsListResponsePayloadCommitsItemFilesItemStatus>,
 } }
 
-wire_struct! { CheckoutCommitsListResponsePayloadCommitsItem, 4706, {
+wire_struct! { CheckoutCommitsListResponsePayloadCommitsItem, 4709, {
     #[serde(rename = "sha")]
     sha: String,
     #[serde(rename = "shortSha")]
@@ -10591,7 +10603,7 @@ wire_struct! { CheckoutCommitsListResponsePayloadCommitsItem, 4706, {
     files: Vec<CheckoutCommitsListResponsePayloadCommitsItemFilesItem>,
 } }
 
-wire_struct! { CheckoutCommitsListResponsePayload, 4701, {
+wire_struct! { CheckoutCommitsListResponsePayload, 4704, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "baseRef")]
@@ -10604,7 +10616,7 @@ wire_struct! { CheckoutCommitsListResponsePayload, 4701, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutCommitsListResponse, 4699, {
+wire_struct! { CheckoutCommitsListResponse, 4702, {
     #[serde(rename = "type")]
     r#type: CheckoutCommitsListResponseType,
     #[serde(rename = "payload")]
@@ -10615,7 +10627,7 @@ wire_literals! { CheckoutWorktreesListResponseType {
     "checkout.worktrees.list.response" => CheckoutWorktreesListResponse,
 } }
 
-wire_struct! { CheckoutWorktree, 4729, {
+wire_struct! { CheckoutWorktree, 4732, {
     #[serde(rename = "path")]
     path: String,
     #[serde(rename = "branchName")]
@@ -10628,7 +10640,7 @@ wire_struct! { CheckoutWorktree, 4729, {
     contains_cwd: bool,
 } }
 
-wire_struct! { CheckoutWorktreesListResponsePayload, 4726, {
+wire_struct! { CheckoutWorktreesListResponsePayload, 4729, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "worktrees")]
@@ -10639,7 +10651,7 @@ wire_struct! { CheckoutWorktreesListResponsePayload, 4726, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutWorktreesListResponse, 4724, {
+wire_struct! { CheckoutWorktreesListResponse, 4727, {
     #[serde(rename = "type")]
     r#type: CheckoutWorktreesListResponseType,
     #[serde(rename = "payload")]
@@ -10650,7 +10662,7 @@ wire_literals! { CheckoutCommitFileDiffResponseType {
     "checkout.commits.file_diff.response" => CheckoutCommitsFileDiffResponse,
 } }
 
-wire_struct! { CheckoutCommitFileDiffResponsePayload, 4741, {
+wire_struct! { CheckoutCommitFileDiffResponsePayload, 4744, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "sha")]
@@ -10665,7 +10677,7 @@ wire_struct! { CheckoutCommitFileDiffResponsePayload, 4741, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutCommitFileDiffResponse, 4739, {
+wire_struct! { CheckoutCommitFileDiffResponse, 4742, {
     #[serde(rename = "type")]
     r#type: CheckoutCommitFileDiffResponseType,
     #[serde(rename = "payload")]
@@ -10676,7 +10688,7 @@ wire_literals! { CheckoutForgeGetCheckDetailsResponseType {
     "checkout.forge.get_check_details.response" => CheckoutForgeGetCheckDetailsResponse,
 } }
 
-wire_struct! { CheckoutCheckDetailsOutput, 4776, {
+wire_struct! { CheckoutCheckDetailsOutput, 4779, {
     #[serde(rename = "title")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     title: Optional<Nullable<String>>,
     #[serde(rename = "summary")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -10685,7 +10697,7 @@ wire_struct! { CheckoutCheckDetailsOutput, 4776, {
     text: Optional<Nullable<String>>,
 } }
 
-wire_struct! { CheckoutCheckDetailsAnnotationsItem, 4789, {
+wire_struct! { CheckoutCheckDetailsAnnotationsItem, 4792, {
     #[serde(rename = "path")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     path: Optional<String>,
     #[serde(rename = "startLine")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -10702,7 +10714,7 @@ wire_struct! { CheckoutCheckDetailsAnnotationsItem, 4789, {
     raw_details: Optional<String>,
 } }
 
-wire_struct! { CheckoutCheckDetailsFailedJobsItem, 4807, {
+wire_struct! { CheckoutCheckDetailsFailedJobsItem, 4810, {
     #[serde(rename = "jobId")]
     job_id: f64,
     #[serde(rename = "name")]
@@ -10719,7 +10731,7 @@ wire_struct! { CheckoutCheckDetailsFailedJobsItem, 4807, {
     log_truncated: Optional<bool>,
 } }
 
-wire_struct! { CheckoutCheckDetailsPipelineStagesItemJobsItem, 4854, {
+wire_struct! { CheckoutCheckDetailsPipelineStagesItemJobsItem, 4857, {
     #[serde(rename = "id")]
     id: f64,
     #[serde(rename = "name")]
@@ -10738,7 +10750,7 @@ wire_struct! { CheckoutCheckDetailsPipelineStagesItemJobsItem, 4854, {
     duration_seconds: Nullable<f64>,
 } }
 
-wire_struct! { CheckoutCheckDetailsPipelineStagesItem, 4848, {
+wire_struct! { CheckoutCheckDetailsPipelineStagesItem, 4851, {
     #[serde(rename = "name")]
     name: String,
     #[serde(rename = "status")]
@@ -10747,7 +10759,7 @@ wire_struct! { CheckoutCheckDetailsPipelineStagesItem, 4848, {
     jobs: Vec<CheckoutCheckDetailsPipelineStagesItemJobsItem>,
 } }
 
-wire_struct! { CheckoutCheckDetailsPipeline, 4828, {
+wire_struct! { CheckoutCheckDetailsPipeline, 4831, {
     #[serde(rename = "id")]
     id: f64,
     #[serde(rename = "status")]
@@ -10764,7 +10776,7 @@ wire_struct! { CheckoutCheckDetailsPipeline, 4828, {
     stages: Vec<CheckoutCheckDetailsPipelineStagesItem>,
 } }
 
-wire_struct! { CheckoutCheckDetails, 4756, {
+wire_struct! { CheckoutCheckDetails, 4759, {
     #[serde(rename = "checkRunId")]
     check_run_id: f64,
     #[serde(rename = "workflowRunId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -10791,7 +10803,7 @@ wire_struct! { CheckoutCheckDetails, 4756, {
     pipeline: Optional<Nullable<CheckoutCheckDetailsPipeline>>,
 } }
 
-wire_struct! { CheckoutForgeGetCheckDetailsResponsePayload, 4750, {
+wire_struct! { CheckoutForgeGetCheckDetailsResponsePayload, 4753, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "success")]
@@ -10804,7 +10816,7 @@ wire_struct! { CheckoutForgeGetCheckDetailsResponsePayload, 4750, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutForgeGetCheckDetailsResponse, 4748, {
+wire_struct! { CheckoutForgeGetCheckDetailsResponse, 4751, {
     #[serde(rename = "type")]
     r#type: CheckoutForgeGetCheckDetailsResponseType,
     #[serde(rename = "payload")]
@@ -10815,7 +10827,7 @@ wire_literals! { CheckoutGithubGetCheckDetailsResponseType {
     "checkout.github.get_check_details.response" => CheckoutGithubGetCheckDetailsResponse,
 } }
 
-wire_struct! { CheckoutGithubGetCheckDetailsResponse, 4874, {
+wire_struct! { CheckoutGithubGetCheckDetailsResponse, 4877, {
     #[serde(rename = "type")]
     r#type: CheckoutGithubGetCheckDetailsResponseType,
     #[serde(rename = "payload")]
@@ -10826,7 +10838,7 @@ wire_literals! { CheckoutPrStatusResponseType {
     "checkout_pr_status_response" => CheckoutPrStatusResponse,
 } }
 
-wire_struct! { CheckoutPrStatusResponse, 4884, {
+wire_struct! { CheckoutPrStatusResponse, 4887, {
     #[serde(rename = "type")]
     r#type: CheckoutPrStatusResponseType,
     #[serde(rename = "payload")]
@@ -10842,7 +10854,7 @@ wire_literals! { CheckoutSwitchBranchResponsePayloadSource {
     "remote" => Remote,
 } }
 
-wire_struct! { CheckoutSwitchBranchResponsePayload, 4888, {
+wire_struct! { CheckoutSwitchBranchResponsePayload, 4891, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "success")]
@@ -10857,7 +10869,7 @@ wire_struct! { CheckoutSwitchBranchResponsePayload, 4888, {
     request_id: String,
 } }
 
-wire_struct! { CheckoutSwitchBranchResponse, 4886, {
+wire_struct! { CheckoutSwitchBranchResponse, 4889, {
     #[serde(rename = "type")]
     r#type: CheckoutSwitchBranchResponseType,
     #[serde(rename = "payload")]
@@ -10868,7 +10880,7 @@ wire_literals! { CheckoutRenameBranchResponseType {
     "checkout.rename_branch.response" => CheckoutRenameBranchResponse,
 } }
 
-wire_struct! { CheckoutRenameBranchResponsePayload, 4898, {
+wire_struct! { CheckoutRenameBranchResponsePayload, 4901, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "success")]
@@ -10881,7 +10893,7 @@ wire_struct! { CheckoutRenameBranchResponsePayload, 4898, {
     error: Nullable<CheckoutError>,
 } }
 
-wire_struct! { CheckoutRenameBranchResponse, 4896, {
+wire_struct! { CheckoutRenameBranchResponse, 4899, {
     #[serde(rename = "type")]
     r#type: CheckoutRenameBranchResponseType,
     #[serde(rename = "payload")]
@@ -10892,7 +10904,7 @@ wire_literals! { StashSaveResponseType {
     "stash_save_response" => StashSaveResponse,
 } }
 
-wire_struct! { StashSaveResponse, 4905, {
+wire_struct! { StashSaveResponse, 4908, {
     #[serde(rename = "type")]
     r#type: StashSaveResponseType,
     #[serde(rename = "payload")]
@@ -10903,7 +10915,7 @@ wire_literals! { StashPopResponseType {
     "stash_pop_response" => StashPopResponse,
 } }
 
-wire_struct! { StashPopResponse, 4912, {
+wire_struct! { StashPopResponse, 4915, {
     #[serde(rename = "type")]
     r#type: StashPopResponseType,
     #[serde(rename = "payload")]
@@ -10914,7 +10926,7 @@ wire_literals! { StashListResponseType {
     "stash_list_response" => StashListResponse,
 } }
 
-wire_struct! { StashListResponsePayloadEntriesItem, 4924, {
+wire_struct! { StashListResponsePayloadEntriesItem, 4927, {
     #[serde(rename = "index")]
     index: i64,
     #[serde(rename = "message")]
@@ -10925,7 +10937,7 @@ wire_struct! { StashListResponsePayloadEntriesItem, 4924, {
     is_paseo: bool,
 } }
 
-wire_struct! { StashListResponsePayload, 4921, {
+wire_struct! { StashListResponsePayload, 4924, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "entries")]
@@ -10936,7 +10948,7 @@ wire_struct! { StashListResponsePayload, 4921, {
     request_id: String,
 } }
 
-wire_struct! { StashListResponse, 4919, {
+wire_struct! { StashListResponse, 4922, {
     #[serde(rename = "type")]
     r#type: StashListResponseType,
     #[serde(rename = "payload")]
@@ -10947,7 +10959,7 @@ wire_literals! { ValidateBranchResponseType {
     "validate_branch_response" => ValidateBranchResponse,
 } }
 
-wire_struct! { ValidateBranchResponsePayload, 4934, {
+wire_struct! { ValidateBranchResponsePayload, 4937, {
     #[serde(rename = "exists")]
     exists: bool,
     #[serde(rename = "resolvedRef")]
@@ -10960,7 +10972,7 @@ wire_struct! { ValidateBranchResponsePayload, 4934, {
     request_id: String,
 } }
 
-wire_struct! { ValidateBranchResponse, 4932, {
+wire_struct! { ValidateBranchResponse, 4935, {
     #[serde(rename = "type")]
     r#type: ValidateBranchResponseType,
     #[serde(rename = "payload")]
@@ -10971,7 +10983,7 @@ wire_literals! { BranchSuggestionsResponseType {
     "branch_suggestions_response" => BranchSuggestionsResponse,
 } }
 
-wire_struct! { BranchSuggestionsResponsePayloadBranchDetailsItem, 4949, {
+wire_struct! { BranchSuggestionsResponsePayloadBranchDetailsItem, 4952, {
     #[serde(rename = "name")]
     name: String,
     #[serde(rename = "committerDate")]
@@ -10986,7 +10998,7 @@ wire_struct! { BranchSuggestionsResponsePayloadBranchDetailsItem, 4949, {
     local_behind: Optional<i64>,
 } }
 
-wire_struct! { BranchSuggestionsResponsePayload, 4944, {
+wire_struct! { BranchSuggestionsResponsePayload, 4947, {
     #[serde(rename = "branches")]
     branches: Vec<String>,
     #[serde(rename = "branchDetails")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -10997,7 +11009,7 @@ wire_struct! { BranchSuggestionsResponsePayload, 4944, {
     request_id: String,
 } }
 
-wire_struct! { BranchSuggestionsResponse, 4942, {
+wire_struct! { BranchSuggestionsResponse, 4945, {
     #[serde(rename = "type")]
     r#type: BranchSuggestionsResponseType,
     #[serde(rename = "payload")]
@@ -11008,7 +11020,7 @@ wire_literals! { ForgeSearchResponseType {
     "forge.search.response" => ForgeSearchResponse,
 } }
 
-wire_struct! { ForgeSearchResponsePayload, 4965, {
+wire_struct! { ForgeSearchResponsePayload, 4968, {
     #[serde(rename = "items")]
     items: Vec<JsonValue>,
     #[serde(rename = "authState")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11019,7 +11031,7 @@ wire_struct! { ForgeSearchResponsePayload, 4965, {
     request_id: String,
 } }
 
-wire_struct! { ForgeSearchResponse, 4963, {
+wire_struct! { ForgeSearchResponse, 4966, {
     #[serde(rename = "type")]
     r#type: ForgeSearchResponseType,
     #[serde(rename = "payload")]
@@ -11030,7 +11042,7 @@ wire_literals! { GitHubSearchResponseType {
     "github_search_response" => GithubSearchResponse,
 } }
 
-wire_struct! { GitHubSearchResponsePayload, 4975, {
+wire_struct! { GitHubSearchResponsePayload, 4978, {
     #[serde(rename = "items")]
     items: Vec<JsonValue>,
     #[serde(rename = "featuresEnabled")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11045,7 +11057,7 @@ wire_struct! { GitHubSearchResponsePayload, 4975, {
     request_id: String,
 } }
 
-wire_struct! { GitHubSearchResponse, 4973, {
+wire_struct! { GitHubSearchResponse, 4976, {
     #[serde(rename = "type")]
     r#type: GitHubSearchResponseType,
     #[serde(rename = "payload")]
@@ -11061,14 +11073,14 @@ wire_literals! { DirectorySuggestionsResponsePayloadEntriesItemKind {
     "directory" => Directory,
 } }
 
-wire_struct! { DirectorySuggestionsResponsePayloadEntriesItem, 4995, {
+wire_struct! { DirectorySuggestionsResponsePayloadEntriesItem, 4998, {
     #[serde(rename = "path")]
     path: String,
     #[serde(rename = "kind")]
     kind: DirectorySuggestionsResponsePayloadEntriesItemKind,
 } }
 
-wire_struct! { DirectorySuggestionsResponsePayload, 4989, {
+wire_struct! { DirectorySuggestionsResponsePayload, 4992, {
     #[serde(rename = "directories")]
     directories: Vec<String>,
     #[serde(rename = "entries")]
@@ -11079,7 +11091,7 @@ wire_struct! { DirectorySuggestionsResponsePayload, 4989, {
     request_id: String,
 } }
 
-wire_struct! { DirectorySuggestionsResponse, 4987, {
+wire_struct! { DirectorySuggestionsResponse, 4990, {
     #[serde(rename = "type")]
     r#type: DirectorySuggestionsResponseType,
     #[serde(rename = "payload")]
@@ -11090,7 +11102,7 @@ wire_literals! { PaseoWorktreeListResponseType {
     "paseo_worktree_list_response" => PaseoWorktreeListResponse,
 } }
 
-wire_struct! { PaseoWorktreeListResponsePayloadWorktreesItem, 5005, {
+wire_struct! { PaseoWorktreeListResponsePayloadWorktreesItem, 5008, {
     #[serde(rename = "worktreePath")]
     worktree_path: String,
     #[serde(rename = "createdAt")]
@@ -11101,7 +11113,7 @@ wire_struct! { PaseoWorktreeListResponsePayloadWorktreesItem, 5005, {
     head: Optional<Nullable<String>>,
 } }
 
-wire_struct! { PaseoWorktreeListResponsePayload, 5003, {
+wire_struct! { PaseoWorktreeListResponsePayload, 5006, {
     #[serde(rename = "worktrees")]
     worktrees: Vec<PaseoWorktreeListResponsePayloadWorktreesItem>,
     #[serde(rename = "error")]
@@ -11110,7 +11122,7 @@ wire_struct! { PaseoWorktreeListResponsePayload, 5003, {
     request_id: String,
 } }
 
-wire_struct! { PaseoWorktreeListResponse, 5001, {
+wire_struct! { PaseoWorktreeListResponse, 5004, {
     #[serde(rename = "type")]
     r#type: PaseoWorktreeListResponseType,
     #[serde(rename = "payload")]
@@ -11121,7 +11133,7 @@ wire_literals! { PaseoWorktreeArchiveResponseType {
     "paseo_worktree_archive_response" => PaseoWorktreeArchiveResponse,
 } }
 
-wire_struct! { PaseoWorktreeArchiveResponsePayload, 5018, {
+wire_struct! { PaseoWorktreeArchiveResponsePayload, 5021, {
     #[serde(rename = "success")]
     success: bool,
     #[serde(rename = "removedAgents")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11136,7 +11148,7 @@ wire_struct! { PaseoWorktreeArchiveResponsePayload, 5018, {
     request_id: String,
 } }
 
-wire_struct! { PaseoWorktreeArchiveResponse, 5016, {
+wire_struct! { PaseoWorktreeArchiveResponse, 5019, {
     #[serde(rename = "type")]
     r#type: PaseoWorktreeArchiveResponseType,
     #[serde(rename = "payload")]
@@ -11147,7 +11159,7 @@ wire_literals! { CreatePaseoWorktreeResponseType {
     "create_paseo_worktree_response" => CreatePaseoWorktreeResponse,
 } }
 
-wire_struct! { CreatePaseoWorktreeResponsePayload, 5033, {
+wire_struct! { CreatePaseoWorktreeResponsePayload, 5036, {
     #[serde(rename = "workspace")]
     workspace: Nullable<WorkspaceDescriptor>,
     #[serde(rename = "error")]
@@ -11162,7 +11174,7 @@ wire_struct! { CreatePaseoWorktreeResponsePayload, 5033, {
     request_id: String,
 } }
 
-wire_struct! { CreatePaseoWorktreeResponse, 5031, {
+wire_struct! { CreatePaseoWorktreeResponse, 5034, {
     #[serde(rename = "type")]
     r#type: CreatePaseoWorktreeResponseType,
     #[serde(rename = "payload")]
@@ -11173,7 +11185,7 @@ wire_literals! { ProjectIconResponseType {
     "project_icon_response" => ProjectIconResponse,
 } }
 
-wire_struct! { ProjectIconResponsePayload, 5046, {
+wire_struct! { ProjectIconResponsePayload, 5049, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "icon")]
@@ -11184,7 +11196,7 @@ wire_struct! { ProjectIconResponsePayload, 5046, {
     request_id: String,
 } }
 
-wire_struct! { ProjectIconResponse, 5044, {
+wire_struct! { ProjectIconResponse, 5047, {
     #[serde(rename = "type")]
     r#type: ProjectIconResponseType,
     #[serde(rename = "payload")]
@@ -11195,7 +11207,7 @@ wire_literals! { ProjectIconGetResponseType {
     "project.icon.get.response" => ProjectIconGetResponse,
 } }
 
-wire_struct! { ProjectIconGetResponsePayload, 5057, {
+wire_struct! { ProjectIconGetResponsePayload, 5060, {
     #[serde(rename = "projectId")]
     project_id: String,
     #[serde(rename = "icon")]
@@ -11206,7 +11218,7 @@ wire_struct! { ProjectIconGetResponsePayload, 5057, {
     request_id: String,
 } }
 
-wire_struct! { ProjectIconGetResponse, 5055, {
+wire_struct! { ProjectIconGetResponse, 5058, {
     #[serde(rename = "type")]
     r#type: ProjectIconGetResponseType,
     #[serde(rename = "payload")]
@@ -11217,7 +11229,7 @@ wire_literals! { FileUploadResponseType {
     "file.upload.response" => FileUploadResponse,
 } }
 
-wire_struct! { FileUploadResponsePayload, 5065, {
+wire_struct! { FileUploadResponsePayload, 5068, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "file")]
@@ -11226,7 +11238,7 @@ wire_struct! { FileUploadResponsePayload, 5065, {
     error: Nullable<String>,
 } }
 
-wire_struct! { FileUploadResponse, 5063, {
+wire_struct! { FileUploadResponse, 5066, {
     #[serde(rename = "type")]
     r#type: FileUploadResponseType,
     #[serde(rename = "payload")]
@@ -11237,7 +11249,7 @@ wire_literals! { ListProviderModelsResponseType {
     "list_provider_models_response" => ListProviderModelsResponse,
 } }
 
-wire_struct! { ListProviderModelsResponsePayloadModelsItem, 5075, {
+wire_struct! { ListProviderModelsResponsePayloadModelsItem, 5078, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "id")]
@@ -11264,7 +11276,7 @@ wire_struct! { ListProviderModelsResponsePayloadModelsItem, 5075, {
     legacy: Optional<bool>,
 } }
 
-wire_struct! { ListProviderModelsResponsePayload, 5072, {
+wire_struct! { ListProviderModelsResponsePayload, 5075, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "models")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11277,7 +11289,7 @@ wire_struct! { ListProviderModelsResponsePayload, 5072, {
     request_id: String,
 } }
 
-wire_struct! { ListProviderModelsResponse, 5070, {
+wire_struct! { ListProviderModelsResponse, 5073, {
     #[serde(rename = "type")]
     r#type: ListProviderModelsResponseType,
     #[serde(rename = "payload")]
@@ -11288,7 +11300,7 @@ wire_literals! { ListProviderModesResponseType {
     "list_provider_modes_response" => ListProviderModesResponse,
 } }
 
-wire_struct! { ListProviderModesResponsePayload, 5106, {
+wire_struct! { ListProviderModesResponsePayload, 5109, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "modes")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11301,7 +11313,7 @@ wire_struct! { ListProviderModesResponsePayload, 5106, {
     request_id: String,
 } }
 
-wire_struct! { ListProviderModesResponse, 5104, {
+wire_struct! { ListProviderModesResponse, 5107, {
     #[serde(rename = "type")]
     r#type: ListProviderModesResponseType,
     #[serde(rename = "payload")]
@@ -11312,7 +11324,7 @@ wire_literals! { ListProviderFeaturesResponseType {
     "list_provider_features_response" => ListProviderFeaturesResponse,
 } }
 
-wire_struct! { ListProviderFeaturesResponsePayload, 5116, {
+wire_struct! { ListProviderFeaturesResponsePayload, 5119, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "features")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11325,7 +11337,7 @@ wire_struct! { ListProviderFeaturesResponsePayload, 5116, {
     request_id: String,
 } }
 
-wire_struct! { ListProviderFeaturesResponse, 5114, {
+wire_struct! { ListProviderFeaturesResponse, 5117, {
     #[serde(rename = "type")]
     r#type: ListProviderFeaturesResponseType,
     #[serde(rename = "payload")]
@@ -11336,7 +11348,7 @@ wire_literals! { ProviderControlsListResponseType {
     "provider.controls.list.response" => ProviderControlsListResponse,
 } }
 
-wire_struct! { ProviderControlsListResponsePayload, 5126, {
+wire_struct! { ProviderControlsListResponsePayload, 5129, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "controls")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11351,7 +11363,7 @@ wire_struct! { ProviderControlsListResponsePayload, 5126, {
     request_id: String,
 } }
 
-wire_struct! { ProviderControlsListResponse, 5124, {
+wire_struct! { ProviderControlsListResponse, 5127, {
     #[serde(rename = "type")]
     r#type: ProviderControlsListResponseType,
     #[serde(rename = "payload")]
@@ -11362,7 +11374,7 @@ wire_literals! { ListAvailableProvidersResponseType {
     "list_available_providers_response" => ListAvailableProvidersResponse,
 } }
 
-wire_struct! { ListAvailableProvidersResponsePayload, 5137, {
+wire_struct! { ListAvailableProvidersResponsePayload, 5140, {
     #[serde(rename = "providers")]
     providers: Vec<DaemonGetStatusResponsePayloadProvidersItem>,
     #[serde(rename = "error")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11373,7 +11385,7 @@ wire_struct! { ListAvailableProvidersResponsePayload, 5137, {
     request_id: String,
 } }
 
-wire_struct! { ListAvailableProvidersResponse, 5135, {
+wire_struct! { ListAvailableProvidersResponse, 5138, {
     #[serde(rename = "type")]
     r#type: ListAvailableProvidersResponseType,
     #[serde(rename = "payload")]
@@ -11396,7 +11408,7 @@ wire_literals! { ProviderSnapshotEntrySource {
     "custom" => Custom,
 } }
 
-wire_struct! { ProviderSnapshotEntry, 5155, {
+wire_struct! { ProviderSnapshotEntry, 5158, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "status")]
@@ -11429,7 +11441,7 @@ wire_struct! { ProviderSnapshotEntry, 5155, {
     shown_models: Optional<Vec<String>>,
 } }
 
-wire_struct! { CompactProviderSnapshotModel, 5192, {
+wire_struct! { CompactProviderSnapshotModel, 5195, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "aliases")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11454,7 +11466,7 @@ wire_struct! { CompactProviderSnapshotModel, 5192, {
     thinking_set: Optional<i64>,
 } }
 
-wire_struct! { CompactProviderSnapshotEntry, 5189, {
+wire_struct! { CompactProviderSnapshotEntry, 5192, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "status")]
@@ -11487,21 +11499,21 @@ wire_struct! { CompactProviderSnapshotEntry, 5189, {
     models: Optional<Vec<CompactProviderSnapshotModel>>,
 } }
 
-wire_struct! { ProviderSnapshotThinkingSet, 5196, {
+wire_struct! { ProviderSnapshotThinkingSet, 5199, {
     #[serde(rename = "options")]
     options: Vec<AgentFeatureSelectOptionsItem>,
     #[serde(rename = "defaultOptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     default_option_id: Optional<String>,
 } }
 
-wire_struct! { CompactProviderSnapshot, 5187, {
+wire_struct! { CompactProviderSnapshot, 5190, {
     #[serde(rename = "entries")]
     entries: Vec<CompactProviderSnapshotEntry>,
     #[serde(rename = "thinkingSets")]
     thinking_sets: Vec<ProviderSnapshotThinkingSet>,
 } }
 
-wire_struct! { GetProvidersSnapshotResponsePayload, 5151, {
+wire_struct! { GetProvidersSnapshotResponsePayload, 5154, {
     #[serde(rename = "cwd")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     cwd: Optional<String>,
     #[serde(rename = "entries")]
@@ -11520,7 +11532,7 @@ wire_struct! { GetProvidersSnapshotResponsePayload, 5151, {
     request_id: String,
 } }
 
-wire_struct! { GetProvidersSnapshotResponse, 5149, {
+wire_struct! { GetProvidersSnapshotResponse, 5152, {
     #[serde(rename = "type")]
     r#type: GetProvidersSnapshotResponseType,
     #[serde(rename = "payload")]
@@ -11531,7 +11543,7 @@ wire_literals! { ProvidersSnapshotUpdateType {
     "providers_snapshot_update" => ProvidersSnapshotUpdate,
 } }
 
-wire_struct! { ProvidersSnapshotUpdatePayload, 5212, {
+wire_struct! { ProvidersSnapshotUpdatePayload, 5215, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "cwd")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11548,7 +11560,7 @@ wire_struct! { ProvidersSnapshotUpdatePayload, 5212, {
     generated_at: String,
 } }
 
-wire_struct! { ProvidersSnapshotUpdate, 5210, {
+wire_struct! { ProvidersSnapshotUpdate, 5213, {
     #[serde(rename = "type")]
     r#type: ProvidersSnapshotUpdateType,
     #[serde(rename = "payload")]
@@ -11559,14 +11571,14 @@ wire_literals! { RefreshProvidersSnapshotResponseType {
     "refresh_providers_snapshot_response" => RefreshProvidersSnapshotResponse,
 } }
 
-wire_struct! { RefreshProvidersSnapshotResponsePayload, 5228, {
+wire_struct! { RefreshProvidersSnapshotResponsePayload, 5231, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "acknowledged")]
     acknowledged: bool,
 } }
 
-wire_struct! { RefreshProvidersSnapshotResponse, 5226, {
+wire_struct! { RefreshProvidersSnapshotResponse, 5229, {
     #[serde(rename = "type")]
     r#type: RefreshProvidersSnapshotResponseType,
     #[serde(rename = "payload")]
@@ -11577,7 +11589,7 @@ wire_literals! { ProviderDiagnosticResponseType {
     "provider_diagnostic_response" => ProviderDiagnosticResponse,
 } }
 
-wire_struct! { ProviderDiagnosticResponsePayload, 5233, {
+wire_struct! { ProviderDiagnosticResponsePayload, 5236, {
     #[serde(rename = "provider")]
     provider: String,
     #[serde(rename = "diagnostic")]
@@ -11586,7 +11598,7 @@ wire_struct! { ProviderDiagnosticResponsePayload, 5233, {
     request_id: String,
 } }
 
-wire_struct! { ProviderDiagnosticResponse, 5231, {
+wire_struct! { ProviderDiagnosticResponse, 5234, {
     #[serde(rename = "type")]
     r#type: ProviderDiagnosticResponseType,
     #[serde(rename = "payload")]
@@ -11602,7 +11614,7 @@ wire_literals! { ListCommandsResponsePayloadCommandsItemKind {
     "skill" => Skill,
 } }
 
-wire_struct! { ListCommandsResponsePayloadCommandsItem, 5241, {
+wire_struct! { ListCommandsResponsePayloadCommandsItem, 5244, {
     #[serde(rename = "name")]
     name: String,
     #[serde(rename = "description")]
@@ -11613,7 +11625,7 @@ wire_struct! { ListCommandsResponsePayloadCommandsItem, 5241, {
     kind: Optional<ListCommandsResponsePayloadCommandsItemKind>,
 } }
 
-wire_struct! { ListCommandsResponsePayload, 5238, {
+wire_struct! { ListCommandsResponsePayload, 5241, {
     #[serde(rename = "agentId")]
     agent_id: String,
     #[serde(rename = "commands")]
@@ -11624,7 +11636,7 @@ wire_struct! { ListCommandsResponsePayload, 5238, {
     request_id: String,
 } }
 
-wire_struct! { ListCommandsResponse, 5236, {
+wire_struct! { ListCommandsResponse, 5239, {
     #[serde(rename = "type")]
     r#type: ListCommandsResponseType,
     #[serde(rename = "payload")]
@@ -11646,7 +11658,7 @@ wire_literals! { TerminalInfoActivityAttentionReason {
     "needs_input" => NeedsInput,
 } }
 
-wire_struct! { TerminalInfoActivity, 5273, {
+wire_struct! { TerminalInfoActivity, 5276, {
     #[serde(rename = "state")]
     state: TerminalInfoActivityState,
     #[serde(rename = "attentionReason")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11655,7 +11667,7 @@ wire_struct! { TerminalInfoActivity, 5273, {
     changed_at: f64,
 } }
 
-wire_struct! { TerminalInfo, 5257, {
+wire_struct! { TerminalInfo, 5260, {
     #[serde(rename = "createdAt")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     created_at: Optional<Nullable<String>>,
     #[serde(rename = "isScript")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11674,7 +11686,7 @@ wire_struct! { TerminalInfo, 5257, {
     activity: Optional<Nullable<TerminalInfoActivity>>,
 } }
 
-wire_struct! { ListTerminalsResponsePayload, 5253, {
+wire_struct! { ListTerminalsResponsePayload, 5256, {
     #[serde(rename = "cwd")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     cwd: Optional<String>,
     #[serde(rename = "terminals")]
@@ -11683,7 +11695,7 @@ wire_struct! { ListTerminalsResponsePayload, 5253, {
     request_id: String,
 } }
 
-wire_struct! { ListTerminalsResponse, 5251, {
+wire_struct! { ListTerminalsResponse, 5254, {
     #[serde(rename = "type")]
     r#type: ListTerminalsResponseType,
     #[serde(rename = "payload")]
@@ -11694,7 +11706,7 @@ wire_literals! { TerminalsChangedType {
     "terminals_changed" => TerminalsChanged,
 } }
 
-wire_struct! { TerminalsChangedPayload, 5284, {
+wire_struct! { TerminalsChangedPayload, 5287, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "requestId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11707,7 +11719,7 @@ wire_struct! { TerminalsChangedPayload, 5284, {
     terminals: Vec<TerminalInfo>,
 } }
 
-wire_struct! { TerminalsChanged, 5282, {
+wire_struct! { TerminalsChanged, 5285, {
     #[serde(rename = "type")]
     r#type: TerminalsChangedType,
     #[serde(rename = "payload")]
@@ -11718,7 +11730,7 @@ wire_literals! { CreateTerminalResponseType {
     "create_terminal_response" => CreateTerminalResponse,
 } }
 
-wire_struct! { CreateTerminalResponsePayloadTerminal, 5300, {
+wire_struct! { CreateTerminalResponsePayloadTerminal, 5303, {
     #[serde(rename = "createdAt")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     created_at: Optional<Nullable<String>>,
     #[serde(rename = "isScript")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11737,7 +11749,7 @@ wire_struct! { CreateTerminalResponsePayloadTerminal, 5300, {
     activity: Optional<Nullable<TerminalInfoActivity>>,
 } }
 
-wire_struct! { CreateTerminalResponsePayload, 5298, {
+wire_struct! { CreateTerminalResponsePayload, 5301, {
     #[serde(rename = "terminal")]
     terminal: Nullable<CreateTerminalResponsePayloadTerminal>,
     #[serde(rename = "error")]
@@ -11746,7 +11758,7 @@ wire_struct! { CreateTerminalResponsePayload, 5298, {
     request_id: String,
 } }
 
-wire_struct! { CreateTerminalResponse, 5296, {
+wire_struct! { CreateTerminalResponse, 5299, {
     #[serde(rename = "type")]
     r#type: CreateTerminalResponseType,
     #[serde(rename = "payload")]
@@ -11757,7 +11769,7 @@ wire_literals! { RenameTerminalResponseType {
     "terminal.rename.response" => TerminalRenameResponse,
 } }
 
-wire_struct! { RenameTerminalResponsePayload, 5306, {
+wire_struct! { RenameTerminalResponsePayload, 5309, {
     #[serde(rename = "requestId")]
     request_id: String,
     #[serde(rename = "success")]
@@ -11766,7 +11778,7 @@ wire_struct! { RenameTerminalResponsePayload, 5306, {
     error: Nullable<String>,
 } }
 
-wire_struct! { RenameTerminalResponse, 5304, {
+wire_struct! { RenameTerminalResponse, 5307, {
     #[serde(rename = "type")]
     r#type: RenameTerminalResponseType,
     #[serde(rename = "payload")]
@@ -11777,7 +11789,7 @@ wire_literals! { SubscribeTerminalResponseType {
     "subscribe_terminal_response" => SubscribeTerminalResponse,
 } }
 
-wire_struct! { SubscribeTerminalResponsePayloadVariant1, 5314, {
+wire_struct! { SubscribeTerminalResponsePayloadVariant1, 5317, {
     #[serde(rename = "terminalId")]
     terminal_id: String,
     #[serde(rename = "slot")]
@@ -11790,7 +11802,7 @@ wire_struct! { SubscribeTerminalResponsePayloadVariant1, 5314, {
     request_id: String,
 } }
 
-wire_struct! { SubscribeTerminalResponsePayloadVariant2, 5321, {
+wire_struct! { SubscribeTerminalResponsePayloadVariant2, 5324, {
     #[serde(rename = "terminalId")]
     terminal_id: String,
     #[serde(rename = "error")]
@@ -11799,12 +11811,12 @@ wire_struct! { SubscribeTerminalResponsePayloadVariant2, 5321, {
     request_id: String,
 } }
 
-wire_union! { SubscribeTerminalResponsePayload, 5313, {
+wire_union! { SubscribeTerminalResponsePayload, 5316, {
     Variant1(SubscribeTerminalResponsePayloadVariant1),
     Variant2(SubscribeTerminalResponsePayloadVariant2),
 } }
 
-wire_struct! { SubscribeTerminalResponse, 5311, {
+wire_struct! { SubscribeTerminalResponse, 5314, {
     #[serde(rename = "type")]
     r#type: SubscribeTerminalResponseType,
     #[serde(rename = "payload")]
@@ -11815,7 +11827,7 @@ wire_literals! { KillTerminalResponseType {
     "kill_terminal_response" => KillTerminalResponse,
 } }
 
-wire_struct! { KillTerminalResponsePayload, 5327, {
+wire_struct! { KillTerminalResponsePayload, 5330, {
     #[serde(rename = "terminalId")]
     terminal_id: String,
     #[serde(rename = "success")]
@@ -11824,7 +11836,7 @@ wire_struct! { KillTerminalResponsePayload, 5327, {
     request_id: String,
 } }
 
-wire_struct! { KillTerminalResponse, 5325, {
+wire_struct! { KillTerminalResponse, 5328, {
     #[serde(rename = "type")]
     r#type: KillTerminalResponseType,
     #[serde(rename = "payload")]
@@ -11835,7 +11847,7 @@ wire_literals! { CaptureTerminalResponseType {
     "capture_terminal_response" => CaptureTerminalResponse,
 } }
 
-wire_struct! { CaptureTerminalResponsePayload, 5333, {
+wire_struct! { CaptureTerminalResponsePayload, 5336, {
     #[serde(rename = "terminalId")]
     terminal_id: String,
     #[serde(rename = "lines")]
@@ -11846,7 +11858,7 @@ wire_struct! { CaptureTerminalResponsePayload, 5333, {
     request_id: String,
 } }
 
-wire_struct! { CaptureTerminalResponse, 5331, {
+wire_struct! { CaptureTerminalResponse, 5334, {
     #[serde(rename = "type")]
     r#type: CaptureTerminalResponseType,
     #[serde(rename = "payload")]
@@ -11857,7 +11869,7 @@ wire_literals! { TerminalStreamExitType {
     "terminal_stream_exit" => TerminalStreamExit,
 } }
 
-wire_struct! { TerminalStreamExitPayload, 5341, {
+wire_struct! { TerminalStreamExitPayload, 5344, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "terminalId")]
@@ -11866,7 +11878,7 @@ wire_struct! { TerminalStreamExitPayload, 5341, {
     error: Optional<String>,
 } }
 
-wire_struct! { TerminalStreamExit, 5339, {
+wire_struct! { TerminalStreamExit, 5342, {
     #[serde(rename = "type")]
     r#type: TerminalStreamExitType,
     #[serde(rename = "payload")]
@@ -11877,7 +11889,7 @@ wire_literals! { TerminalAttentionRequiredType {
     "terminal_attention_required" => TerminalAttentionRequired,
 } }
 
-wire_struct! { TerminalAttentionRequiredPayload, 5349, {
+wire_struct! { TerminalAttentionRequiredPayload, 5352, {
     #[serde(rename = "subscriptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     subscription_id: Optional<String>,
     #[serde(rename = "serverId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -11898,11 +11910,154 @@ wire_struct! { TerminalAttentionRequiredPayload, 5349, {
     should_notify: bool,
 } }
 
-wire_struct! { TerminalAttentionRequired, 5347, {
+wire_struct! { TerminalAttentionRequired, 5350, {
     #[serde(rename = "type")]
     r#type: TerminalAttentionRequiredType,
     #[serde(rename = "payload")]
     payload: TerminalAttentionRequiredPayload,
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponseType {
+    "schedule/list/response" => ScheduleListResponse,
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceEveryType {
+    "every" => Every,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceEvery, 5376, {
+    #[serde(rename = "type")]
+    r#type: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceEveryType,
+    #[serde(rename = "everyMs")]
+    every_ms: i64,
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceCronType {
+    "cron" => Cron,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceCron, 5379, {
+    #[serde(rename = "type")]
+    r#type: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceCronType,
+    #[serde(rename = "expression")]
+    expression: String,
+    #[serde(rename = "timezone")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    timezone: Optional<String>,
+} }
+
+wire_messages! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadence, "type", {
+    "every" => Every(DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceEvery),
+    "cron" => Cron(DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceCron),
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetAgentType {
+    "agent" => Agent,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetAgent, 5385, {
+    #[serde(rename = "type")]
+    r#type: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetAgentType,
+    #[serde(rename = "agentId")]
+    agent_id: String,
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentType {
+    "new-agent" => NewAgent,
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfigIsolation {
+    "local" => Local,
+    "worktree" => Worktree,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfig, 5390, {
+    #[serde(rename = "provider")]
+    provider: String,
+    #[serde(rename = "cwd")]
+    cwd: String,
+    #[serde(rename = "modeId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    mode_id: Optional<String>,
+    #[serde(rename = "model")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    model: Optional<String>,
+    #[serde(rename = "thinkingOptionId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    thinking_option_id: Optional<String>,
+    #[serde(rename = "archiveOnFinish")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    archive_on_finish: Optional<bool>,
+    #[serde(rename = "isolation")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    isolation: Optional<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfigIsolation>,
+    #[serde(rename = "title")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    title: Optional<Nullable<String>>,
+    #[serde(rename = "providerOptions")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    provider_options: Optional<BTreeMap<String, JsonValue>>,
+    #[serde(rename = "featureValues")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    feature_values: Optional<BTreeMap<String, JsonValue>>,
+    #[serde(rename = "systemPrompt")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    system_prompt: Optional<String>,
+    #[serde(rename = "mcpServers")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
+    mcp_servers: Optional<BTreeMap<String, JsonValue>>,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgent, 5388, {
+    #[serde(rename = "type")]
+    r#type: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentType,
+    #[serde(rename = "config")]
+    config: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfig,
+} }
+
+wire_messages! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTarget, "type", {
+    "agent" => Agent(DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetAgent),
+    "new-agent" => NewAgent(DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgent),
+} }
+
+wire_literals! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItemStatus {
+    "active" => Active,
+    "paused" => Paused,
+    "completed" => Completed,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayloadSchedulesItem, 5370, {
+    #[serde(rename = "id")]
+    id: String,
+    #[serde(rename = "name")]
+    name: Nullable<String>,
+    #[serde(rename = "prompt")]
+    prompt: String,
+    #[serde(rename = "cadence")]
+    cadence: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadence,
+    #[serde(rename = "target")]
+    target: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTarget,
+    #[serde(rename = "status")]
+    status: DaemonSessionMessageScheduleListResponsePayloadSchedulesItemStatus,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+    #[serde(rename = "updatedAt")]
+    updated_at: String,
+    #[serde(rename = "nextRunAt")]
+    next_run_at: Nullable<String>,
+    #[serde(rename = "lastRunAt")]
+    last_run_at: Nullable<String>,
+    #[serde(rename = "pausedAt")]
+    paused_at: Nullable<String>,
+    #[serde(rename = "expiresAt")]
+    expires_at: Nullable<String>,
+    #[serde(rename = "maxRuns")]
+    max_runs: Nullable<i64>,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponsePayload, 5367, {
+    #[serde(rename = "requestId")]
+    request_id: String,
+    #[serde(rename = "schedules")]
+    schedules: Vec<DaemonSessionMessageScheduleListResponsePayloadSchedulesItem>,
+    #[serde(rename = "error")]
+    error: Nullable<String>,
+} }
+
+wire_struct! { DaemonSessionMessageScheduleListResponse, 5365, {
+    #[serde(rename = "type")]
+    r#type: DaemonSessionMessageScheduleListResponseType,
+    #[serde(rename = "payload")]
+    payload: DaemonSessionMessageScheduleListResponsePayload,
 } }
 
 wire_messages! { DaemonSessionMessage, "type", {
@@ -12079,9 +12234,10 @@ wire_messages! { DaemonSessionMessage, "type", {
     "capture_terminal_response" => CaptureTerminalResponse(CaptureTerminalResponse),
     "terminal_stream_exit" => TerminalStreamExit(TerminalStreamExit),
     "terminal_attention_required" => TerminalAttentionRequired(TerminalAttentionRequired),
+    "schedule/list/response" => ScheduleListResponse(DaemonSessionMessageScheduleListResponse),
 } }
 
-wire_struct! { DaemonSessionEnvelope, 1944, {
+wire_struct! { DaemonSessionEnvelope, 1947, {
     #[serde(rename = "type")]
     r#type: ClientSessionEnvelopeType,
     #[serde(rename = "message")]
@@ -12092,7 +12248,7 @@ wire_literals! { HelloRejectedType {
     "hello.rejected" => HelloRejected,
 } }
 
-wire_struct! { HelloRejected, 5362, {
+wire_struct! { HelloRejected, 5434, {
     #[serde(rename = "type")]
     r#type: HelloRejectedType,
     #[serde(rename = "reason")]
@@ -12113,28 +12269,28 @@ wire_literals! { ServerInfoStatus {
     "server_info" => ServerInfo,
 } }
 
-wire_struct! { ServerCapabilityState, 5404, {
+wire_struct! { ServerCapabilityState, 5476, {
     #[serde(rename = "enabled")]
     enabled: bool,
     #[serde(rename = "reason")]
     reason: String,
 } }
 
-wire_struct! { ServerVoiceCapabilities, 5403, {
+wire_struct! { ServerVoiceCapabilities, 5475, {
     #[serde(rename = "dictation")]
     dictation: ServerCapabilityState,
     #[serde(rename = "voice")]
     voice: ServerCapabilityState,
 } }
 
-wire_struct! { ServerCapabilities, 5401, {
+wire_struct! { ServerCapabilities, 5473, {
     #[serde(rename = "voice")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     voice: Optional<ServerVoiceCapabilities>,
     #[serde(flatten)]
     extra: BTreeMap<String, JsonValue>,
 } }
 
-wire_struct! { ServerInfoFeatures, 5409, {
+wire_struct! { ServerInfoFeatures, 5481, {
     #[serde(rename = "agentRequestReceipts")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     agent_request_receipts: Optional<bool>,
     #[serde(rename = "workspaceRequestReceipts")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -12429,7 +12585,7 @@ wire_struct! { ServerInfoFeatures, 5409, {
     uploaded_image_attachments: Optional<bool>,
 } }
 
-wire_struct! { ServerInfo, 5370, {
+wire_struct! { ServerInfo, 5442, {
     #[serde(rename = "status")]
     status: ServerInfoStatus,
     #[serde(rename = "protocolVersion")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -12471,7 +12627,7 @@ wire_literals! { ProjectCreateDirectoryErrorCode {
     "filesystem_error" => FilesystemError,
 } }
 
-wire_struct! { AgentListItem, 5705, {
+wire_struct! { AgentListItem, 5777, {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "shortId")]
@@ -12518,7 +12674,7 @@ wire_literals! { AgentCreatedStatusStatus {
     "agent_created" => AgentCreated,
 } }
 
-wire_struct! { AgentCreatedStatus, 5744, {
+wire_struct! { AgentCreatedStatus, 5816, {
     #[serde(rename = "status")]
     status: AgentCreatedStatusStatus,
     #[serde(rename = "agent")]
@@ -12533,7 +12689,7 @@ wire_literals! { AgentCreateFailedStatusStatus {
     "agent_create_failed" => AgentCreateFailed,
 } }
 
-wire_struct! { AgentCreateFailedStatus, 5748, {
+wire_struct! { AgentCreateFailedStatus, 5820, {
     #[serde(rename = "status")]
     status: AgentCreateFailedStatusStatus,
     #[serde(rename = "requestId")]
@@ -12548,7 +12704,7 @@ wire_literals! { AgentResumedStatusStatus {
     "agent_resumed" => AgentResumed,
 } }
 
-wire_struct! { AgentResumedStatus, 5754, {
+wire_struct! { AgentResumedStatus, 5826, {
     #[serde(rename = "status")]
     status: AgentResumedStatusStatus,
     #[serde(rename = "agent")]
@@ -12565,7 +12721,7 @@ wire_literals! { AgentRefreshedStatusStatus {
     "agent_refreshed" => AgentRefreshed,
 } }
 
-wire_struct! { AgentRefreshedStatus, 5758, {
+wire_struct! { AgentRefreshedStatus, 5830, {
     #[serde(rename = "status")]
     status: AgentRefreshedStatusStatus,
     #[serde(rename = "historyDiverged")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -12582,7 +12738,7 @@ wire_literals! { ShutdownRequestedStatusStatus {
     "shutdown_requested" => ShutdownRequested,
 } }
 
-wire_struct! { ShutdownRequestedStatus, 5762, {
+wire_struct! { ShutdownRequestedStatus, 5834, {
     #[serde(rename = "status")]
     status: ShutdownRequestedStatusStatus,
     #[serde(rename = "clientId")]
@@ -12595,7 +12751,7 @@ wire_literals! { RestartRequestedStatusStatus {
     "restart_requested" => RestartRequested,
 } }
 
-wire_struct! { RestartRequestedStatus, 5766, {
+wire_struct! { RestartRequestedStatus, 5838, {
     #[serde(rename = "status")]
     status: RestartRequestedStatusStatus,
     #[serde(rename = "clientId")]
@@ -12610,7 +12766,7 @@ wire_literals! { DaemonConfigChangedStatusStatus {
     "daemon_config_changed" => DaemonConfigChanged,
 } }
 
-wire_struct! { DaemonConfigChangedStatus, 5772, {
+wire_struct! { DaemonConfigChangedStatus, 5844, {
     #[serde(rename = "status")]
     status: DaemonConfigChangedStatusStatus,
     #[serde(rename = "config")]
@@ -12623,7 +12779,7 @@ wire_literals! { PluginCatalogChangedStatusStatus {
     "plugin_catalog_changed" => PluginCatalogChanged,
 } }
 
-wire_struct! { PluginCatalogChangedStatus, 5775, {
+wire_struct! { PluginCatalogChangedStatus, 5847, {
     #[serde(rename = "status")]
     status: PluginCatalogChangedStatusStatus,
     #[serde(rename = "pluginId")]
@@ -12634,7 +12790,7 @@ wire_literals! { PluginSettingsChangedStatusStatus {
     "plugin_settings_changed" => PluginSettingsChanged,
 } }
 
-wire_struct! { PluginSettingsChangedStatus, 5777, {
+wire_struct! { PluginSettingsChangedStatus, 5849, {
     #[serde(rename = "status")]
     status: PluginSettingsChangedStatusStatus,
     #[serde(rename = "pluginId")]
@@ -12659,7 +12815,7 @@ wire_literals! { LegacySendAgentMessageType {
     "send_agent_message" => SendAgentMessage,
 } }
 
-wire_struct! { LegacySendAgentMessage, 5780, {
+wire_struct! { LegacySendAgentMessage, 5852, {
     #[serde(rename = "type")]
     r#type: LegacySendAgentMessageType,
     #[serde(rename = "agentId")]
@@ -12680,19 +12836,19 @@ wire_literals! { LegacyAgentListType {
     "agent_list" => AgentList,
 } }
 
-wire_struct! { LegacyAgentListPayload, 5791, {
+wire_struct! { LegacyAgentListPayload, 5863, {
     #[serde(rename = "agents")]
     agents: Vec<AgentSnapshot>,
 } }
 
-wire_struct! { LegacyAgentList, 5789, {
+wire_struct! { LegacyAgentList, 5861, {
     #[serde(rename = "type")]
     r#type: LegacyAgentListType,
     #[serde(rename = "payload")]
     payload: LegacyAgentListPayload,
 } }
 
-wire_struct! { TerminalCell, 5798, {
+wire_struct! { TerminalCell, 5870, {
     #[serde(rename = "char")]
     char: String,
     #[serde(rename = "fg")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -12723,7 +12879,7 @@ wire_literals! { TerminalCursorStyle {
     "bar" => Bar,
 } }
 
-wire_struct! { TerminalCursor, 5822, {
+wire_struct! { TerminalCursor, 5894, {
     #[serde(rename = "row")]
     row: f64,
     #[serde(rename = "col")]
@@ -12736,7 +12892,7 @@ wire_struct! { TerminalCursor, 5822, {
     blink: Optional<bool>,
 } }
 
-wire_struct! { TerminalState, 5793, {
+wire_struct! { TerminalState, 5865, {
     #[serde(rename = "rows")]
     rows: f64,
     #[serde(rename = "cols")]
@@ -12759,7 +12915,7 @@ wire_literals! { WSTunnelReadyType {
     "tunnel_ready" => TunnelReady,
 } }
 
-wire_struct! { WSTunnelReady, 5840, {
+wire_struct! { WSTunnelReady, 5912, {
     #[serde(rename = "type")]
     r#type: WSTunnelReadyType,
     #[serde(rename = "maxFramePayloadBytes")]
@@ -12774,7 +12930,7 @@ wire_literals! { WSTunnelErrorType {
     "tunnel_error" => TunnelError,
 } }
 
-wire_struct! { WSTunnelError, 5845, {
+wire_struct! { WSTunnelError, 5917, {
     #[serde(rename = "type")]
     r#type: WSTunnelErrorType,
     #[serde(rename = "code")]
@@ -12803,7 +12959,7 @@ wire_struct! { WireType556, 556, {
     external_resource: Optional<ExternalResourceAttachmentMetadata>,
 } }
 
-wire_struct! { WireType2533, 2533, {
+wire_struct! { WireType2536, 2536, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "isGit")]
@@ -12820,7 +12976,7 @@ wire_struct! { WireType2533, 2533, {
     main_repo_root: (),
 } }
 
-wire_struct! { WireType2543, 2543, {
+wire_struct! { WireType2546, 2546, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "isGit")]
@@ -12837,7 +12993,7 @@ wire_struct! { WireType2543, 2543, {
     main_repo_root: Nullable<String>,
 } }
 
-wire_struct! { WireType2558, 2558, {
+wire_struct! { WireType2561, 2561, {
     #[serde(rename = "cwd")]
     cwd: String,
     #[serde(rename = "isGit")]
@@ -12854,7 +13010,7 @@ wire_struct! { WireType2558, 2558, {
     main_repo_root: String,
 } }
 
-wire_struct! { WireType2590, 2590, {
+wire_struct! { WireType2593, 2593, {
     #[serde(rename = "parentWorkspaceId")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
     parent_workspace_id: Optional<String>,
     #[serde(rename = "id")]
@@ -12933,7 +13089,7 @@ wire_struct! { WireType2590, 2590, {
     sync_seq: Optional<i64>,
 } }
 
-wire_struct! { WireType5371, 5371, {
+wire_struct! { WireType5443, 5443, {
     #[serde(rename = "status")]
     status: ServerInfoStatus,
     #[serde(rename = "protocolVersion")] #[serde(default, skip_serializing_if = "Optional::is_missing")]
@@ -13019,15 +13175,11 @@ pub(crate) fn fixture_round_trip(
         "HostsRouteFrameRequest" => round_trip::<HostsRouteFrameRequest>(input),
         "HostsRouteCloseRequest" => round_trip::<HostsRouteCloseRequest>(input),
         "SubscriptionReleaseRequest" => round_trip::<SubscriptionReleaseRequest>(input),
-        "SessionEventsSetSubscriptionRequest" => {
-            round_trip::<SessionEventsSetSubscriptionRequest>(input)
-        }
+        "SessionEventsSetSubscriptionRequest" => round_trip::<SessionEventsSetSubscriptionRequest>(input),
         "AbortRequest" => round_trip::<AbortRequest>(input),
         "FetchAgentsRequest" => round_trip::<FetchAgentsRequest>(input),
         "FetchAgentHistoryRequest" => round_trip::<FetchAgentHistoryRequest>(input),
-        "FetchRecentProviderSessionsRequest" => {
-            round_trip::<FetchRecentProviderSessionsRequest>(input)
-        }
+        "FetchRecentProviderSessionsRequest" => round_trip::<FetchRecentProviderSessionsRequest>(input),
         "FetchWorkspacesRequest" => round_trip::<FetchWorkspacesRequest>(input),
         "FetchWorkspaceRequest" => round_trip::<FetchWorkspaceRequest>(input),
         "ProjectListRequest" => round_trip::<ProjectListRequest>(input),
@@ -13046,14 +13198,10 @@ pub(crate) fn fixture_round_trip(
         "WorkspacePinSetRequest" => round_trip::<WorkspacePinSetRequest>(input),
         "WorkspaceBaseBranchSetRequest" => round_trip::<WorkspaceBaseBranchSetRequest>(input),
         "WorkspaceLabelListRequest" => round_trip::<WorkspaceLabelListRequest>(input),
-        "WorkspaceLabelAssignmentSetRequest" => {
-            round_trip::<WorkspaceLabelAssignmentSetRequest>(input)
-        }
+        "WorkspaceLabelAssignmentSetRequest" => round_trip::<WorkspaceLabelAssignmentSetRequest>(input),
         "WorkspaceLabelUpdateRequest" => round_trip::<WorkspaceLabelUpdateRequest>(input),
         "WorkspaceLabelDeleteRequest" => round_trip::<WorkspaceLabelDeleteRequest>(input),
-        "WorkspaceLabelDeleteInspectRequest" => {
-            round_trip::<WorkspaceLabelDeleteInspectRequest>(input)
-        }
+        "WorkspaceLabelDeleteInspectRequest" => round_trip::<WorkspaceLabelDeleteInspectRequest>(input),
         "WorkspaceRecoveryInspectRequest" => round_trip::<WorkspaceRecoveryInspectRequest>(input),
         "WorkspaceRecoveryRestoreRequest" => round_trip::<WorkspaceRecoveryRestoreRequest>(input),
         "WorkspaceArchiveListRequest" => round_trip::<WorkspaceArchiveListRequest>(input),
@@ -13094,9 +13242,7 @@ pub(crate) fn fixture_round_trip(
         "AgentQueueWithdrawRequest" => round_trip::<AgentQueueWithdrawRequest>(input),
         "AgentQueuePromoteRequest" => round_trip::<AgentQueuePromoteRequest>(input),
         "ProviderSubagentTimelineRequest" => round_trip::<ProviderSubagentTimelineRequest>(input),
-        "SetAgentTimelineSubscriptionRequest" => {
-            round_trip::<SetAgentTimelineSubscriptionRequest>(input)
-        }
+        "SetAgentTimelineSubscriptionRequest" => round_trip::<SetAgentTimelineSubscriptionRequest>(input),
         "AgentForkContextRequest" => round_trip::<AgentForkContextRequest>(input),
         "SetAgentModeRequest" => round_trip::<SetAgentModeRequest>(input),
         "SetAgentModelRequest" => round_trip::<SetAgentModelRequest>(input),
@@ -13122,18 +13268,12 @@ pub(crate) fn fixture_round_trip(
         "CheckoutPrCreateRequest" => round_trip::<CheckoutPrCreateRequest>(input),
         "CheckoutPrMergeRequest" => round_trip::<CheckoutPrMergeRequest>(input),
         "CheckoutForgeSetAutoMergeRequest" => round_trip::<CheckoutForgeSetAutoMergeRequest>(input),
-        "CheckoutGithubSetAutoMergeRequest" => {
-            round_trip::<CheckoutGithubSetAutoMergeRequest>(input)
-        }
+        "CheckoutGithubSetAutoMergeRequest" => round_trip::<CheckoutGithubSetAutoMergeRequest>(input),
         "CheckoutCommitsListRequest" => round_trip::<CheckoutCommitsListRequest>(input),
         "CheckoutWorktreesListRequest" => round_trip::<CheckoutWorktreesListRequest>(input),
         "CheckoutCommitFileDiffRequest" => round_trip::<CheckoutCommitFileDiffRequest>(input),
-        "CheckoutForgeGetCheckDetailsRequest" => {
-            round_trip::<CheckoutForgeGetCheckDetailsRequest>(input)
-        }
-        "CheckoutGithubGetCheckDetailsRequest" => {
-            round_trip::<CheckoutGithubGetCheckDetailsRequest>(input)
-        }
+        "CheckoutForgeGetCheckDetailsRequest" => round_trip::<CheckoutForgeGetCheckDetailsRequest>(input),
+        "CheckoutGithubGetCheckDetailsRequest" => round_trip::<CheckoutGithubGetCheckDetailsRequest>(input),
         "CheckoutPrStatusRequest" => round_trip::<CheckoutPrStatusRequest>(input),
         "CheckoutSwitchBranchRequest" => round_trip::<CheckoutSwitchBranchRequest>(input),
         "CheckoutRenameBranchRequest" => round_trip::<CheckoutRenameBranchRequest>(input),
@@ -13177,14 +13317,13 @@ pub(crate) fn fixture_round_trip(
         "WorkspaceScriptStartRequest" => round_trip::<WorkspaceScriptStartRequest>(input),
         "WorkspaceScriptStopRequest" => round_trip::<WorkspaceScriptStopRequest>(input),
         "WorkspaceScriptTunnelOpenRequest" => round_trip::<WorkspaceScriptTunnelOpenRequest>(input),
-        "WorkspaceScriptTunnelCloseRequest" => {
-            round_trip::<WorkspaceScriptTunnelCloseRequest>(input)
-        }
+        "WorkspaceScriptTunnelCloseRequest" => round_trip::<WorkspaceScriptTunnelCloseRequest>(input),
         "SubscribeTerminalRequest" => round_trip::<SubscribeTerminalRequest>(input),
         "UnsubscribeTerminalRequest" => round_trip::<UnsubscribeTerminalRequest>(input),
         "TerminalInput" => round_trip::<TerminalInput>(input),
         "KillTerminalRequest" => round_trip::<KillTerminalRequest>(input),
         "CaptureTerminalRequest" => round_trip::<CaptureTerminalRequest>(input),
+        "ClientSessionMessageScheduleList" => round_trip::<ClientSessionMessageScheduleList>(input),
         "DaemonClientsListResponse" => round_trip::<DaemonClientsListResponse>(input),
         "DaemonClientsChanged" => round_trip::<DaemonClientsChanged>(input),
         "HostsListResponse" => round_trip::<HostsListResponse>(input),
@@ -13197,9 +13336,7 @@ pub(crate) fn fixture_round_trip(
         "HostsRouteFrame" => round_trip::<HostsRouteFrame>(input),
         "HostsRouteClosed" => round_trip::<HostsRouteClosed>(input),
         "SubscriptionReleaseResponse" => round_trip::<SubscriptionReleaseResponse>(input),
-        "SessionEventsSetSubscriptionResponse" => {
-            round_trip::<SessionEventsSetSubscriptionResponse>(input)
-        }
+        "SessionEventsSetSubscriptionResponse" => round_trip::<SessionEventsSetSubscriptionResponse>(input),
         "AgentTimelineAppendResponse" => round_trip::<AgentTimelineAppendResponse>(input),
         "AssistantChunk" => round_trip::<AssistantChunk>(input),
         "Status" => round_trip::<Status>(input),
@@ -13210,14 +13347,10 @@ pub(crate) fn fixture_round_trip(
         "WorkspaceUpdate" => round_trip::<WorkspaceUpdate>(input),
         "WorkspaceLabelListResponse" => round_trip::<WorkspaceLabelListResponse>(input),
         "WorkspaceLabelUpdate" => round_trip::<WorkspaceLabelUpdate>(input),
-        "WorkspaceLabelAssignmentSetResponse" => {
-            round_trip::<WorkspaceLabelAssignmentSetResponse>(input)
-        }
+        "WorkspaceLabelAssignmentSetResponse" => round_trip::<WorkspaceLabelAssignmentSetResponse>(input),
         "WorkspaceLabelUpdateResponse" => round_trip::<WorkspaceLabelUpdateResponse>(input),
         "WorkspaceLabelDeleteResponse" => round_trip::<WorkspaceLabelDeleteResponse>(input),
-        "WorkspaceLabelDeleteInspectResponse" => {
-            round_trip::<WorkspaceLabelDeleteInspectResponse>(input)
-        }
+        "WorkspaceLabelDeleteInspectResponse" => round_trip::<WorkspaceLabelDeleteInspectResponse>(input),
         "ProjectUpdate" => round_trip::<ProjectUpdate>(input),
         "ProjectListResponse" => round_trip::<ProjectListResponse>(input),
         "ProjectSuggestionsResponse" => round_trip::<ProjectSuggestionsResponse>(input),
@@ -13230,9 +13363,7 @@ pub(crate) fn fixture_round_trip(
         "AgentStatus2" => round_trip::<AgentStatus2>(input),
         "FetchAgentsResponse" => round_trip::<FetchAgentsResponse>(input),
         "FetchAgentHistoryResponse" => round_trip::<FetchAgentHistoryResponse>(input),
-        "FetchRecentProviderSessionsResponse" => {
-            round_trip::<FetchRecentProviderSessionsResponse>(input)
-        }
+        "FetchRecentProviderSessionsResponse" => round_trip::<FetchRecentProviderSessionsResponse>(input),
         "FetchWorkspacesResponse" => round_trip::<FetchWorkspacesResponse>(input),
         "FetchWorkspaceResponse" => round_trip::<FetchWorkspaceResponse>(input),
         "ProjectAddResponse" => round_trip::<ProjectAddResponse>(input),
@@ -13242,12 +13373,8 @@ pub(crate) fn fixture_round_trip(
         "WorkspaceScriptListResponse" => round_trip::<WorkspaceScriptListResponse>(input),
         "WorkspaceScriptStartResponse" => round_trip::<WorkspaceScriptStartResponse>(input),
         "WorkspaceScriptStopResponse" => round_trip::<WorkspaceScriptStopResponse>(input),
-        "WorkspaceScriptTunnelOpenResponse" => {
-            round_trip::<WorkspaceScriptTunnelOpenResponse>(input)
-        }
-        "WorkspaceScriptTunnelCloseResponse" => {
-            round_trip::<WorkspaceScriptTunnelCloseResponse>(input)
-        }
+        "WorkspaceScriptTunnelOpenResponse" => round_trip::<WorkspaceScriptTunnelOpenResponse>(input),
+        "WorkspaceScriptTunnelCloseResponse" => round_trip::<WorkspaceScriptTunnelCloseResponse>(input),
         "ArchiveWorkspaceResponse" => round_trip::<ArchiveWorkspaceResponse>(input),
         "FetchAgentResponse" => round_trip::<FetchAgentResponse>(input),
         "FetchAgentTimelineResponse" => round_trip::<FetchAgentTimelineResponse>(input),
@@ -13265,9 +13392,7 @@ pub(crate) fn fixture_round_trip(
         "AgentQueueWithdrawResponse" => round_trip::<AgentQueueWithdrawResponse>(input),
         "AgentQueuePromoteResponse" => round_trip::<AgentQueuePromoteResponse>(input),
         "AgentQueueUpdate" => round_trip::<AgentQueueUpdate>(input),
-        "SetAgentTimelineSubscriptionResponse" => {
-            round_trip::<SetAgentTimelineSubscriptionResponse>(input)
-        }
+        "SetAgentTimelineSubscriptionResponse" => round_trip::<SetAgentTimelineSubscriptionResponse>(input),
         "AgentAttentionRequired" => round_trip::<AgentAttentionRequired>(input),
         "AgentForkContextResponse" => round_trip::<AgentForkContextResponse>(input),
         "CancelAgentResponse" => round_trip::<CancelAgentResponse>(input),
@@ -13287,9 +13412,7 @@ pub(crate) fn fixture_round_trip(
         "DaemonAuthPasswordSetResponse" => round_trip::<DaemonAuthPasswordSetResponse>(input),
         "GetDaemonConfigResponse" => round_trip::<GetDaemonConfigResponse>(input),
         "SetDaemonConfigResponse" => round_trip::<SetDaemonConfigResponse>(input),
-        "DaemonSessionMessageReadProjectConfigResponse" => {
-            round_trip::<DaemonSessionMessageReadProjectConfigResponse>(input)
-        }
+        "DaemonSessionMessageReadProjectConfigResponse" => round_trip::<DaemonSessionMessageReadProjectConfigResponse>(input),
         "SetAgentModeResponse" => round_trip::<SetAgentModeResponse>(input),
         "SetAgentModelResponse" => round_trip::<SetAgentModelResponse>(input),
         "SetAgentThinkingResponse" => round_trip::<SetAgentThinkingResponse>(input),
@@ -13331,21 +13454,13 @@ pub(crate) fn fixture_round_trip(
         "CheckoutDiscardChangesResponse" => round_trip::<CheckoutDiscardChangesResponse>(input),
         "CheckoutPrCreateResponse" => round_trip::<CheckoutPrCreateResponse>(input),
         "CheckoutPrMergeResponse" => round_trip::<CheckoutPrMergeResponse>(input),
-        "CheckoutForgeSetAutoMergeResponse" => {
-            round_trip::<CheckoutForgeSetAutoMergeResponse>(input)
-        }
-        "CheckoutGithubSetAutoMergeResponse" => {
-            round_trip::<CheckoutGithubSetAutoMergeResponse>(input)
-        }
+        "CheckoutForgeSetAutoMergeResponse" => round_trip::<CheckoutForgeSetAutoMergeResponse>(input),
+        "CheckoutGithubSetAutoMergeResponse" => round_trip::<CheckoutGithubSetAutoMergeResponse>(input),
         "CheckoutCommitsListResponse" => round_trip::<CheckoutCommitsListResponse>(input),
         "CheckoutWorktreesListResponse" => round_trip::<CheckoutWorktreesListResponse>(input),
         "CheckoutCommitFileDiffResponse" => round_trip::<CheckoutCommitFileDiffResponse>(input),
-        "CheckoutForgeGetCheckDetailsResponse" => {
-            round_trip::<CheckoutForgeGetCheckDetailsResponse>(input)
-        }
-        "CheckoutGithubGetCheckDetailsResponse" => {
-            round_trip::<CheckoutGithubGetCheckDetailsResponse>(input)
-        }
+        "CheckoutForgeGetCheckDetailsResponse" => round_trip::<CheckoutForgeGetCheckDetailsResponse>(input),
+        "CheckoutGithubGetCheckDetailsResponse" => round_trip::<CheckoutGithubGetCheckDetailsResponse>(input),
         "CheckoutPrStatusResponse" => round_trip::<CheckoutPrStatusResponse>(input),
         "CheckoutSwitchBranchResponse" => round_trip::<CheckoutSwitchBranchResponse>(input),
         "CheckoutRenameBranchResponse" => round_trip::<CheckoutRenameBranchResponse>(input),
@@ -13382,6 +13497,7 @@ pub(crate) fn fixture_round_trip(
         "CaptureTerminalResponse" => round_trip::<CaptureTerminalResponse>(input),
         "TerminalStreamExit" => round_trip::<TerminalStreamExit>(input),
         "TerminalAttentionRequired" => round_trip::<TerminalAttentionRequired>(input),
+        "DaemonSessionMessageScheduleListResponse" => round_trip::<DaemonSessionMessageScheduleListResponse>(input),
         "WSPing" => round_trip::<WSPing>(input),
         "DaemonPermission" => round_trip::<DaemonPermission>(input),
         "HelloProducer" => round_trip::<HelloProducer>(input),
@@ -13404,17 +13520,13 @@ pub(crate) fn fixture_round_trip(
         "FetchAgentsRequestOrder" => round_trip::<FetchAgentsRequestOrder>(input),
         "FetchAgentsRequestSortItem" => round_trip::<FetchAgentsRequestSortItem>(input),
         "FetchAgentsRequestSortItemKey" => round_trip::<FetchAgentsRequestSortItemKey>(input),
-        "FetchAgentsRequestSortItemDirection" => {
-            round_trip::<FetchAgentsRequestSortItemDirection>(input)
-        }
+        "FetchAgentsRequestSortItemDirection" => round_trip::<FetchAgentsRequestSortItemDirection>(input),
         "FetchAgentsRequestPage" => round_trip::<FetchAgentsRequestPage>(input),
         "FetchAgentsRequestSubscribe" => round_trip::<FetchAgentsRequestSubscribe>(input),
         "FetchAgentsRequestSync" => round_trip::<FetchAgentsRequestSync>(input),
         "FetchWorkspacesRequestFilter" => round_trip::<FetchWorkspacesRequestFilter>(input),
         "FetchWorkspacesRequestSortItem" => round_trip::<FetchWorkspacesRequestSortItem>(input),
-        "FetchWorkspacesRequestSortItemKey" => {
-            round_trip::<FetchWorkspacesRequestSortItemKey>(input)
-        }
+        "FetchWorkspacesRequestSortItemKey" => round_trip::<FetchWorkspacesRequestSortItemKey>(input),
         "ProjectIconSource" => round_trip::<ProjectIconSource>(input),
         "ProjectIconSourceAutomatic" => round_trip::<ProjectIconSourceAutomatic>(input),
         "ProjectIconSourceUpload" => round_trip::<ProjectIconSourceUpload>(input),
@@ -13422,18 +13534,14 @@ pub(crate) fn fixture_round_trip(
         "WorkspaceLabelDefinition" => round_trip::<WorkspaceLabelDefinition>(input),
         "WorkspaceLabelColor" => round_trip::<WorkspaceLabelColor>(input),
         "AgentActiveTurnBehavior" => round_trip::<AgentActiveTurnBehavior>(input),
-        "SendAgentMessageRequestImagesItem" => {
-            round_trip::<SendAgentMessageRequestImagesItem>(input)
-        }
+        "SendAgentMessageRequestImagesItem" => round_trip::<SendAgentMessageRequestImagesItem>(input),
         "ForgeChangeRequestAttachment" => round_trip::<ForgeChangeRequestAttachment>(input),
         "ForgeIssueAttachment" => round_trip::<ForgeIssueAttachment>(input),
         "GitHubPrAttachment" => round_trip::<GitHubPrAttachment>(input),
         "GitHubIssueAttachment" => round_trip::<GitHubIssueAttachment>(input),
         "TextAttachment" => round_trip::<TextAttachment>(input),
         "WireType556" => round_trip::<WireType556>(input),
-        "ExternalResourceAttachmentMetadata" => {
-            round_trip::<ExternalResourceAttachmentMetadata>(input)
-        }
+        "ExternalResourceAttachmentMetadata" => round_trip::<ExternalResourceAttachmentMetadata>(input),
         "ReviewAttachment" => round_trip::<ReviewAttachment>(input),
         "ReviewAttachmentMode" => round_trip::<ReviewAttachmentMode>(input),
         "ReviewAttachmentComment" => round_trip::<ReviewAttachmentComment>(input),
@@ -13449,124 +13557,56 @@ pub(crate) fn fixture_round_trip(
         "MutableDaemonToolsConfigPatch" => round_trip::<MutableDaemonToolsConfigPatch>(input),
         "MutableDaemonToolGroups" => round_trip::<MutableDaemonToolGroups>(input),
         "MutableDaemonConfigPatchUsage" => round_trip::<MutableDaemonConfigPatchUsage>(input),
-        "MutableDaemonConfigPatchBrowserTools" => {
-            round_trip::<MutableDaemonConfigPatchBrowserTools>(input)
-        }
-        "MutableDaemonConfigPatchProvidersValue" => {
-            round_trip::<MutableDaemonConfigPatchProvidersValue>(input)
-        }
-        "MutableDaemonConfigPatchProvidersValuePaseoTools" => {
-            round_trip::<MutableDaemonConfigPatchProvidersValuePaseoTools>(input)
-        }
-        "MutableDaemonConfigPatchProvidersValueAdditionalModelsItem" => {
-            round_trip::<MutableDaemonConfigPatchProvidersValueAdditionalModelsItem>(input)
-        }
-        "MutableDaemonConfigPatchMetadataGeneration" => {
-            round_trip::<MutableDaemonConfigPatchMetadataGeneration>(input)
-        }
-        "MutableDaemonConfigPatchMetadataGenerationProvidersItem" => {
-            round_trip::<MutableDaemonConfigPatchMetadataGenerationProvidersItem>(input)
-        }
+        "MutableDaemonConfigPatchBrowserTools" => round_trip::<MutableDaemonConfigPatchBrowserTools>(input),
+        "MutableDaemonConfigPatchProvidersValue" => round_trip::<MutableDaemonConfigPatchProvidersValue>(input),
+        "MutableDaemonConfigPatchProvidersValuePaseoTools" => round_trip::<MutableDaemonConfigPatchProvidersValuePaseoTools>(input),
+        "MutableDaemonConfigPatchProvidersValueAdditionalModelsItem" => round_trip::<MutableDaemonConfigPatchProvidersValueAdditionalModelsItem>(input),
+        "MutableDaemonConfigPatchMetadataGeneration" => round_trip::<MutableDaemonConfigPatchMetadataGeneration>(input),
+        "MutableDaemonConfigPatchMetadataGenerationProvidersItem" => round_trip::<MutableDaemonConfigPatchMetadataGenerationProvidersItem>(input),
         "TerminalProfile" => round_trip::<TerminalProfile>(input),
         "AgentProfile" => round_trip::<AgentProfile>(input),
         "PluginSource" => round_trip::<PluginSource>(input),
         "DirectoryPluginSource" => round_trip::<DirectoryPluginSource>(input),
         "MutableDaemonConfigPatchFeatures" => round_trip::<MutableDaemonConfigPatchFeatures>(input),
-        "MutableDaemonConfigPatchFeaturesDictation" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesDictation>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesDictationStt" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesDictationStt>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesDictationSttVariant1" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant1>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesDictationSttVariant2" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant2>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesDictationSttVariant3" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant3>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesDictationSttVariant4" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant4>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceMode" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceMode>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceModeTts" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTts>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant1" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant1>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant2" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant2>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant4" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant4>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceModeLlm" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeLlm>(input)
-        }
-        "MutableDaemonConfigPatchFeaturesVoiceModeTurnDetection" => {
-            round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTurnDetection>(input)
-        }
+        "MutableDaemonConfigPatchFeaturesDictation" => round_trip::<MutableDaemonConfigPatchFeaturesDictation>(input),
+        "MutableDaemonConfigPatchFeaturesDictationStt" => round_trip::<MutableDaemonConfigPatchFeaturesDictationStt>(input),
+        "MutableDaemonConfigPatchFeaturesDictationSttVariant1" => round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant1>(input),
+        "MutableDaemonConfigPatchFeaturesDictationSttVariant2" => round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant2>(input),
+        "MutableDaemonConfigPatchFeaturesDictationSttVariant3" => round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant3>(input),
+        "MutableDaemonConfigPatchFeaturesDictationSttVariant4" => round_trip::<MutableDaemonConfigPatchFeaturesDictationSttVariant4>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceMode" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceMode>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceModeTts" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTts>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant1" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant1>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant2" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant2>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant4" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTtsVariant4>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceModeLlm" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeLlm>(input),
+        "MutableDaemonConfigPatchFeaturesVoiceModeTurnDetection" => round_trip::<MutableDaemonConfigPatchFeaturesVoiceModeTurnDetection>(input),
         "AgentSessionConfigToolPolicy" => round_trip::<AgentSessionConfigToolPolicy>(input),
-        "AgentSessionConfigToolPolicyPreapprovedItem" => {
-            round_trip::<AgentSessionConfigToolPolicyPreapprovedItem>(input)
-        }
-        "AgentSessionConfigToolPolicyPreapprovedItemMcp" => {
-            round_trip::<AgentSessionConfigToolPolicyPreapprovedItemMcp>(input)
-        }
-        "AgentSessionConfigToolPolicyPreapprovedItemTool" => {
-            round_trip::<AgentSessionConfigToolPolicyPreapprovedItemTool>(input)
-        }
-        "AgentSessionConfigToolPolicyUnmatched" => {
-            round_trip::<AgentSessionConfigToolPolicyUnmatched>(input)
-        }
-        "AgentSessionConfigMcpServersValue" => {
-            round_trip::<AgentSessionConfigMcpServersValue>(input)
-        }
-        "AgentSessionConfigMcpServersValueStdio" => {
-            round_trip::<AgentSessionConfigMcpServersValueStdio>(input)
-        }
-        "AgentSessionConfigMcpServersValueHttp" => {
-            round_trip::<AgentSessionConfigMcpServersValueHttp>(input)
-        }
-        "AgentSessionConfigMcpServersValueSse" => {
-            round_trip::<AgentSessionConfigMcpServersValueSse>(input)
-        }
+        "AgentSessionConfigToolPolicyPreapprovedItem" => round_trip::<AgentSessionConfigToolPolicyPreapprovedItem>(input),
+        "AgentSessionConfigToolPolicyPreapprovedItemMcp" => round_trip::<AgentSessionConfigToolPolicyPreapprovedItemMcp>(input),
+        "AgentSessionConfigToolPolicyPreapprovedItemTool" => round_trip::<AgentSessionConfigToolPolicyPreapprovedItemTool>(input),
+        "AgentSessionConfigToolPolicyUnmatched" => round_trip::<AgentSessionConfigToolPolicyUnmatched>(input),
+        "AgentSessionConfigMcpServersValue" => round_trip::<AgentSessionConfigMcpServersValue>(input),
+        "AgentSessionConfigMcpServersValueStdio" => round_trip::<AgentSessionConfigMcpServersValueStdio>(input),
+        "AgentSessionConfigMcpServersValueHttp" => round_trip::<AgentSessionConfigMcpServersValueHttp>(input),
+        "AgentSessionConfigMcpServersValueSse" => round_trip::<AgentSessionConfigMcpServersValueSse>(input),
         "CreateAgentRequestGit" => round_trip::<CreateAgentRequestGit>(input),
         "CreateAgentRequestGitAction" => round_trip::<CreateAgentRequestGitAction>(input),
         "ChangeRequestCheckoutSource" => round_trip::<ChangeRequestCheckoutSource>(input),
         "CreateAgentWorktreeTarget" => round_trip::<CreateAgentWorktreeTarget>(input),
-        "CreateAgentWorktreeTargetBranchOff" => {
-            round_trip::<CreateAgentWorktreeTargetBranchOff>(input)
-        }
-        "CreateAgentWorktreeTargetCheckoutBranch" => {
-            round_trip::<CreateAgentWorktreeTargetCheckoutBranch>(input)
-        }
-        "CreateAgentWorktreeTargetCheckoutPr" => {
-            round_trip::<CreateAgentWorktreeTargetCheckoutPr>(input)
-        }
-        "ListProviderFeaturesRequestDraftConfig" => {
-            round_trip::<ListProviderFeaturesRequestDraftConfig>(input)
-        }
+        "CreateAgentWorktreeTargetBranchOff" => round_trip::<CreateAgentWorktreeTargetBranchOff>(input),
+        "CreateAgentWorktreeTargetCheckoutBranch" => round_trip::<CreateAgentWorktreeTargetCheckoutBranch>(input),
+        "CreateAgentWorktreeTargetCheckoutPr" => round_trip::<CreateAgentWorktreeTargetCheckoutPr>(input),
+        "ListProviderFeaturesRequestDraftConfig" => round_trip::<ListProviderFeaturesRequestDraftConfig>(input),
         "ResumeAgentRequestHandle" => round_trip::<ResumeAgentRequestHandle>(input),
         "ResumeAgentRequestOverrides" => round_trip::<ResumeAgentRequestOverrides>(input),
-        "FetchAgentTimelineRequestDirection" => {
-            round_trip::<FetchAgentTimelineRequestDirection>(input)
-        }
+        "FetchAgentTimelineRequestDirection" => round_trip::<FetchAgentTimelineRequestDirection>(input),
         "AgentTimelineCursor" => round_trip::<AgentTimelineCursor>(input),
-        "FetchAgentTimelineRequestProjection" => {
-            round_trip::<FetchAgentTimelineRequestProjection>(input)
-        }
+        "FetchAgentTimelineRequestProjection" => round_trip::<FetchAgentTimelineRequestProjection>(input),
         "AgentQueueSyncRequestArgs" => round_trip::<AgentQueueSyncRequestArgs>(input),
         "AgentQueueSyncRequestSync" => round_trip::<AgentQueueSyncRequestSync>(input),
         "AgentQueueSyncRequestPage" => round_trip::<AgentQueueSyncRequestPage>(input),
-        "AgentQueueSyncRequestPageDirection" => {
-            round_trip::<AgentQueueSyncRequestPageDirection>(input)
-        }
+        "AgentQueueSyncRequestPageDirection" => round_trip::<AgentQueueSyncRequestPageDirection>(input),
         "ActiveTurnBehavior" => round_trip::<ActiveTurnBehavior>(input),
         "AgentConfigApply" => round_trip::<AgentConfigApply>(input),
         "AgentRewindMode" => round_trip::<AgentRewindMode>(input),
@@ -13579,34 +13619,22 @@ pub(crate) fn fixture_round_trip(
         "DiffEndpointEmpty" => round_trip::<DiffEndpointEmpty>(input),
         "CheckoutDiffGetRequestCompare" => round_trip::<CheckoutDiffGetRequestCompare>(input),
         "CheckoutMergeRequestStrategy" => round_trip::<CheckoutMergeRequestStrategy>(input),
-        "CheckoutPrMergeRequestMergeMethod" => {
-            round_trip::<CheckoutPrMergeRequestMergeMethod>(input)
-        }
+        "CheckoutPrMergeRequestMergeMethod" => round_trip::<CheckoutPrMergeRequestMergeMethod>(input),
         "ForgeSearchKind" => round_trip::<ForgeSearchKind>(input),
-        "DirectorySuggestionsRequestMatchMode" => {
-            round_trip::<DirectorySuggestionsRequestMatchMode>(input)
-        }
+        "DirectorySuggestionsRequestMatchMode" => round_trip::<DirectorySuggestionsRequestMatchMode>(input),
         "PaseoWorktreeArchiveRequestScope" => round_trip::<PaseoWorktreeArchiveRequestScope>(input),
         "FirstAgentContext" => round_trip::<FirstAgentContext>(input),
         "WorkspaceInitialAgent" => round_trip::<WorkspaceInitialAgent>(input),
         "WorkspaceCreateRequestSource" => round_trip::<WorkspaceCreateRequestSource>(input),
-        "WorkspaceCreateRequestSourceDirectory" => {
-            round_trip::<WorkspaceCreateRequestSourceDirectory>(input)
-        }
-        "WorkspaceCreateRequestSourceWorktree" => {
-            round_trip::<WorkspaceCreateRequestSourceWorktree>(input)
-        }
+        "WorkspaceCreateRequestSourceDirectory" => round_trip::<WorkspaceCreateRequestSourceDirectory>(input),
+        "WorkspaceCreateRequestSourceWorktree" => round_trip::<WorkspaceCreateRequestSourceWorktree>(input),
         "CreationSubscribeRequestKind" => round_trip::<CreationSubscribeRequestKind>(input),
-        "WorkspaceClearAttentionRequestWorkspaceId" => {
-            round_trip::<WorkspaceClearAttentionRequestWorkspaceId>(input)
-        }
+        "WorkspaceClearAttentionRequestWorkspaceId" => round_trip::<WorkspaceClearAttentionRequestWorkspaceId>(input),
         "ClientHeartbeatDeviceType" => round_trip::<ClientHeartbeatDeviceType>(input),
         "TerminalDefaultColors" => round_trip::<TerminalDefaultColors>(input),
         "CreateTerminalRequestSize" => round_trip::<CreateTerminalRequestSize>(input),
         "SubscribeTerminalRequestRestore" => round_trip::<SubscribeTerminalRequestRestore>(input),
-        "SubscribeTerminalRequestRestoreMode" => {
-            round_trip::<SubscribeTerminalRequestRestoreMode>(input)
-        }
+        "SubscribeTerminalRequestRestoreMode" => round_trip::<SubscribeTerminalRequestRestoreMode>(input),
         "TerminalInputMessage" => round_trip::<TerminalInputMessage>(input),
         "TerminalInputMessageInput" => round_trip::<TerminalInputMessageInput>(input),
         "TerminalInputMessageResize" => round_trip::<TerminalInputMessageResize>(input),
@@ -13634,15 +13662,9 @@ pub(crate) fn fixture_round_trip(
         "HostsRouteOpenResponsePayload" => round_trip::<HostsRouteOpenResponsePayload>(input),
         "HostsRouteFramePayload" => round_trip::<HostsRouteFramePayload>(input),
         "HostsRouteClosedPayload" => round_trip::<HostsRouteClosedPayload>(input),
-        "SubscriptionReleaseResponsePayload" => {
-            round_trip::<SubscriptionReleaseResponsePayload>(input)
-        }
-        "SessionEventsSetSubscriptionResponsePayload" => {
-            round_trip::<SessionEventsSetSubscriptionResponsePayload>(input)
-        }
-        "AgentTimelineAppendResponsePayload" => {
-            round_trip::<AgentTimelineAppendResponsePayload>(input)
-        }
+        "SubscriptionReleaseResponsePayload" => round_trip::<SubscriptionReleaseResponsePayload>(input),
+        "SessionEventsSetSubscriptionResponsePayload" => round_trip::<SessionEventsSetSubscriptionResponsePayload>(input),
+        "AgentTimelineAppendResponsePayload" => round_trip::<AgentTimelineAppendResponsePayload>(input),
         "AssistantChunkPayload" => round_trip::<AssistantChunkPayload>(input),
         "StatusPayload" => round_trip::<StatusPayload>(input),
         "PongPayload" => round_trip::<PongPayload>(input),
@@ -13667,72 +13689,30 @@ pub(crate) fn fixture_round_trip(
         "AgentPermissionRequestMcp" => round_trip::<AgentPermissionRequestMcp>(input),
         "AgentPermissionRequestKind" => round_trip::<AgentPermissionRequestKind>(input),
         "AgentPermissionRequestDetail" => round_trip::<AgentPermissionRequestDetail>(input),
-        "AgentPermissionRequestDetailWorktreeSetup" => {
-            round_trip::<AgentPermissionRequestDetailWorktreeSetup>(input)
-        }
-        "AgentPermissionRequestDetailWorktreeSetupCommandsItem" => {
-            round_trip::<AgentPermissionRequestDetailWorktreeSetupCommandsItem>(input)
-        }
-        "AgentPermissionRequestDetailWorktreeSetupCommandsItemStatus" => {
-            round_trip::<AgentPermissionRequestDetailWorktreeSetupCommandsItemStatus>(input)
-        }
-        "AgentPermissionRequestDetailShell" => {
-            round_trip::<AgentPermissionRequestDetailShell>(input)
-        }
+        "AgentPermissionRequestDetailWorktreeSetup" => round_trip::<AgentPermissionRequestDetailWorktreeSetup>(input),
+        "AgentPermissionRequestDetailWorktreeSetupCommandsItem" => round_trip::<AgentPermissionRequestDetailWorktreeSetupCommandsItem>(input),
+        "AgentPermissionRequestDetailWorktreeSetupCommandsItemStatus" => round_trip::<AgentPermissionRequestDetailWorktreeSetupCommandsItemStatus>(input),
+        "AgentPermissionRequestDetailShell" => round_trip::<AgentPermissionRequestDetailShell>(input),
         "AgentPermissionRequestDetailRead" => round_trip::<AgentPermissionRequestDetailRead>(input),
         "AgentPermissionRequestDetailEdit" => round_trip::<AgentPermissionRequestDetailEdit>(input),
-        "AgentPermissionRequestDetailWrite" => {
-            round_trip::<AgentPermissionRequestDetailWrite>(input)
-        }
-        "AgentPermissionRequestDetailSearch" => {
-            round_trip::<AgentPermissionRequestDetailSearch>(input)
-        }
-        "AgentPermissionRequestDetailSearchToolName" => {
-            round_trip::<AgentPermissionRequestDetailSearchToolName>(input)
-        }
-        "AgentPermissionRequestDetailSearchWebResultsItem" => {
-            round_trip::<AgentPermissionRequestDetailSearchWebResultsItem>(input)
-        }
-        "AgentPermissionRequestDetailSearchMode" => {
-            round_trip::<AgentPermissionRequestDetailSearchMode>(input)
-        }
-        "AgentPermissionRequestDetailFetch" => {
-            round_trip::<AgentPermissionRequestDetailFetch>(input)
-        }
-        "AgentPermissionRequestDetailSubAgent" => {
-            round_trip::<AgentPermissionRequestDetailSubAgent>(input)
-        }
-        "AgentPermissionRequestDetailSubAgentActionsItem" => {
-            round_trip::<AgentPermissionRequestDetailSubAgentActionsItem>(input)
-        }
-        "AgentPermissionRequestDetailPlainText" => {
-            round_trip::<AgentPermissionRequestDetailPlainText>(input)
-        }
-        "AgentPermissionRequestDetailPlainTextIcon" => {
-            round_trip::<AgentPermissionRequestDetailPlainTextIcon>(input)
-        }
+        "AgentPermissionRequestDetailWrite" => round_trip::<AgentPermissionRequestDetailWrite>(input),
+        "AgentPermissionRequestDetailSearch" => round_trip::<AgentPermissionRequestDetailSearch>(input),
+        "AgentPermissionRequestDetailSearchToolName" => round_trip::<AgentPermissionRequestDetailSearchToolName>(input),
+        "AgentPermissionRequestDetailSearchWebResultsItem" => round_trip::<AgentPermissionRequestDetailSearchWebResultsItem>(input),
+        "AgentPermissionRequestDetailSearchMode" => round_trip::<AgentPermissionRequestDetailSearchMode>(input),
+        "AgentPermissionRequestDetailFetch" => round_trip::<AgentPermissionRequestDetailFetch>(input),
+        "AgentPermissionRequestDetailSubAgent" => round_trip::<AgentPermissionRequestDetailSubAgent>(input),
+        "AgentPermissionRequestDetailSubAgentActionsItem" => round_trip::<AgentPermissionRequestDetailSubAgentActionsItem>(input),
+        "AgentPermissionRequestDetailPlainText" => round_trip::<AgentPermissionRequestDetailPlainText>(input),
+        "AgentPermissionRequestDetailPlainTextIcon" => round_trip::<AgentPermissionRequestDetailPlainTextIcon>(input),
         "AgentPermissionRequestDetailPlan" => round_trip::<AgentPermissionRequestDetailPlan>(input),
-        "AgentPermissionRequestDetailUnknown" => {
-            round_trip::<AgentPermissionRequestDetailUnknown>(input)
-        }
-        "AgentPermissionRequestDetailUnknownInput" => {
-            round_trip::<AgentPermissionRequestDetailUnknownInput>(input)
-        }
-        "AgentPermissionRequestDetailUnknownInputVariant6" => {
-            round_trip::<AgentPermissionRequestDetailUnknownInputVariant6>(input)
-        }
-        "AgentPermissionRequestActionsItem" => {
-            round_trip::<AgentPermissionRequestActionsItem>(input)
-        }
-        "AgentPermissionRequestActionsItemBehavior" => {
-            round_trip::<AgentPermissionRequestActionsItemBehavior>(input)
-        }
-        "AgentPermissionRequestActionsItemVariant" => {
-            round_trip::<AgentPermissionRequestActionsItemVariant>(input)
-        }
-        "AgentPermissionRequestActionsItemIntent" => {
-            round_trip::<AgentPermissionRequestActionsItemIntent>(input)
-        }
+        "AgentPermissionRequestDetailUnknown" => round_trip::<AgentPermissionRequestDetailUnknown>(input),
+        "AgentPermissionRequestDetailUnknownInput" => round_trip::<AgentPermissionRequestDetailUnknownInput>(input),
+        "AgentPermissionRequestDetailUnknownInputVariant6" => round_trip::<AgentPermissionRequestDetailUnknownInputVariant6>(input),
+        "AgentPermissionRequestActionsItem" => round_trip::<AgentPermissionRequestActionsItem>(input),
+        "AgentPermissionRequestActionsItemBehavior" => round_trip::<AgentPermissionRequestActionsItemBehavior>(input),
+        "AgentPermissionRequestActionsItemVariant" => round_trip::<AgentPermissionRequestActionsItemVariant>(input),
+        "AgentPermissionRequestActionsItemIntent" => round_trip::<AgentPermissionRequestActionsItemIntent>(input),
         "AgentSnapshotRuntimeInfo" => round_trip::<AgentSnapshotRuntimeInfo>(input),
         "AgentSnapshotLastUsage" => round_trip::<AgentSnapshotLastUsage>(input),
         "AgentMetric" => round_trip::<AgentMetric>(input),
@@ -13741,15 +13721,15 @@ pub(crate) fn fixture_round_trip(
         "ProjectPlacement" => round_trip::<ProjectPlacement>(input),
         "ProjectCheckoutLite" => round_trip::<ProjectCheckoutLite>(input),
         "ProjectCheckoutLiteNotGit" => round_trip::<ProjectCheckoutLiteNotGit>(input),
-        "WireType2533" => round_trip::<WireType2533>(input),
+        "WireType2536" => round_trip::<WireType2536>(input),
         "ProjectCheckoutLiteGitNonPaseo" => round_trip::<ProjectCheckoutLiteGitNonPaseo>(input),
-        "WireType2543" => round_trip::<WireType2543>(input),
+        "WireType2546" => round_trip::<WireType2546>(input),
         "ProjectCheckoutLiteGitPaseo" => round_trip::<ProjectCheckoutLiteGitPaseo>(input),
-        "WireType2558" => round_trip::<WireType2558>(input),
+        "WireType2561" => round_trip::<WireType2561>(input),
         "AgentUpdatePayloadRemove" => round_trip::<AgentUpdatePayloadRemove>(input),
         "WorkspaceUpdatePayload" => round_trip::<WorkspaceUpdatePayload>(input),
         "WorkspaceUpdatePayloadUpsert" => round_trip::<WorkspaceUpdatePayloadUpsert>(input),
-        "WireType2590" => round_trip::<WireType2590>(input),
+        "WireType2593" => round_trip::<WireType2593>(input),
         "WorkspaceDescriptorSetupStatus" => round_trip::<WorkspaceDescriptorSetupStatus>(input),
         "WorkspaceDescriptorProjectKind" => round_trip::<WorkspaceDescriptorProjectKind>(input),
         "WorkspaceDescriptorWorkspaceKind" => round_trip::<WorkspaceDescriptorWorkspaceKind>(input),
@@ -13763,91 +13743,43 @@ pub(crate) fn fixture_round_trip(
         "WorkspaceScriptLifecycle" => round_trip::<WorkspaceScriptLifecycle>(input),
         "WorkspaceScriptHealth" => round_trip::<WorkspaceScriptHealth>(input),
         "WorkspaceDescriptorGitRuntime" => round_trip::<WorkspaceDescriptorGitRuntime>(input),
-        "WorkspaceDescriptorGitRuntimeAheadBehind" => {
-            round_trip::<WorkspaceDescriptorGitRuntimeAheadBehind>(input)
-        }
+        "WorkspaceDescriptorGitRuntimeAheadBehind" => round_trip::<WorkspaceDescriptorGitRuntimeAheadBehind>(input),
         "WorkspaceDescriptorGithubRuntime" => round_trip::<WorkspaceDescriptorGithubRuntime>(input),
-        "WorkspaceDescriptorGithubRuntimePullRequest" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimePullRequest>(input)
-        }
-        "WorkspaceDescriptorGithubRuntimePullRequestMergeable" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimePullRequestMergeable>(input)
-        }
-        "WorkspaceDescriptorGithubRuntimePullRequestChecksItem" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimePullRequestChecksItem>(input)
-        }
-        "WorkspaceDescriptorGithubRuntimePullRequestChecksItemStatus" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimePullRequestChecksItemStatus>(input)
-        }
-        "WorkspaceDescriptorGithubRuntimePullRequestChecksStatus" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimePullRequestChecksStatus>(input)
-        }
-        "WorkspaceDescriptorGithubRuntimePullRequestReviewDecision" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimePullRequestReviewDecision>(input)
-        }
-        "WorkspaceDescriptorGithubRuntimeError" => {
-            round_trip::<WorkspaceDescriptorGithubRuntimeError>(input)
-        }
+        "WorkspaceDescriptorGithubRuntimePullRequest" => round_trip::<WorkspaceDescriptorGithubRuntimePullRequest>(input),
+        "WorkspaceDescriptorGithubRuntimePullRequestMergeable" => round_trip::<WorkspaceDescriptorGithubRuntimePullRequestMergeable>(input),
+        "WorkspaceDescriptorGithubRuntimePullRequestChecksItem" => round_trip::<WorkspaceDescriptorGithubRuntimePullRequestChecksItem>(input),
+        "WorkspaceDescriptorGithubRuntimePullRequestChecksItemStatus" => round_trip::<WorkspaceDescriptorGithubRuntimePullRequestChecksItemStatus>(input),
+        "WorkspaceDescriptorGithubRuntimePullRequestChecksStatus" => round_trip::<WorkspaceDescriptorGithubRuntimePullRequestChecksStatus>(input),
+        "WorkspaceDescriptorGithubRuntimePullRequestReviewDecision" => round_trip::<WorkspaceDescriptorGithubRuntimePullRequestReviewDecision>(input),
+        "WorkspaceDescriptorGithubRuntimeError" => round_trip::<WorkspaceDescriptorGithubRuntimeError>(input),
         "ForgeWeb" => round_trip::<ForgeWeb>(input),
         "WorkspaceUpdatePayloadRemove" => round_trip::<WorkspaceUpdatePayloadRemove>(input),
-        "WorkspaceLabelListResponsePayload" => {
-            round_trip::<WorkspaceLabelListResponsePayload>(input)
-        }
-        "WorkspaceLabelListResponsePayloadSync" => {
-            round_trip::<WorkspaceLabelListResponsePayloadSync>(input)
-        }
-        "WorkspaceLabelListResponsePayloadSyncMode" => {
-            round_trip::<WorkspaceLabelListResponsePayloadSyncMode>(input)
-        }
-        "WorkspaceLabelListResponsePayloadSyncRemovalsItem" => {
-            round_trip::<WorkspaceLabelListResponsePayloadSyncRemovalsItem>(input)
-        }
+        "WorkspaceLabelListResponsePayload" => round_trip::<WorkspaceLabelListResponsePayload>(input),
+        "WorkspaceLabelListResponsePayloadSync" => round_trip::<WorkspaceLabelListResponsePayloadSync>(input),
+        "WorkspaceLabelListResponsePayloadSyncMode" => round_trip::<WorkspaceLabelListResponsePayloadSyncMode>(input),
+        "WorkspaceLabelListResponsePayloadSyncRemovalsItem" => round_trip::<WorkspaceLabelListResponsePayloadSyncRemovalsItem>(input),
         "WorkspaceLabelUpdatePayload" => round_trip::<WorkspaceLabelUpdatePayload>(input),
-        "WorkspaceLabelUpdatePayloadUpsert" => {
-            round_trip::<WorkspaceLabelUpdatePayloadUpsert>(input)
-        }
-        "WorkspaceLabelUpdatePayloadRemove" => {
-            round_trip::<WorkspaceLabelUpdatePayloadRemove>(input)
-        }
-        "WorkspaceLabelAssignmentSetResponsePayload" => {
-            round_trip::<WorkspaceLabelAssignmentSetResponsePayload>(input)
-        }
-        "WorkspaceLabelUpdateResponsePayload" => {
-            round_trip::<WorkspaceLabelUpdateResponsePayload>(input)
-        }
-        "WorkspaceLabelDeleteResponsePayload" => {
-            round_trip::<WorkspaceLabelDeleteResponsePayload>(input)
-        }
+        "WorkspaceLabelUpdatePayloadUpsert" => round_trip::<WorkspaceLabelUpdatePayloadUpsert>(input),
+        "WorkspaceLabelUpdatePayloadRemove" => round_trip::<WorkspaceLabelUpdatePayloadRemove>(input),
+        "WorkspaceLabelAssignmentSetResponsePayload" => round_trip::<WorkspaceLabelAssignmentSetResponsePayload>(input),
+        "WorkspaceLabelUpdateResponsePayload" => round_trip::<WorkspaceLabelUpdateResponsePayload>(input),
+        "WorkspaceLabelDeleteResponsePayload" => round_trip::<WorkspaceLabelDeleteResponsePayload>(input),
         "ProjectUpdatePayload" => round_trip::<ProjectUpdatePayload>(input),
         "ProjectUpdatePayloadUpsert" => round_trip::<ProjectUpdatePayloadUpsert>(input),
         "ProjectUpdatePayloadRemove" => round_trip::<ProjectUpdatePayloadRemove>(input),
         "ProjectListResponsePayload" => round_trip::<ProjectListResponsePayload>(input),
         "ProjectListResponsePayloadSync" => round_trip::<ProjectListResponsePayloadSync>(input),
-        "ProjectListResponsePayloadSyncReason" => {
-            round_trip::<ProjectListResponsePayloadSyncReason>(input)
-        }
-        "ProjectListResponsePayloadSyncRemovalsItem" => {
-            round_trip::<ProjectListResponsePayloadSyncRemovalsItem>(input)
-        }
-        "ProjectSuggestionsResponsePayload" => {
-            round_trip::<ProjectSuggestionsResponsePayload>(input)
-        }
+        "ProjectListResponsePayloadSyncReason" => round_trip::<ProjectListResponsePayloadSyncReason>(input),
+        "ProjectListResponsePayloadSyncRemovalsItem" => round_trip::<ProjectListResponsePayloadSyncRemovalsItem>(input),
+        "ProjectSuggestionsResponsePayload" => round_trip::<ProjectSuggestionsResponsePayload>(input),
         "ProjectSuggestion" => round_trip::<ProjectSuggestion>(input),
-        "ProjectSuggestionsResponsePayloadProviderErrorsItem" => {
-            round_trip::<ProjectSuggestionsResponsePayloadProviderErrorsItem>(input)
-        }
+        "ProjectSuggestionsResponsePayloadProviderErrorsItem" => round_trip::<ProjectSuggestionsResponsePayloadProviderErrorsItem>(input),
         "ScriptStatusUpdatePayload" => round_trip::<ScriptStatusUpdatePayload>(input),
         "WorkspaceSetupProgressPayload" => round_trip::<WorkspaceSetupProgressPayload>(input),
-        "WorkspaceSetupProgressPayloadBlockedSource" => {
-            round_trip::<WorkspaceSetupProgressPayloadBlockedSource>(input)
-        }
-        "WorkspaceSetupStatusResponsePayload" => {
-            round_trip::<WorkspaceSetupStatusResponsePayload>(input)
-        }
+        "WorkspaceSetupProgressPayloadBlockedSource" => round_trip::<WorkspaceSetupProgressPayloadBlockedSource>(input),
+        "WorkspaceSetupStatusResponsePayload" => round_trip::<WorkspaceSetupStatusResponsePayload>(input),
         "WorkspaceSetupSnapshot" => round_trip::<WorkspaceSetupSnapshot>(input),
-        "WorkspaceSetupSubscribeResponsePayload" => {
-            round_trip::<WorkspaceSetupSubscribeResponsePayload>(input)
-        }
+        "WorkspaceSetupSubscribeResponsePayload" => round_trip::<WorkspaceSetupSubscribeResponsePayload>(input),
         "WorkspaceSetupRunResponsePayload" => round_trip::<WorkspaceSetupRunResponsePayload>(input),
         "AgentStreamPayload" => round_trip::<AgentStreamPayload>(input),
         "AgentStreamEventThreadStarted" => round_trip::<AgentStreamEventThreadStarted>(input),
@@ -13862,32 +13794,16 @@ pub(crate) fn fixture_round_trip(
         "AgentTimelineItemVariant3" => round_trip::<AgentTimelineItemVariant3>(input),
         "AgentTimelineItemVariant4" => round_trip::<AgentTimelineItemVariant4>(input),
         "AgentTimelineItemVariant4Running" => round_trip::<AgentTimelineItemVariant4Running>(input),
-        "AgentTimelineItemVariant4RunningAgentMessage" => {
-            round_trip::<AgentTimelineItemVariant4RunningAgentMessage>(input)
-        }
-        "AgentTimelineItemVariant4RunningAgentMessageEvent" => {
-            round_trip::<AgentTimelineItemVariant4RunningAgentMessageEvent>(input)
-        }
-        "AgentTimelineItemVariant4RunningAgentMessageSender" => {
-            round_trip::<AgentTimelineItemVariant4RunningAgentMessageSender>(input)
-        }
-        "AgentTimelineItemVariant4Completed" => {
-            round_trip::<AgentTimelineItemVariant4Completed>(input)
-        }
+        "AgentTimelineItemVariant4RunningAgentMessage" => round_trip::<AgentTimelineItemVariant4RunningAgentMessage>(input),
+        "AgentTimelineItemVariant4RunningAgentMessageEvent" => round_trip::<AgentTimelineItemVariant4RunningAgentMessageEvent>(input),
+        "AgentTimelineItemVariant4RunningAgentMessageSender" => round_trip::<AgentTimelineItemVariant4RunningAgentMessageSender>(input),
+        "AgentTimelineItemVariant4Completed" => round_trip::<AgentTimelineItemVariant4Completed>(input),
         "AgentTimelineItemVariant4Failed" => round_trip::<AgentTimelineItemVariant4Failed>(input),
-        "AgentTimelineItemVariant4FailedError" => {
-            round_trip::<AgentTimelineItemVariant4FailedError>(input)
-        }
-        "AgentTimelineItemVariant4Canceled" => {
-            round_trip::<AgentTimelineItemVariant4Canceled>(input)
-        }
+        "AgentTimelineItemVariant4FailedError" => round_trip::<AgentTimelineItemVariant4FailedError>(input),
+        "AgentTimelineItemVariant4Canceled" => round_trip::<AgentTimelineItemVariant4Canceled>(input),
         "AgentTimelineItemVariant5" => round_trip::<AgentTimelineItemVariant5>(input),
-        "AgentTimelineItemVariant5ItemsItem" => {
-            round_trip::<AgentTimelineItemVariant5ItemsItem>(input)
-        }
-        "AgentTimelineItemVariant5ItemsItemStatus" => {
-            round_trip::<AgentTimelineItemVariant5ItemsItemStatus>(input)
-        }
+        "AgentTimelineItemVariant5ItemsItem" => round_trip::<AgentTimelineItemVariant5ItemsItem>(input),
+        "AgentTimelineItemVariant5ItemsItemStatus" => round_trip::<AgentTimelineItemVariant5ItemsItemStatus>(input),
         "AgentTimelineItemVariant6" => round_trip::<AgentTimelineItemVariant6>(input),
         "AgentTimelineItemVariant7" => round_trip::<AgentTimelineItemVariant7>(input),
         "AgentTimelineItemVariant7Level" => round_trip::<AgentTimelineItemVariant7Level>(input),
@@ -13896,171 +13812,85 @@ pub(crate) fn fixture_round_trip(
         "AgentTimelineItemVariant8Trigger" => round_trip::<AgentTimelineItemVariant8Trigger>(input),
         "AgentTimelineItemVariant9" => round_trip::<AgentTimelineItemVariant9>(input),
         "AgentTimelineItemVariant10" => round_trip::<AgentTimelineItemVariant10>(input),
-        "AgentTimelineItemVariant10Context" => {
-            round_trip::<AgentTimelineItemVariant10Context>(input)
-        }
-        "AgentStreamEventPermissionRequested" => {
-            round_trip::<AgentStreamEventPermissionRequested>(input)
-        }
-        "AgentStreamEventPermissionResolved" => {
-            round_trip::<AgentStreamEventPermissionResolved>(input)
-        }
-        "AgentStreamEventAttentionRequired" => {
-            round_trip::<AgentStreamEventAttentionRequired>(input)
-        }
-        "AgentStreamEventAttentionRequiredNotification" => {
-            round_trip::<AgentStreamEventAttentionRequiredNotification>(input)
-        }
-        "AgentStreamEventAttentionRequiredNotificationData" => {
-            round_trip::<AgentStreamEventAttentionRequiredNotificationData>(input)
-        }
+        "AgentTimelineItemVariant10Context" => round_trip::<AgentTimelineItemVariant10Context>(input),
+        "AgentStreamEventPermissionRequested" => round_trip::<AgentStreamEventPermissionRequested>(input),
+        "AgentStreamEventPermissionResolved" => round_trip::<AgentStreamEventPermissionResolved>(input),
+        "AgentStreamEventAttentionRequired" => round_trip::<AgentStreamEventAttentionRequired>(input),
+        "AgentStreamEventAttentionRequiredNotification" => round_trip::<AgentStreamEventAttentionRequiredNotification>(input),
+        "AgentStreamEventAttentionRequiredNotificationData" => round_trip::<AgentStreamEventAttentionRequiredNotificationData>(input),
         "AgentStatus2Payload" => round_trip::<AgentStatus2Payload>(input),
         "FetchAgentsResponsePayload" => round_trip::<FetchAgentsResponsePayload>(input),
-        "FetchAgentsResponsePayloadEntriesItem" => {
-            round_trip::<FetchAgentsResponsePayloadEntriesItem>(input)
-        }
+        "FetchAgentsResponsePayloadEntriesItem" => round_trip::<FetchAgentsResponsePayloadEntriesItem>(input),
         "AgentSearchMatch" => round_trip::<AgentSearchMatch>(input),
         "AgentSearchMatchField" => round_trip::<AgentSearchMatchField>(input),
         "AgentSearchMatchRangesItem" => round_trip::<AgentSearchMatchRangesItem>(input),
-        "FetchAgentsResponsePayloadPageInfo" => {
-            round_trip::<FetchAgentsResponsePayloadPageInfo>(input)
-        }
+        "FetchAgentsResponsePayloadPageInfo" => round_trip::<FetchAgentsResponsePayloadPageInfo>(input),
         "FetchAgentHistoryResponsePayload" => round_trip::<FetchAgentHistoryResponsePayload>(input),
-        "FetchRecentProviderSessionsResponsePayload" => {
-            round_trip::<FetchRecentProviderSessionsResponsePayload>(input)
-        }
+        "FetchRecentProviderSessionsResponsePayload" => round_trip::<FetchRecentProviderSessionsResponsePayload>(input),
         "RecentProviderSessionDescriptor" => round_trip::<RecentProviderSessionDescriptor>(input),
         "FetchWorkspacesResponsePayload" => round_trip::<FetchWorkspacesResponsePayload>(input),
         "FetchWorkspaceResponsePayload" => round_trip::<FetchWorkspaceResponsePayload>(input),
         "ProjectAddResponsePayload" => round_trip::<ProjectAddResponsePayload>(input),
-        "ProjectAddResponsePayloadErrorCode" => {
-            round_trip::<ProjectAddResponsePayloadErrorCode>(input)
-        }
-        "ProjectCreateDirectoryResponsePayload" => {
-            round_trip::<ProjectCreateDirectoryResponsePayload>(input)
-        }
+        "ProjectAddResponsePayloadErrorCode" => round_trip::<ProjectAddResponsePayloadErrorCode>(input),
+        "ProjectCreateDirectoryResponsePayload" => round_trip::<ProjectCreateDirectoryResponsePayload>(input),
         "OpenProjectResponsePayload" => round_trip::<OpenProjectResponsePayload>(input),
-        "StartWorkspaceScriptResponsePayload" => {
-            round_trip::<StartWorkspaceScriptResponsePayload>(input)
-        }
-        "WorkspaceScriptListResponsePayload" => {
-            round_trip::<WorkspaceScriptListResponsePayload>(input)
-        }
+        "StartWorkspaceScriptResponsePayload" => round_trip::<StartWorkspaceScriptResponsePayload>(input),
+        "WorkspaceScriptListResponsePayload" => round_trip::<WorkspaceScriptListResponsePayload>(input),
         "ArchiveWorkspaceResponsePayload" => round_trip::<ArchiveWorkspaceResponsePayload>(input),
-        "ArchiveWorkspaceResponsePayloadDirectoryLeftBehind" => {
-            round_trip::<ArchiveWorkspaceResponsePayloadDirectoryLeftBehind>(input)
-        }
+        "ArchiveWorkspaceResponsePayloadDirectoryLeftBehind" => round_trip::<ArchiveWorkspaceResponsePayloadDirectoryLeftBehind>(input),
         "FetchAgentResponsePayload" => round_trip::<FetchAgentResponsePayload>(input),
-        "FetchAgentTimelineResponsePayload" => {
-            round_trip::<FetchAgentTimelineResponsePayload>(input)
-        }
-        "FetchAgentTimelineResponsePayloadWindow" => {
-            round_trip::<FetchAgentTimelineResponsePayloadWindow>(input)
-        }
-        "AgentTimelineEntrySourceSeqRangesItem" => {
-            round_trip::<AgentTimelineEntrySourceSeqRangesItem>(input)
-        }
+        "FetchAgentTimelineResponsePayload" => round_trip::<FetchAgentTimelineResponsePayload>(input),
+        "FetchAgentTimelineResponsePayloadWindow" => round_trip::<FetchAgentTimelineResponsePayloadWindow>(input),
+        "AgentTimelineEntrySourceSeqRangesItem" => round_trip::<AgentTimelineEntrySourceSeqRangesItem>(input),
         "AgentTimelineEntryCollapsedItem" => round_trip::<AgentTimelineEntryCollapsedItem>(input),
         "AgentTimelineRetirement" => round_trip::<AgentTimelineRetirement>(input),
         "AgentTimelineReplacementPayload" => round_trip::<AgentTimelineReplacementPayload>(input),
         "AgentTimelineRewindPayload" => round_trip::<AgentTimelineRewindPayload>(input),
-        "AgentTimelineSearchResponsePayload" => {
-            round_trip::<AgentTimelineSearchResponsePayload>(input)
-        }
-        "AgentTimelineSearchResponsePayloadLocationsItem" => {
-            round_trip::<AgentTimelineSearchResponsePayloadLocationsItem>(input)
-        }
-        "AgentTimelineSearchResponsePayloadLocationsItemRole" => {
-            round_trip::<AgentTimelineSearchResponsePayloadLocationsItemRole>(input)
-        }
-        "AgentTimelineListPromptsResponsePayload" => {
-            round_trip::<AgentTimelineListPromptsResponsePayload>(input)
-        }
-        "AgentTimelineListPromptsResponsePayloadPromptsItem" => {
-            round_trip::<AgentTimelineListPromptsResponsePayloadPromptsItem>(input)
-        }
-        "ProviderSubagentListResponsePayload" => {
-            round_trip::<ProviderSubagentListResponsePayload>(input)
-        }
+        "AgentTimelineSearchResponsePayload" => round_trip::<AgentTimelineSearchResponsePayload>(input),
+        "AgentTimelineSearchResponsePayloadLocationsItem" => round_trip::<AgentTimelineSearchResponsePayloadLocationsItem>(input),
+        "AgentTimelineSearchResponsePayloadLocationsItemRole" => round_trip::<AgentTimelineSearchResponsePayloadLocationsItemRole>(input),
+        "AgentTimelineListPromptsResponsePayload" => round_trip::<AgentTimelineListPromptsResponsePayload>(input),
+        "AgentTimelineListPromptsResponsePayloadPromptsItem" => round_trip::<AgentTimelineListPromptsResponsePayloadPromptsItem>(input),
+        "ProviderSubagentListResponsePayload" => round_trip::<ProviderSubagentListResponsePayload>(input),
         "ProviderSubagentDescriptor" => round_trip::<ProviderSubagentDescriptor>(input),
         "ProviderSubagentDescriptorStatus" => round_trip::<ProviderSubagentDescriptorStatus>(input),
-        "ProviderSubagentTimelineResponsePayload" => {
-            round_trip::<ProviderSubagentTimelineResponsePayload>(input)
-        }
-        "ProviderSubagentTimelineResponsePayloadRowsItem" => {
-            round_trip::<ProviderSubagentTimelineResponsePayloadRowsItem>(input)
-        }
+        "ProviderSubagentTimelineResponsePayload" => round_trip::<ProviderSubagentTimelineResponsePayload>(input),
+        "ProviderSubagentTimelineResponsePayloadRowsItem" => round_trip::<ProviderSubagentTimelineResponsePayloadRowsItem>(input),
         "ProviderSubagentUpdatePayload" => round_trip::<ProviderSubagentUpdatePayload>(input),
-        "ProviderSubagentUpdatePayloadUpsert" => {
-            round_trip::<ProviderSubagentUpdatePayloadUpsert>(input)
-        }
-        "ProviderSubagentUpdatePayloadTimeline" => {
-            round_trip::<ProviderSubagentUpdatePayloadTimeline>(input)
-        }
-        "ProviderSubagentUpdatePayloadRemove" => {
-            round_trip::<ProviderSubagentUpdatePayloadRemove>(input)
-        }
-        "AgentBackgroundWorkListResponsePayload" => {
-            round_trip::<AgentBackgroundWorkListResponsePayload>(input)
-        }
+        "ProviderSubagentUpdatePayloadUpsert" => round_trip::<ProviderSubagentUpdatePayloadUpsert>(input),
+        "ProviderSubagentUpdatePayloadTimeline" => round_trip::<ProviderSubagentUpdatePayloadTimeline>(input),
+        "ProviderSubagentUpdatePayloadRemove" => round_trip::<ProviderSubagentUpdatePayloadRemove>(input),
+        "AgentBackgroundWorkListResponsePayload" => round_trip::<AgentBackgroundWorkListResponsePayload>(input),
         "AgentBackgroundWorkItem" => round_trip::<AgentBackgroundWorkItem>(input),
-        "AgentBackgroundWorkStopResponsePayload" => {
-            round_trip::<AgentBackgroundWorkStopResponsePayload>(input)
-        }
+        "AgentBackgroundWorkStopResponsePayload" => round_trip::<AgentBackgroundWorkStopResponsePayload>(input),
         "AgentBackgroundWorkUpdatePayload" => round_trip::<AgentBackgroundWorkUpdatePayload>(input),
         "AgentQueueSyncResponsePayload" => round_trip::<AgentQueueSyncResponsePayload>(input),
-        "AgentQueueSyncResponsePayloadSync" => {
-            round_trip::<AgentQueueSyncResponsePayloadSync>(input)
-        }
-        "AgentQueueSyncResponsePayloadSyncReason" => {
-            round_trip::<AgentQueueSyncResponsePayloadSyncReason>(input)
-        }
-        "AgentQueueSyncResponsePayloadSnapshot" => {
-            round_trip::<AgentQueueSyncResponsePayloadSnapshot>(input)
-        }
-        "AgentQueueSyncResponsePayloadSnapshotItemsItem" => {
-            round_trip::<AgentQueueSyncResponsePayloadSnapshotItemsItem>(input)
-        }
+        "AgentQueueSyncResponsePayloadSync" => round_trip::<AgentQueueSyncResponsePayloadSync>(input),
+        "AgentQueueSyncResponsePayloadSyncReason" => round_trip::<AgentQueueSyncResponsePayloadSyncReason>(input),
+        "AgentQueueSyncResponsePayloadSnapshot" => round_trip::<AgentQueueSyncResponsePayloadSnapshot>(input),
+        "AgentQueueSyncResponsePayloadSnapshotItemsItem" => round_trip::<AgentQueueSyncResponsePayloadSnapshotItemsItem>(input),
         "QueuedAgentMessage" => round_trip::<QueuedAgentMessage>(input),
         "QueuedMessageSender" => round_trip::<QueuedMessageSender>(input),
         "QueuedMessageSenderUser" => round_trip::<QueuedMessageSenderUser>(input),
         "QueuedMessageSenderAgentMessage" => round_trip::<QueuedMessageSenderAgentMessage>(input),
-        "QueuedMessageSenderAgentNotification" => {
-            round_trip::<QueuedMessageSenderAgentNotification>(input)
-        }
-        "QueuedMessageSenderAgentNotificationEvent" => {
-            round_trip::<QueuedMessageSenderAgentNotificationEvent>(input)
-        }
-        "QueuedMessageSenderChangeRequestUpdate" => {
-            round_trip::<QueuedMessageSenderChangeRequestUpdate>(input)
-        }
+        "QueuedMessageSenderAgentNotification" => round_trip::<QueuedMessageSenderAgentNotification>(input),
+        "QueuedMessageSenderAgentNotificationEvent" => round_trip::<QueuedMessageSenderAgentNotificationEvent>(input),
+        "QueuedMessageSenderChangeRequestUpdate" => round_trip::<QueuedMessageSenderChangeRequestUpdate>(input),
         "QueuedAgentMessageState" => round_trip::<QueuedAgentMessageState>(input),
         "QueuedProviderSwitch" => round_trip::<QueuedProviderSwitch>(input),
-        "AgentQueueSyncResponsePayloadSnapshotMeta" => {
-            round_trip::<AgentQueueSyncResponsePayloadSnapshotMeta>(input)
-        }
-        "AgentQueueSyncResponsePayloadDelta" => {
-            round_trip::<AgentQueueSyncResponsePayloadDelta>(input)
-        }
-        "AgentQueueSyncResponsePayloadDeltaRemovalsItem" => {
-            round_trip::<AgentQueueSyncResponsePayloadDeltaRemovalsItem>(input)
-        }
-        "AgentQueueWithdrawResponsePayload" => {
-            round_trip::<AgentQueueWithdrawResponsePayload>(input)
-        }
+        "AgentQueueSyncResponsePayloadSnapshotMeta" => round_trip::<AgentQueueSyncResponsePayloadSnapshotMeta>(input),
+        "AgentQueueSyncResponsePayloadDelta" => round_trip::<AgentQueueSyncResponsePayloadDelta>(input),
+        "AgentQueueSyncResponsePayloadDeltaRemovalsItem" => round_trip::<AgentQueueSyncResponsePayloadDeltaRemovalsItem>(input),
+        "AgentQueueWithdrawResponsePayload" => round_trip::<AgentQueueWithdrawResponsePayload>(input),
         "AgentQueueMissReason" => round_trip::<AgentQueueMissReason>(input),
         "AgentQueuePromoteResponsePayload" => round_trip::<AgentQueuePromoteResponsePayload>(input),
         "AgentQueueUpdatePayload" => round_trip::<AgentQueueUpdatePayload>(input),
-        "SetAgentTimelineSubscriptionResponsePayload" => {
-            round_trip::<SetAgentTimelineSubscriptionResponsePayload>(input)
-        }
+        "SetAgentTimelineSubscriptionResponsePayload" => round_trip::<SetAgentTimelineSubscriptionResponsePayload>(input),
         "TimelineFreshness" => round_trip::<TimelineFreshness>(input),
         "AgentAttentionRequiredPayload" => round_trip::<AgentAttentionRequiredPayload>(input),
         "AgentForkContextResponsePayload" => round_trip::<AgentForkContextResponsePayload>(input),
         "CancelAgentResponsePayload" => round_trip::<CancelAgentResponsePayload>(input),
-        "ClearAgentAttentionResponsePayload" => {
-            round_trip::<ClearAgentAttentionResponsePayload>(input)
-        }
+        "ClearAgentAttentionResponsePayload" => round_trip::<ClearAgentAttentionResponsePayload>(input),
         "WorkspaceCreateResponsePayload" => round_trip::<WorkspaceCreateResponsePayload>(input),
         "CreationSnapshot" => round_trip::<CreationSnapshot>(input),
         "CreationSnapshotPhase" => round_trip::<CreationSnapshotPhase>(input),
@@ -14068,53 +13898,23 @@ pub(crate) fn fixture_round_trip(
         "AgentCreateResponsePayload" => round_trip::<AgentCreateResponsePayload>(input),
         "WorkspaceCreationUpdatePayload" => round_trip::<WorkspaceCreationUpdatePayload>(input),
         "CreationSubscribeResponsePayload" => round_trip::<CreationSubscribeResponsePayload>(input),
-        "WorkspaceClearAttentionResponsePayload" => {
-            round_trip::<WorkspaceClearAttentionResponsePayload>(input)
-        }
-        "WorkspaceClearAttentionResponsePayloadResultsItem" => {
-            round_trip::<WorkspaceClearAttentionResponsePayloadResultsItem>(input)
-        }
-        "WorkspaceMarkUnreadResponsePayload" => {
-            round_trip::<WorkspaceMarkUnreadResponsePayload>(input)
-        }
+        "WorkspaceClearAttentionResponsePayload" => round_trip::<WorkspaceClearAttentionResponsePayload>(input),
+        "WorkspaceClearAttentionResponsePayloadResultsItem" => round_trip::<WorkspaceClearAttentionResponsePayloadResultsItem>(input),
+        "WorkspaceMarkUnreadResponsePayload" => round_trip::<WorkspaceMarkUnreadResponsePayload>(input),
         "SendAgentMessageResponsePayload" => round_trip::<SendAgentMessageResponsePayload>(input),
-        "AgentProviderSwitchResponsePayload" => {
-            round_trip::<AgentProviderSwitchResponsePayload>(input)
-        }
+        "AgentProviderSwitchResponsePayload" => round_trip::<AgentProviderSwitchResponsePayload>(input),
         "DaemonGetStatusResponsePayload" => round_trip::<DaemonGetStatusResponsePayload>(input),
-        "DaemonGetStatusResponsePayloadTailscale" => {
-            round_trip::<DaemonGetStatusResponsePayloadTailscale>(input)
-        }
-        "DaemonGetStatusResponsePayloadTailscaleState" => {
-            round_trip::<DaemonGetStatusResponsePayloadTailscaleState>(input)
-        }
-        "DaemonGetStatusResponsePayloadTailscaleLockedBy" => {
-            round_trip::<DaemonGetStatusResponsePayloadTailscaleLockedBy>(input)
-        }
-        "DaemonGetStatusResponsePayloadExtraListenersItem" => {
-            round_trip::<DaemonGetStatusResponsePayloadExtraListenersItem>(input)
-        }
-        "DaemonGetStatusResponsePayloadExtraListenersItemState" => {
-            round_trip::<DaemonGetStatusResponsePayloadExtraListenersItemState>(input)
-        }
-        "DaemonGetStatusResponsePayloadRelay" => {
-            round_trip::<DaemonGetStatusResponsePayloadRelay>(input)
-        }
-        "DaemonGetStatusResponsePayloadProvidersItem" => {
-            round_trip::<DaemonGetStatusResponsePayloadProvidersItem>(input)
-        }
-        "DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem" => {
-            round_trip::<DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem>(input)
-        }
-        "DaemonGetPairingOfferResponsePayload" => {
-            round_trip::<DaemonGetPairingOfferResponsePayload>(input)
-        }
-        "DaemonConfigReloadResponsePayload" => {
-            round_trip::<DaemonConfigReloadResponsePayload>(input)
-        }
-        "DaemonAuthPasswordSetResponsePayload" => {
-            round_trip::<DaemonAuthPasswordSetResponsePayload>(input)
-        }
+        "DaemonGetStatusResponsePayloadTailscale" => round_trip::<DaemonGetStatusResponsePayloadTailscale>(input),
+        "DaemonGetStatusResponsePayloadTailscaleState" => round_trip::<DaemonGetStatusResponsePayloadTailscaleState>(input),
+        "DaemonGetStatusResponsePayloadTailscaleLockedBy" => round_trip::<DaemonGetStatusResponsePayloadTailscaleLockedBy>(input),
+        "DaemonGetStatusResponsePayloadExtraListenersItem" => round_trip::<DaemonGetStatusResponsePayloadExtraListenersItem>(input),
+        "DaemonGetStatusResponsePayloadExtraListenersItemState" => round_trip::<DaemonGetStatusResponsePayloadExtraListenersItemState>(input),
+        "DaemonGetStatusResponsePayloadRelay" => round_trip::<DaemonGetStatusResponsePayloadRelay>(input),
+        "DaemonGetStatusResponsePayloadProvidersItem" => round_trip::<DaemonGetStatusResponsePayloadProvidersItem>(input),
+        "DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem" => round_trip::<DaemonGetStatusResponsePayloadTerminalCleanupUnconfirmedItem>(input),
+        "DaemonGetPairingOfferResponsePayload" => round_trip::<DaemonGetPairingOfferResponsePayload>(input),
+        "DaemonConfigReloadResponsePayload" => round_trip::<DaemonConfigReloadResponsePayload>(input),
+        "DaemonAuthPasswordSetResponsePayload" => round_trip::<DaemonAuthPasswordSetResponsePayload>(input),
         "GetDaemonConfigResponsePayload" => round_trip::<GetDaemonConfigResponsePayload>(input),
         "MutableDaemonConfig" => round_trip::<MutableDaemonConfig>(input),
         "MutableDaemonConfigRelay" => round_trip::<MutableDaemonConfigRelay>(input),
@@ -14125,257 +13925,123 @@ pub(crate) fn fixture_round_trip(
         "MutableDaemonConfigGit" => round_trip::<MutableDaemonConfigGit>(input),
         "MutableDaemonConfigApp" => round_trip::<MutableDaemonConfigApp>(input),
         "MutableDaemonConfigBrowserTools" => round_trip::<MutableDaemonConfigBrowserTools>(input),
-        "MutableDaemonConfigProvidersValue" => {
-            round_trip::<MutableDaemonConfigProvidersValue>(input)
-        }
-        "MutableDaemonConfigMetadataGeneration" => {
-            round_trip::<MutableDaemonConfigMetadataGeneration>(input)
-        }
+        "MutableDaemonConfigProvidersValue" => round_trip::<MutableDaemonConfigProvidersValue>(input),
+        "MutableDaemonConfigMetadataGeneration" => round_trip::<MutableDaemonConfigMetadataGeneration>(input),
         "MutableDaemonConfigSkills" => round_trip::<MutableDaemonConfigSkills>(input),
         "AgentSkillSelection" => round_trip::<AgentSkillSelection>(input),
         "AgentSkillSelectionAll" => round_trip::<AgentSkillSelectionAll>(input),
         "AgentSkillSelectionCustom" => round_trip::<AgentSkillSelectionCustom>(input),
         "MutableDaemonConfigFeatures" => round_trip::<MutableDaemonConfigFeatures>(input),
-        "MutableDaemonConfigFeaturesDictation" => {
-            round_trip::<MutableDaemonConfigFeaturesDictation>(input)
-        }
-        "MutableDaemonConfigFeaturesDictationStt" => {
-            round_trip::<MutableDaemonConfigFeaturesDictationStt>(input)
-        }
-        "MutableDaemonConfigFeaturesDictationSttVariant1" => {
-            round_trip::<MutableDaemonConfigFeaturesDictationSttVariant1>(input)
-        }
-        "MutableDaemonConfigFeaturesDictationSttVariant2" => {
-            round_trip::<MutableDaemonConfigFeaturesDictationSttVariant2>(input)
-        }
-        "MutableDaemonConfigFeaturesDictationSttVariant3" => {
-            round_trip::<MutableDaemonConfigFeaturesDictationSttVariant3>(input)
-        }
-        "MutableDaemonConfigFeaturesVoiceMode" => {
-            round_trip::<MutableDaemonConfigFeaturesVoiceMode>(input)
-        }
-        "MutableDaemonConfigFeaturesVoiceModeTts" => {
-            round_trip::<MutableDaemonConfigFeaturesVoiceModeTts>(input)
-        }
-        "MutableDaemonConfigFeaturesVoiceModeTtsVariant1" => {
-            round_trip::<MutableDaemonConfigFeaturesVoiceModeTtsVariant1>(input)
-        }
-        "MutableDaemonConfigFeaturesVoiceModeTtsVariant2" => {
-            round_trip::<MutableDaemonConfigFeaturesVoiceModeTtsVariant2>(input)
-        }
-        "MutableDaemonConfigFeaturesVoiceModeLlm" => {
-            round_trip::<MutableDaemonConfigFeaturesVoiceModeLlm>(input)
-        }
-        "MutableDaemonConfigFeaturesVoiceModeTurnDetection" => {
-            round_trip::<MutableDaemonConfigFeaturesVoiceModeTurnDetection>(input)
-        }
-        "DaemonSessionMessageReadProjectConfigResponsePayload" => {
-            round_trip::<DaemonSessionMessageReadProjectConfigResponsePayload>(input)
-        }
+        "MutableDaemonConfigFeaturesDictation" => round_trip::<MutableDaemonConfigFeaturesDictation>(input),
+        "MutableDaemonConfigFeaturesDictationStt" => round_trip::<MutableDaemonConfigFeaturesDictationStt>(input),
+        "MutableDaemonConfigFeaturesDictationSttVariant1" => round_trip::<MutableDaemonConfigFeaturesDictationSttVariant1>(input),
+        "MutableDaemonConfigFeaturesDictationSttVariant2" => round_trip::<MutableDaemonConfigFeaturesDictationSttVariant2>(input),
+        "MutableDaemonConfigFeaturesDictationSttVariant3" => round_trip::<MutableDaemonConfigFeaturesDictationSttVariant3>(input),
+        "MutableDaemonConfigFeaturesVoiceMode" => round_trip::<MutableDaemonConfigFeaturesVoiceMode>(input),
+        "MutableDaemonConfigFeaturesVoiceModeTts" => round_trip::<MutableDaemonConfigFeaturesVoiceModeTts>(input),
+        "MutableDaemonConfigFeaturesVoiceModeTtsVariant1" => round_trip::<MutableDaemonConfigFeaturesVoiceModeTtsVariant1>(input),
+        "MutableDaemonConfigFeaturesVoiceModeTtsVariant2" => round_trip::<MutableDaemonConfigFeaturesVoiceModeTtsVariant2>(input),
+        "MutableDaemonConfigFeaturesVoiceModeLlm" => round_trip::<MutableDaemonConfigFeaturesVoiceModeLlm>(input),
+        "MutableDaemonConfigFeaturesVoiceModeTurnDetection" => round_trip::<MutableDaemonConfigFeaturesVoiceModeTurnDetection>(input),
+        "DaemonSessionMessageReadProjectConfigResponsePayload" => round_trip::<DaemonSessionMessageReadProjectConfigResponsePayload>(input),
         "SetAgentModeResponsePayload" => round_trip::<SetAgentModeResponsePayload>(input),
-        "SetAgentModeResponsePayloadNotice" => {
-            round_trip::<SetAgentModeResponsePayloadNotice>(input)
-        }
-        "SetAgentModeResponsePayloadNoticeInfo" => {
-            round_trip::<SetAgentModeResponsePayloadNoticeInfo>(input)
-        }
-        "SetAgentModeResponsePayloadNoticeWarning" => {
-            round_trip::<SetAgentModeResponsePayloadNoticeWarning>(input)
-        }
+        "SetAgentModeResponsePayloadNotice" => round_trip::<SetAgentModeResponsePayloadNotice>(input),
+        "SetAgentModeResponsePayloadNoticeInfo" => round_trip::<SetAgentModeResponsePayloadNoticeInfo>(input),
+        "SetAgentModeResponsePayloadNoticeWarning" => round_trip::<SetAgentModeResponsePayloadNoticeWarning>(input),
         "AgentRewindResponsePayload" => round_trip::<AgentRewindResponsePayload>(input),
         "ProjectRenameResponse2" => round_trip::<ProjectRenameResponse2>(input),
         "ProjectIconSetResponsePayload" => round_trip::<ProjectIconSetResponsePayload>(input),
         "ProjectRemoveResponse2" => round_trip::<ProjectRemoveResponse2>(input),
         "WorkspaceTitleSetResponse2" => round_trip::<WorkspaceTitleSetResponse2>(input),
-        "AgentMetadataUpdateResponsePayload" => {
-            round_trip::<AgentMetadataUpdateResponsePayload>(input)
-        }
-        "WorkspaceMetadataUpdateResponsePayload" => {
-            round_trip::<WorkspaceMetadataUpdateResponsePayload>(input)
-        }
+        "AgentMetadataUpdateResponsePayload" => round_trip::<AgentMetadataUpdateResponsePayload>(input),
+        "WorkspaceMetadataUpdateResponsePayload" => round_trip::<WorkspaceMetadataUpdateResponsePayload>(input),
         "WorkspacePinSetResponse2" => round_trip::<WorkspacePinSetResponse2>(input),
-        "WorkspaceBaseBranchSetResponsePayload" => {
-            round_trip::<WorkspaceBaseBranchSetResponsePayload>(input)
-        }
-        "WorkspaceRecoveryInspectResponsePayload" => {
-            round_trip::<WorkspaceRecoveryInspectResponsePayload>(input)
-        }
+        "WorkspaceBaseBranchSetResponsePayload" => round_trip::<WorkspaceBaseBranchSetResponsePayload>(input),
+        "WorkspaceRecoveryInspectResponsePayload" => round_trip::<WorkspaceRecoveryInspectResponsePayload>(input),
         "WorkspaceRecoveryState" => round_trip::<WorkspaceRecoveryState>(input),
-        "WorkspaceRecoveryStateRecoverable" => {
-            round_trip::<WorkspaceRecoveryStateRecoverable>(input)
-        }
-        "WorkspaceRecoveryStateUnavailable" => {
-            round_trip::<WorkspaceRecoveryStateUnavailable>(input)
-        }
-        "WorkspaceRecoveryRestoreResponsePayload" => {
-            round_trip::<WorkspaceRecoveryRestoreResponsePayload>(input)
-        }
-        "WorkspaceArchiveListResponsePayload" => {
-            round_trip::<WorkspaceArchiveListResponsePayload>(input)
-        }
+        "WorkspaceRecoveryStateRecoverable" => round_trip::<WorkspaceRecoveryStateRecoverable>(input),
+        "WorkspaceRecoveryStateUnavailable" => round_trip::<WorkspaceRecoveryStateUnavailable>(input),
+        "WorkspaceRecoveryRestoreResponsePayload" => round_trip::<WorkspaceRecoveryRestoreResponsePayload>(input),
+        "WorkspaceArchiveListResponsePayload" => round_trip::<WorkspaceArchiveListResponsePayload>(input),
         "ArchivedWorkspace" => round_trip::<ArchivedWorkspace>(input),
         "ArchivedWorkspaceAgentsItem" => round_trip::<ArchivedWorkspaceAgentsItem>(input),
         "WaitForFinishResponsePayload" => round_trip::<WaitForFinishResponsePayload>(input),
-        "WaitForFinishResponsePayloadStatus" => {
-            round_trip::<WaitForFinishResponsePayloadStatus>(input)
-        }
+        "WaitForFinishResponsePayloadStatus" => round_trip::<WaitForFinishResponsePayloadStatus>(input),
         "AgentPermissionRequest2Payload" => round_trip::<AgentPermissionRequest2Payload>(input),
         "AgentPermissionResolvedPayload" => round_trip::<AgentPermissionResolvedPayload>(input),
         "AgentDeletedPayload" => round_trip::<AgentDeletedPayload>(input),
         "AgentArchivedPayload" => round_trip::<AgentArchivedPayload>(input),
         "CloseItemsResponsePayload" => round_trip::<CloseItemsResponsePayload>(input),
-        "CloseItemsResponsePayloadAgentsItem" => {
-            round_trip::<CloseItemsResponsePayloadAgentsItem>(input)
-        }
-        "CloseItemsResponsePayloadTerminalsItem" => {
-            round_trip::<CloseItemsResponsePayloadTerminalsItem>(input)
-        }
+        "CloseItemsResponsePayloadAgentsItem" => round_trip::<CloseItemsResponsePayloadAgentsItem>(input),
+        "CloseItemsResponsePayloadTerminalsItem" => round_trip::<CloseItemsResponsePayloadTerminalsItem>(input),
         "DiffSubscribeResponsePayload" => round_trip::<DiffSubscribeResponsePayload>(input),
         "DiffErrorCode" => round_trip::<DiffErrorCode>(input),
         "CheckoutStatusResponsePayload" => round_trip::<CheckoutStatusResponsePayload>(input),
-        "CheckoutStatusResponsePayloadVariant1" => {
-            round_trip::<CheckoutStatusResponsePayloadVariant1>(input)
-        }
-        "CheckoutStatusResponsePayloadVariant1BaseRefBranch" => {
-            round_trip::<CheckoutStatusResponsePayloadVariant1BaseRefBranch>(input)
-        }
-        "CheckoutStatusResponsePayloadVariant1UpstreamState" => {
-            round_trip::<CheckoutStatusResponsePayloadVariant1UpstreamState>(input)
-        }
-        "CheckoutStatusResponsePayloadVariant2" => {
-            round_trip::<CheckoutStatusResponsePayloadVariant2>(input)
-        }
-        "CheckoutStatusResponsePayloadVariant3" => {
-            round_trip::<CheckoutStatusResponsePayloadVariant3>(input)
-        }
+        "CheckoutStatusResponsePayloadVariant1" => round_trip::<CheckoutStatusResponsePayloadVariant1>(input),
+        "CheckoutStatusResponsePayloadVariant1BaseRefBranch" => round_trip::<CheckoutStatusResponsePayloadVariant1BaseRefBranch>(input),
+        "CheckoutStatusResponsePayloadVariant1UpstreamState" => round_trip::<CheckoutStatusResponsePayloadVariant1UpstreamState>(input),
+        "CheckoutStatusResponsePayloadVariant2" => round_trip::<CheckoutStatusResponsePayloadVariant2>(input),
+        "CheckoutStatusResponsePayloadVariant3" => round_trip::<CheckoutStatusResponsePayloadVariant3>(input),
         "CheckoutStatusUpdatePayloadRight" => round_trip::<CheckoutStatusUpdatePayloadRight>(input),
-        "CheckoutStatusUpdatePayloadRightPrStatus" => {
-            round_trip::<CheckoutStatusUpdatePayloadRightPrStatus>(input)
-        }
+        "CheckoutStatusUpdatePayloadRightPrStatus" => round_trip::<CheckoutStatusUpdatePayloadRightPrStatus>(input),
         "CheckoutPrStatus" => round_trip::<CheckoutPrStatus>(input),
         "CheckoutPrStatusChecksItem" => round_trip::<CheckoutPrStatusChecksItem>(input),
         "CheckoutPrStatusGithub" => round_trip::<CheckoutPrStatusGithub>(input),
-        "CheckoutPrStatusGithubAutoMergeRequest" => {
-            round_trip::<CheckoutPrStatusGithubAutoMergeRequest>(input)
-        }
+        "CheckoutPrStatusGithubAutoMergeRequest" => round_trip::<CheckoutPrStatusGithubAutoMergeRequest>(input),
         "CheckoutPrStatusGithubRepository" => round_trip::<CheckoutPrStatusGithubRepository>(input),
         "CheckoutDiffGetResponsePayload" => round_trip::<CheckoutDiffGetResponsePayload>(input),
         "ParsedDiffFileHunksItem" => round_trip::<ParsedDiffFileHunksItem>(input),
         "ParsedDiffFileHunksItemLinesItem" => round_trip::<ParsedDiffFileHunksItemLinesItem>(input),
-        "ParsedDiffFileHunksItemLinesItemType" => {
-            round_trip::<ParsedDiffFileHunksItemLinesItemType>(input)
-        }
-        "ParsedDiffFileHunksItemLinesItemTokensItem" => {
-            round_trip::<ParsedDiffFileHunksItemLinesItemTokensItem>(input)
-        }
+        "ParsedDiffFileHunksItemLinesItemType" => round_trip::<ParsedDiffFileHunksItemLinesItemType>(input),
+        "ParsedDiffFileHunksItemLinesItemTokensItem" => round_trip::<ParsedDiffFileHunksItemLinesItemTokensItem>(input),
         "ParsedDiffFileStatus" => round_trip::<ParsedDiffFileStatus>(input),
-        "SubscribeCheckoutDiffResponsePayload" => {
-            round_trip::<SubscribeCheckoutDiffResponsePayload>(input)
-        }
+        "SubscribeCheckoutDiffResponsePayload" => round_trip::<SubscribeCheckoutDiffResponsePayload>(input),
         "CheckoutDiffUpdatePayload" => round_trip::<CheckoutDiffUpdatePayload>(input),
         "CheckoutCommitResponsePayload" => round_trip::<CheckoutCommitResponsePayload>(input),
         "CheckoutPrCreateResponsePayload" => round_trip::<CheckoutPrCreateResponsePayload>(input),
-        "CheckoutForgeSetAutoMergeResponsePayload" => {
-            round_trip::<CheckoutForgeSetAutoMergeResponsePayload>(input)
-        }
-        "CheckoutCommitsListResponsePayload" => {
-            round_trip::<CheckoutCommitsListResponsePayload>(input)
-        }
-        "CheckoutCommitsListResponsePayloadCommitsItem" => {
-            round_trip::<CheckoutCommitsListResponsePayloadCommitsItem>(input)
-        }
-        "CheckoutCommitsListResponsePayloadCommitsItemFilesItem" => {
-            round_trip::<CheckoutCommitsListResponsePayloadCommitsItemFilesItem>(input)
-        }
-        "CheckoutCommitsListResponsePayloadCommitsItemFilesItemStatus" => {
-            round_trip::<CheckoutCommitsListResponsePayloadCommitsItemFilesItemStatus>(input)
-        }
-        "CheckoutWorktreesListResponsePayload" => {
-            round_trip::<CheckoutWorktreesListResponsePayload>(input)
-        }
+        "CheckoutForgeSetAutoMergeResponsePayload" => round_trip::<CheckoutForgeSetAutoMergeResponsePayload>(input),
+        "CheckoutCommitsListResponsePayload" => round_trip::<CheckoutCommitsListResponsePayload>(input),
+        "CheckoutCommitsListResponsePayloadCommitsItem" => round_trip::<CheckoutCommitsListResponsePayloadCommitsItem>(input),
+        "CheckoutCommitsListResponsePayloadCommitsItemFilesItem" => round_trip::<CheckoutCommitsListResponsePayloadCommitsItemFilesItem>(input),
+        "CheckoutCommitsListResponsePayloadCommitsItemFilesItemStatus" => round_trip::<CheckoutCommitsListResponsePayloadCommitsItemFilesItemStatus>(input),
+        "CheckoutWorktreesListResponsePayload" => round_trip::<CheckoutWorktreesListResponsePayload>(input),
         "CheckoutWorktree" => round_trip::<CheckoutWorktree>(input),
-        "CheckoutCommitFileDiffResponsePayload" => {
-            round_trip::<CheckoutCommitFileDiffResponsePayload>(input)
-        }
-        "CheckoutForgeGetCheckDetailsResponsePayload" => {
-            round_trip::<CheckoutForgeGetCheckDetailsResponsePayload>(input)
-        }
+        "CheckoutCommitFileDiffResponsePayload" => round_trip::<CheckoutCommitFileDiffResponsePayload>(input),
+        "CheckoutForgeGetCheckDetailsResponsePayload" => round_trip::<CheckoutForgeGetCheckDetailsResponsePayload>(input),
         "CheckoutCheckDetails" => round_trip::<CheckoutCheckDetails>(input),
         "CheckoutCheckDetailsOutput" => round_trip::<CheckoutCheckDetailsOutput>(input),
-        "CheckoutCheckDetailsAnnotationsItem" => {
-            round_trip::<CheckoutCheckDetailsAnnotationsItem>(input)
-        }
-        "CheckoutCheckDetailsFailedJobsItem" => {
-            round_trip::<CheckoutCheckDetailsFailedJobsItem>(input)
-        }
+        "CheckoutCheckDetailsAnnotationsItem" => round_trip::<CheckoutCheckDetailsAnnotationsItem>(input),
+        "CheckoutCheckDetailsFailedJobsItem" => round_trip::<CheckoutCheckDetailsFailedJobsItem>(input),
         "CheckoutCheckDetailsPipeline" => round_trip::<CheckoutCheckDetailsPipeline>(input),
-        "CheckoutCheckDetailsPipelineStagesItem" => {
-            round_trip::<CheckoutCheckDetailsPipelineStagesItem>(input)
-        }
-        "CheckoutCheckDetailsPipelineStagesItemJobsItem" => {
-            round_trip::<CheckoutCheckDetailsPipelineStagesItemJobsItem>(input)
-        }
-        "CheckoutSwitchBranchResponsePayload" => {
-            round_trip::<CheckoutSwitchBranchResponsePayload>(input)
-        }
-        "CheckoutSwitchBranchResponsePayloadSource" => {
-            round_trip::<CheckoutSwitchBranchResponsePayloadSource>(input)
-        }
-        "CheckoutRenameBranchResponsePayload" => {
-            round_trip::<CheckoutRenameBranchResponsePayload>(input)
-        }
+        "CheckoutCheckDetailsPipelineStagesItem" => round_trip::<CheckoutCheckDetailsPipelineStagesItem>(input),
+        "CheckoutCheckDetailsPipelineStagesItemJobsItem" => round_trip::<CheckoutCheckDetailsPipelineStagesItemJobsItem>(input),
+        "CheckoutSwitchBranchResponsePayload" => round_trip::<CheckoutSwitchBranchResponsePayload>(input),
+        "CheckoutSwitchBranchResponsePayloadSource" => round_trip::<CheckoutSwitchBranchResponsePayloadSource>(input),
+        "CheckoutRenameBranchResponsePayload" => round_trip::<CheckoutRenameBranchResponsePayload>(input),
         "StashListResponsePayload" => round_trip::<StashListResponsePayload>(input),
-        "StashListResponsePayloadEntriesItem" => {
-            round_trip::<StashListResponsePayloadEntriesItem>(input)
-        }
+        "StashListResponsePayloadEntriesItem" => round_trip::<StashListResponsePayloadEntriesItem>(input),
         "ValidateBranchResponsePayload" => round_trip::<ValidateBranchResponsePayload>(input),
         "BranchSuggestionsResponsePayload" => round_trip::<BranchSuggestionsResponsePayload>(input),
-        "BranchSuggestionsResponsePayloadBranchDetailsItem" => {
-            round_trip::<BranchSuggestionsResponsePayloadBranchDetailsItem>(input)
-        }
+        "BranchSuggestionsResponsePayloadBranchDetailsItem" => round_trip::<BranchSuggestionsResponsePayloadBranchDetailsItem>(input),
         "ForgeSearchResponsePayload" => round_trip::<ForgeSearchResponsePayload>(input),
         "GitHubSearchResponsePayload" => round_trip::<GitHubSearchResponsePayload>(input),
-        "DirectorySuggestionsResponsePayload" => {
-            round_trip::<DirectorySuggestionsResponsePayload>(input)
-        }
-        "DirectorySuggestionsResponsePayloadEntriesItem" => {
-            round_trip::<DirectorySuggestionsResponsePayloadEntriesItem>(input)
-        }
-        "DirectorySuggestionsResponsePayloadEntriesItemKind" => {
-            round_trip::<DirectorySuggestionsResponsePayloadEntriesItemKind>(input)
-        }
+        "DirectorySuggestionsResponsePayload" => round_trip::<DirectorySuggestionsResponsePayload>(input),
+        "DirectorySuggestionsResponsePayloadEntriesItem" => round_trip::<DirectorySuggestionsResponsePayloadEntriesItem>(input),
+        "DirectorySuggestionsResponsePayloadEntriesItemKind" => round_trip::<DirectorySuggestionsResponsePayloadEntriesItemKind>(input),
         "PaseoWorktreeListResponsePayload" => round_trip::<PaseoWorktreeListResponsePayload>(input),
-        "PaseoWorktreeListResponsePayloadWorktreesItem" => {
-            round_trip::<PaseoWorktreeListResponsePayloadWorktreesItem>(input)
-        }
-        "PaseoWorktreeArchiveResponsePayload" => {
-            round_trip::<PaseoWorktreeArchiveResponsePayload>(input)
-        }
-        "CreatePaseoWorktreeResponsePayload" => {
-            round_trip::<CreatePaseoWorktreeResponsePayload>(input)
-        }
+        "PaseoWorktreeListResponsePayloadWorktreesItem" => round_trip::<PaseoWorktreeListResponsePayloadWorktreesItem>(input),
+        "PaseoWorktreeArchiveResponsePayload" => round_trip::<PaseoWorktreeArchiveResponsePayload>(input),
+        "CreatePaseoWorktreeResponsePayload" => round_trip::<CreatePaseoWorktreeResponsePayload>(input),
         "ProjectIconResponsePayload" => round_trip::<ProjectIconResponsePayload>(input),
         "ProjectIconGetResponsePayload" => round_trip::<ProjectIconGetResponsePayload>(input),
         "FileUploadResponsePayload" => round_trip::<FileUploadResponsePayload>(input),
-        "ListProviderModelsResponsePayload" => {
-            round_trip::<ListProviderModelsResponsePayload>(input)
-        }
-        "ListProviderModelsResponsePayloadModelsItem" => {
-            round_trip::<ListProviderModelsResponsePayloadModelsItem>(input)
-        }
+        "ListProviderModelsResponsePayload" => round_trip::<ListProviderModelsResponsePayload>(input),
+        "ListProviderModelsResponsePayloadModelsItem" => round_trip::<ListProviderModelsResponsePayloadModelsItem>(input),
         "ListProviderModesResponsePayload" => round_trip::<ListProviderModesResponsePayload>(input),
-        "ListProviderFeaturesResponsePayload" => {
-            round_trip::<ListProviderFeaturesResponsePayload>(input)
-        }
-        "ProviderControlsListResponsePayload" => {
-            round_trip::<ProviderControlsListResponsePayload>(input)
-        }
-        "ListAvailableProvidersResponsePayload" => {
-            round_trip::<ListAvailableProvidersResponsePayload>(input)
-        }
-        "GetProvidersSnapshotResponsePayload" => {
-            round_trip::<GetProvidersSnapshotResponsePayload>(input)
-        }
+        "ListProviderFeaturesResponsePayload" => round_trip::<ListProviderFeaturesResponsePayload>(input),
+        "ProviderControlsListResponsePayload" => round_trip::<ProviderControlsListResponsePayload>(input),
+        "ListAvailableProvidersResponsePayload" => round_trip::<ListAvailableProvidersResponsePayload>(input),
+        "GetProvidersSnapshotResponsePayload" => round_trip::<GetProvidersSnapshotResponsePayload>(input),
         "ProviderSnapshotEntry" => round_trip::<ProviderSnapshotEntry>(input),
         "ProviderSnapshotEntryStatus" => round_trip::<ProviderSnapshotEntryStatus>(input),
         "ProviderSnapshotEntrySource" => round_trip::<ProviderSnapshotEntrySource>(input),
@@ -14384,43 +14050,38 @@ pub(crate) fn fixture_round_trip(
         "CompactProviderSnapshotModel" => round_trip::<CompactProviderSnapshotModel>(input),
         "ProviderSnapshotThinkingSet" => round_trip::<ProviderSnapshotThinkingSet>(input),
         "ProvidersSnapshotUpdatePayload" => round_trip::<ProvidersSnapshotUpdatePayload>(input),
-        "RefreshProvidersSnapshotResponsePayload" => {
-            round_trip::<RefreshProvidersSnapshotResponsePayload>(input)
-        }
-        "ProviderDiagnosticResponsePayload" => {
-            round_trip::<ProviderDiagnosticResponsePayload>(input)
-        }
+        "RefreshProvidersSnapshotResponsePayload" => round_trip::<RefreshProvidersSnapshotResponsePayload>(input),
+        "ProviderDiagnosticResponsePayload" => round_trip::<ProviderDiagnosticResponsePayload>(input),
         "ListCommandsResponsePayload" => round_trip::<ListCommandsResponsePayload>(input),
-        "ListCommandsResponsePayloadCommandsItem" => {
-            round_trip::<ListCommandsResponsePayloadCommandsItem>(input)
-        }
-        "ListCommandsResponsePayloadCommandsItemKind" => {
-            round_trip::<ListCommandsResponsePayloadCommandsItemKind>(input)
-        }
+        "ListCommandsResponsePayloadCommandsItem" => round_trip::<ListCommandsResponsePayloadCommandsItem>(input),
+        "ListCommandsResponsePayloadCommandsItemKind" => round_trip::<ListCommandsResponsePayloadCommandsItemKind>(input),
         "ListTerminalsResponsePayload" => round_trip::<ListTerminalsResponsePayload>(input),
         "TerminalInfoActivity" => round_trip::<TerminalInfoActivity>(input),
         "TerminalInfoActivityState" => round_trip::<TerminalInfoActivityState>(input),
-        "TerminalInfoActivityAttentionReason" => {
-            round_trip::<TerminalInfoActivityAttentionReason>(input)
-        }
+        "TerminalInfoActivityAttentionReason" => round_trip::<TerminalInfoActivityAttentionReason>(input),
         "TerminalsChangedPayload" => round_trip::<TerminalsChangedPayload>(input),
         "CreateTerminalResponsePayload" => round_trip::<CreateTerminalResponsePayload>(input),
-        "CreateTerminalResponsePayloadTerminal" => {
-            round_trip::<CreateTerminalResponsePayloadTerminal>(input)
-        }
+        "CreateTerminalResponsePayloadTerminal" => round_trip::<CreateTerminalResponsePayloadTerminal>(input),
         "RenameTerminalResponsePayload" => round_trip::<RenameTerminalResponsePayload>(input),
         "SubscribeTerminalResponsePayload" => round_trip::<SubscribeTerminalResponsePayload>(input),
-        "SubscribeTerminalResponsePayloadVariant1" => {
-            round_trip::<SubscribeTerminalResponsePayloadVariant1>(input)
-        }
-        "SubscribeTerminalResponsePayloadVariant2" => {
-            round_trip::<SubscribeTerminalResponsePayloadVariant2>(input)
-        }
+        "SubscribeTerminalResponsePayloadVariant1" => round_trip::<SubscribeTerminalResponsePayloadVariant1>(input),
+        "SubscribeTerminalResponsePayloadVariant2" => round_trip::<SubscribeTerminalResponsePayloadVariant2>(input),
         "KillTerminalResponsePayload" => round_trip::<KillTerminalResponsePayload>(input),
         "CaptureTerminalResponsePayload" => round_trip::<CaptureTerminalResponsePayload>(input),
         "TerminalStreamExitPayload" => round_trip::<TerminalStreamExitPayload>(input),
         "TerminalAttentionRequiredPayload" => round_trip::<TerminalAttentionRequiredPayload>(input),
-        "WireType5371" => round_trip::<WireType5371>(input),
+        "DaemonSessionMessageScheduleListResponsePayload" => round_trip::<DaemonSessionMessageScheduleListResponsePayload>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItem" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItem>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadence" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadence>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceEvery" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceEvery>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceCron" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemCadenceCron>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTarget" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTarget>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetAgent" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetAgent>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgent" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgent>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfig" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfig>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfigIsolation" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemTargetNewAgentConfigIsolation>(input),
+        "DaemonSessionMessageScheduleListResponsePayloadSchedulesItemStatus" => round_trip::<DaemonSessionMessageScheduleListResponsePayloadSchedulesItemStatus>(input),
+        "WireType5443" => round_trip::<WireType5443>(input),
         "ServerCapabilities" => round_trip::<ServerCapabilities>(input),
         "ServerVoiceCapabilities" => round_trip::<ServerVoiceCapabilities>(input),
         "ServerCapabilityState" => round_trip::<ServerCapabilityState>(input),

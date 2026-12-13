@@ -36,6 +36,7 @@ const exports = { ...hosts, ...m };
 const excluded = /^(?:chat\/|schedule\/|loop\/|speech\.|plugin\.|browser\.|hub\.|tunnel\.|network\.|dictation_|voice_|audio_|transcription_|set_voice_mode|register_push_token|push\.|activity_log$|diagnostics\.|daemon\.(?:tailscale|update)|provider\.installation\.|provider\.usage\.|usage\.|write_project_config_|file_|fs\.|project\.github\.|workspace\.github\.|pull_request_timeline_|list_available_editors_|open_in_editor_)/;
 function core(s) {
   const wire = s.shape.type.value;
+  if (wire === 'schedule/list' || wire === 'schedule/list/response') return true;
   return !excluded.test(wire) && !wire.startsWith('agent.skills.');
 }
 const inbound = m.SessionInboundMessageSchema.options.filter(core);
@@ -300,7 +301,7 @@ function sample(id, full = false, depth = 0) {
       const pattern = (n.checks ?? []).find(c => c.kind === 'pattern')?.pattern;
       if (pattern) {
         if (pattern.includes('wks_')) return 'wks_0123456789abcdef';
-        if (pattern.includes('[1-8]') || pattern.includes('{13,}')) return '12345678-1234-4234-8234-123456789abc';
+        if (pattern.includes('[1-8]') || pattern.includes('{13,}') || pattern.includes('{8}-')) return '12345678-1234-4234-8234-123456789abc';
         if (pattern.includes('^#')) return '#aabbcc';
         if (pattern.includes('^@e')) return '@e1';
         if (pattern.includes('{40,64}')) return 'a'.repeat(40);
