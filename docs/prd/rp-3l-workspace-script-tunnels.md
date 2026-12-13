@@ -68,3 +68,21 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 - 专项首跑的 5 个 Rust 用例通过。Node 对照首次在运行中移除配置时失败。上游 `worktree-bootstrap.js` 注册运行记录时写入 `exitCode: null`，无配置时 `script-status-projection.js` 原样使用此字段。`cf55ee5` 补齐夹具遗漏的字段，保留逐字段断言。`r3-sdk-retest.log` 共 6 项通过、0 失败、0 忽略。额外对同一测试程序串行执行 `--test-threads=1 --include-ignored` 三轮，18 次均通过。
 - `cargo test --locked --workspace -j 1` 退出 0。123 组共 880 项通过、0 项失败、0 项过滤。唯一默认忽略项为上述已单独执行的 Node 对照。Daemon 单元测试 202 项、`provider_dispatch` 12 项、`v021_directory` 4 项全部通过。专属 target 的 `r3-workspace.log` SHA-256 为 `8e9874e7eafc638c29ecf4d0a4053f7dbb3d4c315024e38016401a32c1bebd35`。本轮未测性能和内存收益。
 - 专属 target 中 `r3-sdk-retest.log` 的 SHA-256 为 `b63c515a7d4439c7d2bef7671f231e03aae627e44f1302c3547c0d164c6ae834`，`r3-strict.log` 的 SHA-256 为 `5813dc52381c03849e694b577f6008bfe232aacc3bcf5a2886bf89d471133197`。
+
+### 第四轮
+
+测试提交为 `615306b5b4114cb72b1f511d06cb2d540444ad93`，Daemon 实现与第三轮相同。9 种无效策略均在启动时返回 `INVALID_REQUEST`，长度恰好 65,536 字节、含 16 项的授权文件可以加载。所有策略用例都未运行合成服务。含官方 SDK 对照的 7 项专项通过，严格 Clippy、fmt 均退出 0，Cargo 清单警告同上。
+
+首轮从上轮验收中断处补编译，用时 8 分 51 秒。期间另行编译了新增的集成测试，工作区日志确认该用例实际执行。整条命令耗时 1081 秒，123 组 881 项通过，0 失败，0 过滤，1 项默认忽略，退出 0。单独运行 `--no-run` 可复用全部 114 个测试程序，用时 0.47 秒。上述首跑耗时超过外层时限，限时复验单独计时。
+
+在 `615306b` 上用 `timeout 600s` 限制完整验收命令，`r4-timed.log` 确认 Cargo 构建检查为 1.19 秒。总耗时 546.151 秒，退出 0，剩余 53.849 秒。123 组共 881 项通过、0 失败、0 过滤，唯一默认忽略的官方 SDK 对照已在专项中通过。默认隧道集成测试 6 项耗时 0.66 秒，另有 2 项隧道单元测试通过。本次计时复用专属 target，若缓存失效或主机负载上升，仍可能超过 600 秒。未修改验收命令，也未测量运行时性能和内存收益。
+
+专属 target 中各日志的 SHA-256 如下。
+
+| 日志 | SHA-256 |
+| --- | --- |
+| `r4-workspace.log` | `34617a62d3c59c194e2e9b25b65214f30fd3585110c4d7b630d81fedf32f4841` |
+| `r4-sdk.log` | `dbcfc020e3e7d30c57e24001fd050081ed905a8c47ab92e3c54bbc0b414993e1` |
+| `r4-strict.log` | `e057c82b089dc9c7c2f2a2c292a0e0f7f8ce10a07945668f49d9fdac1c1e7b1f` |
+| `r4-prepare.log` | `7f17b021442a73b965a82449b17e14165ee13e41c1dfb583b1be3a76703f8768` |
+| `r4-timed.log` | `3c61247c6cb4295cdcd7cc34dc36b773857b9bcc16b6009f3d8d7da5814cab9f` |
