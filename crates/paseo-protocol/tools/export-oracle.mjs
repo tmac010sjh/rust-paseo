@@ -33,13 +33,20 @@ if (!stringLengthUnit) throw new Error('Unmapped Zod string length semantics');
 const exports = { ...hosts, ...m };
 
 // Explicit exclusions define the core profile. Do not infer wire names from Rust names.
-const excluded = /^(?:chat\/|schedule\/|loop\/|speech\.|plugin\.|browser\.|hub\.|tunnel\.|network\.|dictation_|voice_|audio_|transcription_|set_voice_mode|register_push_token|push\.|activity_log$|diagnostics\.|daemon\.(?:tailscale|update)|provider\.installation\.|provider\.usage\.|usage\.|read_project_config_|write_project_config_|file_|fs\.|project\.github\.|workspace\.github\.|pull_request_timeline_|list_available_editors_|open_in_editor_)/;
+const excluded = /^(?:chat\/|schedule\/|loop\/|speech\.|plugin\.|browser\.|hub\.|tunnel\.|network\.|dictation_|voice_|audio_|transcription_|set_voice_mode|register_push_token|push\.|activity_log$|diagnostics\.|daemon\.(?:tailscale|update)|provider\.installation\.|provider\.usage\.|usage\.|write_project_config_|file_|fs\.|project\.github\.|workspace\.github\.|pull_request_timeline_|list_available_editors_|open_in_editor_)/;
 function core(s) {
   const wire = s.shape.type.value;
   return !excluded.test(wire) && !wire.startsWith('agent.skills.');
 }
 const inbound = m.SessionInboundMessageSchema.options.filter(core);
-const outbound = m.SessionOutboundMessageSchema.options.filter(core);
+// The core profile has no project script/config reader. Accept the official
+// request and export only the no-config branch used by this daemon. The full
+// custom-refined PaseoConfigRaw schema is outside the core profile.
+const outbound = m.SessionOutboundMessageSchema.options.filter(core).map(schema => {
+  if (schema.shape.type.value !== 'read_project_config_response') return schema;
+  const empty = schema.shape.payload.options[0].extend({ config: z.null(), revision: z.null() });
+  return schema.extend({ payload: empty });
+});
 const sessionIn = z.discriminatedUnion('type', inbound);
 const sessionOut = z.discriminatedUnion('type', outbound);
 const wrappedIn = z.object({ type: z.literal('session'), message: sessionIn });

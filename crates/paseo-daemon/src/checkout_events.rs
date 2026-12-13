@@ -165,9 +165,21 @@ impl CheckoutEvents {
         } else {
             let events = request["events"].as_array().expect("validated event list");
             if events.iter().any(|event| {
-                event != "checkout_status_update"
-                    && event != "status.server_info"
-                    && event != "agent.provider_subagents.update"
+                // These optional notification channels have no producer when the
+                // corresponding feature is inactive. Do not reject the client's
+                // combined registration (including checkout and server info).
+                !matches!(
+                    event.as_str(),
+                    Some(
+                        "checkout_status_update"
+                            | "status.server_info"
+                            | "agent.provider_subagents.update"
+                            | "agent_attention_required"
+                            | "terminal_attention_required"
+                            | "agent_permission_request"
+                            | "agent_permission_resolved"
+                    )
+                )
             }) {
                 return Err(DispatchError::unsupported(
                     "Requested event family is not integrated",

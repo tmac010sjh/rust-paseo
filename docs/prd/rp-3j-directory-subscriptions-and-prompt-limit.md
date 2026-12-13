@@ -10,6 +10,10 @@
 - 目录增量日志不在本次范围内。保持 `directorySync: false`，显式 `sync` 可回退合法的完整快照，不误报增量。支持 `project.list.request`、`workspace.label.list.request`（含观察与释放），不宣告尚未实现的标签编辑能力。
 - `agent.create.request` 与嵌套创建允许 1 到 1,048,576 字节的 UTF-8 初始文本。官方 schema 对字符串未给定相同字节阈值，1 MiB 是本次选定的本地安全边界。空串、超限要在分配资源前拒绝，维持传输单帧、普通消息与无关 Provider 输出的限制。验证能送达离线 Provider 并从时间线回读。
 
+## 官方页面实测补充
+
+v0.21.2 直连首测已能列出已有工作区和会话。打开会话还会发出 `session.events.set_subscription.request`（组合事件）、`client_heartbeat`、`get_daemon_config_request`、`project_icon_request`、`checkout_pr_status_request`、`read_project_config_request` 和 `list_commands_request`。基线有拒绝和协议缺口，造成首屏额外错误。按官方 schema 补齐此次首屏相关的只读响应和心跳单向语义，缺省功能按未启用、无图标、无命令或明确的类型化错误返回，不读取凭据或启动外部服务。工作区标题通过 `workspace.title.set.request` 修改或清空。目录观察由存储提交与运行状态变更驱动，响应分页不限制后续更新，标签留空且不宣告编辑能力。
+
 ## 验收
 
 - Rust 测试覆盖边界、UTF-8、多连接、过滤、快照/事件、取消及重连，所有构建限定项目规则中的独立磁盘 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1`、`-j 1`。执行 fmt、Clippy 和 `cargo test --locked -p paseo-daemon -j 1`。

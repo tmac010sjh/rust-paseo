@@ -425,6 +425,10 @@ impl SessionDispatcher {
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(mut request) => {
+                    if request["type"] == "client_heartbeat" && context.is_some() {
+                        // Presence hints are one-way and do not carry a requestId.
+                        return None;
+                    }
                     if request["type"] == "fetch_agent_timeline_request"
                         && let Some(context) = context
                         && let Some(cursor) = request.get_mut("cursor")
@@ -755,6 +759,39 @@ impl SessionDispatcher {
                 }
                 Ok(reply("pong", payload))
             }
+            // The core profile has no MCP injection, project scripts, icons,
+            // authenticated forge integration or provider slash-command catalog.
+            // Return the corresponding empty views without exposing config.json.
+            "get_daemon_config_request" => Ok(reply(
+                "get_daemon_config_response",
+                json!({
+                    "requestId":id, "config":{"mcp":{"enabled":false,"injectIntoAgents":false}}
+                }),
+            )),
+            "read_project_config_request" => Ok(reply(
+                "read_project_config_response",
+                json!({
+                    "requestId":id,"repoRoot":request["repoRoot"],"ok":true,"config":null,"revision":null
+                }),
+            )),
+            "project_icon_request" => Ok(reply(
+                "project_icon_response",
+                json!({
+                    "requestId":id,"cwd":request["cwd"],"icon":null,"error":null
+                }),
+            )),
+            "checkout_pr_status_request" => Ok(reply(
+                "checkout_pr_status_response",
+                json!({
+                    "requestId":id,"cwd":request["cwd"],"status":null,"githubFeaturesEnabled":false,"error":null
+                }),
+            )),
+            "list_commands_request" => Ok(reply(
+                "list_commands_response",
+                json!({
+                    "requestId":id,"agentId":request["agentId"],"commands":[],"error":null
+                }),
+            )),
             "project.list.request" => {
                 let projects: Vec<_> = self
                     .storage()
@@ -846,6 +883,30 @@ impl SessionDispatcher {
                 let mut payload = crate::directory_v021::list_archived(self.storage(), request);
                 payload["requestId"] = json!(id);
                 Ok(reply("workspace.archive.list.response", payload))
+            }
+            "workspace.title.set.request" => {
+                let ws_id = text(request, "workspaceId")?;
+                let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
+                let title = request["title"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let next = json!(title);
+                self.storage()
+                    .workspaces
+                    .update(ws_id, move |ws| {
+                        ws["title"] = next;
+                        ws["updatedAt"] = json!(now());
+                        Ok(())
+                    })
+                    .await?
+                    .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                Ok(reply(
+                    "workspace.title.set.response",
+                    json!({
+                        "requestId":id,"workspaceId":ws_id,"accepted":true,"title":title,"error":null
+                    }),
+                ))
             }
             "archive_workspace_request" => {
                 let ws_id = text(request, "workspaceId")?;
