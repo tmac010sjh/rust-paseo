@@ -1,0 +1,16 @@
+# RP-3j 官方侧边栏与初始 Prompt
+
+关联 [核心 PRD §5.2](rust-paseo-core.md)。基线 `1140c80` 的官方页面验收从空主机开始，没覆盖新客户端读取已存在的会话。SJC 反馈 `fetch_workspaces_request` 和 `fetch_agents_request` 只要带 `subscribe` 就会触发 `reject_subscriptions`。创建时还会先后遇到 dispatch 和 Provider 的 16 KiB 校验。
+
+## 用户可见要求
+
+- 新连接一次取回符合筛选条件的工作区、空项目、会话，沿用现有排序与分页。`subscribe: {}` 和携带 `subscriptionId` 都合法。普通 CLI/SDK 单次读取不建立订阅。
+- 对照 `crates/paseo-protocol/src/schema.json` 与只读 v0.21.x `protocol/dist/messages.js`、`server/.../session.js` 和 `session/owned-subscriptions`。现代连接按请求分配服务端 ID，事件带回 ID。旧连接回显指定 ID 或生成新 ID，同类订阅替换，事件遵循旧格式。连接间互不影响，断开、释放均回收，释放回执后不得再收到该订阅事件。
+- 快照先于事件。工作区、会话的创建、状态、标题、归档、删除和筛选进出要推送正确的 `workspace_update` / `agent_update`，最后一个工作区归档保留空项目。限制每连接订阅及积压，不在全局锁内执行 I/O。
+- 目录增量日志不在本次范围内。保持 `directorySync: false`，显式 `sync` 可回退合法的完整快照，不误报增量。支持 `project.list.request`、`workspace.label.list.request`（含观察与释放），不宣告尚未实现的标签编辑能力。
+- `agent.create.request` 与嵌套创建允许 1 到 1,048,576 字节的 UTF-8 初始文本。官方 schema 对字符串未给定相同字节阈值，1 MiB 是本次选定的本地安全边界。空串、超限要在分配资源前拒绝，维持传输单帧、普通消息与无关 Provider 输出的限制。验证能送达离线 Provider 并从时间线回读。
+
+## 验收
+
+- Rust 测试覆盖边界、UTF-8、多连接、过滤、快照/事件、取消及重连，所有构建限定项目规则中的独立磁盘 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1`、`-j 1`。执行 fmt、Clippy 和 `cargo test --locked -p paseo-daemon -j 1`。
+- 使用临时 home、随机回环端口、离线 Provider 预建项目、工作区、会话。Playwright 从全新浏览器访问 `https://app.paseo.sh`，分别直连和通过隔离 protected Noise Relay，核对已有内容、新增与状态更新、侧边栏 RPC 无 UNSUPPORTED。保存可复跑脚本和脱敏结果，禁止触达生产与真实模型。
