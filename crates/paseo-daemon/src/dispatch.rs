@@ -328,6 +328,7 @@ impl SessionDispatcher {
             "passwordConfigured":password.configured, "passwordManagedByEnv":password.managed_by_env,
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
             "features": {"providerSwitching":true, "daemonPasswordManagement":self.password_store.get().is_some_and(|store| store.persistent()), "agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "workspaceTerminals":true, "terminal-restore-modes":true, "terminal-size-ownership":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+                "binaryChunkingV1":true, "frameCodecs":[paseo_protocol::frame_transport::DEFLATE_RAW],
                 "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
