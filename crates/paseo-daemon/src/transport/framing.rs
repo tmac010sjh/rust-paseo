@@ -6,9 +6,14 @@ use tokio::sync::{Semaphore, mpsc};
 
 use super::{RequestIngress, SessionFrame};
 
+#[cfg(test)]
+#[path = "framing_tests.rs"]
+mod tests;
+
 // Bound CPU and temporary inflate buffers across sockets. A cancelled waiter
 // cannot free the permit of work that is still running in the blocking pool.
-static CODEC_JOBS: Semaphore = Semaphore::const_new(4);
+const JOB_LIMIT: u32 = 4;
+static CODEC_JOBS: Semaphore = Semaphore::const_new(JOB_LIMIT as usize);
 
 async fn offload<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, FrameError> + Send + 'static,
