@@ -16,19 +16,19 @@
 | W1.5 原生 PTY 终端 | `rp-1e-pty-terminal` | `crates/paseo-pty/` | 纯 Rust PTY 会话、多订阅者环形回放与进程组零僵尸回收（已 `done` 合入） |
 | W2.1 Pi Provider | `rp-2a-provider-pi` | `crates/paseo-providers/src/{pi,launch,protocol,session,translate,catalog}.rs` | `pi` JSON/RPC 流式适配、Singleflight 目录刷新与 `fake_pi` 集成对拍（已 `done` 合入） |
 | W2.2 Claude/Codex Provider | `rp-2b-provider-claude-codex` | `crates/paseo-providers/src/{claude,codex,contract,registry,runtime}.rs` | Claude `stream-json` 与 Codex 同步 Codec 状态机 + `ProviderRegistry`（已 `done` 合入） |
-| W2.3 Antigravity Provider | `rp-2c-provider-antigravity` | `crates/paseo-providers/src/antigravity.rs`、`crates/paseo-providers/tests/w23_antigravity.rs` | 本机 `agy` CLI 双向 `stream-json`、`--effort`/`--mode`/`--conversation`、`agy models` 探测与 `fake_agy` 集成测试（PRD §6，进行中） |
-| W3.1 Daemon WS 核心 | `rp-3a-daemon-ws-core` | `crates/paseo-daemon/` | 多线程 Tokio TCP WS + Unix Socket、分片 AgentManager、订阅扇出广播与 Diff 订阅（进行中） |
-| W3.2 Relay 中继桥接 | `rp-3b-daemon-relay-bridge` | `crates/paseo-daemon/` | TLS 出站中继 + Noise E2EE 远端高优通道与 loopback mock relay 测试（等 `rp-3a`） |
-| W3.3 纯 Rust CLI | `rp-3c-rust-cli` | `crates/paseo-cli/` | 单二进制高速 `rust-paseo` CLI，严格兼容原版 `--json`/`--format` 输出（等 `rp-3a`） |
-| W3.4 Daemon 托管恢复 | `rp-3d-daemon-lifecycle-supervisor` | `crates/paseo-daemon/`、`crates/paseo-cli/` | PID 锁、10MiB JSON 日志轮转、优雅停机、断电孤儿清理与 `creations/` 定时 GC（等 `rp-3a`/`3c`） |
-| W4.1 Node 客户端互通 | `rp-4a-node-client-compat-e2e` | `tests/e2e_node_compat.mjs` | 真实 `@getpaseo/client` + Node CLI 双向互通自动化验收（等 `3a/3b/3c`） |
-| W4.2 50 并发压测调优 | `rp-4b-high-concurrency-bench` | `scripts/bench_high_concurrency.py` | 50 并发压测 + `swarm_perf_mode`/`swarm_always` 极限调优（P99 < 50ms、RSS < 35MiB、CLI < 15ms；等 `3a/3c/3d`） |
-| W4.3 灰度割接预案 | `rp-4c-cutover-readiness-pack` | `scripts/cutover_verify.py`、`docs/CUTOVER.md` | 脱敏只读快照演练、最新 `app.paseo.sh`（v0.21.0）隔离验证与 10 秒回滚预案，严禁触碰生产（显式 `depends_on` 等 `rp-3h`/`rp-3i` 合入后自动唤醒复测收口） |
+| W2.3 Antigravity Provider | `rp-2c-provider-antigravity` | `crates/paseo-providers/src/antigravity.rs`、`crates/paseo-providers/tests/w23_antigravity.rs` | 本机 `agy` CLI 双向 `stream-json`、`--effort`/`--mode`/`--conversation`、`agy models` 探测与 `fake_agy` 集成测试（已 `done` 合入） |
+| W3.1 Daemon WS 核心 | `rp-3a-daemon-ws-core` | `crates/paseo-daemon/` | 多线程 Tokio TCP WS + Unix Socket、分片 AgentManager、订阅扇出广播与 Diff 订阅（已 `done` 合入） |
+| W3.2 Relay 中继桥接 | `rp-3b-daemon-relay-bridge` | `crates/paseo-daemon/` | TLS 出站中继 + Noise E2EE 远端高优通道与 loopback mock relay 测试（已 `done` 合入） |
+| W3.3 纯 Rust CLI | `rp-3c-rust-cli` | `crates/paseo-cli/` | 单二进制高速 `rust-paseo` CLI，严格兼容原版 `--json`/`--format` 输出（已 `done` 合入） |
+| W3.4 Daemon 托管恢复 | `rp-3d-daemon-lifecycle-supervisor` | `crates/paseo-daemon/`、`crates/paseo-cli/` | PID 锁、10MiB JSON 日志轮转、优雅停机、断电孤儿清理与 `creations/` 定时 GC（已 `done` 合入） |
+| W4.1 Node 客户端互通 | `rp-4a-node-client-compat-e2e` | `tests/e2e_node_compat.mjs` | 真实 `@getpaseo/client` + Node CLI 双向互通自动化验收（已 `done` 合入） |
+| W4.2 50 并发压测调优 | `rp-4b-high-concurrency-bench` | `scripts/bench_high_concurrency.py` | 50 并发压测与极限调优（P99 < 50ms、RSS < 35MiB、CLI < 15ms；已 `done` 合入） |
+| W4.3 灰度割接预案 | `rp-4c-cutover-readiness-pack` | `scripts/cutover_verify.py`、`docs/CUTOVER.md`、`tests/cutover_official_page.mjs` | 脱敏只读快照演练、跨进程 77.5ms 回滚验证、官方 `app.paseo.sh` v0.21.2 direct + protected Relay 6/6 全生命周期验收与终端兼容修复（已 `done` 合入 `ff0aa60`） |
 | W10 公共鉴权兼容 | `rp-3e-auth-admission-compat` | `crates/paseo-daemon/src/auth_admission.rs` | 公共鉴权准入策略与 Node 配对兼容模块（已 `done` 合入） |
 | W10 PR 检出后端 | `rp-3f-pr-worktree-checkout` | `crates/paseo-daemon/src/persistent_directory.rs`、`crates/paseo-git/` | `workspace.create.request` 有界 PR fetch/checkout 后端（已 `done` 合入） |
 | W10 托管客户端兼容 | `rp-3g-hosted-client-compat` | `crates/paseo-daemon/`、`tests/rp-3g-*.mjs` | `paseo.bearer` 子协议回选、`projectAdd` 与 `stableProjectIdentity` 修复及 `app.paseo.sh` v0.21.0 页面验收（已 `done` 合入） |
-| W10 最新版 v0.21.0 对齐 | `rp-3h-latest-v021-compat` | `crates/paseo-{protocol,relay,daemon,cli}/`、`target/upstream-ref/latest` | 跟随最新 `@getpaseo/*` v0.21.0：Relay `binaryCiphertext` 二进制帧、v0.21.0 核心协议/RPC/能力标志与跨版本 Oracle 验证 |
-| W10 Provider 目录解阻 | `rp-3i-provider-catalog-compat` | `crates/paseo-daemon/src/provider_catalog.rs`、`crates/paseo-providers/` | 补齐 `listProviderModels`/`listProviderModes`/available/snapshot 公共目录 RPC 与四 Provider 真实无 prompt 发现，解阻官方页面 Provider 选择器 |
+| W10 最新版 v0.21.0 对齐 | `rp-3h-latest-v021-compat` | `crates/paseo-{protocol,relay,daemon,cli}/`、`target/upstream-ref/latest` | 跟随最新 `@getpaseo/*` v0.21.0 核心收口（§67）：Relay `binaryCiphertext`、v0.21.0 核心协议/RPC/队列/密码/Provider 切换（113 组 871 项测试 + Clippy/fmt 全绿；未开放长尾剥离 Wave 11，已 `done` 合入 `403b291`） |
+| W10 Provider 目录解阻 | `rp-3i-provider-catalog-compat` | `crates/paseo-daemon/src/provider_catalog.rs`、`crates/paseo-providers/` | 补齐 `listProviderModels`/`listProviderModes`/available/snapshot 公共目录 RPC 与四 Provider 真实无 prompt 发现（已 `done` 合入） |
 
 ---
 
@@ -44,3 +44,4 @@
 | §11 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §11 | `rp-4b` 关闭 `swarm_always`（冷却 `1→4` 轮），保护正式 300 秒三对照不被蜂群编译污染；正式压测进程迁入独立 scope 后重启控制台。 |
 | §12 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §12 | 跟随最新 `@getpaseo/*` v0.21.0 基线（隔离只读副本 `target/upstream-ref/latest`），同步 `rp-3f`/`rp-3g` 至版本化配置与 UI 预设，新增 `rp-3h-latest-v021-compat` 并解阻 `rp-4c` 版本口径。 |
 | §13 | 2026-12-11 | `docs/prd/rust-paseo-parallel-web.md` §13 | 清理 `wt-merge-integration-main` 过期哈希释放 40 GB 解除 99% 根盘危机；同步 `rp-3i` 至版本化配置与 22/22 看板修复 `integration_gate`；将 `rp-4c` 依赖收口为 `waiting_deps`（等 `rp-3h`+`rp-3i`）并调优收口期巡检参数消除 90s 空转风暴。 |
+| §14 | 2026-12-13 | `docs/prd/rust-paseo-parallel-web.md` §14 | 方案 A 外科手术收口：`rp-3h` 按核心 v0.21.0 能力固定 `8308467` 收口合入（长尾剥离 Wave 11），`rp-4c` 修复官方页面终端 `defaultColors`/能力宣告并在 `app.paseo.sh` v0.21.2 direct + protected Relay 双模式全 6 步通过，固定 `dc0a147` 合入 `pi-dev/merge-integration-main`（`ff0aa60`），20/20 开发任务全绿收官。 |

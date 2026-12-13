@@ -93,6 +93,10 @@
      - `daemon.auth.password.set.request/response`（`daemonPasswordManagement`）
      - `connectedClients`、`discoveryQuery`、`daemonToolsConfig`、`toolPolicyEvaluation`、可选 `frameCodecs` 与 `workspace.script.tunnel.open/close`（按核心范围实现后再宣告）
      - 保持 §2.2 Out-of-Scope 红线：`plugin.set_required.request`、`pluginRequired`、`pluginRegistryScorecards` 与 `speech`/`browser-tools` 仍不实现、不宣告。
+- **2026-12-13 核心兼容版收口与 Wave 11 剥离决议（方案 A，用户授权）**：
+  - `rp-3h-latest-v021-compat`（固定提交 `8308467`，详见其专属 PRD §67）按已实测并真实开放的核心 v0.21.0 能力收口合入：Relay v0.21.0 `binaryCiphertext`、v0.21.0 Protocol Schema + v0.18.2 向下兼容、`fetch_workspace`、`workspaceArchiveList`、`archivedAgentsFilter`、`ownedSubscriptions`、`connectedClients`、`agentMessageQueue`、`nonAgentMessageQueue`、`daemonPasswordManagement`、`providerSwitching`（含 `expectedProvider` 防陈旧写与崩溃安全 redo）。
+  - `rp-4c-cutover-readiness-pack`（固定提交 `dc0a147`）合入 `rp-3i` 与 `rp-3h` 后，同步修复官方 `app.paseo.sh`（v0.21.2）实测发现的终端 `defaultColors` / `palette` 兼容与 `workspaceTerminals`/`terminal-restore-modes`/`terminal-size-ownership` 能力宣告，在 direct 与 protected Noise E2EE Relay 双模式下 100% 通过官方页面 6 步全生命周期（项目添加、Agent 创建、流式对话、终端命令执行与 `59 136 → 40 90` 窗口缩放、运行中中断与归档、重载重连），全量合入 `pi-dev/merge-integration-main`（`ff0aa60`）。
+  - 未开放的长尾特性（公开 `timelineRewindOperations`、完整 Claude 子 Agent 卡片/跨 turn 后台生命周期、`discoveryQuery`、`daemonToolsConfig`、`toolPolicyEvaluation`、可选 `workspaceScriptTunnels`/`frameCodecs`/`routedNetworkTunnel`）严格保持 `feature=false` 不虚报，归入后续 Wave 11 可选增强。
 
 ### 5.3 割接前未决事项
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

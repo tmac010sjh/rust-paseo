@@ -112,3 +112,16 @@
    - `df -h /` 可用空间充足（>= 35 GiB）；
    - `integration_gate.py plan --config scripts/pi_parallel_rust_paseo.json --state target/experiments/pi-parallel-dev/live/status.json` 退出码 0；
    - 服务重启并恢复运行后：`rp-3h` 与 `rp-3i` 正常继续开发，`rp-4c` 处于 `waiting_deps`（0 个 `paused/blocked` 阻塞任务），三方任务清单 22/22 一致且 `lock_model: true` 保持。
+
+## 14. 方案 A 外科手术收口：`rp-3h` 裁边交付、`rp-4c` 官方页面全生命周期验收与全盘合入（2026-12-13 用户授权）
+1. **背景诊断**：全部 20 项开发任务中 18 项已 `done` 合入，唯独 `rp-3h-latest-v021-compat` 在连续运行 53 轮 / 11 次蜂群（44.5 小时）后陷入 Claude 子 Agent 工具卡细节的范围膨胀与 25 步串行门禁时间税，连带锁死下游 `rp-4c`。用户授权执行方案 A：由主控直接接管收口与终验。
+2. **改造与收口动作**：
+   - 将 `rust-paseo-control.service` 重启至 `--no-auto-start` 全局暂停态（清停 `rp-3h` 后台进程，释放 4 核 CPU）；
+   - 在 `rp-3h` 专属 PRD 补充 §67 明确核心交付范围与 Wave 11 剥离清单（所有未完成长尾保持 `feature=false` 不虚报），跑通全工作区 113 组 871 项测试 + 9 组 2 项 doctest + 严格 Clippy + `cargo fmt --check`，固定提交 `8308467` 并双父合入 `pi-dev/merge-integration-main`（`403b291`）；
+   - 将 `403b291` 合入 `rp-4c-cutover-readiness-pack`，重建 release 候选，修复官方 `app.paseo.sh` v0.21.2 实测暴露的终端 `defaultColors`/`palette` 与 `workspaceTerminals`/`terminal-restore-modes`/`terminal-size-ownership` 能力宣告缺口；
+   - 跑通 `scripts/cutover_verify.py --dry-run`、56 项 Python 单测、Browser Upgrade Oracle、protected Noise 6/6、`cutover_live.py` 17/17（Rust 启动 24.341 ms、跨进程回滚 77.539 ms）及官方 `https://app.paseo.sh` v0.21.2 direct + protected Relay 双模式 6/6 全生命周期，固定提交 `dc0a147` 并双父合入 `pi-dev/merge-integration-main`（`ff0aa60`）；
+   - 同步更新总 PRD、详细台账、控制台 `status.json` 与 `handoff/`，确保全部 20/20 开发任务处于 `done` 且 `integration_gate.py plan` 零待合入/零阻塞（服务继续保持 `--no-auto-start` 全局暂停，不触碰生产 `~/.paseo/` 或 6767 端口）。
+3. **验收**：
+   - `integration_gate.py plan` 退出码 0，`ready: []`、`waiting: []`、`unverified_in_head: []`；
+   - `pi-dev/merge-integration-main` 处于 `ff0aa60`，覆盖全部 20 项已完成且独立验证的开发分支；
+   - `rust-paseo-control.service` 处于 `active (running)` 且 `global_paused=true`。
