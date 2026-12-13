@@ -40,6 +40,7 @@ for(const [name,frames]of [
  ['mcp-unknown-detail',[start(),assistant([tool('mcp','mcp__offline__lookup',{q:'offline'})]),user([result('mcp')])]],
  ['unknown-tool-preserves-data',[start(),assistant([tool('custom','offline-custom',{a:[1,'x']})]),user([result('custom',{content:{answer:42}})])]],
  ['shell-input-and-output',[start(),assistant([tool('shell','Bash',{cmd:[' echo ','offline'],directory:'/offline'})]),user([result('shell',{content:{output:'offline\n',exit_code:0}})])]],
+ ['write-input-and-completion',[start(),assistant([tool('write-1','Write',{file_path:'/offline/new.txt',content:'hello\n'})]),user([result('write-1',{content:'File created successfully'})])]],
  ['read-gutter',[start(),assistant([tool('read','Read',{path:' /offline ',limit:2})]),user([result('read',{content:'  7\tfirst\r\n  8\tsecond'})])]],
  ['read-offset-and-result-shapes',[start(),assistant([tool('read','read_file',{filePath:'/offline',offset:3,limit:2})]),user([result('read',{content:[{type:'text',text:'first'},{type:'text',text:'second'}]})])]],
  ['read-nonsequential-gutter',[start(),assistant([tool()]),user([result('read',{content:'  1\tfirst\n  3\tthird'})])]],
@@ -80,6 +81,9 @@ assert(named('canonical-alias').steps.flatMap(s=>s.events).every(e=>e.id==='chil
 assert.equal(named('nested-task-owner').steps[2].events[0].parentSubagentId,'child');
 assert.equal(named('explicit-task-name').steps[1].events[0].title,'Named child');
 assert.equal(named('read-gutter').steps[2].events[0].item.detail.content,'first\nsecond');
+for(const [index,status] of [[1,'running'],[2,'completed']]){
+ assert.deepEqual(named('write-input-and-completion').steps[index].events[0].item,{type:'tool_call',callId:'write-1',name:'Write',detail:{type:'write',filePath:'/offline/new.txt',content:'hello\n'},status,error:null});
+}
 const report={reference:'@getpaseo/server@0.21.0',reference_prd:'docs/prd/rp-3h-latest-v021-compat.md §64',scope:'Child events from actual released pure task+sidechain composition; parent Task cards counted but excluded. No full AgentSession, complete specialized tool details, presentation, restore or background lifecycle claim.',cases,network:false,external_models:false,production_access:false};
 const file=new URL('../tests/fixtures/rp-3h-v021/child-sidechain-oracle.json',import.meta.url),text=JSON.stringify(report)+'\n';
 if(process.argv.includes('--write'))await writeFile(file,text);else assert.equal(await readFile(file,'utf8'),text);

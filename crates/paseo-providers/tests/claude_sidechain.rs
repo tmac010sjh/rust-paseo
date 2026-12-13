@@ -60,7 +60,7 @@ fn released_sidechain_child_track_matches_and_never_becomes_parent_content() {
         "../../../tests/fixtures/rp-3h-v021/child-sidechain-oracle.json"
     ))
     .unwrap();
-    assert_eq!(fixture["cases"].as_array().unwrap().len(), 31);
+    assert_eq!(fixture["cases"].as_array().unwrap().len(), 32);
     let mut count = 0;
     for case in fixture["cases"].as_array().unwrap() {
         let mut codec = ready(4 * 1024 * 1024);
@@ -80,7 +80,27 @@ fn released_sidechain_child_track_matches_and_never_becomes_parent_content() {
             count += 1;
         }
     }
-    assert_eq!(count, 105);
+    assert_eq!(count, 108);
+}
+#[test]
+fn child_write_preserves_detail_through_completion() {
+    let mut codec = ready(4096);
+    codec.on_frame(start("child")).unwrap();
+    let frame = assistant(json!([{"type":"tool_use","id":"write-1","name":"Write",
+        "input":{"file_path":"/offline/new.txt","content":"hello\n"}}]));
+    let mut completed = result("write-1");
+    completed["message"]["content"][0]["content"] = json!("File created successfully");
+    for (frame, status) in [(frame, "running"), (completed, "completed")] {
+        let events = child_events(codec.on_frame(frame).unwrap(), true);
+        assert_eq!(
+            events,
+            vec![json!({"type":"timeline","id":"child","item":{
+                "type":"tool_call","callId":"write-1","name":"Write",
+                "detail":{"type":"write","filePath":"/offline/new.txt","content":"hello\n"},
+                "status":status,"error":null
+            }})]
+        );
+    }
 }
 #[test]
 fn rejected_parent_input_cache_does_not_consume_parent_tool_identity() {

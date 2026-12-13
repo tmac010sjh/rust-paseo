@@ -1,4 +1,4 @@
-//! Child tool cards. Read/shell and lossless unknown/MCP mapping (compat PRD §64).
+//! Child tool cards. Read/write/shell and lossless unknown/MCP mapping (compat PRD §64).
 //! Other specialized detail branches remain gated with the full subagent capability.
 use crate::claude_children::{is_space, text, trim};
 use serde_json::{Value, json};
@@ -110,6 +110,33 @@ fn read_detail(input: &Value, output: &Value) -> Option<Value> {
     }
     if let Some(limit) = input.get("limit") {
         detail["limit"] = limit.clone();
+    }
+    Some(detail)
+}
+fn write_detail(input: &Value, output: &Value) -> Option<Value> {
+    let content_keys = ["content", "new_content", "newContent"];
+    let path_keys = ["path", "file_path", "filePath"];
+    let input_path = path_keys.iter().find_map(|key| input[key].as_str());
+    if !input.is_null() && (!optional_fields(input, &content_keys, &[]) || input_path.is_none()) {
+        return None;
+    }
+    if !output.is_null() && !output.is_string() && !optional_fields(output, &content_keys, &[]) {
+        return None;
+    }
+    let path = input_path
+        .or_else(|| path_keys.iter().find_map(|key| output[key].as_str()))
+        .map(trim)
+        .filter(|s| !s.is_empty());
+    let Some(path) = path else {
+        return (input.is_null() && output.is_null())
+            .then(|| json!({"type":"write","filePath":""}));
+    };
+    let mut detail = json!({"type":"write","filePath":path});
+    if let Some(content) = [input, output]
+        .into_iter()
+        .find_map(|value| content_keys.iter().find_map(|key| nonempty(&value[key])))
+    {
+        detail["content"] = json!(content);
     }
     Some(detail)
 }
@@ -238,6 +265,9 @@ pub(super) fn map(
     let mapper = match name {
         "Read" | "read" | "read_file" | "view_file" => {
             Some(read_detail as fn(&Value, &Value) -> Option<Value>)
+        }
+        "Write" | "write" | "write_file" | "create_file" => {
+            Some(write_detail as fn(&Value, &Value) -> Option<Value>)
         }
         "Bash" | "bash" | "shell" | "exec_command" => {
             Some(shell_detail as fn(&Value, &Value) -> Option<Value>)
