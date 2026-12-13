@@ -266,6 +266,24 @@
       "extra_instructions": "仅本 worktree；不合入未done的 rp-3h/rp-4c、不改 workspace/归档/队列/切换/timeline/协议生成器；dispatch/lib 最小接线，provider_runs 仅配置与预算只读访问。真实两版 SDK + 显式离线夹具，临时 home/cwd、随机回环端口，验证目录、去重、cwd/config 隔离、失败重试、取消回收和错误输入零副作用。禁止真实凭据/模型/生产端点/6767/生产relay/生产~/.paseo；不派生会话、不改上游安装/AGENTS/ROADMAP/私有tasks/status/其他任务证据。Cargo 专属磁盘target、CARGO_INCREMENTAL=0、RUST_TEST_THREADS=1、-j 1；daemon/providers整包、严格Clippy和fmt。阶段commit及handoff，交付固定SHA和脱敏证据；合入者用包含本ID的显式配置生成integration_gate plan，不能绕过done和监督器独立验收。完整Playwright页面生命周期由rp-4c在本任务验收合入后恢复，不宣称完整官方页面或生产割接验收。"
     },
     {
+      "id": "rp-3l-workspace-script-tunnels",
+      "name": "v0.21 workspace script tunnel 生命周期兼容",
+      "short_name": "服务脚本隧道",
+      "weight": 1.0,
+      "wave": 11,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "lock_model": true,
+      "client": "pi",
+      "provider": "xc",
+      "model": "gpt-6.1-sol",
+      "thinking": "max",
+      "depends_on": ["rp-3a-daemon-ws-core", "rp-4c-cutover-readiness-pack"],
+      "goal": "基于 pi-dev/merge-integration-main，按 docs/prd/rp-3l-workspace-script-tunnels.md 对照只读 @getpaseo/* v0.21.0 实现 workspace.script.tunnel.open/close 与 workspaceScriptTunnels。只接受已授权工作区及运行中的服务，限制命令、路径和资源，完整验证后声明能力。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1",
+      "extra_instructions": "仅 Daemon/Protocol 与必要测试、本任务 PRD/台账/配置，dispatch 最小接线，不动 rp-3j 目录订阅。排除 frameCodecs、路由隧道、插件与语音。临时 home/workspace、随机回环与合成 peer，验证拒绝零副作用、真实转发、重复并发、超时取消、断连、关闭清理与重启。禁止外网、生产环境、真实凭据/模型、shell 拼接和越界访问。严格 workspace Clippy、fmt，固定提交和脱敏证据。"
+    },
+    {
       "id": "merge-integration-main",
       "name": "常驻主干合入与全量 Cargo 集成门禁",
       "short_name": "常驻主干合入",
