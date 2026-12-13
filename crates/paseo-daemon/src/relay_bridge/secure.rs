@@ -2,10 +2,11 @@
 use std::{io, sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
+use paseo_protocol::frame_transport::Frame as AppFrame;
 use paseo_relay::{
     Frame, FrameKind, KeyPair, SecurityMode, Transport, WireFrame, open_daemon_secure_channel,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::mpsc,
@@ -22,7 +23,10 @@ use tokio_tungstenite::{
 use super::{RelayDataHandler, RelaySessionContext, RelayWebSocket, ingress::RequestIngress};
 use crate::{
     auth::{SessionAdmission, authenticate_relay_hello},
-    transport::{LocalSession, LocalTransportConfig, SessionFrame, SessionOutput},
+    transport::{
+        LocalSession, LocalTransportConfig, SessionFrame, SessionOutput,
+        framing::{self, Action, Framing},
+    },
 };
 
 /// Message-preserving adapter with bounded writes and physical frame sizes.
@@ -156,6 +160,11 @@ impl RelayDataHandler for SecureRelayHandler {
                 return;
             }
         };
+        // Each application envelope becomes a distinct authenticated record.
+        let frame_bytes =
+            paseo_relay::channel::max_secured_plaintext_byte_length(self.max_wire_bytes as u64)
+                as usize;
+        let mut framing = Framing::new(hello.frame_options, maximum, frame_bytes);
         let (requests, inbound) = mpsc::channel(self.config.channel_capacity.get());
         let (binary, binary_inbound) = mpsc::channel(self.config.channel_capacity.get());
         let (outbound, mut responses) = SessionOutput::channel(self.config.channel_capacity.get());
@@ -180,7 +189,7 @@ impl RelayDataHandler for SecureRelayHandler {
             let _ = channel.close(1013, "admission full").await;
             return;
         }
-        loop {
+        'connection: loop {
             let reason = *revoked.borrow_and_update();
             if let Some(reason) = reason {
                 let _ = channel.close(4401, reason).await;
@@ -192,48 +201,50 @@ impl RelayDataHandler for SecureRelayHandler {
                 _ = requests.closed() => break,
                 response = responses.recv() => {
                     let Some(response) = response else { break; };
-                    let frame = match response {
-                        SessionFrame::Json(message) => {
-                            let value = json!({"type":"session","message":message});
-                            let Ok(size) = crate::timeline::encoded_size(&value, maximum) else { break; };
-                            let mut bytes = Vec::with_capacity(size);
-                            if serde_json::to_writer(&mut bytes, &value).is_err() { break; }
-                            Frame { kind: FrameKind::Text, data: bytes }
-                        }
-                        SessionFrame::Stream(stream) => {
-                            let Some(size) = stream.capsule.encoded_len(&stream.subscription) else { break; };
-                            // Keep mode, opcode and base64 expansion identical to
-                            // the old budget, but reject before allocating a body.
-                            if size > maximum || channel.endpoint().outbound_wire_byte_length_for(FrameKind::Text, size) > self.max_wire_bytes as u64 { break; }
-                            let Some(text) = stream.render(maximum) else { break; };
-                            if channel.send_text(&text).await.is_err() { break; }
-                            continue;
-                        }
-                        SessionFrame::Binary(bytes) => Frame::binary(bytes),
-                    };
-                    if frame.data.len() > maximum || channel.outbound_wire_byte_length(&frame) > self.max_wire_bytes as u64 {
-                        break;
+                    // Keep the pre-allocation ciphertext guard for plain streams.
+                    if let SessionFrame::Stream(stream) = &response && !framing.can_reduce_wire_size() {
+                        let Some(size) = stream.capsule.encoded_len(&stream.subscription) else { break; };
+                        if channel.endpoint().outbound_wire_byte_length_for(FrameKind::Text, size) > self.max_wire_bytes as u64 { break; }
                     }
-                    if channel.send(&frame).await.is_err() { break; }
+                    let Ok(frames) = framing.encode(response).await else { break; };
+                    for frame in frames {
+                        if revoked.has_changed().unwrap_or(true) || requests.is_closed() { break; }
+                        let kind = match frame {
+                            AppFrame::Text(_) => FrameKind::Text,
+                            AppFrame::Binary(_) => FrameKind::Binary,
+                        };
+                        if channel.endpoint().outbound_wire_byte_length_for(kind, frame.as_bytes().len()) > self.max_wire_bytes as u64 {
+                            break 'connection;
+                        }
+                        let sent = match frame {
+                            AppFrame::Text(text) => channel.send_text(&text).await,
+                            AppFrame::Binary(bytes) => channel.send(&Frame::binary(bytes)).await,
+                        };
+                        if sent.is_err() { break 'connection; }
+                    }
                 }
                 frame = channel.receive() => {
                     let Ok(Some(frame)) = frame else { break; };
-                    if frame.data.len() > maximum { break; }
-                    match frame.kind {
+                    let frame = match frame.kind {
                         FrameKind::Text => {
-                            let Ok(mut value) = serde_json::from_slice::<Value>(&frame.data) else { break; };
-                            match value["type"].as_str() {
-                                Some("ping") => {
-                                    if channel.send(&Frame::text("{\"type\":\"pong\"}")).await.is_err() { break; }
-                                }
-                                Some("session") if value.get("message").is_some_and(Value::is_object) => {
-                                    let message = value.get_mut("message").expect("checked above").take();
-                                    if !self.ingress.deliver(&requests, message) { break; }
-                                }
-                                _ => break,
-                            }
+                            let Ok(text) = String::from_utf8(frame.data) else { break; };
+                            AppFrame::Text(text)
                         }
-                        FrameKind::Binary => if binary.try_send(frame.data).is_err() { break; },
+                        FrameKind::Binary => AppFrame::Binary(frame.data),
+                    };
+                    let frame = match framing.receive(frame).await {
+                        Ok(Some(frame)) => frame,
+                        Ok(None) => continue,
+                        Err(_) => {
+                            let _ = channel.close(1002, "Invalid frame transport").await;
+                            return;
+                        }
+                    };
+                    if revoked.has_changed().unwrap_or(true) { continue; }
+                    match framing::deliver(frame, &requests, &binary, Some(&self.ingress)) {
+                        Action::Delivered => {}
+                        Action::Pong => if channel.send_text("{\"type\":\"pong\"}").await.is_err() { break; },
+                        Action::Close => break,
                     }
                 }
             }

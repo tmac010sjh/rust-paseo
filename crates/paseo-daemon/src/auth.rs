@@ -213,6 +213,7 @@ pub struct Hello {
     pub client_type: ClientType,
     pub protocol_version: i64,
     pub terminal_chunked_replay: bool,
+    pub frame_options: paseo_protocol::frame_transport::FrameOptions,
     pub owned_subscriptions: bool,
     pub timeline_provider_switches: bool,
     pub timeline_rewind_operations: bool,
@@ -372,6 +373,9 @@ impl HelloRequest {
                 client_type: raw.client_type,
                 protocol_version: version as i64,
                 terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
+                frame_options: paseo_protocol::frame_transport::FrameOptions::from_hello(
+                    &raw.capabilities,
+                ),
                 owned_subscriptions: raw.capabilities["owned_subscriptions"] == true,
                 timeline_provider_switches: raw.capabilities["timeline_provider_switches"] == true,
                 timeline_rewind_operations: raw.capabilities["timeline_rewind_operations"] == true,
