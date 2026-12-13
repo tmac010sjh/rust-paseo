@@ -45,6 +45,9 @@
 
 - 外层验收在 Daemon 离线测试 `provider_dispatch::cancel_and_archive_reap_process_groups_and_permit_a_new_turn` 读到 3 行时间线，断言要求 4 行。`fixtures/provider_peer.py` 先输出 `ready` 再记录子进程 PID。Daemon 在独立任务里消费输出并写入时间线，PID 已记录时 `ready` 仍可能在途。`stop_active` 会停止消费并使旧运行失效，未提交的回复可能被丢弃。该用例直调 dispatcher，不经过 WS 编解码。
 - 仅校正 `crates/paseo-daemon/tests/provider_dispatch.rs` 中依赖首轮两行历史的取消和默认中断测试。保留子进程就绪检查，另限时等待对应 agent 首轮的 `ready` 助手消息持久化，再取消或发出替代请求。保留精确行数、重放、进程回收与新轮输出断言。生产取消逻辑、帧合同和验收命令不变。
+- 基线 `d8c51a8` 的现有测试程序用 `--exact cancel_and_archive_reap_process_groups_and_permit_a_new_turn` 串行跑到第 5 次，在第 429 行复现 `3 != 4`。修复提交 `ce496b90eec10a16c5ae393ada094d3919058304` 用 `cargo test --locked --workspace --test provider_dispatch -j 1` 跑完 12 项。随后用该测试程序加 `--exact cancel_and_archive_reap_process_groups_and_permit_a_new_turn default_interrupt_waits_for_old_group_cleanup_before_starting_replacement` 串行执行 20 轮，40 次全部通过，耗时 36 秒。每次使用独立临时夹具和离线进程。
+- 同一修复提交在临时 HOME 按原命令执行 `cargo test --locked --workspace -j 1`，单线程、专用 target、`CARGO_INCREMENTAL=0`，退出 0，耗时 534 秒，含 Cargo 准备 0.43 秒。124 组共 888 项通过，0 失败、忽略或过滤。逐组核对测试名和结果与第六轮完整通过记录一致，含全部 15 项帧专项。工作区严格 Clippy 与 fmt 退出码均为 0，仍有前述 `paseo-providers` 清单提示。
+- 专用 target 的 `round7.Qmd19J3g/` 保存基线复现日志、修复后各次验证日志及退出码。`baseline.log`、`repeat.log`、`test.log` 的 SHA-256 分别为 `c153a93c311336dbb3b07f7518bc3e724378198b36f9d91295b20a3e1f2eba59`、`7b531f76cfff2b8f0a3f041ee42d66d7b90f92fb0b68156019b463ddd446db07`、`e0c3b66b742e18d372d89a901d67c5bbb00eacf706c45b860be83e88eb562783`。
 
 ## 验收
 
