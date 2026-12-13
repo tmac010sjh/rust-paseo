@@ -92,3 +92,19 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r4-strict.log` | `e057c82b089dc9c7c2f2a2c292a0e0f7f8ce10a07945668f49d9fdac1c1e7b1f` |
 | `r4-prepare.log` | `7f17b021442a73b965a82449b17e14165ee13e41c1dfb583b1be3a76703f8768` |
 | `r4-timed.log` | `3c61247c6cb4295cdcd7cc34dc36b773857b9bcc16b6009f3d8d7da5814cab9f` |
+
+### 第五轮
+
+固定测试提交 `fc81cffc220c59dcff3c12488810a835230a8b5c`。同一临时工作区使用 `web` 和 `api` 两项授权，两个会话并发打开后收到不同的预期字节。关闭并停止 `web` 后，`api` 的状态保持不变且仍能收发，daemon 关闭后剩余监听也已释放。`cargo test --locked --workspace --test workspace_script_tunnels -j 1 --target-dir "$CARGO_TARGET_DIR" -- --include-ignored` 共 8 项通过，0 失败，0 忽略。严格 workspace Clippy 和 fmt 退出码均为 0，仍有既有的 Cargo 清单警告。
+
+预编译 `cargo test --locked --workspace -j 1 --target-dir "$CARGO_TARGET_DIR" --no-run` 退出 0，构建日志含 108 行 `Compiling`，命令总用时 1,234.522 秒。第 803 轮巡检回收的 12 个目录中，预编译期间已按原路径重建 10 个，另两个是 `httparse` 和 `icu_collator_data` 的检查产物。专项与严格 Clippy 完成后再次执行预编译，1.246 秒内列出全部 114 个测试程序，0 行 `Compiling`。完整验收原命令随后进入测试阶段，构建检查为 0.16 秒。上述构建时间不代表运行时性能收益。
+
+专属 target 下的 `r5-patrol-803.json` 仅保存本任务的回收记录及巡检时间，已把路径改为 target 相对路径。日志摘要如下。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `r5-patrol-803.json` | `2b7c3849755692d40117120de21aa2c69b782bda85be198be19a0d8fea9be181` |
+| `r5-prepare.log` | `717c9af6378a81c35cd4121698b95a6697f31ff0e4164da925b2c6147bcfeea1` |
+| `r5-sdk.log` | `440fdfad4351585978864a070aeeb031b15592698dad8f3f009a0ddabf5fb553` |
+| `r5-strict.log` | `cbe16019dcab133f3726ee46b09eb859a6735253ac283e6debb26d0baa1864b4` |
+| `r5-reuse.log` | `188fea5b8056cee8c76b4a9120891d4abacbf61f07333acd1e2166140eade63d` |
