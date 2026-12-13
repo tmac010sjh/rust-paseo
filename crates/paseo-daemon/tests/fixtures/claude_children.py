@@ -32,6 +32,14 @@ for line in __import__('sys').stdin:
         emit({'type':'assistant','parent_tool_use_id':'alias','message':{'id':'child-answer','content':[{'type':'text','text':' child final '},{'type':'thinking','thinking':' child reasoning '},{'type':'tool_use','id':'read','name':'Read','input':{'file_path':'/offline-fixture'}}]}})
         for _ in range(2):
             emit({'type':'user','parent_tool_use_id':'child','message':{'content':[{'type':'tool_result','tool_use_id':'read','content':'  7\tfirst\n  8\tsecond'}]}})
+        emit({'type':'stream_event','parent_tool_use_id':'alias','event':{'type':'content_block_start','index':2,'content_block':{'type':'tool_use','id':'edit','name':'Edit','input':{}}}})
+        emit({'type':'assistant','parent_tool_use_id':'alias','message':{'id':'child-edit','content':[
+            {'type':'tool_use','id':'edit','name':'Edit','input':{'file_path':'/offline/edit.txt','old_string':'old\n','new_string':'new\n'}},
+            {'type':'tool_use','id':'write','name':'Write','input':{'file_path':'/offline/new.txt','content':'created\n'}}]}})
+        for _ in range(2):
+            emit({'type':'user','parent_tool_use_id':'child','message':{'content':[
+                {'type':'tool_result','tool_use_id':'edit','content':{'diff':'@@ fixture'}},
+                {'type':'tool_result','tool_use_id':'write','content':'File created successfully'}]}})
         emit({'type':'assistant','parent_tool_use_id':'alias','message':{'id':'child-handback','content':[{'type':'tool_use','id':'handback','name':'SubagentHandback','input':{'message':' child report '}}]}})
         emit({'type':'user','parent_tool_use_id':'child','message':{'content':[{'type':'tool_result','tool_use_id':'handback','content':'ack'}]}})
         emit({'type':'assistant','parent_tool_use_id':'shell','message':{'id':'filtered','content':[{'type':'text','text':'filtered shell text'}]}})

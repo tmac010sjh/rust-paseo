@@ -327,7 +327,7 @@ impl Children {
                 action.map(|a| &a.input).unwrap_or(&Value::Null),
                 &block["content"],
                 error.then_some(block),
-            );
+            )?;
             item["status"] = json!(if error { "failed" } else { "completed" });
             items.push(item);
             chain.running.remove(call_id);
@@ -355,7 +355,7 @@ impl Children {
                 &call.input,
                 &Value::Null,
                 None,
-            ));
+            )?);
             chain.running.insert(key, call);
         }
         if !card_updated && items.is_empty() {

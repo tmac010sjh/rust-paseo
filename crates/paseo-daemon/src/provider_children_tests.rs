@@ -311,6 +311,8 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
         "sidechainText",
         "sidechainReasoning",
         "sidechainTools",
+        "sidechainEdit",
+        "sidechainWrite",
         "sidechainHandback",
         "sidechainProjectedPage",
     ] {
@@ -348,12 +350,10 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
     ] {
         assert!(!rows.rows.iter().any(|row| row.entry.item["text"] == text));
     }
-    assert!(
-        !rows
-            .rows
-            .iter()
-            .any(|row| matches!(row.entry.item["callId"].as_str(), Some("read" | "handback")))
-    );
+    assert!(!rows.rows.iter().any(|row| matches!(
+        row.entry.item["callId"].as_str(),
+        Some("read" | "edit" | "write" | "handback")
+    )));
     server.shutdown().await.unwrap();
     dispatcher.shutdown().await;
     drop(dispatcher);
@@ -404,6 +404,24 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
             .count(),
         1
     );
+    for (id, detail) in [
+        (
+            "edit",
+            json!({"type":"edit","filePath":"/offline/edit.txt","oldString":"old\n","newString":"new\n","unifiedDiff":"@@ fixture"}),
+        ),
+        (
+            "write",
+            json!({"type":"write","filePath":"/offline/new.txt","content":"created\n"}),
+        ),
+    ] {
+        let rows: Vec<_> = child_rows
+            .iter()
+            .filter(|r| r.entry.item["callId"] == id)
+            .collect();
+        assert_eq!(rows.len(), 1, "one projected {id} card after restart");
+        assert_eq!(rows[0].entry.item["status"], "completed");
+        assert_eq!(rows[0].entry.item["detail"], detail);
+    }
     assert!(
         !child_rows
             .iter()

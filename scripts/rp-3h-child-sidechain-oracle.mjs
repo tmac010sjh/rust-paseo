@@ -49,6 +49,30 @@ for(const [name,frames]of [
  ['terminal-clears-tool-dedup',[start(),assistant([tool()]),done('completed'),start({tool_use_id:'alias'}),assistant([tool()],{parent_tool_use_id:'alias'}),user([result()])]],
  ['legacy-input-summary',[root([tool('child','Task',{name:' Named  child ',subagent_type:'  Explore\nfiles ',description:'  Local\tfixture '})]),assistant([{type:'text',text:'legacy'}]),assistant([{type:'text',text:'next'}])]],
  ['whitespace-tool-and-parent',[start({tool_use_id:'\uFEFFchild '}),assistant([tool(' read ',' Read ',{})],{parent_tool_use_id:' child '}),assistant([tool(' read ',' Read ',{})]),user([result(' read ')])]],
+ ...['Edit','MultiEdit','multi_edit','edit','apply_patch','apply_diff','str_replace_editor'].map(name=>[
+  `edit-alias-${name}`,[start(),assistant([tool('edit',name,{file_path:'/offline/edit.txt',old_string:'old\n',new_string:'new\n'})]),user([result('edit',{content:{diff:'@@ fixture'}})]),assistant([tool('edit',name,{file_path:'/offline/edit.txt',new_string:'ignored after completion'})])]
+ ]),
+ ...[
+  ['edit-streamed-arguments',{}, {path:' /offline/edit ',old_str:'before',new_str:'after'}, {patch:'@@ result'}, true],
+  ['edit-input-priority',{path:' /offline/input ',oldContent:'before',newContent:'from input',diff:'@@ input'},null,{path:'/offline/output',new_content:'from output',patch:'@@ output'}],
+  ['edit-output-files',{filePath:'/offline/input'},null,{files:[{file_path:'/offline/first',unified_diff:'@@ first'},{path:'/offline/second',patch:'@@ second'}]}],
+  ['edit-output-only',{},null,{path:' /offline/output ',newContent:'from output',unifiedDiff:'@@ output'}],
+  ['edit-output-field-aliases',{file_path:'/offline/edit',old_content:'old',new_content:'new'},null,{content:'result',unified_diff:'@@ output'}],
+  ['edit-output-new-string-is-ignored',{path:'/offline/edit'},null,{new_string:'not output content',new_str:'also ignored'}],
+  ['edit-empty-strings',{path:'/offline/edit',old_string:'',old_str:'fallback old',new_string:'',new_str:'fallback new',patch:'',diff:'@@ fallback'},null,{}],
+  ['edit-whitespace-is-content',{path:'/offline/edit',old_string:' ',new_string:'\uFEFF',patch:' '},null,{}],
+  ['edit-blank-input-path-does-not-use-output',{path:'\uFEFF '},null,{path:'/offline/output',content:'output'}],
+  ['edit-string-output-is-unknown',{path:'/offline/edit',old_string:'old',new_string:'new'},null,'File edited successfully'],
+  ['edit-malformed-input',{path:'/offline/edit',old_string:1},null,{diff:'@@ result'}],
+  ['edit-malformed-output',{path:'/offline/edit',new_string:'new'},null,{diff:1}],
+  ['edit-files-branch-ignores-other-bad-text',{path:'/offline/edit'},null,{files:[{path:'/offline/first',diff:'@@ first'}],old_string:1}],
+  ['edit-bad-files-falls-through-to-generic',{path:'/offline/edit'},null,{files:[{path:'/offline/first',diff:1}],new_content:'valid generic content'}],
+  ['edit-no-path-multi-edits-remains-loading',{edits:[{path:'/offline/edit',old_string:'old',new_string:'new'}]},null,{files:[{path:'/offline/edit',diff:'@@ result'}]}],
+  ['edit-failed-result',{path:'/offline/edit',old_string:'old',new_string:'new'},null,{patch:'@@ failed'},false,true],
+  ['edit-diff-truncation',{path:'/offline/edit',patch:'x'.repeat(12002)},null,{diff:'ignored output'}],
+  ['edit-diff-utf16-truncation',{path:'/offline/edit',diff:'x'.repeat(11998)+'😀'+'tail'},null,{}],
+ ].map(([name,input,full,output,streamed=false,is_error=false])=>[name,[start(),streamed?stream(tool('edit','Edit',input)):assistant([tool('edit','Edit',input)]),...(streamed?[stream(tool('edit','Edit',input)),assistant([tool('edit','Edit',full)])]:[]),user([result('edit',{content:output,is_error})])]]),
+ ['edit-result-name-without-running-call',[start(),user([result('edit',{tool_name:'Edit',content:{filePath:'/offline/output',content:'output',patch:'@@ output'}})])]],
 ]){
  const inputs=new Map(),getToolInput=id=>inputs.get(id)??null;
  const source=new ClaudeTaskProtocolSource({getToolInput});
@@ -84,7 +108,16 @@ assert.equal(named('read-gutter').steps[2].events[0].item.detail.content,'first\
 for(const [index,status] of [[1,'running'],[2,'completed']]){
  assert.deepEqual(named('write-input-and-completion').steps[index].events[0].item,{type:'tool_call',callId:'write-1',name:'Write',detail:{type:'write',filePath:'/offline/new.txt',content:'hello\n'},status,error:null});
 }
-const report={reference:'@getpaseo/server@0.21.0',reference_prd:'docs/prd/rp-3h-latest-v021-compat.md §64',scope:'Child events from actual released pure task+sidechain composition; parent Task cards counted but excluded. No full AgentSession, complete specialized tool details, presentation, restore or background lifecycle claim.',cases,network:false,external_models:false,production_access:false};
+for(const name of ['Edit','MultiEdit','multi_edit','edit','apply_patch','apply_diff','str_replace_editor']){
+ const steps=named(`edit-alias-${name}`).steps;
+ assert.deepEqual(steps[1].events[0].item.detail,{type:'edit',filePath:'/offline/edit.txt',oldString:'old\n',newString:'new\n'});
+ assert.deepEqual(steps[2].events[0].item.detail,{type:'edit',filePath:'/offline/edit.txt',oldString:'old\n',newString:'new\n',unifiedDiff:'@@ fixture'});
+ assert.equal(steps[3].events.length,0);
+}
+assert.equal(named('edit-string-output-is-unknown').steps[2].events[0].item.detail.type,'unknown');
+assert.equal(named('edit-diff-truncation').steps[1].events[0].item.detail.unifiedDiff,'x'.repeat(12000)+'\n...[truncated 2 chars]');
+assert.equal(named('edit-diff-utf16-truncation').steps[1].events[0].item.detail.unifiedDiff,'x'.repeat(11998)+'😀\n...[truncated 4 chars]');
+const report={reference:'@getpaseo/server@0.21.0',reference_prd:'docs/prd/rp-3h-latest-v021-compat.md §§64–65',scope:'Child events from actual released pure task+sidechain composition; parent Task cards counted but excluded. Edit aliases/schema/UTF-16 truncation and prior Read/Write/Shell vectors. No full AgentSession, complete specialized tool details, presentation, restore or background lifecycle claim.',cases,network:false,external_models:false,production_access:false};
 const file=new URL('../tests/fixtures/rp-3h-v021/child-sidechain-oracle.json',import.meta.url),text=JSON.stringify(report)+'\n';
 if(process.argv.includes('--write'))await writeFile(file,text);else assert.equal(await readFile(file,'utf8'),text);
 console.log(JSON.stringify({passed:true,cases:cases.length,steps:cases.reduce((n,c)=>n+c.steps.length,0),network:false,external_models:false,production_access:false}));

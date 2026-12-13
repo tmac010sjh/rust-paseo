@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第47轮正式迭代；`1a3841d` 的14步公开子历史读取门禁已独立核验归档（workspace 132组849项、350响应、50页真实WS及两版SDK）。接续上一轮未提交的子事件单writer栅栏/推送与原生任务生命周期实现，补齐待完成历史操作、内部父隔离、掉队关闭及ACK/释放顺序验证；公开rewind、完整discovery与配置/工具合同仍待完成。
+- 状态：第51轮正式迭代；已采纳`584517a`的child Write映射，修复旧EOF生命周期断言并扩展Edit专用detail。`200508e`固定门禁在workspace旧断言处失败，已核验原始摘要并独立归档；58类194步发布对拍和17项Provider定向回归通过，真实WS/固定SHA完整阶段门禁待验。公开rewind、完整子能力、discovery与配置/工具合同仍待完成。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -683,4 +683,4 @@ Provider全目标首跑在旧`provider_coexistence`夹具处准确失败：旧he
 
 继续补齐核心文件编辑工具的child-only detail：按发布`ToolEditInputSchema`/`ToolEditOutputSchema`/`toEditToolDetail`覆盖Edit、MultiEdit、multi_edit、edit、apply_patch、apply_diff、str_replace_editor七个名称，保持path/file_path/filePath的路径优先级、ECMAScript trim、old/new/diff别名优先级。输出可为path对象、非空files数组（逐项验证但只选第一项）或无path的文本字段对象；字符串output不属于发布Edit schema，必须回退unknown，不能自行解析成功文案。input/output可null；流式参数未齐时显示空edit，真正结果到达后严格按schema选择detail或保留原始unknown。输入优先于输出，即使空白路径会使转换失败，也不得偷偷改用输出路径。
 
-独立Node Oracle先冻结所有七个别名的运行/完成/失败、stream参数补全、path/output/files/字段优先级和坏类型回退，再由Rust codec逐步对拍。diff按发布helper的12000个UTF-16单元上限截断并追加实际剩余单元数；正好切开surrogate的JSON无法无损表示，沿§64明确拒绝整帧且保留旧状态，补重试测试，不能用替换字符冒充等价。扩展后需真实WS验证编辑detail持久读取与父正文隔离，随后在干净固定提交上跑workspace/all-targets、严格Clippy/fmt及两版SDK/child门禁，独立核验日志摘要后归档。此阶段不包含完整search/fetch/其他专用卡、presentation、恢复/跨turn背景与公开rewind，相关feature继续关闭；最终SDK/CLI/Relay总门禁及三轮性能仍待完成。
+独立Node Oracle先冻结所有七个别名的运行/完成/失败、stream参数补全、path/output/files/字段优先级和坏类型回退，再由Rust codec逐步对拍。已扩展到58类194步并完整通过，新增UTF-16拒绝/容量后同ID重试回归；Provider sidechain8项与runtime9项定向通过，初次复现日志保存在本轮忽略目录。`docs/validation/rp-3h-round49-first-failed.json`保留200508e原2份日志摘要的独立核验结果。diff按发布helper的12000个UTF-16单元上限截断并追加实际剩余单元数；正好切开surrogate的JSON无法无损表示，沿§64明确拒绝整帧且保留旧状态，补重试测试，不能用替换字符冒充等价。扩展后需真实WS验证编辑detail持久读取与父正文隔离，随后在干净固定提交上由`scripts/rp-3h-round51-verify.py`串行跑23步（新增Provider全目标、workspace/all-targets、严格Clippy/fmt及两版SDK/child门禁），独立核验日志摘要后归档。此阶段不包含完整search/fetch/其他专用卡、presentation、恢复/跨turn背景与公开rewind，相关feature继续关闭；最终SDK/CLI/Relay总门禁及三轮性能仍待完成。

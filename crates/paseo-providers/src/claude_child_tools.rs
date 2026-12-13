@@ -1,6 +1,9 @@
-//! Child tool cards. Read/write/shell and lossless unknown/MCP mapping (compat PRD §64).
+//! Child read/write/edit/shell cards and lossless unknown/MCP mapping (compat PRD §§64–65).
 //! Other specialized detail branches remain gated with the full subagent capability.
-use crate::claude_children::{is_space, text, trim};
+use crate::{
+    claude_children::{is_space, text, trim},
+    contract::{ProviderError, Result},
+};
 use serde_json::{Value, json};
 
 fn nonempty(value: &Value) -> Option<&str> {
@@ -140,6 +143,106 @@ fn write_detail(input: &Value, output: &Value) -> Option<Value> {
     }
     Some(detail)
 }
+const EDIT_OLD: &[&str] = &["old_string", "old_str", "oldContent", "old_content"];
+const EDIT_NEW: &[&str] = &[
+    "new_string",
+    "new_str",
+    "newContent",
+    "new_content",
+    "content",
+];
+const EDIT_OUTPUT_NEW: &[&str] = &["newContent", "new_content", "content"];
+const EDIT_DIFF: &[&str] = &["patch", "diff", "unified_diff", "unifiedDiff"];
+fn first_string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    keys.iter().find_map(|key| nonempty(&value[key]))
+}
+fn edit_text_valid(value: &Value) -> bool {
+    value.is_object()
+        && [EDIT_OLD, EDIT_NEW, EDIT_DIFF]
+            .into_iter()
+            .flatten()
+            .all(|key| value.get(key).is_none_or(Value::is_string))
+}
+fn edit_path(value: &Value) -> Option<&str> {
+    ["path", "file_path", "filePath"]
+        .into_iter()
+        .find_map(|key| value[key].as_str())
+}
+fn edit_intersection_path(value: &Value) -> Option<&str> {
+    // The released path transform intersects a passthrough text object. Its
+    // computed filePath must agree with any original filePath field.
+    edit_path(value).filter(|path| {
+        value
+            .get("filePath")
+            .is_none_or(|v| v.as_str() == Some(path))
+    })
+}
+fn edit_diff(value: &str) -> Result<String> {
+    let units: Vec<_> = value.encode_utf16().collect();
+    if units.len() <= 12000 {
+        return Ok(value.into());
+    }
+    let prefix = String::from_utf16(&units[..12000])
+        .map_err(|_| ProviderError::Protocol("Claude child diff splits a Unicode scalar".into()))?;
+    Ok(format!(
+        "{prefix}\n...[truncated {} chars]",
+        units.len() - 12000
+    ))
+}
+fn edit_detail(input: &Value, output: &Value) -> Result<Option<Value>> {
+    let input_path = edit_intersection_path(input);
+    if !input.is_null() && (!edit_text_valid(input) || input_path.is_none()) {
+        return Ok(None);
+    }
+    // All output union alternatives are parsed before mapping; a bad path/text
+    // object can still match the files branch or generic text branch.
+    let (output_path, output_text, files_output) = if output.is_null() {
+        (None, output, false)
+    } else if edit_text_valid(output) && edit_intersection_path(output).is_some() {
+        (edit_intersection_path(output), output, false)
+    } else if let Some(files) = output["files"].as_array().filter(|files| {
+        !files.is_empty()
+            && files
+                .iter()
+                .all(|file| edit_path(file).is_some() && optional_fields(file, EDIT_DIFF, &[]))
+    }) {
+        (edit_path(&files[0]), &files[0], true)
+    } else if edit_text_valid(output) {
+        (None, output, false)
+    } else {
+        return Ok(None);
+    };
+    let path = input_path
+        .or(output_path)
+        .map(trim)
+        .filter(|s| !s.is_empty());
+    let Some(path) = path else {
+        return Ok(
+            (input.is_null() && output.is_null()).then(|| json!({"type":"edit","filePath":""}))
+        );
+    };
+    let mut detail = json!({"type":"edit","filePath":path});
+    if let Some(old) = first_string(input, EDIT_OLD) {
+        detail["oldString"] = json!(old);
+    }
+    // The files output schema only exposes its first path and diff.
+    if let Some(new) = first_string(input, EDIT_NEW).or_else(|| {
+        (!files_output)
+            .then(|| first_string(output_text, EDIT_OUTPUT_NEW))
+            .flatten()
+    }) {
+        detail["newString"] = json!(new);
+    }
+    // Both input and output schema transforms truncate before mapper priority.
+    let input_diff = first_string(input, EDIT_DIFF).map(edit_diff).transpose()?;
+    let output_diff = first_string(output_text, EDIT_DIFF)
+        .map(edit_diff)
+        .transpose()?;
+    if let Some(diff) = input_diff.or(output_diff) {
+        detail["unifiedDiff"] = json!(diff);
+    }
+    Ok(Some(detail))
+}
 fn shell_output(value: &str) -> Option<String> {
     if value.is_empty() {
         return None;
@@ -260,7 +363,7 @@ pub(super) fn map(
     input: &Value,
     output: &Value,
     error: Option<&Value>,
-) -> Value {
+) -> Result<Value> {
     let name = trim(name);
     let mapper = match name {
         "Read" | "read" | "read_file" | "view_file" => {
@@ -274,15 +377,32 @@ pub(super) fn map(
         }
         _ => None,
     };
-    let detail = mapper
-        .and_then(|f| {
+    let detail = if matches!(
+        name,
+        "Edit"
+            | "MultiEdit"
+            | "multi_edit"
+            | "edit"
+            | "apply_patch"
+            | "apply_diff"
+            | "str_replace_editor"
+    ) {
+        let detail = edit_detail(input, output)?;
+        if detail.is_none() && !input.is_null() && output.is_null() {
+            edit_detail(&Value::Null, output)?
+        } else {
+            detail
+        }
+    } else {
+        mapper.and_then(|f| {
             f(input, output).or_else(|| {
                 (!input.is_null() && output.is_null())
                     .then(|| f(&Value::Null, output))
                     .flatten()
             })
         })
-        .unwrap_or_else(|| unknown(input, output));
+    }
+    .unwrap_or_else(|| unknown(input, output));
     let mut item = json!({"type":"tool_call","callId":id,"name":name,"detail":detail,
         "status":if error.is_some() {"failed"} else if output.is_null() {"running"} else {"completed"},"error":error});
     // Null tool_result output is still completed; the caller sets the final lifecycle explicitly.
@@ -293,5 +413,5 @@ pub(super) fn map(
     {
         item["mcp"] = json!({"server":server,"tool":tool});
     }
-    item
+    Ok(item)
 }

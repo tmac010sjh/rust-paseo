@@ -60,7 +60,7 @@ fn released_sidechain_child_track_matches_and_never_becomes_parent_content() {
         "../../../tests/fixtures/rp-3h-v021/child-sidechain-oracle.json"
     ))
     .unwrap();
-    assert_eq!(fixture["cases"].as_array().unwrap().len(), 32);
+    assert_eq!(fixture["cases"].as_array().unwrap().len(), 58);
     let mut count = 0;
     for case in fixture["cases"].as_array().unwrap() {
         let mut codec = ready(4 * 1024 * 1024);
@@ -80,7 +80,7 @@ fn released_sidechain_child_track_matches_and_never_becomes_parent_content() {
             count += 1;
         }
     }
-    assert_eq!(count, 108);
+    assert_eq!(count, 194);
 }
 #[test]
 fn child_write_preserves_detail_through_completion() {
@@ -101,6 +101,41 @@ fn child_write_preserves_detail_through_completion() {
             }})]
         );
     }
+}
+#[test]
+fn child_edit_diff_split_and_oversize_rejection_keep_lifecycle_retryable() {
+    let mut codec = ready(128 * 1024);
+    codec.on_frame(start("child")).unwrap();
+    let edit = |id: &str, patch: String| {
+        assistant(json!([{
+            "type":"tool_use","id":id,"name":"Edit",
+            "input":{"file_path":"/offline/edit.txt","old_string":"old","new_string":"new","patch":patch}
+        }]))
+    };
+    let split = format!("{}😀", "x".repeat(11999));
+    assert!(codec.on_frame(edit("edit", split.clone())).is_err());
+    assert!(child_events(codec.on_frame(result("edit")).unwrap(), true).is_empty());
+    let events = child_events(
+        codec.on_frame(edit("edit", "@@ valid".into())).unwrap(),
+        true,
+    );
+    assert_eq!(events[0]["item"]["detail"]["unifiedDiff"], "@@ valid");
+    let mut completion = result("edit");
+    completion["message"]["content"][0]["content"] = json!({"patch":split});
+    assert!(codec.on_frame(completion.clone()).is_err());
+    completion["message"]["content"][0]["content"] = json!({"patch":"@@ result"});
+    let events = child_events(codec.on_frame(completion).unwrap(), true);
+    assert_eq!(events[0]["item"]["detail"]["unifiedDiff"], "@@ valid");
+    assert_eq!(events[0]["item"]["status"], "completed");
+
+    let mut small = ready(4096);
+    small.on_frame(start("child")).unwrap();
+    assert!(small.on_frame(edit("retry", "x".repeat(4096))).is_err());
+    let events = child_events(
+        small.on_frame(edit("retry", "@@ small".into())).unwrap(),
+        true,
+    );
+    assert_eq!(events[0]["item"]["detail"]["unifiedDiff"], "@@ small");
 }
 #[test]
 fn rejected_parent_input_cache_does_not_consume_parent_tool_identity() {

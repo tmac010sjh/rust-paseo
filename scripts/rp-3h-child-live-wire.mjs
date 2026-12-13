@@ -83,12 +83,26 @@ try{
  const readCalls=childItems.filter(i=>i.type==='tool_call'&&i.callId==='read');
  assert.deepEqual(readCalls.map(i=>i.status),['running','running','completed']);
  assert.equal(readCalls[2].detail.content,'first\nsecond');assert.equal(readCalls[2].detail.offset,7);
+ const editCalls=childItems.filter(i=>i.type==='tool_call'&&i.callId==='edit');
+ assert.deepEqual(editCalls.map(i=>i.status),['running','running','completed']);
+ assert.deepEqual(editCalls[0].detail,{type:'edit',filePath:''});
+ assert.deepEqual(editCalls[1].detail,{type:'edit',filePath:'/offline/edit.txt',oldString:'old\n',newString:'new\n'});
+ const editDetail={type:'edit',filePath:'/offline/edit.txt',oldString:'old\n',newString:'new\n',unifiedDiff:'@@ fixture'};
+ assert.deepEqual(editCalls[2].detail,editDetail);
+ const writeCalls=childItems.filter(i=>i.type==='tool_call'&&i.callId==='write');
+ assert.deepEqual(writeCalls.map(i=>i.status),['running','completed']);
+ const writeDetail={type:'write',filePath:'/offline/new.txt',content:'created\n'};
+ for(const item of writeCalls)assert.deepEqual(item.detail,writeDetail);
  assert(!childItems.some(i=>i.callId==='handback'||i.text==='filtered shell text'));
  const finalPage=await modern.call({type:'agent.provider_subagents.timeline.get.request',requestId:'completed-page',parentAgentId:parent,subagentId:'child'});
  const finalItems=finalPage.payload.rows.map(r=>r.item);
  assert.equal(finalItems.filter(i=>i.type==='tool_call'&&i.callId==='read').length,1);
  assert.equal(finalItems.find(i=>i.callId==='read').status,'completed');
  assert.equal(finalItems.find(i=>i.callId==='read').detail.content,'first\nsecond');
+ for(const [id,detail]of [['edit',editDetail],['write',writeDetail]]){
+  const cards=finalItems.filter(i=>i.type==='tool_call'&&i.callId===id);
+  assert.equal(cards.length,1);assert.equal(cards[0].status,'completed');assert.deepEqual(cards[0].detail,detail);
+ }
  assert(finalItems.some(i=>i.type==='assistant_message'&&i.text==='child final'));
  assert(finalItems.some(i=>i.type==='reasoning'&&i.text==='child reasoning'));
  assert(finalItems.some(i=>i.type==='assistant_message'&&i.text===' child report '));
@@ -100,7 +114,7 @@ try{
   const sdk=await connectClient(reference,endpoint,{localCredential:()=>token});
   try{const listed=await sdk.listProviderSubagents(parent);assert.equal(listed.subagents[0].status,'completed');assert.equal(listed.subagents[0].subtitle,'Explore · 2k tokens');await assert.rejects(sdk.fetchProviderSubagentTimeline(parent,'child'),/Update the host/);sdkResults.push({version,list:true,progressSubtitle:true,featureGuard:true});}finally{await sdk.close();}
  }
- console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,sidechainCanonicalAlias:true,sidechainText:true,sidechainReasoning:true,sidechainTools:true,sidechainHandback:true,sidechainProjectedPage:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
+ console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,sidechainCanonicalAlias:true,sidechainText:true,sidechainReasoning:true,sidechainTools:true,sidechainEdit:true,sidechainWrite:true,sidechainHandback:true,sidechainProjectedPage:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
 }catch(error){
  console.log(JSON.stringify({passed:false,phase,errorType:error.name,operator:error.operator??null,external_models:false,production_access:false}));
  process.exitCode=1;
