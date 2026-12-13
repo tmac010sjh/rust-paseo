@@ -4,3 +4,57 @@ __pycache__/
 *.swp
 *.swo
 .DS_Store
+
+# Dependencies, caches, and editor state
+node_modules/
+.venv/
+venv/
+.cache/
+.pytest_cache/
+.mypy_cache/
+.idea/
+.vscode/
+
+# Generated logs and process state
+*.log
+*.pid
+*.pid.lock
+
+# Local environment and credentials; retain sanitized templates
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.dist
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.p8
+*.ppk
+*.kdbx
+*.ovpn
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+.netrc
+.git-credentials
+.pgpass
+
+# Local runtime databases and sessions
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.session
+*.session-journal
+
+# Protocol fixtures exceed the 10 MB snapshot limit; retain local copies
+/crates/paseo-protocol/tests/fixtures/golden.json
+/crates/paseo-protocol/tests/fixtures/legacy-v018.json
