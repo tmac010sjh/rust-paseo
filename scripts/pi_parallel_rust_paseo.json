@@ -266,6 +266,27 @@
       "extra_instructions": "仅本 worktree；不合入未done的 rp-3h/rp-4c、不改 workspace/归档/队列/切换/timeline/协议生成器；dispatch/lib 最小接线，provider_runs 仅配置与预算只读访问。真实两版 SDK + 显式离线夹具，临时 home/cwd、随机回环端口，验证目录、去重、cwd/config 隔离、失败重试、取消回收和错误输入零副作用。禁止真实凭据/模型/生产端点/6767/生产relay/生产~/.paseo；不派生会话、不改上游安装/AGENTS/ROADMAP/私有tasks/status/其他任务证据。Cargo 专属磁盘target、CARGO_INCREMENTAL=0、RUST_TEST_THREADS=1、-j 1；daemon/providers整包、严格Clippy和fmt。阶段commit及handoff，交付固定SHA和脱敏证据；合入者用包含本ID的显式配置生成integration_gate plan，不能绕过done和监督器独立验收。完整Playwright页面生命周期由rp-4c在本任务验收合入后恢复，不宣称完整官方页面或生产割接验收。"
     },
     {
+      "id": "rp-3k-frame-codecs-negotiation",
+      "name": "v0.21 frameCodecs 协商与受保护帧编解码",
+      "short_name": "帧编解码协商",
+      "weight": 1.0,
+      "wave": 11,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "lock_model": true,
+      "client": "pi",
+      "provider": "xc",
+      "model": "gpt-6.1-sol",
+      "thinking": "max",
+      "depends_on": [
+        "rp-3a-daemon-ws-core",
+        "rp-3b-daemon-relay-bridge"
+      ],
+      "goal": "基于 pi-dev/merge-integration-main，按 docs/prd/rp-3k-frame-codecs-negotiation.md 先冻结官方 v0.21.0 hello、server_info、deflate-raw 和 0x31 应用层分片合同，再实现 direct / Relay 编解码，真实端到端验证后才声明 feature。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1",
+      "extra_instructions": "只改 Protocol/Daemon/Relay 必要接线、测试、专属 PRD、台账和本配置项，不改 rp-3j 目录订阅。独立临时 home、随机回环、合成帧，覆盖新旧客户端协商和回退、文本/二进制、压缩/分片/加密顺序、坏帧、预算、关闭与取消。禁止生产 6767、真实 Relay、外网、凭据、模型和派生子会话。专属磁盘 target，CARGO_INCREMENTAL=0，全 workspace 测试、严格 Clippy、fmt、固定提交和脱敏交接。"
+    },
+    {
       "id": "merge-integration-main",
       "name": "常驻主干合入与全量 Cargo 集成门禁",
       "short_name": "常驻主干合入",
