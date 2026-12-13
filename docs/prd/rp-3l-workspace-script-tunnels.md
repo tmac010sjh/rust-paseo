@@ -60,4 +60,5 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 
 - `cargo check --locked -p paseo-daemon -j 1`、整工作区严格 Clippy、fmt 均退出 0。Clippy 仍有上述 Cargo 清单警告。
 - 专项首跑的 5 个 Rust 用例通过。Node 对照首次在运行中移除配置时失败。上游 `worktree-bootstrap.js` 注册运行记录时写入 `exitCode: null`，无配置时 `script-status-projection.js` 原样使用此字段。`cf55ee5` 补齐夹具遗漏的字段，保留逐字段断言。`r3-sdk-retest.log` 共 6 项通过、0 失败、0 忽略。额外对同一测试程序串行执行 `--test-threads=1 --include-ignored` 三轮，18 次均通过。
+- `cargo test --locked --workspace -j 1` 退出 0。123 组共 880 项通过、0 项失败、0 项过滤。唯一默认忽略项为上述已单独执行的 Node 对照。Daemon 单元测试 202 项、`provider_dispatch` 12 项、`v021_directory` 4 项全部通过。专属 target 的 `r3-workspace.log` SHA-256 为 `8e9874e7eafc638c29ecf4d0a4053f7dbb3d4c315024e38016401a32c1bebd35`。本轮未测性能和内存收益。
 - 专属 target 中 `r3-sdk-retest.log` 的 SHA-256 为 `b63c515a7d4439c7d2bef7671f231e03aae627e44f1302c3547c0d164c6ae834`，`r3-strict.log` 的 SHA-256 为 `5813dc52381c03849e694b577f6008bfe232aacc3bcf5a2886bf89d471133197`。
