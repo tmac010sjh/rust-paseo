@@ -95,7 +95,8 @@ async function checkEnabled() {
   }
   assert.equal(await readFile('ready', 'utf8'), String(port));
   step = 'upstream-service-error';
-  runtime.set({...input, type: 'service', lifecycle: 'running', port, terminalId: started.script.terminalId});
+  // Match worktree-bootstrap.js. Orphan projection uses exitCode verbatim.
+  runtime.set({...input, type: 'service', lifecycle: 'running', port, terminalId: started.script.terminalId, exitCode: null});
   assert.deepEqual(await service.list(workspaceId), [started.script]);
   const missing = {...input, providerId: 'missing'};
   const unknown = await sdk.openWorkspaceScriptTunnel(missing);
