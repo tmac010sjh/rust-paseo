@@ -12,9 +12,13 @@ for (const pkg of ['server', 'client', 'protocol']) {
 }
 const { createHostClient } = await import(`${base}/client/dist/node/index.js`);
 const protocol = await import(`${base}/protocol/dist/messages.js`);
-const { TunnelManager } = await import(`${base}/server/dist/server/server/tunnels/manager.js`);
-const { openServiceTunnel, closeServiceTunnel, buildServiceTunnelExposureId } =
-  await import(`${base}/server/dist/server/server/tunnels/service-tunnels.js`);
+const server = `${base}/server/dist/server/server`;
+const { TunnelManager } = await import(`${server}/tunnels/manager.js`);
+const { buildServiceTunnelExposureId } = await import(`${server}/tunnels/service-tunnels.js`);
+const { createWorkspaceScriptsService } =
+  await import(`${server}/session/workspace-scripts/workspace-scripts-service.js`);
+const { WorkspaceScriptRuntimeStore } = await import(`${server}/workspace-script-runtime-store.js`);
+const permissions = await import(`${server}/authorization/operation-permissions.js`);
 const endpoint = process.argv[2];
 assert.match(endpoint, /^127\.0\.0\.1:\d+$/);
 assert.notEqual(endpoint, '127.0.0.1:6767');
@@ -51,9 +55,22 @@ try {
 
 async function checkEnabled() {
   assert.equal(sdk.getLastServerInfoMessage().features.workspaceScriptTunnels, true);
+  step = 'permissions';
+  for (const op of ['open', 'close']) {
+    const type = `workspace.script.tunnel.${op}`;
+    assert.equal(permissions.requiredPermissionForInbound(`${type}.request`), 'tunnel.manage');
+    assert.equal(permissions.requiredPermissionForOutbound({type: `${type}.response`}), 'tunnel.manage');
+  }
+  const manager = new TunnelManager();
+  const runtime = new WorkspaceScriptRuntimeStore();
+  const service = createWorkspaceScriptsService({
+    scriptRuntimeStore: runtime, tunnelManager: manager, terminalManager: {},
+    workspaceRegistry: {get: id => id === workspaceId ? {workspaceId, cwd: process.cwd()} : null},
+    workspaceRuntimeStore: new Map(), publishStatusUpdate() {}, logger: {warn() {}},
+  });
   step = 'open-stopped';
   const stopped = await sdk.openWorkspaceScriptTunnel(open, 'before');
-  assert.equal(stopped.error, "Service 'web' is not running");
+  await assert.rejects(service.openTunnel(open), error => error.message === stopped.error);
   assert.equal(stopped.script, null);
   step = 'start';
   const started = await sdk.startWorkspaceScriptWithStatus(workspaceId, scriptName);
@@ -66,14 +83,36 @@ async function checkEnabled() {
   }
   assert.equal(await readFile('ready', 'utf8'), String(port));
   step = 'upstream-service-error';
-  const manager = new TunnelManager();
+  runtime.set({...input, type: 'service', lifecycle: 'running', port, terminalId: started.script.terminalId});
+  assert.deepEqual(await service.list(workspaceId), [started.script]);
   const missing = {...input, providerId: 'missing'};
   const unknown = await sdk.openWorkspaceScriptTunnel(missing);
-  await assert.rejects(openServiceTunnel(manager, {...missing, port, projectName: 'sample'}),
+  await assert.rejects(service.openTunnel(missing),
     error => error.code === 'provider_not_found' && error.message === unknown.error);
-  assert.equal(await closeServiceTunnel(manager, workspaceId, scriptName), false);
+  // Use the actual Rust exposure as the provider behind the official manager.
+  // Only the official service projects the Node script fields and legacy URLs.
+  let ready, closed;
+  const states = [];
+  manager.subscribe(event => {
+    if (event.type === 'exposure.changed') states.push(event.exposure.state);
+  });
+  manager.registerProvider({
+    id: 'loopback',
+    open(id, target, sink) {
+      assert.equal(target.host, '127.0.0.1');
+      assert.equal(target.port, port);
+      assert.equal(id, buildServiceTunnelExposureId(workspaceId, scriptName));
+      sdk.openWorkspaceScriptTunnel(open, 'opened').then(response => {
+        ready = response;
+        const {url, stability} = response.script.tunnel;
+        sink.onEvent({type: 'ready', url, stability});
+      }).catch(() => sink.onClosed('SDK open failed'));
+      return {async close() { closed = await sdk.closeWorkspaceScriptTunnel(input); }};
+    },
+  });
   step = 'ready';
-  const ready = await sdk.openWorkspaceScriptTunnel(open, 'opened');
+  const projected = await service.openTunnel(open);
+  assert.deepEqual(ready.script, projected);
   protocol.WorkspaceScriptTunnelOpenResponseMessageSchema.parse({type: 'workspace.script.tunnel.open.response', payload: ready});
   assert.equal(ready.requestId, 'opened');
   assert.equal(ready.error, null);
@@ -82,7 +121,8 @@ async function checkEnabled() {
   assert.equal(tunnel.state, 'ready');
   assert.deepEqual((await sdk.listWorkspaceScripts(workspaceId)).scripts, [ready.script]);
   const duplicate = await sdk.openWorkspaceScriptTunnel(open);
-  assert.equal(duplicate.error, `Tunnel exposure "${tunnel.exposureId}" is already active`);
+  await assert.rejects(service.openTunnel(open),
+    error => error.code === 'exposure_duplicate' && error.message === duplicate.error);
   step = 'data';
   const url = new URL(tunnel.url);
   assert.equal(url.hostname, '127.0.0.1');
@@ -97,11 +137,15 @@ async function checkEnabled() {
   }
   step = 'close';
   for (let i = 0; i < 2; ++i) {
-    const closed = await sdk.closeWorkspaceScriptTunnel(input);
+    const projection = await service.closeTunnel(input);
+    if (i > 0) closed = await sdk.closeWorkspaceScriptTunnel(input);
+    assert.deepEqual(closed.script, projection);
     protocol.WorkspaceScriptTunnelCloseResponseMessageSchema.parse({type: 'workspace.script.tunnel.close.response', payload: closed});
     assert.equal(closed.error, null);
     assert.deepEqual(closed.script, started.script);
   }
+  assert.deepEqual(states, ['connecting', 'ready', 'closed']);
+  assert.deepEqual(manager.listExposures(), []);
   step = 'stop';
   assert.equal((await sdk.stopWorkspaceScript(workspaceId, scriptName)).script.lifecycle, 'stopped');
 }

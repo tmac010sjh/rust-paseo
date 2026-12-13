@@ -22,6 +22,10 @@
 
 本机实现限定 Linux，服务主进程须持有 127.0.0.1 的 TCP 监听套接字。每个隧道同时转发最多 8 个连接，单次连接限 5 分钟。只向通过口令或本地凭据准入的 owner 会话开放，未保护会话无权限。脚本终端只读，启停和退出回收运行预算。`loopback` 无外部公网可达性，调用者需要显式指定此 providerId。
 
+## 第二轮对照与收口
+
+只读 `bootstrap.js` 还会监听 `exposure.changed` 后重建 `script_status_update`。首轮 Rust 仅在成功 open 和显式 close 推送。补齐连接中、取消、失败、意外关闭等变化，确保关闭等待监听和活动连接释放。与官方客户端及 `createWorkspaceScriptsService` 对照启用条件、授权表、错误和状态投影。上游 `openServiceTunnel` 先连接再交给 manager 校验 provider。Rust 对未知 provider 提前拒绝，以免错误输入主动连接服务。运行期服务仍属 daemon，按 stop、归档或关闭回收。宿主策略绑定同一 workspace 的唯一 cwd，复查可执行文件身份和权限，通用终端变更不能绕过脚本授权。
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。无外网、真实模型、生产 Relay、生产 home 或 6767。固定 `CARGO_INCREMENTAL=0`、`CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels`、`RUST_TEST_THREADS=1`。执行 `cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check`。提交 SHA 和脱敏结果随交接提供。
