@@ -19,6 +19,12 @@
 - `cargo test --locked -p paseo-daemon --test frame_codecs -j 1` 的真实 Node SDK 直连测试通过 4 种配置。v0.21.0 显式协商时验证 1200 KiB 合成 ID 的压缩分片和禁用分片时的 flags=7 单帧，默认本地连接保持文本。v0.18.2 还原无压缩位的原始分片。观察器只检查帧类型和头部，首个 hello、server_info 及后续小消息均为文本。
 - `cargo test --locked -p paseo-daemon --lib -j 1 transport::framing` 用受控 LocalServer 验证二进制 JSON、预序列化推送和普通消息有序交付、提前封装拒绝、服务端未声明时回退，以及编解码并发名额耗尽时关闭连接、丢弃半包。每个连接只等待当前消息，最多 4 个阻塞池作业。取消后已开始的 CPU 作业保留名额至完成，结果随连接丢弃。原有会话通道仍按条数限流，帧层没有另建等待解码的消息队列。
 
+## 工作区最终验收结果
+
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出码 0；887 项通过、0 项失败，覆盖 124 个测试套件/文档测试结果。
+- `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings` 退出码 0。Cargo 输出一条清单提示：`paseo-providers` 声明了未使用的 `paseo-storage` 依赖。
+- `cargo fmt --all -- --check` 退出码 0。
+
 ## 验收
 
 用纯 Rust 边界测试及只读发布包交叉验证收发。临时 home、随机回环端口和合成数据覆盖新旧协商、回退、首次状态、1024 B/多字节边界、原始与压缩分片、应用二进制、坏帧、预算、取消和隔离。经真实 direct 与隔离 Relay protected 数据路径复验后才开放能力。禁止访问生产、外网、真实模型与凭据。只在专用磁盘 `target/wt-rp-3k-frame-codecs-negotiation` 设置 `CARGO_INCREMENTAL=0`，运行 `RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check`。提交并交接固定 SHA 和脱敏结果。
