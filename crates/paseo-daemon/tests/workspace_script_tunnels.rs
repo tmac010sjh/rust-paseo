@@ -12,6 +12,7 @@ use std::{
     net::SocketAddr,
     os::unix::fs::{PermissionsExt, symlink},
     path::PathBuf,
+    process::Command,
     sync::Arc,
     time::Duration,
 };
@@ -389,4 +390,40 @@ async fn service_exit_restart_and_archive_remove_all_exposures() {
         format!("Workspace not found: {WORKSPACE}")
     );
     server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires the read-only upstream v0.21.0 Node installation"]
+async fn official_v021_node_sdk_and_tunnel_manager() {
+    let f = Fixture::new();
+    let policy = f.home.join("workspace-services.json");
+    let disabled = f.home.join("disabled");
+    fs::rename(&policy, &disabled).unwrap();
+    for enabled in [false, true] {
+        if enabled {
+            fs::rename(&disabled, &policy).unwrap();
+        }
+        let server = f.serve().await;
+        let mut node = Command::new("node");
+        node.env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", &f.home)
+            .current_dir(&f.cwd)
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/workspace_script_tunnels/sdk.mjs"
+            ))
+            .arg(server.local_addr().to_string())
+            .arg(WORKSPACE)
+            .arg(if enabled { "enabled" } else { "disabled" });
+        let output = tokio::task::spawn_blocking(move || node.output())
+            .await
+            .unwrap()
+            .unwrap();
+        server.shutdown().await.unwrap();
+        let step = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "Node check failed: {step}");
+        assert_eq!(step.trim(), "v0.21.0-sdk-and-manager-ok");
+        assert_eq!(f.cwd.join("starts").exists(), enabled);
+    }
 }
