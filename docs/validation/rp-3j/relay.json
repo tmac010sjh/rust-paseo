@@ -51,7 +51,7 @@
   "browser_version": "159.0.8154.6",
   "network_boundary": "all websocket targets denied except this invocation loopback ports; static HTTP only app.paseo.sh",
   "blocked_websocket_attempts": 1,
-  "allowed_websocket_attempts": 5,
+  "allowed_websocket_attempts": 4,
   "blocked_websocket_classes": [
     {
       "loopback": true,
