@@ -2,6 +2,7 @@
 """Single-process local echo peer. Does not read configuration or credentials."""
 import os
 import socket
+import time
 
 port = int(os.environ['PASEO_PORT'])
 assert os.environ['HOST'] == '127.0.0.1'
@@ -9,6 +10,12 @@ assert os.environ['PASEO_SERVICE_WEB_PORT'] == str(port)
 assert os.environ['PASEO_URL'] == f'http://localhost:{port}'
 with open('starts', 'a', encoding='ascii') as out:
     out.write('start\n')
+for _ in range(500):
+    if not os.path.exists('wait-for-bind'):
+        break
+    time.sleep(0.02)
+else:
+    raise SystemExit(18)
 with socket.socket() as server:
     server.bind(('127.0.0.1', port))
     server.listen(8)

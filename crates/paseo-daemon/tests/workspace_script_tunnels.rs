@@ -250,6 +250,16 @@ async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
         format!("Tunnel exposure \"service:{WORKSPACE}:web\" is already active")
     );
     let addr = address(&ok);
+    let connecting = receive(&mut observer, |m| {
+        m["type"] == "script_status_update"
+            && m["payload"]["scripts"][0]["tunnel"]["state"] == "connecting"
+    })
+    .await;
+    assert_eq!(
+        connecting["payload"]["subscriptionId"],
+        sub["subscriptionId"]
+    );
+    assert!(connecting["payload"]["scripts"][0]["publicProxyUrl"].is_null());
     let update = receive(&mut observer, |m| {
         m["type"] == "script_status_update"
             && m["payload"]["scripts"][0]["tunnel"]["state"] == "ready"
@@ -259,6 +269,16 @@ async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
     assert_eq!(update["payload"]["scripts"][0], ok["script"]);
     first.close(None).await.unwrap();
     other.close(None).await.unwrap();
+    let mut guest = connect(&server, false).await;
+    for action in ["stop", "tunnel.close"] {
+        assert_eq!(rpc(&mut guest, call(action)).await["code"], "access_denied");
+    }
+    let kill = rpc(
+        &mut guest,
+        json!({"type":"kill_terminal_request","requestId":"kill","terminalId":started["terminalId"]}),
+    )
+    .await;
+    assert_eq!(kill["success"], false);
     echo(addr).await;
     let mut rejoined = connect(&server, true).await;
     assert_eq!(
@@ -270,6 +290,11 @@ async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
         assert_eq!(closed["script"], started);
         assert!(TcpStream::connect(addr).await.is_err());
     }
+    let closed = receive(&mut observer, |m| {
+        m["type"] == "script_status_update" && m["payload"]["scripts"][0] == started
+    })
+    .await;
+    assert_eq!(closed["payload"]["subscriptionId"], sub["subscriptionId"]);
     let addr = address(&rpc(&mut rejoined, call("tunnel.open")).await);
     echo(addr).await;
     assert_eq!(
@@ -329,9 +354,59 @@ async fn rejected_auth_identity_config_and_malformed_inputs_do_not_launch() {
         .unwrap();
         assert!(rpc(&mut owner, call("start")).await["error"].is_string());
     }
+    fs::rename(&outside, &config).unwrap();
+    let moved = f.home.join("moved");
+    fs::rename(&f.cwd, &moved).unwrap();
+    fs::create_dir(&f.cwd).unwrap();
+    fs::copy(moved.join("paseo.json"), &config).unwrap();
+    assert!(rpc(&mut owner, call("start")).await["error"].is_string());
+    assert!(!moved.join("starts").exists());
+    fs::remove_file(&config).unwrap();
+    fs::remove_dir(&f.cwd).unwrap();
+    fs::rename(moved, &f.cwd).unwrap();
+    fs::set_permissions(&f.program, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(rpc(&mut owner, call("start")).await["error"].is_string());
     assert!(!f.cwd.join("starts").exists());
     assert!(rpc(&mut owner, call("list")).await["scripts"][0]["terminalId"].is_null());
     server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn another_listener_on_the_assigned_port_never_receives_a_probe() {
+    let f = Fixture::new();
+    fs::write(f.cwd.join("wait-for-bind"), b"").unwrap();
+    let server = f.serve().await;
+    let mut socket = connect(&server, true).await;
+    let started = rpc(&mut socket, call("start")).await;
+    let port = started["script"]["port"].as_u64().unwrap() as u16;
+    let unrelated = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .unwrap();
+    let denied = rpc(&mut socket, call("tunnel.open")).await;
+    assert!(denied["script"].is_null());
+    assert_eq!(
+        denied["error"],
+        format!("Service 'web' is not accepting connections on port {port}")
+    );
+    assert!(
+        timeout(Duration::from_millis(100), unrelated.accept())
+            .await
+            .is_err()
+    );
+    assert!(rpc(&mut socket, call("list")).await["scripts"][0]["tunnel"].is_null());
+    drop(unrelated);
+    fs::remove_file(f.cwd.join("wait-for-bind")).unwrap();
+    timeout(Duration::from_secs(5), async {
+        while !f.cwd.join("ready").exists() {
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let addr = address(&rpc(&mut socket, call("tunnel.open")).await);
+    echo(addr).await;
+    server.shutdown().await.unwrap();
+    assert!(TcpStream::connect(addr).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

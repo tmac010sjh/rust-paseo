@@ -291,13 +291,11 @@ impl Scripts {
                     _ = stopping.changed() => return Err("Tunnel exposure request was aborted".into()),
                     result = run.tunnel.open(run.target, name) => result?,
                 }
-                self.changed(service);
             }
             CLOSE => {
                 if let Some(run) = service.running() {
                     run.tunnel.close().await;
                 }
-                self.changed(service);
             }
             _ => unreachable!(),
         }
@@ -347,13 +345,19 @@ impl Scripts {
             )
             .await
             .map_err(|e| e.message)?;
+        let owner = Arc::downgrade(&self);
+        let source = Arc::downgrade(&service);
         let run = Arc::new(Run {
             target: Target {
                 pid: terminal.session.pid(),
                 port,
             },
             terminal,
-            tunnel: Tunnel::new(&grant.workspace, &grant.name),
+            tunnel: Tunnel::new(&grant.workspace, &grant.name, move || {
+                if let (Some(owner), Some(service)) = (owner.upgrade(), source.upgrade()) {
+                    owner.changed(&service);
+                }
+            }),
         });
         *service.status.lock().unwrap() = Status {
             terminal_id: Some(run.terminal.id.clone()),
@@ -381,7 +385,7 @@ impl Scripts {
             return false;
         }
         run.tunnel.retire().await;
-        self.terminals.kill(&run.terminal.id).await;
+        self.terminals.close_record(&run.terminal).await;
         let code = run.terminal.session.wait().await.code;
         *service.status.lock().unwrap() = Status {
             run: None,

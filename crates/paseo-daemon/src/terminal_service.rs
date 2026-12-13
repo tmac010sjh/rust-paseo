@@ -59,6 +59,10 @@ impl TerminalRecord {
 
     pub async fn resize(&self, value: &Value) -> Result<()> {
         let size = parse_size(value)?;
+        if self.is_script {
+            // Subscribers can request an initial size. Keep the service PTY fixed.
+            return Ok(());
+        }
         let _input = self.input.lock().await;
         self.screen.resize(size).await
     }
@@ -272,6 +276,9 @@ impl TerminalService {
             ));
         }
         let terminal = self.get(text(request, "terminalId")?).await?;
+        if terminal.is_script {
+            return Err(DispatchError::invalid("Service terminals are read-only"));
+        }
         *terminal.title.lock().unwrap() = Some(title.to_owned());
         self.notify_changed();
         Ok(())
@@ -285,16 +292,25 @@ impl TerminalService {
         let Some(record) = record else {
             return false;
         };
+        // Only workspace.script.stop owns script teardown. A generic kill or
+        // close_items request cannot skip authorization and the tunnel drain.
+        if record.is_script {
+            return false;
+        }
+        self.close_record(&record).await;
+        true
+    }
+
+    pub(crate) async fn close_record(&self, record: &TerminalRecord) {
         // Keep the record (and capacity permit) until the entire tree is reaped.
         record.session.close().await;
-        self.manager.remove(id);
+        self.manager.remove(&record.id);
         self.records
-            .write(&id.to_owned(), |records| {
-                records.remove(id);
+            .write(&record.id, |records| {
+                records.remove(&record.id);
             })
             .await;
         self.notify_changed();
-        true
     }
 
     pub async fn kill_workspace(&self, workspace_id: &str) {

@@ -35,6 +35,7 @@ pub(super) struct Approved {
     argv: Vec<String>,
     root: File,
     executable: File,
+    executable_change: (i64, i64),
 }
 
 pub(super) fn valid_id(value: &str) -> bool {
@@ -82,6 +83,17 @@ pub(super) fn load(home: &Path) -> io::Result<Vec<Approved>> {
     if grants.len() > 16 {
         return Err(io::Error::other(INVALID));
     }
+    for grant in &grants {
+        if grants.iter().any(|other| {
+            (grant.workspace_id == other.workspace_id && grant.cwd != other.cwd)
+                || grant
+                    .argv
+                    .first()
+                    .is_some_and(|path| Path::new(path).starts_with(&other.cwd))
+        }) {
+            return Err(io::Error::other(INVALID));
+        }
+    }
     let mut keys = HashSet::new();
     let home = home.canonicalize()?;
     let mut services = Vec::new();
@@ -117,7 +129,6 @@ pub(super) fn load(home: &Path) -> io::Result<Vec<Approved>> {
         let program = Path::new(&argv[0]);
         if !program.is_absolute()
             || program.canonicalize()? != program
-            || program.starts_with(&cwd)
             || program.starts_with(&home)
             || matches!(
                 program.file_name().and_then(|v| v.to_str()),
@@ -136,6 +147,8 @@ pub(super) fn load(home: &Path) -> io::Result<Vec<Approved>> {
             || !info.is_file()
             || info.mode() & 0o6022 != 0
             || info.mode() & 0o111 == 0
+            // SAFETY: geteuid has no inputs and returns the effective user.
+            || (info.uid() != 0 && info.uid() != unsafe { libc::geteuid() })
             || pinned(&root).read_link()? != cwd
             || pinned(&executable).read_link()? != program
         {
@@ -149,6 +162,7 @@ pub(super) fn load(home: &Path) -> io::Result<Vec<Approved>> {
             argv,
             root,
             executable,
+            executable_change: (info.ctime(), info.ctime_nsec()),
         });
     }
     Ok(services)
@@ -157,7 +171,10 @@ pub(super) fn load(home: &Path) -> io::Result<Vec<Approved>> {
 impl Approved {
     pub fn check(&self) -> io::Result<()> {
         let root = pinned(&self.root);
-        if root.read_link()? != self.cwd
+        // A pinned inode alone does not cover in-place edits or chmod.
+        let info = self.executable.metadata()?;
+        if (info.ctime(), info.ctime_nsec()) != self.executable_change
+            || root.read_link()? != self.cwd
             || self.cwd.canonicalize()? != self.cwd
             || pinned(&self.executable).read_link()? != Path::new(&self.argv[0])
         {

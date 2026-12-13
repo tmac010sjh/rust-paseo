@@ -99,6 +99,7 @@ pub(super) struct Tunnel {
     id: String,
     current: Mutex<Option<Entry>>,
     retired: AtomicBool,
+    changed: Box<dyn Fn() + Send + Sync>,
 }
 
 // An unfinished open owns the reservation until the forwarding task takes over.
@@ -107,15 +108,21 @@ struct Lease(Arc<Tunnel>);
 impl Drop for Lease {
     fn drop(&mut self) {
         self.0.current.lock().unwrap().take();
+        (self.0.changed)();
     }
 }
 
 impl Tunnel {
-    pub fn new(workspace: &str, name: &str) -> Arc<Self> {
+    pub fn new(
+        workspace: &str,
+        name: &str,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             id: format!("service:{workspace}:{name}"),
             current: Mutex::new(None),
             retired: AtomicBool::new(false),
+            changed: Box::new(changed),
         })
     }
 
@@ -151,6 +158,8 @@ impl Tunnel {
             *current = Some(Entry { stop, url: None });
         }
         let lease = Lease(self.clone());
+        // The projection takes the same lock. Never call it under `current`.
+        (self.changed)();
         let listener = tokio::select! {
             biased;
             _ = stopped.changed() => return Err(CANCELLED.into()),
@@ -164,6 +173,7 @@ impl Tunnel {
             }
             current.as_mut().unwrap().url = Some(format!("http://{address}"));
         }
+        (self.changed)();
         tokio::spawn(async move {
             forward(listener, target, &mut stopped).await;
             drop(lease);
@@ -224,7 +234,7 @@ mod tests {
             pid: std::process::id(),
             port: service.local_addr().unwrap().port(),
         };
-        let tunnel = Tunnel::new("ws", "demo");
+        let tunnel = Tunnel::new("ws", "demo", || {});
         tunnel.open(target, "demo").await.unwrap();
         assert_eq!(
             tunnel.open(target, "demo").await.unwrap_err(),
@@ -262,7 +272,11 @@ mod tests {
             pid: std::process::id(),
             port: 0,
         };
-        let tunnel = Tunnel::new("ws", "demo");
+        let changes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let observed = changes.clone();
+        let tunnel = Tunnel::new("ws", "demo", move || {
+            observed.fetch_add(1, Ordering::Relaxed);
+        });
         let open = || tunnel.open_with(target, std::future::pending());
         let (result, ()) = tokio::join!(biased; open(), async {
             assert_eq!(tunnel.snapshot()["state"], "connecting");
@@ -278,5 +292,9 @@ mod tests {
             "Timed out waiting for tunnel provider \"loopback\" to become ready"
         );
         assert!(tunnel.snapshot().is_null());
+        assert_eq!(changes.load(Ordering::Relaxed), 6);
+        tunnel.retire().await;
+        assert_eq!(open().await.unwrap_err(), CANCELLED);
+        assert_eq!(changes.load(Ordering::Relaxed), 6);
     }
 }
