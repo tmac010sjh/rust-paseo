@@ -495,7 +495,9 @@ async fn queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_
                         images: vec![],
                         fingerprint: paseo_storage::request_fingerprint(&fingerprint),
                         sender: json!({"kind":"user"}),
-                        held: false,
+                        // The prefix's automatic drain can still run after idle.
+                        // Keep the batch paused until the promotion RPC releases it.
+                        held: true,
                         dispatching: false,
                         urgent: false,
                         provider_switch: None,
@@ -505,13 +507,14 @@ async fn queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_
                 .await
                 .unwrap();
         }
-        let promoted = runs
-            .promote_queue(
-                &json!({"agentId":AGENT,"messageId":"c","activeTurnBehavior":"interrupt"}),
-            )
-            .await
-            .unwrap();
-        assert_eq!(promoted["dispatchedIds"], json!(["a", "b", "c"]));
+        let promoted = dispatcher
+            .dispatch(json!({
+                "type":"agent.queue.promote.request","requestId":"promote-batch",
+                "agentId":AGENT,"messageId":"c","activeTurnBehavior":"interrupt"
+            }))
+            .await;
+        assert_eq!(promoted["payload"]["promoted"], true, "{promoted}");
+        assert_eq!(promoted["payload"]["dispatchedIds"], json!(["a", "b", "c"]));
         idle(&dispatcher).await;
         assert!(runs.queue().list(AGENT).await.unwrap().is_empty());
         let wire_path = home.path().join("provider-home/wire.jsonl");
