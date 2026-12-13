@@ -105,6 +105,7 @@ pub struct SessionDispatcher {
     providers: ProviderRuns,
     provider_catalog: crate::provider_catalog::ProviderCatalog,
     terminals: Arc<TerminalService>,
+    pub(crate) scripts: Arc<crate::workspace_scripts::Scripts>,
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
     started_at: String,
@@ -228,6 +229,8 @@ impl SessionDispatcher {
         )
         .await?;
         let terminals = TerminalService::new(storage.home.path());
+        let scripts =
+            crate::workspace_scripts::Scripts::load(storage.home.path(), terminals.clone()).await?;
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
         let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
             git_execution.clone(),
@@ -244,6 +247,7 @@ impl SessionDispatcher {
                 hosts,
                 directory: PersistentDirectory::new(storage, git),
                 terminals,
+                scripts,
                 manager,
                 timeline,
                 providers,
@@ -297,6 +301,7 @@ impl SessionDispatcher {
             self.provider_catalog.shutdown(),
             self.providers.shutdown(),
             self.terminals.shutdown(),
+            self.scripts.shutdown(),
             self.git_execution.shutdown()
         );
     }
@@ -431,6 +436,8 @@ impl SessionDispatcher {
                         Err(DispatchError::invalid(
                             "Release subscriptions using the server-assigned subscription ID",
                         ))
+                    } else if crate::workspace_scripts::is_request(&request_type) {
+                        self.scripts.route(&self.directory, context, &request).await
                     } else if request["type"] == "daemon.auth.password.set.request" {
                         crate::password_management::set(
                             self.password_store.get(),
@@ -1544,6 +1551,7 @@ impl SessionDispatcher {
                 self.archive_agent_locked(&record.id, timestamp).await?;
             }
         }
+        self.scripts.stop_workspace(ws_id).await;
         self.terminals.kill_workspace(ws_id).await;
         self.directory
             .archive_workspace_record(ws_id, timestamp)

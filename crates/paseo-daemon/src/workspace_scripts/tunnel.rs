@@ -4,7 +4,10 @@ use std::{
     collections::HashSet,
     io::{self, BufRead, BufReader, Read},
     net::{Ipv4Addr, SocketAddrV4},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -95,6 +98,7 @@ struct Entry {
 pub(super) struct Tunnel {
     id: String,
     current: Mutex<Option<Entry>>,
+    retired: AtomicBool,
 }
 
 // An unfinished open owns the reservation until the forwarding task takes over.
@@ -111,6 +115,7 @@ impl Tunnel {
         Arc::new(Self {
             id: format!("service:{workspace}:{name}"),
             current: Mutex::new(None),
+            retired: AtomicBool::new(false),
         })
     }
 
@@ -137,6 +142,9 @@ impl Tunnel {
         let (stop, mut stopped) = watch::channel(false);
         {
             let mut current = self.current.lock().unwrap();
+            if self.retired.load(Ordering::Acquire) {
+                return Err(CANCELLED.into());
+            }
             if current.is_some() {
                 return Err(format!("Tunnel exposure \"{}\" is already active", self.id));
             }
@@ -162,6 +170,11 @@ impl Tunnel {
             drop(stopped);
         });
         Ok(())
+    }
+
+    pub async fn retire(&self) {
+        self.retired.store(true, Ordering::Release);
+        self.close().await;
     }
 
     pub async fn close(&self) {

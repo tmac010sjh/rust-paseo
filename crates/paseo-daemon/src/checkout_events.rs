@@ -21,6 +21,7 @@ struct Owner {
     wanted: bool,
     server_info: bool,
     children: bool,
+    scripts: bool,
     last: HashMap<String, Value>,
 }
 #[derive(Default)]
@@ -143,6 +144,40 @@ impl CheckoutEvents {
         });
     }
 
+    pub fn start_scripts(
+        &self,
+        mut events: tokio::sync::broadcast::Receiver<Arc<Value>>,
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+    ) {
+        let owners = self.owners.clone();
+        let mut stop = stopping.subscribe();
+        tokio::spawn(async move {
+            loop {
+                let message = tokio::select! {
+                    biased;
+                    _ = stop.changed() => break,
+                    event = events.recv() => match event {
+                        Ok(message) => message,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            stopping.send_replace(true);
+                            break;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                };
+                let owners = owners.lock().unwrap();
+                if owners.closed || *stop.borrow() {
+                    break;
+                }
+                if emit_tagged(&owners, &output, &message, |owner| owner.scripts).is_err() {
+                    stopping.send_replace(true);
+                    break;
+                }
+            }
+        });
+    }
+
     pub fn control(
         &self,
         pipeline: &CheckoutPipeline,
@@ -166,6 +201,7 @@ impl CheckoutEvents {
             let events = request["events"].as_array().expect("validated event list");
             if events.iter().any(|event| {
                 event != "checkout_status_update"
+                    && event != "script_status_update"
                     && event != "status.server_info"
                     && event != "agent.provider_subagents.update"
             }) {
@@ -187,6 +223,7 @@ impl CheckoutEvents {
                 id.clone(),
                 Owner {
                     wanted: events.iter().any(|event| event == "checkout_status_update"),
+                    scripts: events.iter().any(|event| event == "script_status_update"),
                     server_info: events.iter().any(|event| event == "status.server_info"),
                     children: events
                         .iter()
@@ -222,22 +259,7 @@ impl CheckoutEvents {
         if owners.closed {
             return Ok(());
         }
-        if owners.legacy {
-            output
-                .try_send(message)
-                .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
-        } else {
-            for (id, owner) in &owners.subscriptions {
-                if owner.server_info {
-                    let mut tagged = message.clone();
-                    tagged["payload"]["subscriptionId"] = json!(id);
-                    output
-                        .try_send(tagged)
-                        .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
-                }
-            }
-        }
-        Ok(())
+        emit_tagged(&owners, output, &message, |owner| owner.server_info)
     }
 
     pub fn shutdown(&self) {
@@ -247,6 +269,30 @@ impl CheckoutEvents {
         owners.legacy_last.clear();
         owners.demand.take();
     }
+}
+
+fn emit_tagged(
+    owners: &Owners,
+    output: &SessionOutput,
+    message: &Value,
+    wanted: impl Fn(&Owner) -> bool,
+) -> Result<()> {
+    if owners.legacy {
+        output
+            .try_send(message.clone())
+            .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+    } else {
+        for (id, owner) in &owners.subscriptions {
+            if wanted(owner) {
+                let mut tagged = message.clone();
+                tagged["payload"]["subscriptionId"] = json!(id);
+                output
+                    .try_send(tagged)
+                    .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn emit_child(owners: &Owners, output: &SessionOutput, message: &Value) -> Result<()> {

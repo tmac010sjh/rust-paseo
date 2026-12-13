@@ -387,6 +387,15 @@ async fn serve_session(
     // Match the SDK's ConnectionSubscriptions.restore(): the client's default
     // hello is modern even when it falls back to a broadcast-era server profile.
     dispatcher.attach_checkout(&context, !owned);
+    if dispatcher.scripts.enabled()
+        && crate::workspace_scripts::authenticated(context.auth_method.get())
+    {
+        context.checkout_events.start_scripts(
+            dispatcher.scripts.subscribe(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+        );
+    }
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
     // Subscription controls share each domain's socket order. Separate bounded
