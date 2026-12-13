@@ -335,15 +335,19 @@ impl SessionDispatcher {
         }})
     }
 
-    pub(crate) async fn directory_snapshot(&self, request: &Value) -> Value {
-        let id = request["requestId"].as_str().unwrap_or("invalid-request");
-        let kind = request["type"].as_str().unwrap_or("invalid");
-        let result = if kind == "fetch_workspaces_request" {
-            self.list_workspaces(request).await
+    pub(crate) fn child_events(&self) -> tokio::sync::broadcast::Receiver<Arc<Value>> {
+        self.timeline.child_events()
+    }
+
+    pub(crate) async fn directory_rows(
+        &self,
+        request: &Value,
+    ) -> Result<(Vec<crate::discovery_page::Candidate>, Vec<Value>)> {
+        if request["type"] == "fetch_workspaces_request" {
+            self.workspace_rows(request).await
         } else {
-            self.list_agents(request).await
-        };
-        result.unwrap_or_else(|error| rpc_error(id, kind, error))
+            Ok((self.agent_rows(request).await?, vec![]))
+        }
     }
 
     /// Both ingress and egress pass the same schemas as the official Node client.
@@ -439,17 +443,13 @@ impl SessionDispatcher {
                     {
                         context.normalize_timeline_cursor(cursor);
                     }
-                    if request["type"] == "workspace.label.list.request"
-                        && let Some(context) = context
-                    {
-                        return match context.subscribe_labels(&request).await {
-                            Ok(()) => None,
-                            Err(error) => Some(rpc_error(&request_id, &request_type, error)),
-                        };
-                    }
                     if matches!(
                         request["type"].as_str(),
-                        Some("fetch_workspaces_request" | "fetch_agents_request")
+                        Some(
+                            "fetch_workspaces_request"
+                                | "fetch_agents_request"
+                                | "workspace.label.list.request"
+                        )
                     ) && request.get("subscribe").is_some()
                         && let Some(context) = context
                     {
@@ -821,10 +821,7 @@ impl SessionDispatcher {
                     json!({"requestId":id,"projects":projects}),
                 ))
             }
-            "workspace.label.list.request" => Ok(reply(
-                "workspace.label.list.response",
-                json!({"requestId":id,"labels":[],"sync":{"mode":"snapshot","generation":Uuid::new_v4().to_string(),"headSeq":0,"removals":[]}}),
-            )),
+            "workspace.label.list.request" => Ok(Self::labels_snapshot(request)),
             "project.add.request" => {
                 let result = self.directory.add_project(text(request, "cwd")?).await;
                 let (project, error, code) = match result {
@@ -860,7 +857,10 @@ impl SessionDispatcher {
                 }
                 Ok(reply("workspace.create.response", payload))
             }
-            "fetch_workspaces_request" => self.list_workspaces(request).await,
+            "fetch_workspaces_request" | "fetch_agents_request" => {
+                let (rows, empty) = self.directory_rows(request).await?;
+                Self::directory_page(request, rows, empty)
+            }
             "fetch_workspace_request" => {
                 let workspace_id = text(request, "workspaceId")?.trim();
                 let workspace = self
@@ -961,7 +961,6 @@ impl SessionDispatcher {
                 }
                 Ok(reply("agent.create.response", payload))
             }
-            "fetch_agents_request" => self.list_agents(request).await,
             "fetch_agent_request" => {
                 let record = self.storage().agents.get(text(request, "agentId")?);
                 let (agent, project, error) = if let Some(record) = record {
@@ -2551,8 +2550,54 @@ impl SessionDispatcher {
         Ok(activity)
     }
 
-    async fn list_workspaces(&self, request: &Value) -> Result<Value> {
-        reject_subscriptions(request)?;
+    pub(crate) fn labels_snapshot(request: &Value) -> Value {
+        reply(
+            "workspace.label.list.response",
+            json!({"requestId":request["requestId"],"labels":[],
+            "sync":{"mode":"snapshot","generation":"empty-labels-v1","headSeq":0,"removals":[]}}),
+        )
+    }
+
+    pub(crate) fn directory_page(
+        request: &Value,
+        rows: Vec<crate::discovery_page::Candidate>,
+        empty: Vec<Value>,
+    ) -> Result<Value> {
+        use crate::discovery_page::{Family, page};
+        // directorySync is false. Even when a stale cursor is supplied, return
+        // the normal full snapshot without claiming a journal generation.
+        let workspaces = request["type"] == "fetch_workspaces_request";
+        let (entries, page) = page(
+            rows,
+            request,
+            if workspaces {
+                Family::Workspace
+            } else {
+                Family::Agent
+            },
+        )?;
+        let mut payload = json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page});
+        if workspaces {
+            payload["emptyProjects"] = if request["page"]["cursor"].is_null() {
+                Value::Array(empty)
+            } else {
+                json!([])
+            };
+        }
+        Ok(reply(
+            if workspaces {
+                "fetch_workspaces_response"
+            } else {
+                "fetch_agents_response"
+            },
+            payload,
+        ))
+    }
+
+    async fn workspace_rows(
+        &self,
+        request: &Value,
+    ) -> Result<(Vec<crate::discovery_page::Candidate>, Vec<Value>)> {
         let mut filter = request["filter"].clone();
         if request["includeBackground"] == true {
             if !filter.is_object() {
@@ -2588,37 +2633,26 @@ impl SessionDispatcher {
                 recency,
             });
         }
-        let (entries, page) = crate::discovery_page::page(
-            entries,
-            request,
-            crate::discovery_page::Family::Workspace,
-        )?;
         let empty: Vec<_> = self
             .storage()
             .projects
             .list_active()
             .into_iter()
             .filter(|project| {
-                request["page"]["cursor"].is_null()
-                    && !active_workspaces.iter().any(|ws| {
-                        ws["projectId"] == project["projectId"]
-                            && (filter["includeBackground"] == true || ws["background"] != true)
-                    })
-                    && !filter["projectId"].as_str().is_some_and(|id| {
-                        let id = id.trim();
-                        !id.is_empty() && project["projectId"] != id
-                    })
+                !active_workspaces.iter().any(|ws| {
+                    ws["projectId"] == project["projectId"]
+                        && (filter["includeBackground"] == true || ws["background"] != true)
+                }) && !filter["projectId"].as_str().is_some_and(|id| {
+                    let id = id.trim();
+                    !id.is_empty() && project["projectId"] != id
+                })
             })
             .map(|p| PersistentDirectory::project_descriptor(&p))
             .collect();
-        Ok(reply(
-            "fetch_workspaces_response",
-            json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"emptyProjects":empty,"pageInfo":page}),
-        ))
+        Ok((entries, empty))
     }
 
-    async fn list_agents(&self, request: &Value) -> Result<Value> {
-        reject_subscriptions(request)?;
+    async fn agent_rows(&self, request: &Value) -> Result<Vec<crate::discovery_page::Candidate>> {
         let filter = &request["filter"];
         let mut entries = Vec::new();
         for record in self.storage().agents.list_all() {
@@ -2716,12 +2750,7 @@ impl SessionDispatcher {
                 recency,
             });
         }
-        let (entries, page) =
-            crate::discovery_page::page(entries, request, crate::discovery_page::Family::Agent)?;
-        Ok(reply(
-            "fetch_agents_response",
-            json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page}),
-        ))
+        Ok(entries)
     }
 }
 
@@ -2745,16 +2774,6 @@ fn visible(record: &Value, request: &Value) -> bool {
         && (record["background"] != true
             || request["filter"]["includeBackground"] == true
             || request["includeBackground"] == true)
-}
-
-fn reject_subscriptions(request: &Value) -> Result<()> {
-    if request.get("subscribe").is_some() {
-        Err(DispatchError::unsupported(
-            "Directory subscriptions require a live session",
-        ))
-    } else {
-        Ok(())
-    }
 }
 
 pub(crate) fn reply(kind: &str, payload: Value) -> Value {

@@ -90,6 +90,7 @@ impl AgentCell {
 pub struct AgentManager {
     agents: ShardedIndex<String, Arc<Mutex<AgentCell>>>,
     limits: TimelineLimits,
+    phases: tokio::sync::watch::Sender<()>,
 }
 
 impl Default for AgentManager {
@@ -103,7 +104,12 @@ impl AgentManager {
         Self {
             agents: ShardedIndex::new(shards),
             limits,
+            phases: tokio::sync::watch::channel(()).0,
         }
+    }
+
+    pub(crate) fn subscribe_phases(&self) -> tokio::sync::watch::Receiver<()> {
+        self.phases.subscribe()
     }
 
     pub async fn create(&self, new: NewAgent) -> Result<AgentSnapshot, ManagerError> {
@@ -179,6 +185,7 @@ impl AgentManager {
             .ok_or(ManagerError::GenerationExhausted)?;
         cell.snapshot.phase = AgentPhase::Running;
         cell.snapshot.revision += 1;
+        let _ = self.phases.send(());
         Ok(RunToken {
             identity: cell.identity,
             generation: cell.generation,
@@ -192,6 +199,7 @@ impl AgentManager {
         if cell.snapshot.phase == AgentPhase::Running {
             cell.snapshot.phase = AgentPhase::Idle;
             cell.snapshot.revision += 1;
+            let _ = self.phases.send(());
         }
         Ok(cell.snapshot.clone())
     }
@@ -207,6 +215,7 @@ impl AgentManager {
         cell.check_run(token)?;
         cell.snapshot.phase = AgentPhase::Idle;
         cell.snapshot.revision += 1;
+        let _ = self.phases.send(());
         Ok(())
     }
 

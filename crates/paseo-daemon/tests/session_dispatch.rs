@@ -213,7 +213,10 @@ async fn request_validation_and_unsupported_effects_are_explicit_and_sanitized()
         .dispatcher
         .dispatch(json!({"type":"fetch_workspaces_request","requestId":"sync","subscribe":{}}))
         .await;
-    assert_eq!(sync["payload"]["code"], "UNSUPPORTED_REQUEST");
+    // Stateless callers have no delivery channel. They still receive the
+    // snapshot and no invented ownership token.
+    assert_eq!(sync["type"], "fetch_workspaces_response");
+    assert!(sync["payload"]["subscriptionId"].is_null());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
