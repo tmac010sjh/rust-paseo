@@ -196,6 +196,48 @@ async fn rename(dispatcher: &SessionDispatcher, cwd: &Path, branch: &str) {
     assert_eq!(response["payload"]["success"], true, "{response}");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sidebar_without_service_policy_keeps_empty_scripts_and_owned_project_events() {
+    let (_home, repo, dispatcher, server) = fixture().await;
+    let workspace_id = workspace(&dispatcher, repo.path()).await;
+    let mut browser = tcp(&server, Some(true)).await;
+    let scripts = browser
+        .call(json!({
+            "type":"workspace.script.list.request", "requestId":"scripts", "workspaceId":workspace_id
+        }))
+        .await;
+    assert_eq!(scripts["workspaceId"], workspace_id);
+    assert_eq!(scripts["scripts"], json!([]));
+    assert_eq!(scripts.get("error"), Some(&Value::Null));
+
+    let mut previous = None;
+    for request_id in ["sidebar", "replacement"] {
+        let ack = browser
+            .call(json!({
+                "type":"session.events.set_subscription.request", "requestId":request_id,
+                "events":["project.update", "providers_snapshot_update", "script_status_update"]
+            }))
+            .await;
+        let owner = ack["subscriptionId"].as_str().unwrap();
+        assert_ne!(previous.as_deref(), Some(owner));
+        let project = tempfile::tempdir().unwrap();
+        let added = dispatcher
+            .dispatch(
+                json!({"type":"project.add.request", "requestId":"add", "cwd":project.path()}),
+            )
+            .await;
+        assert!(added["payload"]["project"]["projectId"].is_string());
+        let update = browser.next().await;
+        assert_eq!(update["type"], "project.update");
+        assert_eq!(update["payload"]["subscriptionId"], owner);
+        assert_eq!(update["payload"]["project"], added["payload"]["project"]);
+        browser.release(owner).await;
+        previous = Some(owner.to_owned());
+    }
+    browser.close().await;
+    server.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn directory_observers_track_membership_beyond_page_and_isolate_connection_release() {
     let (home, repo, dispatcher, server) = fixture().await;

@@ -156,6 +156,7 @@
 - 监督器已有 23 个开发来源。`ff0aa60` 包含此前 20 项。按显式监督器配置和状态执行 `integration_gate.py plan`，以每项的 done、独立验收、依赖和固定提交为准。首份计划仅放行 `rp-3j` 的 `4b04c663daa7688b626438c7ea6ddf1272345915`（10:28:28），`rp-3k`、`rp-3l` 待验收。
 - `rp-3j` 从 `1140c80` 分出，该基线已包含 `ff0aa60`，两者的 Rust 代码、测试和 Cargo 清单、锁文件一致。基线另含门户、规则和文档整合，直接快进会改动 `AGENTS.md` 并覆盖本节历史。双父合并只取来源相对 `1140c80` 的交付，在本分支表格中补记 `docs/LEDGER.md`，保留本分支原有规则、门户、PRD 和历史证据。按 `docs/prd/rp-3j-directory-subscriptions-and-prompt-limit.md` 验收目录订阅、释放、完整快照回退和 1 MiB 初始输入，`directorySync` 仍关闭。
 - 在本轮 `target/integration/round-026/` 保留计划、来源审阅、完整门禁及 Git 树校验。各来源通过工作区门禁后再提交，后续新增来源须重新规划并复测。当前任务不发布或切换生产。
+- 合入 `rp-3j` 后，`67e8e6b` 的脚本列表在无宿主配置时返回无错误空数组，`project.update` 和 `script_status_update` 可同时订阅。待验收的脚本路由也处理同一个列表请求，存在替换空视图的风险。在 `crates/paseo-daemon/tests/checkout_subscriptions.rs` 增加隔离 WebSocket 回归，验证已认证连接在无配置时读取已有工作区、组合订阅收到带正确 ID 的项目更新，释放后另一订阅继续工作。此合同不赋予脚本执行权限。
 
 ### 集成规则与历轮记录
 
