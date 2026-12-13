@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "scope": "isolated_browser_websocket_upgrade",
+  "baseline_version": "0.18.2",
+  "status": "passed",
+  "ready_for_production": false,
+  "results": {
+    "node": {
+      "http_status": 101,
+      "requested_protocol_selected": true,
+      "opened": true
+    },
+    "rust": {
+      "http_status": 101,
+      "requested_protocol_selected": true,
+      "opened": true
+    }
+  },
+  "measurement": "HTTP Upgrade with one fresh synthetic paseo.bearer protocol; no hello/auth/RPC",
+  "excluded": [
+    "password admission",
+    "Noise relay",
+    "production endpoints"
+  ]
+}

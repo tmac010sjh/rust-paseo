@@ -451,7 +451,6 @@ async fn restored_subscriptions_and_invalid_creates_preserve_validation_and_proc
         json!({"size":{"rows":65536,"cols":80}}),
         json!({"size":{"rows":129,"cols":80}}),
         json!({"size":{"rows":24,"cols":257}}),
-        json!({"defaultColors":{"foreground":"#ffffff","background":"#000000"}}),
         json!({"agentId":"unsupported-agent"}),
     ] {
         let mut request = json!({"type":"create_terminal_request","cwd":fixture.cwd.path(),"workspaceId":fixture.workspace["id"]});
@@ -469,6 +468,33 @@ async fn restored_subscriptions_and_invalid_creates_preserve_validation_and_proc
             .unwrap()
             .is_empty()
     );
+    let response = client
+        .rpc(json!({
+            "type": "create_terminal_request",
+            "cwd": fixture.cwd.path(),
+            "workspaceId": fixture.workspace["id"],
+            "defaultColors": {"foreground": "#ffffff", "background": "#000000"},
+        }))
+        .await;
+    assert!(
+        response["payload"]["error"].is_null(),
+        "defaultColors from hosted UI must be accepted: {response}"
+    );
+    let palette_terminal = response["payload"]["terminal"]["id"]
+        .as_str()
+        .expect("terminal id")
+        .to_owned();
+    client
+        .send(json!({
+            "type": "terminal_input",
+            "terminalId": palette_terminal,
+            "message": {"type": "palette", "defaultColors": {"foreground": "#ffffff", "background": "#000000"}}
+        }))
+        .await;
+    let killed = client
+        .rpc(json!({"type": "kill_terminal_request", "terminalId": palette_terminal}))
+        .await;
+    assert!(killed["payload"]["success"].as_bool().unwrap_or(false));
     let (terminal, pids) = fixture.peer(&mut client, "validation").await;
     for restore in [
         Value::Null,

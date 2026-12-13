@@ -36,7 +36,11 @@ for line in sys.stdin:
     if Path(sys.argv[0]).name.startswith('claude'):
         if kind == 'control_request':
             subtype = msg['request']['subtype']
-            emit({'type': 'control_response', 'response': {'subtype': 'success', 'request_id': msg['request_id'], 'response': {}}})
+            payload = (
+                {'models': [{'value': 'offline-claude', 'displayName': 'Offline Claude', 'description': 'Isolated offline model'}]}
+                if subtype == 'initialize' else {}
+            )
+            emit({'type': 'control_response', 'response': {'subtype': 'success', 'request_id': msg['request_id'], 'response': payload}})
             if subtype == 'initialize':
                 emit({'type': 'system', 'subtype': 'init', 'session_id': 'compat-offline-session'})
             elif subtype == 'interrupt':
@@ -52,6 +56,8 @@ for line in sys.stdin:
                 emit({'type': 'stream_event', 'session_id': 'compat-offline-session', 'event': {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': delta}}})
             if text != 'compat-hold':
                 emit({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': 'compat-offline-session', 'uuid': 'compat-result', 'result': 'compat-reply:' + text})
+    elif kind == 'get_available_models':
+        reply(msg, {'models': [{'provider': 'offline', 'id': 'fixture', 'name': 'Offline Pi', 'reasoning': True, 'contextWindow': 8192}]})
     elif kind == 'get_state':
         reply(msg, {'sessionId': session_id, 'model': {'provider': 'offline', 'id': 'fixture'}, 'thinkingLevel': 'off'})
     elif kind == 'prompt':

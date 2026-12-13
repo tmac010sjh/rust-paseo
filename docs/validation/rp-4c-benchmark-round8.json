@@ -1,0 +1,439 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.18.2",
+  "status": "passed",
+  "profile": "release",
+  "rounds": 3,
+  "sequential": true,
+  "scope": "same strict 0.18.2 SDK; 30 serial status RPCs + project/workspace + deterministic Claude create/send/running cancel/archive lifecycle per daemon",
+  "order": [
+    "rust,node",
+    "node,rust",
+    "rust,node"
+  ],
+  "isolation": "fresh private worktree-local home and random loopback endpoint for every sample; no real model or production relay",
+  "memoryScope": "Linux /proc VmRSS/VmHWM of daemon; process-tree RSS separately sums RSS including offline provider children (shared pages can be counted more than once). Three snapshots: ready, active held turn, workload end; sampled peak is not lifetime peak.",
+  "timingScope": "startup includes test adapter and SDK handshake; workload excludes startup/cleanup; polling for deterministic completion is included. Node uses upstream in-memory provider, Rust an offline Claude RPC subprocess.",
+  "percentileScope": "nearest-rank on 90 get_status RPCs per daemon; descriptive only, not a mixed-load P99 SLO or real-model speedup",
+  "source": {
+    "rustDaemonSha256": "9c933893a4cfb5892fa953bcba6b9b81ff491f25561051e12c4250706abf43aa"
+  },
+  "environment": {
+    "architecture": "arm64",
+    "kernel": "7.0.0-1013-oracle",
+    "logicalCpus": 4,
+    "node": "v26.13.1",
+    "referenceVersions": {
+      "cli": "0.18.2",
+      "client": "0.18.2",
+      "protocol": "0.18.2",
+      "server": "0.18.2"
+    },
+    "loadAverageBefore": [
+      1.19,
+      1.1,
+      1.72
+    ],
+    "loadAverageAfter": [
+      1.31,
+      1.13,
+      1.72
+    ]
+  },
+  "samples": [
+    {
+      "round": 1,
+      "kind": "rust",
+      "startupMs": 72.692,
+      "workloadMs": 346.441,
+      "peakSampledDaemonRssMiB": 20.922,
+      "daemonHwmMiB": 20.922,
+      "peakSampledProcessTreeRssMiB": 36.039,
+      "memorySamples": [
+        {
+          "rssMiB": 14.719,
+          "hwmMiB": 14.719,
+          "treeRssMiB": 14.719,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 20.723,
+          "hwmMiB": 20.723,
+          "treeRssMiB": 36.039,
+          "directChildren": 1
+        },
+        {
+          "rssMiB": 20.922,
+          "hwmMiB": 20.922,
+          "treeRssMiB": 20.922,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        7.247,
+        2.303,
+        0.919,
+        0.746,
+        0.805,
+        0.896,
+        0.836,
+        0.772,
+        0.781,
+        0.716,
+        1.45,
+        0.688,
+        0.639,
+        0.623,
+        0.584,
+        0.761,
+        1.894,
+        0.665,
+        0.538,
+        0.538,
+        0.545,
+        0.596,
+        0.485,
+        0.531,
+        0.476,
+        0.46,
+        0.49,
+        0.527,
+        0.575,
+        0.49
+      ]
+    },
+    {
+      "round": 1,
+      "kind": "node",
+      "startupMs": 1990.773,
+      "workloadMs": 2393.282,
+      "peakSampledDaemonRssMiB": 256.793,
+      "daemonHwmMiB": 256.793,
+      "peakSampledProcessTreeRssMiB": 256.793,
+      "memorySamples": [
+        {
+          "rssMiB": 253.691,
+          "hwmMiB": 253.691,
+          "treeRssMiB": 253.691,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 256.574,
+          "hwmMiB": 256.574,
+          "treeRssMiB": 256.574,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 256.793,
+          "hwmMiB": 256.793,
+          "treeRssMiB": 256.793,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        11.498,
+        1.555,
+        1.269,
+        2.089,
+        1.2,
+        1.11,
+        1.263,
+        1.219,
+        2.202,
+        1.303,
+        1.15,
+        1.013,
+        1.056,
+        1.099,
+        0.91,
+        0.934,
+        1.005,
+        1.05,
+        0.941,
+        0.919,
+        0.965,
+        0.992,
+        0.899,
+        0.896,
+        0.997,
+        1.054,
+        1.115,
+        1.122,
+        1.049,
+        0.982
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "node",
+      "startupMs": 1918.951,
+      "workloadMs": 424.754,
+      "peakSampledDaemonRssMiB": 266.266,
+      "daemonHwmMiB": 266.266,
+      "peakSampledProcessTreeRssMiB": 266.266,
+      "memorySamples": [
+        {
+          "rssMiB": 255.039,
+          "hwmMiB": 255.039,
+          "treeRssMiB": 255.039,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 266.051,
+          "hwmMiB": 266.051,
+          "treeRssMiB": 266.051,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 266.266,
+          "hwmMiB": 266.266,
+          "treeRssMiB": 266.266,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        10.889,
+        1.631,
+        1.275,
+        1.756,
+        1.251,
+        1.167,
+        1.596,
+        1.549,
+        1.354,
+        1.211,
+        1.064,
+        1.296,
+        1.148,
+        1.106,
+        0.965,
+        0.993,
+        0.932,
+        1.13,
+        0.994,
+        0.987,
+        0.968,
+        1.033,
+        9.378,
+        1.068,
+        1.109,
+        1.014,
+        1.162,
+        1.045,
+        1.006,
+        1.095
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "rust",
+      "startupMs": 50.536,
+      "workloadMs": 339.071,
+      "peakSampledDaemonRssMiB": 19.426,
+      "daemonHwmMiB": 19.426,
+      "peakSampledProcessTreeRssMiB": 34.41,
+      "memorySamples": [
+        {
+          "rssMiB": 12.809,
+          "hwmMiB": 12.809,
+          "treeRssMiB": 12.809,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 19.223,
+          "hwmMiB": 19.223,
+          "treeRssMiB": 34.41,
+          "directChildren": 1
+        },
+        {
+          "rssMiB": 19.426,
+          "hwmMiB": 19.426,
+          "treeRssMiB": 19.426,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        22.675,
+        0.989,
+        0.812,
+        0.722,
+        0.702,
+        0.616,
+        0.67,
+        0.723,
+        0.6,
+        0.555,
+        0.81,
+        0.77,
+        0.887,
+        0.756,
+        0.525,
+        0.631,
+        0.555,
+        0.759,
+        0.652,
+        0.555,
+        0.622,
+        0.722,
+        0.704,
+        0.714,
+        0.565,
+        0.724,
+        0.705,
+        0.609,
+        0.538,
+        0.713
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "rust",
+      "startupMs": 44.065,
+      "workloadMs": 296.014,
+      "peakSampledDaemonRssMiB": 20.383,
+      "daemonHwmMiB": 20.383,
+      "peakSampledProcessTreeRssMiB": 35.395,
+      "memorySamples": [
+        {
+          "rssMiB": 14.191,
+          "hwmMiB": 14.191,
+          "treeRssMiB": 14.191,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 20.184,
+          "hwmMiB": 20.184,
+          "treeRssMiB": 35.395,
+          "directChildren": 1
+        },
+        {
+          "rssMiB": 20.383,
+          "hwmMiB": 20.383,
+          "treeRssMiB": 20.383,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        1.273,
+        0.659,
+        4.244,
+        0.691,
+        0.647,
+        0.804,
+        0.995,
+        0.599,
+        0.747,
+        0.512,
+        1.304,
+        0.664,
+        0.635,
+        0.647,
+        0.509,
+        0.521,
+        0.456,
+        0.497,
+        0.516,
+        0.558,
+        1.058,
+        0.55,
+        0.636,
+        0.669,
+        0.665,
+        0.516,
+        0.539,
+        0.497,
+        0.486,
+        0.476
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "node",
+      "startupMs": 1977.25,
+      "workloadMs": 411.122,
+      "peakSampledDaemonRssMiB": 263.793,
+      "daemonHwmMiB": 263.793,
+      "peakSampledProcessTreeRssMiB": 263.793,
+      "memorySamples": [
+        {
+          "rssMiB": 257.063,
+          "hwmMiB": 257.063,
+          "treeRssMiB": 257.063,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 263.578,
+          "hwmMiB": 263.578,
+          "treeRssMiB": 263.578,
+          "directChildren": 0
+        },
+        {
+          "rssMiB": 263.793,
+          "hwmMiB": 263.793,
+          "treeRssMiB": 263.793,
+          "directChildren": 0
+        }
+      ],
+      "statusLatencyMs": [
+        13.068,
+        1.667,
+        1.301,
+        1.391,
+        1.251,
+        1.403,
+        1.28,
+        1.292,
+        1.618,
+        1.348,
+        1.093,
+        1.429,
+        1.073,
+        1.005,
+        0.986,
+        1.031,
+        0.987,
+        1.028,
+        0.973,
+        1.033,
+        1.079,
+        1.095,
+        0.999,
+        1.04,
+        0.994,
+        1.02,
+        0.956,
+        1.029,
+        0.967,
+        1.009
+      ]
+    }
+  ],
+  "summary": {
+    "rust": {
+      "medianStartupMs": 50.536,
+      "medianWorkloadMs": 339.071,
+      "medianDaemonRssMiB": 20.383,
+      "medianProcessTreeRssMiB": 35.395,
+      "statusRpcSamples": 90,
+      "statusP50Ms": 0.652,
+      "statusP95Ms": 1.894,
+      "statusP99Ms": 22.675
+    },
+    "node": {
+      "medianStartupMs": 1977.25,
+      "medianWorkloadMs": 424.754,
+      "medianDaemonRssMiB": 263.793,
+      "medianProcessTreeRssMiB": 263.793,
+      "statusRpcSamples": 90,
+      "statusP50Ms": 1.079,
+      "statusP95Ms": 2.202,
+      "statusP99Ms": 13.068
+    }
+  },
+  "comparison": {
+    "workloadSpeedup": 1.253,
+    "workloadReductionPct": 20.172,
+    "daemonRssReductionPct": 92.273,
+    "processTreeRssReductionPct": 86.582
+  }
+}

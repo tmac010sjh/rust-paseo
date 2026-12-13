@@ -1,0 +1,49 @@
+{
+  "baseline_version": "0.18.2",
+  "cases": [
+    {
+      "case": "synthetic_baseline",
+      "counts": {
+        "agents": 2,
+        "projects": 1,
+        "workspaces": 1
+      },
+      "projection_match": true,
+      "projection_sha256": "4e916c3e65de72477eb1a768583ac1fb0a6f568d596ae72fb96061777111d930",
+      "source_and_copy_unchanged": true
+    },
+    {
+      "case": "corrupt_agent",
+      "node_counts": {
+        "agents": 1,
+        "projects": 1,
+        "workspaces": 1
+      },
+      "node_silent_loss_detected": true,
+      "python_rejected": true,
+      "source_and_copy_unchanged": true
+    },
+    {
+      "case": "corrupt_workspace_registry",
+      "node_counts": {
+        "agents": 2,
+        "projects": 1,
+        "workspaces": 0
+      },
+      "node_silent_loss_detected": true,
+      "python_rejected": true,
+      "source_and_copy_unchanged": true
+    }
+  ],
+  "pending_gates": [
+    "rust_storage_load_and_writeback",
+    "rp-4a-node-client-compat-e2e",
+    "rp-4b-high-concurrency-bench",
+    "official_app_and_isolated_relay",
+    "live_endpoint_rollback_and_write_preservation"
+  ],
+  "ready_for_production": false,
+  "schema_version": 1,
+  "scope": "offline_node_storage_oracle",
+  "status": "passed"
+}

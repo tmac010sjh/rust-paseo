@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "phase": "pre_research",
+  "round": 5,
+  "progress_pct": 85,
+  "pre_research_done": true,
+  "prd": "docs/prd/rp-4c-cutover-readiness-pack.md",
+  "production_touched": false,
+  "rust_storage_verified": true,
+  "rust_storage_scope": "synthetic_metadata_only",
+  "rust_daemon_verified": false,
+  "official_app_relay_verified": false,
+  "ready_for_production": false,
+  "unit_tests": {
+    "command": "python3 -B -m unittest discover -s tests -p test_cutover_*.py -v",
+    "status": "passed",
+    "tests_run": 49,
+    "elapsed_seconds": 11.729,
+    "coverage_note": "Prior 46 tests plus rollback directory-fsync retry, four-phase switch fsync fault injection, and owned-root/alias directory-sync guard tests. A held old fd deterministically validates complete old/new JSON across rename; concurrent route parsing uses file descriptors rather than snapshot stat-invariance checks. All snapshot/link/type/writeback guards remain strict."
+  },
+  "dry_run": {
+    "command": "python3 -B scripts/cutover_verify.py --dry-run",
+    "exit_code": 0,
+    "report": {
+      "checks": {
+        "atomic_route_model_switch": "passed",
+        "byte_exact_copy": "passed",
+        "idempotent_rollback": "passed",
+        "offline_metadata_projection": "passed",
+        "route_model_rollback": "passed",
+        "snapshot_unchanged": "passed",
+        "source_unchanged": "passed",
+        "synthetic_input_only": "passed"
+      },
+      "pending_gates": [
+        "rust_storage_load_and_writeback",
+        "rp-4a-node-client-compat-e2e",
+        "rp-4b-high-concurrency-bench",
+        "official_app_and_isolated_relay",
+        "live_endpoint_rollback_and_write_preservation"
+      ],
+      "ready_for_production": false,
+      "rollback": {
+        "budget_ms": 10000,
+        "elapsed_ms": 9.066,
+        "measurement": "local_file_route_model_only",
+        "restored": true
+      },
+      "schema_version": 1,
+      "scope": "offline_rehearsal",
+      "snapshot": {
+        "agents": 2,
+        "bytes": 1954,
+        "directories": 7,
+        "files": 10,
+        "manifest_sha256": "9b88c25a7f2568f4c377ed866604e94e134f70b9a3745831334f647ecc279cb4",
+        "projects": 1,
+        "workspaces": 1
+      },
+      "status": "passed"
+    }
+  },
+  "node_oracle": {
+    "command": "python3 -B scripts/cutover_oracle.py",
+    "exit_code": 0,
+    "report": {
+      "baseline_version": "0.18.2",
+      "cases": [
+        {
+          "case": "synthetic_baseline",
+          "counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "projection_match": true,
+          "projection_sha256": "4e916c3e65de72477eb1a768583ac1fb0a6f568d596ae72fb96061777111d930",
+          "source_and_copy_unchanged": true
+        },
+        {
+          "case": "corrupt_agent",
+          "node_counts": {
+            "agents": 1,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "node_silent_loss_detected": true,
+          "python_rejected": true,
+          "source_and_copy_unchanged": true
+        },
+        {
+          "case": "corrupt_workspace_registry",
+          "node_counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 0
+          },
+          "node_silent_loss_detected": true,
+          "python_rejected": true,
+          "source_and_copy_unchanged": true
+        }
+      ],
+      "pending_gates": [
+        "rust_storage_load_and_writeback",
+        "rp-4a-node-client-compat-e2e",
+        "rp-4b-high-concurrency-bench",
+        "official_app_and_isolated_relay",
+        "live_endpoint_rollback_and_write_preservation"
+      ],
+      "ready_for_production": false,
+      "schema_version": 1,
+      "scope": "offline_node_storage_oracle",
+      "status": "passed"
+    }
+  },
+  "rust_storage_rehearsal": {
+    "command": "python3 -B scripts/cutover_storage.py --probe /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/debug/examples/cutover_probe",
+    "exit_code": 0,
+    "report": {
+      "cases": [
+        {
+          "case": "read-only",
+          "counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "full_record_sha256": "1614b9c99f8fef745cacf0e903f76af73c88dfc650856372ccfc07667ea38b83",
+          "identity_read_and_reopen": true,
+          "loaded_copy_unchanged": true,
+          "node_projection_match": true,
+          "source_and_snapshot_unchanged": true,
+          "status": "passed"
+        },
+        {
+          "case": "writeback",
+          "counts": {
+            "agents": 2,
+            "projects": 1,
+            "workspaces": 1
+          },
+          "full_record_sha256": "1614b9c99f8fef745cacf0e903f76af73c88dfc650856372ccfc07667ea38b83",
+          "identity_read_and_reopen": true,
+          "node_projection_match": true,
+          "source_and_snapshot_unchanged": true,
+          "status": "passed",
+          "writeback": {
+            "agent_relocations": 2,
+            "exact_allowlist_matched": true,
+            "full_record_and_unknown_fields_preserved": true,
+            "identity_and_opaque_bytes_preserved": true,
+            "manifest_sha256": "00ff2410c6b410e05ced94abe76ec6faa7aa9d52fe00eee89f4aa3359ff83730"
+          }
+        },
+        {
+          "case": "corrupt_agent",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        },
+        {
+          "case": "corrupt_workspace_registry",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        },
+        {
+          "case": "duplicate_agent_id",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        },
+        {
+          "case": "invalid_credential",
+          "loaded_copy_unchanged": true,
+          "probe_rejected_before_write": true,
+          "status": "passed"
+        }
+      ],
+      "pending_gates": [
+        "rust_daemon_load_and_writeback",
+        "rp-4a-node-client-compat-e2e",
+        "rp-4b-high-concurrency-bench",
+        "official_app_and_isolated_relay",
+        "live_endpoint_rollback_and_write_preservation"
+      ],
+      "ready_for_production": false,
+      "schema_version": 1,
+      "scope": "isolated_rust_storage_rehearsal",
+      "status": "passed"
+    }
+  },
+  "cargo_validation": {
+    "build": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo build --locked -p paseo-storage --example cutover_probe",
+      "status": "passed"
+    },
+    "probe_unit_tests": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo test --locked -p paseo-storage --example cutover_probe",
+      "status": "passed",
+      "tests_run": 3,
+      "failed": 0,
+      "ignored": 0,
+      "coverage_note": "Direct Rust guard tests: private 0700 temporary parent, marker, disabled relay/resume/plugins, soft/hard/directory links, home and marker aliases."
+    },
+    "clippy": {
+      "command": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack cargo clippy --locked -p paseo-storage --example cutover_probe -- -D warnings",
+      "status": "passed",
+      "last_verified_round": 2,
+      "note": "Retained prior-round result; no Rust code changed in rounds 3 through 5. Build, probe tests and rustfmt were rerun on the current branch in round 5."
+    },
+    "format": {
+      "command": "rustfmt --edition 2024 --check crates/paseo-storage/examples/cutover_probe.rs",
+      "status": "passed"
+    }
+  },
+  "dependencies": {
+    "rp-4a-node-client-compat-e2e": {
+      "done": false,
+      "progress_pct": 75,
+      "handoff_round": 6,
+      "reported_commit": "d3f631f"
+    },
+    "rp-4b-high-concurrency-bench": {
+      "done": false,
+      "progress_pct": 80,
+      "handoff_round": 8,
+      "reported_commit": "2648889"
+    }
+  },
+  "round_5_changes": {
+    "prd_version": "0.5",
+    "regression_reproduced": {
+      "command": "python3 -B -m unittest discover -s tests -p test_cutover_verify.py -k failed_rollback_directory_sync -v",
+      "result_before_fix": "Failed: after rollback rename succeeded and its directory fsync failed, the second rollback returned success despite an injected persistent directory fsync failure; expected OSError was not raised.",
+      "production_touched": false
+    },
+    "implementation": "Share the owned-sandbox directory sync barrier with atomic_json. When rollback already observes the exact original route, retry directory fsync before reporting success; the file was fsynced before rename by this model's writer. Persistent sync failure still fails, and successful idempotent retry leaves route, journal and their stat inventories unchanged.",
+    "fault_injection": {
+      "switch_fsync_phases": [
+        "journal_file",
+        "journal_directory",
+        "route_file",
+        "route_directory"
+      ],
+      "results": "Each injected OSError left complete original/candidate state, a full journal whenever its rename had happened, and no temporary files. Journal durability failure prevented active-route mutation. Retry restored the original route.",
+      "rollback_retry": "Directory fsync failed on both the initial rollback and the already-original retry; after removing the fault, a single directory fsync confirmed recovery without replacing files or changing stat inventories."
+    },
+    "concurrent_reader_correction": {
+      "initial_suite": "47/48 passed; the pre-existing concurrent atomic-route reader rejected an old inode's metadata change during rename.",
+      "cause": "Snapshot read_regular intentionally requires unchanged stat/link metadata, which is incompatible with testing an fd held across a legitimate atomic replacement.",
+      "correction": "Parse the complete old/new file descriptors directly in the route-atomicity test. A deterministic held-fd interleaving verifies nlink=0 still yields the complete original JSON and the new path yields the complete candidate JSON. Snapshot guards and locked routing checks are unchanged."
+    },
+    "validation_note": "49/49 Python tests, dry-run, 6/6 real Rust storage cases, 3/3 Node Oracle cases, dedicated-target probe build, 3/3 Rust guard tests, rustfmt and git diff --check passed. The corpus, full-record digest, Node projection digest and writeback manifest are unchanged.",
+    "progress_policy": "Current supervisor requires progress_pct=85 and pre_research_done=true once the PRD, prototype, fixtures, Oracle and offline tests are committed while dependencies remain done=false. Prior 50/70 percent values were older reporting policies, not live-cutover acceptance.",
+    "waiting_reason": "W4.1 round-6 handoff is 75 percent and W4.2 round-8 handoff is 80 percent, both done=false and blocked. Final Daemon/CLI interoperability and sustained-load gates remain pending.",
+    "scope_limit": "These are same-process filesystem fault-injection checks, not process-crash, power-loss or live-client recovery proof. No Daemon, Provider, official client, relay, production home or port was used."
+  },
+  "round_4_changes": {
+    "prd_version": "0.4",
+    "regression_reproduced": {
+      "command": "python3 -B -m unittest discover -s tests -p test_cutover_verify.py -v -f",
+      "result_before_fix": "Failed: rollback accepted generation=false in place of integer 0; expected stale_route was not raised.",
+      "production_touched": false
+    },
+    "implementation": "Compare canonical JSON for complete route preconditions, full expected rollback journal and post-write readbacks; Python bool/int/float equality can no longer authorize a different JSON state. Malformed journal structures and extra/missing fields fail before mutation.",
+    "validation_note": "46 Python tests, dry-run, 6 real Rust storage cases, 3 Node Oracle cases, dedicated-target probe build, 3 Rust guard tests, rustfmt and git diff --check passed. The storage corpus and its hashes are unchanged.",
+    "progress_policy": "Current supervisor explicitly requires progress_pct=70 and pre_research_done=true for completed pre-research while dependencies remain done=false. Previous 50 percent was the prior-round reporting policy, not a completed live cutover gate.",
+    "waiting_reason": "W4.1 handoff is 75 percent and W4.2 handoff is 80 percent, both done=false. No final Daemon/CLI, interoperability or load acceptance contract is assumed."
+  },
+  "round_3_changes": {
+    "prd_version": "0.3",
+    "probe_path_policy": "Only /home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack/{debug,release}/examples/cutover_probe is accepted; removed legacy /dev/shm executable allowlist.",
+    "build_environment": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4c-cutover-readiness-pack"
+    },
+    "validation_note": "42 Python tests, dry-run, 6 real Rust storage cases, 3 Node Oracle cases, probe build, 3 Rust guard tests, rustfmt and git diff --check passed. No /dev/shm files were created or executed.",
+    "integration_observation": {
+      "method": "static_source_inspection_only",
+      "daemon": "Explicit absolute --home, default --listen 127.0.0.1:0 and event=listening readiness now exist in the merged branch; no daemon was started.",
+      "cli": "Still a version-printing placeholder; final W4.1/W4.2 contracts and acceptance reports remain pending."
+    }
+  },
+  "fixture_change": "Round 2 replaced an invalid public synthetic credential with a 43-character Base64URL test value accepted by Rust HomeStorage. Byte count remains 1954 in round 3; no production data was consulted.",
+  "limitations": [
+    "Only hand-authored synthetic metadata was used; no production snapshot was read or written.",
+    "Rust Storage::open, full records including unknown fields, identity reads, writeback, reopen and Node reload were verified; real Daemon/CLI integration remains pending.",
+    "The dry-run and storage reports have different scopes. The dry-run intentionally retains its Rust storage pending gate because it runs no compiled probe.",
+    "Rollback timing is one local file-route sample including lock/journal/fsync/readback, not live endpoint recovery or a service latency benchmark.",
+    "Directory fsync retry relies on the model writer having fsynced the file before rename. Injected OSError checks do not prove external-writer, power-loss or cross-process recovery semantics.",
+    "No Daemon, Provider, official app session, production relay identity, production port 6767 or external network connection was used.",
+    "W4.1 and W4.2 handoffs still report done=false; pre-research is complete and production eligibility is explicitly false."
+  ],
+  "perf_gain": "待测",
+  "mem_reduction": "待测"
+}

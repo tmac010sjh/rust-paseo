@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "synthetic": true,
+  "empty_dirs": ["creations/empty"],
+  "rust_writeback_paths": {
+    "agents/synthetic-project/agent-active.json": "agents/synthetic-项目/agent-active.json",
+    "agents/agent-archived.json": "agents/C-synthetic-fixture/agent-archived.json"
+  },
+  "files": {
+    "config.json": {
+      "encoding": "json",
+      "value": {
+        "version": 1,
+        "daemon": {
+          "listen": "127.0.0.1:0",
+          "allowedHosts": ["localhost"],
+          "cors": {"allowedOrigins": ["https://app.paseo.sh"]},
+          "relay": {"enabled": false}
+        },
+        "app": {"baseUrl": "https://app.paseo.sh"},
+        "agents": {"resumeOnStartup": false},
+        "pluginsEnabled": false
+      }
+    },
+    "server-id": {"encoding": "text", "value": "synthetic-server-never-register\n"},
+    "local-credential": {"encoding": "text", "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"},
+    "daemon-keypair.json": {
+      "encoding": "json",
+      "value": {
+        "v": 2,
+        "publicKeyB64": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+        "secretKeyB64": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo="
+      }
+    },
+    "projects/projects.json": {
+      "encoding": "json",
+      "value": [
+        {
+          "projectId": "project-synthetic",
+          "rootPath": "/synthetic/项目",
+          "kind": "git",
+          "displayName": "脱敏项目",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-02T00:00:00.000Z",
+          "archivedAt": null
+        }
+      ]
+    },
+    "projects/workspaces.json": {
+      "encoding": "json",
+      "value": [
+        {
+          "workspaceId": "workspace-synthetic",
+          "projectId": "project-synthetic",
+          "cwd": "/synthetic/项目",
+          "kind": "local_checkout",
+          "displayName": "脱敏工作区",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-02T00:00:00.000Z",
+          "archivedAt": null,
+          "metadata": {"fixtureExtension": {"keep": true, "nested": [1, 2, 3]}}
+        }
+      ]
+    },
+    "agents/synthetic-project/agent-active.json": {
+      "encoding": "json",
+      "value": {
+        "id": "agent-active",
+        "provider": "pi",
+        "cwd": "/synthetic/项目",
+        "workspaceId": "workspace-synthetic",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "title": "脱敏会话",
+        "lastStatus": "closed",
+        "labels": {"purpose": "offline-rehearsal"},
+        "metadata": {"unknownFutureField": {"mustSurvive": ["中文", null, 42]}},
+        "resumeOnStartup": false,
+        "config": {
+          "model": "xc/gpt-6.1-sol",
+          "thinkingOptionId": "max",
+          "featureValues": {"legacyOption": true, "priority": "legacy"},
+          "providerOptions": {"priority": "current"}
+        },
+        "persistence": {"provider": "pi", "sessionId": "session-synthetic"},
+        "archivedAt": null,
+        "futureTopLevelField": {"bytesMustSurviveEvenIfNodeIgnoresIt": true}
+      }
+    },
+    "agents/agent-archived.json": {
+      "encoding": "json",
+      "value": {
+        "id": "agent-archived",
+        "provider": "claude",
+        "cwd": "C:\\synthetic\\fixture",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z"
+      }
+    },
+    "agent-timelines/agent-active.jsonl": {
+      "encoding": "text",
+      "value": "{\"fixtureOnly\":true,\"sequence\":1,\"text\":\"脱敏消息\"}\n{\"fixtureOnly\":true,\"sequence\":2,\"text\":\"脱敏回复\"}\n"
+    },
+    "extensions/opaque.bin": {"encoding": "base64", "value": "AAEC/w=="}
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "scope": "official_hosted_page",
+  "origin": "https://app.paseo.sh",
+  "mode": "relay",
+  "ready_for_production": false,
+  "checks": [
+    "hosted-page-loaded",
+    "relay-password-refusal-shown",
+    "workspace-ui-after-auth",
+    "project-add",
+    "agent-create",
+    "send-stream",
+    "terminal-input-resize",
+    "stop-archive",
+    "reconnect"
+  ],
+  "remaining": [],
+  "wire_types": {
+    "sent": [
+      "e2ee_hello"
+    ],
+    "received": [
+      "e2ee_ready"
+    ]
+  },
+  "authentication": "fresh random test password; bcrypt cost 4; explicit nodeCompatible mode",
+  "candidate_features": {
+    "projectAdd": true,
+    "stableProjectIdentity": true,
+    "workspaceMultiplicity": true,
+    "creationLifecycle": true,
+    "terminalCollection": true,
+    "workspaceTerminals": true,
+    "terminal-restore-modes": true,
+    "providersSnapshot": true,
+    "providersSnapshotCwd": true,
+    "providerSwitching": false,
+    "agentMessageQueue": false,
+    "connectedClients": false,
+    "workspaceArchiveList": false,
+    "archivedAgentsFilter": false,
+    "ownedSubscriptions": true,
+    "daemonPasswordManagement": false
+  },
+  "browser_version": "159.0.8154.6",
+  "network_boundary": "all websocket targets denied except this invocation loopback ports; static HTTP only app.paseo.sh",
+  "blocked_websocket_attempts": 2,
+  "allowed_websocket_attempts": 5,
+  "blocked_websocket_classes": [
+    {
+      "loopback": true,
+      "expected_port": false,
+      "production_port": true,
+      "tls": false
+    },
+    {
+      "loopback": true,
+      "expected_port": false,
+      "production_port": true,
+      "tls": false
+    }
+  ],
+  "browser_permission": "local-network-access granted to hosted origin for loopback-only test",
+  "page_issues": {
+    "page_errors": 0,
+    "failed_requests": 2,
+    "response_4xx": 0,
+    "response_5xx": 0
+  },
+  "hosted_bundle_sha256": "784a57fad6ad39760fd0685918fea27d890292eca9bffde68e30916a3a899ca7",
+  "hosted_version": "v0.21.2",
+  "project_add_update_required": false,
+  "provider_catalog_probe": "responded",
+  "terminal_resize_verified": {
+    "before": "59 136",
+    "after": "40 90"
+  },
+  "screenshot": "target/cutover-official/relay.webp"
+}
