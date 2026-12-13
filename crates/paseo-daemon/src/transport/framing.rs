@@ -62,8 +62,17 @@ impl Framing {
                     && message["payload"]["status"] == "server_info"
                     && let Some(offer) = self.pending.take()
                 {
-                    self.active = offer;
-                    self.decoder = Decoder::new(offer, maximum);
+                    let features = &message["payload"]["features"];
+                    self.active = FrameOptions {
+                        chunking: offer.chunking && features["binaryChunkingV1"] == true,
+                        deflate_raw: offer.deflate_raw
+                            && features["frameCodecs"].as_array().is_some_and(|codecs| {
+                                codecs
+                                    .iter()
+                                    .any(|id| id == paseo_protocol::frame_transport::DEFLATE_RAW)
+                            }),
+                    };
+                    self.decoder = Decoder::new(self.active, maximum);
                 }
                 let mut value = json!({"type":"session"});
                 value["message"] = message;

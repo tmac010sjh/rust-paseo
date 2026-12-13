@@ -111,6 +111,30 @@ async fn binary_json_stays_binary_and_prepared_stream_follows_it_in_order() {
 }
 
 #[tokio::test]
+async fn omitted_or_unknown_server_offers_cannot_enable_client_capabilities() {
+    for features in [
+        json!({}),
+        json!({"frameCodecs":["other"],"binaryChunkingV1":false}),
+    ] {
+        let mut framing = Framing::new(BOTH, 8192, 64);
+        let info = json!({"type":"status","payload":{"status":"server_info", "features":features}});
+        let mut first = framing.encode(SessionFrame::Json(info)).await.unwrap();
+        assert!(matches!(first.next(), Some(Frame::Text(_))));
+        let mut output = framing
+            .encode(SessionFrame::Binary(vec![7; 2048]))
+            .await
+            .unwrap();
+        assert_eq!(output.next(), Some(Frame::Binary(vec![7; 2048])));
+        assert_eq!(
+            framing
+                .receive(Frame::Binary(vec![0x31, 1, 0, 7, 3, 0]))
+                .await,
+            Err(FrameError::NotNegotiated)
+        );
+    }
+}
+
+#[tokio::test]
 async fn premature_envelope_is_rejected_before_server_info() {
     let (server, mut session, mut socket) = connect().await;
     socket
