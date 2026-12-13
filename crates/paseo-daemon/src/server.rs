@@ -388,7 +388,7 @@ async fn serve_session(
     // hello is modern even when it falls back to a broadcast-era server profile.
     dispatcher.attach_checkout(&context, !owned);
     if dispatcher.scripts.enabled()
-        && crate::workspace_scripts::authenticated(context.auth_method.get())
+        && crate::workspace_scripts::authenticated(context.auth_method.get().copied())
     {
         context.checkout_events.start_scripts(
             dispatcher.scripts.subscribe(),
@@ -505,6 +505,13 @@ fn session_info(
     auth_method: &str,
 ) -> serde_json::Value {
     let mut message = dispatcher.initial_state_with_relay(protected);
+    if dispatcher.scripts.enabled() && crate::workspace_scripts::authenticated(Some(auth_method)) {
+        message["payload"]["features"]["workspaceScriptTunnels"] = serde_json::json!(true);
+        message["payload"]["permissions"]
+            .as_array_mut()
+            .expect("owner permissions")
+            .push(serde_json::json!("tunnel.manage"));
+    }
     message["payload"]["localCredentialAuth"] =
         serde_json::json!(auth_method == "local_credential");
     message

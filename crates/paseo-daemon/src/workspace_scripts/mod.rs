@@ -79,8 +79,22 @@ pub(crate) fn is_request(kind: &str) -> bool {
     matches!(kind, OPEN | CLOSE | START | LEGACY_START | STOP | LIST)
 }
 
-pub(crate) fn authenticated(method: Option<&&str>) -> bool {
-    matches!(method.copied(), Some("local_credential" | "password"))
+pub(crate) fn authenticated(method: Option<&str>) -> bool {
+    matches!(method, Some("local_credential" | "password"))
+}
+
+/// The protocol decoder discards unknown fields. Reject additional input
+/// before normalization so callers cannot add a command or override a target.
+pub(crate) fn invalid_fields(kind: &str, request: &Value) -> bool {
+    is_request(kind)
+        && request.as_object().is_some_and(|fields| {
+            fields.keys().any(|key| match key.as_str() {
+                "type" | "requestId" | "workspaceId" => false,
+                "scriptName" => kind == LIST,
+                "providerId" => kind != OPEN,
+                _ => true,
+            })
+        })
 }
 
 impl Scripts {
@@ -152,7 +166,7 @@ impl Scripts {
             _ => DaemonPermission::WorkspaceWrite,
         };
         let Some(context) = context.filter(|c| {
-            authenticated(c.auth_method.get())
+            authenticated(c.auth_method.get().copied())
                 && OWNER_PERMISSIONS.contains(&permission)
                 && !*c.stopping.borrow()
         }) else {

@@ -112,7 +112,23 @@ async fn connect(server: &SessionServer, auth: bool) -> Socket {
     }
     socket.send(Message::text(hello.to_string())).await.unwrap();
     let info = receive(&mut socket, |m| m["payload"]["status"] == "server_info").await;
-    if !auth {
+    if auth {
+        assert_eq!(info["payload"]["features"]["workspaceScriptTunnels"], true);
+        assert!(
+            info["payload"]["permissions"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("tunnel.manage"))
+        );
+        for feature in [
+            "tunnelProviders",
+            "workspaceScriptManagement",
+            "routedNetworkTunnel",
+            "frameCodecs",
+        ] {
+            assert!(info["payload"]["features"].get(feature).is_none());
+        }
+    } else {
         assert!(
             info["payload"]["features"]
                 .get("workspaceScriptTunnels")
@@ -281,6 +297,11 @@ async fn rejected_auth_identity_config_and_malformed_inputs_do_not_launch() {
     ] {
         let mut invalid = call("tunnel.open");
         invalid[field] = value;
+        assert_eq!(rpc(&mut owner, invalid).await["code"], "INVALID_REQUEST");
+    }
+    for field in ["host", "port", "cwd", "command", "args", "env"] {
+        let mut invalid = call("start");
+        invalid[field] = json!("not allowed");
         assert_eq!(rpc(&mut owner, invalid).await["code"], "INVALID_REQUEST");
     }
     let mut missing = call("start");

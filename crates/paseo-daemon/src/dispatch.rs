@@ -413,6 +413,13 @@ impl SessionDispatcher {
             .to_owned();
         let untracked_attention =
             request_type == "clear_agent_attention" && request.get("requestId").is_none();
+        if crate::workspace_scripts::invalid_fields(&request_type, &request) {
+            return Some(rpc_error(
+                &request_id,
+                &request_type,
+                DispatchError::invalid("Invalid workspace script request"),
+            ));
+        }
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
