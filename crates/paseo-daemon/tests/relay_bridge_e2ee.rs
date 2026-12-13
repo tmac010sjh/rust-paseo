@@ -23,6 +23,12 @@ use tokio_tungstenite::{WebSocketStream, accept_async, client_async, tungstenite
 #[path = "support/outbound_capture.rs"]
 mod outbound_capture;
 
+#[path = "support/relay_password.rs"]
+mod password_lifecycle;
+
+#[path = "support/timeline_content.rs"]
+mod timeline_content;
+
 const WAIT: Duration = Duration::from_secs(10);
 const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const AGENT: &str = "00000000-0000-4000-8000-000000000123";
@@ -152,8 +158,16 @@ async fn handshake(
     pair: &KeyPair,
     legacy: bool,
 ) -> (WebSocketTransport<TcpStream>, EncryptedChannel) {
+    handshake_with_limit(socket, pair, legacy, 128 * 1024).await
+}
+async fn handshake_with_limit(
+    socket: Socket,
+    pair: &KeyPair,
+    legacy: bool,
+    max_wire_bytes: usize,
+) -> (WebSocketTransport<TcpStream>, EncryptedChannel) {
     timeout(WAIT, async {
-        let mut transport = WebSocketTransport::new(socket, 128 * 1024, Duration::from_secs(2));
+        let mut transport = WebSocketTransport::new(socket, max_wire_bytes, Duration::from_secs(2));
         let mut handshake = if legacy {
             ClientHandshake::legacy(pair.public_key)
         } else {
@@ -256,8 +270,27 @@ async fn local_hello(fixture: &Fixture, value: &Value) -> (Socket, Option<Value>
     (socket, value)
 }
 
+async fn local_healthy_rpc(socket: &mut Socket) {
+    socket.send(Message::text(json!({"type":"session","message":{"type":"project.list.request","requestId":"healthy-local"}}).to_string())).await.unwrap();
+    timeout(WAIT, async {
+        loop {
+            let Some(Ok(Message::Text(text))) = socket.next().await else {
+                panic!("missing local RPC");
+            };
+            let frame: Value = serde_json::from_str(&text).unwrap();
+            if frame["message"]["payload"]["requestId"] == "healthy-local" {
+                assert_eq!(frame["message"]["type"], "project.list.response");
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn explicit_node_policy_is_identical_for_local_protected_and_legacy_hello() {
+async fn latest_node_policy_limits_local_credentials_to_direct_transport_and_keeps_relay_password_compatibility()
+ {
     let hash = bcrypt::hash("synthetic-relay-password", 4).unwrap();
     // The final hash matches Node config syntax but has an invalid bcrypt cost:
     // it must require authentication and fail password checks, never short-cut.
@@ -280,7 +313,11 @@ async fn explicit_node_policy_is_identical_for_local_protected_and_legacy_hello(
         )
         .await;
         let mut control = fixture.socket().await;
-        let mut healthy = fixture.healthy(&mut control, "healthy", false).await;
+        let (mut healthy, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
+        assert_eq!(
+            initial.unwrap()["message"]["payload"]["status"],
+            "server_info"
+        );
         let mut cases = vec![
             (hello(None), password_hash.map(|_| "password_required")),
             (hello(Some(TOKEN)), None),
@@ -309,11 +346,18 @@ async fn explicit_node_policy_is_identical_for_local_protected_and_legacy_hello(
                     .await;
                 channel.send(&Frame::text(value.to_string())).await.unwrap();
                 let remote = recv(&mut channel).await;
+                let remote_rejection = if value["auth"]["kind"] == "localCredential" {
+                    Some("incorrect_password")
+                } else {
+                    *rejection
+                };
                 if let Some(reason) = rejection {
-                    let expected =
-                        json!({"type":"hello.rejected","reason":reason,"accepts":["password"]});
-                    assert_eq!(initial, expected);
-                    assert_eq!(remote, expected);
+                    assert_eq!(initial["reason"], *reason);
+                } else {
+                    assert_eq!(initial["message"]["payload"]["status"], "server_info");
+                }
+                if let Some(reason) = remote_rejection {
+                    assert_eq!(remote["reason"], reason);
                     assert!(matches!(
                         timeout(WAIT, channel.receive()).await.unwrap(),
                         Ok(None) | Err(_)
@@ -326,7 +370,7 @@ async fn explicit_node_policy_is_identical_for_local_protected_and_legacy_hello(
                 let _ = channel.close(1000, "test complete").await;
             }
             let _ = local.close(None).await;
-            healthy_rpc(&mut healthy).await;
+            local_healthy_rpc(&mut healthy).await;
             pong(&mut control).await;
         }
         // Full wire validation precedes the no-hash short-cut too.
@@ -350,7 +394,7 @@ async fn explicit_node_policy_is_identical_for_local_protected_and_legacy_hello(
                 timeout(WAIT, channel.receive()).await.unwrap(),
                 Ok(None) | Err(_)
             ));
-            healthy_rpc(&mut healthy).await;
+            local_healthy_rpc(&mut healthy).await;
             pong(&mut control).await;
         }
         let mut incompatible = hello(None);
@@ -382,7 +426,11 @@ async fn password_budget_wait_and_hashing_obey_both_ingress_hello_deadlines() {
     config.transport.handshake_timeout = Duration::from_millis(40);
     let fixture = Fixture::with_policy(true, config, RelayLimits::default(), Some(admission)).await;
     let mut control = fixture.socket().await;
-    let mut healthy = fixture.healthy(&mut control, "healthy", false).await;
+    let (mut healthy, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
+    assert_eq!(
+        initial.unwrap()["message"]["payload"]["status"],
+        "server_info"
+    );
     let mut password = hello(None);
     password["auth"] = json!({"kind":"password","password":"slow-synthetic-check"});
     let (_, initial) = local_hello(&fixture, &password).await;
@@ -403,7 +451,7 @@ async fn password_budget_wait_and_hashing_obey_both_ingress_hello_deadlines() {
             .unwrap(),
         Ok(None) | Err(_)
     ));
-    healthy_rpc(&mut healthy).await;
+    local_healthy_rpc(&mut healthy).await;
     pong(&mut control).await;
     let (_, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
     assert_eq!(
@@ -509,7 +557,9 @@ async fn invalid_noise_and_legacy_downgrade_close_only_the_bad_socket() {
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn encrypted_hello_rejections_and_tampered_or_oversize_records_are_session_local() {
-    let fixture = Fixture::standard(true).await;
+    let mut config = SessionServerConfig::default();
+    config.transport.message_bytes = NonZeroUsize::new(64 * 1024).unwrap();
+    let fixture = Fixture::new(true, config, RelayLimits::default()).await;
     let mut control = fixture.socket().await;
     let mut healthy = fixture.healthy(&mut control, "healthy", false).await;
     for (id, token, reason) in [
@@ -559,12 +609,10 @@ async fn encrypted_hello_rejections_and_tampered_or_oversize_records_are_session
         };
         let mut wire = endpoint.encode(&frame).unwrap();
         if !oversize {
-            let WireFrame::Text(text) = &mut wire else {
-                unreachable!()
+            let WireFrame::Binary(bytes) = &mut wire else {
+                panic!("v0.21 protected text must use negotiated binary ciphertext");
             };
-            let mut bytes = paseo_relay::base64::decode(text).unwrap();
             *bytes.last_mut().unwrap() ^= 1;
-            *text = paseo_relay::base64::encode(&bytes);
         }
         transport.send(wire).await.unwrap();
         closed(&mut transport).await;

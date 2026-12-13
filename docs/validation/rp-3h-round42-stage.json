@@ -1,0 +1,187 @@
+{
+  "revision": "c63b789dd3f152ff50b08e31e80406850d5a13e6",
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md \u00a758",
+  "scope": "Provider internal persistent Pi rewind, real Pi/released adapter differential, cancellation and unconfirmed process reclamation; Daemon/public rewind and final full gates remain incomplete",
+  "running": false,
+  "passed": true,
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "providers",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 128.444,
+      "log_sha256": "4f0a8c661a3513913d61117c9712d88201d842fc841979c0428740cef62ce8a1",
+      "suites": 29,
+      "passed_tests": 138,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "daemon-consumers",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-daemon",
+        "--lib",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 144.73,
+      "log_sha256": "6159911388593194882a623aa61452a168bdaa9dd5187420f86d37ae891fcf23",
+      "suites": 1,
+      "passed_tests": 186,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "1",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.765,
+      "log_sha256": "4472fde0b7a154f7bf0bc5567191b0ce3e1db7812743bef38d9f2ee6652b9296"
+    },
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.617,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "pi-rewind-build",
+      "command": [
+        "cargo",
+        "build",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--example",
+        "pi_rewind_probe",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 3.371,
+      "log_sha256": "ab2862dc446db5b6b75fc77d0c6c7b741e0540d493ba7b8754f747ac17de0e44"
+    },
+    {
+      "name": "pi-rewind-native",
+      "command": [
+        "node",
+        "scripts/rp-3h-pi-rewind-e2e.mjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 54.05,
+      "log_sha256": "2b0329b1033f6ee85cd56a96dd1483e353002f7fbe2ef793d07faa77767b2346",
+      "native_passed": true,
+      "differential_cases": 12,
+      "guard_cases": 4
+    },
+    {
+      "name": "pi-prepare-build",
+      "command": [
+        "cargo",
+        "build",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--example",
+        "pi_prepare_probe",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 3.22,
+      "log_sha256": "9c50be9d896d205b311a94a12eac905672457b72e68f43d414256aac85da165f"
+    },
+    {
+      "name": "pi-prepare-native",
+      "command": [
+        "node",
+        "scripts/rp-3h-pi-prepare-e2e.mjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 2.52,
+      "log_sha256": "6f992f5b63dd1e36c28a2f8184ebf427bb8c457ed5f5e686a15b45e371d82f3b",
+      "differential_equal": true
+    },
+    {
+      "name": "rewind-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-rewind-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.164,
+      "log_sha256": "68bab7ed5ddbed475a1aa34b9b529ebb8e8b8bbe7ea57bdd1b5dc51fa3dbb0f6"
+    }
+  ],
+  "current": "rewind-oracle",
+  "current_elapsed_seconds": 0,
+  "source_unchanged": true,
+  "independent_verification": {
+    "log_sha256_verified": 9,
+    "revision_verified": true,
+    "probe_sha256_verified": true,
+    "native_log_matches_evidence": true,
+    "suites": 30,
+    "passed_tests": 324,
+    "final_full_gate": false
+  }
+}

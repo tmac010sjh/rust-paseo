@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 provider = Path(sys.argv[0]).name.split("-")[0]
@@ -43,7 +44,14 @@ def wait_gate(text):
             time.sleep(0.01)
 
 
-log("spawn", pid=os.getpid(), home=os.environ["HOME"], cwd=os.getcwd())
+session_file = Path(sys.argv[sys.argv.index('--session') + 1]) if provider == 'pi' and '--session' in sys.argv else None
+if session_file:
+    if session_file.exists() and session_file.stat().st_size:
+        native = json.loads(session_file.read_text().splitlines()[0])['id']
+    else:
+        native = str(uuid.uuid4())
+        session_file.write_text(json.dumps({'type': 'session', 'version': 3, 'id': native, 'cwd': os.getcwd()}) + '\n')
+log("spawn", pid=os.getpid(), home=os.environ["HOME"], cwd=os.getcwd(), session_file=str(session_file) if session_file else None)
 turn = None
 ordinal = 0
 pending_perm = None
@@ -55,7 +63,13 @@ for line in sys.stdin:
             pi_reply(message, {"sessionId": native, "model": {"provider": "offline", "id": "fixture"}, "thinkingLevel": "off"})
         elif kind == "prompt":
             text = message["message"]
-            log("prompt", text=text)
+            log("prompt", text=text, session_file=str(session_file) if session_file else None)
+            if session_file:
+                previous = session_file.read_text()
+                with session_file.open('a') as stored:
+                    stored.write(json.dumps({'type': 'message', 'message': {'role': 'user', 'content': text}}) + '\n')
+                if text == 'history':
+                    text = previous
             pi_reply(message, {"agentInvoked": True})
             emit({"type": "message_start", "message": {"role": "assistant", "content": []}})
             emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "ready" if text == "hang" else text}})

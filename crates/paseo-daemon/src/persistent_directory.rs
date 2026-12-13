@@ -591,8 +591,8 @@ impl PersistentDirectory {
             .is_some_and(|ws| ws["kind"] != "directory");
         json!({
             "projectKey": project.as_ref().and_then(|p| p["projectId"].as_str()).unwrap_or(cwd),
-            "projectName": project.as_ref().and_then(|p| p["displayName"].as_str()).unwrap_or_else(|| display_name(cwd)),
-            "workspaceName": workspace.as_ref().map(|ws| ws["displayName"].clone()).unwrap_or(Value::Null),
+            "projectName": project.as_ref().map(|p| crate::directory_v021::display_name(p, "customName")).unwrap_or_else(|| display_name(cwd)),
+            "workspaceName": workspace.as_ref().map(|ws| json!(crate::directory_v021::display_name(ws, "title"))).unwrap_or(Value::Null),
             "checkout": { "cwd": cwd, "isGit": is_git,
                 "currentBranch": workspace.as_ref().map(|ws| ws["branch"].clone()).unwrap_or(Value::Null),
                 "remoteUrl": null,

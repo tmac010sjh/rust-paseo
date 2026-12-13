@@ -1,0 +1,119 @@
+{
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §63",
+  "passed": true,
+  "scope": "Repaired public validator objectively rejects baseline and accepts candidate A before cherry-pick; does not replace fixed new implementation gates.",
+  "verifier_syntax": true,
+  "verifier_lines": 26,
+  "source": "Git blobs evaluated in authorized task worktree/target, not removed swarm slots",
+  "results": [
+    {
+      "name": "baseline",
+      "exit_code": 1,
+      "report": {
+        "passed": false,
+        "revision": "a0d456b86fd92b7ba1cb17321efa90593e4d47ab",
+        "worktree": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/worktrees/rp-3h-latest-v021-compat",
+        "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "source_sha256": "cfba6fc17e8c83ccf12311913951850320567a3bfb38e243931d714baa64dde4",
+        "probe_sha256": "86e4fbc0c6d3a9b8c97d1c32a9d10d270cfecfb99570c0c74afbb3a5fc42d29e",
+        "verifier_sha256": "5c96b9d2cff48b2cc3737627b43782cff3cb27b8c7e68afe09e58a104e4657b9",
+        "frames": 3,
+        "actual": [
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "status": "running",
+              "toolCallId": "child",
+              "title": "Explore"
+            }
+          ],
+          [],
+          []
+        ],
+        "expected": [
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "status": "running",
+              "title": "Explore",
+              "toolCallId": "child"
+            }
+          ],
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "subtitle": "Explore · 1k tokens"
+            }
+          ],
+          []
+        ],
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      },
+      "log_sha256": "bab2383833f026feeee7de90ea1c18e0c9cb41f0af5eae19859efe4410535550"
+    },
+    {
+      "name": "candidate-a",
+      "exit_code": 0,
+      "report": {
+        "passed": true,
+        "revision": "a510c9abbff053682502a2da5cf1fcee49e58fbd",
+        "worktree": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/worktrees/rp-3h-latest-v021-compat",
+        "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "source_sha256": "4ddfaeb314cabebd82f43958775066700040d1382fcd918fe69a83734f08308c",
+        "probe_sha256": "908c8bc7e9069720b47f1f15118edf09f4f04cab27e5babc452af45ee9b26cbf",
+        "verifier_sha256": "5c96b9d2cff48b2cc3737627b43782cff3cb27b8c7e68afe09e58a104e4657b9",
+        "frames": 3,
+        "actual": [
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "status": "running",
+              "toolCallId": "child",
+              "title": "Explore"
+            }
+          ],
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "subtitle": "Explore · 1k tokens"
+            }
+          ],
+          []
+        ],
+        "expected": [
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "status": "running",
+              "title": "Explore",
+              "toolCallId": "child"
+            }
+          ],
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "subtitle": "Explore · 1k tokens"
+            }
+          ],
+          []
+        ],
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      },
+      "log_sha256": "4e9636ed70536145778e7979287b6a7ce1fee7f01b9723f59e3b0fee56ab6ac8"
+    }
+  ],
+  "external_models": false,
+  "production_access": false,
+  "network": false
+}

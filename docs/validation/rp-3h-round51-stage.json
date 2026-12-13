@@ -1,0 +1,625 @@
+{
+  "revision": "28c436e8fc3f973dd171326e93bf5ad6230686fd",
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md \u00a765",
+  "scope": "Child-only Claude sidechain text/reasoning/handback, canonical aliases, direct nesting, Read/Write/Edit/Shell and lossless unknown/MCP cards plus prior task/usage/writer/owner contracts. Other specialized details, parent settled cards, presentation, restored identity, background runtime lifetime and public rewind remain incomplete; features stay closed. This is a stage, not final SDK/CLI/Relay/performance acceptance.",
+  "running": false,
+  "passed": true,
+  "network": "random loopback only",
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "provider-all",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 123.104,
+      "log_sha256": "09f2074aafb44e1479d4252577783a56c57b1b61077dfbf6e5ab2312a53a6503",
+      "suites": 33,
+      "passed_tests": 153,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "workspace-doc",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--doc",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 166.282,
+      "log_sha256": "d6ac1821ef6060a1ff80ceef04ecbbeca32025d2b3231bde98e9da75671c2c3a"
+    },
+    {
+      "name": "workspace",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1263.502,
+      "log_sha256": "11b38950d4015dbdf7d169e8668008fdb912480a4c9f862ef4daf1533948b44f",
+      "suites": 134,
+      "passed_tests": 870,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "1",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 158.661,
+      "log_sha256": "507904ba68497ee0effb129b99311cf82bc3229df9bf9b695e93cc2560ff14fe"
+    },
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.768,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "command": [
+        "cargo",
+        "build",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--bin",
+        "paseo-daemon",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 64.279,
+      "log_sha256": "5e39f9a64a99d7714503bdc5e7f2a00088066bda3ac18474df42d40e599aac91"
+    },
+    {
+      "name": "child-wire-sdk",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-daemon",
+        "--lib",
+        "provider_children_tests",
+        "-j",
+        "1",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 4.989,
+      "log_sha256": "9fff3ff3c072e4220b2555e6bc3d22baf35d3392ff246eb522c85a0d7004d64b",
+      "suites": 1,
+      "passed_tests": 2,
+      "failed_tests": 0,
+      "ignored": 0,
+      "wire_sdk": {
+        "passed": true,
+        "results": [
+          {
+            "sdk": "0.21.0",
+            "list": true,
+            "unimplementedFeatureGuard": true
+          },
+          {
+            "sdk": "0.18.2",
+            "list": true,
+            "unimplementedFeatureGuard": true
+          },
+          {
+            "wire": "projected",
+            "pages": 25,
+            "equal": true
+          },
+          {
+            "wire": "legacy",
+            "pages": 25,
+            "equal": true
+          }
+        ],
+        "network": "random loopback only",
+        "external_models": false,
+        "production_access": false
+      },
+      "native_task_wire": {
+        "passed": true,
+        "owners": 2,
+        "legacyCapabilities": 3,
+        "nativeTaskProtocol": true,
+        "progressSubtitle": true,
+        "subtitleDeduplication": true,
+        "notificationUsageBeforeStatus": true,
+        "sidechainCanonicalAlias": true,
+        "sidechainText": true,
+        "sidechainReasoning": true,
+        "sidechainTools": true,
+        "sidechainEdit": true,
+        "sidechainWrite": true,
+        "sidechainHandback": true,
+        "sidechainProjectedPage": true,
+        "releaseFence": true,
+        "wireTimeline": true,
+        "sdks": [
+          {
+            "version": "0.21.0",
+            "list": true,
+            "progressSubtitle": true,
+            "featureGuard": true
+          },
+          {
+            "version": "0.18.2",
+            "list": true,
+            "progressSubtitle": true,
+            "featureGuard": true
+          }
+        ],
+        "external_models": false,
+        "production_access": false,
+        "network": "random loopback only"
+      }
+    },
+    {
+      "name": "provider-task",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "claude_children",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 4.325,
+      "log_sha256": "eb3094a8f896e6156f88272e3f3469a8e54f3e139b02486f575c40997e1afa96",
+      "suites": 1,
+      "passed_tests": 3,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "child-writer",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-daemon",
+        "--lib",
+        "child_writer_tests",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.465,
+      "log_sha256": "fd8c1eff02d942b60bcea02bbfd602048d131d2bbc17bfc737dc608944788d51",
+      "suites": 1,
+      "passed_tests": 4,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "child-owners",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-daemon",
+        "--lib",
+        "checkout_events::tests",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.916,
+      "log_sha256": "b767e2036e406b48ccf49e7d610763a9a8f926ab036c37f5ca06084b2f1e7f50",
+      "suites": 1,
+      "passed_tests": 5,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "list-wire-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-subagents-list-e2e.mjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 2.52,
+      "log_sha256": "e503b50891446b4e92aeb054a09f92386811706662bf8452af59e93f01f5c5c7",
+      "oracle": {
+        "passed": true,
+        "reference": "0.21.0",
+        "cases": 3,
+        "results": [
+          {
+            "case": "missing",
+            "equal": true,
+            "responseType": "agent.provider_subagents.list.response"
+          },
+          {
+            "case": "known-empty",
+            "equal": true,
+            "responseType": "agent.provider_subagents.list.response"
+          },
+          {
+            "case": "archived-empty",
+            "equal": true,
+            "responseType": "agent.provider_subagents.list.response"
+          }
+        ],
+        "daemonSha256": "9778ee52501e844dbd537f111df85cec3f8d24f6beb37e603f2bcc0baa80111e",
+        "scriptSha256": "9e331281e081ecdc829c3b2541915c0f8b920580cbda0d805211e4a62391cf8e",
+        "scope": "public list envelope; persistent populated/internal/retired/failure cases covered by Rust regression",
+        "network": "random loopback only",
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "child-live-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-live-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.064,
+      "log_sha256": "e5b5e5615724ce3c14822c02c931f0b02fdecfd3dc845c0bf1b59beaedae954e",
+      "oracle": {
+        "passed": true,
+        "cases": 16,
+        "steps": 87,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "child-events-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-events-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.92,
+      "log_sha256": "0261526b8e0b065aa9ecf3386c7ba577cd9ceba34448debe815aa1a4016dfc13",
+      "oracle": {
+        "passed": true,
+        "cases": 120,
+        "activity": 40,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "child-pages-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-pages-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.869,
+      "log_sha256": "ec46a0b326ebe4f41b01a2ee0551bb8c1e0e43d7befd1ba80b4c9b5b71108b7d",
+      "oracle": {
+        "passed": true,
+        "cases": 350,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "child-retirement-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-retirement-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.164,
+      "log_sha256": "ad38b9fbedddbd2db4117fbab32a25a1506fe0961a8f1024cca78d22e6bbdcc2",
+      "oracle": {
+        "passed": true,
+        "cases": 17,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "retirement-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-retirement-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.215,
+      "log_sha256": "c2cf4d58624ca8f64f370684a3871eb5af5ca28f4e2b38062c1a55cbee161560"
+    },
+    {
+      "name": "rewind-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-rewind-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.164,
+      "log_sha256": "68bab7ed5ddbed475a1aa34b9b529ebb8e8b8bbe7ea57bdd1b5dc51fa3dbb0f6"
+    },
+    {
+      "name": "prompt-identity-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-prompt-identity-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.565,
+      "log_sha256": "bbe40e261787ec02d4e7d08d303006790a4eaee89f638f6cd8a9ea3767fc9ed6"
+    },
+    {
+      "name": "prompt-batch-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-prompt-batch-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.616,
+      "log_sha256": "3b1a62f21771d79b4e38cac7158994b7a75d266d9b0b4de4cefe5279783b3400"
+    },
+    {
+      "name": "task-progress-repro",
+      "command": [
+        "python3",
+        "scripts/rp-3h-task-progress-repro.py"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.566,
+      "log_sha256": "da82f0dc330fa40d7becb4db89fabcca373c2d2c471bc2f947edb8856e093fbf",
+      "repro": {
+        "passed": true,
+        "revision": "28c436e8fc3f973dd171326e93bf5ad6230686fd",
+        "worktree": "/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live/worktrees/rp-3h-latest-v021-compat",
+        "target": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "source_sha256": "5cdc03e9cf650ebd613c6efe8ecc5e5de30699117213ed03a830c459e3a567a5",
+        "probe_sha256": "18fb1972d60beb5c326b1a7bbb1c12402e1e86b36abce75a5de7af5c91c88a65",
+        "verifier_sha256": "ccca66e06239e901a200531f86b50e1dfa1f7e638c0aafd3e2ea506ee6914e52",
+        "frames": 3,
+        "actual": [
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "status": "running",
+              "toolCallId": "child",
+              "title": "Explore"
+            }
+          ],
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "subtitle": "Explore \u00b7 1k tokens"
+            }
+          ],
+          []
+        ],
+        "expected": [
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "status": "running",
+              "title": "Explore",
+              "toolCallId": "child"
+            }
+          ],
+          [
+            {
+              "type": "upsert",
+              "id": "child",
+              "subtitle": "Explore \u00b7 1k tokens"
+            }
+          ],
+          []
+        ],
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "provider-sidechain",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--test",
+        "claude_sidechain",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.067,
+      "log_sha256": "4343133d6556b818ebf15f970343619d0930c319d927e0bfa32a2dcc09de709b",
+      "suites": 1,
+      "passed_tests": 8,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "child-sidechain-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-sidechain-oracle.mjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.215,
+      "log_sha256": "9dd674c23d71e89a980fb95072c7310751ea9f8cf573b23c0676ef4564c0e3ac",
+      "oracle": {
+        "passed": true,
+        "cases": 58,
+        "steps": 194,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "workspace-doc-final",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--doc",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 9.485,
+      "log_sha256": "13c2933dbb0ca88de6403186738a4b1b0e92852d9680987da12ab0dc1dbf886f"
+    }
+  ],
+  "current": "workspace-doc-final",
+  "current_elapsed_seconds": 0,
+  "source_unchanged": true,
+  "independent_audit": {
+    "log_hashes_recomputed": 23,
+    "test_summaries_recomputed": true,
+    "steps_verified": [
+      "provider-all",
+      "workspace-doc",
+      "workspace",
+      "clippy",
+      "fmt",
+      "build",
+      "child-wire-sdk",
+      "provider-task",
+      "child-writer",
+      "child-owners",
+      "list-wire-oracle",
+      "child-live-oracle",
+      "child-events-oracle",
+      "child-pages-oracle",
+      "child-retirement-oracle",
+      "retirement-oracle",
+      "rewind-oracle",
+      "prompt-identity-oracle",
+      "prompt-batch-oracle",
+      "task-progress-repro",
+      "provider-sidechain",
+      "child-sidechain-oracle",
+      "workspace-doc-final"
+    ],
+    "git_clean_at_audit": true,
+    "fixed_revision_verified": true,
+    "runner_final_summary_verified": true,
+    "runner_log_sha256": "4a7a4fe388b7be0a3f873ef831adcacff67a6cb062801d5215a3d8c715f31772"
+  }
+}

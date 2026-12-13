@@ -90,6 +90,31 @@ impl HomeStorage {
         .await
     }
 
+    /// Read/modify/write under one config lease. Accepted blocking writes retain
+    /// the lease even if the requesting task disconnects or is cancelled.
+    pub async fn update_config<F>(&self, update: F) -> Result<()>
+    where
+        F: FnOnce(&mut Value) -> Result<()> + Send + 'static,
+    {
+        let guard = self.locks.get("config").lock_owned().await;
+        let path = self.path.join("config.json");
+        blocking(move || {
+            let _guard = guard;
+            let mut config = match read_optional(&path)? {
+                Some(bytes) => {
+                    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+                    serde_json::from_slice(bytes)?
+                }
+                None => serde_json::json!({}),
+            };
+            validate_config(&config)?;
+            update(&mut config)?;
+            validate_config(&config)?;
+            write_json_atomic(&path, &config)
+        })
+        .await
+    }
+
     pub async fn read_server_id(&self) -> Result<Option<String>> {
         let path = self.path.join("server-id");
         blocking(move || read_text(&path)).await

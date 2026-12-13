@@ -52,10 +52,15 @@ pub struct SessionSpec {
     pub add_dirs: Vec<PathBuf>,
     pub permission_mode: PermissionMode,
     pub resume: Option<ResumeHandle>,
+    /// A new Claude UUID reserved without a transcript; mutually exclusive with resume.
+    /// This is an expected identity, not an observed persistence event.
+    pub fresh_session_id: Option<String>,
     pub queue_capacity: usize,
     pub max_frame_bytes: usize,
     pub handshake_timeout: Duration,
     pub shutdown_timeout: Duration,
+    /// Deadline for a native history/rewind transaction; never an unbounded RPC wait.
+    pub request_timeout: Duration,
     /// Trusted host launcher, applied after the codec prepares its argv.
     pub supervisor: Option<crate::ProcessSupervisor>,
 }
@@ -77,6 +82,7 @@ impl SessionSpec {
             add_dirs: vec![],
             permission_mode: PermissionMode::Default,
             resume: None,
+            fresh_session_id: None,
             queue_capacity: 64,
             max_frame_bytes: match provider {
                 ProviderKind::Claude | ProviderKind::Antigravity => 4 * 1024 * 1024,
@@ -84,13 +90,23 @@ impl SessionSpec {
             },
             handshake_timeout: Duration::from_secs(2),
             shutdown_timeout: Duration::from_secs(2),
+            request_timeout: Duration::from_secs(15),
             supervisor: None,
         }
     }
     pub fn validate(&self) -> Result<()> {
-        if self.queue_capacity == 0 || self.max_frame_bytes == 0 {
+        if self.queue_capacity == 0 || self.max_frame_bytes == 0 || self.request_timeout.is_zero() {
             return Err(ProviderError::Protocol(
-                "queue/frame limits must be positive".into(),
+                "queue/frame limits and request timeout must be positive".into(),
+            ));
+        }
+        if let Some(id) = &self.fresh_session_id
+            && (self.provider != ProviderKind::Claude
+                || self.resume.is_some()
+                || !uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == *id))
+        {
+            return Err(ProviderError::Protocol(
+                "fresh session requires an exclusive canonical Claude UUID".into(),
             ));
         }
         if let Some(h) = &self.resume
@@ -111,8 +127,63 @@ pub enum PermissionDecision {
     Allow { updated_input: Option<Value> },
     Deny { message: Option<String> },
 }
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConversationRewindCut {
+    AtTarget {},
+    After {
+        #[serde(rename = "retainedMessageId")]
+        retained_message_id: Option<String>,
+    },
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewindResult {
+    pub cut: ConversationRewindCut,
+    pub persistence: ResumeHandle,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum RewindFailure {
+    #[error("Native rewind was not applied")]
+    NotApplied,
+    #[error("Native rewind outcome is unknown; resume and inspect provider history")]
+    Unknown,
+}
+/// Complete native prompt index used to judge an interrupted rewind. No text or tool data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePrompt {
+    pub message_id: String,
+    pub turn_id: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PromptHistoryFailure {
+    #[error("Native prompt history unavailable")]
+    Unavailable,
+    #[error("Native session is busy")]
+    Busy,
+    #[error("Native prompt history is unsupported")]
+    Unsupported,
+}
+/// Complete native history with separate contracts for fork planning and recovery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePromptHistory {
+    /// Codex's globally unique fork index and latest native turn IDs.
+    /// Claude supplies replay_prompt_ids only; it has no native turn index here.
+    pub prompts: Vec<NativePrompt>,
+    /// Manager replay order: removes consecutive duplicates only. Use this for judgment.
+    pub replay_prompt_ids: Vec<String>,
+}
+pub type PromptHistoryResult = std::result::Result<NativePromptHistory, PromptHistoryFailure>;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
+    ReadPromptHistory {
+        request_id: u64,
+    },
+    RewindConversation {
+        request_id: u64,
+        message_id: String,
+    },
     Send {
         turn_id: String,
         text: String,
@@ -174,11 +245,38 @@ pub enum ProviderEvent {
     SessionFailed {
         message: String,
     },
+    /// Native child event; the daemon persists it on the parent run's writer.
+    ProviderSubagent {
+        turn_id: String,
+        event: Value,
+    },
     PersistenceUpdated(ResumeHandle),
 }
 pub type Event = ProviderEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
+    /// Internal admission acknowledgement; deliberately absent from public events.
+    TurnStarted {
+        turn_id: String,
+    },
+    /// Internal prompt identity after the input frame enters the bounded write queue.
+    PromptSubmitted {
+        turn_id: String,
+        message_id: String,
+    },
+    /// A bounded file effect, executed off the codec and Tokio worker.
+    ReadClaudePromptHistory {
+        request_id: u64,
+        session_id: String,
+    },
+    PromptHistoryComplete {
+        request_id: u64,
+        result: PromptHistoryResult,
+    },
+    RewindComplete {
+        request_id: u64,
+        result: std::result::Result<RewindResult, RewindFailure>,
+    },
     WriteJson(Value),
     Emit(ProviderEvent),
     Close,

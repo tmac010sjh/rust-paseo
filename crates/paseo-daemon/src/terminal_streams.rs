@@ -36,16 +36,28 @@ pub(crate) struct TerminalStreams {
     stopping: watch::Sender<bool>,
     serial: tokio::sync::Mutex<()>,
     state: Mutex<State>,
+    owned: bool,
     chunked: bool,
 }
 
 impl TerminalStreams {
+    #[cfg(test)]
     pub fn new(output: SessionOutput, stopping: watch::Sender<bool>, chunked: bool) -> Arc<Self> {
+        Self::with_ownership(output, stopping, chunked, false)
+    }
+
+    pub fn with_ownership(
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+        chunked: bool,
+        owned: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             output,
             stopping,
             serial: tokio::sync::Mutex::new(()),
             state: Mutex::new(State::default()),
+            owned,
             chunked,
         })
     }
@@ -77,10 +89,9 @@ impl TerminalStreams {
         if state.closed {
             return Err(DispatchError::conflict("Session is closing"));
         }
-        let old = state
-            .streams
-            .iter()
-            .find_map(|(slot, stream)| (stream.terminal.id == terminal.id).then_some(*slot));
+        let old = state.streams.iter().find_map(|(slot, stream)| {
+            (!self.owned && stream.terminal.id == terminal.id).then_some(*slot)
+        });
         let slot = (0..=u8::MAX)
             .map(|offset| state.next_slot.wrapping_add(offset))
             .find(|slot| !state.streams.contains_key(slot) || Some(*slot) == old)
@@ -225,6 +236,20 @@ impl TerminalStreams {
             state.streams.remove(&slot);
         }
         sent.is_ok() && !finished
+    }
+
+    pub fn release(&self, id: &str) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let slot = state
+            .streams
+            .iter()
+            .find_map(|(slot, entry)| (entry.subscription_id == id).then_some(*slot));
+        if let Some(entry) = slot.and_then(|slot| state.streams.remove(&slot)) {
+            entry.task.abort();
+            true
+        } else {
+            false
+        }
     }
 
     pub async fn unsubscribe(&self, id: &str) {

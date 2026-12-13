@@ -1,0 +1,166 @@
+{
+  "oracle": "v0.21.0/session-admission-auth",
+  "credentials_in_evidence": false,
+  "rows": [
+    {
+      "configured": false,
+      "local": false,
+      "credential": "none",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": false,
+      "local": false,
+      "credential": "local_valid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    },
+    {
+      "configured": false,
+      "local": false,
+      "credential": "local_invalid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    },
+    {
+      "configured": false,
+      "local": false,
+      "credential": "password_valid",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": false,
+      "local": false,
+      "credential": "password_invalid",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": false,
+      "local": true,
+      "credential": "none",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": false,
+      "local": true,
+      "credential": "local_valid",
+      "result": {
+        "auth_method": "local_credential"
+      }
+    },
+    {
+      "configured": false,
+      "local": true,
+      "credential": "local_invalid",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": false,
+      "local": true,
+      "credential": "password_valid",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": false,
+      "local": true,
+      "credential": "password_invalid",
+      "result": {
+        "auth_method": "unprotected"
+      }
+    },
+    {
+      "configured": true,
+      "local": false,
+      "credential": "none",
+      "result": {
+        "rejection": "password_required"
+      }
+    },
+    {
+      "configured": true,
+      "local": false,
+      "credential": "local_valid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    },
+    {
+      "configured": true,
+      "local": false,
+      "credential": "local_invalid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    },
+    {
+      "configured": true,
+      "local": false,
+      "credential": "password_valid",
+      "result": {
+        "auth_method": "password"
+      }
+    },
+    {
+      "configured": true,
+      "local": false,
+      "credential": "password_invalid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    },
+    {
+      "configured": true,
+      "local": true,
+      "credential": "none",
+      "result": {
+        "rejection": "password_required"
+      }
+    },
+    {
+      "configured": true,
+      "local": true,
+      "credential": "local_valid",
+      "result": {
+        "auth_method": "local_credential"
+      }
+    },
+    {
+      "configured": true,
+      "local": true,
+      "credential": "local_invalid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    },
+    {
+      "configured": true,
+      "local": true,
+      "credential": "password_valid",
+      "result": {
+        "auth_method": "password"
+      }
+    },
+    {
+      "configured": true,
+      "local": true,
+      "credential": "password_invalid",
+      "result": {
+        "rejection": "incorrect_password"
+      }
+    }
+  ]
+}

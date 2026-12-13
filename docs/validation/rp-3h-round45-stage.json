@@ -1,0 +1,335 @@
+{
+  "revision": "1a3841dc63e0593fab994f7cdb5a715f634f7d22",
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §61",
+  "scope": "Public persisted child reads only; native ingestion/push/activity/public rewind and final complete SDK/CLI/Relay/performance gates remain incomplete",
+  "running": false,
+  "passed": true,
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "workspace-doc",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--doc",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 88.946,
+      "log_sha256": "2ba02c7a7d02ab3af34b0d99c4260b7d8f5a6350b325415d06ecfc36325fd521"
+    },
+    {
+      "name": "workspace",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1262.328,
+      "log_sha256": "e0a5866cf8a790d6d9828c3620e7d6be8473b62d604d36e7a3ce63f810efe3e6",
+      "suites": 132,
+      "passed_tests": 849,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "1",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 172.049,
+      "log_sha256": "2a742dabf7a3da427b809865d98224264de6117e916f8d127953eda7bf87dd2b"
+    },
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.668,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "command": [
+        "cargo",
+        "build",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--bin",
+        "paseo-daemon",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 54.547,
+      "log_sha256": "13599eb7222ce59f4e34d7e9e0ff88522566d2ed04c44a5c308c0a4f7bd28a4a"
+    },
+    {
+      "name": "child-wire-sdk",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-daemon",
+        "--lib",
+        "provider_children_tests",
+        "-j",
+        "1",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 58.977,
+      "log_sha256": "ad93ec2e9fcec0a200f7fe8cebac162d864ac4abaf44b23fb472695175910c90",
+      "suites": 1,
+      "passed_tests": 1,
+      "failed_tests": 0,
+      "ignored": 0,
+      "wire_sdk": {
+        "passed": true,
+        "results": [
+          {
+            "sdk": "0.21.0",
+            "list": true,
+            "unimplementedFeatureGuard": true
+          },
+          {
+            "sdk": "0.18.2",
+            "list": true,
+            "unimplementedFeatureGuard": true
+          },
+          {
+            "wire": "projected",
+            "pages": 25,
+            "equal": true
+          },
+          {
+            "wire": "legacy",
+            "pages": 25,
+            "equal": true
+          }
+        ],
+        "network": "random loopback only",
+        "external_models": false,
+        "production_access": false
+      },
+      "parser_recovered": true
+    },
+    {
+      "name": "list-wire-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-subagents-list-e2e.mjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 2.624,
+      "log_sha256": "503463724a134da5732024eb8b94296daabf68f630cce6fadcee404aca57bce7",
+      "oracle": {
+        "passed": true,
+        "reference": "0.21.0",
+        "cases": 3,
+        "results": [
+          {
+            "case": "missing",
+            "equal": true,
+            "responseType": "agent.provider_subagents.list.response"
+          },
+          {
+            "case": "known-empty",
+            "equal": true,
+            "responseType": "agent.provider_subagents.list.response"
+          },
+          {
+            "case": "archived-empty",
+            "equal": true,
+            "responseType": "agent.provider_subagents.list.response"
+          }
+        ],
+        "daemonSha256": "20a33e2ef223bda76be90419cc88f1a8e28cba7575fc31f0ed848d159b2659cc",
+        "scriptSha256": "9e331281e081ecdc829c3b2541915c0f8b920580cbda0d805211e4a62391cf8e",
+        "scope": "public list envelope; persistent populated/internal/retired/failure cases covered by Rust regression",
+        "network": "random loopback only",
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "child-pages-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-pages-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.922,
+      "log_sha256": "ec46a0b326ebe4f41b01a2ee0551bb8c1e0e43d7befd1ba80b4c9b5b71108b7d",
+      "oracle": {
+        "passed": true,
+        "cases": 350,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "child-retirement-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-child-retirement-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.165,
+      "log_sha256": "ad38b9fbedddbd2db4117fbab32a25a1506fe0961a8f1024cca78d22e6bbdcc2",
+      "oracle": {
+        "passed": true,
+        "cases": 17,
+        "network": false,
+        "external_models": false,
+        "production_access": false
+      }
+    },
+    {
+      "name": "retirement-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-retirement-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.215,
+      "log_sha256": "c2cf4d58624ca8f64f370684a3871eb5af5ca28f4e2b38062c1a55cbee161560"
+    },
+    {
+      "name": "rewind-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-rewind-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.215,
+      "log_sha256": "68bab7ed5ddbed475a1aa34b9b529ebb8e8b8bbe7ea57bdd1b5dc51fa3dbb0f6"
+    },
+    {
+      "name": "prompt-identity-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-prompt-identity-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.516,
+      "log_sha256": "bbe40e261787ec02d4e7d08d303006790a4eaee89f638f6cd8a9ea3767fc9ed6"
+    },
+    {
+      "name": "prompt-batch-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-prompt-batch-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.666,
+      "log_sha256": "3b1a62f21771d79b4e38cac7158994b7a75d266d9b0b4de4cefe5279783b3400"
+    },
+    {
+      "name": "workspace-doc-final",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--doc",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 239.433,
+      "log_sha256": "742fea761eb0dc97f35dd024bba57ebc00758bfa723611cfbdcb04fafe0ac275"
+    }
+  ],
+  "current": "remaining-read-gates",
+  "current_elapsed_seconds": 40.0,
+  "source_unchanged": true,
+  "original_status_sha256": "68d82400c792407e4d99e16c6d5bc1ccf09eafe8743395eeaa749a1a1f99e179",
+  "parser_recovery": "Original startswith missed inline Rust test stdout; independent unanchored JSON marker validated without changing fixed sources",
+  "original_failed": "child-wire-sdk",
+  "independent_review": {
+    "log_hashes_checked": 14,
+    "workspace_suites": 132,
+    "workspace_passed": 849,
+    "workspace_failed": 0,
+    "workspace_ignored": 0,
+    "node_child_pages": 350,
+    "wire_pages": 50,
+    "unchanged_sdks": [
+      "0.21.0",
+      "0.18.2"
+    ],
+    "full_final_sdk_cli_relay_performance_gate": false
+  },
+  "original_gate_parser_failure": {
+    "name": "child-wire-sdk",
+    "exit_code": 0,
+    "test_passed": 1,
+    "cause": "Rust test stdout shares the test-name line; startswith marker fails",
+    "original_status_sha256": "68d82400c792407e4d99e16c6d5bc1ccf09eafe8743395eeaa749a1a1f99e179"
+  }
+}

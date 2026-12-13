@@ -39,7 +39,7 @@ fn execute(cli: Cli) -> Result<(), CliError> {
     let local_only = matches!(
         command,
         Command::Daemon {
-            command: DaemonCommand::Start { .. }
+            command: DaemonCommand::Start { .. } | DaemonCommand::SetPassword { .. }
         } | Command::DaemonServe { .. }
     );
     let target = target::resolve(&cli.global, &env, local_only)?;

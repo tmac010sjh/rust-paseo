@@ -9,9 +9,11 @@ fn cli_can_construct_a_typed_hello_and_project_request() {
         r#type: HelloType::Hello,
         session_permissions: Optional::Missing,
         routed: Optional::Missing,
+        host_link: Optional::Missing,
+        client_info: Optional::Missing,
         producer: Optional::Missing,
         client_id: "isolated-test-cli".into(),
-        client_type: HelloClientType::Cli,
+        client_type: WSClientType::Cli,
         protocol_version: 1,
         auth: HelloAuth::LocalCredential(Box::new(HelloAuthLocalCredential {
             kind: HelloAuthLocalCredentialKind::LocalCredential,
@@ -156,8 +158,9 @@ fn frame_directions_and_handshake_rejections_remain_distinct() {
     let hello = br#"{"type":"hello","clientId":"cli","clientType":"cli","protocolVersion":1}"#;
     let rejected = DaemonMessage::HelloRejected(Box::new(HelloRejected {
         r#type: HelloRejectedType::HelloRejected,
-        reason: HelloRejectedReason::PasswordRequired,
-        accepts: vec![HelloAuthPasswordKind::Password],
+        reason: "password_required".into(),
+        accepts: vec!["password".into()].into(),
+        message: Optional::Missing,
     }));
     let encoded = encode_daemon(&rejected).unwrap();
     assert_eq!(decode_daemon(&encoded).unwrap(), rejected);

@@ -1,0 +1,70 @@
+{
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §45",
+  "cliSha256": "98fbb6645712107686cffc5813b1cf9048611ebf5b7dcc2fe843cebf95ff75b2",
+  "scope": "actual local Claude CLI initialize only, no prompt or model; not Daemon rebind",
+  "limitations": [
+    "CLI initialize omits session_id, so actual bound identity is not claimed",
+    "No generation or running query rebind"
+  ],
+  "external_models": false,
+  "production_access": false,
+  "temporary_home": true,
+  "requestsToLocalDenyServer": 0,
+  "generationRequests": 0,
+  "passed": true,
+  "cases": [
+    {
+      "case": "linear-00000000-0000-4000-8000-000000000004",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "initialized": true,
+      "identityInInitialize": false,
+      "sourceUnchanged": true
+    },
+    {
+      "case": "progress-parent",
+      "fresh": false,
+      "cut": {
+        "kind": "at_target"
+      },
+      "initialized": true,
+      "identityInInitialize": false,
+      "sourceUnchanged": true
+    },
+    {
+      "case": "queued-source-remap",
+      "fresh": true,
+      "cut": {
+        "kind": "after",
+        "retainedMessageId": null
+      },
+      "initialized": true,
+      "identityInInitialize": false,
+      "sourceUnchanged": true
+    },
+    {
+      "case": "forked-branch",
+      "fresh": false,
+      "cut": {
+        "kind": "after",
+        "retainedMessageId": "00000000-0000-4000-8000-000000000003"
+      },
+      "initialized": true,
+      "identityInInitialize": false,
+      "sourceUnchanged": true
+    },
+    {
+      "case": "fresh",
+      "fresh": true,
+      "cut": {
+        "kind": "after",
+        "retainedMessageId": null
+      },
+      "initialized": true,
+      "identityInInitialize": false,
+      "sourceUnchanged": true
+    }
+  ]
+}

@@ -12,7 +12,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command as ProcessCommand,
-    sync::{mpsc, watch},
+    sync::{mpsc, oneshot, watch},
     task::JoinHandle,
     time::{Instant, timeout},
 };
@@ -29,15 +29,126 @@ struct Control {
     interrupt: u64,
     close: bool,
 }
+enum NativeRequest {
+    Rewind {
+        message_id: String,
+        reply: oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>,
+    },
+    PromptHistory {
+        reply: oneshot::Sender<PromptHistoryResult>,
+    },
+}
+enum NativeReply {
+    Rewind(oneshot::Sender<std::result::Result<RewindResult, RewindFailure>>),
+    PromptHistory(oneshot::Sender<PromptHistoryResult>),
+}
+impl NativeReply {
+    async fn closed(&mut self) {
+        match self {
+            Self::Rewind(reply) => reply.closed().await,
+            Self::PromptHistory(reply) => reply.closed().await,
+        }
+    }
+    fn reject(self, in_flight: bool) {
+        match self {
+            Self::Rewind(reply) => {
+                let _ = reply.send(Err(if in_flight {
+                    RewindFailure::Unknown
+                } else {
+                    RewindFailure::NotApplied
+                }));
+            }
+            Self::PromptHistory(reply) => {
+                let _ = reply.send(Err(if in_flight {
+                    PromptHistoryFailure::Unavailable
+                } else {
+                    PromptHistoryFailure::Busy
+                }));
+            }
+        }
+    }
+    fn timeout_context(&self) -> &'static str {
+        match self {
+            Self::Rewind(_) => "native rewind",
+            Self::PromptHistory(_) => "native prompt history",
+        }
+    }
+}
+impl NativeRequest {
+    fn prepare(self, id: u64, deadline: Instant) -> (PendingNative, Command) {
+        let (reply, command) = match self {
+            Self::Rewind { message_id, reply } => (
+                NativeReply::Rewind(reply),
+                Command::RewindConversation {
+                    request_id: id,
+                    message_id,
+                },
+            ),
+            Self::PromptHistory { reply } => (
+                NativeReply::PromptHistory(reply),
+                Command::ReadPromptHistory { request_id: id },
+            ),
+        };
+        (
+            PendingNative {
+                id,
+                deadline,
+                reply,
+            },
+            command,
+        )
+    }
+}
+struct PendingNative {
+    id: u64,
+    deadline: Instant,
+    reply: NativeReply,
+}
 pub struct SessionHandle {
     pub events: mpsc::Receiver<ProviderEvent>,
     commands: mpsc::Sender<Command>,
+    native: mpsc::Sender<NativeRequest>,
     control: watch::Sender<Control>,
+    turn_started: watch::Receiver<NativeAdmission>,
     task: Option<JoinHandle<ExitReport>>,
 }
 impl SessionHandle {
+    /// A native chat-only transaction. The caller must persist the returned
+    /// handle before retiring Paseo rows; Unknown must be judged after resume.
+    pub async fn rewind_conversation(
+        &self,
+        message_id: impl Into<String>,
+    ) -> std::result::Result<RewindResult, RewindFailure> {
+        let message_id = message_id.into();
+        if message_id.is_empty() || message_id.len() > 1024 {
+            return Err(RewindFailure::NotApplied);
+        }
+        let (reply, result) = oneshot::channel();
+        self.native
+            .try_send(NativeRequest::Rewind { message_id, reply })
+            .map_err(|_| RewindFailure::NotApplied)?;
+        result.await.unwrap_or(Err(RewindFailure::Unknown))
+    }
+    /// Read the complete native index and replay IDs without changing the handle.
+    /// Recovery must use replay_prompt_ids, not the globally unique fork index.
+    /// Partial histories never escape this control plane as recovery evidence.
+    pub async fn read_prompt_history(&self) -> PromptHistoryResult {
+        let (reply, result) = oneshot::channel();
+        self.native
+            .try_send(NativeRequest::PromptHistory { reply })
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(_) => PromptHistoryFailure::Busy,
+                mpsc::error::TrySendError::Closed(_) => PromptHistoryFailure::Unavailable,
+            })?;
+        result
+            .await
+            .unwrap_or(Err(PromptHistoryFailure::Unavailable))
+    }
     pub async fn send(&self, command: Command) -> Result<()> {
         match command {
+            Command::ReadPromptHistory { .. } | Command::RewindConversation { .. } => Err(
+                ProviderError::Protocol("Use the typed native control".into()),
+            ),
             Command::Interrupt => self.interrupt(),
             Command::Close => {
                 self.control.send_modify(|v| v.close = true);
@@ -50,6 +161,32 @@ impl SessionHandle {
                 .map_err(|_| ProviderError::Closed),
         }
     }
+    /// Wait for the native protocol's admission, preserving the bounded event FIFO.
+    /// The owning caller supplies its deadline and closes the process on failure.
+    pub async fn wait_turn_started(&self, turn_id: &str) -> Result<()> {
+        let mut started = self.turn_started.clone();
+        loop {
+            if started.borrow_and_update().turn_id.as_deref() == Some(turn_id) {
+                return Ok(());
+            }
+            started.changed().await.map_err(|_| ProviderError::Closed)?;
+        }
+    }
+
+    /// The latest locally submitted native UUID, scoped to its exact turn.
+    /// This is a write-queue acknowledgement, not proof of provider execution.
+    pub fn submitted_prompt_id(&self, turn_id: &str) -> Option<String> {
+        self.turn_started
+            .borrow()
+            .prompt
+            .as_ref()
+            .and_then(|(turn, id)| (turn == turn_id).then(|| id.clone()))
+    }
+
+    pub fn latest_persistence(&self) -> Option<ResumeHandle> {
+        self.turn_started.borrow().persistence.clone()
+    }
+
     pub fn interrupt(&self) -> Result<()> {
         if self.control.is_closed() {
             return Err(ProviderError::Closed);
@@ -114,15 +251,25 @@ pub async fn spawn_session(
     );
     let process = SpawnedProcess { child, group };
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
+    let (native, native_rx) = mpsc::channel(1);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
     let (control, control_rx) = watch::channel(Control::default());
+    let (started_tx, turn_started) = watch::channel(NativeAdmission::default());
     let task = tokio::spawn(run_actor(
-        spec, codec, process, initial, command_rx, events_tx, control_rx,
+        spec,
+        codec,
+        process,
+        initial,
+        (command_rx, native_rx),
+        (events_tx, started_tx),
+        control_rx,
     ));
     Ok(SessionHandle {
         events,
         commands,
+        native,
         control,
+        turn_started,
         task: Some(task),
     })
 }
@@ -208,6 +355,13 @@ async fn read_frames(
     }
 }
 
+#[derive(Default, Clone)]
+struct NativeAdmission {
+    turn_id: Option<String>,
+    persistence: Option<ResumeHandle>,
+    prompt: Option<(String, String)>,
+}
+
 struct Actions {
     outbox: VecDeque<ProviderEvent>,
     writes: VecDeque<Vec<u8>>,
@@ -216,10 +370,17 @@ struct Actions {
     ready: bool,
     failure: Option<String>,
     close: bool,
+    turn_started: watch::Sender<NativeAdmission>,
+    native: Option<PendingNative>,
+    history_task: Option<JoinHandle<(u64, PromptHistoryResult)>>,
 }
 impl Actions {
     fn emit(&mut self, event: ProviderEvent) {
         match &event {
+            ProviderEvent::PersistenceUpdated(handle) => {
+                self.turn_started
+                    .send_modify(|state| state.persistence = Some(handle.clone()));
+            }
             ProviderEvent::Ready => self.ready = true,
             ProviderEvent::TurnFinished { turn_id, .. } => {
                 if self.finished.contains(turn_id) {
@@ -241,13 +402,64 @@ impl Actions {
         }
         self.outbox.push_back(event);
     }
-    fn apply(&mut self, actions: Vec<Action>, bound: usize, max_frame_bytes: usize) -> Result<()> {
+    fn apply(&mut self, actions: Vec<Action>, spec: &SessionSpec) -> Result<()> {
+        let bound = spec.queue_capacity;
+        let max_frame_bytes = spec.max_frame_bytes;
         // A codec cannot use one input frame to grow the bounded runtime without limit.
         if self.outbox.len().saturating_add(actions.len()) > bound * 4 + 16 {
             return Err(ProviderError::Backpressure("codec actions"));
         }
         for action in actions {
             match action {
+                Action::ReadClaudePromptHistory {
+                    request_id,
+                    session_id,
+                } => {
+                    if spec.provider != ProviderKind::Claude
+                        || self.history_task.is_some()
+                        || !self.native.as_ref().is_some_and(|pending| {
+                            pending.id == request_id
+                                && matches!(pending.reply, NativeReply::PromptHistory(_))
+                        })
+                    {
+                        return Err(ProviderError::Protocol(
+                            "Unexpected Claude file effect".into(),
+                        ));
+                    }
+                    let spec = spec.clone();
+                    self.history_task = Some(tokio::spawn(async move {
+                        (
+                            request_id,
+                            crate::claude_native::read_history(spec, session_id).await,
+                        )
+                    }));
+                }
+                Action::PromptHistoryComplete { request_id, result } => {
+                    if self.native.as_ref().is_some_and(|pending| {
+                        pending.id == request_id
+                            && matches!(pending.reply, NativeReply::PromptHistory(_))
+                    }) && let NativeReply::PromptHistory(reply) =
+                        self.native.take().expect("matched history").reply
+                    {
+                        let _ = reply.send(result);
+                    }
+                }
+                Action::RewindComplete { request_id, result } => {
+                    if self.native.as_ref().is_some_and(|pending| {
+                        pending.id == request_id && matches!(pending.reply, NativeReply::Rewind(_))
+                    }) {
+                        if let Ok(result) = &result {
+                            self.turn_started.send_modify(|state| {
+                                state.persistence = Some(result.persistence.clone())
+                            });
+                        }
+                        if let NativeReply::Rewind(reply) =
+                            self.native.take().expect("matched rewind").reply
+                        {
+                            let _ = reply.send(result);
+                        }
+                    }
+                }
                 Action::WriteJson(value) => {
                     let mut data = serde_json::to_vec(&value)
                         .map_err(|e| ProviderError::Protocol(e.to_string()))?;
@@ -259,6 +471,30 @@ impl Actions {
                         return Err(ProviderError::Backpressure("stdin"));
                     }
                     self.writes.push_back(data);
+                }
+                Action::PromptSubmitted {
+                    turn_id,
+                    message_id,
+                } => {
+                    if !self.active.contains(&turn_id)
+                        || message_id.is_empty()
+                        || message_id.len() > 1024
+                    {
+                        return Err(ProviderError::Protocol(
+                            "Invalid submitted prompt identity".into(),
+                        ));
+                    }
+                    self.turn_started
+                        .send_modify(|state| state.prompt = Some((turn_id, message_id)));
+                }
+                Action::TurnStarted { turn_id } => {
+                    if !self.active.contains(&turn_id) {
+                        return Err(ProviderError::Protocol(
+                            "turn admission without an active command".into(),
+                        ));
+                    }
+                    self.turn_started
+                        .send_modify(|state| state.turn_id = Some(turn_id));
                 }
                 Action::Emit(event) => self.emit(event),
                 Action::Close => self.close = true,
@@ -279,10 +515,12 @@ async fn run_actor(
     mut codec: Box<dyn Codec>,
     process: SpawnedProcess,
     initial: Vec<Action>,
-    mut commands: mpsc::Receiver<Command>,
-    events: mpsc::Sender<ProviderEvent>,
+    input: (mpsc::Receiver<Command>, mpsc::Receiver<NativeRequest>),
+    output: (mpsc::Sender<ProviderEvent>, watch::Sender<NativeAdmission>),
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
+    let (mut commands, mut native) = input;
+    let (events, turn_started) = output;
     let SpawnedProcess { mut child, group } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
@@ -318,17 +556,25 @@ async fn run_actor(
         ready: false,
         failure: None,
         close: false,
+        turn_started,
+        native: None,
+        history_task: None,
     };
-    let mut error = state
-        .apply(initial, spec.queue_capacity, spec.max_frame_bytes)
-        .err()
-        .map(|e| e.to_string());
+    let mut native_id = 0;
+    let mut error = state.apply(initial, &spec).err().map(|e| e.to_string());
     let handshake = Instant::now() + spec.handshake_timeout;
     let mut status: Option<ExitStatus> = None;
     let mut exit_deadline = None;
     let mut interrupt = 0;
     let mut interrupt_deadline = None;
     while error.is_none() && !state.close {
+        let native_pending = state.native.is_some();
+        let native_deadline = state.native.as_ref().map(|p| p.deadline);
+        let native_context = state
+            .native
+            .as_ref()
+            .map(|p| p.reply.timeout_context())
+            .unwrap_or("native control");
         let actions: Result<Vec<Action>> = tokio::select! {
             biased;
             changed = control.changed() => {
@@ -346,6 +592,35 @@ async fn run_actor(
             _ = async { if let Some(deadline) = interrupt_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } }, if !state.active.is_empty() => {
                 Err(ProviderError::Timeout("interrupt"))
             }
+            _ = async { if let Some(deadline) = native_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
+                Err(ProviderError::Timeout(native_context))
+            }
+            _ = async { if let Some(pending) = &mut state.native { pending.reply.closed().await } else { std::future::pending::<()>().await } } => {
+                Err(ProviderError::Protocol("Native control caller cancelled".into()))
+            }
+            history = async { state.history_task.as_mut().expect("guarded file effect").await }, if state.history_task.is_some() => {
+                state.history_task = None;
+                match history {
+                    Ok((request_id, result)) => Ok(vec![Action::PromptHistoryComplete { request_id, result }]),
+                    Err(_) => Err(ProviderError::Protocol("Claude file effect failed".into())),
+                }
+            }
+            request = native.recv(), if !native.is_closed() || !native.is_empty() => {
+                match request {
+                    Some(request) => {
+                        native_id += 1;
+                        let (pending, command) = request.prepare(native_id, Instant::now() + spec.request_timeout);
+                        if native_pending || !state.active.is_empty() || !state.ready {
+                            pending.reply.reject(false);
+                            Ok(vec![])
+                        } else {
+                            state.native = Some(pending);
+                            codec.on_command(command)
+                        }
+                    }
+                    None => Ok(vec![]),
+                }
+            }
             _ = tokio::time::sleep_until(handshake), if !state.ready => Err(ProviderError::Timeout("handshake")),
             _ = async { if let Some(deadline) = exit_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
                 Err(ProviderError::Timeout("process stdout drain"))
@@ -362,7 +637,7 @@ async fn run_actor(
             permit = events.reserve(), if !state.outbox.is_empty() => {
                 match permit { Ok(permit) => { permit.send(state.outbox.pop_front().unwrap()); Ok(vec![]) }, Err(_) => break }
             }
-            incoming = input_rx.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
+            incoming = input_rx.recv(), if (native_pending || state.outbox.len() < spec.queue_capacity) && state.writes.len() < spec.queue_capacity => {
                 match incoming {
                     Some(Input::Frame(frame)) => codec.on_line(&frame),
                     Some(Input::Error(e)) => Err(ProviderError::Protocol(e)),
@@ -371,7 +646,7 @@ async fn run_actor(
                     Some(Input::Eof) | None => Err(ProviderError::Protocol("provider stdout closed unexpectedly".into())),
                 }
             }
-            command = commands.recv(), if state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
+            command = commands.recv(), if !native_pending && state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
                 match command {
                     Some(Command::Send { ref turn_id, .. }) if state.active.contains(turn_id) || state.finished.contains(turn_id) => Err(ProviderError::Protocol("duplicate turn ID".into())),
                     Some(command) => {
@@ -385,9 +660,7 @@ async fn run_actor(
                 match io_error { Some(message) => Err(ProviderError::Protocol(message)), None => Ok(vec![]) }
             }
         };
-        match actions
-            .and_then(|actions| state.apply(actions, spec.queue_capacity, spec.max_frame_bytes))
-        {
+        match actions.and_then(|actions| state.apply(actions, &spec)) {
             Ok(()) => {}
             Err(e) => error = Some(e.to_string()),
         }
@@ -395,7 +668,17 @@ async fn run_actor(
             interrupt_deadline = None;
         }
     }
+    if let Some(task) = state.history_task.take() {
+        task.abort();
+    }
     commands.close();
+    native.close();
+    if let Some(pending) = state.native.take() {
+        pending.reply.reject(true);
+    }
+    while let Ok(request) = native.try_recv() {
+        request.prepare(0, Instant::now()).0.reply.reject(false);
+    }
     drop(write_tx);
     if timeout(Duration::from_millis(150), &mut writer)
         .await

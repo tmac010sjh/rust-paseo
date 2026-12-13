@@ -133,11 +133,17 @@ impl EncryptedChannel {
             Protection::Protected(_) => protected_records::protected_record_byte_length(plain),
             Protection::Legacy(_) => plain.saturating_add(40),
         };
-        if self.binary_ciphertext && kind == FrameKind::Binary {
+        if self.uses_binary_wire(kind) {
             encrypted
         } else {
             base64_byte_length(encrypted)
         }
+    }
+    // v0.21 sends every protected record as binary when negotiated. Legacy
+    // ciphertext has no authenticated kind header, so text must stay Base64.
+    fn uses_binary_wire(&self, kind: FrameKind) -> bool {
+        self.binary_ciphertext
+            && (matches!(self.protection, Protection::Protected(_)) || kind == FrameKind::Binary)
     }
     pub fn encode(&mut self, frame: &Frame) -> Result<WireFrame> {
         if !self.is_open() {
@@ -173,7 +179,7 @@ impl EncryptedChannel {
             }
             Protection::Legacy(shared) => crypto::encrypt(shared, data)?,
         };
-        Ok(if self.binary_ciphertext && kind == FrameKind::Binary {
+        Ok(if self.uses_binary_wire(kind) {
             WireFrame::Binary(encrypted)
         } else {
             WireFrame::Text(base64::encode(&encrypted))

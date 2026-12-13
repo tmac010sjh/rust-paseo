@@ -59,7 +59,7 @@ fn optional_turn_context_is_bounded_by_the_live_turn_and_explicit_ids() {
         .on_frame(json!({"id":3,"result":{"turn":{"id":"turn"}}}))
         .unwrap();
     assert!(
-        matches!(actions.as_slice(), [Action::Emit(ProviderEvent::TextDelta { turn_id, text, .. })] if turn_id == "local" && text == "root text")
+        matches!(actions.as_slice(), [Action::TurnStarted { turn_id: admitted }, Action::Emit(ProviderEvent::TextDelta { turn_id, text, .. })] if admitted == "local" && turn_id == "local" && text == "root text")
     );
     for params in [
         json!({"threadId":"other","itemId":"msg","delta":"foreign"}),

@@ -11,6 +11,9 @@ use serde_json::{Map, Value};
 pub struct StreamCapsule {
     text: String,
     slot: Range<usize>,
+    pub(crate) provider_switch: bool,
+    pub(crate) rewind: bool,
+    pub(crate) retirement_count: usize,
 }
 
 /// Encoded once when a subscription is installed, shared by all its agents.
@@ -36,7 +39,10 @@ impl StreamCapsule {
     /// never a recoverable publish error after a durable commit.
     pub fn from_wire(wire: &Value) -> Self {
         let message = wire.as_object().expect("internal stream reply object");
-        assert_eq!(wire["type"], "agent_stream");
+        assert!(matches!(
+            wire["type"].as_str(),
+            Some("agent_stream" | "agent.timeline.rewind")
+        ));
         let payload = wire["payload"]
             .as_object()
             .expect("internal stream payload");
@@ -68,7 +74,38 @@ impl StreamCapsule {
         Self {
             text,
             slot: start..end,
+            rewind: wire["type"] == "agent.timeline.rewind",
+            retirement_count: 0,
+            provider_switch: wire["payload"]["event"]["type"] == "timeline"
+                && wire["payload"]["event"]["item"]["type"] == "provider_switch",
         }
+    }
+
+    pub(crate) fn with_retirement_count(wire: &Value, count: usize) -> Self {
+        let mut capsule = Self::from_wire(wire);
+        capsule.retirement_count = count;
+        capsule
+    }
+
+    pub(crate) fn legacy_rewind_view(&self) -> Value {
+        let mut wire = (*self.legacy()).clone();
+        if self.retirement_count > 0
+            && let Some(epoch) = wire["payload"]["epoch"].as_str()
+        {
+            wire["payload"]["epoch"] = Value::String(format!("{epoch}.r{}", self.retirement_count));
+        }
+        if self.rewind {
+            wire["type"] = Value::String("agent.timeline.replacement".into());
+            wire["payload"]
+                .as_object_mut()
+                .expect("payload")
+                .remove("seq");
+            wire["payload"]
+                .as_object_mut()
+                .expect("payload")
+                .remove("retireFromSeq");
+        }
+        wire
     }
 
     pub fn capacity(&self) -> usize {

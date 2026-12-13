@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md \u00a739",
+  "scope": "resident retirement core, frozen read versions and private overflow; public Provider rewind and discoveryQuery remain gated",
+  "revision": "f6f95a9055aa47e385c045264393af99d544a570",
+  "network": "random loopback only",
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "workspace",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "1"
+      ],
+      "passed": false,
+      "exit_code": 101,
+      "elapsed_seconds": 899.011,
+      "log_sha256": "aad3100ca43a29192d9933bcdd42c2611d53cdeec4fe93b49f51357f583a661d",
+      "suites": 52,
+      "passed_tests": 452,
+      "failed_tests": 1,
+      "ignored": 0
+    }
+  ],
+  "running": false,
+  "current": "workspace",
+  "passed": false,
+  "failed": "workspace",
+  "source_unchanged": true,
+  "failure": {
+    "test": "timeline_projection::projection_working_set_limits_fail_explicitly_and_keep_canonical_history_readable",
+    "observed": "INVALID_REQUEST vs INTERNAL_ERROR for projection metadata capacity failure",
+    "follow_up": "Classify replay failures as internal and isolate canonical read snapshots from projection replay; keep spill vs page budgets distinct."
+  },
+  "not_run": [
+    "strict workspace clippy",
+    "fmt",
+    "build",
+    "Node oracles",
+    "SDK/CLI gates"
+  ]
+}

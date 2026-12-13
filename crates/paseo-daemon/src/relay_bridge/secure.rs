@@ -21,7 +21,7 @@ use tokio_tungstenite::{
 
 use super::{RelayDataHandler, RelaySessionContext, RelayWebSocket, ingress::RequestIngress};
 use crate::{
-    auth::{SessionAdmission, authenticate_hello},
+    auth::{SessionAdmission, authenticate_relay_hello},
     transport::{LocalSession, LocalTransportConfig, SessionFrame, SessionOutput},
 };
 
@@ -123,11 +123,23 @@ impl RelayDataHandler for SecureRelayHandler {
         // like local ingress. Timed-out blocking checks keep their policy permit
         // until completion, rather than allowing reconnects to multiply CPU work.
         let hello = timeout(self.config.handshake_timeout, async {
-            let frame = channel.receive().await.ok().flatten().ok_or(None)?;
-            if frame.kind != FrameKind::Text || frame.data.len() > maximum {
-                return Err(None);
+            let mut changes = self.admission.password_store().map(|store| store.changes());
+            let authentication = async {
+                let frame = channel.receive().await.ok().flatten().ok_or(None)?;
+                if frame.kind != FrameKind::Text || frame.data.len() > maximum {
+                    return Err(None);
+                }
+                authenticate_relay_hello(&frame.data, &self.admission, self.config.protocol_version)
+                    .await
+            };
+            tokio::select! {
+                biased;
+                reason = crate::auth::wait_for_password_rotation(&mut changes) => {
+                    let _ = channel.close(4401, reason).await;
+                    Err(None)
+                }
+                result = authentication => result,
             }
-            authenticate_hello(&frame.data, &self.admission, self.config.protocol_version).await
         })
         .await;
         let Ok(hello) = hello else {
@@ -147,13 +159,21 @@ impl RelayDataHandler for SecureRelayHandler {
         let (requests, inbound) = mpsc::channel(self.config.channel_capacity.get());
         let (binary, binary_inbound) = mpsc::channel(self.config.channel_capacity.get());
         let (outbound, mut responses) = SessionOutput::channel(self.config.channel_capacity.get());
+        let (revocation, mut revoked) = tokio::sync::watch::channel(None);
         if self
             .sessions
             .try_send(LocalSession {
+                peer: crate::connected_clients::PeerIdentity {
+                    transport: "relay",
+                    ip: None,
+                    user_agent: None,
+                },
                 hello,
                 inbound,
                 binary_inbound,
                 outbound,
+                password_store: self.admission.password_store().cloned(),
+                revocation,
             })
             .is_err()
         {
@@ -161,7 +181,14 @@ impl RelayDataHandler for SecureRelayHandler {
             return;
         }
         loop {
+            let reason = *revoked.borrow_and_update();
+            if let Some(reason) = reason {
+                let _ = channel.close(4401, reason).await;
+                return;
+            }
             tokio::select! {
+                biased;
+                changed = revoked.changed() => if changed.is_err() { break; },
                 _ = requests.closed() => break,
                 response = responses.recv() => {
                     let Some(response) = response else { break; };

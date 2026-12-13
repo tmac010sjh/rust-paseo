@@ -1,0 +1,182 @@
+{
+  "scope": "real v0.21 manager expectedProvider guard + session adapter; no provider launch",
+  "cases": [
+    {
+      "name": "set_agent_mode-stale",
+      "request": {
+        "type": "set_agent_mode_request",
+        "requestId": "set_agent_mode-stale",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "modeId": "default",
+        "expectedProvider": "claude"
+      },
+      "response": {
+        "type": "set_agent_mode_response",
+        "payload": {
+          "requestId": "set_agent_mode-stale",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": false,
+          "error": "Cannot update settings for provider 'claude' because agent 00000000-0000-4000-8000-000000000017 is now using 'pi'"
+        }
+      },
+      "applied": 0
+    },
+    {
+      "name": "set_agent_mode-matching",
+      "request": {
+        "type": "set_agent_mode_request",
+        "requestId": "set_agent_mode-matching",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "modeId": "default",
+        "expectedProvider": "pi"
+      },
+      "response": {
+        "type": "set_agent_mode_response",
+        "payload": {
+          "requestId": "set_agent_mode-matching",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": true,
+          "error": null
+        }
+      },
+      "applied": 1
+    },
+    {
+      "name": "set_agent_mode-legacy",
+      "request": {
+        "type": "set_agent_mode_request",
+        "requestId": "set_agent_mode-legacy",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "modeId": "default"
+      },
+      "response": {
+        "type": "set_agent_mode_response",
+        "payload": {
+          "requestId": "set_agent_mode-legacy",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": true,
+          "error": null
+        }
+      },
+      "applied": 1
+    },
+    {
+      "name": "set_agent_model-stale",
+      "request": {
+        "type": "set_agent_model_request",
+        "requestId": "set_agent_model-stale",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "modelId": "synthetic-model",
+        "expectedProvider": "claude"
+      },
+      "response": {
+        "type": "set_agent_model_response",
+        "payload": {
+          "requestId": "set_agent_model-stale",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": false,
+          "error": "Cannot update settings for provider 'claude' because agent 00000000-0000-4000-8000-000000000017 is now using 'pi'"
+        }
+      },
+      "applied": 0
+    },
+    {
+      "name": "set_agent_model-matching",
+      "request": {
+        "type": "set_agent_model_request",
+        "requestId": "set_agent_model-matching",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "modelId": "synthetic-model",
+        "expectedProvider": "pi"
+      },
+      "response": {
+        "type": "set_agent_model_response",
+        "payload": {
+          "requestId": "set_agent_model-matching",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": true,
+          "error": null
+        }
+      },
+      "applied": 1
+    },
+    {
+      "name": "set_agent_model-legacy",
+      "request": {
+        "type": "set_agent_model_request",
+        "requestId": "set_agent_model-legacy",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "modelId": "synthetic-model"
+      },
+      "response": {
+        "type": "set_agent_model_response",
+        "payload": {
+          "requestId": "set_agent_model-legacy",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": true,
+          "error": null
+        }
+      },
+      "applied": 1
+    },
+    {
+      "name": "set_agent_thinking-stale",
+      "request": {
+        "type": "set_agent_thinking_request",
+        "requestId": "set_agent_thinking-stale",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "thinkingOptionId": "high",
+        "expectedProvider": "claude"
+      },
+      "response": {
+        "type": "set_agent_thinking_response",
+        "payload": {
+          "requestId": "set_agent_thinking-stale",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": false,
+          "error": "Cannot update settings for provider 'claude' because agent 00000000-0000-4000-8000-000000000017 is now using 'pi'"
+        }
+      },
+      "applied": 0
+    },
+    {
+      "name": "set_agent_thinking-matching",
+      "request": {
+        "type": "set_agent_thinking_request",
+        "requestId": "set_agent_thinking-matching",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "thinkingOptionId": "high",
+        "expectedProvider": "pi"
+      },
+      "response": {
+        "type": "set_agent_thinking_response",
+        "payload": {
+          "requestId": "set_agent_thinking-matching",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": true,
+          "error": null
+        }
+      },
+      "applied": 1
+    },
+    {
+      "name": "set_agent_thinking-legacy",
+      "request": {
+        "type": "set_agent_thinking_request",
+        "requestId": "set_agent_thinking-legacy",
+        "agentId": "00000000-0000-4000-8000-000000000017",
+        "thinkingOptionId": "high"
+      },
+      "response": {
+        "type": "set_agent_thinking_response",
+        "payload": {
+          "requestId": "set_agent_thinking-legacy",
+          "agentId": "00000000-0000-4000-8000-000000000017",
+          "accepted": true,
+          "error": null
+        }
+      },
+      "applied": 1
+    }
+  ]
+}

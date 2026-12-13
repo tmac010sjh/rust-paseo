@@ -121,6 +121,114 @@ async fn canonical_disk_paging_and_restart_reset_keep_every_committed_sequence()
 }
 
 #[tokio::test]
+async fn provider_subagents_list_reads_persisted_children_without_enabling_feature() {
+    let fixture = Fixture::new().await;
+    let request = json!({"type":"agent.provider_subagents.list.request","requestId":"r","parentAgentId":AGENT});
+    let mut expected = json!({"type":"agent.provider_subagents.list.response","payload":{
+        "requestId":"r","parentAgentId":AGENT,"subagents":[],"error":null
+    }});
+    assert_eq!(fixture.dispatcher.dispatch(request.clone()).await, expected);
+    let update = fixture
+        .dispatcher
+        .storage()
+        .timelines
+        .apply_child(
+            AGENT,
+            "pi",
+            json!({"type":"upsert","id":"child","title":"Persisted child","timestamp":"2026-01-01T00:00:00.000Z"}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    expected["payload"]["subagents"] = json!([update["subagent"]]);
+    assert_eq!(fixture.dispatcher.dispatch(request.clone()).await, expected);
+    let archived = fixture
+        .dispatcher
+        .dispatch(json!({"type":"archive_agent_request","requestId":"archive","agentId":AGENT}))
+        .await;
+    assert_eq!(archived["type"], "agent_archived");
+    let restarted = SessionDispatcher::open(fixture.home.path()).await.unwrap();
+    assert_eq!(restarted.dispatch(request).await, expected);
+    assert_ne!(
+        restarted.initial_state()["payload"]["features"]["providerSubagents"],
+        true
+    );
+}
+
+#[tokio::test]
+async fn provider_subagents_list_errors_are_typed_and_do_not_expose_private_history() {
+    let fixture = Fixture::new().await;
+    let request = json!({"type":"agent.provider_subagents.list.request","requestId":"r","parentAgentId":AGENT});
+    let mut expected = json!({"type":"agent.provider_subagents.list.response","payload":{
+        "requestId":"r","parentAgentId":AGENT,"subagents":[],"error":null
+    }});
+    let missing = "00000000-0000-4000-8000-000000000124";
+    let mut unknown = request.clone();
+    unknown["parentAgentId"] = json!(missing);
+    let response = fixture.dispatcher.dispatch(unknown).await;
+    assert_eq!(response["type"], expected["type"]);
+    assert_eq!(response["payload"]["parentAgentId"], missing);
+    assert_eq!(response["payload"]["subagents"], json!([]));
+    assert_eq!(
+        response["payload"]["error"],
+        format!("Agent not found: {missing}")
+    );
+    fixture
+        .dispatcher
+        .storage()
+        .agents
+        .update(AGENT, |record| {
+            record.extra.insert("internal".into(), json!(true));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    expected["payload"]["error"] = json!(format!("Unknown agent '{AGENT}'"));
+    assert_eq!(fixture.dispatcher.dispatch(request.clone()).await, expected);
+    fixture
+        .dispatcher
+        .storage()
+        .agents
+        .update(AGENT, |record| {
+            record.extra.remove("internal");
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let timelines = &fixture.dispatcher.storage().timelines;
+    timelines
+        .apply_child(
+            AGENT,
+            "claude",
+            json!({"type":"upsert","id":"private","title":"secret-child-title"}),
+        )
+        .await
+        .unwrap();
+    let reference = timelines.control(AGENT).await.unwrap().children.unwrap();
+    let file = fixture.home.path().join("timelines").join(format!(
+        "{AGENT}.children.{}.{}.json",
+        reference.generation, reference.sha256
+    ));
+    std::fs::write(file, "secret-corrupt-payload").unwrap();
+    expected["payload"]["error"] = json!("Invalid persisted resource");
+    assert_eq!(fixture.dispatcher.dispatch(request).await, expected);
+    let page = fixture
+        .dispatcher
+        .dispatch(json!({
+            "type":"agent.provider_subagents.timeline.get.request","requestId":"page",
+            "parentAgentId":AGENT,"subagentId":"private"
+        }))
+        .await;
+    assert_eq!(
+        page["type"],
+        "agent.provider_subagents.timeline.get.response"
+    );
+    assert_eq!(page["payload"]["error"], "Invalid persisted resource");
+    assert_eq!(page["payload"]["rows"], json!([]));
+    assert_eq!(page["payload"]["provider"], Value::Null);
+}
+
+#[tokio::test]
 async fn whole_turns_require_projected_history_and_sessionless_subscriptions_fail() {
     let fixture = Fixture::new().await;
     let mut request = fetch_request();

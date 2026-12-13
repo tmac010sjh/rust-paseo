@@ -1,0 +1,719 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §52",
+  "revision": "e7322bb658761ac51ed7cb1260fd75ac00d2a068",
+  "passed": true,
+  "steps": 50,
+  "all_log_digests_independently_verified": true,
+  "workspace_suites": 126,
+  "workspace_passed_tests": 800,
+  "workspace_failed_tests": 0,
+  "workspace_ignored_tests": 0,
+  "doctests": {
+    "workspace-doctest": {
+      "suites": 9,
+      "passed_tests": 2
+    },
+    "workspace-doctest-final": {
+      "suites": 9,
+      "passed_tests": 2
+    }
+  },
+  "native_case_count": 29,
+  "native_loopback_generation_requests": 100,
+  "native_other_http_requests": 0,
+  "relay_node_versions_verified": [
+    "0.18.2",
+    "0.21.0"
+  ],
+  "native_probe_sha256": "bcdbc4071f1119f70142deb03ee14cdcba37bc5f57f386edbc74238bc775c4c5",
+  "native_cli_sha256": "98fbb6645712107686cffc5813b1cf9048611ebf5b7dcc2fe843cebf95ff75b2",
+  "external_models": false,
+  "production_access": false,
+  "log_directory": "target/rp-3h-round35/gates",
+  "limitations": [
+    "Native UUID confirmation means entry into the native write queue; it does not prove completion or durable native transcript.",
+    "Claude private fork is not yet part of the Daemon durable rewind transaction; native child retirement, Pi and public SDK rewind remain incomplete.",
+    "Discovery notifications, terminal/native subagent activity, configuration and tool policy semantics require their remaining audits.",
+    "This validates the fixed internal implementation, not final feature completion or the required final serial performance/RSS comparison.",
+    "timelineRewindOperations remains disabled."
+  ],
+  "gates": {
+    "schema_version": 1,
+    "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §52",
+    "scope": "Durable native prompt identity including proven receipt batches, frozen metadata/source snapshots, fenced writer and failure/restart admission, real Node enrichment and normalized native batch oracle and prior native/client gates; private fork transaction/subagent retirement/Pi/public rewind remain incomplete",
+    "revision": "e7322bb658761ac51ed7cb1260fd75ac00d2a068",
+    "network": "random loopback only; offline peers use stdio",
+    "external_models": false,
+    "production_access": false,
+    "steps": [
+      {
+        "name": "workspace-doctest",
+        "command": [
+          "cargo",
+          "test",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "--workspace",
+          "--doc",
+          "-j",
+          "1"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 172.596,
+        "log_sha256": "152113d35bdac1abaca2d425ed1d81ded6622c5781722351d00c4502b6c09029"
+      },
+      {
+        "name": "workspace",
+        "command": [
+          "cargo",
+          "test",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "--workspace",
+          "--all-targets",
+          "-j",
+          "1"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 1231.58,
+        "log_sha256": "10e7cfdc90a05f950cf153fdfea3e993a9fb834921c92dce534ad00651e3d7a4",
+        "suites": 126,
+        "passed_tests": 800,
+        "failed_tests": 0,
+        "ignored": 0
+      },
+      {
+        "name": "clippy",
+        "command": [
+          "cargo",
+          "clippy",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "--workspace",
+          "--all-targets",
+          "-j",
+          "1",
+          "--",
+          "-D",
+          "warnings"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.666,
+        "log_sha256": "293c47370a23ce9449617ed05d9134127fa51e003d3a9ebdebb6fbbd1431ced5"
+      },
+      {
+        "name": "fmt",
+        "command": [
+          "cargo",
+          "fmt",
+          "--all",
+          "--",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 1.619,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "build",
+        "command": [
+          "cargo",
+          "build",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "-p",
+          "paseo-daemon",
+          "-p",
+          "paseo-cli",
+          "-j",
+          "1"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 76.714,
+        "log_sha256": "3563184bd0eeffa77d1082201552620eb330b88bad6cfa617274bdec9168fdc2"
+      },
+      {
+        "name": "claude-probe-build",
+        "command": [
+          "cargo",
+          "build",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "-p",
+          "paseo-providers",
+          "--example",
+          "claude_rewind_probe",
+          "-j",
+          "1"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 23.928,
+        "log_sha256": "9eba96792771e3098ed32d533ff2d745785e6cef621777483f979c6913ed8ff6"
+      },
+      {
+        "name": "claude-compaction-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs",
+          "--compaction",
+          "--repeat-rewind"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 26.13,
+        "log_sha256": "caca493558ce0aa5dbd4dd7bd4693a637293450ed6a7538603cf1659db35750d",
+        "native_passed": true,
+        "local_generation_requests": 35,
+        "other_local_requests": 0
+      },
+      {
+        "name": "claude-metadata-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs",
+          "--metadata",
+          "--repeat-rewind"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 11.843,
+        "log_sha256": "9a92f3ae3019e7f7ae71dd955b5b4015bc57d70f49fc214be05bbfb7d69a21b2",
+        "native_passed": true,
+        "local_generation_requests": 15,
+        "other_local_requests": 0
+      },
+      {
+        "name": "claude-chain-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs",
+          "--repeat-rewind"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 26.183,
+        "log_sha256": "bf99ff0ec8acb025ac9b1561027b3873bec1dc3dc540a01dafd30379a8fc437a",
+        "native_passed": true,
+        "local_generation_requests": 36,
+        "other_local_requests": 0
+      },
+      {
+        "name": "claude-query-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 10.799,
+        "log_sha256": "d1d6fef07504c1c1166dbad1c1cd1027516bdcf25fbd9b556442e50205438f04",
+        "native_passed": true,
+        "local_generation_requests": 14,
+        "other_local_requests": 0
+      },
+      {
+        "name": "claude-initialize-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-native-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.324,
+        "log_sha256": "d53c4c1b979bfc19cf14e42a7e4ab3063dda32dbeb13a60a454ed3977a0d1c6f",
+        "native_passed": true,
+        "local_generation_requests": 0,
+        "other_local_requests": 0
+      },
+      {
+        "name": "inventory",
+        "command": [
+          "node",
+          "scripts/rp-3h-upstream-inventory.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 2.428,
+        "log_sha256": "f97f1732f5d6c19e70866cdb2176833202b352a9e3aba637a3bc1ebf17d5c84d"
+      },
+      {
+        "name": "prompt-batch-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-prompt-batch-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.666,
+        "log_sha256": "3b1a62f21771d79b4e38cac7158994b7a75d266d9b0b4de4cefe5279783b3400"
+      },
+      {
+        "name": "prompt-identity-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-prompt-identity-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.566,
+        "log_sha256": "bbe40e261787ec02d4e7d08d303006790a4eaee89f638f6cd8a9ea3767fc9ed6"
+      },
+      {
+        "name": "claude-history-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-history-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 1.521,
+        "log_sha256": "1d582d30db8579169d805d892b5a898c76f6b22641df643a63909ea7518d39bd"
+      },
+      {
+        "name": "claude-fork-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-fork-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 1.472,
+        "log_sha256": "336617d7dcb50cc3cc833884617c62c96eae9ead7975162745246379e4e4cbff"
+      },
+      {
+        "name": "claude-rewind-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-rewind-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.825,
+        "log_sha256": "6757056e86077363eee79780d6069f00261cdbc7ee8a9a359731ef02a84cd215"
+      },
+      {
+        "name": "codex-history-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-codex-history-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.769,
+        "log_sha256": "23e1cfb28eca48c28dd3179ecd778839baa9f427dd1c727a8562908f88842f34"
+      },
+      {
+        "name": "codex-rewind-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-codex-rewind-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.164,
+        "log_sha256": "cc32cdf76dd0c773589d7af060f6376e33cfaee015b222f7b549f9be58f2658d"
+      },
+      {
+        "name": "content-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-content-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.666,
+        "log_sha256": "8ed2b2d7cf059010533350d063b5a9f8e15ed647a692b1ce0b0223a63dba7ea7"
+      },
+      {
+        "name": "payload-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-payload-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.465,
+        "log_sha256": "98bf1f887d6c6befe9ef5a637ce6429841108466d3928a3277a2c11b4963224b"
+      },
+      {
+        "name": "retirement-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-retirement-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.215,
+        "log_sha256": "c2cf4d58624ca8f64f370684a3871eb5af5ca28f4e2b38062c1a55cbee161560"
+      },
+      {
+        "name": "rewind-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-rewind-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.164,
+        "log_sha256": "68bab7ed5ddbed475a1aa34b9b529ebb8e8b8bbe7ea57bdd1b5dc51fa3dbb0f6"
+      },
+      {
+        "name": "attention-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-attention-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.616,
+        "log_sha256": "96388407255d15418f2f977fb3a14415eed2d5548e47de801c502019553e7208"
+      },
+      {
+        "name": "discovery-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-discovery-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.215,
+        "log_sha256": "d931b06b35dc2c14b5ed63b8347723013ddfb6ec5762bb4a70350246f044a84b"
+      },
+      {
+        "name": "workspace-activity-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-workspace-activity-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.164,
+        "log_sha256": "68bc01c37b5a6ef109f9c43af28c9453351e8c31957e054ba6ab507a6fec56de"
+      },
+      {
+        "name": "behavior-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-behavior-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.165,
+        "log_sha256": "7a758ed43a38f49fd972d945a7d55266ed83204a1d7cbc7d3d12385e646a6a49"
+      },
+      {
+        "name": "switch-handoff-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-handoff-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.115,
+        "log_sha256": "dd5789b7f751f0af60dc76899f11311c655febe00f7deba683e804198fa0856a"
+      },
+      {
+        "name": "switch-lifecycle-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-lifecycle-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.28,
+        "log_sha256": "3c011e4e4cf84ee95676cd2c022b0b3a5e0514698ca6de261581d31549f070fb"
+      },
+      {
+        "name": "switch-retry-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-retry-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 3.225,
+        "log_sha256": "24ae12f47465ddb2597ff3e53dbf903e4049cda2266cc7d1fc3bf335759bd90d"
+      },
+      {
+        "name": "switch-legacy-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-legacy-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 1.922,
+        "log_sha256": "61f525a36817c30a071b2d3869846dab301882e3c8d37cc97e2d032989d9a42f"
+      },
+      {
+        "name": "switch-intent-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-intent-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.165,
+        "log_sha256": "f68c663eaec20f2233bb74cce83d9369d6eb1946f28a7d733cf58d483a3fe478"
+      },
+      {
+        "name": "directory-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-directory-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.165,
+        "log_sha256": "905a3989aa8236ea8be6c6d437493d71e9ab480012fb07891304b9281a3ad888"
+      },
+      {
+        "name": "queue-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-queue-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.064,
+        "log_sha256": "2175f94224b6160c466ca789e16cd383b40032ffeedb169670467d4a9fcdc226"
+      },
+      {
+        "name": "switch-queue-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-queue-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.566,
+        "log_sha256": "9ee56395205ea1dc56298e68bfe154fa87ccce6831da8cef0fecabba6620c627"
+      },
+      {
+        "name": "switch-timeline-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-timeline-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.565,
+        "log_sha256": "c4eb3557a6cf69cd46a403c5141a819c6fb4c7423f4b53737a38e2caf484c3fe"
+      },
+      {
+        "name": "password-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-password-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.165,
+        "log_sha256": "262b333de0b80ad2e290a3fb82f50c41c1cfb656d0a7ea699bc1b84a5af56734"
+      },
+      {
+        "name": "agent-config-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-agent-config-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.666,
+        "log_sha256": "befb80c282b42832f4885b6d9b60165cbcaeabaab6c001799fa46126e175be05"
+      },
+      {
+        "name": "admission-v021-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-admission-v021-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.566,
+        "log_sha256": "a27a23df1557052757fd87fa4cc61bf11176ec1b3128635f54cb125c96a26137"
+      },
+      {
+        "name": "cli-help-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-cli-help-oracle.mjs",
+          "--check"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 30.051,
+        "log_sha256": "87b9fc58d46fee171191b98005c43beed7fe4c07c74b6369b5ae0846ccbe27ba"
+      },
+      {
+        "name": "content-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-content-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 11.447,
+        "log_sha256": "2c2a938b2f35509c42bf330d56fe76ca76d1eb5c4b3de2376e5f6c9cdf2b2c72"
+      },
+      {
+        "name": "attention-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-attention-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 8.759,
+        "log_sha256": "885fc38a780a57d536598c0a5f29f3836354ef0bf13e2c5e1b5b53a9e6269df2"
+      },
+      {
+        "name": "discovery-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-discovery-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 6.34,
+        "log_sha256": "94122aaaced30730f136481cba17af638b52e7c423a902fef44c6a7b6cde6004"
+      },
+      {
+        "name": "directory-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-directory-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.328,
+        "log_sha256": "504079498e4eeb96505ef00f86348f1f29fd3d7d1c11a411d14c9a1ed4b859e8"
+      },
+      {
+        "name": "switch-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-switch-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 10.806,
+        "log_sha256": "235e507577c6e801fcc660b3c1dd8db8f0c483ada4704fb02953311ff65ea321"
+      },
+      {
+        "name": "queue-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-queue-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.53,
+        "log_sha256": "4d97853866152a2c75bd5c69ac52fc047e2966edae717697ecb0e5fe189f1b2f"
+      },
+      {
+        "name": "owned-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-owned-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 9.243,
+        "log_sha256": "c6782347c657463599563dbb66c73aa970c0c9b9b8b9470bef063dff27f2d6f1"
+      },
+      {
+        "name": "clients-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-clients-e2e.mjs"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.376,
+        "log_sha256": "2bd4d42e5ed3eaa5c910a9c99eb439db5bf4be0a84067e51beec55888d310074"
+      },
+      {
+        "name": "password-sdk",
+        "command": [
+          "node",
+          "scripts/rp-3h-password-e2e.mjs",
+          "--sdk"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 30.391,
+        "log_sha256": "728177b2a91fd6c78633ccfb91732fdada14d5b9cde9a0e527806a83d2e7073a"
+      },
+      {
+        "name": "workspace-doctest-final",
+        "command": [
+          "cargo",
+          "test",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "--workspace",
+          "--doc",
+          "-j",
+          "1"
+        ],
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 9.435,
+        "log_sha256": "05bf502cd968c25d4d75ced0d3074ac8e2b67730d75de73abdbd2eb20e6dcc24"
+      }
+    ],
+    "running": false,
+    "current": "workspace-doctest-final",
+    "current_elapsed_seconds": 0,
+    "passed": true,
+    "source_unchanged": true
+  }
+}

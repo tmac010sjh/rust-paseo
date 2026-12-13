@@ -13,7 +13,7 @@ type CachedResult<T> = Result<Arc<T>, ProviderError>;
 type Flight<T> = watch::Receiver<Option<CachedResult<T>>>;
 
 struct State<T> {
-    ready: Option<(Instant, CachedResult<T>)>,
+    ready: Option<(Instant, Instant, CachedResult<T>)>,
     flight: Option<Flight<T>>,
 }
 
@@ -48,11 +48,27 @@ impl<T: Send + Sync + 'static> Singleflight<T> {
         F: FnOnce() -> Fut + Send + 'static,
         Fut: Future<Output = Result<T, ProviderError>> + Send + 'static,
     {
+        self.get_or_refresh_since(None, load).await
+    }
+
+    /// Force a refresh unless an overlapping request has already completed one.
+    /// A running loader is always joined, including one that began before `since`.
+    /// Completion time is fenced under this key's metadata lock, not a global lock.
+    pub async fn get_or_refresh_since<F, Fut>(
+        &self,
+        since: Option<Instant>,
+        load: F,
+    ) -> CachedResult<T>
+    where
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: Future<Output = Result<T, ProviderError>> + Send + 'static,
+    {
         let mut rx = {
             // Only the metadata of this provider's catalog is locked, never I/O or await.
             let mut state = self.0.state.lock().expect("catalog metadata lock");
-            if let Some((deadline, result)) = &state.ready
+            if let Some((deadline, completed, result)) = &state.ready
                 && Instant::now() < *deadline
+                && since.is_none_or(|since| *completed >= since)
             {
                 return result.clone();
             }
@@ -74,7 +90,8 @@ impl<T: Send + Sync + 'static> Singleflight<T> {
                         inner.error_ttl
                     };
                     let mut state = inner.state.lock().expect("catalog metadata lock");
-                    state.ready = Some((Instant::now() + ttl, result.clone()));
+                    let completed = Instant::now();
+                    state.ready = Some((completed + ttl, completed, result.clone()));
                     state.flight = None;
                     tx.send_replace(Some(result));
                 });

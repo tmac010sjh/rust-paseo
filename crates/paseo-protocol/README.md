@@ -1,6 +1,6 @@
 # paseo-protocol
 
-Core JSON wire schemas for `@getpaseo/protocol` **0.18.2**, implementing the W1.1 contract in [the core PRD](../../docs/prd/rust-paseo-core.md).
+Core JSON wire schemas for `@getpaseo/protocol` **0.21.0**, implementing the [v0.21 compatibility PRD](../../docs/prd/rp-3h-latest-v021-compat.md) and the W1.1 contract in [the core PRD](../../docs/prd/rust-paseo-core.md). The preserved v0.18.2 oracle corpus is checked independently; the real v0.21 Zod uses UTF-16 string bounds and rejects the two synthetic 129/256 emoji host-label cases accepted by v0.18.2. All other legacy core envelope fixtures remain decodable.
 
 `ClientMessage` and `DaemonMessage` are complete WebSocket frames. A `session` frame contains `ClientSessionMessage` or `DaemonSessionMessage`. The generated models use the upstream wire names verbatim, including both legacy `fetch_agent_request` and newer `agent.create.request` naming. Requests generally carry `requestId` directly; responses generally carry it under `payload`. Hello is client initiated; the daemon announces itself through the `status` / `server_info` session payload. There is no invented `auth` RPC or `hello.ok` frame.
 
@@ -30,7 +30,7 @@ Regenerate only against the read-only upstream installation:
 
 ```sh
 node crates/paseo-protocol/tools/export-oracle.mjs \
-  /home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/protocol/dist
+  /home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/protocol/dist
 ```
 
 The script requires the exact baseline package version. It hashes the transitive source modules and Zod validation code, records the installed Zod version and probes its string length semantics, extracts the selected Zod graph and typed Rust models, and calls the **real upstream `safeParse`** to produce golden expected values and negative cases. It writes only this crate's generated artifacts. `generated.rs`, `schema.json`, and `tests/fixtures/golden.json` are committed; normal Rust builds and tests need neither Node nor the upstream installation. An explicit alternate `dist` argument makes reproduction possible on other hosts. Use `--check` to re-extract everything and fail if any checked-in artifact is stale, without writing files:
@@ -41,8 +41,8 @@ node crates/paseo-protocol/tools/export-oracle.mjs --check
 
 ```sh
 CARGO_INCREMENTAL=0 \
-CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1a-protocol-schema \
+CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat \
 cargo test -p paseo-protocol
 ```
 
-The offline tests compare Rust serde output with upstream parsed output, treating JSON `1` and `1.0` as the same number. They check every admitted core message plus reachable nested union alternatives, every enum value, required fields, bad field types, auth boundaries, defaults (including defaults wrapped in optional fields), null/omission, emoji and combining character boundaries, safe integers, extension fields and sanitized error reporting. All 148 client and 159 daemon session tags have minimal and populated upstream fixtures exercised through the checked byte codecs and decoded again. The exporter probes string length boundaries up to 16,384 characters; the 100 MiB base64 upload bound stays in the schema table without allocating giant fixtures. This establishes schema/codec compatibility; live daemon/provider/relay behavior and performance acceptance are covered by their respective workstreams.
+The offline tests compare Rust serde output with upstream parsed output, treating JSON `1` and `1.0` as the same number. They check every admitted core message plus reachable nested union alternatives, every enum value, required fields, bad field types, auth boundaries, defaults (including defaults wrapped in optional fields), null/omission, emoji and combining character boundaries, safe integers, extension fields and sanitized error reporting. All core client and daemon session tags in the current manifest have minimal and populated upstream fixtures exercised through the checked byte codecs and decoded again. The exporter probes string length boundaries up to 16,384 characters; the 100 MiB base64 upload bound stays in the schema table without allocating giant fixtures. This establishes schema/codec compatibility; live daemon/provider/relay behavior and performance acceptance are covered by their respective workstreams.

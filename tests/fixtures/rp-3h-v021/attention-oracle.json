@@ -1,0 +1,3882 @@
+{
+  "reference": "@getpaseo/server@0.21.0",
+  "scope": "released attention edges, forced error, stored clear/mark and archive mutations; no notifications delivery claim",
+  "network": false,
+  "external_models": false,
+  "edges": [
+    {
+      "previous": "idle",
+      "current": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "running",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "error",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": "idle",
+      "current": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": "idle",
+      "current": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "idle",
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "finished"
+      ]
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": null,
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": null,
+      "visibility": "background",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": [
+        "finished"
+      ]
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "error",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "error",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": null,
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": null,
+      "visibility": "background",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "finished",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "finished",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "error",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "error",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "permission",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "running",
+      "reason": "permission",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": null,
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": null,
+      "visibility": "background",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "finished",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "finished",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "error",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "error",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "permission",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "error",
+      "reason": "permission",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": null,
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": null,
+      "visibility": "background",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "error",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "error",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "running",
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "running",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "error",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "error",
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "running",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "error",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": "closed",
+      "current": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": "closed",
+      "current": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": "closed",
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "running",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "error",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": null,
+      "current": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "previous": null,
+      "current": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "previous": null,
+      "current": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    }
+  ],
+  "errors": [
+    {
+      "reason": null,
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "reason": null,
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "reason": null,
+      "visibility": "background",
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      },
+      "notifications": []
+    },
+    {
+      "reason": "finished",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      },
+      "notifications": [
+        "error"
+      ]
+    },
+    {
+      "reason": "finished",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "finished",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "error",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "error",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "error",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "permission",
+      "visibility": "normal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "permission",
+      "visibility": "internal",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    },
+    {
+      "reason": "permission",
+      "visibility": "background",
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      },
+      "notifications": []
+    }
+  ],
+  "stored": [
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": null,
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": null,
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": null,
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": null,
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": null,
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": null,
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": null,
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": null,
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": null,
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": null,
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": null,
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": null,
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": false,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "error",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "clear",
+      "status": "initializing",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "new"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": null,
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "new"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": null,
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": null,
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "error",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "idle",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "new"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": null,
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "new"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": null,
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": null,
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "error",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "closed",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": null,
+      "visibility": "normal",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": null,
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": null,
+      "visibility": "background",
+      "error": false,
+      "changed": true,
+      "published": 1,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "new"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": null,
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": null,
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "error",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "error",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": null,
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": null,
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": null,
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": null,
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": null,
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "error",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "running",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": null,
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "internal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "background",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "archived",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "finished",
+      "visibility": "missing",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": null
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "error",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "error",
+        "timestamp": "existing"
+      }
+    },
+    {
+      "operation": "mark",
+      "status": "initializing",
+      "reason": "permission",
+      "visibility": "normal",
+      "error": true,
+      "changed": false,
+      "published": 0,
+      "output": {
+        "requiresAttention": true,
+        "attentionReason": "permission",
+        "timestamp": "existing"
+      }
+    }
+  ],
+  "archives": [
+    {
+      "status": "idle",
+      "reason": null,
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": null,
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": null,
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "finished",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "finished",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "finished",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "error",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "error",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "error",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "permission",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "permission",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "idle",
+      "reason": "permission",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": null,
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": null,
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": null,
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "finished",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "finished",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "finished",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "error",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "error",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "error",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "permission",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "permission",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "closed",
+      "reason": "permission",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "closed",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": null,
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": null,
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": null,
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "finished",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "finished",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "finished",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "error",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "error",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "error",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "permission",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "permission",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "error",
+      "reason": "permission",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "error",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": null,
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": null,
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": null,
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "finished",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "finished",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "finished",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "error",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "error",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "error",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "permission",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "permission",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "running",
+      "reason": "permission",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": null,
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": null,
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": null,
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "finished",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "finished",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "finished",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "error",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "error",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "error",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "permission",
+      "archiveAt": "2025-12-31T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2025-12-31T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "permission",
+      "archiveAt": "2026-01-01T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": "2026-01-01T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    },
+    {
+      "status": "initializing",
+      "reason": "permission",
+      "archiveAt": "2026-01-02T00:00:00.000Z",
+      "output": {
+        "lastStatus": "idle",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "archivedAt": "2026-01-02T00:00:00.000Z",
+        "requiresAttention": false,
+        "attentionReason": null,
+        "timestamp": null
+      }
+    }
+  ]
+}

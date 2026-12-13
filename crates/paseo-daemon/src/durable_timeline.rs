@@ -26,7 +26,6 @@ const PAGE_BYTES: usize = 40 * 1024;
 const EVENT_BYTES: usize = 32 * 1024;
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
-const STORAGE_ROW_BYTES: usize = 4 * 1024 * 1024;
 const TAIL_SHADOW: usize = 21;
 
 #[derive(Clone)]
@@ -50,12 +49,22 @@ impl FrozenRow {
 enum Command {
     Publish(Option<RunToken>, Value, oneshot::Sender<Result<Value>>),
     Receipt(String, String, oneshot::Sender<Result<bool>>),
-    Begin(Value, String, oneshot::Sender<Result<RunToken>>),
+    Begin(Vec<(Value, String)>, oneshot::Sender<Result<RunToken>>),
     Finish(RunToken, Value, oneshot::Sender<Result<()>>),
     Cancel(oneshot::Sender<Result<()>>),
+    Attention(
+        crate::agent_attention::Mutation,
+        oneshot::Sender<Result<bool>>,
+    ),
     Resume(RunToken, Value, oneshot::Sender<Result<()>>),
+    ConfirmPrompt(RunToken, String, String, oneshot::Sender<Result<bool>>),
+    Child(RunToken, String, Value, oneshot::Sender<Result<bool>>),
+    ChildActivity(oneshot::Sender<Result<Vec<Value>>>),
     Subscribe(Option<Value>, oneshot::Sender<Result<LiveTimeline>>),
     Snapshot(oneshot::Sender<Result<Snapshot>>),
+    CanonicalSnapshot(oneshot::Sender<Result<CanonicalSnapshot>>),
+    ProviderSwitch(switches::SwitchCommand, oneshot::Sender<Result<Value>>),
+    Rewind(retirement::RewindCommand, oneshot::Sender<Result<Value>>),
 }
 
 struct State {
@@ -71,6 +80,11 @@ struct State {
     encoded_capsules: usize,
     turn_id: Option<String>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    control: paseo_storage::TimelineControl,
+    view: Arc<crate::timeline_projection::Projection>,
+    manifest: Option<paseo_storage::TimelineSnapshot>,
+    child_updates: Option<broadcast::Sender<Arc<Value>>>,
+    running_children: BTreeMap<String, Value>,
 }
 
 impl State {
@@ -88,6 +102,13 @@ impl State {
             encoded_capsules: 0,
             turn_id: None,
             owner,
+            control: paseo_storage::TimelineControl::default(),
+            view: Arc::new(crate::timeline_projection::Projection::new(
+                "unknown".into(),
+            )),
+            manifest: None,
+            child_updates: None,
+            running_children: BTreeMap::new(),
         }
     }
 
@@ -131,32 +152,109 @@ impl State {
         Ok(())
     }
 
+    async fn canonical_snapshot(&self, storage: &Storage, id: &str) -> Result<CanonicalSnapshot> {
+        // A raw read needs a pinned source prefix, not an admitted projection.
+        // Preserve the installed writer version when it is already available.
+        let manifest = if self.loaded {
+            self.manifest.clone().expect("loaded snapshot manifest")
+        } else {
+            storage
+                .timelines
+                .snapshot(id)
+                .await
+                .map_err(crate::timeline_projection::error)?
+        };
+        Ok(CanonicalSnapshot {
+            manifest,
+            epoch: self.epoch.clone(),
+            rows: if self.loaded {
+                self.rows.iter().cloned().collect()
+            } else {
+                vec![]
+            },
+            decoded_rows: self.decoded_rows.clone(),
+        })
+    }
+
     async fn load(&mut self, storage: &Storage, id: &str) -> Result<()> {
         if self.loaded {
             return Ok(());
         }
-        // Read one storage-bounded footer to establish the committed head. Older
-        // histories may contain 4 MiB rows: never ask storage to allocate N of them.
-        let tail = storage.timelines.tail(id, 1).await?;
-        let head = tail.rows.last().map_or(0, |row| row.seq);
-        if head > crate::timeline::MAX_SAFE_SEQUENCE {
-            return Err(DispatchError::internal("Timeline sequence exhausted"));
-        }
-        let path = storage
-            .home
-            .path()
-            .join("timelines")
-            .join(format!("{id}.jsonl"));
-        let rows = tokio::task::spawn_blocking(move || {
-            disk_page(&path, head, "tail", None, HISTORY, HISTORY_BYTES)
+        let manifest = storage.timelines.snapshot(id).await?;
+        let provider = storage
+            .agents
+            .get(id)
+            .map_or_else(|| "unknown".into(), |record| record.provider.clone());
+        let snapshot = manifest.clone();
+        let (view, rows) = tokio::task::spawn_blocking(move || {
+            let view = snapshot.replay(provider)?;
+            let mut page = Page::new("tail", None, HISTORY, HISTORY_BYTES);
+            snapshot.scan(|row| {
+                page.push(row)
+                    .map(|_| ())
+                    .map_err(|_| paseo_storage::StorageError::Invalid("invalid canonical timeline"))
+            })?;
+            Ok::<_, paseo_storage::StorageError>((
+                view,
+                page.rows
+                    .into_iter()
+                    .map(|(row, _, _)| row)
+                    .collect::<Vec<_>>(),
+            ))
         })
         .await
-        .map_err(|_| DispatchError::internal("Timeline reader failed"))??;
+        .map_err(|_| DispatchError::internal("Timeline reader failed"))?
+        .map_err(crate::timeline_projection::error)?;
+        let head = manifest.head;
+        let control = manifest.control.clone();
+        let previous_head = self.head;
+        self.head = 0;
+        self.bytes = 0;
+        self.rows.clear();
+        self.typed_tail.clear();
+        let mut recovered = Vec::new();
         for row in rows {
+            if row.seq > previous_head && row.entry.item["type"] == "provider_switch" {
+                recovered.push((row.seq, self.marker_wire(id, &row)));
+            }
+            self.head = row.seq - 1;
             self.retain(row)?;
         }
         self.head = head;
+        self.control = control;
+        self.view = Arc::new(view);
+        self.manifest = Some(manifest);
         self.loaded = true;
+        for event in &self.control.retirements {
+            if event.seq > previous_head {
+                for child in self
+                    .manifest
+                    .as_ref()
+                    .expect("loaded manifest")
+                    .children
+                    .retired_at(event.seq)
+                {
+                    self.running_children.remove(child);
+                    self.fanout_child(storage, id, &json!({"type":"remove","subagentId":child}));
+                }
+                recovered.push((
+                    event.seq,
+                    reply(
+                        "agent.timeline.rewind",
+                        json!({
+                            "agentId":id,"seq":event.seq,"epoch":self.epoch,
+                            "retireFromSeq":event.retire_from_seq
+                        }),
+                    ),
+                ));
+            }
+        }
+        // A post-commit error must not strand observers on the previous view.
+        // Recovered logical events are delivered once, in committed seq order.
+        recovered.sort_by_key(|(seq, _)| *seq);
+        for (_, wire) in recovered {
+            self.fanout(&wire);
+        }
         Ok(())
     }
 
@@ -188,23 +286,75 @@ impl State {
             if let Some(turn) = event.get("turnId") {
                 extra.insert("turnId".into(), turn.clone());
             }
-            let row = storage
-                .timelines
-                .append(
-                    id,
-                    TimelineEntry {
-                        timestamp,
-                        item: event["item"].clone(),
-                        extra,
-                    },
-                )
-                .await
-                .map_err(|_| DispatchError::internal("Timeline persistence failed"))?;
+            for field in [
+                "providerMessageId",
+                "providerPromptText",
+                "rejected",
+                "turnMetrics",
+            ] {
+                if let Some(value) = event.get(field) {
+                    extra.insert(field.into(), value.clone());
+                }
+            }
+            let entry = TimelineEntry {
+                timestamp,
+                item: event["item"].clone(),
+                extra,
+            };
+            let candidate_row = TimelineRow {
+                seq: self.head + 1,
+                entry: entry.clone(),
+            };
+            if self.view.is_retired(&candidate_row) {
+                return Ok(Value::Null);
+            }
+            let candidate = self.append_candidate(candidate_row.clone()).await?;
+            let row = match storage.timelines.append_if_head(id, entry, self.head).await {
+                Ok(row) => row,
+                Err(_) => {
+                    self.loaded = false;
+                    return Err(DispatchError::internal("Timeline persistence failed"));
+                }
+            };
+            if row.seq != candidate_row.seq {
+                self.loaded = false;
+                return Err(DispatchError::internal("Timeline commit requires recovery"));
+            }
+            let manifest = match storage.timelines.snapshot(id).await {
+                Ok(manifest) if manifest.head == row.seq => manifest,
+                _ => {
+                    self.loaded = false;
+                    return Err(DispatchError::internal("Timeline commit requires recovery"));
+                }
+            };
+            self.view = candidate;
+            self.manifest = Some(manifest);
             payload["seq"] = json!(row.seq);
             payload["epoch"] = json!(self.epoch);
             self.retain(row)?;
         }
         let wire = reply("agent_stream", payload);
+        self.fanout(&wire);
+        Ok(wire)
+    }
+
+    async fn append_candidate(
+        &self,
+        row: TimelineRow,
+    ) -> Result<Arc<crate::timeline_projection::Projection>> {
+        let view = self.view.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut candidate = (*view).clone();
+            candidate
+                .append(&row)
+                .map_err(crate::timeline_projection::error)?;
+            Ok(Arc::new(candidate))
+        })
+        .await
+        .map_err(|_| DispatchError::internal("Timeline reduction failed"))?
+    }
+
+    fn fanout(&mut self, wire: &Value) {
         // Subscribe commands and publish commands are serialized by this writer.
         // A concurrent drop can make this encoding unnecessary, but no new reader
         // can attach between the zero-reader decision and this send.
@@ -213,16 +363,37 @@ impl State {
             {
                 self.encoded_capsules += 1;
             }
-            let _ = self.sender.send(Arc::new(StreamCapsule::from_wire(&wire)));
+            let _ = self
+                .sender
+                .send(Arc::new(StreamCapsule::with_retirement_count(
+                    wire,
+                    wire["payload"]["seq"]
+                        .as_u64()
+                        .map_or(self.control.retirements.len(), |seq| {
+                            self.control
+                                .retirements
+                                .partition_point(|event| event.seq <= seq)
+                        }),
+                )));
         }
-        Ok(wire)
     }
 }
 
+struct CanonicalSnapshot {
+    manifest: paseo_storage::TimelineSnapshot,
+    epoch: String,
+    rows: Vec<FrozenRow>,
+    decoded_rows: Arc<AtomicUsize>,
+}
+
 struct Snapshot {
+    view: Arc<crate::timeline_projection::Projection>,
+    manifest: paseo_storage::TimelineSnapshot,
     epoch: String,
     head: u64,
+    active_segment_start_seq: u64,
     rows: Vec<FrozenRow>,
+    #[cfg(test)]
     typed_tail: Vec<Arc<TimelineRow>>,
     decoded_rows: Arc<AtomicUsize>,
     #[cfg(test)]
@@ -241,6 +412,7 @@ pub(crate) struct DurableTimeline {
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
     readers: Arc<Semaphore>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    child_updates: broadcast::Sender<Arc<Value>>,
 }
 
 pub(crate) struct LiveTimeline {
@@ -280,6 +452,7 @@ impl DurableTimeline {
             cells: ShardedIndex::new(32),
             readers: Arc::new(Semaphore::new(2)),
             owner,
+            child_updates: broadcast::channel(LIVE_EVENTS).0,
         }
     }
 
@@ -300,6 +473,7 @@ impl DurableTimeline {
                             id.to_owned(),
                             rx,
                             self.owner.clone(),
+                            self.child_updates.clone(),
                         ));
                         tx
                     })
@@ -322,10 +496,75 @@ impl DurableTimeline {
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
     }
 
+    pub(crate) async fn begin_provider_switch(
+        &self,
+        id: &str,
+        input: paseo_storage::ProviderSwitchInput,
+    ) -> Result<paseo_storage::ProviderSwitchIntent> {
+        let intent = self
+            .request(id, |reply| {
+                Command::ProviderSwitch(switches::SwitchCommand::Begin(Box::new(input)), reply)
+            })
+            .await?;
+        serde_json::from_value(intent)
+            .map_err(|_| DispatchError::internal("Invalid provider switch intent"))
+    }
+
+    pub(crate) async fn commit_provider_switch(
+        &self,
+        id: &str,
+        intent_id: &str,
+        marker: Value,
+        persistence: Option<Value>,
+    ) -> Result<()> {
+        self.request(id, |reply| {
+            Command::ProviderSwitch(
+                switches::SwitchCommand::Commit {
+                    intent_id: intent_id.into(),
+                    event: marker,
+                    target_persistence: Some(persistence),
+                },
+                reply,
+            )
+        })
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn reconcile_provider_switch(&self, id: &str) -> Result<()> {
+        self.request(id, |reply| {
+            Command::ProviderSwitch(switches::SwitchCommand::Recover, reply)
+        })
+        .await?;
+        Ok(())
+    }
+
+    /// Caller also holds the Agent lifecycle lock until retry admission.
+    pub(crate) async fn empty_provider_switch_segment(&self, id: &str) -> Result<Option<Value>> {
+        let marker = self
+            .request(id, |reply| {
+                Command::ProviderSwitch(switches::SwitchCommand::EmptySegment, reply)
+            })
+            .await?;
+        Ok((!marker.is_null()).then_some(marker))
+    }
+
     fn validate_event(event: Value) -> Result<Value> {
+        let metadata: Vec<_> = [
+            "providerMessageId",
+            "providerPromptText",
+            "rejected",
+            "turnMetrics",
+        ]
+        .into_iter()
+        .filter_map(|key| event.get(key).map(|value| (key, value.clone())))
+        .collect();
         let event: paseo_protocol::AgentStreamEvent = serde_json::from_value(event)
             .map_err(|_| DispatchError::invalid("Invalid stream event"))?;
-        let event = serde_json::to_value(event).expect("protocol event");
+        let mut event = serde_json::to_value(event).expect("protocol event");
+        for (key, value) in metadata {
+            event[key] = value;
+        }
         if serde_json::to_vec(&event).expect("JSON event").len() > EVENT_BYTES {
             return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
         }
@@ -362,8 +601,22 @@ impl DurableTimeline {
         event: Value,
         fingerprint: String,
     ) -> Result<RunToken> {
-        let event = Self::validate_event(event)?;
-        self.request(id, |reply| Command::Begin(event, fingerprint, reply))
+        self.begin_batch(id, vec![(event, fingerprint)]).await
+    }
+
+    pub(crate) async fn begin_batch(
+        &self,
+        id: &str,
+        events: Vec<(Value, String)>,
+    ) -> Result<RunToken> {
+        let events = events
+            .into_iter()
+            .map(|(event, fingerprint)| Ok((Self::validate_event(event)?, fingerprint)))
+            .collect::<Result<Vec<_>>>()?;
+        if events.is_empty() {
+            return Err(DispatchError::invalid("Empty prompt batch"));
+        }
+        self.request(id, |reply| Command::Begin(events, reply))
             .await
     }
 
@@ -390,9 +643,32 @@ impl DurableTimeline {
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?
     }
 
+    pub(crate) async fn attention(
+        &self,
+        id: &str,
+        operation: crate::agent_attention::Mutation,
+    ) -> Result<bool> {
+        self.request(id, |reply| Command::Attention(operation, reply))
+            .await
+    }
+
     pub(crate) async fn resume_run(&self, id: &str, token: RunToken, handle: Value) -> Result<()> {
         self.request(id, |reply| Command::Resume(token, handle, reply))
             .await
+    }
+
+    /// Internal native identity confirmation. It does not add a public event.
+    pub(crate) async fn confirm_prompt(
+        &self,
+        id: &str,
+        token: RunToken,
+        turn_id: &str,
+        provider_message_id: &str,
+    ) -> Result<bool> {
+        self.request(id, |reply| {
+            Command::ConfirmPrompt(token, turn_id.into(), provider_message_id.into(), reply)
+        })
+        .await
     }
 
     pub(crate) async fn subscribe(&self, id: &str, cursor: Option<&Value>) -> Result<LiveTimeline> {
@@ -411,27 +687,58 @@ impl DurableTimeline {
                 "Whole-turn paging requires projected history",
             ));
         }
-        let Snapshot {
-            epoch,
-            head,
-            rows,
-            typed_tail,
-            decoded_rows,
-            #[cfg(test)]
-                retained_capacity: _,
-            #[cfg(test)]
-                retained_bytes: _,
-            #[cfg(test)]
-                shadow_rows: _,
-            #[cfg(test)]
-                shadow_capacity: _,
-        } = self.request(id, Command::Snapshot).await?;
+        let (view, manifest, epoch, head, active_segment_start_seq, rows, decoded_rows) =
+            if projection == "canonical" {
+                let snapshot = self.request(id, Command::CanonicalSnapshot).await?;
+                let head = snapshot.manifest.head;
+                let active = snapshot.manifest.control.active_segment_start_seq;
+                (
+                    None,
+                    snapshot.manifest,
+                    snapshot.epoch,
+                    head,
+                    active,
+                    snapshot.rows,
+                    snapshot.decoded_rows,
+                )
+            } else {
+                let Snapshot {
+                    view,
+                    manifest,
+                    epoch,
+                    head,
+                    active_segment_start_seq,
+                    rows,
+                    decoded_rows,
+                    ..
+                } = self.request(id, Command::Snapshot).await?;
+                (
+                    Some(view),
+                    manifest,
+                    epoch,
+                    head,
+                    active_segment_start_seq,
+                    rows,
+                    decoded_rows,
+                )
+            };
+        let retirement_count = manifest.control.retirements.len();
+        let canonical_retirements = if projection == "canonical" {
+            manifest.control.retirements.clone()
+        } else {
+            vec![]
+        };
         let cursor = request.get("cursor");
         let direction = request["direction"]
             .as_str()
             .unwrap_or(if cursor.is_some() { "after" } else { "tail" });
         let seq = cursor.and_then(|value| value["seq"].as_u64());
-        let stale = cursor.is_some_and(|value| value["epoch"] != epoch);
+        let stale = cursor.is_some_and(|value| {
+            value["epoch"] != epoch
+                || value["retirementCount"]
+                    .as_u64()
+                    .is_some_and(|count| count != retirement_count as u64)
+        });
         let gap = !stale && seq.is_some_and(|value| value > head);
         let reset = stale || gap;
         let cursor_seq = if reset { None } else { seq };
@@ -441,55 +748,25 @@ impl DurableTimeline {
             // Zero means every matching projected row. The selector enforces
             // the response budget; do not silently change the requested window.
             let limit = usize::try_from(requested_limit).unwrap_or(usize::MAX);
-            // The permit belongs to the blocking closure, so dropping a request
-            // cannot release capacity while its scan is still running.
             let permit = self
                 .readers
                 .clone()
                 .try_acquire_owned()
                 .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
-            let path = self
-                .storage
-                .home
-                .path()
-                .join("timelines")
-                .join(format!("{id}.jsonl"));
             let direction = actual_direction.to_owned();
-            let provider = agent["provider"].as_str().unwrap_or("unknown").to_owned();
-            let hot = rows.first().is_some_and(|row| row.seq == 1) || head == 0;
-            let decoded_rows = decoded_rows.clone();
-            let shadow = typed_tail;
-            let frozen = rows;
+            let read_view = view.as_ref().expect("projected read version").clone();
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                if direction == "tail"
-                    && cursor_seq.is_none()
-                    && !whole_turns
-                    && let Some(selected) = crate::timeline_projection::Projection::assistant_tail(
-                        provider.clone(),
-                        &shadow,
+                read_view
+                    .select(
+                        &direction,
+                        cursor_seq,
                         limit,
+                        whole_turns,
                         head,
-                        PAGE_BYTES,
-                    )?
-                {
-                    return Ok(selected);
-                }
-                let mut projected = crate::timeline_projection::Projection::new(provider);
-                if hot {
-                    // Frozen hot rows and disk rows intentionally converge on
-                    // Projection::append's single typed-entry adapter.
-                    for row in &frozen {
-                        let decoded = row.decode(&decoded_rows)?;
-                        projected.append(&decoded)?;
-                    }
-                } else {
-                    scan_history(&path, head, |row| {
-                        projected.append(row)?;
-                        Ok(true)
-                    })?;
-                }
-                projected.select(&direction, cursor_seq, limit, whole_turns, head, PAGE_BYTES)
+                        paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
+                    )
+                    .map_err(crate::timeline_projection::error)
             })
             .await
             .map_err(|_| DispatchError::internal("Timeline reader failed"))??;
@@ -516,15 +793,28 @@ impl DurableTimeline {
                 }
                 page.entries()
             } else {
-                let path = self
-                    .storage
-                    .home
-                    .path()
-                    .join("timelines")
-                    .join(format!("{id}.jsonl"));
+                let permit = self
+                    .readers
+                    .clone()
+                    .try_acquire_owned()
+                    .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
                 let direction = actual_direction.to_owned();
                 tokio::task::spawn_blocking(move || {
-                    disk_page(&path, head, &direction, cursor_seq, limit, PAGE_BYTES)
+                    let _permit = permit;
+                    let mut page = Page::new(&direction, cursor_seq, limit, PAGE_BYTES);
+                    manifest
+                        .scan(|row| {
+                            page.push(row).map(|_| ()).map_err(|_| {
+                                paseo_storage::StorageError::Invalid("canonical page invalid")
+                            })
+                        })
+                        .map_err(crate::timeline_projection::error)?;
+                    Ok::<_, DispatchError>(
+                        page.rows
+                            .into_iter()
+                            .map(|(row, _, _)| row)
+                            .collect::<Vec<_>>(),
+                    )
                 })
                 .await
                 .map_err(|_| DispatchError::internal("Timeline reader failed"))??
@@ -541,6 +831,17 @@ impl DurableTimeline {
             });
             (entries, start, end, has_older, has_newer)
         };
+        let retirement_values = match (start, end) {
+            (Some(start), Some(end)) => match &view {
+                Some(view) => view.retirement_values(start, end),
+                None => canonical_retirements
+                    .iter()
+                    .filter(|event| event.seq >= start && event.seq <= end)
+                    .map(|event| json!({"seq":event.seq,"retireFromSeq":event.retire_from_seq}))
+                    .collect(),
+            },
+            _ => vec![],
+        };
         let cursor_value = |seq| json!({"epoch":epoch,"seq":seq});
         let mut response = reply(
             "fetch_agent_timeline_response",
@@ -551,6 +852,9 @@ impl DurableTimeline {
                 "window":{"minSeq":if head==0 {0}else{1},"maxSeq":head,"nextSeq":head+1},
                 "startCursor":start.map(cursor_value),"endCursor":end.map(cursor_value),
                 "hasOlder":has_older,"hasNewer":has_newer,
+                "activeSegmentStartSeq":active_segment_start_seq,
+                "retirementCount":retirement_count,
+                "retirements":retirement_values,
                 "entries":entries,"error":null
             }),
         );
@@ -561,8 +865,44 @@ impl DurableTimeline {
     }
 }
 
+#[path = "durable_children.rs"]
+mod children;
+#[path = "durable_claude_rewinds.rs"]
+mod claude_rewinds;
+pub(crate) use claude_rewinds::configure_claude_fresh;
+#[path = "durable_retirement.rs"]
+mod retirement;
 #[path = "durable_runs.rs"]
 mod runs;
+#[path = "durable_switches.rs"]
+mod switches;
+
+#[cfg(test)]
+#[path = "prompt_identity_tests.rs"]
+mod prompt_identity_tests;
+
+#[cfg(test)]
+#[path = "claude_fork_recovery_tests.rs"]
+mod claude_fork_recovery_tests;
+#[cfg(test)]
+#[path = "claude_recovery_tests.rs"]
+mod claude_recovery_tests;
+
+#[cfg(test)]
+#[path = "pi_recovery_tests.rs"]
+mod pi_recovery_tests;
+
+#[cfg(test)]
+#[path = "codex_recovery_tests.rs"]
+mod codex_recovery_tests;
+
+#[cfg(test)]
+#[path = "child_writer_tests.rs"]
+mod child_writer_tests;
+
+#[cfg(test)]
+#[path = "durable_retirement_tests.rs"]
+mod durable_retirement_tests;
 
 async fn run_writer(
     storage: Storage,
@@ -570,19 +910,39 @@ async fn run_writer(
     id: String,
     mut commands: mpsc::Receiver<Command>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    child_updates: broadcast::Sender<Arc<Value>>,
 ) {
     let mut state = State::new(owner);
+    state.child_updates = Some(child_updates);
     while let Some(command) = commands.recv().await {
+        // Raw reads remain available even when projection metadata exceeds its
+        // independent budget. All other commands still require admitted state.
+        let loaded = if matches!(
+            &command,
+            Command::CanonicalSnapshot(_) | Command::ChildActivity(_)
+        ) {
+            Ok(())
+        } else {
+            state.load(&storage, &id).await
+        };
         // Failure never latches an empty history. Subsequent commands may retry.
-        if let Err(error) = state.load(&storage, &id).await {
+        if let Err(error) = loaded {
             match command {
-                Command::Publish(_, _, tx) => {
+                Command::Publish(_, _, tx)
+                | Command::ProviderSwitch(_, tx)
+                | Command::Rewind(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Receipt(_, _, tx) => {
+                Command::Receipt(_, _, tx)
+                | Command::Attention(_, tx)
+                | Command::ConfirmPrompt(_, _, _, tx)
+                | Command::Child(_, _, _, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Begin(_, _, tx) => {
+                Command::ChildActivity(tx) => {
+                    let _ = tx.send(Err(error));
+                }
+                Command::Begin(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Finish(_, _, tx) | Command::Resume(_, _, tx) | Command::Cancel(tx) => {
@@ -594,10 +954,43 @@ async fn run_writer(
                 Command::Snapshot(tx) => {
                     let _ = tx.send(Err(error));
                 }
+                Command::CanonicalSnapshot(tx) => {
+                    let _ = tx.send(Err(error));
+                }
             }
             continue;
         }
         match command {
+            Command::ChildActivity(tx) => {
+                let _ = tx.send(Ok(state.running_children.values().cloned().collect()));
+            }
+            Command::Child(token, provider, event, tx) => {
+                let result = async {
+                    manager
+                        .validate_run(&id, token)
+                        .await
+                        .map_err(runs::manager_error)?;
+                    state.publish_child(&storage, &id, &provider, event).await
+                }
+                .await;
+                let _ = tx.send(result);
+            }
+            Command::CanonicalSnapshot(tx) => {
+                let _ = tx.send(state.canonical_snapshot(&storage, &id).await);
+            }
+            Command::Rewind(operation, tx) => {
+                let result = state.rewind(&storage, &manager, &id, operation).await;
+                if result.is_err() {
+                    state.loaded = false;
+                }
+                let _ = tx.send(result);
+            }
+            Command::Attention(operation, tx) => {
+                let _ = tx.send(crate::agent_attention::mutate(&storage, &id, operation).await);
+            }
+            Command::ProviderSwitch(operation, tx) => {
+                let _ = tx.send(state.switch(&storage, &manager, &id, operation).await);
+            }
             Command::Publish(run, event, tx) => {
                 let result = async {
                     if let Some(token) = run {
@@ -614,12 +1007,8 @@ async fn run_writer(
             Command::Receipt(key, fingerprint, tx) => {
                 let _ = tx.send(state.receipt(&storage, &id, key, fingerprint).await);
             }
-            Command::Begin(event, fingerprint, tx) => {
-                let _ = tx.send(
-                    state
-                        .begin_run(&storage, &manager, &id, event, fingerprint)
-                        .await,
-                );
+            Command::Begin(events, tx) => {
+                let _ = tx.send(state.begin_run(&storage, &manager, &id, events).await);
             }
             Command::Finish(token, event, tx) => {
                 let _ = tx.send(
@@ -637,14 +1026,33 @@ async fn run_writer(
                         .validate_run(&id, token)
                         .await
                         .map_err(runs::manager_error)?;
-                    storage
-                        .agents
-                        .update(&id, move |record| {
-                            record.extra.insert("providerResume".into(), handle);
-                            Ok(())
-                        })
-                        .await?;
+                    claude_rewinds::persist_resume(&storage, &id, handle).await?;
                     Ok(())
+                }
+                .await;
+                let _ = tx.send(result);
+            }
+            Command::ConfirmPrompt(token, turn_id, prompt_id, tx) => {
+                let result = async {
+                    manager
+                        .validate_run(&id, token)
+                        .await
+                        .map_err(runs::manager_error)?;
+                    if state.turn_id.as_deref() != Some(&turn_id) {
+                        return Err(DispatchError::conflict(
+                            "Submitted prompt turn is no longer current",
+                        ));
+                    }
+                    let confirmed = storage
+                        .timelines
+                        .confirm_submitted_prompt(&id, &turn_id, &prompt_id, state.head)
+                        .await;
+                    // An atomic rename may have committed even if fsync reported
+                    // failure. Never leave the writer on an older identity map.
+                    state.loaded = false;
+                    let confirmed = confirmed?;
+                    state.load(&storage, &id).await?;
+                    Ok(confirmed)
                 }
                 .await;
                 let _ = tx.send(result);
@@ -652,7 +1060,11 @@ async fn run_writer(
             Command::Subscribe(cursor, tx) => {
                 let receiver = state.sender.subscribe();
                 let current = cursor.as_ref().is_some_and(|value| {
-                    value["epoch"] == state.epoch && value["seq"].as_u64() == Some(state.head)
+                    value["epoch"] == state.epoch
+                        && value["seq"].as_u64() == Some(state.head)
+                        && value["retirementCount"]
+                            .as_u64()
+                            .is_none_or(|count| count == state.control.retirements.len() as u64)
                 });
                 let _ = tx.send(Ok(LiveTimeline {
                     epoch: state.epoch.clone(),
@@ -662,9 +1074,13 @@ async fn run_writer(
             }
             Command::Snapshot(tx) => {
                 let _ = tx.send(Ok(Snapshot {
+                    view: state.view.clone(),
+                    manifest: state.manifest.clone().expect("loaded snapshot manifest"),
                     epoch: state.epoch.clone(),
                     head: state.head,
+                    active_segment_start_seq: state.control.active_segment_start_seq,
                     rows: state.rows.iter().cloned().collect(),
+                    #[cfg(test)]
                     typed_tail: state.typed_tail.iter().cloned().collect(),
                     decoded_rows: state.decoded_rows.clone(),
                     #[cfg(test)]
@@ -752,58 +1168,41 @@ impl<'a> Page<'a> {
     }
 }
 
-fn disk_page(
-    path: &Path,
-    head: u64,
-    direction: &str,
-    cursor: Option<u64>,
-    limit: usize,
-    budget: usize,
-) -> Result<Vec<TimelineRow>> {
-    let mut page = Page::new(direction, cursor, limit, budget);
-    scan_history(path, head, |row| page.push(row))?;
-    Ok(page.rows.into_iter().map(|(row, _, _)| row).collect())
-}
-
 fn scan_history(
     path: &Path,
     head: u64,
     mut visit: impl FnMut(&TimelineRow) -> Result<bool>,
 ) -> Result<()> {
-    use std::{
-        fs::File,
-        io::{BufRead, BufReader, Read},
-    };
     if head == 0 {
         return Ok(());
     }
-    let file = File::open(path).map_err(|_| DispatchError::internal("Timeline read failed"))?;
-    let mut reader = BufReader::new(file);
-    let mut expected = 1;
-    loop {
-        let mut line = Vec::new();
-        // take() applies BEFORE allocation, including malformed newline-free files.
-        let read = reader
-            .by_ref()
-            .take((STORAGE_ROW_BYTES + 1) as u64)
-            .read_until(b'\n', &mut line)
-            .map_err(|_| DispatchError::internal("Timeline read failed"))?;
-        if read == 0 || line.last() != Some(&b'\n') || line.len() > STORAGE_ROW_BYTES + 1 {
-            return Err(DispatchError::internal("Invalid timeline history"));
-        }
-        let row: TimelineRow = serde_json::from_slice(&line)
-            .map_err(|_| DispatchError::internal("Invalid timeline history"))?;
-        if row.seq != expected {
-            return Err(DispatchError::internal("Non-contiguous timeline history"));
-        }
-        let keep_reading = visit(&row)?;
-        if row.seq == head || !keep_reading {
-            break;
-        }
-        expected += 1;
+    let snapshot = paseo_storage::TimelineSnapshot::open(path)
+        .map_err(|_| DispatchError::internal("Timeline read failed"))?;
+    let mut active = true;
+    let mut failure = None;
+    snapshot
+        .scan(|row| {
+            if active && row.seq <= head {
+                match visit(row) {
+                    Ok(keep) => active = keep,
+                    Err(error) => {
+                        failure = Some(error);
+                        active = false;
+                    }
+                }
+            }
+            Ok(())
+        })
+        .map_err(|_| DispatchError::internal("Invalid timeline history"))?;
+    if let Some(error) = failure {
+        return Err(error);
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "durable_switches_tests.rs"]
+mod switch_tests;
 
 #[cfg(test)]
 #[path = "durable_timeline_tests.rs"]

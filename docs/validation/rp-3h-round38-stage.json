@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §53",
+  "revision": "e387d7dfc7b0173980a9d69aa6a79f885b3cb6ce",
+  "passed": true,
+  "steps": 14,
+  "source_unchanged": true,
+  "all_log_digests_independently_verified": true,
+  "providers": {
+    "suites": 27,
+    "passed_tests": 133,
+    "failed_tests": 0,
+    "ignored": 0
+  },
+  "workspace_all_targets_clippy": true,
+  "fmt": true,
+  "rebind_oracle": {
+    "passed": true,
+    "cases": 160,
+    "forks": 320,
+    "external_models": false,
+    "network": false
+  },
+  "native_cases": 29,
+  "native_local_generation_requests": 100,
+  "native_other_local_requests": 0,
+  "native_probe_sha256": "ae99a469eb73bf61c8e5ce84dd3f692acaaaaa46d13314bed7dce4690815bb80",
+  "native_cli_sha256": "98fbb6645712107686cffc5813b1cf9048611ebf5b7dcc2fe843cebf95ff75b2",
+  "consumer_regression": {
+    "tests": 3,
+    "absolute_relative_space_path_cases": 4,
+    "passed": true
+  },
+  "external_models": false,
+  "production_access": false,
+  "limitations": [
+    "Provider mapping stage only: this does not replace final full workspace/SDK/CLI/Relay gates.",
+    "Storage multi-file generation redo, Daemon durable rewind/fresh state, child retirement, Pi and public SDK rewind remain incomplete.",
+    "Discovery notifications, native child/terminal activity, configuration/tool policy and final serial performance/RSS remain pending.",
+    "timelineRewindOperations remains disabled."
+  ],
+  "gates": {
+    "revision": "e387d7dfc7b0173980a9d69aa6a79f885b3cb6ce",
+    "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §53",
+    "scope": "prepared fork mapping stage, not full workspace or public rewind acceptance",
+    "running": false,
+    "passed": true,
+    "external_models": false,
+    "production_access": false,
+    "steps": [
+      {
+        "name": "providers",
+        "command": [
+          "cargo",
+          "test",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "-p",
+          "paseo-providers",
+          "--all-targets",
+          "-j",
+          "1"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 235.825,
+        "log_sha256": "93014121239f96beb859ca3660de3236eadc7115a0bc25a618c60c390c3b0663",
+        "suites": 27,
+        "passed_tests": 133,
+        "failed_tests": 0,
+        "ignored": 0
+      },
+      {
+        "name": "clippy",
+        "command": [
+          "cargo",
+          "clippy",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "--workspace",
+          "--all-targets",
+          "-j",
+          "1",
+          "--",
+          "-D",
+          "warnings"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 155.401,
+        "log_sha256": "4b3b2da787fdcf311d7833728f7a8fbb998352543272f89a7c863ffe5c4720a6"
+      },
+      {
+        "name": "fmt",
+        "command": [
+          "cargo",
+          "fmt",
+          "--all",
+          "--",
+          "--check"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 1.617,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "claude-probe-build",
+        "command": [
+          "cargo",
+          "build",
+          "--target-dir",
+          "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+          "--offline",
+          "--locked",
+          "-p",
+          "paseo-providers",
+          "--example",
+          "claude_rewind_probe",
+          "-j",
+          "1"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 3.422,
+        "log_sha256": "0bd1e5e50dbe5da1f18345e1a4cd511bbd110be548d9b5c89db92a19491600ff"
+      },
+      {
+        "name": "claude-compaction-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs",
+          "--compaction",
+          "--repeat-rewind"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 24.526,
+        "log_sha256": "85fbdee35305883cf3f109b6220c5fc74f94ac33abcc696121f9157bd4a865be"
+      },
+      {
+        "name": "claude-metadata-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs",
+          "--metadata",
+          "--repeat-rewind"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 11.658,
+        "log_sha256": "c8eb4aeb1356b50c21bd90b82ddc05728b3f1d4e0c2a6aee01ba37462ecaa966"
+      },
+      {
+        "name": "claude-chain-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs",
+          "--repeat-rewind"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 25.182,
+        "log_sha256": "9c0bd3f834583ef001d72a3b63897b3a76f085f6a67cd61ef97e39c4a54ef511"
+      },
+      {
+        "name": "claude-query-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-query-e2e.mjs"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 10.299,
+        "log_sha256": "3dfb847ac7b06a56378fb67940ee1575058e8b11171a3fd977b082b7cd0cc624"
+      },
+      {
+        "name": "claude-initialize-native",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-native-e2e.mjs"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 4.173,
+        "log_sha256": "e150a133992023efe0e451eac28baab42fa0c28ec8d06b6f0d74484f8c6e89cc"
+      },
+      {
+        "name": "claude-rebind-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-rebind-oracle.mjs",
+          "--check"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 1.724,
+        "log_sha256": "e9f60bd480be3a8c4d26fbcf877cc98b3bcc5a577b6f114486ba9cd7dcd35608"
+      },
+      {
+        "name": "claude-history-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-history-oracle.mjs",
+          "--check"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 1.521,
+        "log_sha256": "1d582d30db8579169d805d892b5a898c76f6b22641df643a63909ea7518d39bd"
+      },
+      {
+        "name": "claude-fork-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-fork-oracle.mjs",
+          "--check"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 1.42,
+        "log_sha256": "336617d7dcb50cc3cc833884617c62c96eae9ead7975162745246379e4e4cbff"
+      },
+      {
+        "name": "claude-rewind-oracle",
+        "command": [
+          "node",
+          "scripts/rp-3h-claude-rewind-oracle.mjs",
+          "--check"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 0.867,
+        "log_sha256": "6757056e86077363eee79780d6069f00261cdbc7ee8a9a359731ef02a84cd215"
+      },
+      {
+        "name": "consumer-regression",
+        "command": [
+          "python3",
+          "-B",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "scripts/tests",
+          "-p",
+          "test_round35_verify.py"
+        ],
+        "exit_code": 0,
+        "passed": true,
+        "elapsed_seconds": 2.229,
+        "log_sha256": "34bc7b190e9f14295126cd524ac95fdee7b359fc07c6f6f7ec0f0e1bc7155aa9"
+      }
+    ],
+    "current": "consumer-regression",
+    "current_elapsed_seconds": 0,
+    "source_unchanged": true
+  }
+}

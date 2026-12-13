@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §42",
+  "revision": "working tree after 6b41992646a93e93666e9071b19bf3362a1f3652",
+  "scope": "complete bounded native Codex prompt index for recovery evidence; public rewind and timelineRewindOperations remain disabled",
+  "passed": true,
+  "oracle": {
+    "reference": "@getpaseo/server 0.21.0",
+    "history_cases": 47,
+    "history_command": ["node", "scripts/rp-3h-codex-history-oracle.mjs", "--check"],
+    "rewind_cases": 39,
+    "rewind_command": ["node", "scripts/rp-3h-codex-rewind-oracle.mjs", "--check"],
+    "passed": true
+  },
+  "provider_tests": {
+    "command": ["cargo", "test", "--locked", "-p", "paseo-providers", "--all-targets", "-j", "1"],
+    "suites": 23,
+    "passed_tests": 103,
+    "failed_tests": 0,
+    "ignored": 0,
+    "history_runtime_cases": 7,
+    "rewind_runtime_cases": 6,
+    "log_sha256": "c9b5b0b0ac1559a622c2ba56fa144e59d1dae96c08d30d8ab25350787345842f"
+  },
+  "clippy": {
+    "command": ["cargo", "clippy", "--locked", "-p", "paseo-providers", "--all-targets", "-j", "1", "--", "-D", "warnings"],
+    "passed": true,
+    "log_sha256": "097d65fb384bf1b4d6fa975d539a1b680b5b5f174138e6bb93ebf81ae991e11e",
+    "note": "Cargo separately retains the pre-existing providers unused paseo-storage manifest warning."
+  },
+  "fmt": {"command": ["cargo", "fmt", "--all", "--", "--check"], "passed": true},
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+    "RUST_TEST_THREADS": "1",
+    "network": "none; synthetic stdio JSONL peers",
+    "external_models": false,
+    "production_access": false
+  },
+  "coverage": [
+    "Published legacy defaults, metadata/page envelopes and null/type rejection",
+    "Published userMessage mapper aliases, opaque whitespace IDs, de-duplication and latest nonempty turn ID",
+    "Source and forked-handle reads, close/resume and continuation on the correct native handle",
+    "No fork, rollback, partial index or persistence mutation during history reads",
+    "Independent container/row/prompt/index budgets and duplicate-turn byte growth",
+    "Repeated/empty cursors, malformed later pages and native errors",
+    "Turn/history/rewind exclusion and queued prompt ordering",
+    "Out-of-band history completion despite a full initial event FIFO",
+    "Timeout, caller cancellation, process-group cleanup and oversized response failure"
+  ],
+  "initial_attempts": [
+    "The first provider-all-targets invocation was interrupted by the 60-second tool deadline after compilation; a complete rerun passed.",
+    "The first Node --check exposed undefined cursor vs JSON serialization; capture now records actual JSON wire parameters and unchanged frozen fixture checks pass."
+  ],
+  "limitations": [
+    "No public Daemon rewind route, manager recovery, child retirement, Pi bridge or Claude rewind was opened.",
+    "This stage report is not the final fixed-SHA workspace/SDK gate.",
+    "Final three-round serial latency/RSS measurements remain pending."
+  ]
+}

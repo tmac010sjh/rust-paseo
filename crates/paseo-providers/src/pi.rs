@@ -107,9 +107,13 @@ impl AgentProvider for PiProvider {
                             provider.limits.request_timeout,
                         )
                         .await?;
+                    let models = models
+                        .get("models")
+                        .filter(|models| models.is_array())
+                        .cloned()
+                        .ok_or(ProviderError::InvalidFrame)?;
                     let models =
-                        serde_json::from_value(models.get("models").cloned().unwrap_or(json!([])))
-                            .map_err(|_| ProviderError::InvalidFrame)?;
+                        serde_json::from_value(models).map_err(|_| ProviderError::InvalidFrame)?;
                     Ok(ProviderCatalog {
                         models,
                         runtime: RuntimeInfo::from_state(&state),

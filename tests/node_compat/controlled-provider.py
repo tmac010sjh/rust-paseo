@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import uuid
 from pathlib import Path
 
 log_path = Path(sys.argv[0]).parent / 'peer.jsonl'
@@ -20,6 +21,14 @@ def emit(value):
 def reply(message, data):
     emit({'type': 'response', 'id': message['id'], 'command': message['type'], 'success': True, 'data': data})
 
+session_file = Path(sys.argv[sys.argv.index('--session') + 1]) if '--session' in sys.argv else None
+session_id = 'compat-offline-session'
+if session_file:
+    if session_file.exists() and session_file.stat().st_size:
+        session_id = json.loads(session_file.read_text().splitlines()[0])['id']
+    else:
+        session_id = str(uuid.uuid4())
+        session_file.write_text(json.dumps({'type': 'session', 'version': 3, 'id': session_id, 'cwd': os.getcwd()}) + '\n')
 log('spawn')
 for line in sys.stdin:
     msg = json.loads(line)
@@ -44,7 +53,7 @@ for line in sys.stdin:
             if text != 'compat-hold':
                 emit({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': 'compat-offline-session', 'uuid': 'compat-result', 'result': 'compat-reply:' + text})
     elif kind == 'get_state':
-        reply(msg, {'sessionId': 'compat-offline-session', 'model': {'provider': 'offline', 'id': 'fixture'}, 'thinkingLevel': 'off'})
+        reply(msg, {'sessionId': session_id, 'model': {'provider': 'offline', 'id': 'fixture'}, 'thinkingLevel': 'off'})
     elif kind == 'prompt':
         text = msg['message']
         log('prompt', text=text)

@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
 };
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use paseo_protocol::{AgentSnapshotRuntimeInfo, AgentStreamEvent};
 use serde_json::{Value, json};
 use tokio::{
@@ -23,6 +24,13 @@ enum Command {
     Send {
         message: String,
         reply: oneshot::Sender<Result<PiTurn, ProviderError>>,
+    },
+    Rewind {
+        message_id: String,
+        reply: Reply,
+    },
+    ReadHistory {
+        reply: oneshot::Sender<Result<crate::contract::NativePromptHistory, ProviderError>>,
     },
     Request {
         kind: &'static str,
@@ -60,6 +68,36 @@ impl PiSessionControl {
                 fields,
                 reply,
             })
+            .await
+            .map_err(|_| ProviderError::TaskStopped)?;
+        rx.await.map_err(|_| ProviderError::TaskStopped)?
+    }
+
+    /// Rewind before an exact native user entry, retaining the same session file and identity.
+    /// Only a confirmed navigation returns a cut. Timeout/protocol errors leave the outcome
+    /// unknown and close the native process; the caller must recover before retiring rows.
+    pub async fn rewind_conversation(
+        &self,
+        message_id: impl Into<String>,
+    ) -> Result<Value, ProviderError> {
+        let (reply, rx) = oneshot::channel();
+        self.commands
+            .send(Command::Rewind {
+                message_id: message_id.into(),
+                reply,
+            })
+            .await
+            .map_err(|_| ProviderError::TaskStopped)?;
+        rx.await.map_err(|_| ProviderError::TaskStopped)?
+    }
+
+    /// Full persisted active ancestry, serialized against all native mutations.
+    pub async fn read_prompt_history(
+        &self,
+    ) -> Result<crate::contract::NativePromptHistory, ProviderError> {
+        let (reply, rx) = oneshot::channel();
+        self.commands
+            .send(Command::ReadHistory { reply })
             .await
             .map_err(|_| ProviderError::TaskStopped)?;
         rx.await.map_err(|_| ProviderError::TaskStopped)?
@@ -116,30 +154,56 @@ impl PiSession {
                 "persistent sessions require RPC mode".into(),
             ));
         }
-        let mut process = PiProcess::spawn(&PiLaunch::build(executable, &config)?, &limits)?;
-        let state = match process
-            .request("open-state", "get_state", limits.request_timeout)
-            .await
-        {
-            Ok(state) => state,
-            Err(error) => {
-                process.shutdown(false, limits.shutdown_grace).await;
-                return Err(error);
-            }
-        };
-        let (info_tx, info) = watch::channel(RuntimeInfo::from_state(&state));
+        // Only persistent actors need the bridge; leave one-shot and catalog launches unchanged.
+        let mut extension = tempfile::Builder::new().suffix(".mjs").tempfile()?;
+        std::io::Write::write_all(&mut extension, PI_REWIND_EXTENSION.as_bytes())?;
+        let mut launch = PiLaunch::build(executable, &config)?;
+        launch
+            .args
+            .extend(["--extension".into(), extension.path().as_os_str().into()]);
+        let process = PiProcess::spawn(&launch, &limits)?;
+        let (info_tx, info) = watch::channel(RuntimeInfo::default());
         let (commands, rx) = mpsc::channel(limits.event_capacity);
-        let (stop, stopped) = watch::channel(false);
+        let (stop, mut stopped) = watch::channel(false);
+        let (ready, initialized) = oneshot::channel();
         let pid = process.pid();
-        let task = tokio::spawn(run(
-            process,
-            config.home.join(".paseo/paseo-attachments"),
-            limits,
-            rx,
-            stopped,
-            info_tx,
-        ));
-        Ok(Self {
+        let attachment_dir = config.home.join(".paseo/paseo-attachments");
+        // The actor owns the process before the first await. Dropping/canceling
+        // open sends stop through the temporary owner below and still joins
+        // bounded teardown, including adopted descendants during a handshake.
+        let actor_config = config.clone();
+        let task = tokio::spawn(async move {
+            let _extension = extension;
+            let mut process = process;
+            let state = tokio::select! {
+                biased;
+                _ = stop_signal(&mut stopped) => Err(ProviderError::TaskStopped),
+                result = process.request("open-state", "get_state", limits.request_timeout) => result,
+            };
+            match state {
+                Ok(state) => {
+                    info_tx.send_replace(RuntimeInfo::from_state(&state));
+                    if ready.send(Ok(())).is_ok() {
+                        return run(
+                            process,
+                            actor_config,
+                            attachment_dir,
+                            limits,
+                            rx,
+                            stopped,
+                            info_tx,
+                        )
+                        .await;
+                    }
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
+            }
+            process.shutdown(false, limits.shutdown_grace).await;
+            Err(ProviderError::TaskStopped)
+        });
+        let mut session = Self {
             control: PiSessionControl {
                 commands,
                 stop,
@@ -149,7 +213,12 @@ impl PiSession {
             result: None,
             pid,
             config,
-        })
+        };
+        if let Err(error) = initialized.await.unwrap_or(Err(ProviderError::TaskStopped)) {
+            let _ = session.close().await;
+            return Err(error);
+        }
+        Ok(session)
     }
 
     pub fn pid(&self) -> u32 {
@@ -234,14 +303,33 @@ impl Drop for PiSession {
 /// saturated stream never blocks cleanup and emits exactly one terminal after draining.
 pub struct PiTurn {
     id: String,
+    admission: oneshot::Receiver<Result<Value, ProviderError>>,
     rx: mpsc::Receiver<ProviderEvent>,
     status: watch::Receiver<Option<TurnStatus>>,
+    prompt_identity: watch::Receiver<Option<String>>,
     terminal_seen: bool,
     protocol: PiProtocolAdapter,
     protocol_pending: VecDeque<AgentStreamEvent>,
 }
 
 impl PiTurn {
+    /// Native prompt acknowledgement, independent of streamed output and queue pressure.
+    pub async fn wait_started(&mut self) -> Result<(), ProviderError> {
+        let data = (&mut self.admission)
+            .await
+            .map_err(|_| ProviderError::TaskStopped)??;
+        if data["agentInvoked"] == false {
+            return Err(ProviderError::Rpc("Pi prompt started no turn".into()));
+        }
+        Ok(())
+    }
+
+    /// First exact native user entry captured for this send. Steers never replace it.
+    /// A separate watch keeps identity available even when the event queue is full.
+    pub fn prompt_identity(&self) -> watch::Receiver<Option<String>> {
+        self.prompt_identity.clone()
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -274,6 +362,7 @@ struct Active {
     id: String,
     tx: mpsc::Sender<ProviderEvent>,
     status: watch::Sender<Option<TurnStatus>>,
+    prompt_identity: watch::Sender<Option<String>>,
     translator: PiEventTranslator,
     queued: VecDeque<ProviderEvent>,
     interrupted: Option<Instant>,
@@ -307,6 +396,53 @@ struct Pending {
     deadline: Instant,
 }
 
+const PI_REWIND_EXTENSION: &str = r#"
+export default function(pi) {
+  const submitted = [];
+  function capture(ctx) {
+    const entries = ctx.sessionManager.getEntries();
+    for (let i = 0; i < submitted.length; i++) {
+      const entry = entries.find(e => e.type === "message" && e.message === submitted[i]);
+      if (!entry) continue;
+      submitted.splice(i--, 1);
+      ctx.ui.notify("paseo_submitted_user_entry " + JSON.stringify({ id: entry.id }), "info");
+    }
+  }
+  pi.on("message_end", event => {
+    if (event.message?.role === "user") submitted.push(event.message);
+  });
+  pi.on("message_start", (event, ctx) => {
+    if (event.message?.role === "assistant") capture(ctx);
+  });
+  pi.on("turn_end", (_event, ctx) => capture(ctx));
+  pi.on("agent_end", (_event, ctx) => capture(ctx));
+  pi.registerCommand("paseo_rewind", { handler: async (args, ctx) => {
+    const { targetId, requestId } = JSON.parse(Buffer.from(args, "base64url").toString("utf8"));
+    let result;
+    let notApplied = true;
+    try {
+      if (!ctx.isIdle() || ctx.hasPendingMessages()) throw new Error("Pi session is not idle");
+      if (!ctx.sessionManager.getSessionFile()) throw new Error("Pi session is not persistent");
+      const target = ctx.sessionManager.getEntries().find(e =>
+        e.id === targetId && e.type === "message" && e.message?.role === "user");
+      if (!target) throw new Error("RewindNotAppliedError: user entry not found");
+      const oldLeaf = ctx.sessionManager.getLeafId();
+      notApplied = false;
+      const navigation = await ctx.navigateTree(target.id, { summarize: false });
+      if (navigation.cancelled) {
+        notApplied = ctx.sessionManager.getLeafId() === oldLeaf;
+        throw new Error("RewindNotAppliedError: navigation was cancelled");
+      }
+      if (ctx.sessionManager.getLeafId() !== (target.parentId ?? null))
+        throw new Error("Pi rewind navigation was not confirmed");
+      pi.appendEntry("paseo_rewind", { targetId });
+      result = { ok: true, cut: { kind: "at_target" } };
+    } catch (error) { result = { ok: false, notApplied, error: String(error.message ?? error) }; }
+    ctx.ui.notify("paseo_rewind_result " + JSON.stringify({ requestId, ...result }), "info");
+  }});
+}
+"#;
+
 async fn stop_signal(stop: &mut watch::Receiver<bool>) {
     if *stop.borrow_and_update() {
         return;
@@ -316,6 +452,7 @@ async fn stop_signal(stop: &mut watch::Receiver<bool>) {
 
 async fn run(
     mut process: PiProcess,
+    config: SessionConfig,
     attachment_dir: PathBuf,
     limits: ProviderLimits,
     mut commands: mpsc::Receiver<Command>,
@@ -370,32 +507,96 @@ async fn run(
                 sequence += 1;
                 let id = format!("rpc-{sequence}");
                 match command {
+                    Command::Rewind { message_id, reply } => {
+                        if active.is_some() || !pending.is_empty() {
+                            let _ = reply.send(Err(ProviderError::Rpc("Pi session is busy".into()))); continue;
+                        }
+                        let payload = URL_SAFE_NO_PAD.encode(json!({"targetId":message_id, "requestId":id}).to_string());
+                        let frame = json!({"id":id, "type":"prompt", "message":format!("/paseo_rewind {payload}")});
+                        if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
+                            let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
+                        }
+                        // No turn/pending requests exist: serialize capture, navigation and its
+                        // durable marker without losing streaming events or accepting another send.
+                        let result = tokio::select! {
+                            biased;
+                            _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
+                            result = timeout(limits.request_timeout, async {
+                                process.send(&frame).await?;
+                                let mut acknowledged = false;
+                                let mut confirmed = None;
+                                while let Some(frame) = process.next().await? {
+                                    if frame["type"] == "response" && frame["id"] == id {
+                                        if frame["success"] != true {
+                                            return Err(ProviderError::Protocol("Pi rewind command failed; outcome unknown".into()));
+                                        }
+                                        acknowledged = true;
+                                    }
+                                    if frame["type"] == "extension_ui_request" && frame["method"] == "notify"
+                                        && let Some(data) = frame["message"].as_str().and_then(|s| s.strip_prefix("paseo_rewind_result "))
+                                    {
+                                        let result: Value = serde_json::from_str(data).map_err(|_| ProviderError::InvalidFrame)?;
+                                        if result["requestId"] != id { continue; }
+                                        confirmed = Some(if result["ok"] == true && result["cut"] == json!({"kind":"at_target"}) {
+                                            Ok(result["cut"].clone())
+                                        } else if result["ok"] == false && result["notApplied"] == true {
+                                            Err(ProviderError::Rpc("RewindNotAppliedError: Pi navigation rejected".into()))
+                                        } else {
+                                            Err(ProviderError::Protocol("Pi rewind was not confirmed; outcome unknown".into()))
+                                        });
+                                    }
+                                    if acknowledged && let Some(result) = confirmed.take() { return result; }
+                                }
+                                Err(ProviderError::EarlyExit(process.exit_code()))
+                            }) => result.unwrap_or(Err(ProviderError::Timeout)),
+                        };
+                        let fatal = result.as_ref().err().filter(|e| !matches!(e, ProviderError::Rpc(_))).cloned();
+                        let _ = reply.send(result);
+                        if let Some(error) = fatal { failure = Some(error); break; }
+                    }
+                    Command::ReadHistory { reply } => {
+                        let persistence = config.session_file.clone().zip(info.borrow().session_id.clone());
+                        let result = if active.is_some() || !pending.is_empty() {
+                            Err(ProviderError::Rpc("Pi session is busy".into()))
+                        } else if let Some((path, session_id)) = persistence {
+                            tokio::select! {
+                                biased;
+                                _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
+                                result = timeout(limits.request_timeout, crate::pi_history::read(path, session_id, config.cwd.clone())) => result.unwrap_or(Err(ProviderError::Timeout)),
+                            }
+                        } else {
+                            Err(ProviderError::Config("Pi has no persistent identity".into()))
+                        };
+                        let _ = reply.send(result);
+                    }
                     Command::Send { message, reply } => {
                         if active.is_some() { let _ = reply.send(Err(ProviderError::Rpc("Pi session already has an active turn".into()))); continue; }
                         let turn_id = format!("pi-{}-{sequence}", process.pid());
                         let (tx, rx) = mpsc::channel(limits.event_capacity);
                         let (status, status_rx) = watch::channel(None);
+                        let (prompt_identity, prompt_identity_rx) = watch::channel(None);
                         let mut protocol = PiProtocolAdapter::new(attachment_dir.clone());
                         protocol.set_turn_id(turn_id.clone());
                         let started = AgentStreamEvent::TurnStarted(Box::new(paseo_protocol::AgentStreamEventTurnStarted {
                             r#type: paseo_protocol::AgentStreamEventTurnStartedType::TurnStarted,
                             provider: "pi".into(), turn_id: turn_id.clone().into(),
                         }));
-                        let turn = PiTurn { id: turn_id.clone(), rx, status: status_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
+                        let (ack, admission) = oneshot::channel();
+                        let turn = PiTurn { id: turn_id.clone(), admission, rx, status: status_rx, prompt_identity: prompt_identity_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
                         let frame = json!({"id":id, "type":"prompt", "message":message, "streamingBehavior":"followUp"});
                         if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
                             let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
                         }
-                        active = Some(Active { id: id.clone(), tx, status, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None });
+                        active = Some(Active { id: id.clone(), tx, status, prompt_identity, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None });
                         let sent = tokio::select! {
                             biased;
                             _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
                             result = timeout(limits.request_timeout, process.send(&frame)) => result.unwrap_or(Err(ProviderError::Timeout)),
                         };
                         if let Err(error) = sent { let _ = reply.send(Err(error.clone())); failure = Some(error); break; }
-                        // The Pi prompt response is routed independently of the stream. Its ack
-                        // confirms invocation; a rejection becomes a failed terminal on this turn.
-                        let (ack, _) = oneshot::channel();
+                        // Expose the prompt acknowledgement separately from the stream:
+                        // ordinary persistent callers keep their existing early PiTurn,
+                        // while transactional callers can await actual native admission.
                         pending.insert(id, Pending { kind: "prompt", reply: ack, deadline: Instant::now() + limits.request_timeout });
                         let _ = reply.send(Ok(turn));
                     }
@@ -446,6 +647,20 @@ async fn run(
                         }
                     }
                     Ok(Some(frame)) => {
+                        if frame["type"] == "extension_ui_request" && frame["method"] == "notify"
+                            && let Some(payload) = frame["message"].as_str().and_then(|s| s.strip_prefix("paseo_submitted_user_entry "))
+                        {
+                            let entry = serde_json::from_str::<Value>(payload).ok();
+                            let id = entry.as_ref().and_then(|e| e["id"].as_str()).filter(|id| !id.is_empty() && id.len() <= 1024);
+                            let Some(id) = id else {
+                                failure = Some(ProviderError::Protocol("Invalid Pi prompt identity".into()));
+                                break;
+                            };
+                            if let Some(turn) = &active && turn.prompt_identity.borrow().is_none() {
+                                turn.prompt_identity.send_replace(Some(id.to_owned()));
+                            }
+                            continue;
+                        }
                         if frame["type"] == "thinking_level_changed" {
                             let mut state = info.borrow().clone(); state.thinking_option_id = frame["level"].as_str().map(str::to_owned); info.send_replace(state);
                         }
@@ -487,7 +702,10 @@ async fn run(
             Command::Send { reply, .. } => {
                 let _ = reply.send(Err(error.clone()));
             }
-            Command::Request { reply, .. } => {
+            Command::ReadHistory { reply } => {
+                let _ = reply.send(Err(error.clone()));
+            }
+            Command::Rewind { reply, .. } | Command::Request { reply, .. } => {
                 let _ = reply.send(Err(error.clone()));
             }
         }

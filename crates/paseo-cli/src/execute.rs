@@ -382,6 +382,12 @@ pub async fn execute(
             return crate::lifecycle::start(&target, *timeout, listen.as_deref(), false, &global)
                 .await;
         }
+        Command::Daemon {
+            command: DaemonCommand::SetPassword { remove },
+        } => {
+            let value = crate::password::execute(&target, auth_home, *remove).await?;
+            return data_output(value, vec!["daemon".into()], &[], &global);
+        }
         Command::Status
         | Command::Daemon {
             command: DaemonCommand::Status,

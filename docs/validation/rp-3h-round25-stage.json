@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §41",
+  "revision": "working tree after 15950b6",
+  "scope": "internal Codex native chat rewind only; public rewind and timelineRewindOperations remain disabled",
+  "passed": true,
+  "oracle": {"reference": "@getpaseo/server 0.21.0", "cases": 39, "check": "passed"},
+  "rust": {
+    "provider_tests": 93,
+    "native_oracle_vectors": 36,
+    "native_runtime_cases": 6,
+    "clippy": "passed",
+    "fmt": "passed"
+  },
+  "coverage": [
+    "legacy thread/read plus fork/rollback",
+    "modern and paginated fork-before-turn",
+    "shared native turn cut and retainedMessageId",
+    "malformed/typed responses and bounded history/cursor rejection",
+    "source handle preserved on known failures",
+    "native continuation uses forked handle",
+    "timeout, caller cancellation, process-group cleanup, and blocked event FIFO"
+  ],
+  "network": "none; isolated offline JSONL peer",
+  "external_models": false,
+  "production_access": false,
+  "limitations": [
+    "No daemon public RPC or server_info feature was opened.",
+    "Manager persistence/retirement and Pi/Claude provider rewind remain later stages.",
+    "The 3 vectors requiring manager rebind or non-helper history behavior remain reference-only."
+  ]
+}

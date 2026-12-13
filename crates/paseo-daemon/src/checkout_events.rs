@@ -19,6 +19,8 @@ use tokio::sync::watch;
 #[derive(Default)]
 struct Owner {
     wanted: bool,
+    server_info: bool,
+    children: bool,
     last: HashMap<String, Value>,
 }
 #[derive(Default)]
@@ -28,7 +30,29 @@ struct Owners {
     subscriptions: HashMap<String, Owner>,
     legacy_last: HashMap<String, Value>,
     demand: Option<CheckoutObservation>,
+    child_caps: ChildCapabilities,
 }
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ChildCapabilities {
+    pub provider_subagents: bool,
+    pub projected: bool,
+    pub notifications: bool,
+    pub switches: bool,
+}
+
+impl ChildCapabilities {
+    fn allows(&self, message: &Value) -> bool {
+        message["payload"]["kind"] != "timeline"
+            || (self.projected
+                && match message["payload"]["item"]["type"].as_str() {
+                    Some("notification") => self.notifications,
+                    Some("provider_switch") => self.switches,
+                    Some("plugin") => false,
+                    _ => true,
+                })
+    }
+}
+
 pub(crate) struct CheckoutEvents {
     owners: Arc<Mutex<Owners>>,
 }
@@ -82,6 +106,43 @@ impl CheckoutEvents {
         });
     }
 
+    pub fn start_children(
+        &self,
+        mut events: tokio::sync::broadcast::Receiver<Arc<Value>>,
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+        caps: ChildCapabilities,
+    ) {
+        self.owners.lock().unwrap().child_caps = caps;
+        let owners = self.owners.clone();
+        let mut stop = stopping.subscribe();
+        tokio::spawn(async move {
+            loop {
+                let message = tokio::select! {
+                    biased;
+                    _ = stop.changed() => break,
+                    event = events.recv() => match event {
+                        Ok(message) => message,
+                        // Child deltas cannot be reconciled like checkout snapshots.
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            stopping.send_replace(true);
+                            break;
+                        },
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                };
+                let owners = owners.lock().unwrap();
+                if owners.closed || *stop.borrow() {
+                    break;
+                }
+                if emit_child(&owners, &output, &message).is_err() {
+                    stopping.send_replace(true);
+                    break;
+                }
+            }
+        });
+    }
+
     pub fn control(
         &self,
         pipeline: &CheckoutPipeline,
@@ -103,9 +164,13 @@ impl CheckoutEvents {
             )
         } else {
             let events = request["events"].as_array().expect("validated event list");
-            if events.iter().any(|event| event != "checkout_status_update") {
+            if events.iter().any(|event| {
+                event != "checkout_status_update"
+                    && event != "status.server_info"
+                    && event != "agent.provider_subagents.update"
+            }) {
                 return Err(DispatchError::unsupported(
-                    "Only checkout status events are integrated",
+                    "Requested event family is not integrated",
                 ));
             }
             if !owners.legacy && owners.subscriptions.len() >= 32 {
@@ -121,7 +186,11 @@ impl CheckoutEvents {
             owners.subscriptions.insert(
                 id.clone(),
                 Owner {
-                    wanted: !events.is_empty(),
+                    wanted: events.iter().any(|event| event == "checkout_status_update"),
+                    server_info: events.iter().any(|event| event == "status.server_info"),
+                    children: events
+                        .iter()
+                        .any(|event| event == "agent.provider_subagents.update"),
                     ..Owner::default()
                 },
             );
@@ -148,6 +217,29 @@ impl CheckoutEvents {
         result
     }
 
+    pub fn emit_server_info(&self, output: &SessionOutput, message: Value) -> Result<()> {
+        let owners = self.owners.lock().unwrap();
+        if owners.closed {
+            return Ok(());
+        }
+        if owners.legacy {
+            output
+                .try_send(message)
+                .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+        } else {
+            for (id, owner) in &owners.subscriptions {
+                if owner.server_info {
+                    let mut tagged = message.clone();
+                    tagged["payload"]["subscriptionId"] = json!(id);
+                    output
+                        .try_send(tagged)
+                        .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn shutdown(&self) {
         let mut owners = self.owners.lock().unwrap();
         owners.closed = true;
@@ -155,6 +247,35 @@ impl CheckoutEvents {
         owners.legacy_last.clear();
         owners.demand.take();
     }
+}
+
+fn emit_child(owners: &Owners, output: &SessionOutput, message: &Value) -> Result<()> {
+    if owners.closed || !owners.child_caps.allows(message) {
+        return Ok(());
+    }
+    if owners.legacy {
+        let explicit = owners
+            .subscriptions
+            .values()
+            .filter(|owner| owner.children)
+            .count();
+        for _ in 0..explicit.max(usize::from(owners.child_caps.provider_subagents)) {
+            output
+                .try_send(message.clone())
+                .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+        }
+    } else {
+        for (id, owner) in &owners.subscriptions {
+            if owner.children {
+                let mut tagged = message.clone();
+                tagged["payload"]["subscriptionId"] = json!(id);
+                output
+                    .try_send(tagged)
+                    .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn emit_latest(

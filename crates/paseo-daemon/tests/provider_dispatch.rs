@@ -182,6 +182,79 @@ async fn reaped(logs: Vec<Value>) {
     .unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restored_unsupported_provider_options_are_held_without_sending_source_prompt_or_suffix() {
+    let fixture = Fixture::new(1).await;
+    let agent = fixture.create("claude").await;
+    fixture.dispatcher.shutdown().await;
+    let queue_path = fixture.home.path().join("agent-queues").join(format!(
+        "{}.json",
+        paseo_storage::request_fingerprint(&json!(agent))
+    ));
+    let item = |id: &str, seq: u64| {
+        json!({
+            "id":id,"seq":seq,"enqueued_at":"2026-01-01T00:00:00.000Z",
+            "text":"must not reach the source provider","message_id":id,"images":[],
+            "fingerprint":format!("fp-{id}"),"sender":{"kind":"user"},
+            "held":false,"dispatching":false,"urgent":false
+        })
+    };
+    let mut switched = item("switch", 1);
+    switched["provider_switch"] =
+        json!({"provider":"pi","model":null,"providerOptions":{"unsupported":true}});
+    paseo_storage::write_json_atomic(
+        &queue_path,
+        &json!({
+            "next_seq":3,"items":[switched,item("suffix",2)]
+        }),
+    )
+    .unwrap();
+    let reopened =
+        SessionDispatcher::open_with_providers(fixture.home.path(), fixture.config.clone())
+            .await
+            .unwrap();
+    let features = reopened.initial_state();
+    assert_eq!(features["payload"]["features"]["providerSwitching"], true);
+    let response = reopened
+        .dispatch(json!({
+            "type":"agent.queue.promote.request","requestId":"promote-switch",
+            "agentId":agent,"messageId":"switch","activeTurnBehavior":"interrupt"
+        }))
+        .await;
+    assert_eq!(response["payload"]["promoted"], false, "{response}");
+    let queue = reopened
+        .dispatch(json!({
+            "type":"agent.queue.sync.request","requestId":"read-switch",
+            "args":{"agentId":agent}
+        }))
+        .await;
+    let entries = queue["payload"]["snapshot"]["items"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(entry["value"]["held"], true);
+        assert_eq!(entry["value"]["state"], "queued");
+    }
+    assert_eq!(
+        entries[0]["value"]["providerSwitch"],
+        json!({"provider":"pi","model":null,"providerOptions":{"unsupported":true}})
+    );
+    assert_eq!(queue["payload"]["snapshot"]["meta"]["held"], true);
+    assert!(fixture.logs("prompt").await.is_empty());
+    assert!(fixture.logs("spawn").await.is_empty());
+    let state = reopened
+        .dispatch(json!({
+            "type":"fetch_agent_request","requestId":"inspect-switch","agentId":agent
+        }))
+        .await;
+    assert_eq!(state["payload"]["agent"]["provider"], "claude");
+    assert_eq!(state["payload"]["agent"]["status"], "idle");
+    reopened.shutdown().await;
+    let persisted: Value =
+        serde_json::from_slice(&tokio::fs::read(queue_path).await.unwrap()).unwrap();
+    assert_eq!(persisted["items"][0]["provider_switch"]["provider"], "pi");
+    assert_eq!(persisted["items"][1]["held"], true);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn all_three_real_process_adapters_deliver_durable_turns_over_websocket() {
     let fixture = Fixture::new(3).await;
@@ -463,7 +536,7 @@ async fn default_interrupt_waits_for_old_group_cleanup_before_starting_replaceme
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn failed_startup_is_idle_and_its_uncertain_durable_admission_never_reexecutes() {
+async fn failed_startup_is_error_and_its_uncertain_durable_admission_never_reexecutes() {
     let mut fixture = Fixture::new(1).await;
     fixture.config.pi = fixture.home.path().join("pi-missing");
     fixture.dispatcher =
@@ -477,7 +550,9 @@ async fn failed_startup_is_idle_and_its_uncertain_durable_admission_never_reexec
         .await;
     assert_eq!(failed["type"], "send_agent_message_response");
     assert_eq!(failed["payload"]["accepted"], false);
-    fixture.wait_idle(&agent).await;
+    let failed_record = fixture.dispatcher.storage().agents.get(&agent).unwrap();
+    assert_eq!(failed_record.last_status, "error");
+    assert_eq!(failed_record.extra["lastError"], "Provider turn failed");
     assert_eq!(fixture.logs("spawn").await.len(), 0);
     assert_eq!(
         fixture
@@ -529,12 +604,10 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
         .dispatch(send(&b, "limited", "never run"))
         .await;
     assert_eq!(full["payload"]["accepted"], false);
-    for option in ["steer"] {
-        let mut request = send(&a, option, "never run");
-        request["activeTurnBehavior"] = json!(option);
-        let response = fixture.dispatcher.dispatch(request).await;
-        assert_eq!(response["payload"]["accepted"], false);
-    }
+    let mut request = send(&a, "unsupported-session-mode", "never run");
+    request["sessionMode"] = json!("plan");
+    let response = fixture.dispatcher.dispatch(request).await;
+    assert_eq!(response["payload"]["accepted"], false);
     assert!(
         fixture
             .dispatcher
@@ -557,7 +630,7 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
+async fn queued_turns_drain_in_fifo_order_with_idempotency_and_stop_holds() {
     let fixture = Fixture::new(1).await;
     let agent = fixture.create("pi").await;
     let gate = fixture.home.path().join("turn1.gate");
@@ -600,15 +673,16 @@ async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
     accepted(&r3);
     assert_eq!(r3["payload"]["deliveryStatus"], "queued", "{r3}");
 
-    // Release turn 1 -> turn 2 and turn 3 drain automatically in FIFO order, reusing max_processes=1.
+    // Node dispatches compatible FIFO entries together, retaining each message's receipt.
     tokio::fs::write(&gate, b"go").await.unwrap();
-    let prompts = fixture.wait_logs("prompt", 3).await;
+    let prompts = fixture.wait_logs("prompt", 2).await;
     assert_eq!(prompts[0]["text"], first_text);
-    assert_eq!(prompts[1]["text"], "second queued");
-    assert_eq!(prompts[2]["text"], "third queued");
+    let batch = prompts[1]["text"].as_str().unwrap();
+    assert!(batch.find("second queued").unwrap() < batch.find("third queued").unwrap());
+    assert!(batch.contains("message-id=\"q-2\"") && batch.contains("message-id=\"q-3\""));
     fixture.wait_idle(&agent).await;
 
-    // Cancel clears pending queued turns so they never execute later.
+    // Stop retains pending entries as held: they must neither drain nor vanish.
     accepted(
         &fixture
             .dispatcher
@@ -629,7 +703,18 @@ async fn queued_turns_drain_in_fifo_order_with_idempotency_and_cancel_clear() {
     assert_eq!(cancel["type"], "cancel_agent_response", "{cancel}");
     fixture.wait_idle(&agent).await;
     sleep(Duration::from_millis(80)).await;
-    assert_eq!(fixture.logs("prompt").await.len(), 4);
+    assert_eq!(fixture.logs("prompt").await.len(), 3);
+    let queue=fixture.dispatcher.dispatch(json!({"type":"agent.queue.sync.request","requestId":"list-held","args":{"agentId":agent}})).await;
+    assert_eq!(
+        queue["payload"]["snapshot"]["meta"]["held"], true,
+        "{queue}"
+    );
+    assert_eq!(
+        queue["payload"]["snapshot"]["items"][0]["value"]["id"],
+        "q-drop"
+    );
+    let withdrawn=fixture.dispatcher.dispatch(json!({"type":"agent.queue.withdraw.request","requestId":"withdraw-held","agentId":agent,"messageId":"q-drop"})).await;
+    assert_eq!(withdrawn["payload"]["withdrawn"], true, "{withdrawn}");
     reaped(descendants).await;
     fixture.dispatcher.shutdown().await;
     reaped(fixture.logs("spawn").await).await;

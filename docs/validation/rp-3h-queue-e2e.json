@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "prd": "docs/prd/rp-3h-latest-v021-compat.md §11–12",
+  "reference": "@getpaseo/* 0.21.0 (read only)",
+  "queue_stage": {
+    "unit": {"passed": 4, "failed": 0},
+    "build": "cargo build --locked -p paseo-cli -p paseo-daemon -j 1: exit 0",
+    "e2e": {"node_cases": 12, "rust_cases": 12, "differential_equal": true},
+    "covers": ["initial snapshot", "continuous sequence", "idempotent enqueue", "withdraw", "unknown item", "delta removal", "stop retains held queue", "FIFO prefix promotion", "drain", "promote missing", "subscription release", "no updates after release"],
+    "sdk": "Real v0.21 SDK create/send/cancel; strict public queue wire. SDK queue observation remains gated until ownedSubscriptions completes.",
+    "feature_changes": []
+  },
+  "safety": {"home": "isolated temporary", "network": "random loopback", "external_model_usage": false, "production_access": false},
+  "logs": "target/rp-3h-round5/{queue-unit,build,queue-e2e}.log"
+}

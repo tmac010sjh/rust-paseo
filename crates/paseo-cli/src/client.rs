@@ -109,15 +109,27 @@ fn equivalent(a: &str, b: &str) -> bool {
 
 impl Client {
     pub async fn connect(target: &DaemonTarget, auth_home: &Path) -> Result<Self, CliError> {
+        Self::connect_with_preference(target, auth_home, false).await
+    }
+
+    pub(crate) async fn connect_with_preference(
+        target: &DaemonTarget,
+        auth_home: &Path,
+        prefer_local: bool,
+    ) -> Result<Self, CliError> {
         timeout(
             Duration::from_secs(5),
-            Self::connect_inner(target, auth_home),
+            Self::connect_inner(target, auth_home, prefer_local),
         )
         .await
         .map_err(|_| CliError::new("CONNECT_TIMEOUT", "Daemon connection timed out"))?
     }
 
-    async fn connect_inner(target: &DaemonTarget, auth_home: &Path) -> Result<Self, CliError> {
+    async fn connect_inner(
+        target: &DaemonTarget,
+        auth_home: &Path,
+        prefer_local: bool,
+    ) -> Result<Self, CliError> {
         let address = endpoint(target)?;
         let (url, stream): (String, Box<dyn Io>) = if let Some(path) = unix_path(&address) {
             (
@@ -180,7 +192,7 @@ impl Client {
         {
             hello["auth"] = json!({"kind":"password","password":password});
         }
-        if hello.get("auth").is_none() {
+        if hello.get("auth").is_none() || prefer_local {
             let home = match target {
                 DaemonTarget::Local { home } => home.as_path(),
                 _ => auth_home,

@@ -16,7 +16,10 @@ const [crypto, noise, records, secure, legacy] = await Promise.all([
 ]);
 const wireBase64 = await load('base64.js');
 const packageInfo = JSON.parse(await readFile(path.join(dist, '../package.json'), 'utf8'));
-if (packageInfo.version !== '0.18.2') throw new Error('the compatibility baseline must be @getpaseo/relay v0.18.2');
+const expectedVersion = process.env.PASEO_RELAY_VERSION ?? '0.18.2';
+if (!['0.18.2', '0.21.0'].includes(expectedVersion) || packageInfo.version !== expectedVersion) {
+  throw new Error(`expected read-only @getpaseo/relay v${expectedVersion}`);
+}
 const binary = process.argv[2];
 if (!binary) throw new Error('usage: node node_interop.mjs /absolute/path/to/paseo-relay-interop');
 const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -62,6 +65,7 @@ const { x25519 } = await import(pathToFileURL(require.resolve('@noble/curves/ed2
 let vectorCount = 0;
 let frameCount = 0;
 let caseCount = 0;
+const wireOpcodes = { node_text: 0, node_binary: 0, rust_text: 0, rust_binary: 0 };
 
 async function vectors() {
   const v = await rpc({ op: 'vectors' });
@@ -167,12 +171,18 @@ async function liveCase(nodeRole, mode, rustLegacy = false) {
     await channel.send(appValue(frame));
     const outbound = t.sent.shift();
     check(outbound !== undefined, 'Node emitted a record');
+    const nodeBinary = frame.kind === 'binary' || (mode === 'protected' && packageInfo.version === '0.21.0');
+    check((outbound.binary !== undefined) === nodeBinary, 'Node version-specific ciphertext opcode');
+    wireOpcodes[nodeBinary ? 'node_binary' : 'node_text']++;
     const actualLength = outbound.text !== undefined ? Buffer.byteLength(outbound.text) : bytes(outbound.binary).length;
     check(channel.outboundWireByteLength(appValue(frame)) === actualLength, 'Node outbound sizing');
     const decoded = await rpc({ op: 'wire', wire: outbound });
     check(decoded.frame?.kind === frame.kind && decoded.frame?.data === frame.data, 'Node to Rust application frame');
     const encoded = await rpc({ op: 'send', frame });
     check(!encoded.error, 'Rust encrypted frame');
+    const rustBinary = mode === 'protected' || frame.kind === 'binary';
+    check((encoded.wire.binary !== undefined) === rustBinary, 'Rust v0.21 ciphertext opcode, legacy unchanged');
+    wireOpcodes[rustBinary ? 'rust_binary' : 'rust_text']++;
     const encodedLength = encoded.wire.text !== undefined ? Buffer.byteLength(encoded.wire.text) : bytes(encoded.wire.binary).length;
     check(encoded.length === encodedLength, 'Rust outbound sizing');
     await t.onmessage(inbound(encoded.wire));
@@ -204,12 +214,20 @@ async function base64OnlyAndPolicy() {
   const ready = JSON.parse(accepted.wire.text);
   eq(i.readMessage(bytes(ready.protected.message)), [1,0], 'authenticated selection overrides outer capabilities');
   const keys = i.split();
-  const frame = { kind: 'binary', data: b64(Buffer.from('valid binary UTF-8')) };
-  const encoded = await rpc({ op: 'send', frame });
-  check(encoded.wire.text !== undefined, 'binary on base64-only wire');
-  const decoded = records.decodeProtectedRecord(bytes(encoded.wire.text), keys.receive);
-  check(decoded.kind === 'binary', 'kind protected on text wire');
-  eq(decoded.data, bytes(frame.data), 'base64-only payload');
+  for (const frame of [
+    { kind: 'binary', data: b64(Buffer.from('valid binary UTF-8')) },
+    { kind: 'text', data: b64(Buffer.from('中文 🦀'.repeat(10000))) },
+  ]) {
+    const encoded = await rpc({ op: 'send', frame });
+    check(encoded.wire.text !== undefined, 'all kinds on base64-only wire');
+    check(encoded.length === Buffer.byteLength(encoded.wire.text), 'base64-only exact budget');
+    const decoded = records.decodeProtectedRecord(bytes(encoded.wire.text), keys.receive);
+    check(decoded.kind === frame.kind, 'kind protected on text wire');
+    eq(decoded.data, bytes(frame.data), 'base64-only payload');
+    const outbound = records.encodeProtectedRecord(frame.kind, bytes(frame.data), keys.send);
+    const received = await rpc({ op: 'wire', wire: { text: b64(outbound) } });
+    check(received.frame?.kind === frame.kind && received.frame?.data === frame.data, 'base64-only Node to Rust');
+  }
   const invalidUTF8 = records.encodeProtectedRecord('text', new Uint8Array([255]), keys.send);
   const rejected = await rpc({ op: 'wire', wire: { text: b64(invalidUTF8) } });
   check(rejected.close?.code === 1011, 'invalid UTF-8 closes daemon');
@@ -250,7 +268,7 @@ try {
   await liveCase('daemon', 'legacy'); // protected hello falls back to old Node daemon
   await liveCase('daemon', 'legacy', true);
   await base64OnlyAndPolicy();
-  console.log(JSON.stringify({ ok: true, reference: `@getpaseo/relay v${packageInfo.version}`, cases: caseCount, application_frames: frameCount, byte_vectors: vectorCount, sizing_cases: 17, base64_cases: 6, transport: 'stdio only', production_access: false }));
+  console.log(JSON.stringify({ ok: true, reference: `@getpaseo/relay v${packageInfo.version}`, cases: caseCount, application_frames: frameCount, byte_vectors: vectorCount, sizing_cases: 17, base64_cases: 6, wire_opcodes: wireOpcodes, binary_ciphertext_disabled_frames: 4, transport: 'stdio only', production_access: false }));
 } finally {
   if (pending) clearTimeout(pending.timer);
   child.stdin.end();

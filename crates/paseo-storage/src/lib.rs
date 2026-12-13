@@ -11,6 +11,16 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
+mod timeline_children;
+mod timeline_claude_rewind;
+pub mod timeline_content;
+mod timeline_control;
+mod timeline_identities;
+mod timeline_payload;
+mod timeline_prompts;
+pub mod timeline_reduce;
+mod timeline_retirement;
+mod timeline_rewind;
 
 pub use agents::{AgentRecord, AgentStorage, LoadIssue};
 pub use atomic::{write_file_atomic, write_json_atomic};
@@ -23,9 +33,23 @@ pub use registry::{
     BranchPatch, BranchPatchFence, BranchPatchResult, JsonRegistry, RegistryChange, RegistryCommit,
 };
 pub use timeline::{TailPage, TimelineEntry, TimelineRow, TimelineStore};
+pub use timeline_children::{TimelineChildren, TimelineChildrenRef};
+pub use timeline_control::{
+    ProviderSwitchInput, ProviderSwitchIntent, ProviderSwitchPhase, TimelineControl,
+    TimelineRewindIntent,
+};
+
+pub use timeline_claude_rewind::{
+    TimelineClaudeRewindInput, TimelineClaudeRewindRedo, TimelineClaudeSession,
+};
+pub use timeline_identities::TimelinePromptIdentityRef;
+pub use timeline_retirement::{TimelineRetirement, TimelineSnapshot};
+
+pub use timeline_rewind::{TimelineRewindCut, TimelineRewindVerdict};
 
 use std::{io, path::Path};
 
+pub const PROJECTED_TIMELINE_PAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const STORAGE_MODULE: &str = "paseo-storage";
 pub type Result<T> = std::result::Result<T, StorageError>;
 
@@ -37,6 +61,16 @@ pub enum StorageError {
     Json(#[from] serde_json::Error),
     #[error("invalid storage value: {0}")]
     Invalid(&'static str),
+    #[error("another timeline provider switch is pending")]
+    TimelineSwitchPending,
+    #[error("another timeline rewind is pending")]
+    TimelineRewindPending,
+    #[error("timeline rewind target not found")]
+    TimelineRewindTarget,
+    #[error("timeline rewind target belongs to a previous provider segment")]
+    TimelineRewindSegmentBoundary,
+    #[error("provider rewind boundary does not match the conversation")]
+    TimelineRewindBoundary,
     #[error("creation request key conflict")]
     RequestConflict,
     #[error("creation resource ID conflict")]

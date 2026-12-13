@@ -168,6 +168,9 @@ impl SessionServer {
                 "shutdown timeout must be positive",
             ));
         }
+        if let Some(store) = admission.password_store() {
+            dispatcher.bind_password_store(store.clone())?;
+        }
         let (ingress, admitted) = RequestIngress::channel(NonZeroUsize::new(256).unwrap());
         let mut transport = LocalServer::bind_with_ingress(
             config.transport.clone(),
@@ -311,20 +314,78 @@ async fn serve_session(
     metrics: Option<Arc<RuntimeMetrics>>,
 ) {
     let _session = metrics.as_ref().map(|metrics| metrics.session());
+    let register = || {
+        dispatcher.connected_clients.register_session(
+            &session.hello,
+            session.peer.clone(),
+            session.revocation.clone(),
+        )
+    };
+    let registration = match &session.password_store {
+        Some(store) => store.admit_current(
+            session.hello.auth_version,
+            session.hello.auth_method == "local_credential",
+            register,
+        ),
+        None => Some(register()),
+    };
+    let Some(registration) = registration else {
+        let reason = if session.hello.auth_method == "unprotected" {
+            "Password required"
+        } else {
+            "Incorrect password"
+        };
+        session.revocation.send_replace(Some(reason));
+        return;
+    };
+    let mut revoked = session.revocation.subscribe();
+    let mut password_status = session
+        .password_store
+        .as_ref()
+        .map(|store| store.status_changes());
+    if revoked.borrow().is_some() {
+        return;
+    }
     if session
         .outbound
-        .try_send(dispatcher.initial_state_with_relay(relay_protected_security))
+        .try_send(session_info(
+            &dispatcher,
+            relay_protected_security,
+            session.hello.auth_method,
+        ))
         .is_err()
     {
         return;
     }
-    let context = crate::session_context::SessionContext::new(
+    let owned = crate::dispatch::OWNED_SUBSCRIPTIONS && session.hello.owned_subscriptions;
+    let context = crate::session_context::SessionContext::with_ownership(
         session.outbound.clone(),
         session.hello.terminal_chunked_replay,
+        owned,
     );
+    let _ = context
+        .timeline_rewind_operations
+        .set(session.hello.timeline_rewind_operations);
+    let _ = context
+        .timeline_provider_switches
+        .set(session.hello.timeline_provider_switches);
+    let _ = context
+        .workspace_waiting_status
+        .set(session.hello.workspace_waiting_status);
+    let _ = context
+        .projected_subagent_timeline
+        .set(session.hello.projected_subagent_timeline);
+    let _ = context
+        .provider_subagents
+        .set(session.hello.provider_subagents);
+    let _ = context
+        .timeline_notifications
+        .set(session.hello.timeline_notifications);
+    let _ = context.client_id.set(registration.id.clone());
+    let _ = context.auth_method.set(session.hello.auth_method);
+    let _ = context.revoked.set(revoked.clone());
     // Match the SDK's ConnectionSubscriptions.restore(): the client's default
     // hello is modern even when it falls back to a broadcast-era server profile.
-    let owned = crate::dispatch::OWNED_SUBSCRIPTIONS && session.hello.owned_subscriptions;
     dispatcher.attach_checkout(&context, !owned);
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
@@ -358,8 +419,18 @@ async fn serve_session(
     // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
     let mut binary_requests = JoinSet::new();
     loop {
+        if revoked.borrow().is_some() {
+            break;
+        }
         tokio::select! {
             biased;
+            _ = revoked.changed() => break,
+            _ = password_status_changed(&mut password_status) => {
+                if context.checkout_events.emit_server_info(
+                    &context.outbound,
+                    session_info(&dispatcher, relay_protected_security, session.hello.auth_method),
+                ).is_err() { break; }
+            }
             _ = stopping.changed() => break,
             _ = stream_stopping.changed() => break,
             _ = session.outbound.closed() => break,
@@ -392,7 +463,7 @@ async fn serve_session(
                         if terminal_input.try_send(request).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
                         if diff_input.try_send(request).is_err() { break; }
-                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request")) {
+                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request")) {
                         if events_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
@@ -415,7 +486,28 @@ async fn serve_session(
     while ordered_requests.join_next().await.is_some() {}
     while binary_requests.join_next().await.is_some() {}
     drop(session);
+    drop(registration);
     while requests.join_next().await.is_some() {}
+}
+
+fn session_info(
+    dispatcher: &SessionDispatcher,
+    protected: bool,
+    auth_method: &str,
+) -> serde_json::Value {
+    let mut message = dispatcher.initial_state_with_relay(protected);
+    message["payload"]["localCredentialAuth"] =
+        serde_json::json!(auth_method == "local_credential");
+    message
+}
+
+async fn password_status_changed(changes: &mut Option<watch::Receiver<u64>>) {
+    if let Some(changes) = changes
+        && changes.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending().await
 }
 
 async fn serve_ordered_requests(

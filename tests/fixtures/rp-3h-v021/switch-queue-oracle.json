@@ -1,0 +1,1328 @@
+{
+  "reference": "0.21.0",
+  "scope": "released delivery + memory queue: ordered switch/mode/command boundaries and rejection retention",
+  "external_models": false,
+  "cases": [
+    {
+      "name": "plain FIFO coalescing",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0"
+        },
+        {
+          "id": "m1",
+          "text": "message 1"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0",
+            "m1",
+            "m2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "switch alone between source and target prefixes",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0"
+        },
+        {
+          "id": "m1",
+          "text": "message 1"
+        },
+        {
+          "id": "m2",
+          "text": "message 2",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "id": "m3",
+          "text": "message 3"
+        },
+        {
+          "id": "m4",
+          "text": "message 4"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m3",
+          "seq": 4,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 3",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m4",
+          "seq": 5,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 4",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0",
+            "m1"
+          ]
+        },
+        {
+          "ids": [
+            "m2"
+          ],
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "ids": [
+            "m3",
+            "m4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "first switch alone",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "claude"
+          }
+        },
+        {
+          "id": "m1",
+          "text": "message 1"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "claude"
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ],
+          "providerSwitch": {
+            "provider": "claude"
+          }
+        },
+        {
+          "ids": [
+            "m1",
+            "m2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "successive switches each own a turn",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "id": "m1",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "codex",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "codex",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ],
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "ids": [
+            "m1"
+          ],
+          "providerSwitch": {
+            "provider": "codex",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "ids": [
+            "m2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "same-provider switches retain explicit options",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": "offline",
+            "modeId": "plan",
+            "thinkingOptionId": null,
+            "providerOptions": {
+              "test": true
+            }
+          }
+        },
+        {
+          "id": "m1",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "pi"
+          }
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": "offline",
+            "modeId": "plan",
+            "thinkingOptionId": null,
+            "providerOptions": {
+              "test": true
+            }
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "pi"
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ],
+          "providerSwitch": {
+            "provider": "pi",
+            "model": "offline",
+            "modeId": "plan",
+            "thinkingOptionId": null,
+            "providerOptions": {
+              "test": true
+            }
+          }
+        },
+        {
+          "ids": [
+            "m1"
+          ],
+          "providerSwitch": {
+            "provider": "pi"
+          }
+        },
+        {
+          "ids": [
+            "m2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unset then explicit mode separates",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0"
+        },
+        {
+          "id": "m1",
+          "text": "message 1",
+          "sessionMode": "plan"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ]
+        },
+        {
+          "ids": [
+            "m1",
+            "m2"
+          ],
+          "sessionMode": "plan"
+        }
+      ]
+    },
+    {
+      "name": "same explicit mode and omitted mode coalesce",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "sessionMode": "plan"
+        },
+        {
+          "id": "m1",
+          "text": "message 1"
+        },
+        {
+          "id": "m2",
+          "text": "message 2",
+          "sessionMode": "plan"
+        },
+        {
+          "id": "m3",
+          "text": "message 3"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m3",
+          "seq": 4,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 3",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0",
+            "m1",
+            "m2",
+            "m3"
+          ],
+          "sessionMode": "plan"
+        }
+      ]
+    },
+    {
+      "name": "different explicit modes separate",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "sessionMode": "plan"
+        },
+        {
+          "id": "m1",
+          "text": "message 1",
+          "sessionMode": "default"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        },
+        {
+          "id": "m3",
+          "text": "message 3",
+          "sessionMode": "plan"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m3",
+          "seq": 4,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 3",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ],
+          "sessionMode": "plan"
+        },
+        {
+          "ids": [
+            "m1",
+            "m2"
+          ],
+          "sessionMode": "default"
+        },
+        {
+          "ids": [
+            "m3"
+          ],
+          "sessionMode": "plan"
+        }
+      ]
+    },
+    {
+      "name": "human commands travel alone",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0"
+        },
+        {
+          "id": "m1",
+          "text": " /help more"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        },
+        {
+          "id": "m3",
+          "text": "/compact"
+        },
+        {
+          "id": "m4",
+          "text": "message 4"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": " /help more",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m3",
+          "seq": 4,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "/compact",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m4",
+          "seq": 5,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 4",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ]
+        },
+        {
+          "ids": [
+            "m1"
+          ]
+        },
+        {
+          "ids": [
+            "m2"
+          ]
+        },
+        {
+          "ids": [
+            "m3"
+          ]
+        },
+        {
+          "ids": [
+            "m4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "paths and slash alone are plain text",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "/tmp/build.log"
+        },
+        {
+          "id": "m1",
+          "text": "/"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "/tmp/build.log",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "/",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0",
+            "m1",
+            "m2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "agent slash text may coalesce",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0"
+        },
+        {
+          "id": "m1",
+          "text": "/help",
+          "source": {
+            "kind": "agent-message",
+            "agentId": "sender"
+          }
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "/help",
+          "sender": {
+            "kind": "agent_message",
+            "agentId": "sender"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0",
+            "m1",
+            "m2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "switch and modes and commands preserve order",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "sessionMode": "plan"
+        },
+        {
+          "id": "m1",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "pi"
+          }
+        },
+        {
+          "id": "m2",
+          "text": "message 2",
+          "sessionMode": "plan"
+        },
+        {
+          "id": "m3",
+          "text": "/help"
+        },
+        {
+          "id": "m4",
+          "text": "message 4",
+          "sessionMode": "default"
+        },
+        {
+          "id": "m5",
+          "text": "message 5"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "pi"
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m3",
+          "seq": 4,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "/help",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m4",
+          "seq": 5,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 4",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m5",
+          "seq": 6,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 5",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ],
+          "sessionMode": "plan"
+        },
+        {
+          "ids": [
+            "m1"
+          ],
+          "providerSwitch": {
+            "provider": "pi"
+          }
+        },
+        {
+          "ids": [
+            "m2"
+          ],
+          "sessionMode": "plan"
+        },
+        {
+          "ids": [
+            "m3"
+          ]
+        },
+        {
+          "ids": [
+            "m4",
+            "m5"
+          ],
+          "sessionMode": "default"
+        }
+      ]
+    },
+    {
+      "name": "switch held after rejection and explicitly retried",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "id": "m1",
+          "text": "message 1"
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ],
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "ids": [
+            "m1",
+            "m2"
+          ]
+        }
+      ],
+      "rejectionState": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "name": "held switch prefix promoted without crossing boundary",
+      "messages": [
+        {
+          "id": "m0",
+          "text": "message 0"
+        },
+        {
+          "id": "m1",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "id": "m2",
+          "text": "message 2"
+        },
+        {
+          "id": "m3",
+          "text": "message 3"
+        }
+      ],
+      "initial": [
+        {
+          "id": "m0",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 0",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "m1",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 1",
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          },
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "m2",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 2",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "m3",
+          "seq": 4,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "message 3",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            "m0"
+          ]
+        },
+        {
+          "ids": [
+            "m1"
+          ],
+          "providerSwitch": {
+            "provider": "pi",
+            "model": null,
+            "modeId": null,
+            "thinkingOptionId": null,
+            "providerOptions": {}
+          }
+        },
+        {
+          "ids": [
+            "m2",
+            "m3"
+          ]
+        }
+      ]
+    }
+  ]
+}
