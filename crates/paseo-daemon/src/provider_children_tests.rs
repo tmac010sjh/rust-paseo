@@ -313,6 +313,8 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
         "sidechainTools",
         "sidechainEdit",
         "sidechainWrite",
+        "sidechainSearch",
+        "sidechainFetch",
         "sidechainHandback",
         "sidechainProjectedPage",
     ] {
@@ -352,7 +354,7 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
     }
     assert!(!rows.rows.iter().any(|row| matches!(
         row.entry.item["callId"].as_str(),
-        Some("read" | "edit" | "write" | "handback")
+        Some("read" | "edit" | "write" | "grep" | "glob" | "web" | "fetch" | "handback")
     )));
     server.shutdown().await.unwrap();
     dispatcher.shutdown().await;
@@ -413,6 +415,22 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
             "write",
             json!({"type":"write","filePath":"/offline/new.txt","content":"created\n"}),
         ),
+        (
+            "grep",
+            json!({"type":"search","query":"fixture","toolName":"grep","content":"fixture match","filePaths":["/offline/a.txt"],"numFiles":1.0,"numMatches":2.0,"mode":"content"}),
+        ),
+        (
+            "glob",
+            json!({"type":"search","query":"*.txt","toolName":"glob","filePaths":["/offline/a.txt"],"numFiles":1.0,"durationMs":0.5,"truncated":false}),
+        ),
+        (
+            "web",
+            json!({"type":"search","query":"fixture docs","toolName":"web_search","webResults":[{"title":"Fixture","url":"https://offline.invalid/doc"}],"annotations":["offline annotation"],"durationSeconds":0.25}),
+        ),
+        (
+            "fetch",
+            json!({"type":"fetch","url":"https://offline.invalid/input","prompt":"fixture summary","result":"offline fetch result","code":200.0,"codeText":"OK","bytes":12.0,"durationMs":1.5}),
+        ),
     ] {
         let rows: Vec<_> = child_rows
             .iter()
@@ -424,7 +442,7 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
             .collect();
         assert_eq!(
             statuses,
-            if id == "edit" {
+            if matches!(id, "edit" | "grep" | "fetch") {
                 vec!["running", "running", "completed"]
             } else {
                 vec!["running", "completed"]
@@ -435,7 +453,14 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
     }
     let projected = restarted.dispatch(json!({"type":"agent.provider_subagents.timeline.get.request","requestId":"reopened-page","parentAgentId":PARENT,"subagentId":"child"})).await;
     let projected_rows = projected["payload"]["rows"].as_array().unwrap();
-    for (id, kind) in [("edit", "edit"), ("write", "write")] {
+    for (id, kind) in [
+        ("edit", "edit"),
+        ("write", "write"),
+        ("grep", "search"),
+        ("glob", "search"),
+        ("web", "search"),
+        ("fetch", "fetch"),
+    ] {
         let cards: Vec<_> = projected_rows
             .iter()
             .filter(|r| r["item"]["callId"] == id)

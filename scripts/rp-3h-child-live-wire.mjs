@@ -93,13 +93,28 @@ try{
  assert.deepEqual(writeCalls.map(i=>i.status),['running','completed']);
  const writeDetail={type:'write',filePath:'/offline/new.txt',content:'created\n'};
  for(const item of writeCalls)assert.deepEqual(item.detail,writeDetail);
+ const specialized=[
+  ['grep',{type:'search',query:'fixture',toolName:'grep',content:'fixture match',filePaths:['/offline/a.txt'],numFiles:1,numMatches:2,mode:'content'}],
+  ['glob',{type:'search',query:'*.txt',toolName:'glob',filePaths:['/offline/a.txt'],numFiles:1,durationMs:0.5,truncated:false}],
+  ['web',{type:'search',query:'fixture docs',toolName:'web_search',webResults:[{title:'Fixture',url:'https://offline.invalid/doc'}],annotations:['offline annotation'],durationSeconds:0.25}],
+  ['fetch',{type:'fetch',url:'https://offline.invalid/input',prompt:'fixture summary',result:'offline fetch result',code:200,codeText:'OK',bytes:12,durationMs:1.5}],
+ ];
+ for(const [id,detail]of specialized){
+  const cards=childItems.filter(i=>i.type==='tool_call'&&i.callId===id);
+  assert.deepEqual(cards.map(i=>i.status),['grep','fetch'].includes(id)?['running','running','completed']:['running','completed']);
+  assert.deepEqual(cards.at(-1).detail,detail);
+ }
+ for(const id of ['grep','fetch']){
+  const loading=childItems.find(i=>i.callId===id);
+  assert.deepEqual(loading.detail,id==='grep'?{type:'search',query:'',toolName:'grep'}:{type:'fetch',url:''});
+ }
  assert(!childItems.some(i=>i.callId==='handback'||i.text==='filtered shell text'));
  const finalPage=await modern.call({type:'agent.provider_subagents.timeline.get.request',requestId:'completed-page',parentAgentId:parent,subagentId:'child'});
  const finalItems=finalPage.payload.rows.map(r=>r.item);
  assert.equal(finalItems.filter(i=>i.type==='tool_call'&&i.callId==='read').length,1);
  assert.equal(finalItems.find(i=>i.callId==='read').status,'completed');
  assert.equal(finalItems.find(i=>i.callId==='read').detail.content,'first\nsecond');
- for(const [id,detail]of [['edit',editDetail],['write',writeDetail]]){
+ for(const [id,detail]of [['edit',editDetail],['write',writeDetail],...specialized]){
   const cards=finalItems.filter(i=>i.type==='tool_call'&&i.callId===id);
   assert.equal(cards.length,1);assert.equal(cards[0].status,'completed');assert.deepEqual(cards[0].detail,detail);
  }
@@ -114,7 +129,7 @@ try{
   const sdk=await connectClient(reference,endpoint,{localCredential:()=>token});
   try{const listed=await sdk.listProviderSubagents(parent);assert.equal(listed.subagents[0].status,'completed');assert.equal(listed.subagents[0].subtitle,'Explore · 2k tokens');await assert.rejects(sdk.fetchProviderSubagentTimeline(parent,'child'),/Update the host/);sdkResults.push({version,list:true,progressSubtitle:true,featureGuard:true});}finally{await sdk.close();}
  }
- console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,sidechainCanonicalAlias:true,sidechainText:true,sidechainReasoning:true,sidechainTools:true,sidechainEdit:true,sidechainWrite:true,sidechainHandback:true,sidechainProjectedPage:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
+ console.log(JSON.stringify({passed:true,owners:2,legacyCapabilities:3,nativeTaskProtocol:true,progressSubtitle:true,subtitleDeduplication:true,notificationUsageBeforeStatus:true,sidechainCanonicalAlias:true,sidechainText:true,sidechainReasoning:true,sidechainTools:true,sidechainEdit:true,sidechainWrite:true,sidechainSearch:true,sidechainFetch:true,sidechainHandback:true,sidechainProjectedPage:true,releaseFence:true,wireTimeline:true,sdks:sdkResults,external_models:false,production_access:false,network:'random loopback only'}));
 }catch(error){
  console.log(JSON.stringify({passed:false,phase,errorType:error.name,operator:error.operator??null,external_models:false,production_access:false}));
  process.exitCode=1;

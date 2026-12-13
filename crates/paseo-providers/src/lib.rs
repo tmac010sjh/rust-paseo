@@ -34,6 +34,7 @@ pub use types::*;
 pub mod antigravity;
 pub mod antigravity_catalog;
 pub mod claude;
+mod claude_child_search;
 mod claude_child_tools;
 mod claude_children;
 mod claude_history;

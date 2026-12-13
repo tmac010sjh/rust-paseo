@@ -1,6 +1,7 @@
-//! Child read/write/edit/shell cards and lossless unknown/MCP mapping (compat PRD §§64–65).
+//! Child read/write/edit/shell/search/fetch cards and unknown/MCP mapping (compat PRD §§64–66).
 //! Other specialized detail branches remain gated with the full subagent capability.
 use crate::{
+    claude_child_search,
     claude_children::{is_space, text, trim},
     contract::{ProviderError, Result},
 };
@@ -390,6 +391,13 @@ pub(super) fn map(
         let detail = edit_detail(input, output)?;
         if detail.is_none() && !input.is_null() && output.is_null() {
             edit_detail(&Value::Null, output)?
+        } else {
+            detail
+        }
+    } else if claude_child_search::supports(name) {
+        let detail = claude_child_search::map(name, input, output)?;
+        if detail.is_none() && !input.is_null() && output.is_null() {
+            claude_child_search::map(name, &Value::Null, output)?
         } else {
             detail
         }

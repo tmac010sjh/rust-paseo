@@ -40,6 +40,19 @@ for line in __import__('sys').stdin:
             emit({'type':'user','parent_tool_use_id':'child','message':{'content':[
                 {'type':'tool_result','tool_use_id':'edit','content':{'diff':'@@ fixture'}},
                 {'type':'tool_result','tool_use_id':'write','content':'File created successfully'}]}})
+        emit({'type':'stream_event','parent_tool_use_id':'alias','event':{'type':'content_block_start','index':3,'content_block':{'type':'tool_use','id':'grep','name':'Grep','input':{}}}})
+        emit({'type':'stream_event','parent_tool_use_id':'alias','event':{'type':'content_block_start','index':4,'content_block':{'type':'tool_use','id':'fetch','name':'WebFetch','input':{}}}})
+        emit({'type':'assistant','parent_tool_use_id':'alias','message':{'id':'child-search-fetch','content':[
+            {'type':'tool_use','id':'grep','name':'Grep','input':{'pattern':'fixture'}},
+            {'type':'tool_use','id':'glob','name':'Glob','input':{'pattern':'*.txt'}},
+            {'type':'tool_use','id':'web','name':'WebSearch','input':{'query':'fixture docs'}},
+            {'type':'tool_use','id':'fetch','name':'WebFetch','input':{'url':'https://offline.invalid/input','prompt':'fixture summary'}}]}})
+        for _ in range(2):
+            emit({'type':'user','parent_tool_use_id':'child','message':{'content':[
+                {'type':'tool_result','tool_use_id':'grep','content':{'mode':'content','numFiles':1,'filenames':['/offline/a.txt'],'content':'fixture match','numMatches':2}},
+                {'type':'tool_result','tool_use_id':'glob','content':{'durationMs':0.5,'numFiles':1,'filenames':['/offline/a.txt'],'truncated':False}},
+                {'type':'tool_result','tool_use_id':'web','content':{'query':'output query','results':['offline annotation',{'tool_use_id':'hit','content':[{'title':'Fixture','url':'https://offline.invalid/doc'}]}],'durationSeconds':0.25}},
+                {'type':'tool_result','tool_use_id':'fetch','content':{'url':'https://offline.invalid/output','bytes':12,'code':200,'codeText':'OK','result':'offline fetch result','durationMs':1.5}}]}})
         emit({'type':'assistant','parent_tool_use_id':'alias','message':{'id':'child-handback','content':[{'type':'tool_use','id':'handback','name':'SubagentHandback','input':{'message':' child report '}}]}})
         emit({'type':'user','parent_tool_use_id':'child','message':{'content':[{'type':'tool_result','tool_use_id':'handback','content':'ack'}]}})
         emit({'type':'assistant','parent_tool_use_id':'shell','message':{'id':'filtered','content':[{'type':'text','text':'filtered shell text'}]}})
