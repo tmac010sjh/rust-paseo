@@ -32,6 +32,12 @@
 - `cargo fmt --all -- --check` 退出码 0。
 - 第五轮中，外层限时前仍在编译。沿用原专用 target 补编译 7 个工作区包，原命令共耗时 1122 秒，退出码 0。编译阶段 9 分 51 秒，124 组结果（含 9 组文档测试）报告的耗时合计 517.53 秒，888 项全部通过，未过滤或忽略用例。严格 Clippy、fmt 均再次退出 0。Clippy 完成后，在默认 Cargo 环境用相同参数附加 `--no-run` 检查缓存，Cargo 报告 0.57 秒，无需编译。脱敏退出码与耗时保存在专用 target 的 `round5.Li7wr5vB/{test,clippy,fmt,cache}.result`。
 
+## 第六轮限时复核
+
+- 固定代码 `5a465cffaf2a560e7279f6741a1d1c83c488d033`，后续至 `a261cc2` 仅更新本 PRD。复核上游四包版本与两份 codec 文件摘要均与基线一致。版本化配置中去除本任务后，剩余 18 项任务及全局设置与 `ff0aa60` 完全相同。
+- 专用 target 的 `round5.Li7wr5vB/verify.result` 记录退出码 124、耗时 600 秒。Cargo 准备阶段 5.38 秒，无重新编译。已完成 112 组、870 项通过，0 失败、忽略或过滤，运行到 `paseo-storage` 的 `timeline_rewind` 时超时。15 项帧专项均已通过，含 5 项 Protocol、4 项 Daemon 单测、1 项双版本 SDK 测试和 5 项 direct / Relay 集成。该次超时单独记录，888 项全量通过来自同目录的 `test.result`。对应 `verify.log` 和 `test.log` 的 SHA-256 分别为 `8715685fc661a46f0e9048b4089320bca1d5bd8b73c8e9ebb80b7d0e353e16c6`、`9bda745dbae821cc0017db3771bb8656d14bbe355b44237a07aab1e32c80854e`。
+- 第六轮首次执行时，前轮 `cache.log` 所列 `debug/build/vt100/c1cd0bcb1086eed7/out/vt100-c1cd0bcb1086eed7` 已缺失，Cargo 重新编译 `vt100`、`paseo-daemon` 和 `paseo-cli`。未确认缓存失效原因。独立临时 HOME 使用同一专用 target，可先用 `cargo test --target-dir "$CARGO_TARGET_DIR" --locked --workspace -j 1 --no-run` 补齐产物，再按原命令和 600 秒限时复验。预编译不计为测试通过。
+
 ## 验收
 
 用纯 Rust 边界测试及只读发布包交叉验证收发。临时 home、随机回环端口和合成数据覆盖新旧协商、回退、首次状态、1024 B/多字节边界、原始与压缩分片、应用二进制、坏帧、预算、取消和隔离。经真实 direct 与隔离 Relay protected 数据路径复验后才开放能力。禁止访问生产、外网、真实模型与凭据。只在专用磁盘 `target/wt-rp-3k-frame-codecs-negotiation` 设置 `CARGO_INCREMENTAL=0`，运行 `RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check`。提交并交接固定 SHA 和脱敏结果。
