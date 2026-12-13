@@ -306,8 +306,9 @@ impl TerminalStreams {
         match text(message, "type")? {
             "input" => terminal.write(text(message, "data")?.as_bytes()).await,
             "resize" => terminal.resize(message).await,
+            "palette" => Ok(()),
             _ => Err(DispatchError::unsupported(
-                "Terminal mouse and palette input are not supported",
+                "Terminal mouse input is not supported",
             )),
         }
     }

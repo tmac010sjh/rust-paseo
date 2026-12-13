@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ROOT, loadReference, makeSandbox, runProcess, writeReport } from './node_compat/harness.mjs';
@@ -63,7 +63,10 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     try {
       const features = observer.getLastServerInfoMessage().features;
       report.candidate_features = Object.fromEntries(['projectAdd', 'stableProjectIdentity', 'workspaceMultiplicity',
-        'creationLifecycle', 'terminalCollection'].map(name => [name, features?.[name] === true]));
+        'creationLifecycle', 'terminalCollection', 'workspaceTerminals', 'terminal-restore-modes',
+        'providersSnapshot', 'providersSnapshotCwd', 'providerSwitching', 'agentMessageQueue', 'connectedClients',
+        'workspaceArchiveList', 'archivedAgentsFilter', 'ownedSubscriptions', 'daemonPasswordManagement']
+        .map(name => [name, features?.[name] === true]));
     } finally { await observer.close(); }
     browser = await chromium.launch({ headless: true,
       executablePath: process.env.CUTOVER_CHROMIUM ?? '/home/ubuntu/.cache/ms-playwright/chromium-1255/chrome-linux-arm64/chrome' });
@@ -194,21 +197,148 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     step = 'create-offline-agent-ui';
     const providerObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
     try {
-      try {
-        await providerObserver.listProviderModels('claude', { cwd: path.join(sandbox.root, 'project') });
-        report.provider_catalog_probe = 'responded';
-      } catch {
-        // The SDK error object is deliberately not retained; it can contain RPC data.
-        report.provider_catalog_probe = 'rejected';
-      }
+      const models = await providerObserver.listProviderModels('pi', { cwd: path.join(sandbox.root, 'project') });
+      report.provider_catalog_probe = models?.models?.length ? 'responded' : 'empty';
+      assert(models?.models?.length > 0, 'provider catalog must return offline models');
     } finally { await providerObserver.close(); }
-    await page.waitForTimeout(2500);
-    const body = await page.locator('body').innerText();
-    report.provider_selector_still_loading = body.includes('Loading...');
-    report.provider_catalog_empty_state = [
-      'No available providers on the selected host', 'No model is available for the selected provider',
-    ].filter(label => body.includes(label));
-    throw new PageBlocker('HOSTED_PROVIDER_CATALOG_UNAVAILABLE');
+
+    await page.getByRole('button', { name: /Select model/i }).click();
+    await page.getByText('Offline Pi', { exact: true }).first().click();
+    await page.getByLabel('Message agent...').fill('hello-official-ui-turn1');
+    await page.getByTestId('workspace-create-submit').click();
+    step = 'send-stream-ui';
+    await page.getByText('compat-reply:hello-official-ui-turn1').waitFor({ timeout: 15000 });
+    const agentObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+    let createdAgentId, createdWorkspaceId;
+    try {
+      const agents = (await agentObserver.fetchAgents()).entries;
+      assert.equal(agents.length, 1);
+      createdAgentId = agents[0].agent?.id ?? agents[0].id;
+      const workspaces = (await agentObserver.fetchWorkspaces()).entries;
+      assert.equal(workspaces.length, 1);
+      createdWorkspaceId = workspaces[0].id;
+    } finally { await agentObserver.close(); }
+    report.checks.push('agent-create', 'send-stream');
+    report.remaining = report.remaining.filter(item => item !== 'agent-create' && item !== 'send-stream');
+
+    step = 'terminal-input-resize';
+    await page.getByRole('button', { name: 'New tab' }).click();
+    await page.getByRole('menuitem', { name: /Terminal/i }).first().click();
+    const termInput = page.getByLabel('Terminal input');
+    await termInput.waitFor({ timeout: 10000 });
+    await page.waitForTimeout(800);
+    const termBody = await page.locator('body').innerText();
+    assert(!termBody.includes('Update the host to view terminals'), 'hosted UI must render terminal without update-host error');
+    const termObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+    try {
+      const listed = await termObserver.listTerminals();
+      assert.equal(listed.terminals.length, 1);
+    } finally { await termObserver.close(); }
+    await termInput.focus();
+    await page.keyboard.type('stty size > .paseo_term_size && echo PASEO_TERM_OK > .paseo_term_ok', { delay: 8 });
+    await page.keyboard.press('Enter');
+    const okPath = path.join(sandbox.root, 'project', '.paseo_term_ok');
+    const sizePath = path.join(sandbox.root, 'project', '.paseo_term_size');
+    const waitFile = async (filePath, predicate, ms = 8000) => {
+      const deadline = Date.now() + ms;
+      while (Date.now() < deadline) {
+        try {
+          const text = await readFile(filePath, 'utf8');
+          if (predicate(text)) return text;
+        } catch { /* wait for shell */ }
+        await page.waitForTimeout(100);
+      }
+      throw new Error(`timeout waiting for ${path.basename(filePath)}`);
+    };
+    const okText = await waitFile(okPath, t => t.includes('PASEO_TERM_OK'));
+    const sizeBefore = (await waitFile(sizePath, t => /^\d+\s+\d+/.test(t.trim()))).trim();
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.waitForTimeout(700);
+    await termInput.focus();
+    await page.keyboard.type('stty size > .paseo_term_size2', { delay: 8 });
+    await page.keyboard.press('Enter');
+    const sizeAfter = (await waitFile(path.join(sandbox.root, 'project', '.paseo_term_size2'), t => /^\d+\s+\d+/.test(t.trim()))).trim();
+    assert(okText.includes('PASEO_TERM_OK'));
+    assert.notEqual(sizeAfter, sizeBefore, `terminal resize must change PTY dimensions (${sizeBefore} -> ${sizeAfter})`);
+    report.terminal_resize_verified = { before: sizeBefore, after: sizeAfter };
+    await page.setViewportSize({ width: 1280, height: 900 });
+    report.checks.push('terminal-input-resize');
+    report.remaining = report.remaining.filter(item => item !== 'terminal-input-resize');
+
+    step = 'stop-archive:switch-to-agent-tab';
+    const agentTab = page.locator('[role="tab"], button').filter({ hasText: 'Agent' }).first();
+    if (await agentTab.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await agentTab.click();
+    } else {
+      await page.getByText('Agent', { exact: true }).first().click({ force: true });
+    }
+    const composer = page.getByLabel('Message agent...');
+    if (!await composer.isVisible({ timeout: 2500 }).catch(() => false)) {
+      // Fallback: close the Terminal tab to return focus to the Agent tab
+      await page.getByRole('button', { name: 'Close' }).last().click();
+    }
+    await composer.waitFor({ timeout: 10000 });
+    step = 'stop-archive:interrupt-agent';
+    await composer.fill('compat-hold');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByText('compat-reply:compat-hold').waitFor({ timeout: 10000 });
+    const interruptBtn = page.getByRole('button', { name: /Interrupt agent|Stop agent/i });
+    await interruptBtn.waitFor({ timeout: 5000 });
+    await interruptBtn.click();
+    const stopObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+    try {
+      const deadline = Date.now() + 8000;
+      let status = '';
+      while (Date.now() < deadline) {
+        status = (await stopObserver.fetchAgent(createdAgentId)).agent?.status ?? '';
+        if (status === 'idle' || status === 'error') break;
+        await page.waitForTimeout(150);
+      }
+      assert(status === 'idle' || status === 'error', `agent did not stop cleanly: ${status}`);
+    } finally { await stopObserver.close(); }
+
+    step = 'stop-archive:archive-workspace';
+    const wsRow = page.getByRole('button', { name: /compat/i }).first();
+    await wsRow.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Archive/i }).first().click();
+    // Handle optional confirmation modal if present
+    const confirmArchive = page.getByRole('button', { name: /^(Archive|Archive workspace)$/i }).last();
+    if (await confirmArchive.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await confirmArchive.click();
+    }
+    const archiveObserver = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+    try {
+      const deadline = Date.now() + 10000;
+      let archived = false;
+      while (Date.now() < deadline) {
+        const ws = (await archiveObserver.fetchWorkspaces()).entries;
+        const terms = (await archiveObserver.listTerminals()).terminals;
+        if (ws.every(entry => entry.id !== createdWorkspaceId) && terms.length === 0) {
+          archived = true;
+          break;
+        }
+        await page.waitForTimeout(200);
+      }
+      assert(archived, 'workspace archive via hosted UI did not archive workspace and reap terminal');
+    } finally { await archiveObserver.close(); }
+    report.checks.push('stop-archive');
+    report.remaining = report.remaining.filter(item => item !== 'stop-archive');
+
+    step = 'reconnect';
+    const wsBeforeReload = report.allowed_websocket_attempts;
+    await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
+    await page.getByText('project', { exact: true }).first().waitFor({ timeout: 15000 });
+    const deadlineReconnect = Date.now() + 10000;
+    while (report.allowed_websocket_attempts <= wsBeforeReload && Date.now() < deadlineReconnect) {
+      await page.waitForTimeout(150);
+    }
+    assert(report.allowed_websocket_attempts > wsBeforeReload, 'reload must re-establish isolated websocket');
+    assert.equal(issues.page_errors, 0, 'hosted page must have zero uncaught page errors');
+    assert.equal(issues.response_5xx, 0, 'hosted page must have zero 5xx responses');
+    report.checks.push('reconnect');
+    report.remaining = report.remaining.filter(item => item !== 'reconnect');
+    assert.deepEqual(report.remaining, []);
+    report.status = 'passed';
   } catch (error) {
     report.failed_step = step;
     report.status = error instanceof PageBlocker ? 'blocked' : 'failed';

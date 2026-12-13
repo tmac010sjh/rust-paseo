@@ -136,10 +136,15 @@ impl TerminalService {
         workspace_id: String,
         guard: OwnedMutexGuard<()>,
     ) -> Result<Value> {
-        if request.get("agentId").is_some() || request.get("defaultColors").is_some() {
+        if request.get("agentId").is_some() {
             return Err(DispatchError::unsupported(
-                "Agent-backed terminals and palette configuration are not supported",
+                "Agent-backed terminals are not supported",
             ));
+        }
+        if let Some(colors) = request.get("defaultColors")
+            && !colors.is_object()
+        {
+            return Err(DispatchError::invalid("Invalid terminal defaultColors"));
         }
         let name = request["name"].as_str().unwrap_or("Terminal").trim();
         if name.is_empty() || name.len() > 200 {

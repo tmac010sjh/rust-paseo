@@ -155,6 +155,22 @@ Oracle 报告只公布投影摘要是否匹配、计数和只读检查；原始�
 - 第八轮三对串行 release 负载：Rust/Node 工作负载中位数 `339.071/424.754 ms`（1.253×、耗时下降20.172%），Daemon 采样峰值 RSS 三轮中位数 `20.383/263.793 MiB`（降低92.273%），进程树采样峰值 `35.395/263.793 MiB`（降低86.582%）。Status 90 条/端描述性 nearest-rank P99 为 `22.675/13.068 ms`。只代表严格 v0.18.2 SDK 离线 provider 窄负载；不是混合负载 SLO、真实模型收益或官方页面端到端性能。
 - 分项与综合脱敏证据：`docs/validation/rp-4c-live-round8.json`、`rp-4c-benchmark-round8.json`、`rp-4c-official-{direct,relay}-round8.json`、`rp-4c-browser-upgrade-round8.json`、`rp-4c-storage-round8.json`、`rp-4c-relay-round8.json`，页面截图为 `rp-4c-official-{direct,relay}-round8.webp`。
 
+### 8.2 第九轮最终验收（含 `rp-3i` + `rp-3h` v0.21.0 核心收口与终端真实 UI 兼容修复，2026-12-13）
+
+- **集成基线**：合入包含 `rp-3i-provider-catalog-compat`（`5f7c9e1`）与 `rp-3h-latest-v021-compat`（§67 收口固定提交 `8308467`）的最新集成主干 `403b291`。
+- **官方线上页面实测发现并修复的终端兼容缺口**：
+  1. `crates/paseo-daemon/src/terminal_service.rs` 与 `terminal_streams.rs`：兼容线上 `app.paseo.sh`（v0.21.2）创建终端时携带的可选 `defaultColors` 与 `palette` 帧（继续拒绝不支持的 `agentId`）；
+  2. `crates/paseo-daemon/src/dispatch.rs`：为早已实现并由 15 项 `terminal_dispatch` 集成测试覆盖的终端能力补齐 `server_info.features` 宣告（`"workspaceTerminals": true`、`"terminal-restore-modes": true`、`"terminal-size-ownership": true`），消除官方页面 `"Update the host to view terminals."` 阻断；
+  3. `scripts/cutover_live.py`：`LIFECYCLE_DIRS` 纳入 `rp-3i` 新增的隔离探针目录 `provider-home`。
+- **全量验收结果**：
+  - `cargo test --offline --locked -p paseo-daemon --test terminal_dispatch`：15/15 通过；`cargo clippy --offline --locked -p paseo-daemon --all-targets -- -D warnings` 与 `cargo fmt --all -- --check` 零告警通过；
+  - `scripts/cutover_verify.py --dry-run`、全部 56 项 Python 割接/存储/回滚单测、严格浏览器 Upgrade Oracle（HTTP 101 + `paseo.bearer`）、protected Noise SDK 6/6 生命周期均通过；
+  - 真实跨进程迁移与回滚演练（`scripts/cutover_live.py`）：17/17 通过，Rust 启动 24.341 ms（Node 1,907.891 ms），跨进程回滚至 Node 鉴权成功仅 **77.539 ms**（预算 10,000 ms），Node 复读零丢失；
+  - **未修改官方 `https://app.paseo.sh`（v0.21.2，bundle SHA-256 `784a57fa...`）双模式完整 6 步全生命周期 100% 通过**（0 `page_errors`、0 4xx/5xx、严格拦截 6767）：
+    - **`direct` 模式**：`hosted-page-loaded` → `workspace-ui-after-auth` → `project-add` → `agent-create` → `send-stream` → `terminal-input-resize`（实测执行 `echo PASEO_TERM_OK` 且 `stty size` 从 `59 136` 缩放至 `40 90`）→ `stop-archive`（运行中中断 + 归档并回收 PTY）→ `reconnect`（重载自动重连），`remaining: []`；
+    - **`relay` 模式（protected Noise E2EE）**：完整走通配对链接 + 密码门禁 + 全部 6 步（`wire_types` 仅可见 `e2ee_hello` / `e2ee_ready` 密文），`remaining: []`。
+- **脱敏证据**：`docs/validation/rp-4c-live-round9.json`、`docs/validation/rp-4c-official-{direct,relay}-round9.json`、`docs/validation/rp-4c-official-{direct,relay}-round9.webp`；本轮仍严格在隔离沙箱演练，未触碰生产 `~/.paseo/` 或 6767 端口。
+
 ## 9. 文件路径台账（本子项目）
 
 | 路径 | 职责 |

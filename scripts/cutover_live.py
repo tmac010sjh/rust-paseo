@@ -15,7 +15,7 @@ from cutover_verify import (ROOT, SafeArgumentParser, Sandbox, VerificationError
 TITLE = "isolated grey write retained after rollback"
 LABELS = {"purpose": "offline-rehearsal", "cutover": "retained-on-rust"}
 LIFECYCLE_FILES = {"daemon-execution.json", "paseo.pid.lock", "daemon.log", "daemon.log.lock", "cli-client-id"}
-LIFECYCLE_DIRS = {"daemon-processes"}
+LIFECYCLE_DIRS = {"daemon-processes", "provider-home"}
 
 
 def checked_daemon(binary: Path) -> Path:
