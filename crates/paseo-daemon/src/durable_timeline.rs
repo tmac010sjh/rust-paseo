@@ -550,6 +550,10 @@ impl DurableTimeline {
     }
 
     fn validate_event(event: Value) -> Result<Value> {
+        Self::validate_bounded_event(event, EVENT_BYTES)
+    }
+
+    fn validate_bounded_event(event: Value, budget: usize) -> Result<Value> {
         let metadata: Vec<_> = [
             "providerMessageId",
             "providerPromptText",
@@ -565,7 +569,7 @@ impl DurableTimeline {
         for (key, value) in metadata {
             event[key] = value;
         }
-        if serde_json::to_vec(&event).expect("JSON event").len() > EVENT_BYTES {
+        if serde_json::to_vec(&event).expect("JSON event").len() > budget {
             return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
         }
         Ok(event)
@@ -611,7 +615,15 @@ impl DurableTimeline {
     ) -> Result<RunToken> {
         let events = events
             .into_iter()
-            .map(|(event, fingerprint)| Ok((Self::validate_event(event)?, fingerprint)))
+            .map(|(event, fingerprint)| {
+                // Only the caller-admitted prompt can exceed the provider event limit.
+                let budget = if event["item"]["type"] == "user_message" {
+                    paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES
+                } else {
+                    EVENT_BYTES
+                };
+                Ok((Self::validate_bounded_event(event, budget)?, fingerprint))
+            })
             .collect::<Result<Vec<_>>>()?;
         if events.is_empty() {
             return Err(DispatchError::invalid("Empty prompt batch"));
@@ -1146,19 +1158,25 @@ impl<'a> Page<'a> {
         }
         let entry = canonical(row)?;
         let size = serde_json::to_vec(&entry).expect("JSON row").len();
-        if size > self.budget {
+        // A large prompt needs one page of its own, including on cold replay.
+        // Keep the usual sliding budget for surrounding rows.
+        if size > self.budget
+            && (row.entry.item["type"] != "user_message"
+                || size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)
+        {
             return Err(DispatchError::internal(
                 "Timeline row exceeds response budget",
             ));
         }
         if self.direction == "after"
-            && (self.rows.len() >= self.limit || self.bytes + size > self.budget)
+            && (self.rows.len() >= self.limit
+                || (!self.rows.is_empty() && self.bytes + size > self.budget))
         {
             return Ok(false);
         }
         self.rows.push_back((row.clone(), entry, size));
         self.bytes += size;
-        while self.rows.len() > self.limit || self.bytes > self.budget {
+        while self.rows.len() > self.limit || (self.rows.len() > 1 && self.bytes > self.budget) {
             self.bytes -= self.rows.pop_front().expect("row").2;
         }
         Ok(true)

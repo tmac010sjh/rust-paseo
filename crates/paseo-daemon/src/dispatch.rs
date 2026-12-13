@@ -1158,6 +1158,7 @@ impl SessionDispatcher {
         // Resolve the relative agent placement before allocating any resource.
         // A compound create must never silently move a nested cwd to the root.
         let relative_agent_cwd = if let Some(agent) = request.get("agent") {
+            initial_prompt(agent)?;
             let source_key = if request["source"]["kind"] == "directory" {
                 "path"
             } else {
@@ -1273,18 +1274,7 @@ impl SessionDispatcher {
                 "PR worktree checkout is not integrated yet",
             ));
         }
-        let initial_prompt = match request.get("initialPrompt") {
-            Some(v) => {
-                let prompt = v
-                    .as_str()
-                    .filter(|s| !s.is_empty() && s.len() <= 16 * 1024)
-                    .ok_or_else(|| {
-                        DispatchError::invalid("Initial prompt must contain 1..16384 text bytes")
-                    })?;
-                Some(prompt.to_owned())
-            }
-            None => None,
-        };
+        let initial_prompt = initial_prompt(request)?;
         let _ = validate_images(request.get("images"))?;
         let env_map = validate_env(request.get("env"))?;
 
@@ -1470,7 +1460,7 @@ impl SessionDispatcher {
             if let Some(images) = request.get("images") {
                 send_req["images"] = images.clone();
             }
-            if let Err(err) = self.providers.send(&send_req).await {
+            if let Err(err) = self.providers.send_initial(&send_req).await {
                 let _ = self.storage().agents.remove(&agent_id).await;
                 self.manager.remove(&agent_id).await;
                 return Err(err);
@@ -2681,6 +2671,31 @@ fn safe_id(id: &str) -> Result<()> {
     } else {
         Ok(())
     }
+}
+
+const INITIAL_PROMPT_BYTES: usize = 1024 * 1024;
+
+fn initial_prompt(request: &Value) -> Result<Option<&str>> {
+    let Some(value) = request.get("initialPrompt") else {
+        return Ok(None);
+    };
+    let prompt = value
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= INITIAL_PROMPT_BYTES)
+        .ok_or_else(|| {
+            DispatchError::invalid("Initial prompt must contain 1..1048576 text bytes")
+        })?;
+    // Control characters may expand sixfold. Leave room for the turn envelope,
+    // IDs and attachment metadata within one provider frame and timeline page.
+    let budget = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
+    if prompt.len() * 6 + 2 > budget
+        && serde_json::to_vec(prompt).expect("JSON text").len() > budget
+    {
+        return Err(DispatchError::invalid(
+            "Initial prompt exceeds encoded frame budget",
+        ));
+    }
+    Ok(Some(prompt))
 }
 
 fn validate_env(value: Option<&Value>) -> Result<Option<BTreeMap<String, String>>> {
