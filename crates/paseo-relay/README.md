@@ -1,8 +1,10 @@
 # paseo-relay
 
 Pure Rust endpoint security compatible with the installed, read-only
-`@getpaseo/relay` **v0.18.2**. Requirements and wire mapping are tracked in
-[`docs/prd/rust-paseo-core.md`](../../docs/prd/rust-paseo-core.md), section W1.2.
+`@getpaseo/relay` **v0.21.0**, with **v0.18.2** peer compatibility. Requirements
+and wire mapping are tracked in
+[`rp-3h PRD`](../../docs/prd/rp-3h-latest-v021-compat.md) and the original
+[`core PRD`](../../docs/prd/rust-paseo-core.md), section W1.2.
 
 ## API and integration
 
@@ -67,9 +69,13 @@ exactly. Text uses fatal UTF-8 decoding. Replays, reorderings and changed
 handshake transcripts close the connection. An exact repeated daemon-side hello
 gets the cached ready, without regenerating ephemeral keys or resetting counters.
 
-Negotiated binary app frames use binary ciphertext WebSocket messages; text app
-frames use Base64 text messages. If binary ciphertext is not negotiated, both
-kinds use Base64 and the protected header preserves their app kind. Wire Base64
+With binary ciphertext negotiated, **all protected records** use binary
+WebSocket messages, including text application payloads (v0.21.0 behavior).
+Receivers accept both binary records and the Base64 text records sent by v0.18.2;
+the authenticated header preserves the application kind. If binary ciphertext
+is not negotiated, both kinds use Base64. Legacy channels keep text applications
+on Base64 text and negotiated binary applications on binary WebSocket messages,
+since their ciphertext has no authenticated kind header. Wire Base64
 accepts URL-safe alphabet, omitted padding and surrounding whitespace; pairing
 public keys require canonical padded standard Base64. Sizing helpers preserve
 the Node implementation's conservative result at chunk boundaries.
@@ -85,15 +91,17 @@ Run from the worktree root:
 
 ```sh
 CARGO_INCREMENTAL=0 \
-CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1b-relay-noise-e2ee \
-cargo test -p paseo-relay
+CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat \
+cargo test --locked -p paseo-relay -j 1
 ```
 
 Tests use memory, bounded Tokio channels, isolated temporary HOME directories,
 and stdio pipes. They never contact a relay or the production daemon and never
 load production keys. The Node differential test requires Node and the real
-installed v0.18.2 module; it fails explicitly if the oracle is missing. To use
-another read-only installation, set `PASEO_RELAY_DIST` to its `dist` directory.
+installed v0.18.2 and isolated v0.21.0 modules; it fails explicitly if either
+oracle is missing. To use other read-only installations, set `PASEO_RELAY_DIST`
+(v0.18.2) and `PASEO_RELAY_V021_DIST` (v0.21.0) to their `dist` directories.
+Direct script runs also require `PASEO_RELAY_VERSION=0.21.0` for the new baseline.
 
 `tests/node_interop.mjs` calls the actual `openClientSecureChannel`,
 `openDaemonSecureChannel`, `createClientChannel`, `createDaemonChannel`, Noise,
@@ -112,6 +120,8 @@ records, allocation claims, fatal UTF-8, transport EOF/failure/cancellation and
 **50 independent Tokio connections**. The concurrency check is functional; it
 is not an end-to-end daemon latency/RSS benchmark.
 
-The checked-in [verification summary](tests/evidence/interop.json) contains only
-counts and pass/fail metadata; synthetic secrets and application payloads are
-exchanged only over the temporary subprocess pipes.
+The original [v0.18.2 verification summary](tests/evidence/interop.json) is kept
+for historical comparison. The [v0.21.0 and v0.18.2 verification summary](../../docs/validation/rp-3h-round1.json)
+records the updated matrix. These reports contain only counts and pass/fail
+metadata; synthetic secrets and application payloads are exchanged only over
+the temporary subprocess pipes.

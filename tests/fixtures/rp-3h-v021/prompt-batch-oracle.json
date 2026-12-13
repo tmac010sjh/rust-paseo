@@ -1,0 +1,2622 @@
+{
+  "reference": "0.21.0",
+  "scope": "Released per-receipt enrichment, provider-history bundled ID allowance and actual AgentManager adjacent-ID recovery; judge/cut normalized to one native prompt per proven batch, coordinates mapped to raw receipts. Unnormalized released judge and manager contracts differ for batches; this does not claim upstream raw helpers already resolve that ambiguity.",
+  "network": false,
+  "external_models": false,
+  "cases": [
+    {
+      "sizes": [
+        1,
+        2,
+        1
+      ],
+      "entries": [
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-0",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-0-0",
+            "messageId": "client-0-0",
+            "clientMessageId": "client-0-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-0",
+            "messageId": "client-1-0",
+            "clientMessageId": "client-1-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-1",
+            "messageId": "client-1-1",
+            "clientMessageId": "client-1-1"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-2",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-2-0",
+            "messageId": "client-2-0",
+            "clientMessageId": "client-2-0"
+          }
+        }
+      ],
+      "groups": [
+        {
+          "startSeq": 1,
+          "providerMessageId": "native-0",
+          "turnId": "turn-0",
+          "members": [
+            "client-0-0"
+          ]
+        },
+        {
+          "startSeq": 2,
+          "providerMessageId": "native-1",
+          "turnId": "turn-1",
+          "members": [
+            "client-1-0",
+            "client-1-1"
+          ]
+        },
+        {
+          "startSeq": 4,
+          "providerMessageId": "native-2",
+          "turnId": "turn-2",
+          "members": [
+            "client-2-0"
+          ]
+        }
+      ],
+      "nativeIds": [
+        "native-0",
+        "native-1",
+        "native-2"
+      ],
+      "publicPageUnchanged": true,
+      "providerHistoryPlan": {
+        "kind": "unchanged"
+      },
+      "judgments": [
+        {
+          "target": "client-0-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-1"
+            }
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        }
+      ],
+      "boundaries": [
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 4
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "retireFromSeq": 4
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        }
+      ]
+    },
+    {
+      "sizes": [
+        2,
+        3,
+        2
+      ],
+      "entries": [
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-0",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-0-0",
+            "messageId": "client-0-0",
+            "clientMessageId": "client-0-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-0",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-0-1",
+            "messageId": "client-0-1",
+            "clientMessageId": "client-0-1"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-0",
+            "messageId": "client-1-0",
+            "clientMessageId": "client-1-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-1",
+            "messageId": "client-1-1",
+            "clientMessageId": "client-1-1"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-2",
+            "messageId": "client-1-2",
+            "clientMessageId": "client-1-2"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-2",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-2-0",
+            "messageId": "client-2-0",
+            "clientMessageId": "client-2-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-2",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-2-1",
+            "messageId": "client-2-1",
+            "clientMessageId": "client-2-1"
+          }
+        }
+      ],
+      "groups": [
+        {
+          "startSeq": 1,
+          "providerMessageId": "native-0",
+          "turnId": "turn-0",
+          "members": [
+            "client-0-0",
+            "client-0-1"
+          ]
+        },
+        {
+          "startSeq": 3,
+          "providerMessageId": "native-1",
+          "turnId": "turn-1",
+          "members": [
+            "client-1-0",
+            "client-1-1",
+            "client-1-2"
+          ]
+        },
+        {
+          "startSeq": 6,
+          "providerMessageId": "native-2",
+          "turnId": "turn-2",
+          "members": [
+            "client-2-0",
+            "client-2-1"
+          ]
+        }
+      ],
+      "nativeIds": [
+        "native-0",
+        "native-1",
+        "native-2"
+      ],
+      "publicPageUnchanged": true,
+      "providerHistoryPlan": {
+        "kind": "unchanged"
+      },
+      "judgments": [
+        {
+          "target": "client-0-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-1",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-1"
+            }
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-1"
+            }
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-1",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        }
+      ],
+      "boundaries": [
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-1",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-2-1",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-2-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-2-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 3
+        },
+        {
+          "target": "client-2-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-2-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        }
+      ]
+    },
+    {
+      "sizes": [
+        1,
+        3,
+        1,
+        2
+      ],
+      "entries": [
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-0",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-0-0",
+            "messageId": "client-0-0",
+            "clientMessageId": "client-0-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-0",
+            "messageId": "client-1-0",
+            "clientMessageId": "client-1-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-1",
+            "messageId": "client-1-1",
+            "clientMessageId": "client-1-1"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-1",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-1-2",
+            "messageId": "client-1-2",
+            "clientMessageId": "client-1-2"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-2",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-2-0",
+            "messageId": "client-2-0",
+            "clientMessageId": "client-2-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-3",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-3-0",
+            "messageId": "client-3-0",
+            "clientMessageId": "client-3-0"
+          }
+        },
+        {
+          "provider": "claude",
+          "timestamp": "2026-01-01T00:00:00Z",
+          "turnId": "turn-3",
+          "item": {
+            "type": "user_message",
+            "text": "offline client-3-1",
+            "messageId": "client-3-1",
+            "clientMessageId": "client-3-1"
+          }
+        }
+      ],
+      "groups": [
+        {
+          "startSeq": 1,
+          "providerMessageId": "native-0",
+          "turnId": "turn-0",
+          "members": [
+            "client-0-0"
+          ]
+        },
+        {
+          "startSeq": 2,
+          "providerMessageId": "native-1",
+          "turnId": "turn-1",
+          "members": [
+            "client-1-0",
+            "client-1-1",
+            "client-1-2"
+          ]
+        },
+        {
+          "startSeq": 5,
+          "providerMessageId": "native-2",
+          "turnId": "turn-2",
+          "members": [
+            "client-2-0"
+          ]
+        },
+        {
+          "startSeq": 6,
+          "providerMessageId": "native-3",
+          "turnId": "turn-3",
+          "members": [
+            "client-3-0",
+            "client-3-1"
+          ]
+        }
+      ],
+      "nativeIds": [
+        "native-0",
+        "native-1",
+        "native-2",
+        "native-3"
+      ],
+      "publicPageUnchanged": true,
+      "providerHistoryPlan": {
+        "kind": "unchanged"
+      },
+      "judgments": [
+        {
+          "target": "client-0-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-0-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-1",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-1-2",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-1"
+            }
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history ends after the rewind target"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-2-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-1"
+            }
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-2"
+            }
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-3-0",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history has no prompts"
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "native-0"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-0"
+            }
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "native-0",
+            "native-1"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-1"
+            }
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2"
+          ],
+          "value": {
+            "kind": "applied",
+            "cut": {
+              "kind": "after",
+              "retainedMessageId": "native-2"
+            }
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3"
+          ],
+          "value": {
+            "kind": "unchanged"
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "foreign"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "native-0",
+            "native-1",
+            "native-2",
+            "native-3",
+            "extra"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        },
+        {
+          "target": "client-3-1",
+          "history": [
+            "native-0",
+            "native-0"
+          ],
+          "value": {
+            "kind": "unknown",
+            "reason": "The provider history differs from Paseo's"
+          }
+        }
+      ],
+      "boundaries": [
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-0-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-1-2",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 5
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "retireFromSeq": 5
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-2-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-3-0",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-3-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-3-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-3-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "retireFromSeq": 5
+        },
+        {
+          "target": "client-3-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-3-0",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        },
+        {
+          "target": "client-3-1",
+          "cut": {
+            "kind": "at_target"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-3-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": null
+          },
+          "retireFromSeq": 1
+        },
+        {
+          "target": "client-3-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-0"
+          },
+          "retireFromSeq": 2
+        },
+        {
+          "target": "client-3-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-1"
+          },
+          "retireFromSeq": 5
+        },
+        {
+          "target": "client-3-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-2"
+          },
+          "retireFromSeq": 6
+        },
+        {
+          "target": "client-3-1",
+          "cut": {
+            "kind": "after",
+            "retainedMessageId": "native-3"
+          },
+          "error": "TimelineRewindBoundaryError"
+        }
+      ]
+    }
+  ]
+}

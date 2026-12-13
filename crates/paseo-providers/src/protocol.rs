@@ -191,6 +191,7 @@ impl PiProtocolAdapter {
                     r#type: AgentStreamEventTimelineType::Timeline,
                     provider: "pi".into(),
                     item,
+                    turn_metrics: Optional::Missing,
                     turn_id: self
                         .turn_id
                         .clone()

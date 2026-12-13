@@ -51,6 +51,7 @@ pub struct ClaudeCodec {
     closed: bool,
     cwd: PathBuf,
     native_id: Option<String>,
+    expected_session_id: Option<String>,
     controls: BTreeMap<String, Control>,
     permissions: BTreeMap<String, Permission>,
     turn: Option<Turn>,
@@ -58,6 +59,7 @@ pub struct ClaudeCodec {
     results: VecDeque<String>,
     state_limit: usize,
     queue_limit: usize,
+    children: crate::claude_sidechain::Children,
 }
 
 impl ClaudeCodec {
@@ -82,6 +84,13 @@ impl ClaudeCodec {
         };
         if id.len() > 1024 {
             return Err(protocol("Claude native session ID exceeds limit"));
+        }
+        if self
+            .expected_session_id
+            .as_deref()
+            .is_some_and(|expected| expected != id)
+        {
+            return Err(protocol("Claude expected session ID mismatch"));
         }
         if let Some(previous) = &self.native_id {
             if previous != id {
@@ -211,6 +220,9 @@ impl ClaudeCodec {
         match event["type"].as_str() {
             Some("message_start") => {
                 turn.message = Some(required_str(&event["message"], "id")?.to_owned());
+                actions.push(Action::TurnStarted {
+                    turn_id: turn.id.clone(),
+                });
             }
             Some("content_block_start") | Some("content_block_delta") => {
                 let message = turn
@@ -284,7 +296,9 @@ impl ClaudeCodec {
         let content = msg["content"]
             .as_array()
             .ok_or_else(|| protocol("assistant content must be an array"))?;
-        let mut actions = vec![];
+        let mut actions = vec![Action::TurnStarted {
+            turn_id: turn.id.clone(),
+        }];
         for (index, block) in content.iter().enumerate() {
             match block["type"].as_str() {
                 Some("text") => snapshot(
@@ -340,6 +354,11 @@ impl ClaudeCodec {
         };
         let mut actions = vec![];
         let failed = frame["is_error"].as_bool().unwrap_or(false) || frame["subtype"] != "success";
+        if !failed && !turn.interrupted {
+            actions.push(Action::TurnStarted {
+                turn_id: turn.id.clone(),
+            });
+        }
         // result.result is a last-message snapshot, not an additional text delta.
         if !failed
             && !turn.interrupted
@@ -442,6 +461,9 @@ impl Codec for ClaudeCodec {
         if let Some(model) = &spec.model {
             spec.args.extend(["--model".into(), model.clone()]);
         }
+        if let Some(id) = &spec.fresh_session_id {
+            spec.args.extend(["--session-id".into(), id.clone()]);
+        }
         if let Some(handle) = &spec.resume {
             spec.args
                 .extend(["--resume".into(), handle.native_id.clone()]);
@@ -461,7 +483,11 @@ impl Codec for ClaudeCodec {
         self.state_limit = spec.max_frame_bytes;
         self.queue_limit = spec.queue_capacity;
         self.cwd = spec.cwd.clone();
-        self.native_id = spec.resume.as_ref().map(|h| h.native_id.clone());
+        self.expected_session_id = spec
+            .resume
+            .as_ref()
+            .map(|h| h.native_id.clone())
+            .or_else(|| spec.fresh_session_id.clone());
         Ok(vec![self.control(
             Control::Initialize,
             json!({"subtype":"initialize"}),
@@ -473,6 +499,27 @@ impl Codec for ClaudeCodec {
             return Err(ProviderError::Closed);
         }
         match command {
+            Command::ReadPromptHistory { request_id } => {
+                let result = if !self.ready || self.turn.is_some() || !self.permissions.is_empty() {
+                    Err(crate::contract::PromptHistoryFailure::Busy)
+                } else if let Some(id) = self
+                    .native_id
+                    .as_ref()
+                    .or(self.expected_session_id.as_ref())
+                {
+                    return Ok(vec![Action::ReadClaudePromptHistory {
+                        request_id,
+                        session_id: id.clone(),
+                    }]);
+                } else {
+                    Err(crate::contract::PromptHistoryFailure::Unavailable)
+                };
+                Ok(vec![Action::PromptHistoryComplete { request_id, result }])
+            }
+            Command::RewindConversation { request_id, .. } => Ok(vec![Action::RewindComplete {
+                request_id,
+                result: Err(crate::contract::RewindFailure::NotApplied),
+            }]),
             Command::Send { turn_id, text } => {
                 if !self.ready {
                     return Err(protocol("Claude handshake not complete"));
@@ -483,8 +530,9 @@ impl Codec for ClaudeCodec {
                 if turn_id.is_empty() || turn_id.len() > 1024 {
                     return Err(protocol("turn ID must be nonempty and at most 1024 bytes"));
                 }
+                let message_id = uuid::Uuid::new_v4().to_string();
                 self.turn = Some(Turn {
-                    id: turn_id,
+                    id: turn_id.clone(),
                     message: None,
                     blocks: BTreeMap::new(),
                     tools: BTreeSet::new(),
@@ -492,10 +540,16 @@ impl Codec for ClaudeCodec {
                     bytes: 0,
                     limit: self.state_limit,
                 });
-                Ok(vec![Action::WriteJson(
-                    json!({"type":"user", "session_id":self.native_id.as_deref().unwrap_or(""),
-                    "message":{"role":"user", "content":text}, "parent_tool_use_id":null}),
-                )])
+                Ok(vec![
+                    Action::WriteJson(
+                        json!({"type":"user", "uuid":message_id, "session_id":self.native_id.as_deref().or(self.expected_session_id.as_deref()).unwrap_or(""),
+                        "message":{"role":"user", "content":text}, "parent_tool_use_id":null}),
+                    ),
+                    Action::PromptSubmitted {
+                        turn_id,
+                        message_id,
+                    },
+                ])
             }
             Command::ReplyPermission {
                 request_id,
@@ -560,7 +614,38 @@ impl Codec for ClaudeCodec {
         }
         let mut actions = vec![];
         self.session(&frame, &mut actions)?;
-        // Child agent text belongs to a separate transcript, never the main turn.
+        if self.expected_session_id.is_some()
+            && self.native_id.is_none()
+            && matches!(
+                frame["type"].as_str(),
+                Some("stream_event" | "assistant" | "result")
+            )
+        {
+            return Err(protocol(
+                "Claude turn output before expected session identity",
+            ));
+        }
+        if frame["type"] == "assistant" && frame["parent_tool_use_id"].is_null() {
+            // Validate the child input cache before touching parent snapshot/tool state.
+            // Commit it only after the parent frame itself has been accepted.
+            let mut children = self.children.clone();
+            if self.turn.is_some() {
+                children.observe(&frame, self.state_limit)?;
+            }
+            let mut parent_actions = self.assistant(&frame)?;
+            self.children = children;
+            actions.append(&mut parent_actions);
+            return Ok(actions);
+        }
+        if let Some(turn) = &self.turn {
+            for event in self.children.observe(&frame, self.state_limit)? {
+                actions.push(Action::Emit(ProviderEvent::ProviderSubagent {
+                    turn_id: turn.id.clone(),
+                    event,
+                }));
+            }
+        }
+        // Child frames are reduced above, and never enter the parent text/tool state.
         if frame
             .get("parent_tool_use_id")
             .is_some_and(|id| !id.is_null())

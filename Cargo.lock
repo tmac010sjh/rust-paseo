@@ -1141,6 +1141,7 @@ dependencies = [
  "libc",
  "paseo-daemon",
  "paseo-protocol",
+ "paseo-storage",
  "serde",
  "serde_json",
  "tempfile",
@@ -1153,9 +1154,11 @@ dependencies = [
 name = "paseo-daemon"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bcrypt",
  "chrono",
  "futures-util",
+ "icu_collator",
  "libc",
  "paseo-git",
  "paseo-protocol",
@@ -1165,6 +1168,7 @@ dependencies = [
  "paseo-storage",
  "rcgen",
  "rustls",
+ "ryu-js",
  "serde",
  "serde_json",
  "subtle",
@@ -1209,15 +1213,18 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64",
+ "chrono",
  "libc",
  "paseo-protocol",
  "paseo-storage",
+ "ryu-js",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "thiserror",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -1258,6 +1265,8 @@ dependencies = [
  "fs2",
  "getrandom 0.3.4",
  "icu_collator",
+ "libc",
+ "paseo-protocol",
  "ryu-js",
  "serde",
  "serde_json",

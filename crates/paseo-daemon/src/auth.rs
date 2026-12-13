@@ -4,7 +4,7 @@
 use crate::auth_admission::{AdmissionCredential, AdmissionPolicy, AdmissionRejection};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
-use std::{fmt, io, num::NonZeroUsize, path::Path};
+use std::{fmt, io, path::Path};
 use subtle::ConstantTimeEq;
 
 #[derive(Clone)]
@@ -75,10 +75,26 @@ impl SessionAdmission {
             .read_config()
             .await
             .map_err(|_| io::Error::other("invalid session admission configuration"))?;
-        Self::from_config(document.as_ref(), credential)
+        let policy =
+            Self::from_config_with_home(document.as_ref(), credential, Some(home.clone()))?;
+        match policy
+            .with_environment_password(std::env::var("PASEO_PASSWORD").ok())
+            .await?
+        {
+            Some(environment) => Ok(environment),
+            None => Ok(policy),
+        }
     }
 
     pub fn from_config(document: Option<&Value>, credential: LocalCredential) -> io::Result<Self> {
+        Self::from_config_with_home(document, credential, None)
+    }
+
+    fn from_config_with_home(
+        document: Option<&Value>,
+        credential: LocalCredential,
+        home: Option<paseo_storage::HomeStorage>,
+    ) -> io::Result<Self> {
         let invalid = || io::Error::other("invalid session admission configuration");
         let Some(auth) = document
             .and_then(|doc| doc.get("daemon"))
@@ -102,12 +118,53 @@ impl SessionAdmission {
             .transpose()?;
         match mode {
             "localCredential" => Ok(Self::LocalCredential(credential)),
-            "nodeCompatible" => Ok(Self::NodeCompatible(AdmissionPolicy::new(
-                hash.map(str::to_owned),
+            "nodeCompatible" => Ok(Self::NodeCompatible(AdmissionPolicy::with_password_store(
+                crate::daemon_password::DaemonPasswordStore::new(
+                    hash.map(str::to_owned),
+                    false,
+                    home,
+                ),
                 Some(credential),
-                NonZeroUsize::new(2).unwrap(),
             ))),
             _ => Err(invalid()),
+        }
+    }
+
+    /// Pure startup helper: bounded by the one explicit daemon initialization.
+    /// Environment password hashing never runs on an async worker or touches disk.
+    pub async fn with_environment_password(
+        &self,
+        candidate: Option<String>,
+    ) -> io::Result<Option<Self>> {
+        let Self::NodeCompatible(policy) = self else {
+            return Ok(None);
+        };
+        let candidate = candidate
+            .map(|value| {
+                value
+                    .trim_matches(|c: char| c == '\u{feff}' || c.is_whitespace() && c != '\u{0085}')
+                    .to_owned()
+            })
+            .filter(|value| !value.is_empty());
+        let Some(candidate) = candidate else {
+            return Ok(None);
+        };
+        let hash = tokio::task::spawn_blocking(move || bcrypt::hash(candidate, 12))
+            .await
+            .map_err(|_| io::Error::other("Daemon environment password initialization failed"))?
+            .map_err(|_| io::Error::other("Daemon environment password initialization failed"))?;
+        Ok(Some(Self::NodeCompatible(
+            AdmissionPolicy::with_password_store(
+                policy.password_store().environment_store(hash),
+                policy.local_credential().cloned(),
+            ),
+        )))
+    }
+
+    pub(crate) fn password_store(&self) -> Option<&crate::daemon_password::DaemonPasswordStore> {
+        match self {
+            Self::NodeCompatible(policy) => Some(policy.password_store()),
+            Self::LocalCredential(_) => None,
         }
     }
 
@@ -118,7 +175,8 @@ impl SessionAdmission {
     pub(crate) fn accepts(&self) -> &'static [&'static str] {
         match self {
             Self::LocalCredential(_) => &[],
-            Self::NodeCompatible(_) => &["password"],
+            Self::NodeCompatible(policy) if policy.has_password() => &["password"],
+            Self::NodeCompatible(_) => &[],
         }
     }
 }
@@ -156,6 +214,18 @@ pub struct Hello {
     pub protocol_version: i64,
     pub terminal_chunked_replay: bool,
     pub owned_subscriptions: bool,
+    pub timeline_provider_switches: bool,
+    pub timeline_rewind_operations: bool,
+    pub workspace_waiting_status: bool,
+    pub projected_subagent_timeline: bool,
+    pub provider_subagents: bool,
+    pub timeline_notifications: bool,
+    pub client_info: Value,
+    pub app_version: Option<String>,
+    pub auth_method: &'static str,
+    /// Password epoch captured before verification; contains no auth material.
+    pub auth_version: u64,
+    pub host_link: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -203,6 +273,12 @@ struct RawHello {
     protocol_version: serde_json::Number,
     #[serde(default)]
     capabilities: Value,
+    #[serde(default)]
+    client_info: Value,
+    #[serde(default)]
+    app_version: Option<String>,
+    #[serde(default)]
+    host_link: bool,
     #[serde(default, deserialize_with = "present")]
     auth: Option<HelloAuth>,
 }
@@ -214,18 +290,42 @@ pub(crate) async fn authenticate_hello(
     admission: &SessionAdmission,
     protocol_version: i64,
 ) -> Result<Hello, Option<HelloRejection>> {
-    if !matches!(
-        paseo_protocol::decode_client(bytes).map_err(|_| None)?,
-        paseo_protocol::ClientMessage::Hello(_)
-    ) {
-        return Err(None);
-    }
     let value = serde_json::from_slice(bytes).map_err(|_| None)?;
     HelloRequest::parse(value)
         .map_err(|_| None)?
-        .admit(admission, protocol_version)
+        .admit(admission, protocol_version, true)
         .await
         .map_err(Some)
+}
+
+pub(crate) async fn authenticate_relay_hello(
+    bytes: &[u8],
+    admission: &SessionAdmission,
+    protocol_version: i64,
+) -> Result<Hello, Option<HelloRejection>> {
+    let value = serde_json::from_slice(bytes).map_err(|_| None)?;
+    HelloRequest::parse(value)
+        .map_err(|_| None)?
+        .admit(admission, protocol_version, false)
+        .await
+        .map_err(Some)
+}
+
+/// Invalidate a WebSocket still waiting for hello or bcrypt. The watch retains
+/// the latest configured-password rotation even if a later mutation clears it.
+pub(crate) async fn wait_for_password_rotation(
+    changes: &mut Option<tokio::sync::watch::Receiver<crate::daemon_password::PasswordEpoch>>,
+) -> &'static str {
+    let Some(changes) = changes else {
+        return std::future::pending().await;
+    };
+    while changes.changed().await.is_ok() {
+        let epoch = *changes.borrow_and_update();
+        if epoch.configured && epoch.version > 0 {
+            return epoch.close_reason;
+        }
+    }
+    std::future::pending().await
 }
 
 /// Core hello fields only. The full capability/permission schema belongs to
@@ -237,31 +337,59 @@ pub struct HelloRequest {
 
 impl HelloRequest {
     pub fn parse(value: Value) -> Result<Self, HelloError> {
-        let raw: RawHello = serde_json::from_value(value).map_err(|_| HelloError)?;
+        // Use the same full hello validation as both network ingresses, including
+        // clientInfo, while retaining no auth material in the resulting identity.
+        let decoded =
+            paseo_protocol::decode_client(&serde_json::to_vec(&value).map_err(|_| HelloError)?)
+                .map_err(|_| HelloError)?;
+        if !matches!(decoded, paseo_protocol::ClientMessage::Hello(_)) {
+            return Err(HelloError);
+        }
+        let raw: RawHello =
+            serde_json::from_value(serde_json::to_value(decoded).map_err(|_| HelloError)?)
+                .map_err(|_| HelloError)?;
         let version = raw.protocol_version.as_f64().ok_or(HelloError)?;
         if raw.kind != "hello"
-            || raw.client_id.is_empty()
+            || raw.client_id.trim().is_empty()
             || version.fract() != 0.0
             || version.abs() > ((1_u64 << 53) - 1) as f64
         {
             return Err(HelloError);
         }
+        let auth_method = match &raw.auth {
+            Some(HelloAuth::Local { .. }) => "local_credential",
+            Some(HelloAuth::Password { .. }) => "password",
+            None => "unprotected",
+        };
         Ok(Self {
             hello: Hello {
-                client_id: raw.client_id,
+                client_info: raw.client_info,
+                app_version: raw.app_version,
+                auth_method,
+                auth_version: 0,
+                host_link: raw.host_link,
+                client_id: raw.client_id.trim().to_owned(),
                 client_type: raw.client_type,
                 protocol_version: version as i64,
                 terminal_chunked_replay: raw.capabilities["terminal_chunked_replay"] == true,
                 owned_subscriptions: raw.capabilities["owned_subscriptions"] == true,
+                timeline_provider_switches: raw.capabilities["timeline_provider_switches"] == true,
+                timeline_rewind_operations: raw.capabilities["timeline_rewind_operations"] == true,
+                workspace_waiting_status: raw.capabilities["workspace_waiting_status"] == true,
+                projected_subagent_timeline: raw.capabilities["projected_subagent_timeline"]
+                    == true,
+                provider_subagents: raw.capabilities["provider_subagents"] == true,
+                timeline_notifications: raw.capabilities["timeline_notifications"] == true,
             },
             auth: raw.auth,
         })
     }
 
     async fn admit(
-        self,
+        mut self,
         admission: &SessionAdmission,
         protocol_version: i64,
+        allow_local_credential: bool,
     ) -> Result<Hello, HelloRejection> {
         if self.hello.protocol_version != protocol_version {
             return Err(HelloRejection::Protocol);
@@ -271,10 +399,15 @@ impl HelloRequest {
                 self.authenticate(credential, protocol_version)
             }
             SessionAdmission::NodeCompatible(policy) => {
+                if !allow_local_credential && matches!(self.auth, Some(HelloAuth::Local { .. })) {
+                    return Err(HelloRejection::Incorrect);
+                }
+                let version = policy.password_store().version();
                 let credential = self.auth.as_ref().map(|auth| match auth {
                     HelloAuth::Local { token } => AdmissionCredential::LocalCredential(token),
                     HelloAuth::Password { password } => AdmissionCredential::Password(password),
                 });
+                let method = policy.admitted_auth_method(credential);
                 policy
                     .authenticate(credential)
                     .await
@@ -282,7 +415,17 @@ impl HelloRequest {
                         AdmissionRejection::PasswordRequired => HelloRejection::Required,
                         AdmissionRejection::IncorrectPassword => HelloRejection::Incorrect,
                     })?;
-                Ok(self.hello)
+                self.hello.auth_method = method;
+                self.hello.auth_version = version;
+                let rejection = if credential.is_some() {
+                    HelloRejection::Incorrect
+                } else {
+                    HelloRejection::Required
+                };
+                policy
+                    .password_store()
+                    .admit_current(version, method == "local_credential", || self.hello)
+                    .ok_or(rejection)
             }
         }
     }

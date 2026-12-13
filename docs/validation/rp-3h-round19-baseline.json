@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "scope": "round19 baseline 7f79263 after legacy directory test repair; attention implementation not included",
+  "revision": "7f792634d80783d0d5ac7d03dbf7f6539599644d",
+  "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "network": "random loopback only",
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "workspace",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 258.117,
+      "log_sha256": "7188dd558ca53568431bce4001723da425e6af5f88272e5aa148f53bbf53deaf",
+      "suites": 98,
+      "passed_tests": 687,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "clippy",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 39.101,
+      "log_sha256": "f59b6acc3d1230719f67854eaa09428334dd6e0689c41992583ebde9ba833466"
+    },
+    {
+      "name": "fmt",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.367,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.215,
+      "log_sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
+    },
+    {
+      "name": "discovery-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.215,
+      "log_sha256": "d931b06b35dc2c14b5ed63b8347723013ddfb6ec5762bb4a70350246f044a84b"
+    },
+    {
+      "name": "workspace-activity-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.165,
+      "log_sha256": "68bc01c37b5a6ef109f9c43af28c9453351e8c31957e054ba6ab507a6fec56de"
+    },
+    {
+      "name": "behavior-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.165,
+      "log_sha256": "7a758ed43a38f49fd972d945a7d55266ed83204a1d7cbc7d3d12385e646a6a49"
+    },
+    {
+      "name": "switch-handoff-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.114,
+      "log_sha256": "dd5789b7f751f0af60dc76899f11311c655febe00f7deba683e804198fa0856a"
+    },
+    {
+      "name": "switch-lifecycle-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.341,
+      "log_sha256": "3c011e4e4cf84ee95676cd2c022b0b3a5e0514698ca6de261581d31549f070fb"
+    },
+    {
+      "name": "switch-retry-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.227,
+      "log_sha256": "24ae12f47465ddb2597ff3e53dbf903e4049cda2266cc7d1fc3bf335759bd90d"
+    },
+    {
+      "name": "switch-legacy-oracle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.869,
+      "log_sha256": "61f525a36817c30a071b2d3869846dab301882e3c8d37cc97e2d032989d9a42f"
+    },
+    {
+      "name": "discovery-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 6.334,
+      "log_sha256": "94122aaaced30730f136481cba17af638b52e7c423a902fef44c6a7b6cde6004"
+    },
+    {
+      "name": "directory-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.495,
+      "log_sha256": "504079498e4eeb96505ef00f86348f1f29fd3d7d1c11a411d14c9a1ed4b859e8"
+    },
+    {
+      "name": "switch-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 8.593,
+      "log_sha256": "235e507577c6e801fcc660b3c1dd8db8f0c483ada4704fb02953311ff65ea321"
+    },
+    {
+      "name": "queue-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.41,
+      "log_sha256": "4d97853866152a2c75bd5c69ac52fc047e2966edae717697ecb0e5fe189f1b2f"
+    },
+    {
+      "name": "owned-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 8.889,
+      "log_sha256": "c6782347c657463599563dbb66c73aa970c0c9b9b8b9470bef063dff27f2d6f1"
+    },
+    {
+      "name": "clients-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.293,
+      "log_sha256": "2bd4d42e5ed3eaa5c910a9c99eb439db5bf4be0a84067e51beec55888d310074"
+    },
+    {
+      "name": "password-sdk",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 30.475,
+      "log_sha256": "728177b2a91fd6c78633ccfb91732fdada14d5b9cde9a0e527806a83d2e7073a"
+    }
+  ],
+  "running": false,
+  "current": "password-sdk",
+  "passed": true,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md \u00a730\u201333",
+  "source_note": "All baseline Cargo compilation/fmt/build completed before attention modules were connected. SDK replays used that baseline executable."
+}

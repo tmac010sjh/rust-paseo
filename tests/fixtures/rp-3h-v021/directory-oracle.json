@@ -1,0 +1,2206 @@
+{
+  "reference": "@getpaseo/server,protocol@0.21.0",
+  "projects": [
+    {
+      "projectId": "p",
+      "displayName": "Project Fixture",
+      "customName": null,
+      "rootPath": "/tmp/oracle",
+      "kind": "non_git",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01",
+      "archivedAt": null
+    }
+  ],
+  "workspaces": [
+    {
+      "workspaceId": "orphan",
+      "projectId": "removed",
+      "displayName": "orphan",
+      "title": null,
+      "branch": null,
+      "archivedAt": "2026-01-06",
+      "background": false,
+      "cwd": "/tmp/oracle/orphan",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    },
+    {
+      "workspaceId": "background",
+      "projectId": "p",
+      "displayName": "background",
+      "title": null,
+      "branch": null,
+      "archivedAt": "2026-01-05",
+      "background": true,
+      "cwd": "/tmp/oracle/background",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    },
+    {
+      "workspaceId": "z",
+      "projectId": "p",
+      "displayName": "z",
+      "title": "Zeta",
+      "branch": null,
+      "archivedAt": "2026-01-04",
+      "background": false,
+      "cwd": "/tmp/oracle/z",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    },
+    {
+      "workspaceId": "b",
+      "projectId": "p",
+      "displayName": "b",
+      "title": "Beta",
+      "branch": null,
+      "archivedAt": "2026-01-03",
+      "background": false,
+      "cwd": "/tmp/oracle/b",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    },
+    {
+      "workspaceId": "a",
+      "projectId": "p",
+      "displayName": "a",
+      "title": "Alpha",
+      "branch": null,
+      "archivedAt": "2026-01-03",
+      "background": false,
+      "cwd": "/tmp/oracle/a",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    },
+    {
+      "workspaceId": "old",
+      "projectId": "p",
+      "displayName": "old",
+      "title": null,
+      "branch": "ancient-branch",
+      "archivedAt": "2026-01-01",
+      "background": false,
+      "cwd": "/tmp/oracle/old",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    },
+    {
+      "workspaceId": "active",
+      "projectId": "p",
+      "displayName": "active",
+      "title": null,
+      "branch": null,
+      "archivedAt": null,
+      "background": false,
+      "cwd": "/tmp/oracle/active",
+      "kind": "directory",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2025-01-01"
+    }
+  ],
+  "agents": [
+    {
+      "id": "b-latest",
+      "workspaceId": "b",
+      "title": "latest conversation",
+      "lastUserMessageAt": "2026-01-20",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "b-1",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-01-11",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "b-2",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-01-12",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "b-3",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-01-13",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "b-4",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-01-14",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "b-5",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-01-15",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "b-6",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-01-16",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {}
+    },
+    {
+      "id": "internal",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-02-01",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {},
+      "internal": true
+    },
+    {
+      "id": "hidden-agent",
+      "workspaceId": "b",
+      "title": "needle",
+      "lastUserMessageAt": "2026-03-01",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {},
+      "background": true
+    },
+    {
+      "id": "bg-agent",
+      "workspaceId": "background",
+      "title": "background conversation",
+      "lastUserMessageAt": "2026-01-20",
+      "createdAt": "2025-01-01",
+      "updatedAt": "2099-01-01",
+      "cwd": "/tmp/oracle",
+      "provider": "pi",
+      "lastStatus": "closed",
+      "archivedAt": "2026-01-03",
+      "labels": {},
+      "metadata": {},
+      "background": true
+    }
+  ],
+  "archives": [
+    {
+      "name": "{\"limit\":2}",
+      "request": {
+        "limit": 2
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "z",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Zeta",
+            "branch": null,
+            "archivedAt": "2026-01-04",
+            "agents": []
+          },
+          {
+            "workspaceId": "a",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Alpha",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": []
+          }
+        ],
+        "hasMore": true
+      }
+    },
+    {
+      "name": "{\"limit\":200}",
+      "request": {
+        "limit": 200
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "z",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Zeta",
+            "branch": null,
+            "archivedAt": "2026-01-04",
+            "agents": []
+          },
+          {
+            "workspaceId": "a",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Alpha",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": []
+          },
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              }
+            ]
+          },
+          {
+            "workspaceId": "old",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "old",
+            "branch": "ancient-branch",
+            "archivedAt": "2026-01-01",
+            "agents": []
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"includeBackground\":true}",
+      "request": {
+        "limit": 1,
+        "includeBackground": true
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "background",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "background",
+            "branch": null,
+            "archivedAt": "2026-01-05",
+            "agents": [
+              {
+                "id": "bg-agent",
+                "title": "background conversation",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": true
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"workspaceId\":\"old\"}",
+      "request": {
+        "limit": 1,
+        "workspaceId": "old"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "old",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "old",
+            "branch": "ancient-branch",
+            "archivedAt": "2026-01-01",
+            "agents": []
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"needle\"}",
+      "request": {
+        "limit": 1,
+        "query": "needle"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              },
+              {
+                "id": "b-6",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-5",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-4",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-3",
+                "title": "needle",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"Beta\"}",
+      "request": {
+        "limit": 1,
+        "query": "Beta"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"ancient-branch\"}",
+      "request": {
+        "limit": 1,
+        "query": "ancient-branch"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "old",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "old",
+            "branch": "ancient-branch",
+            "archivedAt": "2026-01-01",
+            "agents": []
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"not-present-unique-value\"}",
+      "request": {
+        "limit": 1,
+        "query": "not-present-unique-value"
+      },
+      "output": {
+        "workspaces": [],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"workspaceId\":\"orphan\"}",
+      "request": {
+        "limit": 1,
+        "workspaceId": "orphan"
+      },
+      "output": {
+        "workspaces": [],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"nedle\"}",
+      "request": {
+        "limit": 1,
+        "query": "nedle"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              },
+              {
+                "id": "b-6",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-5",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-4",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-3",
+                "title": "needle",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"nedele\"}",
+      "request": {
+        "limit": 1,
+        "query": "nedele"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              },
+              {
+                "id": "b-6",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-5",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-4",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-3",
+                "title": "needle",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"Beta Fixture\"}",
+      "request": {
+        "limit": 1,
+        "query": "Beta Fixture"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"bta\"}",
+      "request": {
+        "limit": 1,
+        "query": "bta"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"aPrloh\"}",
+      "request": {
+        "limit": 1,
+        "query": "aPrloh"
+      },
+      "output": {
+        "workspaces": [],
+        "hasMore": false
+      }
+    },
+    {
+      "name": "{\"limit\":1,\"query\":\"neelde\"}",
+      "request": {
+        "limit": 1,
+        "query": "neelde"
+      },
+      "output": {
+        "workspaces": [
+          {
+            "workspaceId": "b",
+            "projectId": "p",
+            "projectName": "Project Fixture",
+            "name": "Beta",
+            "branch": null,
+            "archivedAt": "2026-01-03",
+            "agents": [
+              {
+                "id": "b-latest",
+                "title": "latest conversation",
+                "provider": "pi"
+              },
+              {
+                "id": "b-6",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-5",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-4",
+                "title": "needle",
+                "provider": "pi"
+              },
+              {
+                "id": "b-3",
+                "title": "needle",
+                "provider": "pi"
+              }
+            ]
+          }
+        ],
+        "hasMore": false
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needle",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedle",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "neelde",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "nedlee",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "needl",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beta fixture",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "bta",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "😀",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "CAFÉ",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "not-found",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "betx",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "beat",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "abcde",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "配置",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "ß",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "Beta",
+        "Project Fixture"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "needle",
+        "latest conversation"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "😀 café 配置"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": false,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "configuration",
+        "beta_fixture",
+        "alphabet"
+      ],
+      "typoTolerant": true,
+      "matched": false
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": false,
+      "matched": true
+    },
+    {
+      "query": "word test",
+      "fields": [
+        "word\t test"
+      ],
+      "typoTolerant": true,
+      "matched": true
+    }
+  ]
+}

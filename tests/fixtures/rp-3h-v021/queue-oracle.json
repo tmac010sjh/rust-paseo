@@ -1,0 +1,973 @@
+{
+  "reference": "0.21.0",
+  "scope": "offline queue transitions and versioned sync",
+  "cases": [
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "snapshot",
+          "epoch": "EPOCH",
+          "headSeq": 1,
+          "reason": "no_cursor"
+        },
+        "snapshot": {
+          "items": [],
+          "meta": {
+            "held": false
+          }
+        },
+        "error": null
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "enqueue",
+        "id": "first"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "enqueue",
+        "id": "second"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "enqueue",
+        "id": "third"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 4
+        },
+        "delta": {
+          "upserts": [
+            {
+              "seq": 2,
+              "value": {
+                "id": "first",
+                "seq": 1,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "first",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "queued"
+              }
+            },
+            {
+              "seq": 3,
+              "value": {
+                "id": "second",
+                "seq": 2,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "second",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "queued"
+              }
+            },
+            {
+              "seq": 4,
+              "value": {
+                "id": "third",
+                "seq": 3,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "third",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "queued"
+              }
+            }
+          ],
+          "removals": []
+        },
+        "error": null
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "hold"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 8
+        },
+        "delta": {
+          "upserts": [
+            {
+              "seq": 5,
+              "value": {
+                "id": "first",
+                "seq": 1,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "first",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": true,
+                "state": "queued"
+              }
+            },
+            {
+              "seq": 6,
+              "value": {
+                "id": "second",
+                "seq": 2,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "second",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": true,
+                "state": "queued"
+              }
+            },
+            {
+              "seq": 7,
+              "value": {
+                "id": "third",
+                "seq": 3,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "third",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": true,
+                "state": "queued"
+              }
+            }
+          ],
+          "removals": [],
+          "meta": {
+            "held": true
+          }
+        },
+        "error": null
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "promote",
+        "id": "second"
+      },
+      "result": {
+        "ids": [
+          "first",
+          "second"
+        ]
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 11
+        },
+        "delta": {
+          "upserts": [
+            {
+              "seq": 9,
+              "value": {
+                "id": "first",
+                "seq": 1,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "first",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "queued"
+              }
+            },
+            {
+              "seq": 10,
+              "value": {
+                "id": "second",
+                "seq": 2,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "second",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "queued"
+              }
+            }
+          ],
+          "removals": [],
+          "meta": {
+            "held": false
+          }
+        },
+        "error": null
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "withdraw",
+        "id": "third"
+      },
+      "result": {
+        "withdrawn": true,
+        "item": {
+          "id": "third",
+          "seq": 3,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "third",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        },
+        "reason": null,
+        "error": null
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "claim"
+      },
+      "result": {
+        "ids": [
+          "first",
+          "second"
+        ]
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "withdraw",
+        "id": "first"
+      },
+      "result": {
+        "withdrawn": false,
+        "item": null,
+        "reason": "already_dispatching",
+        "error": null
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "promote",
+        "id": "first"
+      },
+      "result": {
+        "reason": "already_dispatching"
+      },
+      "items": [
+        {
+          "id": "first",
+          "seq": 1,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "first",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        },
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "complete",
+        "id": "first"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 15
+        },
+        "delta": {
+          "upserts": [
+            {
+              "seq": 14,
+              "value": {
+                "id": "second",
+                "seq": 2,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "second",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "dispatching"
+              }
+            }
+          ],
+          "removals": [
+            {
+              "id": "third",
+              "seq": 12
+            },
+            {
+              "id": "first",
+              "seq": 15
+            }
+          ]
+        },
+        "error": null
+      },
+      "items": [
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "dispatching"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "retry",
+        "id": "second"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 17
+        },
+        "delta": {
+          "upserts": [
+            {
+              "seq": 16,
+              "value": {
+                "id": "second",
+                "seq": 2,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "second",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": true,
+                "state": "queued"
+              }
+            }
+          ],
+          "removals": [],
+          "meta": {
+            "held": true
+          }
+        },
+        "error": null
+      },
+      "items": [
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": true,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "resume"
+      },
+      "result": null,
+      "items": [
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 19
+        },
+        "delta": {
+          "upserts": [
+            {
+              "seq": 18,
+              "value": {
+                "id": "second",
+                "seq": 2,
+                "enqueuedAt": "2026-01-01T00:00:00.000Z",
+                "text": "second",
+                "sender": {
+                  "kind": "user"
+                },
+                "held": false,
+                "state": "queued"
+              }
+            }
+          ],
+          "removals": [],
+          "meta": {
+            "held": false
+          }
+        },
+        "error": null
+      },
+      "items": [
+        {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        }
+      ]
+    },
+    {
+      "operation": {
+        "op": "withdraw",
+        "id": "second"
+      },
+      "result": {
+        "withdrawn": true,
+        "item": {
+          "id": "second",
+          "seq": 2,
+          "enqueuedAt": "2026-01-01T00:00:00.000Z",
+          "text": "second",
+          "sender": {
+            "kind": "user"
+          },
+          "held": false,
+          "state": "queued"
+        },
+        "reason": null,
+        "error": null
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 20
+        },
+        "delta": {
+          "upserts": [],
+          "removals": [
+            {
+              "id": "second",
+              "seq": 20
+            }
+          ]
+        },
+        "error": null
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "withdraw",
+        "id": "absent"
+      },
+      "result": {
+        "withdrawn": false,
+        "item": null,
+        "reason": "not_found",
+        "error": null
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "promote",
+        "id": "absent"
+      },
+      "result": {
+        "reason": "not_found"
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "future"
+      },
+      "result": {
+        "sync": {
+          "mode": "snapshot",
+          "epoch": "EPOCH",
+          "headSeq": 20,
+          "reason": "cursor_expired"
+        },
+        "snapshot": {
+          "items": [],
+          "meta": {
+            "held": false
+          }
+        },
+        "error": null
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "epoch"
+      },
+      "result": {
+        "sync": {
+          "mode": "snapshot",
+          "epoch": "EPOCH",
+          "headSeq": 20,
+          "reason": "epoch_changed"
+        },
+        "snapshot": {
+          "items": [],
+          "meta": {
+            "held": false
+          }
+        },
+        "error": null
+      },
+      "items": []
+    },
+    {
+      "operation": {
+        "op": "sync"
+      },
+      "result": {
+        "sync": {
+          "mode": "changes",
+          "epoch": "EPOCH",
+          "headSeq": 20
+        },
+        "delta": {
+          "upserts": [],
+          "removals": []
+        },
+        "error": null
+      },
+      "items": []
+    }
+  ]
+}

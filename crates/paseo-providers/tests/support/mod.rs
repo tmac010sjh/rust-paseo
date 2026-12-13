@@ -100,12 +100,7 @@ pub async fn ready(session: &mut SessionHandle) -> ResumeHandle {
 
 pub async fn conversation(peer: &Peer, deny: bool) -> ResumeHandle {
     let mut session = peer.spawn().await;
-    let handle = if peer.spec.provider == ProviderKind::Claude && peer.spec.resume.is_some() {
-        assert_eq!(next(&mut session).await, ProviderEvent::Ready);
-        peer.spec.resume.clone().unwrap()
-    } else {
-        ready(&mut session).await
-    };
+    let handle = ready(&mut session).await;
     for ordinal in 1..=2 {
         let id = format!("local-{ordinal}");
         session
@@ -170,6 +165,14 @@ pub async fn conversation(peer: &Peer, deny: bool) -> ResumeHandle {
                     assert_eq!(turn_id, id);
                     assert_eq!(outcome, TurnOutcome::Completed);
                     break;
+                }
+                ProviderEvent::ProviderSubagent { turn_id, event } => {
+                    assert_eq!(peer.spec.provider, ProviderKind::Claude);
+                    assert_eq!(turn_id, id);
+                    assert_eq!(
+                        event,
+                        serde_json::json!({"type":"upsert","id":"child-tool","title":"Claude subagent","description":null,"status":"running","toolCallId":"child-tool"})
+                    );
                 }
                 event => panic!("unexpected conversation event: {event:?}"),
             }

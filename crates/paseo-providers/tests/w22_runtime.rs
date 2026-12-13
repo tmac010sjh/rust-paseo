@@ -65,7 +65,8 @@ async fn unexpected_eof_and_exit_fail_idle_or_live_sessions_without_losing_tail_
                         .await
                         .unwrap();
                 }
-                let (mut failures, mut outcomes, mut text) = (vec![], vec![], String::new());
+                let (mut failures, mut outcomes, mut text, mut child_declarations) =
+                    (vec![], vec![], String::new(), 0);
                 timeout(Duration::from_secs(5), async {
                     while let Some(event) = session.events.recv().await {
                         match event {
@@ -90,6 +91,16 @@ async fn unexpected_eof_and_exit_fail_idle_or_live_sessions_without_losing_tail_
                             }
                             ProviderEvent::ThinkingDelta { .. }
                             | ProviderEvent::ToolCall { .. } => {}
+                            ProviderEvent::ProviderSubagent { turn_id, event } => {
+                                assert_eq!(provider, ProviderKind::Claude);
+                                assert_eq!(phase, "completed");
+                                assert_eq!(turn_id, scenario);
+                                assert_eq!(
+                                    event,
+                                    serde_json::json!({"type":"upsert","id":"child-tool","title":"Claude subagent","description":null,"status":"running","toolCallId":"child-tool"})
+                                );
+                                child_declarations += 1;
+                            }
                             event => panic!("unexpected {provider:?}/{scenario} event: {event:?}"),
                         }
                     }
@@ -100,6 +111,11 @@ async fn unexpected_eof_and_exit_fail_idle_or_live_sessions_without_losing_tail_
                 assert_eq!(failures.len(), 1, "{provider:?}/{scenario}: {report:?}");
                 assert_eq!(report.error.as_ref(), failures.first());
                 assert_eq!(report.pending_count, 0);
+                assert_eq!(
+                    child_declarations,
+                    usize::from(provider == ProviderKind::Claude && phase == "completed"),
+                    "{provider:?}/{scenario} legacy child declarations"
+                );
                 match phase {
                     "idle" => {
                         assert!(outcomes.is_empty());

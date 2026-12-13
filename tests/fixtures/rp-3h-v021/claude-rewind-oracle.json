@@ -1,0 +1,833 @@
+{
+  "reference": "0.21.0",
+  "scope": "released ClaudeAgentSession target planner and conversation failure boundary with fake SDK/storage/query seams; not native Rust implementation",
+  "network": false,
+  "external_models": false,
+  "cases": [
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u1"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fresh"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": null
+        }
+      },
+      "sessionId": "fresh"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u2"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "at_target"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u3"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a2"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "at_target"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u4"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "missing"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u4",
+            "assistantMessageId": "a4"
+          }
+        ],
+        "target": "u1"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fresh"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": null
+        }
+      },
+      "sessionId": "fresh"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u4",
+            "assistantMessageId": "a4"
+          }
+        ],
+        "target": "u2"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "at_target"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u4",
+            "assistantMessageId": "a4"
+          }
+        ],
+        "target": "u3"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": "u1"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u4",
+            "assistantMessageId": "a4"
+          }
+        ],
+        "target": "u4"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": "u1"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u4",
+            "assistantMessageId": "a4"
+          }
+        ],
+        "target": "missing"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          }
+        ],
+        "target": "u1"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fresh"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": null
+        }
+      },
+      "sessionId": "fresh"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          }
+        ],
+        "target": "u2"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fresh"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "after",
+          "retainedMessageId": null
+        }
+      },
+      "sessionId": "fresh"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          }
+        ],
+        "target": "u3"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          }
+        ],
+        "target": "u4"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": null
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": null
+          }
+        ],
+        "target": "missing"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [],
+        "target": "u1"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [],
+        "target": "u2"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [],
+        "target": "u3"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [],
+        "target": "u4"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [],
+        "target": "missing"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u2",
+        "failure": "prepare"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u2",
+        "failure": "fork"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u2",
+        "failure": "bind_before"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u2",
+        "failure": "bind_after"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "at_target"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "steer",
+        "attachmentParent": "attachment-parent"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "attachment-parent"
+        },
+        {
+          "method": "bind",
+          "sessionId": "forked"
+        }
+      ],
+      "result": {
+        "cut": {
+          "kind": "at_target"
+        }
+      },
+      "sessionId": "forked"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "steer",
+        "attachmentParent": "",
+        "badAttachment": true
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    },
+    {
+      "input": {
+        "anchors": [
+          {
+            "userMessageId": "u1",
+            "assistantMessageId": "a1"
+          },
+          {
+            "userMessageId": "u2",
+            "assistantMessageId": "a2"
+          },
+          {
+            "userMessageId": "u3",
+            "assistantMessageId": "a3"
+          }
+        ],
+        "target": "u2",
+        "forkSession": "source"
+      },
+      "calls": [
+        {
+          "method": "history-ready"
+        },
+        {
+          "method": "fork",
+          "sessionId": "source",
+          "upToMessageId": "a1"
+        },
+        {
+          "method": "bind",
+          "sessionId": "source"
+        }
+      ],
+      "result": {
+        "error": "RewindNotAppliedError"
+      },
+      "sessionId": "source"
+    }
+  ]
+}

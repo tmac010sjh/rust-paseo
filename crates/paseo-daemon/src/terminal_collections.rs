@@ -17,7 +17,7 @@ use crate::{
 };
 
 const MAX_QUERIES: usize = 32;
-type Key = (Option<String>, Option<String>);
+type Key = (Option<String>, Option<String>, Option<uuid::Uuid>);
 
 struct Query {
     key: Key,
@@ -118,6 +118,7 @@ fn key(request: &Value) -> Key {
     (
         request["cwd"].as_str().map(str::to_owned),
         request["workspaceId"].as_str().map(str::to_owned),
+        None,
     )
 }
 
@@ -147,14 +148,25 @@ pub(crate) struct TerminalCollections {
     stopping: watch::Sender<bool>,
     serial: tokio::sync::Mutex<()>,
     state: Mutex<State>,
+    owned: bool,
 }
 impl TerminalCollections {
+    #[cfg(test)]
     pub fn new(output: SessionOutput, stopping: watch::Sender<bool>) -> Arc<Self> {
+        Self::with_ownership(output, stopping, false)
+    }
+
+    pub fn with_ownership(
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+        owned: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             output,
             stopping,
             serial: tokio::sync::Mutex::new(()),
             state: Mutex::new(State::default()),
+            owned,
         })
     }
 
@@ -166,12 +178,23 @@ impl TerminalCollections {
     ) -> Result<()> {
         let _serial = self.serial.lock().await;
         let query = Query::parse(request, true).await?;
+        let owner = uuid::Uuid::new_v4();
+        let mut slot = query.key.clone();
+        if self.owned {
+            slot.2 = Some(owner);
+        }
+        let tag = |mut snapshot: Value| {
+            if self.owned {
+                snapshot["payload"]["subscriptionId"] = json!(owner.to_string());
+            }
+            snapshot
+        };
         {
             let state = self.state.lock().unwrap();
             if state.closed {
                 return Err(DispatchError::conflict("Session is closing"));
             }
-            if state.queries.len() >= MAX_QUERIES && !state.queries.contains_key(&query.key) {
+            if state.queries.len() >= MAX_QUERIES && !state.queries.contains_key(&slot) {
                 return Err(DispatchError::conflict(
                     "Too many terminal collection subscriptions",
                 ));
@@ -180,9 +203,9 @@ impl TerminalCollections {
         // Attach before the read: changes committed during the read remain queued.
         // Invalidation lag is safe to coalesce because each delivery is a full list.
         let mut receiver = service.subscribe_changes();
-        let snapshot = query
+        let snapshot = tag(query
             .snapshot(&service, &storage, true, request.get("requestId"))
-            .await?;
+            .await?);
         let mut previous = snapshot.clone();
         previous["payload"]
             .as_object_mut()
@@ -196,19 +219,28 @@ impl TerminalCollections {
             self.stopping.send_replace(true);
             DispatchError::conflict("Session output queue is full")
         })?;
-        if let Some(old) = state.queries.remove(&query.key) {
+        if let Some(old) = state.queries.remove(&slot) {
             old.task.abort();
         }
         let weak = Arc::downgrade(self);
-        let owner = uuid::Uuid::new_v4();
-        let slot = query.key.clone();
+        let task_slot = slot.clone();
+        let owned = self.owned;
         let task = tokio::spawn(async move {
             loop {
                 match receiver.recv().await {
                     Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
-                let snapshot = query.snapshot(&service, &storage, true, None).await;
+                let snapshot =
+                    query
+                        .snapshot(&service, &storage, true, None)
+                        .await
+                        .map(|mut snapshot| {
+                            if owned {
+                                snapshot["payload"]["subscriptionId"] = json!(owner.to_string());
+                            }
+                            snapshot
+                        });
                 let Some(collections) = weak.upgrade() else {
                     break;
                 };
@@ -216,7 +248,7 @@ impl TerminalCollections {
                 if state.closed
                     || !state
                         .queries
-                        .get(&query.key)
+                        .get(&task_slot)
                         .is_some_and(|entry| entry.owner == owner)
                 {
                     break;
@@ -240,6 +272,20 @@ impl TerminalCollections {
         });
         state.queries.insert(slot, Registration { owner, task });
         Ok(())
+    }
+
+    pub fn release(&self, id: &str) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let slot = state
+            .queries
+            .iter()
+            .find_map(|(key, entry)| (entry.owner.to_string() == id).then_some(key.clone()));
+        if let Some(entry) = slot.and_then(|slot| state.queries.remove(&slot)) {
+            entry.task.abort();
+            true
+        } else {
+            false
+        }
     }
 
     pub async fn unsubscribe(&self, request: &Value) {

@@ -1,0 +1,45 @@
+{
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §46",
+  "implementation_commit": "bf22d5c077cc3046b9c54d05660d26c2c2f560fd",
+  "fixed_gate_commit": "379c08496d0829fc9c98e341f759dbde72a0def1",
+  "scope": "Managed fresh session identity and observed resume identity; actual Claude native continuation via synthetic loopback SSE. No Daemon public rewind.",
+  "tests": {
+    "provider_suites": 25,
+    "provider_passed": 115,
+    "failed": 0,
+    "ignored": 0,
+    "transcript_tests": 9,
+    "claude_codec_runtime_tests": 9,
+    "native_continuation_cases": 7,
+    "native_synthetic_turns": 14,
+    "native_initialize_cases": 5
+  },
+  "checks": {
+    "providers_all_targets": true,
+    "workspace_strict_clippy_all_targets": true,
+    "fmt": true
+  },
+  "log_sha256": {
+    "fmt.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "providers.log": "9300b5b0eee6fd6ab1722dd0840ba7efee361ae96f7ccfaa03f53723fdfb509b",
+    "clippy.log": "d3e8d7950fcc01d827ff1d49089304c6de9224658717c7c85001abd91bdaa963"
+  },
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_TARGET_DIR": "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+    "RUST_TEST_THREADS": "1",
+    "temporary_home": true,
+    "production_access": false,
+    "external_models": false
+  },
+  "limitations": [
+    "Advanced metadata including atis-latch remains unsupported by the bounded transcript reader; installed CLI emits it after actual turns",
+    "Daemon rewind transaction, subagent retirement, Pi rewind and public SDK rewind remain incomplete; timelineRewindOperations stays false",
+    "Final performance/RSS sample not run"
+  ],
+  "verification_notes": [
+    "Initial native query probe found no observed persistence on resume; corrected codec to publish on first matching native frame and reran complete matrix",
+    "Two foreground Provider builds stopped by tool 60-second deadline; complete independent background run passed with no ignored tests",
+    "Strict Clippy exits zero, with the inherited cargo manifest unused paseo-storage advisory"
+  ]
+}

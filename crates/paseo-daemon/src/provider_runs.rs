@@ -1,6 +1,6 @@
 //! Real provider process ownership, bounded admission, queueing, permissions, and cancellation outside event queues.
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::BTreeMap,
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{
@@ -11,8 +11,8 @@ use std::{
 };
 
 use paseo_providers::{
-    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider,
-    ProviderKind, ProviderLimits, ProviderRegistry, ProviderSession, SessionConfig, SessionHandle,
+    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider, PiSession,
+    PiTurn, ProviderKind, ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle,
     SessionSpec, TurnOutcome,
 };
 use paseo_storage::{AgentRecord, Storage, request_fingerprint};
@@ -25,13 +25,17 @@ use tokio::{
 
 use crate::{
     dispatch::{DispatchError, Result},
+    durable_queue::{DurableQueue, QueuedTurn},
     durable_timeline::DurableTimeline,
     manager::RunToken,
     resource_locks::ResourceLocks,
     sharded::ShardedIndex,
 };
 
-const MAX_QUEUED_TURNS_PER_AGENT: usize = 16;
+#[cfg(test)]
+#[path = "provider_runs_tests.rs"]
+mod tests;
+
 const MAX_PENDING_PERMISSIONS: usize = 16;
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -193,6 +197,34 @@ async fn materialize_images(
     Ok(uploaded)
 }
 
+fn prompt_envelope(turn: &QueuedTurn) -> String {
+    fn escape(text: &str) -> String {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&apos;")
+    }
+    let text = turn.text.trim_start();
+    let source = turn.sender["agentId"].as_str();
+    let mut attributes = format!(
+        " kind=\"{}\" message-id=\"{}\"",
+        if source.is_some() {
+            "agent-message"
+        } else {
+            "user-message"
+        },
+        escape(&turn.id)
+    );
+    if let Some(source) = source {
+        attributes.push_str(&format!(" source-agent-id=\"{}\"", escape(source)));
+    }
+    format!(
+        "{text}\n\n<paseo-message{attributes} length=\"{}\"/>",
+        text.encode_utf16().count()
+    )
+}
+
 fn format_provider_prompt(text: &str, images: &[Value]) -> String {
     if images.is_empty() {
         return text.to_owned();
@@ -236,13 +268,7 @@ pub(crate) enum SendOutcome {
 enum TurnBehavior {
     Interrupt,
     Queue,
-}
-
-struct QueuedTurn {
-    text: String,
-    message_id: Option<String>,
-    images: Vec<Value>,
-    fingerprint: String,
+    Steer,
 }
 
 struct PermissionReplyCmd {
@@ -314,7 +340,7 @@ struct ProviderRunsInner {
     supervisor: Option<paseo_providers::ProcessSupervisor>,
     processes: Arc<Semaphore>,
     active: ShardedIndex<String, ActiveRun>,
-    queues: ShardedIndex<String, VecDeque<QueuedTurn>>,
+    pub(crate) queues: Arc<DurableQueue>,
     shutting_down: AtomicBool,
 }
 
@@ -347,6 +373,7 @@ impl ProviderRuns {
         }
         Ok(Self {
             inner: Arc::new(ProviderRunsInner {
+                queues: Arc::new(DurableQueue::new(storage.home.path().join("agent-queues"))),
                 storage,
                 timeline,
                 agent_locks,
@@ -354,7 +381,6 @@ impl ProviderRuns {
                 supervisor,
                 config,
                 active: ShardedIndex::new(32),
-                queues: ShardedIndex::new(32),
                 shutting_down: AtomicBool::new(false),
             }),
         })
@@ -385,18 +411,15 @@ impl ProviderRuns {
             ));
         }
         let behavior = match request["activeTurnBehavior"].as_str() {
+            None if request.get("sourceAgentId").is_some() => TurnBehavior::Steer,
             None | Some("interrupt") => TurnBehavior::Interrupt,
             Some("queue") => TurnBehavior::Queue,
-            Some("steer") => {
-                return Err(DispatchError::unsupported(
-                    "This message delivery option is not integrated yet",
-                ));
-            }
+            Some("steer") => TurnBehavior::Steer,
             Some(_) => return Err(DispatchError::invalid("Invalid active turn behavior")),
         };
-        if ["sourceAgentServerId", "sessionMode"]
-            .iter()
-            .any(|key| request.get(key).is_some())
+        self.visible_queue_agent(id)?;
+        self.reconcile_queue(id).await?;
+        if request.get("sessionMode").is_some()
             || request["attachments"]
                 .as_array()
                 .is_some_and(|items| !items.is_empty())
@@ -406,13 +429,18 @@ impl ProviderRuns {
             ));
         }
         let decoded_images = validate_images(request.get("images"))?;
-        let message_id = request["messageId"].as_str();
+        let message_key = request["messageId"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let message_id = Some(message_key.as_str());
         if message_id.is_some_and(|id| id.is_empty() || id.len() > 512) {
             return Err(DispatchError::invalid("Invalid message ID"));
         }
         let behavior_str = match behavior {
             TurnBehavior::Interrupt => "interrupt",
             TurnBehavior::Queue => "queue",
+            TurnBehavior::Steer => "steer",
         };
         let mut fingerprint = request.clone();
         let fields = fingerprint.as_object_mut().expect("request object");
@@ -429,14 +457,11 @@ impl ProviderRuns {
             let queued_match = self
                 .inner
                 .queues
-                .read(&id.to_owned(), |queue| {
-                    queue.and_then(|q| {
-                        q.iter()
-                            .find(|item| item.message_id.as_deref() == Some(key))
-                            .map(|item| item.fingerprint == fingerprint)
-                    })
-                })
-                .await;
+                .list(id)
+                .await?
+                .iter()
+                .find(|item| item.message_id.as_deref() == Some(key))
+                .map(|item| item.fingerprint == fingerprint);
             match queued_match {
                 Some(true) => return Ok(SendOutcome::Replayed),
                 Some(false) => {
@@ -458,72 +483,61 @@ impl ProviderRuns {
         }
         let uploaded_images =
             materialize_images(self.inner.storage.home.path(), id, decoded_images).await?;
-        match behavior {
-            TurnBehavior::Interrupt => {
-                self.cancel(id).await?;
-                self.start_turn_locked(
-                    id,
-                    text,
-                    message_id.map(str::to_owned),
-                    uploaded_images,
-                    fingerprint,
-                )
-                .await?;
-                Ok(SendOutcome::Started { behavior: None })
-            }
-            TurnBehavior::Queue => {
-                let is_running = self
-                    .inner
-                    .active
-                    .read(&id.to_owned(), |run| {
-                        run.is_some_and(|active| !active.task.is_finished())
-                    })
-                    .await;
-                if is_running {
-                    let queued = self
-                        .inner
-                        .queues
-                        .write(&id.to_owned(), |map| {
-                            let queue = map.entry(id.to_owned()).or_default();
-                            if queue.len() >= MAX_QUEUED_TURNS_PER_AGENT {
-                                return false;
-                            }
-                            queue.push_back(QueuedTurn {
-                                text: text.to_owned(),
-                                message_id: message_id.map(str::to_owned),
-                                images: uploaded_images,
-                                fingerprint,
-                            });
-                            true
-                        })
-                        .await;
-                    if !queued {
-                        return Err(DispatchError::conflict("Agent message queue is full"));
-                    }
-                    return Ok(SendOutcome::Queued { behavior: "queue" });
-                }
-                // Reap any already-finished handle before launching immediately.
-                if let Some(finished) = self
-                    .inner
-                    .active
-                    .write(&id.to_owned(), |map| map.remove(id))
-                    .await
-                {
-                    finished.close().await;
-                }
-                self.start_turn_locked(
-                    id,
-                    text,
-                    message_id.map(str::to_owned),
-                    uploaded_images,
-                    fingerprint,
-                )
-                .await?;
-                Ok(SendOutcome::Started {
-                    behavior: Some("queue"),
-                })
-            }
+        let mut sender = request["sourceAgentId"]
+            .as_str()
+            .map(|source| json!({"kind":"agent_message","agentId":source}))
+            .unwrap_or_else(|| json!({"kind":"user"}));
+        if let Some(server) = request.get("sourceAgentServerId") {
+            sender["serverId"] = server.clone();
         }
+        let turn = QueuedTurn {
+            id: message_key.clone(),
+            seq: 0,
+            enqueued_at: crate::dispatch::now(),
+            text: text.to_owned(),
+            message_id: Some(message_key),
+            images: uploaded_images,
+            fingerprint,
+            sender,
+            held: false,
+            dispatching: false,
+            urgent: false,
+            provider_switch: None,
+            session_mode: None,
+        };
+        let running = self
+            .inner
+            .active
+            .read(&id.to_owned(), |run| {
+                run.is_some_and(|r| !r.task.is_finished())
+            })
+            .await;
+        if behavior == TurnBehavior::Queue
+            || (behavior == TurnBehavior::Steer && request.get("sourceAgentId").is_some())
+        {
+            self.inner.queues.enqueue(id, turn).await?;
+            self.inner.queues.hold(id, false).await?;
+            if !running {
+                self.stop_active(id).await?;
+                let batch = self.inner.queues.claim_batch(id, None).await?;
+                self.dispatch_batch(id, &batch).await?;
+            }
+            return Ok(SendOutcome::Queued { behavior: "queue" });
+        }
+        // Human steers are direct "Send now" requests and may replace a turn on
+        // providers without steering. Preserve pending FIFO before the new text.
+        self.stop_active(id).await?;
+        let pending = self.inner.queues.list(id).await?;
+        if pending.is_empty() {
+            self.start_batch_locked(id, &[turn]).await?;
+        } else {
+            let key = turn.id.clone();
+            self.inner.queues.enqueue(id, turn).await?;
+            self.inner.queues.hold(id, false).await?;
+            let batch = self.inner.queues.claim_batch(id, Some(&key)).await?;
+            self.dispatch_batch(id, &batch).await?;
+        }
+        Ok(SendOutcome::Started { behavior: None })
     }
 
     pub(crate) async fn availability(&self) -> Vec<Value> {
@@ -551,14 +565,23 @@ impl ProviderRuns {
         .unwrap_or_default()
     }
 
-    async fn start_turn_locked(
-        &self,
-        id: &str,
-        text: &str,
-        message_id: Option<String>,
-        images: Vec<Value>,
-        fingerprint: String,
-    ) -> Result<()> {
+    async fn start_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
+        if batch.iter().any(|turn| turn.session_mode.is_some()) {
+            return Err(DispatchError::unsupported(
+                "Queued session modes are not integrated yet",
+            ));
+        }
+        if batch.iter().any(|turn| turn.provider_switch.is_some()) {
+            if batch.len() != 1 {
+                return Err(DispatchError::internal("Invalid provider switch batch"));
+            }
+            return self.run_queued_switch(id, &batch[0]).await;
+        }
+        self.start_plain_batch_locked(id, batch).await
+    }
+
+    async fn start_plain_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
+        self.inner.timeline.reconcile_claude_rewind(id).await?;
         let record = self
             .inner
             .storage
@@ -574,28 +597,37 @@ impl ProviderRuns {
             .clone()
             .try_acquire_owned()
             .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
-        let turn_id = uuid::Uuid::new_v4().to_string();
-        let mut item = json!({"type":"user_message","text":text});
-        if let Some(key) = &message_id {
-            item["messageId"] = json!(key);
-            item["clientMessageId"] = json!(key);
-        }
-        if !images.is_empty() {
-            item["images"] = json!(images);
-        }
-        let event =
-            json!({"type":"timeline","provider":record.provider,"turnId":turn_id,"item":item});
-        let token = self
-            .inner
-            .timeline
-            .begin_run(id, event, fingerprint)
-            .await?;
-        let provider_prompt = format_provider_prompt(text, &images);
-        // User admission is durable before any prompt can reach a provider.
-        let provider = match self
-            .launch(&record, &provider_prompt, &turn_id, token)
-            .await
+        // A pending rewind blocks begin_run: resume and settle before admitting
+        // the next receipt, then reuse that same native session for the send.
+        let pending = self.inner.storage.timelines.control(id).await?.rewind;
+        let recovered = if matches!(record.provider.as_str(), "codex" | "claude" | "pi")
+            && record.extra.contains_key("providerResume")
+            && (pending.is_some() || record.extra.contains_key("providerFreshSessionId"))
         {
+            Some(self.prepare(&record).await?)
+        } else {
+            None
+        };
+        let (token, turn_id, provider_prompt) = match self.admit_batch(&record, batch).await {
+            Ok(admitted) => admitted,
+            Err(error) => {
+                if let Some(prepared) = recovered {
+                    prepared.close().await;
+                }
+                return Err(error);
+            }
+        };
+        // User admission is durable before any prompt can reach a provider.
+        let launched = async {
+            let prepared = match recovered {
+                Some(prepared) => prepared,
+                None => self.prepare(&record).await?,
+            };
+            self.send_prepared(&record, prepared, &provider_prompt, &turn_id, token)
+                .await
+        }
+        .await;
+        let provider = match launched {
             Ok(provider) => provider,
             Err(_) => {
                 let _ = self
@@ -610,6 +642,67 @@ impl ProviderRuns {
                 return Err(DispatchError::internal("Provider startup failed"));
             }
         };
+        self.activate(&record, provider, token, turn_id, permit)
+            .await;
+        Ok(())
+    }
+
+    async fn admit_batch(
+        &self,
+        record: &AgentRecord,
+        batch: &[QueuedTurn],
+    ) -> Result<(RunToken, String, String)> {
+        let id = &record.id;
+        let turn_id = uuid::Uuid::new_v4().to_string();
+        let mut events = Vec::with_capacity(batch.len());
+        for turn in batch {
+            let mut item = json!({"type":"user_message","text":turn.text});
+            if let Some(key) = &turn.message_id {
+                item["messageId"] = json!(key);
+                item["clientMessageId"] = json!(key);
+            }
+            if !turn.images.is_empty() {
+                item["images"] = json!(turn.images);
+            }
+            events.push((
+                json!({"type":"timeline","provider":record.provider,"turnId":turn_id,"item":item}),
+                turn.fingerprint.clone(),
+            ));
+        }
+        let token = if events.len() == 1 {
+            let (event, fingerprint) = events.pop().unwrap();
+            self.inner
+                .timeline
+                .begin_run(id, event, fingerprint)
+                .await?
+        } else {
+            self.inner.timeline.begin_batch(id, events).await?
+        };
+        let images = batch
+            .iter()
+            .flat_map(|t| t.images.clone())
+            .collect::<Vec<_>>();
+        let text = if batch.len() == 1 {
+            batch[0].text.clone()
+        } else {
+            batch
+                .iter()
+                .map(prompt_envelope)
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
+        Ok((token, turn_id, format_provider_prompt(&text, &images)))
+    }
+
+    async fn activate(
+        &self,
+        record: &AgentRecord,
+        provider: RunningProvider,
+        token: RunToken,
+        turn_id: String,
+        permit: OwnedSemaphorePermit,
+    ) {
+        let id = &record.id;
         let (stop, stopped) = watch::channel(false);
         let (perm_tx, perm_rx) = mpsc::channel(MAX_PENDING_PERMISSIONS);
         let pending_permissions = Arc::new(Mutex::new(BTreeMap::new()));
@@ -653,7 +746,6 @@ impl ProviderRuns {
                 );
             })
             .await;
-        Ok(())
     }
 
     fn drain_next_queued(
@@ -685,29 +777,12 @@ impl ProviderRuns {
             if !still_ours {
                 return;
             }
-            let next = self
-                .inner
-                .queues
-                .write(&id, |map| {
-                    let item = map.get_mut(&id).and_then(VecDeque::pop_front);
-                    if map.get(&id).is_some_and(VecDeque::is_empty) {
-                        map.remove(&id);
-                    }
-                    item
-                })
-                .await;
-            let Some(next) = next else {
+            let Ok(batch) = self.inner.queues.claim_batch(&id, None).await else {
                 return;
             };
-            let _ = self
-                .start_turn_locked(
-                    &id,
-                    &next.text,
-                    next.message_id,
-                    next.images,
-                    next.fingerprint,
-                )
-                .await;
+            if !batch.is_empty() {
+                let _ = self.dispatch_batch(&id, &batch).await;
+            }
         })
     }
 
@@ -785,15 +860,143 @@ impl ProviderRuns {
         pending.lock().await.values().cloned().collect()
     }
 
-    pub(crate) async fn cancel(&self, id: &str) -> Result<()> {
-        // Clear any pending queued turns before stopping the active turn so
-        // cancellation never drains stale messages afterward.
+    pub(crate) fn queue(&self) -> Arc<DurableQueue> {
+        self.inner.queues.clone()
+    }
+
+    fn visible_queue_agent(&self, id: &str) -> Result<()> {
+        let record = self
+            .inner
+            .storage
+            .agents
+            .get(id)
+            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if record.archived_at.is_some() || record.extra.get("internal") == Some(&json!(true)) {
+            return Err(DispatchError::conflict("Agent is archived or internal"));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn sync_queue(&self, request: &Value) -> Result<Value> {
+        let id = request["args"]["agentId"]
+            .as_str()
+            .expect("validated queue args");
+        self.visible_queue_agent(id)?;
+        self.reconcile_queue(id).await?;
+        self.inner.queues.sync(id, &request["sync"]).await
+    }
+
+    pub(crate) async fn withdraw_queue(&self, request: &Value) -> Result<Value> {
+        let id = request["agentId"].as_str().expect("validated queue agent");
+        self.visible_queue_agent(id)?;
         self.inner
             .queues
-            .write(&id.to_owned(), |map| {
-                map.remove(id);
-            })
-            .await;
+            .withdraw(
+                id,
+                request["messageId"].as_str().expect("validated message ID"),
+            )
+            .await
+    }
+
+    pub(crate) async fn promote_queue(&self, request: &Value) -> Result<Value> {
+        let id = request["agentId"].as_str().expect("validated queue agent");
+        self.visible_queue_agent(id)?;
+        self.reconcile_queue(id).await?;
+        let target = match self
+            .inner
+            .queues
+            .promote(
+                id,
+                request["messageId"].as_str().expect("validated message ID"),
+            )
+            .await?
+        {
+            Ok(ids) => ids.last().cloned(),
+            Err(reason) => return Ok(json!({"promoted":false,"reason":reason,"error":null})),
+        };
+        // A direct human promotion releases the prefix even for non-steering
+        // providers (upstream sweepsHumanQueued / allowReplace).
+        self.stop_active(id).await?;
+        let batch = self.inner.queues.claim_batch(id, target.as_deref()).await?;
+        let dispatched = self.dispatch_batch(id, &batch).await?;
+        Ok(json!({"promoted":true,"dispatchedIds":dispatched,"reason":null,"error":null}))
+    }
+
+    async fn dispatch_batch(&self, id: &str, batch: &[QueuedTurn]) -> Result<Vec<String>> {
+        if batch.is_empty() {
+            return Ok(Vec::new());
+        }
+        let result = self.start_batch_locked(id, batch).await;
+        let mut dispatched = Vec::new();
+        for turn in batch {
+            let admitted = self
+                .inner
+                .timeline
+                .receipt(
+                    id,
+                    turn.message_id.as_deref().unwrap_or(&turn.id),
+                    &turn.fingerprint,
+                )
+                .await?;
+            if admitted {
+                self.inner.queues.complete(id, &turn.id).await?;
+                dispatched.push(turn.id.clone());
+            } else {
+                self.inner.queues.retry(id, &turn.id).await?;
+            }
+        }
+        if result.is_err() {
+            // A rejected turn start pauses the entire remaining inbox, including
+            // later boundary groups. A new prompt or promotion may reopen it.
+            self.inner.queues.hold(id, true).await?;
+        }
+        result?;
+        Ok(dispatched)
+    }
+
+    /// Called under this agent's request lock. Reconcile only interrupted queue
+    /// dispatches; an active run owns its current admission.
+    async fn reconcile_queue(&self, id: &str) -> Result<()> {
+        if self
+            .inner
+            .active
+            .read(&id.to_owned(), |run| run.is_some())
+            .await
+        {
+            return Ok(());
+        }
+        for turn in self.inner.queues.list(id).await? {
+            if !turn.dispatching {
+                continue;
+            }
+            if self
+                .inner
+                .timeline
+                .receipt(
+                    id,
+                    turn.message_id.as_deref().unwrap_or(&turn.id),
+                    &turn.fingerprint,
+                )
+                .await?
+            {
+                self.inner.queues.complete(id, &turn.id).await?;
+            } else {
+                self.inner.queues.retry(id, &turn.id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn clear_queue(&self, id: &str) -> Result<()> {
+        self.inner.queues.clear(id).await
+    }
+
+    pub(crate) async fn cancel(&self, id: &str) -> Result<()> {
+        self.inner.queues.hold(id, true).await?;
+        self.stop_active(id).await
+    }
+
+    async fn stop_active(&self, id: &str) -> Result<()> {
         let active = self
             .inner
             .active
@@ -813,16 +1016,9 @@ impl ProviderRuns {
     pub(crate) async fn shutdown(&self) {
         self.inner.shutting_down.store(true, Ordering::Release);
         self.inner.processes.close();
-        let queued_ids = self.inner.queues.collect(|_| ()).await;
-        let _ = queued_ids;
         let ids = self.inner.active.collect(|run| run.id.clone()).await;
         for id in &ids {
-            self.inner
-                .queues
-                .write(id, |map| {
-                    map.remove(id);
-                })
-                .await;
+            let _ = self.inner.queues.hold(id, true).await;
             self.inner
                 .active
                 .read(id, |run| {
@@ -845,13 +1041,10 @@ impl ProviderRuns {
         while tasks.join_next().await.is_some() {}
     }
 
-    async fn launch(
-        &self,
-        record: &AgentRecord,
-        text: &str,
-        turn_id: &str,
-        token: RunToken,
-    ) -> Result<RunningProvider> {
+    async fn prepare(&self, record: &AgentRecord) -> Result<PreparedTarget> {
+        if record.provider != "claude" && record.extra.contains_key("providerFreshSessionId") {
+            return Err(DispatchError::internal("Invalid fresh provider state"));
+        }
         let provider_home = self.inner.storage.home.path().join("provider-home");
         tokio::fs::create_dir_all(&provider_home)
             .await
@@ -861,47 +1054,276 @@ impl ProviderRuns {
             .get("env")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
-        if record.provider == "pi" {
-            let sessions = self.inner.storage.home.path().join("provider-sessions");
-            tokio::fs::create_dir_all(&sessions)
+        let prepared = if record.provider == "pi" {
+            PreparedTarget::Pi(Box::new(self.prepare_pi(record, false).await?))
+        } else {
+            PreparedTarget::Codec(self.prepare_codec(record, provider_home, agent_env).await?)
+        };
+        Ok(prepared)
+    }
+
+    async fn send_prepared(
+        &self,
+        record: &AgentRecord,
+        prepared: PreparedTarget,
+        text: &str,
+        turn_id: &str,
+        token: RunToken,
+    ) -> Result<RunningProvider> {
+        if let PreparedTarget::Pi(prepared) = prepared {
+            let mut prepared = *prepared;
+            if let Err(error) = self
+                .inner
+                .timeline
+                .resume_run(&record.id, token, prepared.persistence)
                 .await
-                .map_err(|_| DispatchError::internal("Provider session initialization failed"))?;
-            let mut config = SessionConfig::new(&record.cwd, provider_home, text);
-            config.supervisor = self.inner.supervisor.clone();
-            config.env = self.inner.config.env.clone();
-            for (k, v) in agent_env {
-                if !matches!(k.as_str(), "HOME" | "PI_CODING_AGENT_DIR") {
-                    config.env.insert(k, v);
+            {
+                let _ = prepared.session.close().await;
+                return Err(error);
+            }
+            let mut turn = match prepared.session.send(text).await {
+                Ok(turn) => turn,
+                Err(_) => {
+                    let _ = prepared.session.close().await;
+                    return Err(DispatchError::internal("Pi send failed"));
+                }
+            };
+            if !matches!(
+                timeout(self.inner.config.startup_timeout, turn.wait_started()).await,
+                Ok(Ok(()))
+            ) {
+                let _ = prepared.session.close().await;
+                return Err(DispatchError::internal("Pi first turn was not accepted"));
+            }
+            return Ok(RunningProvider::Pi {
+                session: Box::new(prepared.session),
+                prompt_identity: turn.prompt_identity(),
+                identity_pending: true,
+                turn: Box::new(turn),
+            });
+        }
+        let PreparedTarget::Codec(mut prepared) = prepared else {
+            unreachable!()
+        };
+        if let Some(handle) = prepared.persistence.take()
+            && let Err(error) = self
+                .inner
+                .timeline
+                .resume_run(&record.id, token, handle)
+                .await
+        {
+            let _ = prepared.handle.close().await;
+            return Err(error);
+        }
+        if prepared
+            .handle
+            .send(Command::Send {
+                turn_id: turn_id.into(),
+                text: text.into(),
+            })
+            .await
+            .is_err()
+        {
+            let _ = prepared.handle.close().await;
+            return Err(DispatchError::internal("Provider send failed"));
+        }
+        let accepted = timeout(
+            self.inner.config.startup_timeout,
+            prepared.handle.wait_turn_started(turn_id),
+        )
+        .await;
+        // Claude may describe its native identity after Ready but before the
+        // first prompt is accepted or rejected. Preserve that real handle even
+        // when the target cannot start, without consuming or losing its events.
+        if let Some(handle) = prepared.handle.latest_persistence()
+            && let Err(error) = self
+                .inner
+                .timeline
+                .resume_run(
+                    &record.id,
+                    token,
+                    serde_json::to_value(handle).expect("native handle"),
+                )
+                .await
+        {
+            let _ = prepared.handle.close().await;
+            return Err(error);
+        }
+        // Native submission is a distinct internal confirmation: preserve the
+        // client receipt and never infer the UUID from an assistant response.
+        // This also records a locally queued prompt if native admission failed.
+        if let Some(prompt_id) = prepared.handle.submitted_prompt_id(turn_id)
+            && let Err(error) = self
+                .inner
+                .timeline
+                .confirm_prompt(&record.id, token, turn_id, &prompt_id)
+                .await
+        {
+            let _ = prepared.handle.close().await;
+            return Err(error);
+        }
+        if !matches!(accepted, Ok(Ok(()))) {
+            let _ = prepared.handle.close().await;
+            return Err(DispatchError::internal(
+                "Provider first turn was not accepted",
+            ));
+        }
+        Ok(RunningProvider::Codec(prepared.handle))
+    }
+
+    /// Pi preparation uses the persistent RPC actor, never the single-prompt
+    /// adapter. A fresh target owns a different file even when returning to Pi.
+    async fn prepare_pi(&self, record: &AgentRecord, fresh: bool) -> Result<PreparedPi> {
+        let home = self.inner.storage.home.path();
+        let file = if fresh {
+            home.join("provider-sessions").join(format!(
+                "{}-{}.jsonl",
+                record.id,
+                uuid::Uuid::new_v4()
+            ))
+        } else {
+            crate::pi_sessions::session_file(home, record)?
+        };
+        if !fresh && let Some(resume) = record.extra.get("providerResume") {
+            let handle =
+                crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, resume)?;
+            let pending = self
+                .inner
+                .storage
+                .timelines
+                .control(&record.id)
+                .await?
+                .rewind;
+            if pending.as_ref().is_some_and(|intent| intent.cut.is_none()) {
+                // SessionManager migrates v1/v2 on load. Validate the complete
+                // source before spawning, so unknown evidence stays untouched.
+                let evidence = paseo_providers::read_pi_prompt_history(
+                    file.clone(),
+                    handle["native_id"]
+                        .as_str()
+                        .expect("normalized identity")
+                        .to_owned(),
+                    PathBuf::from(&record.cwd),
+                );
+                if !matches!(
+                    tokio::time::timeout(self.inner.config.startup_timeout, evidence).await,
+                    Ok(Ok(_))
+                ) {
+                    return Err(DispatchError::conflict(
+                        "Agent history operation is pending",
+                    ));
                 }
             }
-            config.model = record
-                .extra
-                .get("model")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            config.thinking = record
-                .extra
-                .get("thinkingOptionId")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            config.session_file = Some(sessions.join(format!("{}.jsonl", record.id)));
-            let limits = ProviderLimits {
-                request_timeout: self.inner.config.startup_timeout,
-                shutdown_grace: self
-                    .inner
-                    .config
-                    .shutdown_timeout
-                    .min(Duration::from_millis(500)),
-                ..ProviderLimits::default()
-            };
-            let provider = PiProvider::new(&self.inner.config.pi, config.clone(), limits)
-                .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
-            return provider
-                .start_session(config)
-                .await
-                .map(|session| RunningProvider::Pi(Box::new(session)))
-                .map_err(|_| DispatchError::internal("Pi startup failed"));
+            crate::pi_sessions::validate_resume_file(&handle).await?;
         }
+        crate::pi_sessions::prepare_file(
+            file.clone(),
+            fresh,
+            !fresh && record.extra.contains_key("providerResume"),
+        )
+        .await?;
+        let provider_home = home.join("provider-home");
+        tokio::fs::create_dir_all(&provider_home)
+            .await
+            .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
+        let mut config = SessionConfig::new(&record.cwd, provider_home, "");
+        config.supervisor = self.inner.supervisor.clone();
+        config.env = self.inner.config.env.clone();
+        let agent_env: BTreeMap<String, String> = record
+            .extra
+            .get("env")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default();
+        for (key, value) in agent_env {
+            if !matches!(key.as_str(), "HOME" | "PI_CODING_AGENT_DIR") {
+                config.env.insert(key, value);
+            }
+        }
+        config.model = record
+            .extra
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        config.thinking = record
+            .extra
+            .get("thinkingOptionId")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        config.session_file = Some(file);
+        let limits = ProviderLimits {
+            request_timeout: self.inner.config.startup_timeout,
+            shutdown_grace: self
+                .inner
+                .config
+                .shutdown_timeout
+                .min(Duration::from_millis(500)),
+            ..ProviderLimits::default()
+        };
+        let provider = PiProvider::new(&self.inner.config.pi, config.clone(), limits)
+            .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
+        let mut session = provider
+            .open_session(config)
+            .await
+            .map_err(|_| DispatchError::internal("Pi preparation failed"))?;
+        let persistence = session
+            .describe_persistence()
+            .ok()
+            .and_then(|handle| serde_json::to_value(handle).ok())
+            .ok_or_else(|| DispatchError::internal("Pi preparation failed"))
+            .and_then(|handle| {
+                crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, &handle)
+            });
+        let persistence = match persistence {
+            Ok(handle)
+                if fresh
+                    || record.extra.get("providerResume").is_none_or(|previous| {
+                        previous["native_id"] == handle["native_id"]
+                            || previous["sessionId"] == handle["native_id"]
+                    }) =>
+            {
+                handle
+            }
+            _ => {
+                let _ = session.close().await;
+                return Err(DispatchError::internal("Pi preparation failed"));
+            }
+        };
+        if crate::pi_sessions::validate_resume_file(&persistence)
+            .await
+            .is_err()
+        {
+            let _ = session.close().await;
+            return Err(DispatchError::internal("Pi preparation failed"));
+        }
+        if !fresh
+            && record.extra.contains_key("providerResume")
+            && let Err(error) = self
+                .inner
+                .timeline
+                .settle_pi_rewind(&record.id, &session.control())
+                .await
+        {
+            let _ = session.close().await;
+            return Err(error);
+        }
+        Ok(PreparedPi {
+            session,
+            persistence,
+        })
+    }
+
+    /// Preparation owns a fresh or resumed native session, but cannot send a
+    /// prompt or mutate the source Agent. A switch can commit its marker only
+    /// after this boundary; ordinary sends persist their receipt before it.
+    async fn prepare_codec(
+        &self,
+        record: &AgentRecord,
+        provider_home: PathBuf,
+        agent_env: BTreeMap<String, String>,
+    ) -> Result<PreparedCodec> {
+        tokio::fs::create_dir_all(&provider_home)
+            .await
+            .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
         let kind = ProviderKind::try_from(record.provider.as_str())
             .map_err(|_| DispatchError::invalid("Unsupported provider"))?;
         let binary = match kind {
@@ -942,6 +1364,7 @@ impl ProviderRuns {
             .map(str::to_owned);
         spec.max_frame_bytes = 1024 * 1024;
         spec.handshake_timeout = self.inner.config.startup_timeout;
+        spec.request_timeout = self.inner.config.startup_timeout;
         spec.shutdown_timeout = self.inner.config.shutdown_timeout;
         if let Some(resume) = record.extra.get("providerResume") {
             spec.resume = Some(
@@ -949,6 +1372,7 @@ impl ProviderRuns {
                     .map_err(|_| DispatchError::internal("Invalid provider resume state"))?,
             );
         }
+        crate::durable_timeline::configure_claude_fresh(record, &mut spec).await?;
         let mut handle = ProviderRegistry::new()
             .spawn(spec)
             .await
@@ -956,19 +1380,13 @@ impl ProviderRuns {
         // These codecs reject Send until their actual handshake has completed.
         // Keep ownership of the handle outside timeout so every failure joins
         // process cleanup instead of leaving a detached startup task behind.
+        let mut persistence = None;
         let ready = timeout(self.inner.config.startup_timeout, async {
             loop {
                 match handle.events.recv().await {
                     Some(CodecEvent::Ready) => return Ok(()),
                     Some(CodecEvent::PersistenceUpdated(resume)) => {
-                        self.inner
-                            .timeline
-                            .resume_run(
-                                &record.id,
-                                token,
-                                serde_json::to_value(resume).expect("resume handle"),
-                            )
-                            .await?;
+                        persistence = Some(serde_json::to_value(resume).expect("resume handle"));
                     }
                     _ => return Err(DispatchError::internal("Provider handshake failed")),
                 }
@@ -979,23 +1397,66 @@ impl ProviderRuns {
             let _ = handle.close().await;
             return Err(DispatchError::internal("Provider handshake failed"));
         }
-        if handle
-            .send(Command::Send {
-                turn_id: turn_id.into(),
-                text: text.into(),
-            })
-            .await
-            .is_err()
+        if matches!(kind, ProviderKind::Codex | ProviderKind::Claude)
+            && record.extra.contains_key("providerResume")
+            && let Err(error) = self.inner.timeline.settle_rewind(&record.id, &handle).await
         {
             let _ = handle.close().await;
-            return Err(DispatchError::internal("Provider send failed"));
+            return Err(error);
         }
-        Ok(RunningProvider::Codec(handle))
+        Ok(PreparedCodec {
+            handle,
+            persistence,
+        })
+    }
+}
+
+/// Dropping an unregistered target signals its native runtime to tear down the
+/// whole process group. Explicit failure paths also join cleanup before return.
+struct PreparedCodec {
+    handle: SessionHandle,
+    persistence: Option<Value>,
+}
+
+struct PreparedPi {
+    session: PiSession,
+    persistence: Value,
+}
+
+#[path = "provider_switch_runs.rs"]
+mod switches;
+
+enum PreparedTarget {
+    Codec(PreparedCodec),
+    Pi(Box<PreparedPi>),
+}
+impl PreparedTarget {
+    fn persistence(&self) -> Option<Value> {
+        match self {
+            Self::Codec(prepared) => prepared.persistence.clone(),
+            Self::Pi(prepared) => Some(prepared.persistence.clone()),
+        }
+    }
+
+    async fn close(mut self) {
+        match &mut self {
+            Self::Codec(prepared) => {
+                let _ = prepared.handle.close().await;
+            }
+            Self::Pi(prepared) => {
+                let _ = prepared.session.close().await;
+            }
+        }
     }
 }
 
 enum RunningProvider {
-    Pi(Box<ProviderSession>),
+    Pi {
+        session: Box<PiSession>,
+        turn: Box<PiTurn>,
+        prompt_identity: watch::Receiver<Option<String>>,
+        identity_pending: bool,
+    },
     Codec(SessionHandle),
 }
 
@@ -1036,7 +1497,7 @@ async fn handle_permission_reply(
             .map_err(|_| {
                 DispatchError::conflict("Provider closed before receiving permission reply")
             }),
-        RunningProvider::Pi(_) => Err(DispatchError::unsupported(
+        RunningProvider::Pi { .. } => Err(DispatchError::unsupported(
             "Pi provider does not support interactive permission prompts",
         )),
     };
@@ -1105,10 +1566,9 @@ async fn drive(
     }
     run.pending_permissions.lock().await.clear();
     match &mut provider {
-        RunningProvider::Pi(session) => {
+        RunningProvider::Pi { session, .. } => {
             let pgid = session.pid() as i32;
-            session.cancel();
-            let _ = session.wait().await;
+            let _ = session.close().await;
             reap_pi_group(pgid).await;
         }
         RunningProvider::Codec(session) => {
@@ -1158,21 +1618,54 @@ async fn reap_pi_group(pgid: i32) {
 
 async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<Value>> {
     match provider {
-        RunningProvider::Pi(session) => Ok(session
-            .recv_protocol_event()
-            .await
-            .map_err(|_| DispatchError::internal("Invalid Pi stream"))?
-            .map(|event| {
-                let mut event = serde_json::to_value(event).expect("protocol event");
-                event["turnId"] = json!(run.turn_id);
-                event
-            })),
+        RunningProvider::Pi {
+            turn,
+            prompt_identity,
+            identity_pending,
+            ..
+        } => loop {
+            let event = turn
+                .recv_protocol_event()
+                .await
+                .map_err(|_| DispatchError::internal("Invalid Pi stream"))?;
+            // Do not race identity notifications against protocol translation:
+            // translation can materialize images asynchronously and must not be
+            // canceled by a capture arriving midway through that event.
+            let identity = prompt_identity.borrow_and_update().clone();
+            if *identity_pending && let Some(identity) = identity {
+                run.timeline
+                    .confirm_prompt(&run.agent_id, run.token, &run.turn_id, &identity)
+                    .await?;
+                *identity_pending = false;
+            }
+            let Some(event) = event else {
+                return Ok(None);
+            };
+            let mut event = serde_json::to_value(event).expect("protocol event");
+            // The durable writer already published turn_started at receipt
+            // admission. PiTurn also serves standalone callers and owns its
+            // own start event; only one may cross the Daemon wire boundary.
+            if event["type"] == "turn_started" {
+                continue;
+            }
+            event["turnId"] = json!(run.turn_id);
+            return Ok(Some(event));
+        },
         RunningProvider::Codec(session) => loop {
             let Some(event) = session.events.recv().await else {
                 return Ok(None);
             };
             let value = match event {
                 CodecEvent::Ready => continue,
+                CodecEvent::ProviderSubagent { turn_id, event } => {
+                    if turn_id != run.turn_id {
+                        continue;
+                    }
+                    run.timeline
+                        .publish_child(&run.agent_id, run.token, &run.provider_name, event)
+                        .await?;
+                    continue;
+                }
                 CodecEvent::PersistenceUpdated(handle) => {
                     let handle = serde_json::to_value(handle).expect("resume handle");
                     run.timeline

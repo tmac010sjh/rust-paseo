@@ -24,7 +24,7 @@ pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
 
 // One profile flag drives both the server_info offer and connection negotiation.
 // Enable only once every owned subscription family is integrated.
-pub(crate) const OWNED_SUBSCRIPTIONS: bool = false;
+pub(crate) const OWNED_SUBSCRIPTIONS: bool = true;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
@@ -76,12 +76,23 @@ impl From<StorageError> for DispatchError {
                 Self::conflict("Idempotency key was used with different input")
             }
             StorageError::ResourceConflict => Self::conflict("Resource ID is already claimed"),
+            StorageError::TimelineSwitchPending | StorageError::TimelineRewindPending => {
+                Self::conflict("Agent history operation is pending")
+            }
+            StorageError::TimelineRewindTarget | StorageError::TimelineRewindSegmentBoundary => {
+                Self::conflict("Invalid timeline rewind target")
+            }
             StorageError::Invalid(_) => Self::invalid("Invalid persisted resource"),
             // Never expose stored JSON, credentials, subprocess diagnostics or paths.
             _ => Self::internal("Persistent storage operation failed"),
         }
     }
 }
+
+#[path = "attention_routes.rs"]
+mod attention_routes;
+#[path = "provider_children.rs"]
+mod provider_children;
 
 /// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
 pub struct SessionDispatcher {
@@ -97,9 +108,17 @@ pub struct SessionDispatcher {
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
     started_at: String,
+    pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
+    workspace_history: crate::workspace_activity::History,
+    password_store: std::sync::OnceLock<crate::daemon_password::DaemonPasswordStore>,
 }
 
 impl SessionDispatcher {
+    #[cfg(test)]
+    pub(crate) fn provider_runs(&self) -> ProviderRuns {
+        self.providers.clone()
+    }
+
     pub async fn open(home: impl AsRef<Path>) -> Result<Arc<Self>> {
         Self::open_with_providers(home, ProviderLaunchConfig::default()).await
     }
@@ -139,7 +158,33 @@ impl SessionDispatcher {
             .map_err(|_| DispatchError::internal("Git service initialization failed"))?;
         let server_id = storage.home.get_or_create_server_id().await?;
         let manager = Arc::new(AgentManager::default());
+        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
+            storage.clone(),
+            manager.clone(),
+            owner.clone(),
+        ));
         for record in storage.agents.list_all() {
+            // Restore committed target config before exposing snapshots or
+            // starting any Provider. No first prompt is replayed during repair.
+            let control = storage.timelines.control(&record.id).await?;
+            let record = if control.provider_switch.is_some() {
+                timeline.reconcile_provider_switch(&record.id).await?;
+                storage
+                    .agents
+                    .get(&record.id)
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?
+            } else {
+                record
+            };
+            let record = if control.claude_rewind_redo.is_some() {
+                timeline.reconcile_claude_rewind(&record.id).await?;
+                storage
+                    .agents
+                    .get(&record.id)
+                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?
+            } else {
+                record
+            };
             manager
                 .create(NewAgent {
                     id: record.id.clone(),
@@ -166,11 +211,6 @@ impl SessionDispatcher {
             .clone()
             .zip(owner.as_ref())
             .map(|(binary, owner)| crate::lifecycle::supervisor::launcher(binary, home, owner));
-        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
-            storage.clone(),
-            manager.clone(),
-            owner,
-        ));
         let agent_locks = Arc::new(ResourceLocks::default());
         let providers = ProviderRuns::new(
             storage.clone(),
@@ -195,6 +235,8 @@ impl SessionDispatcher {
         );
         let hosts = HostStore::open(storage.home.path().to_path_buf(), server_id.clone()).await?;
         let started_at = now();
+        let connected_clients = Arc::new(crate::connected_clients::ConnectedClients::default());
+        connected_clients.start_reaper();
         Ok((
             Arc::new(Self {
                 git_execution,
@@ -209,9 +251,44 @@ impl SessionDispatcher {
                 agent_locks,
                 server_id,
                 started_at,
+                connected_clients,
+                workspace_history: crate::workspace_activity::History::new(16),
+                password_store: std::sync::OnceLock::new(),
             }),
             recovered,
         ))
+    }
+
+    pub(crate) fn bind_password_store(
+        &self,
+        store: crate::daemon_password::DaemonPasswordStore,
+    ) -> std::io::Result<()> {
+        if !store.bind_sessions(&self.connected_clients) {
+            return Err(std::io::Error::other(
+                "Password state already belongs to another session registry",
+            ));
+        }
+        if self.password_store.set(store.clone()).is_err()
+            && !self
+                .password_store
+                .get()
+                .is_some_and(|bound| bound.same_store(&store))
+        {
+            return Err(std::io::Error::other(
+                "Session registry already has another password state",
+            ));
+        }
+        Ok(())
+    }
+
+    fn password_status(&self) -> crate::daemon_password::PasswordStatus {
+        self.password_store.get().map_or(
+            crate::daemon_password::PasswordStatus {
+                configured: false,
+                managed_by_env: false,
+            },
+            |store| store.status(),
+        )
     }
 
     pub async fn shutdown(&self) {
@@ -231,6 +308,11 @@ impl SessionDispatcher {
         &self.manager
     }
 
+    #[cfg(test)]
+    pub(crate) fn timeline_for_test(&self) -> Arc<crate::durable_timeline::DurableTimeline> {
+        self.timeline.clone()
+    }
+
     /// Compatibility entry point for local-only callers.
     pub fn initial_state(&self) -> Value {
         self.initial_state_with_relay(false)
@@ -239,11 +321,13 @@ impl SessionDispatcher {
     /// The client uses this capability to reject a legacy downgrade when the
     /// configured daemon policy requires protected relay endpoint security.
     pub fn initial_state_with_relay(&self, relay_protected_security: bool) -> Value {
+        let password = self.password_status();
         json!({"type":"status", "payload": {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
+            "passwordConfigured":password.configured, "passwordManagedByEnv":password.managed_by_env,
             "permissions":["daemon.read","daemon.manage","workspace.read","workspace.write","workspace.manage"],
-            "features": {"ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
+            "features": {"providerSwitching":true, "daemonPasswordManagement":self.password_store.get().is_some_and(|store| store.persistent()), "agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "stableProjectIdentity":true,
@@ -276,6 +360,17 @@ impl SessionDispatcher {
             context.stopping.clone(),
             legacy,
         );
+        context.checkout_events.start_children(
+            self.timeline.child_events(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+            crate::checkout_events::ChildCapabilities {
+                provider_subagents: context.provider_subagents.get() == Some(&true),
+                projected: context.projected_subagent_timeline.get() == Some(&true),
+                notifications: context.timeline_notifications.get() == Some(&true),
+                switches: context.timeline_provider_switches.get() == Some(&true),
+            },
+        );
     }
 
     pub(crate) async fn dispatch_session(
@@ -291,6 +386,14 @@ impl SessionDispatcher {
         request: Value,
         context: Option<&crate::session_context::SessionContext>,
     ) -> Option<Value> {
+        if context.is_some_and(|context| {
+            context
+                .revoked
+                .get()
+                .is_some_and(|signal| signal.borrow().is_some())
+        }) {
+            return None;
+        }
         let request_id = request
             .get("requestId")
             .and_then(Value::as_str)
@@ -303,16 +406,111 @@ impl SessionDispatcher {
             .filter(|kind| kind.len() <= 128)
             .unwrap_or("invalid")
             .to_owned();
+        let untracked_attention =
+            request_type == "clear_agent_attention" && request.get("requestId").is_none();
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
-                Ok(request) => {
-                    if matches!(
-                        request["type"].as_str(),
-                        Some(
-                            "session.events.set_subscription.request"
-                                | "subscription.release.request"
+                Ok(mut request) => {
+                    if request["type"] == "fetch_agent_timeline_request"
+                        && let Some(context) = context
+                        && let Some(cursor) = request.get_mut("cursor")
+                    {
+                        context.normalize_timeline_cursor(cursor);
+                    }
+                    if context.is_some_and(|context| context.owned)
+                        && matches!(
+                            request["type"].as_str(),
+                            Some(
+                                "unsubscribe_terminal_request"
+                                    | "unsubscribe_terminals_request"
+                                    | "unsubscribe_checkout_diff_request"
+                            )
                         )
+                    {
+                        Err(DispatchError::invalid(
+                            "Release subscriptions using the server-assigned subscription ID",
+                        ))
+                    } else if request["type"] == "daemon.auth.password.set.request" {
+                        crate::password_management::set(
+                            self.password_store.get(),
+                            context,
+                            &request,
+                        )
+                        .await
+                    } else if request["type"] == "agent.queue.sync.request"
+                        && let Some(context) = context
+                    {
+                        let id = request["args"]["agentId"]
+                            .as_str()
+                            .expect("validated queue args");
+                        let _guard = self.agent_locks.lock(id.to_owned()).await;
+                        match context
+                            .queues
+                            .sync(
+                                &self.providers,
+                                &context.outbound,
+                                &context.stopping,
+                                &request,
+                            )
+                            .await
+                        {
+                            Ok(()) => return None,
+                            Err(error) => Ok(reply(
+                                "agent.queue.sync.response",
+                                json!({"requestId":request["requestId"],"error":error.message}),
+                            )),
+                        }
+                    } else if request["type"] == "daemon.clients.list.request"
+                        && let Some(context) = context
+                    {
+                        match context.clients.list(
+                            self.connected_clients.clone(),
+                            context.client_id.get().map(String::as_str).unwrap_or(""),
+                            &context.outbound,
+                            &context.stopping,
+                            &request,
+                        ) {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
+                    } else if request["type"] == "subscription.release.request"
+                        && let Some(context) = context
+                    {
+                        match context.release(&request).and_then(|released| {
+                            if released {
+                                Ok(true)
+                            } else {
+                                context.clients.release(
+                                    &context.outbound,
+                                    &context.stopping,
+                                    &request,
+                                )
+                            }
+                        }) {
+                            Ok(true) => return None,
+                            Err(error) => Err(error),
+                            Ok(false) => match context.queues.release(
+                                &context.outbound,
+                                &context.stopping,
+                                &request,
+                            ) {
+                                Ok(true) => return None,
+                                Err(error) => Err(error),
+                                Ok(false) => match context.checkout_events.control(
+                                    &self.checkout_pipeline,
+                                    &context.outbound,
+                                    &context.stopping,
+                                    &request,
+                                ) {
+                                    Ok(()) => return None,
+                                    Err(error) => Err(error),
+                                },
+                            },
+                        }
+                    } else if matches!(
+                        request["type"].as_str(),
+                        Some("session.events.set_subscription.request")
                     ) && let Some(context) = context
                     {
                         match context.checkout_events.control(
@@ -412,10 +610,17 @@ impl SessionDispatcher {
             },
             Err(_) => Err(DispatchError::invalid("Invalid session request")),
         };
-        let response = match result {
+        let mut response = match result {
             Ok(response) => response,
             Err(error) => rpc_error(&request_id, &request_type, error),
         };
+        if untracked_attention && response["type"] != "rpc_error" {
+            return None;
+        }
+        if let Some(context) = context {
+            context.filter_timeline_page(&mut response);
+            context.filter_workspace_status(&mut response);
+        }
         Some(
             match serde_json::from_value::<DaemonSessionMessage>(response) {
                 Ok(response) => serde_json::to_value(response).expect("protocol model serializes"),
@@ -560,7 +765,46 @@ impl SessionDispatcher {
                 }
                 Ok(reply("workspace.create.response", payload))
             }
-            "fetch_workspaces_request" => self.list_workspaces(request),
+            "fetch_workspaces_request" => self.list_workspaces(request).await,
+            "fetch_workspace_request" => {
+                let workspace_id = text(request, "workspaceId")?.trim();
+                let workspace = self
+                    .storage()
+                    .workspaces
+                    .get(workspace_id)
+                    .filter(|ws| ws["archivedAt"].is_null())
+                    .filter(|ws| {
+                        self.directory
+                            .project(ws["projectId"].as_str().unwrap_or(""))
+                            .is_ok()
+                    })
+                    .map(|ws| self.directory.workspace_descriptor(&ws))
+                    .transpose()?;
+                let workspace = if let Some(mut descriptor) = workspace {
+                    let activity = self.workspace_activity().await?;
+                    let ws = self
+                        .storage()
+                        .workspaces
+                        .get(workspace_id)
+                        .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                    activity
+                        .apply(&ws, &mut descriptor, &self.workspace_history, &now())
+                        .await;
+                    Some(descriptor)
+                } else {
+                    None
+                };
+                Ok(reply(
+                    "fetch_workspace_response",
+                    json!({"requestId":id,"workspace":workspace,
+                    "error":if workspace_id.is_empty() { json!("workspaceId is required") } else { Value::Null }}),
+                ))
+            }
+            "workspace.archive.list.request" => {
+                let mut payload = crate::directory_v021::list_archived(self.storage(), request);
+                payload["requestId"] = json!(id);
+                Ok(reply("workspace.archive.list.response", payload))
+            }
             "archive_workspace_request" => {
                 let ws_id = text(request, "workspaceId")?;
                 let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
@@ -716,6 +960,10 @@ impl SessionDispatcher {
                 let agent = self.agent_snapshot(&record).await?;
                 self.timeline.fetch(request, agent).await
             }
+            "agent.provider_subagents.list.request" => self.list_provider_children(request).await,
+            "agent.provider_subagents.timeline.get.request" => {
+                self.fetch_provider_child(request).await
+            }
             "agent.timeline.append.request" => {
                 let agent_id = text(request, "agentId")?;
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
@@ -728,6 +976,70 @@ impl SessionDispatcher {
                     "agent.timeline.append.response",
                     json!({"requestId":request["requestId"],"seq":stream["payload"]["seq"],"epoch":stream["payload"]["epoch"]}),
                 ))
+            }
+            "agent.queue.sync.request" => {
+                let agent_id = text(&request["args"], "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let mut payload = match self.providers.sync_queue(request).await {
+                    Ok(payload) => payload,
+                    Err(error) => json!({"error":error.message}),
+                };
+                payload["requestId"] = json!(id);
+                Ok(reply("agent.queue.sync.response", payload))
+            }
+            "agent.queue.withdraw.request" | "agent.queue.promote.request" => {
+                let agent_id = text(request, "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let withdraw = request["type"] == "agent.queue.withdraw.request";
+                let result = if withdraw {
+                    self.providers.withdraw_queue(request).await
+                } else {
+                    self.providers.promote_queue(request).await
+                };
+                let mut payload = match result {
+                    Ok(payload) => payload,
+                    Err(error) => json!({"error":error.message,"reason":null}),
+                };
+                if payload.get("withdrawn").is_none() && withdraw {
+                    payload["withdrawn"] = json!(false);
+                    payload["item"] = Value::Null;
+                }
+                if payload.get("promoted").is_none() && !withdraw {
+                    payload["promoted"] = json!(false);
+                }
+                payload["requestId"] = json!(id);
+                payload["agentId"] = request["agentId"].clone();
+                payload["messageId"] = request["messageId"].clone();
+                Ok(reply(
+                    if withdraw {
+                        "agent.queue.withdraw.response"
+                    } else {
+                        "agent.queue.promote.response"
+                    },
+                    payload,
+                ))
+            }
+            "agent.provider.switch.request" => {
+                let agent_id = text(request, "agentId")?;
+                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                let result = self.providers.switch_provider(request).await;
+                let include_agent = result.is_ok()
+                    || result
+                        .as_ref()
+                        .is_err_and(|error| error.code == "PROVIDER_SWITCH_START_FAILED");
+                let mut payload = json!({"requestId":id,"agentId":agent_id,"accepted":result.is_ok(),"error":null});
+                match result {
+                    Ok(SendOutcome::Queued { .. }) => {
+                        payload["deliveryStatus"] = json!("queued");
+                        payload["messageId"] = request["messageId"].clone();
+                    }
+                    Ok(_) => {}
+                    Err(error) => payload["error"] = json!(error.message),
+                }
+                if include_agent && let Some(record) = self.storage().agents.get(agent_id) {
+                    payload["agent"] = self.agent_snapshot(&record).await?;
+                }
+                Ok(reply("agent.provider.switch.response", payload))
             }
             "send_agent_message_request" => {
                 let agent_id = text(request, "agentId")?;
@@ -767,6 +1079,9 @@ impl SessionDispatcher {
                 let _ = &mut payload;
                 Ok(reply("send_agent_message_response", payload))
             }
+            "clear_agent_attention" => self.clear_agent_attention(request).await,
+            "workspace.clear_attention.request" => self.clear_workspace_attention(request).await,
+            "workspace.mark_unread.request" => self.mark_workspace_unread(request).await,
             "agent_permission_response" => {
                 let agent_id = text(request, "agentId")?;
                 let perm_request_id = text(request, "requestId")?;
@@ -1110,7 +1425,7 @@ impl SessionDispatcher {
                 .map_err(|_| DispatchError::invalid("Invalid labels"))?;
         if let Some(caller) = request["callerAgentId"].as_str().filter(|s| !s.is_empty()) {
             labels
-                .entry("paseo.parentAgentId".into())
+                .entry("paseo.parent-agent-id".into())
                 .or_insert_with(|| caller.to_owned());
         }
         let record = AgentRecord {
@@ -1198,15 +1513,20 @@ impl SessionDispatcher {
             return Ok(timestamp.clone());
         }
         self.providers.cancel(id).await?;
+        self.providers.clear_queue(id).await?;
         // Persistent marker is written after provider cleanup and before publishing
         // the in-memory archive state. No old run can commit past cancellation.
         let archived_at = timestamp.to_owned();
+        let previous_status = record.last_status.clone();
+        let previous_updated_at = record.updated_at.clone();
         self.storage()
             .agents
             .update(id, move |record| {
-                record.archived_at = Some(archived_at.clone());
-                record.updated_at = archived_at;
-                record.last_status = "closed".into();
+                // Cancellation is a run fence; its temporary idle snapshot must
+                // not replace the settled status or move a future update back.
+                record.last_status = previous_status;
+                record.updated_at = previous_updated_at;
+                crate::agent_attention::archive(record, &archived_at);
                 Ok(())
             })
             .await?;
@@ -1283,15 +1603,35 @@ impl SessionDispatcher {
         if let Some(ws_id) = &record.workspace_id {
             snapshot["workspaceId"] = json!(ws_id);
         }
-        for key in ["thinkingOptionId", "internal", "background", "lastError"] {
+        for key in [
+            "thinkingOptionId",
+            "internal",
+            "background",
+            "lastError",
+            "runtimeInfo",
+            "requiresAttention",
+            "attentionReason",
+            "attentionTimestamp",
+            "backgroundWork",
+            "waitingOn",
+        ] {
             if let Some(value) = record.extra.get(key) {
                 snapshot[key] = value.clone();
             }
         }
+        snapshot["effectiveThinkingOptionId"] =
+            json!(crate::discovery_query::effective_thinking(&snapshot));
         Ok(snapshot)
     }
 
     fn persistence_handle(&self, record: &AgentRecord) -> Value {
+        if record.provider == "pi"
+            && let Some(resume) = record.extra.get("providerResume")
+        {
+            return crate::pi_sessions::normalize_resume(self.storage().home.path(), &record.id, &record.cwd, resume)
+                .map(|handle| json!({"provider":"pi","sessionId":handle["native_id"],"nativeHandle":handle["nativeHandle"]}))
+                .unwrap_or(Value::Null);
+        }
         if let Some(resume) = record.extra.get("providerResume")
             && let Some(native_id) = resume["native_id"].as_str()
             && !native_id.is_empty()
@@ -1303,12 +1643,8 @@ impl SessionDispatcher {
             });
         }
         if record.provider == "pi" {
-            let session_file = self
-                .storage()
-                .home
-                .path()
-                .join("provider-sessions")
-                .join(format!("{}.jsonl", record.id));
+            let session_file =
+                crate::pi_sessions::default_file(self.storage().home.path(), &record.id);
             if session_file.exists() {
                 return json!({
                     "provider": "pi",
@@ -1520,16 +1856,20 @@ impl SessionDispatcher {
         let req_id = text(request, "requestId")?;
         let agent_id = text(request, "agentId")?;
         let mode_id = text(request, "modeId")?;
-        let _ = parse_permission_mode(mode_id)?;
         let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
         let record = self
             .storage()
             .agents
             .get(agent_id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(rejected) = stale_provider_response(request, &record, "set_agent_mode_response")
+        {
+            return Ok(rejected);
+        }
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
+        let _ = parse_permission_mode(mode_id)?;
         let mode_owned = mode_id.to_owned();
         let ts = now();
         self.storage()
@@ -1598,6 +1938,7 @@ impl SessionDispatcher {
             .ok()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|| "rust-paseo-daemon".into());
+        let password = self.password_status();
         Ok(reply(
             "daemon.get_status.response",
             json!({
@@ -1610,6 +1951,8 @@ impl SessionDispatcher {
                 "listen": listen,
                 "relay": relay,
                 "providers": providers,
+                "passwordConfigured":password.configured,
+                "passwordManagedByEnv":password.managed_by_env,
                 "terminalCleanupUnconfirmed": [],
             }),
         ))
@@ -1880,6 +2223,11 @@ impl SessionDispatcher {
             .agents
             .get(agent_id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(rejected) =
+            stale_provider_response(request, &record, "set_agent_model_response")
+        {
+            return Ok(rejected);
+        }
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
@@ -1912,6 +2260,11 @@ impl SessionDispatcher {
             .agents
             .get(agent_id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+        if let Some(rejected) =
+            stale_provider_response(request, &record, "set_agent_thinking_response")
+        {
+            return Ok(rejected);
+        }
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
@@ -2079,50 +2432,73 @@ impl SessionDispatcher {
         ))
     }
 
-    fn list_workspaces(&self, request: &Value) -> Result<Value> {
-        reject_subscriptions(request)?;
-        let filter = &request["filter"];
-        let mut entries = Vec::new();
-        for ws in self.storage().workspaces.list_active() {
-            if !visible(&ws, request)
-                || filter["projectId"]
-                    .as_str()
-                    .is_some_and(|id| ws["projectId"] != id)
-                || filter["idPrefix"].as_str().is_some_and(|prefix| {
-                    !ws["workspaceId"].as_str().unwrap_or("").starts_with(prefix)
-                })
-            {
-                continue;
-            }
-            let descriptor = self.directory.workspace_descriptor(&ws)?;
-            if filter["query"].as_str().is_some_and(|q| {
-                !descriptor["name"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_lowercase()
-                    .contains(&q.to_lowercase())
-            }) {
-                continue;
-            }
-            entries.push(descriptor);
+    async fn workspace_activity(&self) -> Result<crate::workspace_activity::WorkspaceActivity> {
+        let mut snapshots = Vec::new();
+        for record in self.storage().agents.list_all() {
+            snapshots.push(self.agent_snapshot(&record).await?);
         }
-        sort_entries(&mut entries, request, "id", false);
-        let (entries, page) = paginate(entries, request, "id")?;
+        let mut activity = crate::workspace_activity::WorkspaceActivity::new(snapshots);
+        activity.apply_children(self.timeline.child_activity().await?);
+        Ok(activity)
+    }
+
+    async fn list_workspaces(&self, request: &Value) -> Result<Value> {
+        reject_subscriptions(request)?;
+        let mut filter = request["filter"].clone();
+        if request["includeBackground"] == true {
+            if !filter.is_object() {
+                filter = json!({});
+            }
+            filter["includeBackground"] = json!(true);
+        }
+        let active_workspaces = self.storage().workspaces.list_active();
+        let activity = self.workspace_activity().await?;
+        let timestamp = now();
+        let mut entries = Vec::new();
+        for ws in &active_workspaces {
+            let Some(project) = ws["projectId"]
+                .as_str()
+                .and_then(|id| self.storage().projects.get(id))
+                .filter(|project| project["archivedAt"].is_null())
+            else {
+                continue;
+            };
+            let (matched, class) =
+                crate::discovery_query::workspace_record_match(ws, &project, &filter);
+            if (ws["internal"] == true && filter["includeInternal"] != true) || !matched {
+                continue;
+            }
+            let recency = activity.recency(ws);
+            let mut descriptor = self.directory.workspace_descriptor(ws)?;
+            activity
+                .apply(ws, &mut descriptor, &self.workspace_history, &timestamp)
+                .await;
+            entries.push(crate::discovery_page::Candidate {
+                entry: descriptor,
+                class,
+                recency,
+            });
+        }
+        let (entries, page) = crate::discovery_page::page(
+            entries,
+            request,
+            crate::discovery_page::Family::Workspace,
+        )?;
         let empty: Vec<_> = self
             .storage()
             .projects
             .list_active()
             .into_iter()
             .filter(|project| {
-                !self
-                    .storage()
-                    .workspaces
-                    .list_active()
-                    .iter()
-                    .any(|ws| ws["projectId"] == project["projectId"])
-                    && !filter["projectId"]
-                        .as_str()
-                        .is_some_and(|id| project["projectId"] != id)
+                request["page"]["cursor"].is_null()
+                    && !active_workspaces.iter().any(|ws| {
+                        ws["projectId"] == project["projectId"]
+                            && (filter["includeBackground"] == true || ws["background"] != true)
+                    })
+                    && !filter["projectId"].as_str().is_some_and(|id| {
+                        let id = id.trim();
+                        !id.is_empty() && project["projectId"] != id
+                    })
             })
             .map(|p| PersistentDirectory::project_descriptor(&p))
             .collect();
@@ -2137,11 +2513,49 @@ impl SessionDispatcher {
         let filter = &request["filter"];
         let mut entries = Vec::new();
         for record in self.storage().agents.list_all() {
-            if record.archived_at.is_some() && filter["includeArchived"] != true {
+            if (record.archived_at.is_some()
+                && filter["includeArchived"] != true
+                && filter["archivedOnly"] != true)
+                || (filter["archivedOnly"] == true && record.archived_at.is_none())
+                || (filter["excludeSubagents"] == true
+                    && record
+                        .labels
+                        .get("paseo.parent-agent-id")
+                        .is_some_and(|id| !id.trim().is_empty()))
+                || filter["workspaceId"]
+                    .as_str()
+                    .filter(|id| !id.trim().is_empty())
+                    .is_some_and(|id| record.workspace_id.as_deref() != Some(id.trim()))
+                || !crate::discovery_query::cwd_matches(filter["cwd"].as_str(), &record.cwd)
+            {
                 continue;
             }
             let agent = self.agent_snapshot(&record).await?;
-            if !visible(&agent, request) {
+            let workspace = record
+                .workspace_id
+                .as_deref()
+                .and_then(|id| self.storage().workspaces.get(id))
+                .unwrap_or_else(|| Arc::new(Value::Null));
+            let project_record = workspace["projectId"]
+                .as_str()
+                .and_then(|id| self.storage().projects.get(id));
+            if workspace.is_null() || project_record.is_none() {
+                continue;
+            }
+            if agent["internal"] == true
+                || !visible(&agent, request)
+                || (workspace["background"] == true
+                    && filter["includeBackground"] != true
+                    && request["includeBackground"] != true)
+                || (request["scope"] == "active"
+                    && (record.archived_at.is_some()
+                        || workspace.is_null()
+                        || !workspace["archivedAt"].is_null()
+                        || workspace["projectId"]
+                            .as_str()
+                            .and_then(|id| self.storage().projects.get(id))
+                            .is_none_or(|project| !project["archivedAt"].is_null())))
+            {
                 continue;
             }
             if filter["labels"]
@@ -2150,36 +2564,71 @@ impl SessionDispatcher {
             {
                 continue;
             }
-            if filter["statuses"]
-                .as_array()
-                .is_some_and(|statuses| !statuses.contains(&agent["status"]))
+            if filter["statuses"].as_array().is_some_and(|statuses| {
+                !statuses.is_empty() && !statuses.contains(&agent["status"])
+            }) {
+                continue;
+            }
+            if filter["requiresAttention"]
+                .as_bool()
+                .is_some_and(|expected| {
+                    agent["requiresAttention"].as_bool().unwrap_or(false) != expected
+                })
             {
                 continue;
             }
-            if filter["requiresAttention"] == true {
-                continue;
-            }
             if let Some(thinking) = filter.get("thinkingOptionId")
-                && agent.get("thinkingOptionId").unwrap_or(&Value::Null) != thinking
+                && crate::discovery_query::effective_thinking(&agent)
+                    != thinking
+                        .as_str()
+                        .map(crate::discovery_query::trim)
+                        .filter(|value| !value.is_empty())
             {
                 continue;
             }
             let project = self.directory.placement_for_agent(&record);
-            if filter["projectKeys"]
-                .as_array()
-                .is_some_and(|keys| !keys.contains(&project["projectKey"]))
-            {
+            if filter["projectKeys"].as_array().is_some_and(|keys| {
+                keys.iter()
+                    .any(|key| key.as_str().is_some_and(|key| !key.trim().is_empty()))
+                    && !keys.contains(&project["projectKey"])
+            }) {
                 continue;
             }
-            entries.push(json!({"agent":agent,"project":project}));
+            let query = crate::discovery_query::trim(filter["query"].as_str().unwrap_or(""));
+            let class =
+                crate::discovery_query::agent_match_class(query, &agent, &project, &workspace);
+            if class.is_none() {
+                continue;
+            }
+            let recency = crate::discovery_page::agent_recency(&agent);
+            entries.push(crate::discovery_page::Candidate {
+                entry: json!({"agent":agent,"project":project}),
+                class,
+                recency,
+            });
         }
-        sort_entries(&mut entries, request, "id", true);
-        let (entries, page) = paginate(entries, request, "agent.id")?;
+        let (entries, page) =
+            crate::discovery_page::page(entries, request, crate::discovery_page::Family::Agent)?;
         Ok(reply(
             "fetch_agents_response",
             json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page}),
         ))
     }
+}
+
+/// Caller holds the Agent's lifecycle lock across this guard and the mutation.
+fn stale_provider_response(request: &Value, record: &AgentRecord, kind: &str) -> Option<Value> {
+    let expected = request["expectedProvider"].as_str()?;
+    if expected == record.provider {
+        return None;
+    }
+    Some(reply(
+        kind,
+        json!({
+            "requestId":request["requestId"], "agentId":record.id, "accepted":false,
+            "error":format!("Cannot update settings for provider '{expected}' because agent {} is now using '{}'", record.id, record.provider),
+        }),
+    ))
 }
 
 fn visible(record: &Value, request: &Value) -> bool {
@@ -2197,82 +2646,6 @@ fn reject_subscriptions(request: &Value) -> Result<()> {
     } else {
         Ok(())
     }
-}
-
-fn sort_entries(entries: &mut [Value], request: &Value, id: &str, agents: bool) {
-    let record = |v: &Value| {
-        if agents {
-            v["agent"].clone()
-        } else {
-            v.clone()
-        }
-    };
-    entries.sort_by(|a, b| {
-        let (a, b) = (record(a), record(b));
-        if let Some(sort) = request["sort"].as_array() {
-            for sort in sort {
-                let key = match sort["key"].as_str().unwrap_or("") {
-                    "created_at" => "createdAt",
-                    "updated_at" => "updatedAt",
-                    "activity_at" => "activityAt",
-                    "project_id" => "projectId",
-                    "title" => "title",
-                    "name" => "name",
-                    _ => "status",
-                };
-                let cmp = a[key]
-                    .as_str()
-                    .unwrap_or("")
-                    .cmp(b[key].as_str().unwrap_or(""));
-                let cmp = if sort["direction"] == "desc" {
-                    cmp.reverse()
-                } else {
-                    cmp
-                };
-                if !cmp.is_eq() {
-                    return cmp;
-                }
-            }
-        }
-        a[id]
-            .as_str()
-            .unwrap_or("")
-            .cmp(b[id].as_str().unwrap_or(""))
-    });
-}
-
-fn paginate(entries: Vec<Value>, request: &Value, id_path: &str) -> Result<(Vec<Value>, Value)> {
-    let identity = |v: &Value| {
-        if id_path == "agent.id" {
-            v["agent"]["id"].as_str().unwrap_or("").to_owned()
-        } else {
-            v[id_path].as_str().unwrap_or("").to_owned()
-        }
-    };
-    let start = if let Some(cursor) = request["page"]["cursor"].as_str() {
-        let cursor = cursor
-            .strip_prefix("after:")
-            .ok_or_else(|| DispatchError::invalid("Invalid page cursor"))?;
-        entries
-            .iter()
-            .position(|entry| identity(entry) == cursor)
-            .ok_or_else(|| DispatchError::invalid("Stale page cursor"))?
-            + 1
-    } else {
-        0
-    };
-    let limit = request["page"]["limit"].as_u64().unwrap_or(100) as usize;
-    let has_more = entries.len().saturating_sub(start) > limit;
-    let page: Vec<_> = entries.into_iter().skip(start).take(limit).collect();
-    let next = if has_more {
-        page.last().map(|v| format!("after:{}", identity(v)))
-    } else {
-        None
-    };
-    Ok((
-        page,
-        json!({"nextCursor":next,"prevCursor":null,"hasMore":has_more}),
-    ))
 }
 
 pub(crate) fn reply(kind: &str, payload: Value) -> Value {

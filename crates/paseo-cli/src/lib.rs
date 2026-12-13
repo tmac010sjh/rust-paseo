@@ -6,6 +6,7 @@ pub mod execute;
 pub mod lifecycle;
 pub mod model;
 pub mod output;
+pub mod password;
 pub mod structured;
 pub mod target;
 pub mod timeline;

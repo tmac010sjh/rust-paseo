@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md \u00a748",
+  "scope": "Provider stage: bounded Claude session metadata, sanitized data-flow and lineage, SDK complete-file/replay/ID differential, actual CLI consecutive rewinds and restart; compaction/fold and public rewind remain closed",
+  "revision": "0e9969104f47e2cdefb5346cd5df9eea9ff87ecc",
+  "network": "random loopback only; native peers use stdio",
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "providers",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "passed": false,
+      "exit_code": 101,
+      "elapsed_seconds": 67.075,
+      "log_sha256": "37aa851655ea2a8c8a3da0314a2b23f15a5e2a40d683478bfee16471cefdef1e",
+      "suites": 4,
+      "passed_tests": 5,
+      "failed_tests": 1,
+      "ignored": 0
+    }
+  ],
+  "running": false,
+  "current": "providers",
+  "current_elapsed_seconds": 60.0,
+  "passed": false,
+  "failed": "providers",
+  "source_unchanged": true,
+  "independent_log_digest_verification": true,
+  "reason": "Prior recovery-index test expected unbounded duplicate typed rows and rejection of now-supported metadata; PRD \u00a748 records the contract changes before the test update."
+}

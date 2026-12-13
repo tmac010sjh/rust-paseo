@@ -1,0 +1,202 @@
+{
+  "revision": "5939a388abf97aeb687b00d79c3041c6f22c0465",
+  "reference_prd": "docs/prd/rp-3h-latest-v021-compat.md §§54–55",
+  "scope": "Immutable Storage identity references, prepared Claude file -> control redo, receipt/import/batch and fork recovery; Daemon/public rewind and final full gates remain incomplete",
+  "running": false,
+  "passed": true,
+  "external_models": false,
+  "production_access": false,
+  "steps": [
+    {
+      "name": "storage",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-storage",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 145.532,
+      "log_sha256": "78d040fcbceffafb5c545aeef88fc7e8402ff74d872c678b7fa0c1a6e7039332",
+      "suites": 17,
+      "passed_tests": 94,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "providers",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-providers",
+        "--all-targets",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 36.913,
+      "log_sha256": "2cfd1cd58786f659c19af9a02a3f929d4270fcd1f8374586baef8165a65bd0c1",
+      "suites": 28,
+      "passed_tests": 134,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "daemon-consumers",
+      "command": [
+        "cargo",
+        "test",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "-p",
+        "paseo-daemon",
+        "--lib",
+        "-j",
+        "1"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 47.584,
+      "log_sha256": "d594e9dde79a5866cd2345991feaae256a94bd17f125e2bf809ec479fde8eb29",
+      "suites": 1,
+      "passed_tests": 177,
+      "failed_tests": 0,
+      "ignored": 0
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--target-dir",
+        "/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3h-latest-v021-compat",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "-j",
+        "1",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 32.892,
+      "log_sha256": "7024600a032f201627e243efa06086965ca8170a6b86b1827800d4a9f7aeaa25"
+    },
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.617,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "claude-rebind-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-claude-rebind-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.625,
+      "log_sha256": "e9f60bd480be3a8c4d26fbcf877cc98b3bcc5a577b6f114486ba9cd7dcd35608"
+    },
+    {
+      "name": "prompt-batch-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-prompt-batch-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.666,
+      "log_sha256": "3b1a62f21771d79b4e38cac7158994b7a75d266d9b0b4de4cefe5279783b3400"
+    },
+    {
+      "name": "prompt-identity-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-prompt-identity-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.517,
+      "log_sha256": "bbe40e261787ec02d4e7d08d303006790a4eaee89f638f6cd8a9ea3767fc9ed6"
+    },
+    {
+      "name": "retirement-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-retirement-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.164,
+      "log_sha256": "c2cf4d58624ca8f64f370684a3871eb5af5ca28f4e2b38062c1a55cbee161560"
+    },
+    {
+      "name": "rewind-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-rewind-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.164,
+      "log_sha256": "68bab7ed5ddbed475a1aa34b9b529ebb8e8b8bbe7ea57bdd1b5dc51fa3dbb0f6"
+    },
+    {
+      "name": "switch-intent-oracle",
+      "command": [
+        "node",
+        "scripts/rp-3h-switch-intent-oracle.mjs",
+        "--check"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 0.164,
+      "log_sha256": "f68c663eaec20f2233bb74cce83d9369d6eb1946f28a7d733cf58d483a3fe478"
+    }
+  ],
+  "current": "switch-intent-oracle",
+  "current_elapsed_seconds": 0,
+  "source_unchanged": true,
+  "evidence_audit": {
+    "log_digests_verified": 11,
+    "all_exit_zero": true,
+    "test_suites": 46,
+    "passed_tests": 405,
+    "failed_tests": 0,
+    "ignored": 0
+  }
+}

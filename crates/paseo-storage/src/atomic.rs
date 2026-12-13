@@ -14,6 +14,12 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
+    #[cfg(test)]
+    let fault = fs::read_to_string(path.with_extension("atomic-fault")).unwrap_or_default();
+    #[cfg(test)]
+    if fault == "before-temp" {
+        return Err(std::io::Error::other("injected pre-temp failure").into());
+    }
     let mut temporary = Builder::new()
         .prefix(".paseo-")
         .suffix(".tmp")
@@ -27,7 +33,15 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     }
     temporary.write_all(bytes)?;
     temporary.as_file().sync_all()?;
+    #[cfg(test)]
+    if fault == "before-rename" {
+        return Err(std::io::Error::other("injected pre-rename failure").into());
+    }
     temporary.persist(path).map_err(|error| error.error)?;
+    #[cfg(test)]
+    if fault == "after-rename" {
+        return Err(std::io::Error::other("injected post-rename failure").into());
+    }
     #[cfg(unix)]
     fs::File::open(parent)?.sync_all()?;
     Ok(())

@@ -32,6 +32,7 @@ fn c2_typed_text_uses_identical_wire_budget_and_nonce_sequence() {
             let length = client.outbound_wire_byte_length_for(FrameKind::Text, text.len());
             assert_eq!(length, client.outbound_wire_byte_length(&frame));
             let wire = client.encode_text(text).unwrap();
+            assert_eq!(matches!(wire, WireFrame::Binary(_)), !legacy);
             assert_eq!(wire.byte_length() as u64, length);
             assert_eq!(daemon.receive(&wire).unwrap(), ChannelEvent::Frame(frame));
             let reply = daemon.encode_text(text).unwrap();
@@ -60,10 +61,7 @@ fn protected_endpoints_preserve_frame_kind_and_wire_length() {
             wire.byte_length() as u64,
             client.outbound_wire_byte_length(&frame)
         );
-        assert_eq!(
-            matches!(wire, WireFrame::Binary(_)),
-            frame.kind == FrameKind::Binary
-        );
+        assert!(matches!(wire, WireFrame::Binary(_)));
         assert_eq!(
             daemon.receive(&wire).unwrap(),
             ChannelEvent::Frame(frame.clone())
@@ -248,6 +246,10 @@ fn legacy_retry_and_negotiated_binary() {
     ] {
         let wire = client.encode(&frame).unwrap();
         assert_eq!(
+            matches!(wire, WireFrame::Binary(_)),
+            frame.kind == FrameKind::Binary
+        );
+        assert_eq!(
             wire.byte_length() as u64,
             client.outbound_wire_byte_length(&frame)
         );
@@ -289,6 +291,81 @@ fn authenticated_params_override_outer_capabilities() {
         wire.byte_length() as u64,
         daemon.outbound_wire_byte_length(&binary)
     );
+}
+
+#[test]
+fn protected_records_accept_both_wire_opcodes_with_authenticated_kind() {
+    let key = KeyPair::from_secret([71; 32]);
+    for binary in [false, true] {
+        let mut noise = HandshakeState::initiator(key.public_key, NOISE_PROLOGUE, None);
+        let message = noise.write_message(&[1, u8::from(binary)]).unwrap();
+        // Outer capabilities deliberately disagree with authenticated params.
+        let hello = WireFrame::Text(
+            json!({
+                "type":"e2ee_hello", "key":"route",
+                "capabilities":{"binaryCiphertext":!binary},
+                "protected":{"v":1,"message":paseo_relay::base64::encode(&message)}
+            })
+            .to_string(),
+        );
+        let (mut daemon, ready) =
+            accept_daemon_hello(&key, SecurityMode::Protected, &hello).unwrap();
+        let WireFrame::Text(ready) = ready else {
+            panic!("handshake envelopes must remain text");
+        };
+        let value: Value = serde_json::from_str(&ready).unwrap();
+        assert_eq!(
+            noise
+                .read_message(
+                    &paseo_relay::base64::decode(value["protected"]["message"].as_str().unwrap())
+                        .unwrap()
+                )
+                .unwrap(),
+            [1, u8::from(binary)]
+        );
+        let mut keys = noise.split().unwrap();
+        for frame in [
+            Frame::text(""),
+            Frame::text("中🦀"),
+            Frame::binary(b"binary despite valid UTF-8".to_vec()),
+            Frame::binary(vec![255; MAX_CHUNK_DATA_BYTES + 1]),
+            Frame::text("x".repeat(MAX_CHUNK_DATA_BYTES * 2 + 1)),
+        ] {
+            // Old Node sends text apps as Base64; new Node sends binary.
+            // Both can be received on one nonce sequence, without kind inference.
+            for wire_binary in [false, true] {
+                let record =
+                    encode_protected_record(frame.kind, &frame.data, &mut keys.send).unwrap();
+                let wire = if wire_binary {
+                    WireFrame::Binary(record)
+                } else {
+                    WireFrame::Text(paseo_relay::base64::encode(&record))
+                };
+                assert_eq!(
+                    daemon.receive(&wire).unwrap(),
+                    ChannelEvent::Frame(frame.clone())
+                );
+                let length = protected_record_byte_length(frame.data.len() as u64);
+                let expected_length = if binary {
+                    length
+                } else {
+                    base64_byte_length(length)
+                };
+                assert_eq!(daemon.outbound_wire_byte_length(&frame), expected_length);
+                let wire = daemon.encode(&frame).unwrap();
+                assert_eq!(matches!(wire, WireFrame::Binary(_)), binary);
+                assert_eq!(wire.byte_length() as u64, expected_length);
+                let record = match wire {
+                    WireFrame::Binary(record) => record,
+                    WireFrame::Text(text) => paseo_relay::base64::decode(&text).unwrap(),
+                };
+                assert_eq!(
+                    decode_protected_record(&record, &mut keys.receive).unwrap(),
+                    frame
+                );
+            }
+        }
+    }
 }
 
 #[test]

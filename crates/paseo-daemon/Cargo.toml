@@ -10,6 +10,9 @@ categories.workspace = true
 
 [dependencies]
 bcrypt = "0.17"
+base64 = "0.22"
+icu_collator = "2"
+ryu-js = "1"
 libc = "0.2"
 paseo-protocol = { workspace = true }
 paseo-relay = { workspace = true }

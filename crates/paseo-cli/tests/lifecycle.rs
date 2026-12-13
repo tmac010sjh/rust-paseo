@@ -19,7 +19,7 @@ impl Fixture {
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir(home.path().join("bin")).unwrap();
         let peer = home.path().join("bin/pi");
-        std::fs::write(&peer, b"#!/usr/bin/python3\nimport json,sys\nfor line in sys.stdin:\n m=json.loads(line)\n print(json.dumps({'type':'response','id':m['id'],'success':True,'data':{'sessionId':'offline'}}),flush=True)\n if m['type']=='prompt' and m['message']!='hold':\n  print(json.dumps({'type':'agent_end','messages':[]}),flush=True)\n  print(json.dumps({'type':'agent_settled'}),flush=True)\n").unwrap();
+        std::fs::write(&peer, include_str!("fixtures/lifecycle_peer.py")).unwrap();
         std::fs::set_permissions(peer, std::fs::Permissions::from_mode(0o700)).unwrap();
         Self { home }
     }

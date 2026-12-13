@@ -31,6 +31,45 @@ fn json(frame: SessionFrame) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owned_terminal_attachments_have_distinct_slots_and_independent_release() {
+    let (_home, service, terminal) = fixture().await;
+    let (output, mut rx) = SessionOutput::channel(16);
+    let streams = TerminalStreams::with_ownership(output, watch::channel(false).0, false, true);
+    streams
+        .subscribe(&service, &request(&terminal.id))
+        .await
+        .unwrap();
+    let a = json(rx.recv().await.unwrap())["payload"].clone();
+    streams
+        .subscribe(&service, &request(&terminal.id))
+        .await
+        .unwrap();
+    let b = json(rx.recv().await.unwrap())["payload"].clone();
+    assert_ne!(a["slot"], b["slot"]);
+    assert_ne!(a["subscriptionId"], b["subscriptionId"]);
+    let a_id = a["subscriptionId"].as_str().unwrap();
+    let b_id = b["subscriptionId"].as_str().unwrap();
+    assert!(streams.release(a_id));
+    assert!(!streams.release(a_id));
+    assert!(!streams.deliver(
+        a["slot"].as_u64().unwrap() as u8,
+        a_id,
+        SessionFrame::Binary(vec![1, 0, 42]),
+        false
+    ));
+    assert!(streams.deliver(
+        b["slot"].as_u64().unwrap() as u8,
+        b_id,
+        SessionFrame::Binary(vec![1, 1, 43]),
+        false
+    ));
+    assert!(matches!(rx.recv().await.unwrap(), SessionFrame::Binary(_)));
+    assert!(!terminal.session.is_closing());
+    streams.shutdown();
+    service.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unread_terminal_ack_closes_only_slow_owner_without_blocking_another_subscriber() {
     let (_home, service, terminal) = fixture().await;
     let (slow_output, _slow_rx) = SessionOutput::channel(1);

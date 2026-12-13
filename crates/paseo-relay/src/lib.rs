@@ -1,4 +1,5 @@
-//! Noise E2EE and legacy relay channels compatible with `@getpaseo/relay` v0.18.2.
+//! Noise E2EE and legacy relay channels compatible with `@getpaseo/relay` v0.21.0
+//! and v0.18.2 peers.
 //!
 //! Each channel owns its keys and counters. Drive one channel per connection;
 //! there is no shared lock or global protocol state. See `README.md` for adapters.
