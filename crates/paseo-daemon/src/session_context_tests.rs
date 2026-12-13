@@ -155,15 +155,22 @@ async fn legacy_directory_replacement_release_and_storage_removals() {
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let workspace = dispatcher
+        .dispatch(json!({
+            "type":"workspace.create.request","requestId":"workspace",
+            "source":{"kind":"directory","path":cwd.path()},"title":"Seed"
+        }))
+        .await["payload"]["workspace"]["id"]
+        .clone();
     let agent_id = "00000000-0000-4000-8000-000000000883";
     let created = dispatcher
         .dispatch(json!({
             "type":"agent.create.request","requestId":"seed","agentId":agent_id,
+            "workspaceId":workspace,
             "config":{"provider":"pi","cwd":cwd.path(),"title":"Seed"}
         }))
         .await;
     assert_eq!(created["type"], "agent.create.response");
-    let workspace = &created["payload"]["agent"]["workspaceId"];
     let (output, mut rx) = SessionOutput::channel(16);
     let context = SessionContext::new(output, false);
     for (id, filter, size) in [
@@ -192,7 +199,7 @@ async fn legacy_directory_replacement_release_and_storage_removals() {
         "type":"fetch_workspaces_request","requestId":"ws","subscribe":{"subscriptionId":"legacy:ws"}
     }), &context).await.is_none());
     let response = json(rx.recv().await.unwrap());
-    assert_eq!(response["payload"]["entries"][0]["id"], *workspace);
+    assert_eq!(response["payload"]["entries"][0]["id"], workspace);
     dispatcher.storage().agents.remove(agent_id).await.unwrap();
     let event = json(
         timeout(Duration::from_secs(3), rx.recv())
@@ -218,7 +225,7 @@ async fn legacy_directory_replacement_release_and_storage_removals() {
     );
     assert_eq!(event["type"], "workspace_update");
     assert_eq!(event["payload"]["kind"], "remove");
-    assert_eq!(event["payload"]["id"], *workspace);
+    assert_eq!(event["payload"]["id"], workspace);
     assert!(event["payload"].get("subscriptionId").is_none());
     for id in ["legacy:ws", "legacy:2"] {
         assert!(context.release(&json!({"type":"subscription.release.request","requestId":"release","subscriptionId":id})).unwrap());
