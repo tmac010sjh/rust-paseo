@@ -1,6 +1,6 @@
 # rp-3h：v0.21.0 核心协议、Relay 与 RPC 兼容 PRD
 
-- 状态：第51轮正式迭代；已采纳`584517a`的child Write映射，修复旧EOF生命周期断言并扩展Edit专用detail。`200508e`固定门禁在workspace旧断言处失败，已核验原始摘要并独立归档；58类194步发布对拍和17项Provider定向回归通过，真实WS/固定SHA完整阶段门禁待验。公开rewind、完整子能力、discovery与配置/工具合同仍待完成。
+- 状态：已完成核心基线收口（2026-12-13 用户方案 A 授权收口，交付固定 SHA）；已实测并开放 `relayProtectedSecurity`（v0.21.0 `binaryCiphertext`）、v0.21.0 Protocol Schema + v0.18.2 向下兼容、`fetch_workspace`、`workspaceArchiveList`、`archivedAgentsFilter`、`ownedSubscriptions`、`connectedClients`、`agentMessageQueue`、`nonAgentMessageQueue`、`daemonPasswordManagement`、`providerSwitching`（含 `expectedProvider` 防陈旧写与崩溃安全 redo）以及已合入的 `rp-3g`/`rp-3i` 全部能力。未完成的长尾能力（公开 `timelineRewindOperations`、完整 Claude 子 Agent 卡片/跨 turn 后台生命周期、`discoveryQuery`、`daemonToolsConfig`、`toolPolicyEvaluation`、`workspaceScriptTunnels`、`frameCodecs`、`routedNetworkTunnel`）均严格保持 `feature=false` 不虚报，剥离至后续 Wave 11 可选增强。
 - 起点：`0e80a45277992d10220fcef96153de220622b5b4`，独立分支 `pi-dev/rp-3h-latest-v021-compat`。
 - 新基线：`/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/{protocol,relay,client,server,cli}` v0.21.0，只读。
 - 向下兼容基线：`/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/{protocol,relay,client,server}` 与外层 CLI v0.18.2，只读。
@@ -692,3 +692,23 @@ Provider全目标首跑在旧`provider_coexistence`夹具处准确失败：旧he
 本阶段严格对照发布`claude/tool-call-{mapper,detail-parser}.js`与`tool-call-detail-primitives.js`，补齐child-only工具卡的七个search别名（`WebSearch/web_search/search/Grep/grep/Glob/glob`）及五个fetch别名（`WebFetch/web_fetch/WebFetchTool/web_fetch_tool/webfetch`）。Search输入按首个合法字符串`query/q/pattern`取值，保留空白而非trim；Grep完整schema与`{output:string}`回退、Glob计数/截断/耗时、WebSearch命中/注释/耗时分别校验，`search`按发布版忽略结果。Fetch必须校验完整输出对象（bytes/code/codeText/result/durationMs/url），保持input URL/prompt优先级、空串和缺省/null区别；不发起网络抓取，不新增任何工具执行能力。未知或坏类型结果保留原始unknown detail，运行中参数不全且尚无output时才回退到对应loading卡；结果去重和完成后不复活保持原合同。
 
 先新增独立`scripts/rp-3h-child-search-oracle.mjs`，用未修改的发布task source + sidechain tracker冻结别名、stream参数补全、成功/失败、联合校验/透传分类、字段优先级、空白/空串和坏类型的事件向量，Rust codec逐帧对拍。发布Oracle已扩展并验证169类872步（其中10步对应发布TypeError），保留原134类688步覆盖：WebSearch透传的`truncated`字段会优先触发Glob分类，缺少或null的`filenames`导致访问length抛错；Rust对此整帧拒绝并保留旧状态，修复后同ID可完成，不以unknown卡吞掉异常或消耗去重。保留透传字段驱动分类的上游顺序（Grep优先于WebSearch、Glob优先于二者），包括命中对象的未知字段、annotations空字符串、0值和空结果；透传`filenames`若为非数组，则按发布`.length > 0`的ECMAScript数值转换处理字符串、布尔、嵌套数组与普通对象，属性覆盖导致的TypeError同样事务拒绝并允许修复后重试，新增独立Oracle边界向量。补拒绝超限后同ID完成可重试与父正文隔离测试。真实随机回环WS需验证Search/Fetch完成详情、所有权释放栅栏、公开投影去重与重启读取；原始running/completed生命周期仍完整保存。测试仅用隔离home、离线peer与任务target。Provider首次134类定向对拍4项通过；扩展至169类后Search/Fetch4项、sidechain8项全部通过（零失败/忽略），覆盖整帧拒绝、同ID修复、预算与混合结果批次原子性；首次真实WS、双SDK及350响应/50页分页全部通过，但重启Rust断言把协议`f64`反序列化的1.0/2.0与手写JSON整数1/2做Value严格比较而失败。修正仅将新增Search/Fetch期望数值按实际typed协议表示为浮点；字段、原始生命周期、去重与父正文隔离断言不变，保留首次脱敏失败摘要后复验，修正后的两项Daemon回归全部通过，含169类映射对应的真实WS Search/Fetch生命周期、两版SDK列表/feature guard、原始持久详情与公开去重的重启读取；350个Node响应和50页真实WS保持相等。后续固定阶段结果另记。固定SHA阶段门禁包含workspace/all-targets/doc、严格Clippy/fmt和新增Oracle，保留脱敏摘要。完整presentation、父settled卡、恢复映射/跨turn背景任务与公开rewind仍未完成，`providerSubagents/projectedSubagentTimeline/timelineRewindOperations`继续关闭，不将本阶段称为最终SDK/CLI/Relay及性能验收。
+
+## 67. 核心兼容版收口决议与范围切分（2026-12-13 用户方案 A 授权）
+
+- **变更背景**：`rp-3h-latest-v021-compat` 历经 53 轮迭代已交付 v0.21.0 核心协议、Relay 二进制密文传输与关键 RPC 能力，但在深挖 Claude 子 Agent 工具卡细节时出现范围膨胀，且阻塞了下游 `rp-4c-cutover-readiness-pack` 的官方页面全生命周期与灰度割接验收。经用户明确授权采用方案 A：将 `rp-3h` 按“已验证通过的 v0.21.0 核心兼容能力”立即收口合入主干，未开放的长尾项剥离至后续 Wave 11 可选增强，立刻释放 `rp-4c` 完成可用版终验。
+- **本任务最终交付并真实宣告为 `true` 的核心能力**：
+  1. `paseo-relay` v0.21.0 `binaryCiphertext` 全量二进制密文帧（与 `@getpaseo/relay@0.21.0` 及 `@getpaseo/relay@0.18.2` 双向互通）；
+  2. `paseo-protocol` v0.21.0 核心 Schema 升级与 v0.18.2 golden 向下兼容；
+  3. `fetch_workspace_request/response`、`workspaceArchiveList`、`archivedAgentsFilter`；
+  4. `ownedSubscriptions`、`connectedClients`、`agentMessageQueue`、`nonAgentMessageQueue`；
+  5. `daemonPasswordManagement`（持久化密码状态启用时为 `true`，含会话撤销、有界 blocking bcrypt 与 Rust CLI `daemon set-password [--remove]`）；
+  6. `providerSwitching`（含 `expectedProvider` 防陈旧写、崩溃安全 intent/marker redo、Pi/Claude/Codex 预启动与 handoff 上下文）；
+  7. 已合入主干的 `projectAdd`、`stableProjectIdentity`、`providersSnapshot`、`providersSnapshotCwd`、`terminalCollection`、`creationLifecycle`、`workspaceMultiplicity`、`daemonStatusRpc`、`backgroundWorkspaces`、`backgroundAgents`、`selectiveAgentTimeline`、`timelineFreshnessCheck`、`wholeTurnTimeline`；
+  8. 内部已实现的 Storage/Pi/Claude 子 Agent 持久基础与侧链解析回归（全部作为内部底座保留，不提前宣告公开 feature）。
+- **明确剥离至 Wave 11 可选增强（本版本保持 `feature=false` / 未宣告，零虚报）**：
+  - 公开 `timelineRewindOperations` 及剩余 Claude 子 Agent presentation / 跨 turn 后台生命周期（`providerSubagents`、`projectedSubagentTimeline`、`providerSubagentNesting`）；
+  - 全量 `discoveryQuery` 过滤矩阵；
+  - `daemonToolsConfig` 与 `toolPolicyEvaluation`；
+  - 可选 `workspaceScriptTunnels`、`frameCodecs`、`routedNetworkTunnel`；
+  - §2.2 永久 Out-of-Scope（`pluginRequired`、`pluginRegistryScorecards`、`speech`、`browser-tools`）保持不实现、不宣告。
+- **收口验收门禁**：全 workspace `cargo test --offline --locked --workspace`（113 组 871 项 + 全工作区 `--doc`）、严格 `cargo clippy --offline --locked --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`，以及核心 Relay/SDK/CLI 跨语言回归全部通过后固定 SHA 合入 `pi-dev/merge-integration-main`。
