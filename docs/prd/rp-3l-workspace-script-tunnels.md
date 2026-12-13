@@ -108,3 +108,10 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r5-sdk.log` | `440fdfad4351585978864a070aeeb031b15592698dad8f3f009a0ddabf5fb553` |
 | `r5-strict.log` | `cbe16019dcab133f3726ee46b09eb859a6735253ac283e6debb26d0baa1864b4` |
 | `r5-reuse.log` | `188fea5b8056cee8c76b4a9120891d4abacbf61f07333acd1e2166140eade63d` |
+| `r5-timed.log` | `a781c0b0606846ad9ae719191c2f99429400fc97caa1c6a8541ae4b946f0605c` |
+
+### 第六轮复核
+
+第五轮的 `timeout 600s` 在 `paseo-storage` 的 `timeline_rewind` 组内结束，退出码 124，总耗时 600.010 秒。按完整的 `test result` 行统计，111 组共 864 项通过、0 失败、1 项默认忽略。未计入被截断的组，也未将该轮记为整工作区通过。隧道单元测试 2 项通过，默认集成测试 7 项通过，用时 0.70 秒。
+
+本次超时日志没有 `Blocking waiting` 或 `Compiling`。与增加双服务测试前的 `r5-exact.log` 相比，Daemon 的 202 项单元测试用时从 68.17 秒变为 114.49 秒，`password_admission` 从 21.41 秒变为 35.62 秒。两次运行之间只改了隧道集成测试、合成服务和 PRD。各组耗时有波动，不能据此推断单一原因。原进程退出后，专属 target 已无持锁者，第 803 轮回收的 12 个目录均已恢复，预编译列出的 114 个测试程序均可执行。复跑使用相同 target 和验收原命令，独立记录实际总耗时，保留外层 600 秒时限。
