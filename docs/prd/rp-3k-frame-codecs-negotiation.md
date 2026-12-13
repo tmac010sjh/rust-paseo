@@ -41,6 +41,11 @@
 - 单独补跑 `-p paseo-storage --test timeline_prompts --test timeline_retirement --test timeline_rewind --test timeline_switch`、`-p vt100 --lib`、`--workspace --doc`，三次均用 `cargo test --target-dir "$CARGO_TARGET_DIR" --locked -j 1` 和 `RUST_TEST_THREADS=1`。`tail-storage.result`、`tail-vt.result`、`tail-doc.result` 均退出 0，分别通过 26、1、2 项。仅统计完整套件，排除超时前 `timeline_prompts` 已通过的 3 项重复记录。逐组核对套件、测试名和结果，110 组与补跑的 14 组合计 888 项通过，与第五轮单次完整成功记录一致。分次结果不代表限时验收通过。
 - 最终限时复测通过。确认 115 个测试程序均存在后，固定提交 `aeebeadf85ab968e76844658365f23ef3f591828`，在新临时 HOME 用原命令单次执行，保留 600 秒限时、单线程和所有用例。`round6.zrHaP0dr/final.result` 记录退出 0、耗时 528 秒，含 Cargo 准备 0.47 秒。124 组共 888 项通过，0 失败、忽略或过滤，包含全部 15 项帧专项。逐组核对测试名和结果与第五轮完整成功记录一致。`final.log` 的 SHA-256 为 `ad01dba7dd3d8cf13581d90ccaeeb6d2d4952ea062df2e2f02848ac123e354b6`。本轮仅更新 PRD，严格 Clippy 和 fmt 沿用同一代码版本的第五轮结果。缓存缺失或共享主机负载变化仍可能导致超时。
 
+## 第七轮验收回归
+
+- 外层验收在 Daemon 离线测试 `provider_dispatch::cancel_and_archive_reap_process_groups_and_permit_a_new_turn` 读到 3 行时间线，断言要求 4 行。`fixtures/provider_peer.py` 先输出 `ready` 再记录子进程 PID。Daemon 在独立任务里消费输出并写入时间线，PID 已记录时 `ready` 仍可能在途。`stop_active` 会停止消费并使旧运行失效，未提交的回复可能被丢弃。该用例直调 dispatcher，不经过 WS 编解码。
+- 仅校正 `crates/paseo-daemon/tests/provider_dispatch.rs` 中依赖首轮两行历史的取消和默认中断测试。保留子进程就绪检查，另限时等待对应 agent 首轮的 `ready` 助手消息持久化，再取消或发出替代请求。保留精确行数、重放、进程回收与新轮输出断言。生产取消逻辑、帧合同和验收命令不变。
+
 ## 验收
 
 用纯 Rust 边界测试及只读发布包交叉验证收发。临时 home、随机回环端口和合成数据覆盖新旧协商、回退、首次状态、1024 B/多字节边界、原始与压缩分片、应用二进制、坏帧、预算、取消和隔离。经真实 direct 与隔离 Relay protected 数据路径复验后才开放能力。禁止访问生产、外网、真实模型与凭据。只在专用磁盘 `target/wt-rp-3k-frame-codecs-negotiation` 设置 `CARGO_INCREMENTAL=0`，运行 `RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check`。提交并交接固定 SHA 和脱敏结果。

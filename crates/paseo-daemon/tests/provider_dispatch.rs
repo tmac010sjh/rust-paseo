@@ -91,6 +91,24 @@ impl Fixture {
         .await
         .unwrap()
     }
+    // The peer logs its descendant after writing "ready" to stdout. The daemon
+    // can still be processing that output when cancellation invalidates the run.
+    async fn wait_for_first_hang_reply(&self, agent: &str) {
+        let timelines = &self.dispatcher.storage().timelines;
+        timeout(Duration::from_secs(15), async {
+            loop {
+                let page = timelines.tail(agent, 2).await.unwrap();
+                if let [_, reply] = page.rows.as_slice() {
+                    assert_eq!(reply.entry.item["type"], "assistant_message");
+                    assert_eq!(reply.entry.item["text"], "ready");
+                    return;
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("first hang reply was not committed");
+    }
     async fn wait_idle(&self, agent: &str) {
         timeout(Duration::from_secs(15), async {
             loop {
@@ -392,6 +410,7 @@ async fn cancel_and_archive_reap_process_groups_and_permit_a_new_turn() {
                 .await,
         );
         fixture.wait_logs("descendant", index * 2 + 1).await;
+        fixture.wait_for_first_hang_reply(&agent).await;
         // A replay must leave the active run and process untouched.
         accepted(
             &fixture
@@ -508,6 +527,7 @@ async fn default_interrupt_waits_for_old_group_cleanup_before_starting_replaceme
             .await,
     );
     let descendants = fixture.wait_logs("descendant", 1).await;
+    fixture.wait_for_first_hang_reply(&agent).await;
     let leaders = fixture.logs("spawn").await;
     accepted(
         &fixture
