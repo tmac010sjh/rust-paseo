@@ -125,6 +125,71 @@ async fn protected_chunks_are_individually_sealed_and_obey_the_ciphertext_budget
 }
 
 #[tokio::test]
+async fn protected_base64_records_can_carry_negotiated_binary_envelopes() {
+    use paseo_relay::{
+        base64,
+        channel::NOISE_PROLOGUE,
+        noise::HandshakeState,
+        protected_records::{decode_protected_record, encode_protected_record},
+    };
+
+    async fn receive_text(socket: &mut Socket) -> String {
+        let Some(Ok(Message::Text(text))) = timeout(WAIT, socket.next()).await.unwrap() else {
+            panic!("expected a text WebSocket message")
+        };
+        text.to_string()
+    }
+
+    let fixture = Fixture::standard(true).await;
+    let mut control = fixture.socket().await;
+    let mut socket = fixture.announce(&mut control, "base64-codec").await;
+    // The regular client helper always offers binary ciphertext. Request Base64
+    // in the authenticated Noise parameters, independently of the app hello.
+    let mut noise = HandshakeState::initiator(fixture.daemon.public_key, NOISE_PROLOGUE, None);
+    let message = noise.write_message(&[1, 0]).unwrap();
+    let hello = json!({"type":"e2ee_hello", "key":"route",
+        "protected":{"v":1,"message":base64::encode(&message)}});
+    socket.send(Message::text(hello.to_string())).await.unwrap();
+    let ready: Value = serde_json::from_str(&receive_text(&mut socket).await).unwrap();
+    assert_eq!(ready["type"], "e2ee_ready");
+    let reply = base64::decode(ready["protected"]["message"].as_str().unwrap()).unwrap();
+    assert_eq!(noise.read_message(&reply).unwrap(), [1, 0]);
+    let mut keys = noise.split().unwrap();
+
+    let id = "🦀".repeat(1024);
+    let mut frames = BOTH.encode(request(&id), 8192, 8192).unwrap();
+    let Some(AppFrame::Binary(encoded)) = frames.next() else {
+        panic!("expected a compressed request")
+    };
+    assert!(frames.next().is_none());
+    assert_eq!(&encoded[..4], &[0x31, 1, 0, 7]);
+    for frame in [Frame::text(offer(BOTH).to_string()), Frame::binary(encoded)] {
+        let record = encode_protected_record(frame.kind, &frame.data, &mut keys.send).unwrap();
+        socket
+            .send(Message::text(base64::encode(&record)))
+            .await
+            .unwrap();
+        let record = base64::decode(&receive_text(&mut socket).await).unwrap();
+        let response = decode_protected_record(&record, &mut keys.receive).unwrap();
+        assert_eq!(response.kind, frame.kind);
+        if frame.kind == FrameKind::Text {
+            let info: Value = serde_json::from_slice(&response.data).unwrap();
+            let payload = &info["message"]["payload"];
+            assert_eq!(payload["status"], "server_info");
+            assert_eq!(payload["features"]["frameCodecs"], json!(["deflate-raw"]));
+        } else {
+            assert_eq!(&response.data[..4], &[0x31, 1, 0, 7]);
+            let reply = Decoder::new(BOTH, 8192)
+                .receive(AppFrame::Binary(response.data))
+                .unwrap()
+                .unwrap();
+            check_response(reply.decode().unwrap(), &id);
+        }
+    }
+    fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn protected_ciphertext_alone_never_enables_compression_and_old_peers_stay_plain() {
     let fixture = Fixture::standard(true).await;
     let mut control = fixture.socket().await;

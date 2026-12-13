@@ -19,6 +19,11 @@
 - `cargo test --locked -p paseo-daemon --test frame_codecs -j 1` 的真实 Node SDK 直连测试通过 4 种配置。v0.21.0 显式协商时验证 1200 KiB 合成 ID 的压缩分片和禁用分片时的 flags=7 单帧，默认本地连接保持文本。v0.18.2 还原无压缩位的原始分片。观察器只检查帧类型和头部，首个 hello、server_info 及后续小消息均为文本。
 - `cargo test --locked -p paseo-daemon --lib -j 1 transport::framing` 用受控 LocalServer 验证二进制 JSON、预序列化推送和普通消息有序交付、提前封装拒绝、服务端未声明时回退，以及编解码并发名额耗尽时关闭连接、丢弃半包。每个连接只等待当前消息，最多 4 个阻塞池作业。取消后已开始的 CPU 作业保留名额至完成，结果随连接丢弃。原有会话通道仍按条数限流，帧层没有另建等待解码的消息队列。
 
+## 第三轮补验范围
+
+- 在同一隔离回环 Relay 数据路径，增加 `binaryCiphertext=false` 的受保护握手。验证外层全为 Base64 文本时，应用层仍能凭 `hello` 和 `server_info` 共同协商 `deflate-raw`，首个状态解密后为原始文本，压缩请求和回复解密后为 `0x31` 二进制帧。与已有二进制密文、无 codec 的用例交叉验证。
+- 外层复验在 600 秒内仍处于编译阶段。复用本任务独立磁盘 target 完成全量验收，使用同一条命令再测已有产物下的总耗时与退出码。保留全部测试、单线程设置和外层限时。
+
 ## 工作区最终验收结果
 
 - `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出码 0；887 项通过、0 项失败，覆盖 124 个测试套件/文档测试结果。
