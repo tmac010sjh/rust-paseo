@@ -418,9 +418,31 @@ async fn native_child_protocol_survives_writer_restart_and_real_wire_owner_relea
             .iter()
             .filter(|r| r.entry.item["callId"] == id)
             .collect();
-        assert_eq!(rows.len(), 1, "one projected {id} card after restart");
-        assert_eq!(rows[0].entry.item["status"], "completed");
-        assert_eq!(rows[0].entry.item["detail"], detail);
+        let statuses: Vec<_> = rows
+            .iter()
+            .map(|r| r.entry.item["status"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            statuses,
+            if id == "edit" {
+                vec!["running", "running", "completed"]
+            } else {
+                vec!["running", "completed"]
+            },
+            "raw {id} lifecycle survives restart"
+        );
+        assert_eq!(rows.last().unwrap().entry.item["detail"], detail);
+    }
+    let projected = restarted.dispatch(json!({"type":"agent.provider_subagents.timeline.get.request","requestId":"reopened-page","parentAgentId":PARENT,"subagentId":"child"})).await;
+    let projected_rows = projected["payload"]["rows"].as_array().unwrap();
+    for (id, kind) in [("edit", "edit"), ("write", "write")] {
+        let cards: Vec<_> = projected_rows
+            .iter()
+            .filter(|r| r["item"]["callId"] == id)
+            .collect();
+        assert_eq!(cards.len(), 1, "one public {id} card after restart");
+        assert_eq!(cards[0]["item"]["status"], "completed");
+        assert_eq!(cards[0]["item"]["detail"]["type"], kind);
     }
     assert!(
         !child_rows
