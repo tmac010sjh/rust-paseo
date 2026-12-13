@@ -11,6 +11,14 @@
 - direct 发送分片阈值 512 KiB。`server/dist/server/server/websocket/encrypted-relay-socket.js`、`relay/dist/{secure-channel,protected-records}.js` 表明 Relay 采用 `maxSecuredPlaintextByteLength(wireBytes)`。先压缩、再应用分片，每个物理明文帧独立进入安全通道，protected record 内再按 Noise 上限切块并加密，最后按 `binaryCiphertext` 选择二进制或 Base64。入站逆序，先认证解密再重组、解压和投递。禁止据外层 opcode、加密模式或 `binaryCiphertext` 启用应用 codec。保持单连接有序使用 nonce。
 - 上游逻辑上限 100 MiB、Relay 物理 32 MiB。本项目沿用更紧的 `message_bytes`（默认 4 MiB）和 `max_wire_bytes`（默认 8 MiB），分别限制逻辑输出、重组、解压和实际密文。保留有界会话 FIFO，每连接仅处理一条编解码任务，限制并发 CPU 工作，避免取消后继续投递。错误头、未协商帧、重复开始、无开始、类型或编码变化、插入消息、损坏或超限均终止该连接，帧协议错误关闭码 1002，不暴露内容。关闭或取消释放重组和队列，不得串线。
 
+## 复现与脱敏证据
+
+- 只读发布包 `protocol/dist/frame-transport.js` 的 SHA-256 为 `493a116d32bab13db9a82beb7a898d6a6806b57a1a799c1c59990d86e3b2c17a`，`node-frame-codec.js` 为 `f54adab211a385b39338e30d4f6254fce0f780c0d4bd0ef9fac0db6f97af95f3`。历史 SDK 位于 `.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/client`。两版均仅读取发布代码，测试进程使用临时 HOME，不依赖用户登录和本机常驻服务。
+- `cargo test --locked -p paseo-protocol --test frame_transport -j 1` 覆盖 1023/1024 字节、不可压缩回退、UTF-8 跨片、类型隔离、非法标志与序列、截断和解压硬限额。合成 1 MiB 输出在等长限额内成功，少一个字节就拒绝。Rust 使用纯 Rust `miniz_oxide` level 4，互操作按双方解码后的内容和类型判断，不要求与 zlib 逐字节相同。
+- `cargo test --locked -p paseo-daemon --test relay_bridge_e2ee -j 1 frame_codecs` 在声明前后均通过 4 项。隔离回环数据连接使用合成握手密钥。384 KiB 合成请求 ID 在 96 KiB 密文预算下，双向均至少 3 个 ENCODED 应用帧，首个应用帧超过单个 Noise 块容量，逐帧认证解密后复原原文，后续小 RPC 正常。另测无 codec 的 protected 客户端、仅 codec、仅分片、未知 ID、损坏或超限时单连接关闭。
+- `cargo test --locked -p paseo-daemon --test frame_codecs -j 1` 的真实 Node SDK 直连测试通过 4 种配置。v0.21.0 显式协商时验证 1200 KiB 合成 ID 的压缩分片和禁用分片时的 flags=7 单帧，默认本地连接保持文本。v0.18.2 还原无压缩位的原始分片。观察器只检查帧类型和头部，首个 hello、server_info 及后续小消息均为文本。
+- `cargo test --locked -p paseo-daemon --lib -j 1 transport::framing` 用受控 LocalServer 验证二进制 JSON、预序列化推送和普通消息有序交付、提前封装拒绝、服务端未声明时回退，以及编解码并发名额耗尽时关闭连接、丢弃半包。每个连接只等待当前消息，最多 4 个阻塞池作业。取消后已开始的 CPU 作业保留名额至完成，结果随连接丢弃。原有会话通道仍按条数限流，帧层没有另建等待解码的消息队列。
+
 ## 验收
 
 用纯 Rust 边界测试及只读发布包交叉验证收发。临时 home、随机回环端口和合成数据覆盖新旧协商、回退、首次状态、1024 B/多字节边界、原始与压缩分片、应用二进制、坏帧、预算、取消和隔离。经真实 direct 与隔离 Relay protected 数据路径复验后才开放能力。禁止访问生产、外网、真实模型与凭据。只在专用磁盘 `target/wt-rp-3k-frame-codecs-negotiation` 设置 `CARGO_INCREMENTAL=0`，运行 `RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1`、`cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings`、`cargo fmt --all -- --check`。提交并交接固定 SHA 和脱敏结果。
