@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Single-process local echo peer. Does not read configuration or credentials."""
 import os
+import select
 import socket
 import sys
 import time
@@ -25,12 +26,19 @@ with socket.socket() as server:
     server.listen(8)
     with open('ready' if name == 'web' else 'ready-api', 'w', encoding='ascii') as ready:
         ready.write(str(port))
+    clients = set()
+    prefix = b'echo-' if name == 'web' else b'api-'
     while True:
-        stream, _ = server.accept()
-        with stream:
+        readable, _, _ = select.select([server, *clients], [], [])
+        for stream in readable:
+            if stream is server:
+                clients.add(server.accept()[0])
+                continue
             data = stream.recv(128)
             if data == b'exit':
                 raise SystemExit(17)
             if data:
-                prefix = b'echo-' if name == 'web' else b'api-'
                 stream.sendall(prefix + data)
+            else:
+                clients.remove(stream)
+                stream.close()

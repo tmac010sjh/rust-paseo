@@ -321,6 +321,54 @@ async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saturated_tunnel_queues_until_a_slot_is_free_and_drains_on_close() {
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut owner = connect(&server, true).await;
+    let started = f.start(&mut owner).await;
+    let addr = address(&rpc(&mut owner, call("tunnel.open")).await);
+    timeout(Duration::from_secs(8), async {
+        let mut active = Vec::new();
+        let mut reply = [0; 6];
+        for byte in b"12345678" {
+            let mut stream = TcpStream::connect(addr).await.unwrap();
+            stream.write_u8(*byte).await.unwrap();
+            stream.read_exact(&mut reply).await.unwrap();
+            assert_eq!(&reply[..5], b"echo-");
+            assert_eq!(reply[5], *byte);
+            active.push(stream);
+        }
+        // A TCP handshake can complete in the listener backlog. Only the
+        // service's reply proves the ninth stream got a forwarding slot.
+        let mut queued = TcpStream::connect(addr).await.unwrap();
+        queued.write_u8(b'9').await.unwrap();
+        active[0].write_u8(b'a').await.unwrap();
+        active[0].read_exact(&mut reply).await.unwrap();
+        assert_eq!(&reply, b"echo-a");
+        assert!(
+            timeout(Duration::from_millis(150), queued.read_u8())
+                .await
+                .is_err()
+        );
+        drop(active.pop().unwrap());
+        queued.read_exact(&mut reply).await.unwrap();
+        assert_eq!(&reply, b"echo-9");
+        active.push(queued);
+        let closed = rpc(&mut owner, call("tunnel.close")).await;
+        assert_eq!(closed["script"], started);
+        for mut stream in active {
+            assert_eq!(stream.read(&mut reply).await.unwrap(), 0);
+        }
+        assert!(TcpStream::connect(addr).await.is_err());
+    })
+    .await
+    .expect("forwarding budget or close failed to make progress");
+    echo(address(&rpc(&mut owner, call("tunnel.open")).await)).await;
+    assert_eq!(fs::read_to_string(f.cwd.join("starts")).unwrap(), "start\n");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn concurrent_services_in_one_workspace_forward_and_close_independently() {
     let f = Fixture::new();
     fs::write(
