@@ -741,23 +741,33 @@ async fn cancelled_create_remains_owned_until_manager_shutdown() {
     let manager = TerminalManager::new();
     let task = {
         let manager = manager.clone();
-        let config = options(&home, "printf '%s' \"$$\" > child.pid; read line");
+        let config = options(
+            &home,
+            r#"printf '%s' "$$" > child.pid && : > child.ready && read line"#,
+        );
         tokio::spawn(async move { manager.create("cancelled", config).await })
     };
+    // Redirection creates child.pid before printf writes the PID. Wait for its success marker.
+    let ready = home.path().join("child.ready");
     within(async {
-        while !home.path().join("child.pid").exists() {
+        while !ready.try_exists().unwrap() {
             tokio::task::yield_now().await;
         }
     })
     .await;
-    task.abort();
-    let _ = task.await;
-    within(manager.shutdown()).await;
     let pid: u32 = std::fs::read_to_string(home.path().join("child.pid"))
         .unwrap()
         .parse()
         .unwrap();
-    assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
+    let process = std::path::PathBuf::from(format!("/proc/{pid}"));
+    assert!(process.try_exists().unwrap());
+    task.abort();
+    match within(task).await {
+        Ok(session) => assert_eq!(session.unwrap().pid(), pid),
+        Err(error) => assert!(error.is_cancelled(), "{error}"),
+    }
+    within(manager.shutdown()).await;
+    assert!(!process.try_exists().unwrap());
 }
 
 #[test]
