@@ -280,7 +280,8 @@
       "thinking": "max",
       "depends_on": ["rp-3a-daemon-ws-core", "rp-4c-cutover-readiness-pack"],
       "goal": "基于 pi-dev/merge-integration-main，按 docs/prd/rp-3l-workspace-script-tunnels.md 对照只读 @getpaseo/* v0.21.0 实现 workspace.script.tunnel.open/close 与 workspaceScriptTunnels。只接受已授权工作区及运行中的服务，限制命令、路径和资源，完整验证后声明能力。",
-      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1",
+      "verify_cmd": "CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels exec python3 /home/ubuntu/ws/project/rust-paseo/scripts/verify_workspace.py",
+      "verify_timeout_sec": 3120,
       "extra_instructions": "仅 Daemon/Protocol 与必要测试、本任务 PRD/台账/配置，dispatch 最小接线，不动 rp-3j 目录订阅。排除 frameCodecs、路由隧道、插件与语音。临时 home/workspace、随机回环与合成 peer，验证拒绝零副作用、真实转发、重复并发、超时取消、断连、关闭清理与重启。禁止外网、生产环境、真实凭据/模型、shell 拼接和越界访问。严格 workspace Clippy、fmt，固定提交和脱敏证据。"
     },
     {
