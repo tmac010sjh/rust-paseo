@@ -266,6 +266,97 @@ mod tests {
         assert!(tunnel.snapshot().is_null());
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn old_close_waiters_leave_a_reopened_tunnel_and_its_stream_alive() {
+        use futures_util::poll;
+
+        // Pause only the first open's synchronous notifications. Dropping the
+        // receiver lets the new open and close run without any test hooks.
+        let (changes, mut changed) = tokio::sync::mpsc::unbounded_channel();
+        let tunnel = Tunnel::new("ws", "demo", move || {
+            let (resume, paused) = std::sync::mpsc::channel();
+            if changes.send(resume).is_ok() {
+                tokio::task::block_in_place(|| paused.recv_timeout(Duration::from_secs(10)))
+                    .unwrap();
+            }
+        });
+        let service = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let target = Target {
+            pid: std::process::id(),
+            port: service.local_addr().unwrap().port(),
+        };
+        timeout(Duration::from_secs(10), async {
+            let opening = tokio::spawn({
+                let tunnel = tunnel.clone();
+                async move { tunnel.open(target, "demo").await }
+            });
+            let connecting = changed.recv().await.unwrap();
+            assert_eq!(tunnel.snapshot()["state"], "connecting");
+            connecting.send(()).unwrap();
+            let ready = changed.recv().await.unwrap();
+            drop(service.accept().await.unwrap()); // first probe
+            let old = tunnel.snapshot();
+            let address = old["url"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("http://")
+                .unwrap();
+
+            // Both closes must bind to the old receiver before forward starts.
+            let first = tunnel.close();
+            let second = tunnel.close();
+            tokio::pin!(first, second);
+            assert!(poll!(&mut first).is_pending());
+            assert!(poll!(&mut second).is_pending());
+            assert!(
+                tunnel
+                    .open(target, "demo")
+                    .await
+                    .unwrap_err()
+                    .contains("already active")
+            );
+            ready.send(()).unwrap();
+            opening.await.unwrap().unwrap();
+
+            // Lease::drop has freed the slot but has not dropped the receiver.
+            let released = changed.recv().await.unwrap();
+            drop(changed);
+            assert!(tunnel.snapshot().is_null());
+            assert!(TcpStream::connect(address).await.is_err());
+            assert!(poll!(&mut first).is_pending());
+            assert!(poll!(&mut second).is_pending());
+            tunnel.open(target, "demo").await.unwrap();
+            drop(service.accept().await.unwrap()); // second probe
+            let new = tunnel.snapshot();
+            let address = new["url"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("http://")
+                .unwrap();
+            let mut client = TcpStream::connect(address).await.unwrap();
+            let (mut peer, _) = service.accept().await.unwrap();
+            client.write_u8(1).await.unwrap();
+            assert_eq!(peer.read_u8().await.unwrap(), 1);
+            peer.write_u8(2).await.unwrap();
+            assert_eq!(client.read_u8().await.unwrap(), 2);
+
+            released.send(()).unwrap();
+            tokio::join!(first, second);
+            assert_eq!(tunnel.snapshot(), new);
+            client.write_u8(3).await.unwrap();
+            assert_eq!(peer.read_u8().await.unwrap(), 3);
+            peer.write_u8(4).await.unwrap();
+            assert_eq!(client.read_u8().await.unwrap(), 4);
+            tunnel.close().await;
+            assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
+            assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+            assert!(TcpStream::connect(address).await.is_err());
+            assert!(tunnel.snapshot().is_null());
+        })
+        .await
+        .expect("old close waiters stalled during same-key reopen");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn pending_exposure_is_exclusive_cancellable_and_retryable() {
         let target = Target {

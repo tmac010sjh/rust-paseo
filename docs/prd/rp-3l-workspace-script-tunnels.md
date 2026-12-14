@@ -68,7 +68,7 @@
 
 ## 验收
 
-在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。无外网、真实模型、生产 Relay、生产 home 或 6767。
+在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
 
 ```sh
 export CARGO_INCREMENTAL=0 CARGO_NET_OFFLINE=true RUST_TEST_THREADS=1
@@ -238,8 +238,12 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 
 严格工作区 Clippy、fmt 均退出 0，分别用时 162.034 秒和 1.856 秒。Cargo 仍提示 `paseo-providers` 清单中未使用的 `paseo-storage` 依赖。第十四轮复核了验收命令和版本化任务配置，移除本任务后其余配置与 `ff0aa60d` 按 JSON 比较完全相同。
 
+第十三轮完整工作区退出 0，123 组共 886 项通过、0 失败、1 项默认忽略，用时 1411.340 秒，含约 902 秒构建。随后 `--no-run` 退出 0，列出的 114 个程序路径与全量运行一致，但有 12 行 `Compiling`，耗时 644.257 秒，交接时发生了补编译。
+
 | 专属 target 日志 | SHA-256 |
 | --- | --- |
+| `r13-workspace.log` | `a755a02ce68b03022712ad1b13793ec2b5f96fc60c38b19baca18f9a1338d286` |
+| `r13-handoff-no-run.log` | `6ed1cefbb530a90f58ab340b75290c057389ab1476e7f6833791aad999d7bdd9` |
 | `r13-interrupt.log` | `e227b00c3e6e9bfbd74eb2661255213fc5da42faf838428f66b7baf429caae96` |
 | `r13-provider.log` | `21e2971eaea2c8a745d8c2af2059061b053b5afca375a69d71328ca1b47e435f` |
 | `r13-sdk.log` | `245986c37c7e978da1fe9fd063f6907884938f4f7b5ffcaf40334b3230f273da` |
