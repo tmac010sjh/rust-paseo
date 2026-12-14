@@ -89,6 +89,24 @@
       "extra_instructions": "注意 Linux arm64 下 PTY ioctl/signal 行为，确保测试零残留子进程。"
     },
     {
+      "id": "rp-1f-pty-pid-handoff",
+      "name": "修复 PTY 取消创建测试偶发读取空 PID",
+      "short_name": "PTY 取消创建 PID 交接",
+      "weight": 1.0,
+      "wave": 1,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "lock_model": true,
+      "client": "pi",
+      "provider": "xc",
+      "model": "gpt-6.1-sol",
+      "thinking": "max",
+      "depends_on": [],
+      "goal": "按核心 PRD §3.2，先在独立分支补 docs/prd/rp-1f-pty-pid-handoff.md 和 docs/LEDGER.md 本任务条目，同步 scripts/pi_parallel_rust_paseo.json 自身条目并保留其他任务。仅修 crates/paseo-pty/tests/terminal.rs 的 cancelled_create_remains_owned_until_manager_shutdown。现有测试看见 child.pid 创建就取消，可能早于写完。用有界的完整 PID 发布信号协调取消，保留 abort、shutdown 与进程已回收断言。不得靠固定睡眠、忽略失败或放宽断言过关，不改生产实现。用临时 HOME 和独立磁盘 target，CARGO_INCREMENTAL=0、单编译任务，验证延迟写入并重复运行该用例，跑完整 paseo-pty 测试、严格 Clippy 和 fmt，交接结果。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-1f-pty-pid-handoff RUST_TEST_THREADS=1 cargo test --locked -p paseo-pty -j 1",
+      "extra_instructions": "无需 daemon 或网络端口。仅使用任务专属磁盘 target，禁止使用 /dev/shm。"
+    },
+    {
       "id": "rp-2a-provider-pi",
       "name": "W2.1 Pi Agent Provider 适配器（第一优先）",
       "short_name": "Pi Provider",
