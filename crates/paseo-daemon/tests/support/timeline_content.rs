@@ -3,7 +3,7 @@
 use super::*;
 use paseo_storage::{TimelineRow, timeline_reduce::Projection};
 
-async fn seed_large_history(fixture: &Fixture) -> (Vec<u8>, Value) {
+async fn seed_large_history(fixture: &Fixture, bytes: &[u8]) {
     let response = fixture
         .dispatcher
         .dispatch(json!({
@@ -12,6 +12,16 @@ async fn seed_large_history(fixture: &Fixture) -> (Vec<u8>, Value) {
         }))
         .await;
     assert_eq!(response["type"], "agent.create.response");
+    let timeline = fixture.home.path().join(format!("timelines/{AGENT}.jsonl"));
+    tokio::fs::create_dir_all(timeline.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(&timeline, bytes).await.unwrap();
+}
+
+// Generate the expected page before the fixture starts its control handshake.
+// Large synthetic projections can outlive the handshake deadline on a busy host.
+fn large_history() -> (Vec<u8>, Value) {
     let mut bytes = Vec::new();
     let mut projection = Projection::new("pi".into());
     // Eight merged messages exceed the resident body budget. Each source row
@@ -31,11 +41,6 @@ async fn seed_large_history(fixture: &Fixture) -> (Vec<u8>, Value) {
             bytes.push(b'\n');
         }
     }
-    let timeline = fixture.home.path().join(format!("timelines/{AGENT}.jsonl"));
-    tokio::fs::create_dir_all(timeline.parent().unwrap())
-        .await
-        .unwrap();
-    tokio::fs::write(&timeline, &bytes).await.unwrap();
     let page = projection
         .select(
             "tail",
@@ -122,12 +127,13 @@ fn assert_page(response: &Value, entries: &Value) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn large_served_fetch_crosses_local_protected_binary_and_legacy_base64_without_mutating_history()
  {
+    let (history, expected) = large_history();
     let fixture = Fixture::standard(false).await;
-    let (history, expected) = seed_large_history(&fixture).await;
     let mut control = fixture.socket().await;
     // Complete control readiness before the expensive local projection. The
     // bridge otherwise counts this unrelated fetch against its ready deadline.
     pong(&mut control).await;
+    seed_large_history(&fixture, &history).await;
     let (mut local, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
     assert_eq!(
         initial.unwrap()["message"]["payload"]["status"],
@@ -209,6 +215,7 @@ async fn large_served_fetch_crosses_local_protected_binary_and_legacy_base64_wit
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn small_application_and_ciphertext_budgets_close_only_the_large_response_connection() {
+    let (history, _) = large_history();
     for small_application in [true, false] {
         let mut config = SessionServerConfig::default();
         let mut limits = RelayLimits::default();
@@ -218,8 +225,8 @@ async fn small_application_and_ciphertext_budgets_close_only_the_large_response_
             limits.max_wire_bytes = NonZeroUsize::new(96 * 1024).unwrap();
         }
         let fixture = Fixture::new(false, config, limits).await;
-        let (history, _) = seed_large_history(&fixture).await;
         let mut control = fixture.socket().await;
+        seed_large_history(&fixture, &history).await;
         let mut healthy = fixture
             .healthy(&mut control, "healthy-small-response", false)
             .await;

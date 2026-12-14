@@ -151,6 +151,18 @@
 
 ## 6. 常驻集成主干与 Cargo 门禁（W5）
 
+### 第 27 轮帧协商集成
+
+- 从 `bf1be38` 接续。首份监督器计划确认 21 个已合入来源，新增 `rp-3k` 在 11:29:17 独立验收通过，固定提交 `b2f93c45896fab5c0863d3c6366b55daae51b4f1`。来源版本化配置要求的 Daemon 和 Relay 桥接均已验收且在当前历史内。`rp-3l` 尚未通过监督器验收，须重新核对后才能接收。
+- 按 `docs/prd/rp-3k-frame-codecs-negotiation.md` 在直连和受保护 Relay 上验证帧协商、压缩分片和旧版回退。保留 `rp-3j` 的目录订阅和 1 MiB 初始输入。`paseo-protocol` 引入 `miniz_oxide`，锁文件仅新增该包与 `adler2` 及对应依赖边。
+- 两个来源都改了取消与大时间线回归。取消和中断统一等首条助手回复落盘，再断言历史和进程回收。大历史在建连前生成，控制连接先完成就绪确认再加载数据，保留字节预算和原时限。台账合并双方条目。以 `target/integration/round-027/` 保存计划、门禁与提交树校验。
+
+### 第 28 轮帧协商集成接续
+
+- 从 `bf1be38` 接续。第 27 轮监督器快照只放行 `rp-3k-frame-codecs-negotiation` 固定提交 `b2f93c45896fab5c0863d3c6366b55daae51b4f1`，其独立验收于 11:29:17 通过；源 worktree 干净，当前 merge 暂存树保留该来源与集成主干两个父提交。快照证据位于 `target/integration/round-027/plan-initial.json`（配置 SHA-256 `19cacffc136b3c27c63f041412a4fc0b87695b0dab1b698ed5b6ceebcb8e9f19`，状态 SHA-256 `12acb09f2d0f1feff382e1e7e3701d7f2b16c8a49fde5a2904b180bad003c9c7`）。
+- `rp-3l-workspace-script-tunnels` 仍是 `running`，独立验收尚未通过；即使其 worktree 已有进一步代码，也不能在本轮接收。等 `rp-3k` 集成门禁通过后提交本 merge；后续来源须等外层状态更新后重新读取独立验收与固定 SHA。
+- `rp-3k` 的 `paseo-protocol` manifest 新增 `miniz_oxide`，锁文件只增加 `miniz_oxide 0.8.9`、`adler2 2.0.1` 及依赖边。首轮集成门禁在 `paseo-providers` 取消回归遇到一次 `ETXTBSY`（当时 `rp-3l` 的隔离工作区测试也在执行）；保留失败报告，并单独重跑该用例通过。等待该任务的工作区测试和严格 Clippy 结束后，全量复跑通过：79 项 Python、124 份 Cargo 测试/Doctest 汇总共 897 项，无失败、忽略或过滤；fmt、严格 all-targets Clippy 和空白检查均退出 0。Clippy 仍提示既有 `paseo-providers` manifest 未使用依赖 warning。门禁原始报告与提交树校验保存于 `target/integration/round-028/`，最终树以末次门禁报告为准；此本地集成结果不替代 `rp-3l` 的外层独立验收。
+
 ### 第 26 轮新增来源
 
 - 监督器已有 23 个开发来源。`ff0aa60` 包含此前 20 项。按显式监督器配置和状态执行 `integration_gate.py plan`，以每项的 done、独立验收、依赖和固定提交为准。首份计划仅放行 `rp-3j` 的 `4b04c663daa7688b626438c7ea6ddf1272345915`（10:28:28），`rp-3k`、`rp-3l` 待验收。
