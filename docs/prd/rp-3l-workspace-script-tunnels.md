@@ -149,6 +149,26 @@
 | `r35-sdk.log` | `ef8e3c5468a4e0768d3b6fcc707cf02c52dde9859adefaf9987167c7dfe65915` |
 | `r35-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 
+### 第六十轮交接复核
+
+代码和测试固定在 `deadc2ee4604fe64cdd18e3b31b80a189d51965a`。第三十五轮后台运行的 `cargo test --locked --workspace -j 1` 已在 545.026 秒后退出 0。114 个测试程序和 9 组文档测试合计 887 项通过、0 失败、0 过滤。唯一默认忽略的官方 SDK 对照已在专项中通过。Daemon 203 项单测包含上次自动验收失败的队列批次用例。`provider_dispatch` 12 项、`v021_directory` 4 项和默认隧道集成测试 11 项均通过。严格 Clippy 用时 161.604 秒，退出 0。
+
+本轮在新临时 home 中复用上述 Daemon 和隧道测试程序。单独执行队列批次用例、3 项隧道单测和含官方 v0.21.0 SDK 与 manager 的 12 项集成测试，全部通过。严格工作区 Clippy 与 fmt 分别在 41.365 秒和 1.868 秒后退出 0。Cargo 仍提示 `paseo-providers` 清单中既有的未使用依赖 `paseo-storage`。版本化任务配置移除本任务后与 `ff0aa60d` 按 JSON 比较一致。
+
+第三十五轮 `--no-run` 复查有 10 行 `Compiling`，用时 130.303 秒。本轮相同命令耗时 0.801 秒，退出 0，无补编译或等锁。两次清单与全量运行的 114 个程序路径逐一相同，复核时均可执行。监督器的 `scripts/verify_workspace.py` 独立设置预编译 2400 秒、全量测试 600 秒，本地结果供交接使用。未测运行时性能和内存收益。
+
+| 专属 target 脱敏日志 | SHA-256 |
+| --- | --- |
+| `r35-workspace.log` | `7270e00c1fc55fe3dcd829d015796a758bfa6313601e3cca5c16fddf2e220bed` |
+| `r35-clippy.log` | `a314b22e96141fd59fd6a7f574032401ca64c26a7814a5c7b4fa6a7b0436b843` |
+| `r35-reuse.log` | `8306b17f81f63b9ce8ee69d447a0c6b4ac63910ca52f86e9eff9008b697b65d1` |
+| `r60-queue.log` | `7d373b3d19ad4b79f47c5b6e0c671061c564d6bfe7ac8aadc35d50dae4b3e6cf` |
+| `r60-unit.log` | `ed2b5bbefb04fff29421f29a90616cdb21d8625e65d6fbb2b1cab0676a89b35b` |
+| `r60-sdk.log` | `fe6defc8bb8dbd0104fc13353782123e5681df55d2e48bbda3406533ede9ff43` |
+| `r60-clippy.log` | `db396f41cf8641a012634b4d3ef914ae8f64004e74f28ea529851f3e3e567c74` |
+| `r60-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `r60-reuse.log` | `859b9d88cf7e3bc07e35ac636e23605f69904cb663fb886c3c2067368d90a2f5` |
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
