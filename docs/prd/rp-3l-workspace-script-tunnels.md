@@ -96,6 +96,16 @@
 
 版本化配置移除本任务后与基线逐项相同。`r18` 为当前工作区验收命令生成的专属日志前缀，日志均保存在专属 target；本轮未改实现代码，未测运行时性能和内存收益。
 
+### 第二十轮限时复验
+
+本轮使用 `dcb88b86dd3e9ea4b6c46460c87aa54bfb26aa98`，与 `6573d46` 的差异仅为本 PRD。上一轮 `--no-run` 在 06:41 UTC 完成，外层 06:54:03 开始，07:04:03 超时。其间全机巡检记录回收了 5 项和 1 项，没有逐项路径。专属 target 中 `vt100`、`ahash`、`parking_lot_core`、`ref-cast` 和 `unicode-general-category` 目录的变更时间均为 06:54:04，与外层日志中的编译项吻合。无法仅凭时间确认回收原因。07:04:45 按前轮 114 条测试路径检查，112 个可执行，55 个路径的修改时间晚于上轮 Clippy 结束。
+
+在原环境补跑 `cargo test --locked --workspace -j 1 --no-run`，编译 `paseo-daemon` 与 `vt100`，84.900 秒退出 0。含官方 v0.21.0 SDK、服务与 manager 的隧道专项 12 项全部通过。严格 workspace Clippy 和 fmt 分别用时 11.907 秒和 1.809 秒，均退出 0，仅有既存的 `paseo-providers` 清单警告。再次 `--no-run` 用时 0.295 秒，114 个测试程序全部可执行，路径与前轮一致。移除本任务后版本化配置与 `ff0aa60d` 完全一致，其余 18 项均保留。
+
+首次以 `timeout 600s` 运行指定全量命令，构建检查 0.15 秒，87.318 秒退出 101。11 组共 258 项通过，3 个隧道单元测试均通过。唯一失败为 `prompt_identity_tests.rs:513`，`promote_queue` 报 `Provider process limit reached`。该用例只设一个进程名额，`idle()` 检查存储状态，`provider_runs.rs` 在 `finish_run` 返回后释放名额。用同一程序单独串行复跑原用例 5 次均通过，单次 0.60–0.63 秒。保留原 Provider、队列、断言、超时及验收命令。
+
+随后以相同代码、专属 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1` 和串行度重新执行完整命令，退出码 0，用时 505.794 秒，距 600 秒限时还有 94.206 秒。123 组共 887 项通过、0 失败、1 项默认忽略；9 组文档测试包含在内。默认隧道测试 11 项通过，`provider_dispatch` 12 项通过，进程回收用例通过，Daemon 单元测试 203 项通过。此前失败的 `queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_after_restart` 本次通过。专属 target 上随后 `--no-run` 退出 0，用时 0.253 秒；列出的 114 个可执行程序与本次实际运行路径逐一相同，且无重新编译或等待构建锁。相同 target 的日志 SHA-256：`r20-retest.log`=`113b8a06968e9300d23f5706a5b53b2cef7c2952a843a670dbdfb1e3e6afa86a`、`r20-reuse.log`=`61b88e12cd30a938d327eed8a8e31db959cbafb2212e76b5d2c590915ca9e4ef`、`r20-sdk.log`=`d087caa8ea3eef208a426a24bf9e1781d46059b26fdc8421684abe3405f84e72`、`r20-clippy.log`=`c0aa84664d88099f17652b2c938350aa341d7b7635a749891a44ae0ef23f780f`、`r20-fmt.log`=`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。本轮未改 Provider、队列或隧道实现；只补充本轮脱敏验收记录。
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
