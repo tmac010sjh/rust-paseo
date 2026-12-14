@@ -52,7 +52,7 @@
 
 按官方 `messages.js` 的 open/close 字段和 `manager.js` 的 provider 选择核对已运行服务。用合成服务统计实际接入次数。未授权 open、指定额外地址或端口、超长 provider、未知 provider 和不匹配的 workspace 都不得触发探测或创建隧道。成功 open 后，未授权 close、携带 providerId 或其他额外字段的 close 不得中断已有字节流。最后合法关闭应释放连接并保留服务。以同一服务的正常就绪探测和真实转发作为计数对照。
 
-第九轮外层验收从 03:30:02 UTC 开始，600 秒时仍在编译。上轮本地 Clippy 后至 03:30 这一分钟内，专属 target 的 `debug/build` 下有 35 个依赖目录重新建立。03:27:07 的主机巡检汇总显示当轮全机回收 35 项，缺少逐项路径，仅能确认时间和数量吻合。先补齐上轮中断的构建，再执行专项、Clippy、fmt、完整原命令和交接前的可复用性检查。保持 600 秒时限、测试范围、宿主配置和版本化命令不变。
+第九轮外层验收从 2026-12-14 03:30:02 UTC 开始，600 秒时仍在编译。专属 target 的 `debug/build` 下有 35 个依赖目录的变更时间落在 03:30 这一分钟内。03:27:07 的主机巡检汇总显示当轮全机回收 35 项，缺少逐项路径，仅能确认时间和数量吻合。先补齐上轮中断的构建，再执行专项、Clippy、fmt、完整原命令和交接前的可复用性检查。保持 600 秒时限、测试范围、宿主配置和版本化命令不变。
 
 ## 验收
 
@@ -157,3 +157,17 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 以含连接满载、排队复用和关闭清理回归的 `38be8dd` 为代码版本，在独立 worktree 的专属 target 上按指定环境完成验收。全量测试命令 `CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=<专属 target> RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出 0，用时 537.223 秒；123 组共 883 项通过、0 失败、1 项默认忽略。隧道专项（含只读官方 v0.21 SDK）9 项通过，用时 4.61 秒。严格 workspace Clippy（同一 `CARGO_INCREMENTAL=0`、`--all-targets -D warnings`）退出 0，用时 0.839 秒；Cargo 另提示 `paseo-providers` 清单既有的未使用 `paseo-storage` 依赖。`cargo fmt --all -- --check` 退出 0，用时 1.800 秒。
 
 在同一 `CARGO_INCREMENTAL=0` 专属 target 下，`cargo test --locked --workspace -j 1 --no-run` 退出 0，用时 528.737 秒，并列出 114 个测试程序；随后全量测试在 600 秒内完成。验证日志留在 target 中：`r9-no-run.log` SHA-256 `e6605c0718092b3743909e11e6287a9f41b6d7044488db11228d8a4f6d7cb59d`；`r9-workspace.log` SHA-256 `d88b6a8ddd4d9461f2e18de8d601c165637b0f1198fcc8ed93f6614119ffa4fc`；`r8-direct.log` SHA-256 `4314c5827d7a2470c5987be961b70eb7d1b574dd78ee50e8b1b95f858e22e3c7`；`r9-clippy.log` SHA-256 `bf52fd0c1f01c54ac18205b6121313046ba3e36553af0debc55e5d44d877a0cd`；空 `r9-fmt.log` SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。验证通过后未改动实现代码；本地运行时性能和内存收益未测。完成该记录后由外层监督器按版本化验收命令独立复验。
+
+### 第十轮运行中拒绝与补编译记录
+
+测试提交 `a10d7427e1e7bf72e6da1a6a410fd5d596783564`。官方 `messages.js` 用 256 个 UTF-16 单元限制 providerId。使用 128 个双单元字符得到未知 provider 的业务错误，129 个得到 `INVALID_REQUEST`。访客、替换 host 或 port、错误 workspace 和两个 provider 边界请求之后，合法打开的同一条转发连接两次读到合成服务的接入总数均为 2，分别来自合法就绪探测和转发本身。两次读取间的未授权和畸形 close 保留原状态。合法 close 后流返回 EOF，状态恢复至服务运行、无隧道。
+
+上轮外层超时后，专属 target 仍存在 114 个测试程序，但 Cargo 补编译实际用时 670.535 秒。随后单独构建并执行新增用例，含官方 v0.21 SDK 的 10 项专项全部通过，测试执行用时 3.16 秒。专项命令含等待预编译的时间，总计 374.610 秒。严格 workspace Clippy 退出 0，用时 154.777 秒，Cargo 清单警告同上。fmt 退出 0，用时 1.820 秒。验收前 `--no-run` 退出 0，用时 0.439 秒，列出 114 个程序，没有重新编译或等待锁。版本化配置移除本任务后与 `ff0aa60d` 按 JSON 比较相同。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r10-prepare.log` | `500eb301d20384d2460bbb003618686b180c820855e7a84c948f2175ecfdee5f` |
+| `r10-sdk.log` | `d7d66eb9ba29f82401f8818d9f6c46f39fe55b374d9f782d7b381b558b39e982` |
+| `r10-clippy.log` | `464ef31605d81fdb2bca9766e892a7390067bfd8e5a1a19a84b3709a0fbdca33` |
+| `r10-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `r10-preflight.log` | `47cad53910be925e8c263bede5a3e1693ce3d102b5dfbc240135ac9b8e871f2b` |
