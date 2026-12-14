@@ -211,6 +211,19 @@ enabled v0.21.0-sdk-and-manager-ok
 | `r62-unit.log` | `a9872f9dee2abb44f107166f773452d1f5689b5dd370afd4af4b057b7ed4bcb4` |
 | `r62-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 
+### 第六十二轮完整工作区验收
+
+代码和测试固定在 `a14ab67822c9788b739993d84ed3175e56d400a7`。本轮只提交本任务 PRD。2026-12-14 10:52:02–11:14:53 UTC 在独立 worktree 使用 `CARGO_NET_OFFLINE=true` 和任务指定的 `verify_workspace.py`。脚本退出 0，构建 872.28 秒退出 0，测试 498.15 秒退出 0，距测试时限还有 101.85 秒。123 组共 888 项通过、0 失败、0 过滤。唯一默认忽略项是上节单独通过的官方 SDK 用例。9 组文档测试均完成，`vt100` 的 2 项通过，其余 8 组各 0 项。
+
+Daemon 单测 203 项、`provider_dispatch` 12 项、`v021_directory` 4 项及默认隧道集成测试 12 项均通过。严格工作区 Clippy 用时 79.124 秒，退出 0，Cargo 另报 `paseo-providers` 清单既有的 `paseo-storage` 未使用警告。最后一次 `--no-run` 用时 0.268 秒，退出 0。预编译、实际执行和复查列出的 114 个程序路径逐一相同，均可执行，复查没有补编译或等锁。未测运行时性能或内存收益。外层监督器仍独立验收。
+
+| 专属 target 文件 | SHA-256 |
+| --- | --- |
+| `r62-verify.log` | `c165da21fa3d4eedea5bcd9465ea958451a20a0f88c5de61197c14a733f7bea2` |
+| `r62-verify.status` | `1c3815fb4e460c772455ea88b75b5cf8dd4d6a8ff51a1e32df622b814fa84811` |
+| `r62-clippy.log` | `d78a7961d72342b17d628db0fa662ad7f7e57fc6934a5e149608073d2b127a8c` |
+| `r62-reuse.log` | `bcb0988884308e5b83e67fc14a50442f71654de1058efe94c7868327b9177cfa` |
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
