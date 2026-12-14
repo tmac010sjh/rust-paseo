@@ -175,6 +175,11 @@
 - 在 `scripts/integration_gate.py plan` 中复现了三层依赖误放行。上游独立验收失败时，已在 HEAD 且自身验收通过的中间分支跳过前置检查，导致下游仍进入 `ready`。按本节拓扑规则，所有来源先检查前置。前置不齐的中间分支列入 `waiting` 并列出 `unmet`，下游也须等待，保留已有 Git 历史。
 - 在 `scripts/tests/test_integration_gate.py` 覆盖前置失败、缺失、阻塞和恢复。恢复后只按拓扑顺序列出待合入提交，跳过已在 HEAD 的中间分支。使用当前监督器快照核对结果，并对最终暂存树执行完整门禁。
 
+### 第 44 轮合并父提交校验
+
+- 在临时 Git 仓库模拟门禁时，`git merge --quit` 保留了 HEAD、暂存树和工作区内容，却移除了 `MERGE_HEAD`。现有指纹前后一致，门禁仍报告通过，随后的普通提交会丢失来源父提交。复现见 `target/integration/round-044/before-merge-parent-drift.json`。
+- `scripts/integration_gate.py gate` 在检查前后核对集成分支、HEAD、`git write-tree` 的暂存树及当前 worktree 的 `MERGE_HEAD`，把待提交树和父提交写入报告。普通提交允许没有 `MERGE_HEAD`，双父合并只允许一个有效来源提交。合并状态出现、消失或来源改变时门禁失败。`scripts/tests/test_integration_gate.py` 覆盖上述情况，来源验收和固定 SHA 仍由集成者按计划复核。
+
 ### 集成规则与历轮记录
 
 - 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。

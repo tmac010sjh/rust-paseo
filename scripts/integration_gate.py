@@ -134,9 +134,31 @@ def fingerprint():
     return digest.hexdigest()
 
 
-def run_gate(report_path):
+def candidate():
+    """Identify the tree and ordered parents a commit would record in this worktree."""
     if git("branch", "--show-current").stdout.strip() != f"pi-dev/{INTEGRATOR}":
         raise IntegrationError("gate requires the isolated pi-dev/merge-integration-main branch")
+    head = git("rev-parse", "HEAD").stdout.strip()
+    parents = [head]
+    # Linked worktrees have separate MERGE_HEAD files. A merge can be quit
+    # without changing either the index or the working files.
+    path = git("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD").stdout.rstrip("\n")
+    try:
+        sources = Path(path).read_text(encoding="ascii").splitlines()
+    except FileNotFoundError:
+        pass
+    else:
+        if len(sources) != 1:
+            raise IntegrationError("MERGE_HEAD must contain exactly one source commit")
+        source = sources[0]
+        if (len(source) != len(head) or any(c not in "0123456789abcdef" for c in source)
+                or source == head or git("cat-file", "-t", source, check=False).stdout.strip() != "commit"):
+            raise IntegrationError("MERGE_HEAD must identify a distinct source commit")
+        parents.append(source)
+    return {"tree": git("write-tree").stdout.strip(), "parents": parents}
+
+
+def run_gate(report_path):
     if git("diff", "--name-only", "--diff-filter=U").stdout.strip():
         raise IntegrationError("resolve all merge conflicts before running the gate")
     if git("ls-files", "--others", "--exclude-standard").stdout.strip():
@@ -160,9 +182,10 @@ def run_gate(report_path):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise IntegrationError("another integration gate is running") from error
+        staged = candidate()
         before = fingerprint()
         report = {"started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                  "head": git("rev-parse", "HEAD").stdout.strip(), "target_dir": str(TARGET),
+                  "head": staged["parents"][0], "candidate": staged, "target_dir": str(TARGET),
                   "incremental": "0", "before_fingerprint": before, "checks": [], "passed": False}
         report_path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -175,8 +198,9 @@ def run_gate(report_path):
                 if result.returncode:
                     return result.returncode
             report["after_fingerprint"] = fingerprint()
-            if report["after_fingerprint"] != before:
-                raise IntegrationError("worktree changed during gate; rerun against the final tree")
+            report["after_candidate"] = candidate()
+            if report["after_fingerprint"] != before or report["after_candidate"] != staged:
+                raise IntegrationError("worktree or commit candidate changed during gate; rerun against the final tree")
             report["passed"] = True
             return 0
         except Exception as error:
