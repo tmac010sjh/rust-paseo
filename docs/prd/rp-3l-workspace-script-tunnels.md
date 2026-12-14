@@ -54,6 +54,12 @@
 
 第九轮外层验收从 2026-12-14 03:30:02 UTC 开始，600 秒时仍在编译。专属 target 的 `debug/build` 下有 35 个依赖目录的变更时间落在 03:30 这一分钟内。03:27:07 的主机巡检汇总显示当轮全机回收 35 项，缺少逐项路径，仅能确认时间和数量吻合。先补齐上轮中断的构建，再执行专项、Clippy、fmt、完整原命令和交接前的可复用性检查。保持 600 秒时限、测试范围、宿主配置和版本化命令不变。
 
+## 第十二轮订阅释放与交叉检查
+
+上轮外层验收在 `provider_children_tests::native_child_protocol_survives_writer_restart_and_real_wire_owner_release` 的 `native-completion` 阶段失败。该用例的临时 home 未配置服务策略，`server.rs` 不启动脚本事件转发。脚本和子代理仍共用 `session.events` 的注册及释放路径。对照 v0.21.0 `server/dist/server/server/session.js` 的 `emitSubscribedEvent`、`session.events.set_subscription.request` 与 `subscription.release.request`，同一现代连接的不同订阅应按事件类型独立收到推送，释放响应后不再向该 ID 发送更新。
+
+增加真实回环 WS 回归。用一项脚本订阅、一项混合订阅和一项仅子代理订阅，核实打开时每次状态变化的接收者。释放混合订阅并收到确认后，检查关闭、重开及停止期间每个脚本事件的订阅 ID 和状态。以连续状态变化作顺序检查，无需固定等待。保留原子代理用例、超时及工作区验收命令。
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。无外网、真实模型、生产 Relay、生产 home 或 6767。

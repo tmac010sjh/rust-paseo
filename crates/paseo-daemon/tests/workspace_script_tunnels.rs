@@ -321,6 +321,83 @@ async fn live_service_concurrency_events_disconnect_and_idempotent_close() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn releasing_a_mixed_subscription_preserves_the_other_script_owner() {
+    async fn subscribe(socket: &mut Socket, id: &str, events: &[&str]) -> String {
+        let response = rpc(
+            socket,
+            json!({"type":"session.events.set_subscription.request","requestId":id,"events":events}),
+        )
+        .await;
+        response["subscriptionId"].as_str().unwrap().to_owned()
+    }
+
+    async fn next_update(socket: &mut Socket) -> (String, Value) {
+        // Read every script update in wire order, including any misrouted ones.
+        let update = receive(socket, |m| m["type"] == "script_status_update").await;
+        let payload = &update["payload"];
+        assert_eq!(payload["workspaceId"], WORKSPACE);
+        assert_eq!(payload["scripts"].as_array().unwrap().len(), 1);
+        (
+            payload["subscriptionId"].as_str().unwrap().to_owned(),
+            payload["scripts"][0].clone(),
+        )
+    }
+
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut owner = connect(&server, true).await;
+    let started = f.start(&mut owner).await;
+    let mut observer = connect(&server, true).await;
+    let scripts = "script_status_update";
+    let children = "agent.provider_subagents.update";
+    let kept = subscribe(&mut observer, "scripts", &[scripts]).await;
+    let mixed = subscribe(&mut observer, "mixed", &[scripts, children]).await;
+    let other = subscribe(&mut observer, "children", &[children]).await;
+    assert!(kept != mixed && kept != other && mixed != other);
+
+    let opened = rpc(&mut owner, call("tunnel.open")).await;
+    let addr = address(&opened);
+    for state in ["connecting", "ready"] {
+        let (a, first) = next_update(&mut observer).await;
+        let (b, second) = next_update(&mut observer).await;
+        assert!((a == kept && b == mixed) || (a == mixed && b == kept));
+        assert_eq!(first, second);
+        assert_eq!(first["tunnel"]["state"], state);
+    }
+    let released = rpc(
+        &mut observer,
+        json!({"type":"subscription.release.request","requestId":"release","subscriptionId":mixed}),
+    )
+    .await;
+    assert_eq!(released["subscriptionId"], mixed);
+    echo(addr).await;
+
+    let closed = rpc(&mut owner, call("tunnel.close")).await;
+    assert_eq!(closed["script"], started);
+    let reopened = rpc(&mut owner, call("tunnel.open")).await;
+    echo(address(&reopened)).await;
+    let stopped = rpc(&mut owner, call("stop")).await;
+    assert_eq!(stopped["script"]["lifecycle"], "stopped");
+    // Stop withdraws the exposure before publishing the terminal exit.
+    for expected in [
+        Some(&started),
+        None,
+        Some(&reopened["script"]),
+        Some(&started),
+        Some(&stopped["script"]),
+    ] {
+        let (id, script) = next_update(&mut observer).await;
+        assert_eq!(id, kept);
+        if let Some(expected) = expected {
+            assert_eq!(&script, expected);
+        } else {
+            assert_eq!(script["tunnel"]["state"], "connecting");
+        }
+    }
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn saturated_tunnel_queues_until_a_slot_is_free_and_drains_on_close() {
     let f = Fixture::new();
     let server = f.serve().await;
