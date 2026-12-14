@@ -106,6 +106,23 @@
 
 随后以相同代码、专属 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1` 和串行度重新执行完整命令，退出码 0，用时 505.794 秒，距 600 秒限时还有 94.206 秒。123 组共 887 项通过、0 失败、1 项默认忽略；9 组文档测试包含在内。默认隧道测试 11 项通过，`provider_dispatch` 12 项通过，进程回收用例通过，Daemon 单元测试 203 项通过。此前失败的 `queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_after_restart` 本次通过。专属 target 上随后 `--no-run` 退出 0，用时 0.253 秒；列出的 114 个可执行程序与本次实际运行路径逐一相同，且无重新编译或等待构建锁。相同 target 的日志 SHA-256：`r20-retest.log`=`113b8a06968e9300d23f5706a5b53b2cef7c2952a843a670dbdfb1e3e6afa86a`、`r20-reuse.log`=`61b88e12cd30a938d327eed8a8e31db959cbafb2212e76b5d2c590915ca9e4ef`、`r20-sdk.log`=`d087caa8ea3eef208a426a24bf9e1781d46059b26fdc8421684abe3405f84e72`、`r20-clippy.log`=`c0aa84664d88099f17652b2c938350aa341d7b7635a749891a44ae0ef23f780f`、`r20-fmt.log`=`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。本轮未改 Provider、队列或隧道实现；只补充本轮脱敏验收记录。
 
+### 第三十三轮复验
+
+在 `59939e21d549a7b9f7d4a0a5f775052ec6cf572d` 上复核，源码和测试与 `6573d46` 一致。第三十二轮的本地 `r32-workspace.log` 显示 Cargo 补编译 10 项，用时 2 分 09 秒。中断前完整结束的 58 组里有 525 项通过、0 失败、1 项默认忽略。该日志没有退出码。外层 600 秒超时报告只包含编译输出，不能据此断言当时测试已经执行。
+
+本轮专属 target 首次 `--no-run` 列出 114 个程序，无补编译。前两次完整命令分别在 130.537 秒、89.856 秒退出 101，每次 258 项通过，唯一失败均为 `prompt_identity_tests.rs:513` 的 `queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_after_restart`。同一 Daemon 单元测试程序以 `--exact --test-threads=1` 单跑该用例 5 次，4 次通过，第 4 次同样报 `Provider process limit reached`。用例使用单进程配额，`idle()` 只等待存储状态离开 running，`provider_runs.rs` 在 `finish_run` 返回后释放名额。该时序与失败相符，未追踪到失败当时的名额持有者。此用例不配置脚本策略。两文件与 `ff0aa60d` 相同，未修改队列行为、断言或等待时限。
+
+本轮用 `--include-ignored --test-threads=1` 执行相同的隧道集成测试程序，含只读官方 v0.21.0 SDK 和 manager 在内的 12 项全部通过，耗时 3.736 秒。严格 workspace Clippy 耗时 164.751 秒，fmt 检查耗时 2.006 秒，均退出 0。Cargo 仍提示 `paseo-providers` 清单中未使用的 `paseo-storage` 依赖。版本化配置移除本任务后与基线逐项相同，其他 18 项均保留。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r33-workspace.log` | `83c426cdec5ceb890f399f21afde9fb83821c1ee64428343e8b5f1a42baaa16a` |
+| `r33-retest.log` | `5897c31ef5cf8831fe17180e474200b720c552d6855267194a8f0a0e69ba7fed` |
+| `r33-queue.log` | `7b0b510e8f0b0483a4761a51da339ff29752d47530b3035b5d53f8fbb8143579` |
+| `r33-sdk.log` | `2284d090c5a0e17124b73b149a1f3ffe0261198dbc13b56f1717f6d8136196d0` |
+| `r33-clippy.log` | `efc4396a34cf639b1a5060855b8550cd19cf1f5d714112c59de3925fbb53e5b9` |
+| `r33-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
