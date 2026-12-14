@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
-"""Single-process local echo peer. Does not read configuration or credentials."""
+"""Local echo peer. Does not read configuration or credentials."""
+import json
 import os
 import select
 import socket
@@ -21,6 +22,14 @@ for _ in range(500):
     time.sleep(0.02)
 else:
     raise SystemExit(18)
+if os.path.exists('with-child'):
+    # Fork before binding so only the service leader owns the listener.
+    child = os.fork()
+    if child == 0:
+        time.sleep(30)
+        os._exit(0)
+    with open('processes.json', 'w', encoding='ascii') as out:
+        json.dump([os.getpid(), child], out)
 with socket.socket() as server:
     server.bind(('127.0.0.1', port))
     server.listen(8)

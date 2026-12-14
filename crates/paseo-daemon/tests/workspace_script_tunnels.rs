@@ -802,6 +802,59 @@ async fn another_listener_on_the_assigned_port_never_receives_a_probe() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_preserves_the_service_tree_but_stop_and_shutdown_reap_it_before_returning() {
+    let f = Fixture::new();
+    fs::write(f.cwd.join("with-child"), b"").unwrap();
+    let server = f.serve().await;
+    let mut socket = connect(&server, true).await;
+    let mut server = Some(server);
+    for shutdown in [false, true] {
+        f.start(&mut socket).await;
+        // The peer closes this file before publishing its ready port.
+        let pids: [u32; 2] =
+            serde_json::from_slice(&fs::read(f.cwd.join("processes.json")).unwrap()).unwrap();
+        assert_ne!(pids[0], pids[1]);
+        let processes = pids.map(|pid| PathBuf::from(format!("/proc/{pid}")));
+        let first = address(&rpc(&mut socket, call("tunnel.open")).await);
+        echo(first).await;
+        let closed = rpc(&mut socket, call("tunnel.close")).await;
+        assert_eq!(closed["script"]["lifecycle"], "running");
+        assert!(closed["script"]["tunnel"].is_null());
+        assert!(TcpStream::connect(first).await.is_err());
+        assert!(processes.iter().all(|path| path.is_dir()));
+
+        let addr = address(&rpc(&mut socket, call("tunnel.open")).await);
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(b"x").await.unwrap();
+        let mut buf = [0; 6];
+        timeout(Duration::from_secs(3), stream.read_exact(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buf, b"echo-x");
+        if shutdown {
+            server.take().unwrap().shutdown().await.unwrap();
+        } else {
+            let stopped = rpc(&mut socket, call("stop")).await;
+            assert_eq!(stopped["script"]["lifecycle"], "stopped");
+            assert!(stopped["script"]["tunnel"].is_null());
+        }
+        // Check immediately, including zombies. Do not poll after the ACK.
+        for process in processes {
+            assert_eq!(
+                fs::metadata(process).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound
+            );
+        }
+        assert!(TcpStream::connect(addr).await.is_err());
+        let read = timeout(Duration::from_secs(3), stream.read(&mut buf))
+            .await
+            .unwrap();
+        assert_eq!(read.unwrap(), 0);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn service_exit_restart_and_archive_remove_all_exposures() {
     let f = Fixture::new();
     let server = f.serve().await;
