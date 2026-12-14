@@ -105,6 +105,7 @@ pub struct SessionDispatcher {
     providers: ProviderRuns,
     provider_catalog: crate::provider_catalog::ProviderCatalog,
     terminals: Arc<TerminalService>,
+    pub(crate) scripts: Arc<crate::workspace_scripts::Scripts>,
     agent_locks: Arc<ResourceLocks>,
     server_id: String,
     started_at: String,
@@ -228,6 +229,8 @@ impl SessionDispatcher {
         )
         .await?;
         let terminals = TerminalService::new(storage.home.path());
+        let scripts =
+            crate::workspace_scripts::Scripts::load(storage.home.path(), terminals.clone()).await?;
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
         let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
             git_execution.clone(),
@@ -244,6 +247,7 @@ impl SessionDispatcher {
                 hosts,
                 directory: PersistentDirectory::new(storage, git),
                 terminals,
+                scripts,
                 manager,
                 timeline,
                 providers,
@@ -297,6 +301,7 @@ impl SessionDispatcher {
             self.provider_catalog.shutdown(),
             self.providers.shutdown(),
             self.terminals.shutdown(),
+            self.scripts.shutdown(),
             self.git_execution.shutdown()
         );
     }
@@ -430,6 +435,13 @@ impl SessionDispatcher {
             .to_owned();
         let untracked_attention =
             request_type == "clear_agent_attention" && request.get("requestId").is_none();
+        if crate::workspace_scripts::invalid_fields(&request_type, &request) {
+            return Some(rpc_error(
+                &request_id,
+                &request_type,
+                DispatchError::invalid("Invalid workspace script request"),
+            ));
+        }
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             Ok(parsed) => match serde_json::to_value(parsed) {
@@ -471,6 +483,10 @@ impl SessionDispatcher {
                         Err(DispatchError::invalid(
                             "Release subscriptions using the server-assigned subscription ID",
                         ))
+                    } else if crate::workspace_scripts::is_request(&request_type) {
+                        self.scripts
+                            .route(&self.directory, context.map(Arc::as_ref), &request)
+                            .await
                     } else if request["type"] == "daemon.auth.password.set.request" {
                         crate::password_management::set(
                             self.password_store.get(),
@@ -757,7 +773,7 @@ impl SessionDispatcher {
                 }
                 Ok(reply("pong", payload))
             }
-            // The core profile has no MCP injection, project scripts, icons,
+            // The core profile has no MCP injection, project icons,
             // authenticated forge integration or provider slash-command catalog.
             // Return the corresponding empty views without exposing config.json.
             "get_daemon_config_request" => Ok(reply(
@@ -788,12 +804,6 @@ impl SessionDispatcher {
                 "list_commands_response",
                 json!({
                     "requestId":id,"agentId":request["agentId"],"commands":[],"error":null
-                }),
-            )),
-            "workspace.script.list.request" => Ok(reply(
-                "workspace.script.list.response",
-                json!({
-                    "requestId":id,"workspaceId":request["workspaceId"],"scripts":[],"error":null
                 }),
             )),
             "schedule/list" => Ok(reply(
@@ -1646,6 +1656,7 @@ impl SessionDispatcher {
                 self.archive_agent_locked(&record.id, timestamp).await?;
             }
         }
+        self.scripts.stop_workspace(ws_id).await;
         self.terminals.kill_workspace(ws_id).await;
         self.directory
             .archive_workspace_record(ws_id, timestamp)

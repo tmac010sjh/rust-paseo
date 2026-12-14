@@ -180,6 +180,12 @@
 - 在临时 Git 仓库模拟门禁时，`git merge --quit` 保留了 HEAD、暂存树和工作区内容，却移除了 `MERGE_HEAD`。现有指纹前后一致，门禁仍报告通过，随后的普通提交会丢失来源父提交。复现见 `target/integration/round-044/before-merge-parent-drift.json`。
 - `scripts/integration_gate.py gate` 在检查前后核对集成分支、HEAD、`git write-tree` 的暂存树及当前 worktree 的 `MERGE_HEAD`，把待提交树和父提交写入报告。普通提交允许没有 `MERGE_HEAD`，双父合并只允许一个有效来源提交。合并状态出现、消失或来源改变时门禁失败。`scripts/tests/test_integration_gate.py` 覆盖上述情况，来源验收和固定 SHA 仍由集成者按计划复核。
 
+### 第 46 轮工作区服务脚本合入
+
+- 监督器在 11:47:25 独立验收通过 `rp-3l-workspace-script-tunnels`，构建与测试均退出 0。以 `2ad3b039edd46cf328b5e4d51ee3f41468bb287d` 为第一父提交，只合入已核对的干净来源 `280cae0ce131dffb2ae98c4278da4b6e577473fd`。监督器配置未列该来源的依赖，已按来源版本化配置额外核对 `rp-3a`、`rp-4c` 均通过独立验收且为两端祖先。范围、授权策略与 Linux 回环限制见 `docs/prd/rp-3l-workspace-script-tunnels.md`，路径见 `docs/LEDGER.md`。Cargo 清单与锁文件无来源变更。
+- 来源会在无策略时给脚本列表返回错误，且测试要求 `frameCodecs` 缺席。按主干既有合同保留无配置时的无错误空列表和 `deflate-raw`，启用策略后由服务路由处理列表。继续按会话授权限制服务操作与事件，组合订阅保留项目、Provider 和脚本各自的订阅 ID 与释放行为。两端队列回归现已采用相同的暂停与显式提升方式，保留主干版本。
+- 在 `target/integration/round-046/` 保存计划、来源复核、完整工作区门禁、官方 v0.21.0 SDK 两种策略的离线复测及提交树校验。默认忽略的 SDK 测试单独执行。只使用隔离 home 和临时回环端口，不发布或切换生产。
+
 ### 集成规则与历轮记录
 
 - 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。
