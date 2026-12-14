@@ -184,3 +184,16 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r10-pty.log`（单独通过的 PTY 重跑） | `8563340dec6ffc82e2f29ae80be8956439c371bba3fb2fc82b4d1cf553f192f4` |
 | `r10-retest.log`（完整重跑 123 组通过） | `e795916d72fe099bfaebc84107e88a6b5bc56c60ca63e5ef4aab2bdb11ff39c4` |
 | `r10-reuse.log`（复核全部测试程序可重用） | `6d503379af8ed94fe670d6d5a266a01ce4b6fd72666794d820b68d6f954e9d69` |
+
+### 第十一轮交接复核
+
+`63951fb` 已提交上轮完整重跑证据。与 `a10d742` 相比，源码、测试和 Cargo 配置均未变。上轮启动的追加全量复验在本轮结束，原命令退出 0，耗时 510.505 秒，距 600 秒限时还有 89.495 秒。123 组共 884 项通过、0 失败、0 过滤，包含此前失败的 PTY 用例。Cargo 检查耗时 0.15 秒，无补编译或等待锁。交接时执行 `--no-run` 耗时 0.318 秒，列出的 114 个测试程序与此次全量复验逐一相同。外层独立验收仍受缓存回收和主机负载影响。
+
+使用上述 `workspace_script_tunnels` 测试程序执行 `--test-threads=1 --include-ignored`，含默认忽略的官方 v0.21.0 SDK 对照共 10 项通过，测试耗时 3.40 秒。再次执行整工作区严格 Clippy 和 fmt 均退出 0，Cargo 仍提示 `paseo-providers` 清单中既有的未使用依赖。移除本任务条目后，版本化配置与基线按 JSON 比较相同。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r10-exact.log` | `7c759e5c21a81ec72640d74ce51be56d6a4a04218b0738a3509099a46f6f173e` |
+| `r11-sdk.log` | `b103d9a2ad707bf4f949d81fcaa9db7e34729245cec778779d719b5614766485` |
+| `r11-clippy.log` | `fd9264ee3243e1a8565f4f1675a69f7f623b18f49879aa4b2cf339dd541ebe43` |
+| `r11-reuse.log` | `b77bf3e1b0c5f2596b7d0d81a69466da03ddf9abadf69b4132e12d689fbfa470` |
