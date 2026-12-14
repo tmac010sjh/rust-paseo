@@ -192,6 +192,25 @@
 
 测试提交 `a14ab67822c9788b739993d84ed3175e56d400a7`。在本轮 `--no-run` 列出的 `workspace_script_tunnels` 测试程序上执行 `--ignored --exact --show-output official_v021_node_sdk_and_tunnel_manager`。应只运行这一项，退出 0，按顺序各出现一次 `disabled v0.21.0-sdk-and-manager-ok`、`enabled v0.21.0-sdk-and-manager-ok`。标记要求 Node 成功退出、输出精确匹配且临时服务的启动记录和策略一致。另跑 `--include-ignored` 覆盖 Node 非零退出、错误标记判定和全部隧道集成测试。完整工作区仍按监督器命令执行，与专项分开统计。
 
+### 第六十二轮 SDK 实测
+
+本轮预编译用时 872.28 秒，退出 0，列出 114 个测试程序。使用其中的 `workspace_script_tunnels` 单跑官方用例，2.445 秒退出 0，1 项通过、12 项过滤。按完整行核对，以下两行各出现一次，顺序与策略切换一致。
+
+```text
+disabled v0.21.0-sdk-and-manager-ok
+enabled v0.21.0-sdk-and-manager-ok
+```
+
+同一测试程序单跑 `sdk_evidence_requires_exit_zero_and_the_exact_marker` 退出 0，没有打印上述标记。`--include-ignored --test-threads=1` 用时 3.589 秒，13 项全部通过，含官方 v0.21.0 SDK、服务及 manager 对照。另跑 3 项隧道单测全部通过。`cargo fmt --all -- --check` 用时 1.891 秒，退出 0。各次均使用独立临时 home 和任务专属磁盘 target。配置移除本任务后与 `ff0aa60d` 逐项一致，保留其他 18 项。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r62-official.log` | `c96da596188f7bac3a52d9d3585fee25d45089746a4e0402301ea6f3ae31827f` |
+| `r62-markers.log` | `cfbc7116d68a6ff8c859802f394a5bfdb786e5f7d242104516d2e03b0e8ed5b7` |
+| `r62-sdk.log` | `25efbc119d7e97e6b0ebf3ff0285e3dbf99e446a0603a6fa247bd3b01c1e612c` |
+| `r62-unit.log` | `a9872f9dee2abb44f107166f773452d1f5689b5dd370afd4af4b057b7ed4bcb4` |
+| `r62-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
