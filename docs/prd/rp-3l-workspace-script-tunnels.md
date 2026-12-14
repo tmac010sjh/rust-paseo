@@ -77,6 +77,25 @@
 | `r18-interrupt.log` | `8fae4821e557ae1f974c5bfcb6b9894bfd87280100f67c047a1ef9094c6e81b6` |
 | `r18-interrupt-recheck.log` | `238a4cb5e2a39f1d4d6dad4ef5c7e178095fb35da1f740534cf3b61c6ee19830` |
 
+### 第十九轮完整验收复核
+
+在提交 `f644aeb9ab90b34488774c74d60da8e624044d74` 的代码版本上，以指定工作区命令和任务专属 target 完成复验：`CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1` 退出 0。共 123 组，887 项通过、0 失败；一项官方 Node 对照按默认设置忽略。实际用时 1603.830 秒，其中 Cargo 编译 18 分 27 秒，超过外层 600 秒限时，但测试完整结束。123 组结果共计 485.36 秒，含 9 组文档测试。Daemon 203 项单元测试通过；`provider_dispatch` 12 项通过，包含上轮超时的 `default_interrupt_waits_for_old_group_cleanup_before_starting_replacement`，该组用时 4.75 秒；PTY `cancelled_create_remains_owned_until_manager_shutdown` 也通过。未修改 Provider 实现、断言或等待时限。
+
+默认隧道集成测试 11 项通过，1 项官方 SDK 对照忽略，用时 1.33 秒。相同新编译的测试程序执行 `--test-threads=1 --include-ignored`，官方 v0.21.0 Node SDK 和 manager 对照共 12 项通过、0 失败、0 忽略，用时 4.23 秒。严格工作区 Clippy 命令 `cargo clippy --locked --workspace --all-targets -j 1 -- -D warnings` 退出 0，用时 163.578 秒；唯一输出为 `paseo-providers/Cargo.toml` 中既有的未使用 `paseo-storage` 依赖警告。`cargo fmt --all -- --check` 退出 0，用时 2.008 秒。
+
+全量测试后，以相同 target 执行 `cargo test --locked --workspace -j 1 --no-run`，退出 0，用时 0.826 秒，没有 `Compiling` 或等待构建锁。检查其列出的 114 个可执行文件与全量测试的 114 个实际执行路径逐一相同，且均可执行。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r18-workspace.log` | `01977368e40c3ee5ad5a65ea2b74404abd4b0434728017f58f93ffa7eea34044` |
+| `r18-reuse.log` | `e7993666c6a5edb8d1c3d6601363113c82b7ab1d554c48b82944a2534c331992` |
+| `r19-sdk.log` | `dc4903a96f206ab287f02288ffdb8234297f49d594f7b711ad8aba6c101f0618` |
+| `r19-interrupt.log` | `e0e9e4a5d385fc25f4a94a5729e94d49656bf9f361712c37ab8da5cc9650b744` |
+| `r19-clippy.log` | `b714ed72ef5907250bc55d602e951fd74309061482e402b6380891a63e073e8b` |
+| `r19-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+版本化配置移除本任务后与基线逐项相同。`r18` 为当前工作区验收命令生成的专属日志前缀，日志均保存在专属 target；本轮未改实现代码，未测运行时性能和内存收益。
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
