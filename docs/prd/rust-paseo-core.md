@@ -170,6 +170,11 @@
 - 在本轮 `target/integration/round-026/` 保留计划、来源审阅、完整门禁及 Git 树校验。各来源通过工作区门禁后再提交，后续新增来源须重新规划并复测。当前任务不发布或切换生产。
 - 合入 `rp-3j` 后，`67e8e6b` 的脚本列表在无宿主配置时返回无错误空数组，`project.update` 和 `script_status_update` 可同时订阅。待验收的脚本路由也处理同一个列表请求，存在替换空视图的风险。在 `crates/paseo-daemon/tests/checkout_subscriptions.rs` 增加隔离 WebSocket 回归，验证已认证连接在无配置时读取已有工作区、组合订阅收到带正确 ID 的项目更新，释放后另一订阅继续工作。此合同不赋予脚本执行权限。
 
+### 第 31 轮依赖验收回归
+
+- 在 `scripts/integration_gate.py plan` 中复现了三层依赖误放行。上游独立验收失败时，已在 HEAD 且自身验收通过的中间分支跳过前置检查，导致下游仍进入 `ready`。按本节拓扑规则，所有来源先检查前置。前置不齐的中间分支列入 `waiting` 并列出 `unmet`，下游也须等待，保留已有 Git 历史。
+- 在 `scripts/tests/test_integration_gate.py` 覆盖前置失败、缺失、阻塞和恢复。恢复后只按拓扑顺序列出待合入提交，跳过已在 HEAD 的中间分支。使用当前监督器快照核对结果，并对最终暂存树执行完整门禁。
+
 ### 集成规则与历轮记录
 
 - 集成仅在隔离分支 `pi-dev/merge-integration-main` 进行。外层监督器在子项目完成后唤醒集成任务；本地脚本每次读取一次状态快照，不自行无限轮询或派生 Agent。

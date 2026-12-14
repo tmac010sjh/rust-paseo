@@ -92,17 +92,14 @@ def integration_plan(config, state, resolve, is_ancestor):
         if sha is None:
             waiting.append({"id": name, "reason": "local branch missing"})
             continue
-        entry = {"id": name, "branch": branch, "sha": sha,
-                 "verification": status["last_verify_status"]}
-        if is_ancestor(sha):
-            integrated.append(entry)
-            accepted.add(name)
-            continue
+        # A tip already in HEAD can still depend on a missing or unverified tip.
         unmet = [d for d in projects[name].get("depends_on", []) if d not in accepted]
         if unmet:
             waiting.append({"id": name, "reason": "dependencies not ready", "unmet": unmet})
             continue
-        ready.append(entry)
+        destination = integrated if is_ancestor(sha) else ready
+        destination.append({"id": name, "branch": branch, "sha": sha,
+                            "verification": status["last_verify_status"]})
         accepted.add(name)
     return {"state_updated_at": state.get("updated_at"), "ready": ready,
             "already_integrated": integrated, "waiting": waiting,

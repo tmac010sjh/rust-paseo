@@ -62,6 +62,27 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([p["id"] for p in result["ready"]], ["b"])
         self.assertEqual([p["id"] for p in result["already_integrated"]], ["a"])
 
+    def test_integrated_middle_cannot_bypass_a_waiting_prerequisite(self):
+        projects = [project("leaf", ["middle"]), project("middle", ["base"]), project("base")]
+        for base, missing in [(done("base", last_verify_status="❌ 未通过"), []),
+                              (done("base", blocked=True), []), (done("base"), ["base"])]:
+            with self.subTest(base=base, missing=missing):
+                result = self.plan(projects, [base, done("middle"), done("leaf")],
+                                   integrated=["middle"], missing=missing)
+                self.assertEqual(result["ready"], [])
+                self.assertEqual(result["already_integrated"], [])
+                self.assertEqual(result["waiting"][1:], [
+                    {"id": "middle", "reason": "dependencies not ready", "unmet": ["base"]},
+                    {"id": "leaf", "reason": "dependencies not ready", "unmet": ["middle"]},
+                ])
+
+    def test_recovered_prerequisite_precedes_leaf_without_remerging_middle(self):
+        projects = [project("leaf", ["middle"]), project("middle", ["base"]), project("base")]
+        result = self.plan(projects, [done(p["id"]) for p in projects], integrated=["middle"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["base", "leaf"])
+        self.assertEqual([p["id"] for p in result["already_integrated"]], ["middle"])
+        self.assertEqual(result["waiting"], [])
+
     def test_unverified_ancestor_is_reported_without_unlocking_dependants(self):
         projects = [project("leaf", ["source"]), project("source")]
         for changes, reason in [
