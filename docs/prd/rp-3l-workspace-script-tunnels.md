@@ -250,3 +250,5 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r13-reap.log` | `12403e0083647b97471768f7a789282ef5871a44d0f0c17c5302814418864011` |
 | `r13-clippy.log` | `e76305be174000c5d534f89c306269a1374cd46ef114015b21b79339a56a21dd` |
 | `r13-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+**A 槽复验 `6573d46`**。在独立 `rp-3l-workspace-script-tunnels__slot_A` 中临时设置 `CARGO_PROFILE_TEST_DEBUG=0`、`RUSTFLAGS='-C link-arg=-fuse-ld=mold'`，以 `-j 2` 预编译后运行 `timeout 600s cargo test --locked --workspace -j 1`。483.623 秒退出 0，123 组共 887 项通过、0 失败、0 过滤。唯一默认忽略的官方 SDK 在 12 项专项中通过。紧接着同环境 `--no-run` 用时 0.657 秒，退出 0，114 个程序均可执行且与实际运行路径逐一相同，两条命令均无编译或等锁。新增双关闭与同键重开用例在 test 和 release 各独立运行 100 次，全部通过。严格 Clippy 与 fmt 均退出 0。A 槽的 `a-workspace.log` 与 `a-reuse.log` 的 SHA-256 分别为 `f47df89683e3767b97ab2458d2e5b575bbfda5e256e196839bcf524065d6aa0a` 和 `e7c8cc44485035079bc790c2a7a4737cb13be4b8be79dee9dfca6b8d2080013a`。
