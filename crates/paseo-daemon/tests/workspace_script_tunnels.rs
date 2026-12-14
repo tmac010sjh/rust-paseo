@@ -912,6 +912,22 @@ async fn service_exit_restart_and_archive_remove_all_exposures() {
     server.shutdown().await.unwrap();
 }
 
+fn sdk_evidence(mode: &str, success: bool, stdout: &str) -> Option<String> {
+    let marker = stdout.trim();
+    (success && marker == "v0.21.0-sdk-and-manager-ok").then(|| format!("{mode} {marker}"))
+}
+
+#[test]
+fn sdk_evidence_requires_exit_zero_and_the_exact_marker() {
+    let ok = "v0.21.0-sdk-and-manager-ok\n";
+    assert_eq!(
+        sdk_evidence("disabled", true, ok).as_deref(),
+        Some("disabled v0.21.0-sdk-and-manager-ok")
+    );
+    assert_eq!(sdk_evidence("enabled", false, ok), None);
+    assert_eq!(sdk_evidence("enabled", true, "failed-feature-gate"), None);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires the read-only upstream v0.21.0 Node installation"]
 async fn official_v021_node_sdk_and_tunnel_manager() {
@@ -924,6 +940,7 @@ async fn official_v021_node_sdk_and_tunnel_manager() {
             fs::rename(&disabled, &policy).unwrap();
         }
         let server = f.serve().await;
+        let mode = if enabled { "enabled" } else { "disabled" };
         let mut node = Command::new("node");
         node.env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
@@ -935,15 +952,16 @@ async fn official_v021_node_sdk_and_tunnel_manager() {
             ))
             .arg(server.local_addr().to_string())
             .arg(WORKSPACE)
-            .arg(if enabled { "enabled" } else { "disabled" });
+            .arg(mode);
         let output = tokio::task::spawn_blocking(move || node.output())
             .await
             .unwrap()
             .unwrap();
         server.shutdown().await.unwrap();
         let step = String::from_utf8_lossy(&output.stdout);
-        assert!(output.status.success(), "Node check failed: {step}");
-        assert_eq!(step.trim(), "v0.21.0-sdk-and-manager-ok");
-        assert_eq!(f.cwd.join("starts").exists(), enabled);
+        let evidence = sdk_evidence(mode, output.status.success(), &step)
+            .unwrap_or_else(|| panic!("Node {mode} check failed ({}): {step}", output.status));
+        assert_eq!(f.cwd.join("starts").exists(), enabled, "{mode}");
+        println!("{evidence}");
     }
 }

@@ -36,8 +36,8 @@ const sdk = createHostClient(endpoint, {
 let step = 'connect';
 try {
   await sdk.connect();
+  step = 'feature-gate';
   if (!enabled) {
-    step = 'feature-gate';
     assert.equal(sdk.getLastServerInfoMessage().features.workspaceScriptTunnels, undefined);
     await assert.rejects(sdk.openWorkspaceScriptTunnel(open),
       error => error.code === 'unsupported_capability');
