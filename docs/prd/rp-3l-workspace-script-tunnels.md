@@ -145,3 +145,9 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r7-workspace.log` | `a242240c8e5cd6ec2b44e3b355a2baeb37c82284ca7b1572c609073ab62cfe8e` |
 | `r7-sdk.log` | `43d759456e12a557ad51e290d0c26b2150845bcd603a971271d8fcf9248bf2ad` |
 | `r7-strict.log` | `f6c4b23a98e4f4a2a392566953b792b0dcf7d7a275774c405127964a7eedd6f0` |
+
+### 第九轮完整验收
+
+以含连接满载、排队复用和关闭清理回归的 `38be8dd` 为代码版本，在独立 worktree 的专属 target 上完成整工作区复核。完整 `cargo test --locked --workspace -j 1` 命令退出 0，用时 504.912 秒；123 组共 883 项通过、0 失败、1 项默认忽略。隧道专项（含只读官方 v0.21 SDK）9 项通过，用时 4.61 秒。严格 workspace Clippy（`--all-targets -D warnings`）退出 0，用时 160.527 秒；Cargo 另提示 `paseo-providers` 清单既有的未使用 `paseo-storage` 依赖。`cargo fmt --all -- --check` 退出 0，用时 1.804 秒。
+
+验证日志留在专属 target 中：`r8-workspace.log` SHA-256 `9b3088e4942e6865b1db4f975233e91b3a8668fe95566b04bfd115e41763ee91`；`r8-direct.log` SHA-256 `4314c5827d7a2470c5987be961b70eb7d1b574dd78ee50e8b1b95f858e22e3c7`；`r8-strict.log` SHA-256 `737540942682151947ba3d7be11a9d6310d47075d39478cf9957ec537a65771b`；空 fmt 日志 SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。验证通过后未改动实现代码；本地运行时性能和内存收益未测。完成该记录后由外层监督器按版本化验收命令独立复验。
