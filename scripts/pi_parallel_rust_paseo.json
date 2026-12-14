@@ -498,6 +498,27 @@
       "swarm_max_cycles": 0,
       "swarm_cooldown_rounds": 3,
       "extra_instructions": ""
+    },
+    {
+      "id": "rp-4d-live-browser-e2e",
+      "name": "W4.4 无头浏览器真实模型全场景实测（Pi a-xc + Antigravity Hydrogen Low）",
+      "short_name": "真实模型浏览器实测",
+      "weight": 1.0,
+      "wave": 4,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "branch": "pi-dev/rp-4d-live-browser-e2e",
+      "max_rounds": 8,
+      "depends_on": [],
+      "swarm_enabled": false,
+      "swarm_always": false,
+      "swarm_perf_mode": false,
+      "swarm_max_cycles": 0,
+      "thinking": "max",
+      "goal": "按 docs/prd/rust-paseo-parallel-web.md §17 用户明确授权，在完全隔离的临时 --home 与随机回环端口上，使用 Playwright 无头浏览器驱动真实官方 https://app.paseo.sh（直连与隔离 Noise Relay）对已合入 main 的 rust-paseo 最新 release 二进制（paseo-daemon + rust-paseo CLI）进行真实模型全场景端到端实测：\n1. 先创建 docs/prd/rp-4d-live-browser-e2e.md 明确测试矩阵、隔离边界、真实 agy 额度预算（硬上限 <=3 次）与验收口径。\n2. 隔离构建与拉起：使用 CARGO_INCREMENTAL=0、CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4d-live-browser-e2e 构建 release 版 paseo-daemon 与 rust-paseo；严禁触碰宿主机生产 ~/.paseo/、6767 端口或生产 Relay；Playwright 仅放行本次回环端口与 app.paseo.sh 静态资源，拦截任何 6767 探测。\n3. 场景 A — 真实 Pi（a-xc / gpt-6.3-astra，额度充足，充分实测）：\n   - 复用/扩展 tests/cutover_official_page.mjs 思路新增 scripts/live_browser_e2e.mjs（独立脚本，不破坏既有离线测试）；\n   - 预先在临时 home 创建 1 个已有项目/工作区与历史会话，验证新连入的官方 app.paseo.sh 侧边栏直接渲染已有会话（rp-3j 目录订阅）、Provider/Model 列表正常加载（rp-3i）、frameCodecs 协商正常（rp-3k）、页面零 UNSUPPORTED 与控制台报错；\n   - 通过官方页面选择 pi + a-xc/gpt-6.3-astra 发起真实对话：第 1 轮触发至少 1 次只读工具调用（如读取临时工作区合成文件并回答），验证流式文本/思考/工具卡片渲染；第 2 轮发送追问验证 resume 上下文记忆；刷新页面验证历史回放完整；\n   - 验证 >16 KiB（约 24 KiB）初始 Prompt 真实提交通过（rp-3j 1 MiB 上限）；\n   - 验证官方页面内 PTY 终端执行命令 + 窗口 resize、运行中打断（stop/cancel）与归档（archive），直连 + 隔离 Noise Relay 双模式覆盖。\n4. 场景 B — 真实 Antigravity / agy（⚠️ 额度紧张，严格限量 <=3 次短请求）：\n   - 固定使用真实 /home/ubuntu/.local/bin/agy、模型 gemini-4-hydrogen-low（Gemini 4 Hydrogen Low）、effort=low；\n   - 先零额度核对 listProviderModels('antigravity') 与官方 app.paseo.sh 前端是否支持直接选择 antigravity（如官方 UI 未列出 antigravity 选项，如实记录并用 rust-paseo CLI 创建会话，再验证在 app.paseo.sh 侧边栏/详情页实时显示与历史回放）；\n   - 全任务累计真实 agy 对话调用严禁超过 3 次（例如 1 次简短问答/工具调用 + 1 次短追问验证 resume，预留 1 次修复后复测）；必须在脚本内写硬计数器，超 3 次立刻拒绝调用！\n5. 发现真实 Bug 与闭环：若在真实链路中发现 rust-paseo 兼容或流式/渲染 Bug，先在 docs/prd/rp-4d-live-browser-e2e.md 记录根因，最小精准修复并补离线 mock 回归测试（绝不把真实模型放进 cargo test），再做定向真实复测确认通过。\n6. 交付脱敏证据：生成 docs/validation/rp-4d-live-browser-e2e.json（包含 overall_passed、pi_live、antigravity_live 及精确 agy_live_calls 计数、各阶段耗时与错误统计，严禁泄露密码/credential/token）与脱敏压缩 WebP 截图，运行 python3 -B scripts/verify_rp_4d_evidence.py 与隔离 Cargo 测试全绿后提交。",
+      "verify_cmd": "python3 -B scripts/verify_rp_4d_evidence.py && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4d-live-browser-e2e cargo test --locked -p paseo-providers -p paseo-daemon -j 2",
+      "verify_timeout_sec": 1200,
+      "extra_instructions": "【特许真实模型边界】本任务已获用户明确授权调用真实 pi（a-xc/gpt-6.3-astra）与严格限量的真实 agy（gemini-4-hydrogen-low, effort=low），仅限本任务内受控实测，严禁触碰 ~/.paseo/ 或 6767 端口。【agy 额度硬红线】整个任务所有轮次累计真实 agy 对话请求严格 <= 3 次，务必在脚本中维护本地计数文件并短 prompt 测试；绝不在重试循环或 verify_cmd 中调用真实 agy！Playwright 路径可先检查本机 /tmp/rust-atool-playwright 或现有安装。"
     }
   ],
   "dep_merge_refs": [

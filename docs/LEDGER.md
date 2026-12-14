@@ -33,6 +33,7 @@
 | W11 目录订阅与 1 MiB 输入 | `rp-3j-directory-subscriptions-and-prompt-limit` | `docs/prd/rp-3j-directory-subscriptions-and-prompt-limit.md`、`crates/paseo-daemon/src/directory_subscriptions.rs`、`crates/paseo-storage/src/agents.rs`、`docs/validation/rp-3j/` | 补齐 `fetch_workspaces`/`fetch_agents`/label 目录订阅与释放、初始 Prompt 上限放宽至 1 MiB，`app.paseo.sh` direct/Relay 侧边栏渲染验通（已 `done` 合入 `67e8e6b`） |
 | W11 帧编解码协商 | `rp-3k-frame-codecs-negotiation` | `docs/prd/rp-3k-frame-codecs-negotiation.md`、`crates/paseo-protocol/src/frame_transport.rs`、`crates/paseo-daemon/src/transport/framing.rs` | 补齐 v0.21 `frameCodecs`（`deflate-raw` / opcode `0x31`）与 `binaryChunkingV1` 直连/受保护 Relay 协商、分片与回退（已 `done` 合入 `bcddc26`） |
 | W11 工作区脚本隧道 | `rp-3l-workspace-script-tunnels` | `docs/prd/rp-3l-workspace-script-tunnels.md`、`crates/paseo-daemon/src/workspace_scripts/`、`crates/paseo-daemon/tests/workspace_script_tunnels.rs` | 补齐 v0.21 `workspace.script.tunnel.open/close` 与授权策略、`workspaceScriptTunnels` 生命周期及离线 SDK 回归（已 `done` 合入 `1b72070`） |
+| W4.4 真实模型浏览器实测 | `rp-4d-live-browser-e2e` | `docs/prd/rp-4d-live-browser-e2e.md`、`docs/validation/rp-4d-live-browser-e2e.json`、`scripts/verify_rp_4d_evidence.py` | 隔离临时 `--home` + 随机端口 + Playwright 驱动 `app.paseo.sh` 实测真实 `pi`（`a-xc/gpt-6.3-astra`）与严格限量（≤3 次）`agy`（`gemini-4-hydrogen-low`/`low`）全链路（已入队） |
 
 ---
 
@@ -51,3 +52,4 @@
 | §14 | 2026-12-13 | `docs/prd/rust-paseo-parallel-web.md` §14 | 方案 A 外科手术收口：`rp-3h` 按核心 v0.21.0 能力固定 `8308467` 收口合入（长尾剥离 Wave 11），`rp-4c` 修复官方页面终端 `defaultColors`/能力宣告并在 `app.paseo.sh` v0.21.2 direct + protected Relay 双模式全 6 步通过，固定 `dc0a147` 合入 `pi-dev/merge-integration-main`（`ff0aa60`），20/20 开发任务全绿收官。 |
 | §15 | 2026-12-13 | `docs/prd/rust-paseo-parallel-web.md` §15 | 共享 `agent-swarm/engine/{pi_parallel_dev,pi_token_usage,pi_parallel_web}.py` 补采直连 Pi 响应，区分运行状态和用量，时间统一按北京时间显示。浏览器回归见 `tests/parallel_web_telemetry.cjs`。 |
 | §16 | 2026-12-14 | `docs/prd/rust-paseo-parallel-web.md` §16 | `scripts/verify_workspace.py`、`scripts/tests/test_verify_workspace.py`、`scripts/pi_parallel_rust_paseo.json` 和私有 `tasks.json` 统一使用 `a-xc/gpt-6.3-astra`，为 `rp-3l` 和主干集成分别计时预编译与完整测试，复用任务专属缓存。 |
+| §17 | 2026-12-14 | `docs/prd/rust-paseo-parallel-web.md` §17 | 新增无头浏览器真实模型实测任务 `rp-4d-live-browser-e2e`（`pi` `a-xc/gpt-6.3-astra` + 限量 ≤3 次 `agy` `gemini-4-hydrogen-low`/`low`），同步 27/27 清单与看板预设，并保持 `ops-dispatch-guardian` 手动暂停。 |
