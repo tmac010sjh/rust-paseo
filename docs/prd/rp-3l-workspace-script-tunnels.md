@@ -66,6 +66,17 @@
 
 只读复核 v0.21.0 `workspace-scripts-service.js` 的 `stop()` 先等待 `closeServiceTunnel`，再等待 `killTerminalAndWait`。脚本由 PTY 单独监管。增加合成服务携带短寿命子进程的回归，在就绪标记写完后核对主进程和子进程。单独关闭隧道须保留两者并允许重开。带活动转发停止服务、再启动后关闭 daemon，返回时均须已经收回对应的进程和连接。只检查本测试合成服务给出的两个 PID。
 
+### 第十八轮合入后复核
+
+本分支 `4cf4923b9f849bd8e8b528303ae5201269000cc0` 含同键重开回归。重读只读上游，server、protocol、client 均为 0.21.0，`openTunnel` 只取正在运行的 service 及其端口，`closeTunnel` 关闭对应 exposure 后重新投影脚本。与 `ff0aa60d` 对比，移除本任务后版本化配置完全相同，保留其余 18 项。按原配置使用任务专属 target，未沿用 A 槽的编译参数。2026-12-14 06:18 UTC 补编译期间，按 `r13-handoff-no-run.log` 的 114 个路径检查，69 个仍可执行，尚无本轮更新的程序。`cargo fmt --all -- --check` 退出 0。
+
+针对上轮 `provider_dispatch.rs:182` 的超时，用第十三轮留存程序单跑原用例 `default_interrupt_waits_for_old_group_cleanup_before_starting_replacement`。首次两个进程回收检查均通过，随后第 528 行时间线条数断言失败，实得 3 条、预期 4 条。同一程序再串行跑 10 次全部通过。合成 Codex peer 发出旧消息后写入子进程日志，测试看到日志即发送替换消息，日志本身不保证旧消息已持久化。仅凭条数无法确认缺少哪一条，也无法解释上轮回收超时。该测试没有服务授权文件，保留 Provider、断言和超时原样。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r18-interrupt.log` | `8fae4821e557ae1f974c5bfcb6b9894bfd87280100f67c047a1ef9094c6e81b6` |
+| `r18-interrupt-recheck.log` | `238a4cb5e2a39f1d4d6dad4ef5c7e178095fb35da1f740534cf3b61c6ee19830` |
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
