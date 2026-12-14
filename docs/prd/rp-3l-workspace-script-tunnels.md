@@ -133,6 +133,22 @@
 
 仅修正这个 Daemon 测试的批次准备和提升步骤。将待手动发送的消息设为 held，通过 `agent.queue.promote.request` 让现有调度入口在同一把 agent 锁内解除暂停并领取整批。保留单进程预算、超时、严格的三条 ID、一次原生发送、重放与重启前后两种恢复断言。不得改动 Provider、队列、dispatch 生产逻辑或放宽验收。以同一用例反复串行验证，并按原命令复核工作区、专项、Clippy 与 fmt。
 
+### 第三十五轮队列复测与隧道专项
+
+固定代码提交 `deadc2ee4604fe64cdd18e3b31b80a189d51965a`。上轮中断时的测试修复已提交。`SessionDispatcher` 和 `drain_next_queued` 共享同一个按 agent 加锁的对象。测试先让三条消息保持 held，等调度器持锁后再解除暂停、领取并发送。只改 `prompt_identity_tests.rs` 的测试准备和调用入口，保留原有进程额度与恢复断言。与基线 `ff0aa60d` 比对，移除本任务后版本化配置完全相同，其他 18 项均保留。
+
+同一 `queued_native_batch_confirms_each_receipt_once_and_recovers_as_a_whole_after_restart` 用例以 `--exact --test-threads=1` 分次启动。在修复前 15 次中有 2 次进程额度冲突，修复后连续 50 次全部通过。两组仅用于检查测试时序。复测使用的 Daemon 单元测试程序与本轮全量预编译列出的文件路径和 SHA-256 一致。全量验收中的 Daemon 单元测试 203 项通过，含该用例与 3 项隧道单元测试。
+
+使用隔离临时 home、独立磁盘 target、`CARGO_INCREMENTAL=0`、`RUST_TEST_THREADS=1` 和离线 Cargo。接续中断后的 `--no-run` 预编译用时 668.096 秒，退出 0，列出 114 个程序。含官方 v0.21.0 客户端和 manager 的 `workspace_script_tunnels` 专项 12 项通过，0 失败、0 忽略，命令用时 3.971 秒。`cargo fmt --all -- --check` 用时 1.825 秒，退出 0。
+
+| 专属 target 脱敏日志 | SHA-256 |
+| --- | --- |
+| `r34-before.log` | `ba0439e64429196431c4c3cfc2c7f64d315a2c1ae9777b112b9d5d15ce1433aa` |
+| `r35-queue.log` | `eb46a6c458e80e628559c0bdf6a0077211703a6653d320ed311931d83003157f` |
+| `r35-build.log` | `7139d3bffdb097a62124e54b29d6755cb340159e1dac3c0b90918e809cf1f1b8` |
+| `r35-sdk.log` | `ef8e3c5468a4e0768d3b6fcc707cf02c52dde9859adefaf9987167c7dfe65915` |
+| `r35-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
 ## 验收
 
 在临时 home、workspace、随机回环端口上用合成服务和真实本机只读 Node 模块验证 wire、拒绝零副作用、并发重复、真实数据、关闭、失败/超时/取消、断连重连、进程退出、归档和重启。同键重开时，两个已在等待的 close 只等待旧转发回收。旧监听释放后，重开的连接在这两个 close 返回前后都应能双向传输。无外网、真实模型、生产 Relay、生产 home 或 6767。
