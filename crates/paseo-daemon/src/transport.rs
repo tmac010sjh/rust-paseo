@@ -2,9 +2,13 @@
 //!
 //! The session dispatcher supplies initial status and validates business messages.
 
+pub(crate) mod framing;
+
+use self::framing::{Action, Framing};
 use crate::auth::{LocalCredential, SessionAdmission, authenticate_hello};
 use crate::lifecycle::metrics::RuntimeMetrics;
 use crate::relay_bridge::ingress::RequestIngress;
+use paseo_protocol::frame_transport::{DIRECT_FRAME_BYTES, Frame};
 
 struct ConnectionAdmission {
     policy: Arc<SessionAdmission>,
@@ -389,6 +393,11 @@ async fn connection<S>(
     let Ok(Some((mut socket, hello))) = timeout(config.handshake_timeout, handshake).await else {
         return;
     };
+    let mut framing = Framing::new(
+        hello.frame_options,
+        config.message_bytes.get(),
+        DIRECT_FRAME_BYTES,
+    );
     let (request_tx, inbound) = mpsc::channel(config.channel_capacity.get());
     let (binary_tx, binary_inbound) = mpsc::channel(config.channel_capacity.get());
     let (outbound, mut response_rx) = SessionOutput::channel(config.channel_capacity.get());
@@ -408,7 +417,7 @@ async fn connection<S>(
         let _ = timeout(config.write_timeout, socket.close(None)).await;
         return;
     }
-    loop {
+    'connection: loop {
         let reason = *revoked.borrow_and_update();
         if let Some(reason) = reason {
             close_auth(&mut socket, reason, config.write_timeout).await;
@@ -421,53 +430,48 @@ async fn connection<S>(
             _ = request_tx.closed() => break,
             message = response_rx.recv() => {
                 let Some(message) = message else { break; };
-                match message {
-                    SessionFrame::Json(message) => {
-                        let wrapped = json!({"type":"session","message":message});
-                        if !send_json(&mut socket, wrapped, &config).await { break; }
-                    }
-                    SessionFrame::Stream(stream) => {
-                        let Some(text) = stream.render(config.message_bytes.get()) else { break; };
-                        if !matches!(
-                            timeout(config.write_timeout, socket.send(Message::text(text))).await,
-                            Ok(Ok(()))
-                        ) { break; }
-                    }
-                    SessionFrame::Binary(bytes) => {
-                        if bytes.len() > config.message_bytes.get() || !matches!(
-                            timeout(config.write_timeout, socket.send(Message::Binary(bytes.into()))).await,
-                            Ok(Ok(()))
-                        ) { break; }
+                let Ok(frames) = framing.encode(message).await else { break; };
+                for frame in frames {
+                    if revoked.has_changed().unwrap_or(true) || request_tx.is_closed() { break; }
+                    let message = match frame {
+                        Frame::Text(text) => Message::text(text),
+                        Frame::Binary(bytes) => Message::Binary(bytes.into()),
+                    };
+                    if !matches!(timeout(config.write_timeout, socket.send(message)).await, Ok(Ok(()))) {
+                        break 'connection;
                     }
                 }
             },
-            frame = socket.next() => match frame {
-                Some(Ok(Message::Text(text))) => {
-                    let Ok(mut value) = serde_json::from_str::<Value>(&text) else { break; };
-                    match value.get("type").and_then(Value::as_str) {
-                        Some("ping") => {
-                            if !send_json(&mut socket, json!({"type":"pong"}), &config).await { break; }
-                        },
-                        Some("session") if value.get("message").is_some_and(Value::is_object) => {
-                            // A busy dispatcher closes this connection instead of blocking a worker.
-                            let message = value.get_mut("message").expect("checked above").take();
-                            let delivered = match &credential.ingress {
-                                Some(ingress) => ingress.deliver(&request_tx, message),
-                                None => request_tx.try_send(message).is_ok(),
-                            };
-                            if !delivered { break; }
-                        },
-                        _ => break,
+            frame = socket.next() => {
+                let frame = match frame {
+                    Some(Ok(Message::Text(text))) => Frame::Text(text.to_string()),
+                    Some(Ok(Message::Binary(bytes))) => Frame::Binary(bytes.to_vec()),
+                    Some(Ok(Message::Ping(payload))) => {
+                        if !matches!(timeout(config.write_timeout, socket.send(Message::Pong(payload))).await, Ok(Ok(()))) { break; }
+                        continue;
                     }
-                },
-                Some(Ok(Message::Binary(bytes))) => {
-                    if binary_tx.try_send(bytes.to_vec()).is_err() { break; }
-                },
-                Some(Ok(Message::Ping(payload))) => {
-                    if !matches!(timeout(config.write_timeout, socket.send(Message::Pong(payload))).await, Ok(Ok(()))) { break; }
-                },
-                Some(Ok(Message::Pong(_))) => {},
-                _ => break,
+                    Some(Ok(Message::Pong(_))) => continue,
+                    _ => break,
+                };
+                let frame = match framing.receive(frame).await {
+                    Ok(Some(frame)) => frame,
+                    Ok(None) => continue,
+                    Err(_) => {
+                        use tokio_tungstenite::tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+                        let _ = timeout(config.write_timeout, socket.close(Some(CloseFrame {
+                            code: CloseCode::Protocol, reason: "Invalid frame transport".into(),
+                        }))).await;
+                        return;
+                    }
+                };
+                if revoked.has_changed().unwrap_or(true) { continue; }
+                match framing::deliver(frame, &request_tx, &binary_tx, credential.ingress.as_ref()) {
+                    Action::Delivered => {}
+                    Action::Pong => {
+                        if !matches!(timeout(config.write_timeout, socket.send(Message::text("{\"type\":\"pong\"}"))).await, Ok(Ok(()))) { break; }
+                    }
+                    Action::Close => break,
+                }
             },
         }
     }
@@ -487,29 +491,4 @@ where
         })),
     )
     .await;
-}
-
-async fn send_json<S>(
-    socket: &mut WebSocketStream<S>,
-    value: Value,
-    config: &LocalTransportConfig,
-) -> bool
-where
-    S: AsyncRead + AsyncWrite + Unpin,
-{
-    let Ok(size) = crate::timeline::encoded_size(&value, config.message_bytes.get()) else {
-        return false;
-    };
-    // Only serialize bounded output; avoid unbounded tungstenite write buffers.
-    let mut text = Vec::with_capacity(size);
-    if serde_json::to_writer(&mut text, &value).is_err() {
-        return false;
-    }
-    let Ok(text) = String::from_utf8(text) else {
-        return false;
-    };
-    matches!(
-        timeout(config.write_timeout, socket.send(Message::text(text))).await,
-        Ok(Ok(()))
-    )
 }

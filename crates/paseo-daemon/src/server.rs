@@ -387,6 +387,15 @@ async fn serve_session(
     // Match the SDK's ConnectionSubscriptions.restore(): the client's default
     // hello is modern even when it falls back to a broadcast-era server profile.
     dispatcher.attach_checkout(&context, !owned);
+    if dispatcher.scripts.enabled()
+        && crate::workspace_scripts::authenticated(context.auth_method.get().copied())
+    {
+        context.checkout_events.start_scripts(
+            dispatcher.scripts.subscribe(),
+            context.outbound.clone(),
+            context.stopping.clone(),
+        );
+    }
     let mut stream_stopping = context.stopping.subscribe();
     let mut requests = JoinSet::new();
     // Subscription controls share each domain's socket order. Separate bounded
@@ -463,7 +472,12 @@ async fn serve_session(
                         if terminal_input.try_send(request).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
                         if diff_input.try_send(request).is_err() { break; }
-                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request")) {
+                    } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request"))
+                        || (!owned && crate::dispatch::is_directory_subscription(&request))
+                    {
+                        // Legacy clients can replace or release a known directory
+                        // ID before its snapshot arrives. Use the release lane so
+                        // a late bootstrap cannot resurrect the old subscription.
                         if events_input.try_send(request).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
@@ -496,6 +510,13 @@ fn session_info(
     auth_method: &str,
 ) -> serde_json::Value {
     let mut message = dispatcher.initial_state_with_relay(protected);
+    if dispatcher.scripts.enabled() && crate::workspace_scripts::authenticated(Some(auth_method)) {
+        message["payload"]["features"]["workspaceScriptTunnels"] = serde_json::json!(true);
+        message["payload"]["permissions"]
+            .as_array_mut()
+            .expect("owner permissions")
+            .push(serde_json::json!("tunnel.manage"));
+    }
     message["payload"]["localCredentialAuth"] =
         serde_json::json!(auth_method == "local_credential");
     message

@@ -11,6 +11,7 @@ fn hello(id: &str, kind: &str) -> Hello {
         client_type: serde_json::from_value(json!(kind)).unwrap(),
         protocol_version: 1,
         terminal_chunked_replay: false,
+        frame_options: Default::default(),
         owned_subscriptions: false,
         timeline_provider_switches: false,
         timeline_rewind_operations: false,

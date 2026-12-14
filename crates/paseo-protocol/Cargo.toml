@@ -9,6 +9,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+miniz_oxide = "0.8.9"
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true

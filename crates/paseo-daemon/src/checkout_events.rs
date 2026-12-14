@@ -21,6 +21,9 @@ struct Owner {
     wanted: bool,
     server_info: bool,
     children: bool,
+    projects: bool,
+    providers: bool,
+    scripts: bool,
     last: HashMap<String, Value>,
 }
 #[derive(Default)]
@@ -106,6 +109,63 @@ impl CheckoutEvents {
         });
     }
 
+    pub fn start_directory(
+        &self,
+        mut projects: tokio::sync::broadcast::Receiver<paseo_storage::RegistryCommit>,
+        mut providers: tokio::sync::broadcast::Receiver<Arc<Value>>,
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+    ) {
+        use paseo_storage::RegistryChange;
+        let owners = self.owners.clone();
+        let mut stop = stopping.subscribe();
+        tokio::spawn(async move {
+            loop {
+                let messages = tokio::select! {
+                    biased;
+                    _ = stop.changed() => break,
+                    event = projects.recv() => event.map(|commit| commit.changes.into_iter().map(|change| {
+                        let payload = match change {
+                            RegistryChange::Upsert(row) if row["archivedAt"].is_null() => json!({
+                                "kind":"upsert", "project":crate::persistent_directory::PersistentDirectory::project_descriptor(&row)
+                            }),
+                            RegistryChange::Upsert(row) => json!({"kind":"remove","projectId":row["projectId"]}),
+                            RegistryChange::Remove(id) => json!({"kind":"remove","projectId":id}),
+                        };
+                        Arc::new(reply("project.update", payload))
+                    }).collect::<Vec<_>>()),
+                    event = providers.recv() => event.map(|event| vec![event]),
+                };
+                let Ok(messages) = messages else {
+                    // A fresh connection can rehydrate both directories after lag.
+                    stopping.send_replace(true);
+                    break;
+                };
+                let owners = owners.lock().unwrap();
+                if owners.closed {
+                    break;
+                }
+                for message in messages {
+                    let project = message["type"] == "project.update";
+                    for (id, owner) in &owners.subscriptions {
+                        if (project && owner.projects)
+                            || (!project && owner.providers && !owners.legacy)
+                        {
+                            let mut view = (*message).clone();
+                            if !owners.legacy {
+                                view["payload"]["subscriptionId"] = json!(id);
+                            }
+                            if output.try_send(view).is_err() {
+                                stopping.send_replace(true);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     pub fn start_children(
         &self,
         mut events: tokio::sync::broadcast::Receiver<Arc<Value>>,
@@ -143,6 +203,40 @@ impl CheckoutEvents {
         });
     }
 
+    pub fn start_scripts(
+        &self,
+        mut events: tokio::sync::broadcast::Receiver<Arc<Value>>,
+        output: SessionOutput,
+        stopping: watch::Sender<bool>,
+    ) {
+        let owners = self.owners.clone();
+        let mut stop = stopping.subscribe();
+        tokio::spawn(async move {
+            loop {
+                let message = tokio::select! {
+                    biased;
+                    _ = stop.changed() => break,
+                    event = events.recv() => match event {
+                        Ok(message) => message,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            stopping.send_replace(true);
+                            break;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                };
+                let owners = owners.lock().unwrap();
+                if owners.closed || *stop.borrow() {
+                    break;
+                }
+                if emit_tagged(&owners, &output, &message, |owner| owner.scripts).is_err() {
+                    stopping.send_replace(true);
+                    break;
+                }
+            }
+        });
+    }
+
     pub fn control(
         &self,
         pipeline: &CheckoutPipeline,
@@ -165,9 +259,25 @@ impl CheckoutEvents {
         } else {
             let events = request["events"].as_array().expect("validated event list");
             if events.iter().any(|event| {
-                event != "checkout_status_update"
-                    && event != "status.server_info"
-                    && event != "agent.provider_subagents.update"
+                // These optional notification channels have no producer when the
+                // corresponding feature is inactive. Do not reject the client's
+                // combined registration (including checkout and server info).
+                !matches!(
+                    event.as_str(),
+                    Some(
+                        "project.update"
+                            | "providers_snapshot_update"
+                            | "status.daemon_config_changed"
+                            | "script_status_update"
+                            | "checkout_status_update"
+                            | "status.server_info"
+                            | "agent.provider_subagents.update"
+                            | "agent_attention_required"
+                            | "terminal_attention_required"
+                            | "agent_permission_request"
+                            | "agent_permission_resolved"
+                    )
+                )
             }) {
                 return Err(DispatchError::unsupported(
                     "Requested event family is not integrated",
@@ -186,7 +296,12 @@ impl CheckoutEvents {
             owners.subscriptions.insert(
                 id.clone(),
                 Owner {
+                    projects: events.iter().any(|event| event == "project.update"),
+                    providers: events
+                        .iter()
+                        .any(|event| event == "providers_snapshot_update"),
                     wanted: events.iter().any(|event| event == "checkout_status_update"),
+                    scripts: events.iter().any(|event| event == "script_status_update"),
                     server_info: events.iter().any(|event| event == "status.server_info"),
                     children: events
                         .iter()
@@ -222,22 +337,7 @@ impl CheckoutEvents {
         if owners.closed {
             return Ok(());
         }
-        if owners.legacy {
-            output
-                .try_send(message)
-                .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
-        } else {
-            for (id, owner) in &owners.subscriptions {
-                if owner.server_info {
-                    let mut tagged = message.clone();
-                    tagged["payload"]["subscriptionId"] = json!(id);
-                    output
-                        .try_send(tagged)
-                        .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
-                }
-            }
-        }
-        Ok(())
+        emit_tagged(&owners, output, &message, |owner| owner.server_info)
     }
 
     pub fn shutdown(&self) {
@@ -247,6 +347,30 @@ impl CheckoutEvents {
         owners.legacy_last.clear();
         owners.demand.take();
     }
+}
+
+fn emit_tagged(
+    owners: &Owners,
+    output: &SessionOutput,
+    message: &Value,
+    wanted: impl Fn(&Owner) -> bool,
+) -> Result<()> {
+    if owners.legacy {
+        output
+            .try_send(message.clone())
+            .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+    } else {
+        for (id, owner) in &owners.subscriptions {
+            if wanted(owner) {
+                let mut tagged = message.clone();
+                tagged["payload"]["subscriptionId"] = json!(id);
+                output
+                    .try_send(tagged)
+                    .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn emit_child(owners: &Owners, output: &SessionOutput, message: &Value) -> Result<()> {

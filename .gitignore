@@ -54,7 +54,3 @@ id_ed25519
 *.db-shm
 *.session
 *.session-journal
-
-# Protocol fixtures exceed the 10 MB snapshot limit; retain local copies
-/crates/paseo-protocol/tests/fixtures/golden.json
-/crates/paseo-protocol/tests/fixtures/legacy-v018.json

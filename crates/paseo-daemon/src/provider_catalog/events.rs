@@ -1,5 +1,5 @@
 //! Full catalog pushes on the existing authenticated connection output.
-//! Broadcast-era profile only: owned/explicit subscriptions remain unadvertised.
+//! Legacy connections receive broadcasts. Owned sources register through session events.
 use super::ProviderCatalog;
 use crate::transport::SessionOutput;
 use tokio::sync::{broadcast, watch};
@@ -38,6 +38,10 @@ impl ProviderCatalog {
                 )));
             })
             .await;
+    }
+
+    pub(crate) fn subscribe(&self) -> broadcast::Receiver<std::sync::Arc<serde_json::Value>> {
+        self.events.subscribe()
     }
 
     pub(crate) fn attach(&self, output: SessionOutput, stopping: watch::Sender<bool>) {

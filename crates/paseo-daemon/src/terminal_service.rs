@@ -25,6 +25,7 @@ pub(crate) struct TerminalRecord {
     pub session: Session,
     pub screen: TerminalScreen,
     name: String,
+    is_script: bool,
     title: Mutex<Option<String>>,
     created_at: String,
     // Input backpressure is local to this terminal; kill never needs this lock.
@@ -35,7 +36,7 @@ pub(crate) struct TerminalRecord {
 impl TerminalRecord {
     pub fn info(&self) -> Value {
         let mut info = json!({"id":self.id,"cwd":self.cwd,"workspaceId":self.workspace_id,
-            "name":self.name,"createdAt":self.created_at,"isScript":false});
+            "name":self.name,"createdAt":self.created_at,"isScript":self.is_script});
         if let Some(title) = &*self.title.lock().unwrap() {
             info["title"] = json!(title);
         }
@@ -43,6 +44,9 @@ impl TerminalRecord {
     }
 
     pub async fn write(&self, bytes: &[u8]) -> Result<()> {
+        if self.is_script {
+            return Err(DispatchError::invalid("Service terminals are read-only"));
+        }
         if bytes.len() > 64 * 1024 {
             return Err(DispatchError::invalid("Terminal input exceeds chunk limit"));
         }
@@ -55,6 +59,10 @@ impl TerminalRecord {
 
     pub async fn resize(&self, value: &Value) -> Result<()> {
         let size = parse_size(value)?;
+        if self.is_script {
+            // Subscribers can request an initial size. Keep the service PTY fixed.
+            return Ok(());
+        }
         let _input = self.input.lock().await;
         self.screen.resize(size).await
     }
@@ -179,9 +187,6 @@ impl TerminalService {
         if let Some(size) = request.get("size") {
             options.size = parse_size(size)?;
         }
-        let permit = self.capacity.clone().try_acquire_owned().map_err(|_| {
-            DispatchError::conflict("Terminal capacity reached; close an existing terminal")
-        })?;
         // Never inherit provider credentials or the host's HOME into test PTYs.
         options.inherit_env = false;
         options
@@ -197,37 +202,11 @@ impl TerminalService {
         let name = name.to_owned();
         tokio::spawn(async move {
             let _workspace_guard = guard;
-            tokio::fs::create_dir_all(&service.home)
-                .await
-                .map_err(|_| DispatchError::internal("Terminal home initialization failed"))?;
-            let id = format!("term_{}", Uuid::new_v4().simple());
-            let size = options.size;
-            let session = service
-                .manager
-                .create(&id, options)
-                .await
-                .map_err(|_| DispatchError::internal("Terminal process creation failed"))?;
-            let record = Arc::new(TerminalRecord {
-                id: id.clone(),
-                cwd,
-                workspace_id,
-                screen: TerminalScreen::start(session.clone(), size),
-                session,
-                name,
-                title: Mutex::new(None),
-                created_at: now(),
-                input: tokio::sync::Mutex::new(()),
-                _permit: permit,
-            });
+            let record = service
+                .launch(options, cwd, workspace_id, name, false)
+                .await?;
             let info = record.info();
             let ended = record.session.clone();
-            service
-                .records
-                .write(&id, |records| {
-                    records.insert(id.clone(), record);
-                })
-                .await;
-            service.notify_changed();
             // wait() observes even an exit that preceded registration, and only
             // completes once final PTY output and the process tree are reaped.
             // Retain the bounded record for final screen restore, but active
@@ -245,6 +224,50 @@ impl TerminalService {
         .map_err(|_| DispatchError::internal("Terminal creation task failed"))?
     }
 
+    /// The caller owns the workspace guard and the exit watcher.
+    pub(crate) async fn launch(
+        &self,
+        options: SessionOptions,
+        cwd: PathBuf,
+        workspace_id: String,
+        name: String,
+        is_script: bool,
+    ) -> Result<Arc<TerminalRecord>> {
+        let permit = self.capacity.clone().try_acquire_owned().map_err(|_| {
+            DispatchError::conflict("Terminal capacity reached; close an existing terminal")
+        })?;
+        tokio::fs::create_dir_all(&self.home)
+            .await
+            .map_err(|_| DispatchError::internal("Terminal home initialization failed"))?;
+        let id = format!("term_{}", Uuid::new_v4().simple());
+        let size = options.size;
+        let session = self
+            .manager
+            .create(&id, options)
+            .await
+            .map_err(|_| DispatchError::internal("Terminal process creation failed"))?;
+        let record = Arc::new(TerminalRecord {
+            id: id.clone(),
+            cwd,
+            workspace_id,
+            screen: TerminalScreen::start(session.clone(), size),
+            session,
+            name,
+            is_script,
+            title: Mutex::new(None),
+            created_at: now(),
+            input: tokio::sync::Mutex::new(()),
+            _permit: permit,
+        });
+        self.records
+            .write(&id, |records| {
+                records.insert(id.clone(), record.clone());
+            })
+            .await;
+        self.notify_changed();
+        Ok(record)
+    }
+
     pub async fn rename(&self, request: &Value) -> Result<()> {
         let title = text(request, "title")?.trim();
         if title.is_empty() || title.len() > 200 {
@@ -253,6 +276,9 @@ impl TerminalService {
             ));
         }
         let terminal = self.get(text(request, "terminalId")?).await?;
+        if terminal.is_script {
+            return Err(DispatchError::invalid("Service terminals are read-only"));
+        }
         *terminal.title.lock().unwrap() = Some(title.to_owned());
         self.notify_changed();
         Ok(())
@@ -266,16 +292,25 @@ impl TerminalService {
         let Some(record) = record else {
             return false;
         };
+        // Only workspace.script.stop owns script teardown. A generic kill or
+        // close_items request cannot skip authorization and the tunnel drain.
+        if record.is_script {
+            return false;
+        }
+        self.close_record(&record).await;
+        true
+    }
+
+    pub(crate) async fn close_record(&self, record: &TerminalRecord) {
         // Keep the record (and capacity permit) until the entire tree is reaped.
         record.session.close().await;
-        self.manager.remove(id);
+        self.manager.remove(&record.id);
         self.records
-            .write(&id.to_owned(), |records| {
-                records.remove(id);
+            .write(&record.id, |records| {
+                records.remove(&record.id);
             })
             .await;
         self.notify_changed();
-        true
     }
 
     pub async fn kill_workspace(&self, workspace_id: &str) {

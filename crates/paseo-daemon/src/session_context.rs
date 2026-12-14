@@ -19,6 +19,9 @@ use crate::{
     transport::SessionOutput,
 };
 
+#[path = "directory_subscriptions.rs"]
+mod directory_subscriptions;
+
 type TaskMap = BTreeMap<String, Vec<JoinHandle<()>>>;
 
 pub(crate) struct SessionContext {
@@ -41,6 +44,7 @@ pub(crate) struct SessionContext {
     pub(crate) provider_subagents: std::sync::OnceLock<bool>,
     pub(crate) timeline_notifications: std::sync::OnceLock<bool>,
     serial: tokio::sync::Mutex<()>,
+    directories: Mutex<BTreeMap<String, directory_subscriptions::Owner>>,
     creation_tasks: Arc<Mutex<TaskMap>>,
     tasks: Arc<Mutex<TaskMap>>,
     closed: AtomicBool,
@@ -91,6 +95,7 @@ impl SessionContext {
             provider_subagents: std::sync::OnceLock::new(),
             timeline_notifications: std::sync::OnceLock::new(),
             serial: tokio::sync::Mutex::new(()),
+            directories: Mutex::default(),
             creation_tasks: Arc::new(Mutex::new(BTreeMap::new())),
             tasks: Arc::new(Mutex::new(BTreeMap::new())),
             closed: AtomicBool::new(false),
@@ -114,7 +119,7 @@ impl SessionContext {
                     }
                 }
             }
-            Some("fetch_workspace_response" | "workspace.create.response") => {
+            Some("workspace_update" | "fetch_workspace_response" | "workspace.create.response") => {
                 map(&mut response["payload"]["workspace"])
             }
             _ => {}
@@ -435,6 +440,10 @@ impl SessionContext {
         let id = request["subscriptionId"]
             .as_str()
             .expect("validated subscription ID");
+        if self.directories.lock().unwrap().remove(id).is_some() {
+            self.release_ack(request)?;
+            return Ok(true);
+        }
         for owners in [&self.tasks, &self.creation_tasks] {
             let mut owners = owners.lock().unwrap();
             if let Some(tasks) = owners.remove(id) {
@@ -472,6 +481,7 @@ impl SessionContext {
     pub fn shutdown(&self) {
         self.closed.store(true, Ordering::Release);
         self.stopping.send_replace(true);
+        self.directories.lock().unwrap().clear();
         self.terminals.shutdown();
         self.terminal_collections.shutdown();
         self.diffs.shutdown();

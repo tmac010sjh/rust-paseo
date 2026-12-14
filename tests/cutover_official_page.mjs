@@ -19,7 +19,7 @@ const ORIGIN = 'https://app.paseo.sh';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const LIFECYCLE = ['project-add', 'agent-create', 'send-stream', 'terminal-input-resize', 'stop-archive', 'reconnect'];
 
-export async function officialPage(playwrightModule, mode = 'direct') {
+export async function officialPage(playwrightModule, mode = 'direct', sidebar = false) {
   assert(['direct', 'relay'].includes(mode));
   const { chromium } = await import(pathToFileURL(playwrightModule).href);
   const reference = await loadReference();
@@ -28,7 +28,20 @@ export async function officialPage(playwrightModule, mode = 'direct') {
   const report = { schema_version: 1, status: 'failed', scope: 'official_hosted_page',
     origin: ORIGIN, mode, ready_for_production: false, checks: [], remaining: [...LIFECYCLE],
     wire_types: { sent: [], received: [] } };
+  if (sidebar) {
+    report.scope = 'rp-3j-preexisting-directory';
+    report.remaining = ['preexisting-workspace', 'preexisting-agent', 'live-create', 'live-running', 'live-idle', 'live-rename', 'live-archive', 'return-to-existing', 'no-rpc-errors'];
+  }
   let step = 'initialization';
+  const cwd = path.join(sandbox.root, 'project');
+  const seed = async (client, name) => {
+    const directory = name === 'Existing' ? cwd : path.join(sandbox.root, 'incoming');
+    if (directory !== cwd) await mkdir(directory, { mode: 0o700 });
+    const { workspace } = await client.createWorkspace({ source: { kind: 'directory', path: directory }, title: `${name} workspace` });
+    const agent = await client.createAgent({ provider: 'pi', cwd: directory, workspaceId: workspace.id, title: `${name} session` });
+    assert.equal(agent.workspaceId, workspace.id);
+    return { workspace, agent };
+  };
   const assetTasks = [];
   try {
     // A browser Password field speaks password auth, never localCredential auth.
@@ -53,7 +66,8 @@ export async function officialPage(playwrightModule, mode = 'direct') {
         publicEndpoint: relay.endpoint, publicUseTls: false, requireProtectedSecurity: true };
     }
     await writeFile(path.join(sandbox.env.PASEO_HOME, 'config.json'), JSON.stringify(config), { mode: 0o600 });
-    daemon = await startControlledRust(DAEMON, sandbox);
+    const binary = sidebar ? path.resolve(process.env.CARGO_TARGET_DIR, 'debug/paseo-daemon') : DAEMON;
+    daemon = await startControlledRust(binary, sandbox);
     if (relay) {
       relay.token = daemon.clientOptions.localCredential();
       relay.secrets = [password];
@@ -61,6 +75,14 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     }
     const observer = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
     try {
+      if (sidebar) {
+        step = 'seed-isolated-project';
+        assert.equal((await observer.addProject(cwd)).error, null);
+        await seed(observer, 'Existing');
+        assert.equal((await observer.fetchWorkspaces()).entries.length, 1);
+        assert.equal((await observer.fetchAgents()).entries.length, 1);
+        report.checks.push('seeded-before-browser-launch');
+      }
       const features = observer.getLastServerInfoMessage().features;
       report.candidate_features = Object.fromEntries(['projectAdd', 'stableProjectIdentity', 'workspaceMultiplicity',
         'creationLifecycle', 'terminalCollection', 'workspaceTerminals', 'terminal-restore-modes',
@@ -92,10 +114,36 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     });
     await context.route('**/*', async route => {
       if (new URL(route.request().url()).origin === ORIGIN) await route.continue();
-      else await route.abort();
+      else {
+        if (sidebar) report.blocked_http_requests = (report.blocked_http_requests ?? 0) + 1;
+        await route.abort();
+      }
     });
     await context.grantPermissions(['local-network-access'], { origin: ORIGIN });
     report.browser_permission = 'local-network-access granted to hosted origin for loopback-only test';
+    if (sidebar) {
+      // Record only protocol names/codes after the browser decodes its own messages.
+      // Relay ciphertext and application payloads are never recorded.
+      await context.addInitScript(() => {
+        const parse = JSON.parse;
+        const counts = Object.create(null);
+        window.directoryCounts = counts;
+        JSON.parse = function (...args) {
+          const data = parse.apply(this, args);
+          const message = data?.type === 'session' ? data.message : data;
+          const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_./-]{1,80}$/.test(value);
+          let key;
+          if (message?.type === 'rpc_error') {
+            const { requestType, code } = message.payload ?? {};
+            key = `rpc_error:${valid(requestType) ? requestType : 'unknown'}:${valid(code) ? code : 'unknown'}`;
+          } else if (['fetch_agents_response', 'fetch_workspaces_response', 'agent_update', 'workspace_update'].includes(message?.type)) {
+            key = message.type;
+          }
+          if (key) counts[key] = (counts[key] ?? 0) + 1;
+          return data;
+        };
+      });
+    }
     page = await context.newPage();
     const issues = { page_errors: 0, failed_requests: 0, response_4xx: 0, response_5xx: 0 };
     page.on('pageerror', () => { issues.page_errors++; });
@@ -119,7 +167,7 @@ export async function officialPage(playwrightModule, mode = 'direct') {
           try {
             const data = JSON.parse(typeof payload === 'string' ? payload : payload.toString());
             const label = data.type === 'session' ? data.message?.type : data.type;
-            if (typeof label === 'string' && /^[a-zA-Z0-9_.-]{1,80}$/.test(label)) report.wire_types[group].push(label);
+            if (typeof label === 'string' && /^[a-zA-Z0-9_./-]{1,80}$/.test(label)) report.wire_types[group].push(label);
           } catch { /* no ciphertext capture */ }
         });
       }
@@ -158,6 +206,66 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     step = 'wait-workspace-ui';
     await page.getByText(/^(New agent|New session|Create agent|New workspace)$/i).first().waitFor({ timeout: 15000 });
     report.checks.push('workspace-ui-after-auth');
+    if (sidebar) {
+      const mark = check => {
+        report.checks.push(check);
+        report.remaining = report.remaining.filter(item => item !== check);
+      };
+      step = 'preexisting-workspace';
+      const row = name => page.getByRole('button', { name: new RegExp(name, 'i') }).first();
+      await row('Existing workspace').waitFor();
+      mark(step);
+      step = 'preexisting-agent';
+      await row('Existing workspace').click();
+      await page.getByText('Existing session', { exact: true }).first().waitFor();
+      mark(step);
+      const writer = await connectClient(reference, daemon.endpoint, daemon.clientOptions);
+      try {
+        step = 'live-create';
+        const { workspace, agent } = await seed(writer, 'Incoming');
+        await row('Incoming workspace').waitFor();
+        await row('Incoming workspace').click();
+        await page.getByText('Incoming session', { exact: true }).first().waitFor();
+        mark(step);
+        step = 'live-running';
+        await writer.sendMessage(agent.id, 'compat-hold');
+        const interrupt = page.getByRole('button', { name: /Interrupt agent|Stop agent/i });
+        await interrupt.waitFor();
+        mark(step);
+        step = 'live-idle';
+        await writer.cancelAgent(agent.id);
+        await interrupt.waitFor({ state: 'hidden' });
+        mark(step);
+        step = 'live-rename';
+        await writer.updateAgent(agent.id, { name: 'Renamed session' });
+        await page.getByText('Renamed session', { exact: true }).first().waitFor();
+        await writer.setWorkspaceTitle(workspace.id, 'Renamed workspace');
+        await row('Renamed workspace').waitFor();
+        mark(step);
+        step = 'live-archive';
+        await writer.archiveWorkspace(workspace.id);
+        await row('Renamed workspace').waitFor({ state: 'hidden' });
+        await row('Existing workspace').waitFor();
+        mark(step);
+      } finally { await writer.close(); }
+      step = 'return-to-existing';
+      await row('Existing workspace').click();
+      await page.getByText('Existing session', { exact: true }).first().waitFor();
+      await page.getByLabel('Message agent...').waitFor();
+      await page.mouse.move(1100, 450);
+      mark(step);
+      step = 'no-rpc-errors';
+      const counts = await page.evaluate(() => window.directoryCounts);
+      for (const kind of ['fetch_agents_response', 'fetch_workspaces_response', 'agent_update', 'workspace_update']) assert(counts[kind] > 0);
+      assert(!Object.keys(counts).some(key => key.startsWith('rpc_error:')));
+      assert(!report.wire_types.received.includes('rpc_error'));
+      assert.equal(issues.page_errors, 0);
+      assert.equal(issues.response_5xx, 0);
+      mark(step);
+      assert.deepEqual(report.remaining, []);
+      report.status = 'passed';
+      return report;
+    }
     step = 'choose-isolated-project';
     await page.getByText('Choose project', { exact: true }).click();
     await page.getByText('Add project', { exact: true }).last().click();
@@ -353,8 +461,13 @@ export async function officialPage(playwrightModule, mode = 'direct') {
     }
     // Playwright exceptions can contain filled input/URLs and are never emitted.
   } finally {
+    if (sidebar && page) {
+      const counts = await page.evaluate(() => window.directoryCounts).catch(() => null);
+      report.observed_directory_types = Object.keys(counts ?? {}).sort();
+      if (report.observed_directory_types.some(key => key.startsWith('rpc_error:'))) report.status = 'failed';
+    }
     if (page && report.checks.includes('workspace-ui-after-auth')) {
-      const evidenceDir = path.join(ROOT, 'target/cutover-official');
+      const evidenceDir = path.join(ROOT, sidebar ? 'target/rp-3j' : 'target/cutover-official');
       await mkdir(evidenceDir, { recursive: true, mode: 0o700 });
       const png = path.join(sandbox.root, 'lifecycle.png');
       try {
@@ -363,21 +476,21 @@ export async function officialPage(playwrightModule, mode = 'direct') {
           'from PIL import Image; import sys; im=Image.open(sys.argv[1]); im.thumbnail((1440,1440)); im.save(sys.argv[2], "WEBP", quality=72)',
           png, path.join(evidenceDir, `${mode}.webp`)], { sandbox });
         assert.equal(converted.code, 0);
-        report.screenshot = `target/cutover-official/${mode}.webp`;
+        report.screenshot = path.relative(ROOT, path.join(evidenceDir, `${mode}.webp`));
       } finally { await unlink(png).catch(() => {}); }
     }
     await Promise.allSettled(assetTasks);
     if (browser) await browser.close();
     try { await daemon?.close(); }
     finally { try { if (relay) await relay.stop(); } finally { await sandbox.cleanup(); } }
+    for (const group of ['sent', 'received']) report.wire_types[group] = [...new Set(report.wire_types[group])];
   }
-  for (const group of ['sent', 'received']) report.wire_types[group] = [...new Set(report.wire_types[group])];
   return report;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let report;
-  try { report = await officialPage(process.argv[2], process.argv[3] ?? 'direct'); }
+  try { report = await officialPage(process.argv[2], process.argv[3] ?? 'direct', process.argv.includes('--sidebar')); }
   catch { report = { status: 'failed', error_code: 'HOSTED_PAGE_SETUP_FAILED', ready_for_production: false }; }
   if (process.argv[4] === '--report' && process.argv[5]) await writeReport(process.argv[5], report);
   process.stdout.write(`${JSON.stringify(report)}\n`);

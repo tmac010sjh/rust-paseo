@@ -171,6 +171,7 @@ struct Inner {
     records: ShardedIndex<IndexedAgent>,
     writes: KeyedLocks,
     issues: Vec<LoadIssue>,
+    changes: tokio::sync::watch::Sender<()>,
 }
 
 #[derive(Clone)]
@@ -226,11 +227,17 @@ impl AgentStorage {
                     directory,
                     records,
                     writes: KeyedLocks::default(),
+                    changes: tokio::sync::watch::channel(()).0,
                     issues,
                 }),
             })
         })
         .await
+    }
+
+    /// A coalescing invalidation, published after the durable index changes.
+    pub fn subscribe_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.inner.changes.subscribe()
     }
 
     pub fn load_issues(&self) -> &[LoadIssue] {
@@ -324,6 +331,7 @@ impl AgentStorage {
                     remove_optional(path)?;
                 }
                 inner.records.remove(&id);
+                let _ = inner.changes.send(());
             }
             Ok(())
         })
@@ -355,6 +363,7 @@ fn commit(inner: &Inner, record: AgentRecord) -> Result<()> {
             paths,
         },
     );
+    let _ = inner.changes.send(());
     Ok(())
 }
 

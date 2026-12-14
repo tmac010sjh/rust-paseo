@@ -62,6 +62,27 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([p["id"] for p in result["ready"]], ["b"])
         self.assertEqual([p["id"] for p in result["already_integrated"]], ["a"])
 
+    def test_integrated_middle_cannot_bypass_a_waiting_prerequisite(self):
+        projects = [project("leaf", ["middle"]), project("middle", ["base"]), project("base")]
+        for base, missing in [(done("base", last_verify_status="❌ 未通过"), []),
+                              (done("base", blocked=True), []), (done("base"), ["base"])]:
+            with self.subTest(base=base, missing=missing):
+                result = self.plan(projects, [base, done("middle"), done("leaf")],
+                                   integrated=["middle"], missing=missing)
+                self.assertEqual(result["ready"], [])
+                self.assertEqual(result["already_integrated"], [])
+                self.assertEqual(result["waiting"][1:], [
+                    {"id": "middle", "reason": "dependencies not ready", "unmet": ["base"]},
+                    {"id": "leaf", "reason": "dependencies not ready", "unmet": ["middle"]},
+                ])
+
+    def test_recovered_prerequisite_precedes_leaf_without_remerging_middle(self):
+        projects = [project("leaf", ["middle"]), project("middle", ["base"]), project("base")]
+        result = self.plan(projects, [done(p["id"]) for p in projects], integrated=["middle"])
+        self.assertEqual([p["id"] for p in result["ready"]], ["base", "leaf"])
+        self.assertEqual([p["id"] for p in result["already_integrated"]], ["middle"])
+        self.assertEqual(result["waiting"], [])
+
     def test_unverified_ancestor_is_reported_without_unlocking_dependants(self):
         projects = [project("leaf", ["source"]), project("source")]
         for changes, reason in [
@@ -164,6 +185,10 @@ class GateTests(unittest.TestCase):
         self.conflicts = ""
         self.untracked = ""
         self.unstaged = ""
+        self.head = "a" * 40
+        self.source = "b" * 40
+        self.tree = "tree-sha"
+        self.merge_head = self.root / "MERGE_HEAD"
         for patcher in [patch.object(gate, "ROOT", self.root),
                         patch.object(gate, "TARGET", self.root / "build"),
                         patch.object(gate, "git", side_effect=self.git),
@@ -176,7 +201,12 @@ class GateTests(unittest.TestCase):
                   ("diff", "--name-only", "--diff-filter=U"): self.conflicts,
                   ("ls-files", "--others", "--exclude-standard"): self.untracked,
                   ("diff", "--name-only"): self.unstaged,
-                  ("rev-parse", "HEAD"): "head-sha"}[args]
+                  ("rev-parse", "HEAD"): self.head,
+                  ("write-tree",): self.tree,
+                  ("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"): str(self.merge_head),
+                  ("cat-file", "-t", self.source): "commit",
+                  ("cat-file", "-t", "c" * 40): "commit",
+                  ("cat-file", "-t", "d" * 40): "blob"}[args]
         return subprocess.CompletedProcess(args, 0, output, "")
 
     def test_failed_workspace_tests_stop_before_clippy_and_write_failed_report(self):
@@ -203,6 +233,64 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(gate.IntegrationError, "changed during gate"):
                 gate.run_gate(self.report)
         self.assertFalse(json.loads(self.report.read_text())["passed"])
+
+    def test_report_identifies_the_staged_tree_and_ordered_parents(self):
+        for parents in [[self.head], [self.head, self.source]]:
+            if len(parents) == 2:
+                self.merge_head.write_text(self.source + "\n")
+            with self.subTest(parents=parents), patch.object(
+                gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ):
+                self.assertEqual(gate.run_gate(self.report), 0)
+                report = json.loads(self.report.read_text())
+                self.assertEqual(report["candidate"], {"tree": self.tree, "parents": parents})
+                self.assertEqual(report["after_candidate"], report["candidate"])
+
+    def test_merge_parent_changes_fail_even_with_identical_files_and_index(self):
+        for before, after in [(None, self.source), (self.source, None), (self.source, "c" * 40)]:
+            if before:
+                self.merge_head.write_text(before + "\n")
+            else:
+                self.merge_head.unlink(missing_ok=True)
+
+            def execute(command, **kwargs):
+                if command[:2] == ["cargo", "test"]:
+                    if after:
+                        self.merge_head.write_text(after + "\n")
+                    else:
+                        self.merge_head.unlink()
+                return subprocess.CompletedProcess(command, 0)
+
+            with self.subTest(before=before, after=after), patch.object(gate.subprocess, "run", side_effect=execute):
+                with self.assertRaisesRegex(gate.IntegrationError, "changed during gate"):
+                    gate.run_gate(self.report)
+                report = json.loads(self.report.read_text())
+                self.assertFalse(report["passed"])
+                self.assertNotEqual(report["after_candidate"]["parents"], report["candidate"]["parents"])
+
+    def test_invalid_or_multiple_merge_heads_do_not_start_commands(self):
+        for data in ["", "HEAD\n", self.head + "\n", "d" * 40 + "\n", self.source + "\n" + "c" * 40 + "\n"]:
+            self.merge_head.write_text(data)
+            with self.subTest(data=data), patch.object(
+                gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ) as run:
+                with self.assertRaisesRegex(gate.IntegrationError, "MERGE_HEAD"):
+                    gate.run_gate(self.report)
+                run.assert_not_called()
+
+    def test_branch_and_index_are_rechecked_even_if_worktree_fingerprint_matches(self):
+        for attr in ["branch", "head", "tree"]:
+            original = getattr(self, attr)
+
+            def execute(command, **kwargs):
+                setattr(self, attr, "changed")
+                return subprocess.CompletedProcess(command, 0)
+
+            with self.subTest(attr=attr), patch.object(gate.subprocess, "run", side_effect=execute):
+                with self.assertRaises(gate.IntegrationError):
+                    gate.run_gate(self.report)
+                self.assertFalse(json.loads(self.report.read_text())["passed"])
+            setattr(self, attr, original)
 
     def test_wrong_branch_conflicts_untracked_or_external_report_never_run_commands(self):
         with patch.object(gate.subprocess, "run") as run:

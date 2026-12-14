@@ -20,6 +20,9 @@ use tokio::{
 };
 use tokio_tungstenite::{WebSocketStream, accept_async, client_async, tungstenite::Message};
 
+#[path = "support/frame_codecs.rs"]
+mod frame_codecs;
+
 #[path = "support/outbound_capture.rs"]
 mod outbound_capture;
 

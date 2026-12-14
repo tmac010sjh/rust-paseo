@@ -10,14 +10,14 @@
 ## 2. 关键契约
 1. **端口与门户**：通过 `~/ws/project/one/bin/one-ctl alloc-port` 分配独立回环端口 `127.0.0.1:8812`，本机经 `one-ctl register ./one-app.json` 注册并同步挂载到阿里云 `https://one.culab.top/app/rust-paseo/`，保留 `ONE_PROXY_SECRET_FILE` 网关鉴权、`--allowed-origin https://one.culab.top` 与相对路径资源/API 规范。
 2. **默认暂停保护 4 核主机**：systemd 服务 `rust-paseo-control.service` 启动参数固定带 `--no-auto-start`（默认 `global_paused=true`），避免在 `rust-atool` 仍在高并发运行时立刻抢占 4 核 CPU；待用户手动点击「全部继续」或按需单独启动任务后才开始跑。
-3. **模型固定与并发配额**：`lock_model: true`，固定 `pi / xc / gpt-6.1-sol / max`；默认 `max_concurrency: 4`、`swarm_max_concurrent_tasks: 1`、`paseo_run_timeout_sec: 120`、`paseo_max_concurrent_spawns: 2`，适配 4 核主机并保护现有 Paseo。
+3. **模型选择与并发配额**：直连 Pi 使用 `pi / a-xc / gpt-6.3-astra / max`，`lock_model: false`（见 §16）；默认 `max_concurrency: 4`、`swarm_max_concurrent_tasks: 1`、`paseo_run_timeout_sec: 120`、`paseo_max_concurrent_spawns: 2`，适配 4 核主机并保护现有 Paseo。
 4. **私有配置与状态隔离**：私有任务配置存放于 `/home/ubuntu/.config/rust-paseo/tasks.json`（权限 `0600`），运行日志与 worktree 存放于 `/home/ubuntu/ws/project/rust-paseo/target/experiments/pi-parallel-dev/live`，与 `rust-atool` 完全隔离。
 5. **只读对接宿主级 CPU 巡检**：`/api/status` 透出 `/home/ubuntu/.local/state/host-cpu-guardian/status.json` 只读快照。
 
 ## 3. 验收标准
 - `rust-paseo-control.service` 处于 `active (running)`，监听 `127.0.0.1:8812`，启动后 `global_paused=true`（0 个任务擅自开跑）。
 - `~/ws/project/one/bin/one-ctl verify rust-paseo` 通过。
-- 未携带 `X-One-Proxy-Secret` 访问 `/api/status` 返回 `401`；携带合法网关密钥访问 `/api/status` 返回 `200` 且包含全部 `rust-paseo` 任务与 `lock_model=true`、`global_paused=true`。
+- 未携带 `X-One-Proxy-Secret` 访问 `/api/status` 返回 `401`；携带合法网关密钥访问 `/api/status` 返回 `200` 且包含全部 `rust-paseo` 任务与 `provider=a-xc`、`lock_model=false`、`global_paused=true`。
 
 ## 4. 补齐常驻自主巡检调度 AI 与阻塞根治（2026-12-08 用户授权）
 1. **背景**：`rust-paseo` 初始 15 项任务未配置 `ops-dispatch-guardian`，且 `merge-integration-main` 在首轮无更多 `done` 分支时误入 `paused/blocked` 后未被新完成分支自动唤醒、`rp-1d-git-worktree-service` 在共享 4 核高负载下卡在严格冷 P99 复测，导致下游 7 项任务全部停滞于 `waiting_deps`（0 并发）。
@@ -133,3 +133,14 @@
 - 控制台更新时间、最近一次用量、进展流水、验收和巡检时间按北京时间（`Asia/Shanghai`）显示。保留原始日志与 API 时间格式，今日用量以北京时间零点为界。
 - 使用隔离数据和 Playwright 验证计数、等待状态、时区跨日与日志筛选。部署不得中断正在执行的任务或自行启动新轮次。
 - 当前控制台与任务同进程，未提供热加载。过渡发布仅为该次运行使用 `rust-paseo-telemetry.service`（`127.0.0.1:8814`），在现有 ONE 子路径精确匹配首页、`api/status`、`api/tokens` 的只读请求，沿用网关鉴权。调度状态读自原服务，补采缓存隔离，所有操作继续交给 8812。原控制服务停止时撤下临时路由，下次启动由原服务直接加载新版。
+
+## 16. 工作区自动验收分段计时（2026-12-14）
+
+- 2026-12-14 用户确认直连 Pi 提供方为 `a-xc`。控制服务重启后从私有配置读到旧值 `xc`，导致任务启动失败。运行态、私有配置和版本化清单均使用 `a-xc/gpt-6.3-astra`。本机 Pi 模型列表中已无模板旧值 `gpt-6.1-sol`，模板跟随当前实际可用模型。共享引擎的 `lock_model: true` 会把显式配置覆盖为 `xc/gpt-6.1-sol`，已用引擎 `load_config` 复现。模板沿用私有配置的 `lock_model: false`，保留 `max` 思考强度和并发设置。用 `model_selection` 核对每个任务，不改共享引擎。
+
+- `rp-3l` 第 19 轮本地编译用时 18 分 27 秒，测试约 8 分钟。监督器旧命令共用 600 秒基础预算，超过预算后仅在近期有输出时有限续时，实际曾在编译期间超时。SDK 专项、严格 Clippy、fmt 属于交付检查，继续独立执行。
+- `rp-3l-workspace-script-tunnels` 和 `merge-integration-main` 的监督器验收先运行 `cargo test --locked --workspace -j 1 --no-run`（上限 2400 秒），成功后立即在同一工作树、临时 HOME、任务专属磁盘 target 和串行参数下执行完整 `cargo test`（单独 600 秒，含 Cargo 新鲜度检查和文档测试）。保持 `CARGO_INCREMENTAL=0` 和 `RUST_TEST_THREADS=1`。两任务的外层基础预算为 3120 秒，预留退出和清理时间。分段超时由脚本强制执行，并终止本段 Cargo 进程组。其他任务及全局时限不变。
+- 每段记录耗时和退出码。编译失败禁止启动测试，测试失败或任一阶段超时均不得放行。复用当前控制目录的脚本，不修改待验收提交、集成门禁或共享监督器。用隔离用例核对分段、缓存复用、失败传播和超时，再核对运行配置和真实 Cargo 结果。
+- `main` 清单缺少运行态的 `rp-3l` 条目，本次仅补入该任务并同步两项验收配置。保留运行中任务、既有验收状态和 `--no-auto-start` 启动策略。
+- 第 60 轮文档测试失败前，主机巡检在 `verifying` 期间清理了本任务 12 个构建目录，其中包含 `getrandom` 和 `rand_core` 的库文件。监督器仅保存命令尾部，无法确认失败原因。分段脚本在预编译至测试结束期间保持任务 target 目录的只读文件描述符，供现有巡检按活跃引用保留缓存。退出或取消后释放引用，不更改主机清理策略。
+- 第 34 轮在开发会话本地编译时触发了另一个独立限制，Pi 连续 480 秒没有新事件。保留全局空闲检测，给以上两项任务补充本地长命令的执行说明，要求复用在跑的构建、分段检查日志并核对退出码。监督器的独立验收仍以前台命令的退出码判定。

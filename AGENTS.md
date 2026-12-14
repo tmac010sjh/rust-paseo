@@ -28,6 +28,6 @@
 
 ## 并行开发、蜂群与安全红线
 
-- **模型锁定与蜂群 v2**：默认启用 `lock_model: true`，固定 Paseo `pi`（`xc/gpt-6.1-sol/max`）；与 `rust-atool` 共用多主理人 4 回合真·来回 Battle 蜂群引擎，取消次数硬上限（`swarm_max_cycles=0`，遇瓶颈过冷却期随时可拉起）。
+- **模型选择与蜂群 v2**：直连 `pi` 使用 `a-xc/gpt-6.3-astra/max`。共享引擎的 `lock_model: true` 会覆盖为旧提供方，当前直连配置沿用 `lock_model: false`（并行 PRD §16）。与 `rust-atool` 共用多主理人 4 回合真·来回 Battle 蜂群引擎，取消次数硬上限（`swarm_max_cycles=0`，遇瓶颈过冷却期随时可拉起）。
 - **构建缓存落盘禁写 `/dev/shm`**：所有编译与测试一律使用 `CARGO_INCREMENTAL=0` 并将 `CARGO_TARGET_DIR` 指向磁盘隔离目录 `/home/ubuntu/ws/project/rust-paseo/target/wt-<id>`，**严禁写入 `/dev/shm`**，严禁 `cargo clean` 或 `git reset --hard`。
 - **生产零触碰与只读对照**：所有测试与压测必须使用独立临时 `--home` 与随机端口，**严禁**在未获用户明确割接授权前修改生产 `~/.paseo/` 或中断运行中的 Node `Paseo Daemon`（`127.0.0.1:6767`）；最新上游只读对照副本位于 `/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/`（当前 v0.21.0），宿主机历史安装 `/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/`（v0.18.2）与 `agy` CLI 仅作只读契约对照，严禁修改或消耗真实外部模型配额。

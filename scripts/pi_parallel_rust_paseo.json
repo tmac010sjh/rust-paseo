@@ -3,11 +3,11 @@
   "workspace": "/home/ubuntu/ws/project/rust-paseo",
   "backend": "pi",
   "client": "pi",
-  "provider": "xc",
-  "model": "gpt-6.1-sol",
+  "provider": "a-xc",
+  "model": "gpt-6.3-astra",
   "thinking": "max",
   "paseo_mode": "",
-  "lock_model": true,
+  "lock_model": false,
   "max_parallel": 8,
   "max_rounds": 0,
   "round_timeout_sec": 3600,
@@ -103,7 +103,7 @@
       "pre_research_cap_pct": 40,
       "goal": "对照 @getpaseo/server/.../agent/providers/pi 在 crates/paseo-providers 中实现高并发 `pi` Provider：\n1. 统一 AgentProvider trait 与 PiProvider 实现：拉起 `pi`（兼容 --provider/--model/--thinking/--mode json/rpc、PI_OFFLINE=1、工作目录与环境注入）；\n2. 流式事件翻译为标准 Paseo timeline items（text/thinking/tool_call/tool_result/error/turn_end）并支持实时取消/优雅终止/进程组清理；\n3. Singleflight Provider 目录刷新缓存（避免 1 小时报错 336 次与重复 spawn pi）；\n4. 用 fake pi 脚本完成全套流式、工具调用、异常退出、取消、并发多会话集成测试。",
       "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-2a-provider-pi cargo test -p paseo-providers",
-      "extra_instructions": "务必校验 inspect 返回的 provider/model/thinking 三元组与原版 Paseo 完全一致（如 pi / xc/gpt-6.1-sol / max）。"
+      "extra_instructions": "务必校验 inspect 返回的 provider/model/thinking 三元组与原版 Paseo 完全一致（如 pi / a-xc/gpt-6.3-astra / max）。"
     },
     {
       "id": "rp-2b-provider-claude-codex",
@@ -208,7 +208,7 @@
         "rp-3a-daemon-ws-core",
         "rp-3c-rust-cli"
       ],
-      "pre_research_cap_pct": 80.0,
+      "pre_research_cap_pct": 85.0,
       "goal": "完善 crates/paseo-daemon 与 crates/paseo-cli 的生产级托管能力：\n1. `paseo.pid` 锁文件、结构化 JSON 日志与 10 MiB 自动轮转；\n2. SIGTERM/SIGINT 优雅停机、断电恢复（自动标记残留 running 会话并清理孤儿进程）；\n3. 内置运行时健康指标端点与定时 `creations/` TTL 垃圾回收任务。",
       "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3d-daemon-lifecycle-supervisor cargo test -p paseo-daemon -p paseo-cli",
       "extra_instructions": "全套测试在临时目录运行，验证启停、重启恢复与日志轮转。"
@@ -226,7 +226,7 @@
         "rp-3b-daemon-relay-bridge",
         "rp-3c-rust-cli"
       ],
-      "pre_research_cap_pct": 75.0,
+      "pre_research_cap_pct": 85.0,
       "goal": "编写自动化跨语言兼容性验收套件（tests/e2e_node_compat.mjs）：\n1. 启动隔离临时端口的 rust-paseo Daemon；\n2. 使用本机真实 `@getpaseo/client` 与原版 Node `paseo` CLI 连接 rust-paseo，执行 status/project/workspace/run/inspect/logs/send/stop/archive 全闭环；\n3. 同时验证 `rust-paseo` CLI 连接原版协议格式完全无误，输出结构化兼容验收报告。",
       "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4a-node-client-compat-e2e cargo test --workspace && node tests/e2e_node_compat.mjs",
       "extra_instructions": "严禁连接宿主机 6767 端口，必须使用随机临时端口与临时 --home。"
@@ -244,7 +244,7 @@
         "rp-3c-rust-cli",
         "rp-3d-daemon-lifecycle-supervisor"
       ],
-      "pre_research_cap_pct": 80.0,
+      "pre_research_cap_pct": 85.0,
       "goal": "构建真实高并发压测基准（scripts/bench_high_concurrency.py）并对 rust-paseo 进行 release 级性能优化：\n1. 模拟 50 并发长连接 + 每秒 20 次短连接 CLI 轮询（logs/inspect/project ls/workspace ls）+ 10 活跃流式 mock Agent；\n2. 同口径对比原版 Node Paseo 与 `rust-paseo --release` 的 P50/P99 延迟、吞吐、CPU% 与 RSS；\n3. 达标目标：P99 < 50ms、0 超时/0 崩溃、空闲 RSS < 35 MiB、CLI 冷启动 < 15ms，并将实测对比写入 perf_gain / mem_reduction / metrics_note。",
       "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4b-high-concurrency-bench cargo build --release && python3 -B scripts/bench_high_concurrency.py --quick",
       "extra_instructions": "隔离端口与临时目录跑压测，绝不影响宿主机生产 Paseo。",
@@ -284,8 +284,9 @@
       "auto_wake_on_any_done": true,
       "swarm_enabled": false,
       "goal": "作为 rust-paseo 常驻主干集成者，监听所有已完成（done）的子项目分支（pi-dev/<id>），按依赖拓扑顺序安全合并至集成主干，解决 Cargo.toml/Cargo.lock 与跨 crate 接口冲突，执行全 workspace `cargo test --workspace` 与 clippy 门禁通过后提交留存。",
-      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main cargo test --workspace",
-      "extra_instructions": "只合入已 done 且独立测试通过的分支；严禁强制 push 或回滚他人已提交成果。"
+      "verify_cmd": "CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main exec python3 /home/ubuntu/ws/project/rust-paseo/scripts/verify_workspace.py",
+      "verify_timeout_sec": 3120,
+      "extra_instructions": "只合入已 done 且独立测试通过的分支，严禁强制 push 或回滚他人已提交成果。本地长命令先检查同一工作树已有进程，避免重复构建。预计超过 480 秒的命令在后台运行，日志、PID 和退出码存入任务专属 target，每次等待不超过 180 秒再检查进度。核实退出码后再交接，保留监督器独立验收。"
     },
     {
       "id": "ops-dispatch-guardian",
@@ -415,6 +416,88 @@
       "swarm_cooldown_rounds": 3,
       "extra_instructions": "以新增provider_catalog模块及专属测试为主，只做最小dispatch/lib接线；不修改rp-3h正在升级的workspace/归档/队列/Provider切换逻辑。不合入未done来源。目录修复交付后等待监督器独立验收与集成，完整官方页面验收归rp-4c。",
       "thinking": "max"
+    },
+    {
+      "id": "rp-3j-directory-subscriptions-and-prompt-limit",
+      "name": "补齐目录订阅与放宽初始 Prompt 上限（解阻官方侧边栏无会话）",
+      "short_name": "目录订阅+Prompt上限",
+      "goal": "修复实机部署 SJC 暴露的两个生产阻塞问题（基于最新 main 1140c80）：\n1) 官方 app.paseo.sh（v0.21.2）及客户端连接主机后侧边栏不显示已有会话：客户端调用 fetch_workspaces_request / fetch_agents_request 时固定携带 subscribe: { subscriptionId }，而 crates/paseo-daemon/src/dispatch.rs（第 2446、2512、2641 行）的 reject_subscriptions(request) 直接返回 UNSUPPORTED（Directory subscriptions and incremental sync are not integrated yet），导致页面始终空白。\n   - 先查阅 docs/prd/ 及官方 @getpaseo/* v0.21.x 协议（crates/paseo-protocol/src/schema.json 与现有 ownedSubscriptions / session_context 机制），创建 docs/prd/rp-3j-directory-subscriptions-and-prompt-limit.md 并更新 docs/LEDGER.md。\n   - 完整实现 fetch_workspaces_request 与 fetch_agents_request 的 subscribe（含 subscriptionId 回执、subscription.release.request 释放、以及 workspace/agent 创建、状态变更、标题更新、归档/删除时的目录订阅推送事件），并正确处理 sync（或按官方协议契约返回合法响应与 directorySync 能力位），不再对合法的客户端订阅请求返回 UNSUPPORTED。\n   - 同步核对 workspace.label.list.request 等同类目录订阅请求，确保官方侧边栏加载全链路零 UNSUPPORTED 报错。\n2) 放宽 crates/paseo-daemon/src/dispatch.rs（约第 1282 行）初始 prompt 的 16384 字节硬限制：真实 agent-swarm/并行开发任务的初始 prompt 常在 16KB–128KB，目前被拒返回 INVALID_REQUEST（Initial prompt must contain 1..16384 text bytes）。将其提升到与官方 Node Paseo 一致的有界上限（例如 1 MiB / 1048576 bytes，仍保留空串拒绝、UTF-8 与单帧上限防护），并补齐正反例单测。\n3) 补齐端到端验证：除了 Rust 单测/集成测试外，在隔离临时 home 上预创建已有 project/workspace/agent，用真实官方 app.paseo.sh（Playwright，直连与隔离 Relay）验证新连入的浏览器客户端无需重新新建即可在侧边栏直接列出已有 workspace 与会话，且新增/状态变化能实时更新，页面零 UNSUPPORTED 报错。\n4) 按仓库规范执行 cargo fmt --check、cargo clippy 及 cargo test（固定 CARGO_INCREMENTAL=0、CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3j-directory-subscriptions-and-prompt-limit、RUST_TEST_THREADS=1、-j 1），在工作树分支清晰 commit；禁止修改生产 ~/.paseo、6767 或生产 Relay。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3j-directory-subscriptions-and-prompt-limit RUST_TEST_THREADS=1 cargo test --locked -p paseo-daemon -j 1",
+      "weight": 1.0,
+      "wave": 11,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "branch": "pi-dev/rp-3j-directory-subscriptions-and-prompt-limit",
+      "max_rounds": 0,
+      "depends_on": [],
+      "swarm_enabled": true,
+      "swarm_always": false,
+      "swarm_perf_mode": false,
+      "swarm_max_cycles": 0,
+      "swarm_cooldown_rounds": 3,
+      "extra_instructions": "重点彻底解决 app.paseo.sh 新连入客户端通过 fetch_workspaces_request / fetch_agents_request(subscribe) 渲染已有会话列表与实时更新的问题，以及放宽 16384 字节 initial prompt 限制；同时兼容带与不带 subscribe 的 CLI/SDK 请求。",
+      "thinking": "max"
+    },
+    {
+      "id": "rp-3k-frame-codecs-negotiation",
+      "name": "v0.21 frameCodecs 协商与受保护帧编解码",
+      "short_name": "frameCodecs能力",
+      "goal": "在 Wave 11 独立补齐官方 @getpaseo/* v0.21.0 的 frameCodecs 协商/编解码能力，基于 pi-dev/merge-integration-main。先新增 docs/prd/rp-3k-frame-codecs-negotiation.md 并更新 docs/LEDGER.md 和版本化 scripts/pi_parallel_rust_paseo.json 的本任务配置，保留其他配置；按上游 Node v0.21.0 源码冻结 hello/server_info/frame 编码合同，再实现。只处理 frameCodecs，不实现路由隧道、脚本隧道、插件或语音。必须核实 deflate-raw 与 opcode 0x31 是否属于本能力及其实际压缩/分片/加密顺序；不能由 binaryCiphertext 或单纯二进制 WS 帧推断支持。仅在真实端到端实现后宣告 feature。用隔离临时 home、随机回环端口和合成帧验证新旧客户端协商、未协商回退、文本/二进制边界、压缩/分片、坏帧、预算和关闭/取消；不连生产 6767/Relay、外网或真实模型，不读凭据。实现与测试限于 Protocol/Daemon/Relay 必要接线及本任务 PRD/台账/配置，避免改 rp-3j 目录订阅逻辑；遇共享 dispatcher 冲突采用最小接线。完成整工作区 cargo test、严格 clippy、fmt，CARGO_INCREMENTAL=0、独立磁盘 target/wt-rp-3k-frame-codecs-negotiation，固定提交并交接脱敏证据。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3k-frame-codecs-negotiation RUST_TEST_THREADS=1 cargo test --locked --workspace -j 1",
+      "weight": 1.0,
+      "wave": 10,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "branch": "pi-dev/rp-3k-frame-codecs-negotiation",
+      "max_rounds": 0,
+      "depends_on": [],
+      "swarm_enabled": true,
+      "swarm_always": false,
+      "swarm_perf_mode": false,
+      "swarm_max_cycles": 0,
+      "swarm_cooldown_rounds": 3,
+      "extra_instructions": ""
+    },
+    {
+      "id": "rp-3l-workspace-script-tunnels",
+      "name": "v0.21 workspace script tunnel 生命周期兼容",
+      "short_name": "脚本隧道能力",
+      "goal": "在 Wave 11 独立补齐官方 @getpaseo/* v0.21.0 workspace.script.tunnel.open/close 与 workspaceScriptTunnels 能力，基于 pi-dev/merge-integration-main。先新增 docs/prd/rp-3l-workspace-script-tunnels.md 并更新 docs/LEDGER.md 和版本化 scripts/pi_parallel_rust_paseo.json 的本任务配置，保留其他配置；只读对照上游 Node v0.21.0 的请求/响应、授权、脚本执行、隧道建立/关闭和错误语义后实现，不能猜协议、伪造响应或过早宣告 feature。范围限脚本隧道，不实现 frameCodecs、路由隧道、插件或语音。必须限制 workspace 身份/路径、命令与资源预算、生命周期、并发和关闭清理；禁止 shell 拼接与越界访问。使用隔离临时 home、临时 workspace、随机回环端口及本地合成 peer，验证未授权/坏输入无副作用、open/close、重复/并发、超时/取消、断线和重启边界；不访问外网、生产 6767/Relay 或真实模型，不读凭据。实现与测试限于 Daemon/Protocol 及必要测试、本任务 PRD/台账/配置，避免改 rp-3j 目录订阅逻辑；共享 dispatch.rs 只做最小 route 接线。完成整工作区 cargo test、严格 clippy、fmt，CARGO_INCREMENTAL=0、独立磁盘 target/wt-rp-3l-workspace-script-tunnels，固定提交并交接脱敏证据。",
+      "verify_cmd": "CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-3l-workspace-script-tunnels exec python3 /home/ubuntu/ws/project/rust-paseo/scripts/verify_workspace.py",
+      "verify_timeout_sec": 3120,
+      "weight": 1.0,
+      "wave": 10,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "branch": "pi-dev/rp-3l-workspace-script-tunnels",
+      "max_rounds": 0,
+      "depends_on": [],
+      "swarm_enabled": true,
+      "swarm_always": false,
+      "swarm_perf_mode": false,
+      "swarm_max_cycles": 0,
+      "swarm_cooldown_rounds": 3,
+      "extra_instructions": "本地长命令先检查同一工作树已有进程，避免重复构建。预计超过 480 秒的命令在后台运行，日志、PID 和退出码存入任务专属 target，每次等待不超过 180 秒再检查进度。核实退出码后再交接，保留监督器独立验收。"
+    },
+    {
+      "id": "rp-1f-pty-pid-handoff",
+      "name": "修复 PTY 取消创建测试偶发读取空 PID",
+      "short_name": "PTY 取消测试",
+      "goal": "按核心 PRD §3.2，先在独立分支补 docs/prd/rp-1f-pty-pid-handoff.md 和 docs/LEDGER.md 本任务条目，同步 scripts/pi_parallel_rust_paseo.json 自身条目并保留其他任务。仅修 crates/paseo-pty/tests/terminal.rs 的 cancelled_create_remains_owned_until_manager_shutdown。现有测试看见 child.pid 创建就取消，可能早于写完。用有界的完整 PID 发布信号协调取消，保留 abort、shutdown 与进程已回收断言。不得靠固定睡眠、忽略失败或放宽断言过关，不改生产实现。用临时 HOME 和独立磁盘 target，CARGO_INCREMENTAL=0、单编译任务，验证延迟写入并重复运行该用例，跑完整 paseo-pty 测试、严格 Clippy 和 fmt，交接结果。",
+      "verify_cmd": "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/ubuntu/ws/project/rust-paseo/target/wt-rp-1f-pty-pid-handoff RUST_TEST_THREADS=1 cargo test --locked -p paseo-pty -j 1",
+      "weight": 1.0,
+      "wave": 10,
+      "worktree": true,
+      "worktree_sync_uncommitted": false,
+      "branch": "pi-dev/rp-1f-pty-pid-handoff",
+      "max_rounds": 0,
+      "depends_on": [],
+      "swarm_enabled": true,
+      "swarm_always": false,
+      "swarm_perf_mode": false,
+      "swarm_max_cycles": 0,
+      "swarm_cooldown_rounds": 3,
+      "extra_instructions": ""
     }
   ],
   "dep_merge_refs": [
@@ -423,5 +506,6 @@
   ],
   "max_auto_unblock_retries": 2,
   "swarm_strategy": "auto",
-  "swarm_reuse_target_cache": true
+  "swarm_reuse_target_cache": true,
+  "model_idle_timeout_sec": 180
 }

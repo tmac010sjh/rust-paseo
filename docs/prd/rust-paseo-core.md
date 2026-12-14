@@ -96,7 +96,12 @@
 - **2026-12-13 核心兼容版收口与 Wave 11 剥离决议（方案 A，用户授权）**：
   - `rp-3h-latest-v021-compat`（固定提交 `8308467`，详见其专属 PRD §67）按已实测并真实开放的核心 v0.21.0 能力收口合入：Relay v0.21.0 `binaryCiphertext`、v0.21.0 Protocol Schema + v0.18.2 向下兼容、`fetch_workspace`、`workspaceArchiveList`、`archivedAgentsFilter`、`ownedSubscriptions`、`connectedClients`、`agentMessageQueue`、`nonAgentMessageQueue`、`daemonPasswordManagement`、`providerSwitching`（含 `expectedProvider` 防陈旧写与崩溃安全 redo）。
   - `rp-4c-cutover-readiness-pack`（固定提交 `dc0a147`）合入 `rp-3i` 与 `rp-3h` 后，同步修复官方 `app.paseo.sh`（v0.21.2）实测发现的终端 `defaultColors` / `palette` 兼容与 `workspaceTerminals`/`terminal-restore-modes`/`terminal-size-ownership` 能力宣告，在 direct 与 protected Noise E2EE Relay 双模式下 100% 通过官方页面 6 步全生命周期（项目添加、Agent 创建、流式对话、终端命令执行与 `59 136 → 40 90` 窗口缩放、运行中中断与归档、重载重连），全量合入 `pi-dev/merge-integration-main`（`ff0aa60`）。
-  - 未开放的长尾特性（公开 `timelineRewindOperations`、完整 Claude 子 Agent 卡片/跨 turn 后台生命周期、`discoveryQuery`、`daemonToolsConfig`、`toolPolicyEvaluation`、可选 `workspaceScriptTunnels`/`frameCodecs`/`routedNetworkTunnel`）严格保持 `feature=false` 不虚报，归入后续 Wave 11 可选增强。
+  - 未开放的长尾特性（公开 `timelineRewindOperations`、完整 Claude 子 Agent 卡片/跨 turn 后台生命周期、`discoveryQuery`、`daemonToolsConfig`、`toolPolicyEvaluation`、可选 `routedNetworkTunnel`）严格保持 `feature=false` 不虚报。
+- **2026-12-14 Wave 11 增强与全量收口（24/24 代码子任务合入 `main`）**：
+  - `rp-3j-directory-subscriptions-and-prompt-limit`（`67e8e6b`）：补齐目录快照/订阅/释放（解决 `app.paseo.sh` 新连入客户端侧边栏空白）并将初始 Prompt 有界上限从 16 KiB 放宽至 1 MiB（`directorySync` 仍保持关闭）。
+  - `rp-3k-frame-codecs-negotiation`（`bcddc26`）：实现 v0.21 `frameCodecs`（`deflate-raw` / opcode `0x31`）与 `binaryChunkingV1` 在直连与受保护 Relay 上的协商、分片与旧版回退，通过 Node 对拍与全量回归。
+  - `rp-3l-workspace-script-tunnels`（`1b72070`）：实现 v0.21 `workspace.script.tunnel.open/close` 与授权策略边界（`workspaceScriptTunnels` 仅对已授权配置会话宣告），通过离线 v0.21 SDK 回归。
+  - `rp-1f-pty-pid-handoff`（`4c3cc1b`）：修复 `paseo-pty` 取消创建测试偶发读取空 PID 竞态，不改生产实现。
 
 ### 5.3 割接前未决事项
 - 正式将宿主机 `127.0.0.1:6767` 从 Node Paseo 切换至 `rust-paseo` 前，需由用户单独确认灰度切换窗口与回滚预案（本阶段仅构建、对拍验证与隔离实测，不触碰生产 Daemon）。

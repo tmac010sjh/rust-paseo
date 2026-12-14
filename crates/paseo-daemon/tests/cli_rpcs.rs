@@ -53,7 +53,7 @@ for line in sys.stdin:
             log("prompt", text=text)
             emit({"type": "response", "id": msg["id"], "command": kind, "success": True, "data": {"agentInvoked": True}})
             emit({"type": "message_start", "message": {"role": "assistant", "content": []}})
-            emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "ok:" + text}})
+            emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "ok:" + (text if len(text) < 8192 else "long prompt received")}})
             emit({"type": "agent_end", "willRetry": False, "messages": []})
             emit({"type": "agent_settled"})
         else:
@@ -436,6 +436,86 @@ async fn worktree_workspace_provisioning_creates_real_git_worktree() {
         .await;
     assert_eq!(pr["type"], "rpc_error");
     assert_eq!(pr["payload"]["code"], "INTERNAL_ERROR");
+    dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn long_initial_prompts_reach_pi_and_remain_readable() {
+    let home = TempDir::new().unwrap();
+    let cwd = TempDir::new().unwrap();
+    let dispatcher = open_with_probe_peers(home.path()).await;
+    for (index, text) in ["é".repeat(64 * 1024), "a".repeat(1024 * 1024)]
+        .into_iter()
+        .enumerate()
+    {
+        let id = format!("00000000-0000-4000-8000-{index:012}");
+        let created = dispatcher
+            .dispatch(json!({
+                "type":"agent.create.request", "requestId":"create", "agentId":id,
+                "config":{"provider":"pi","cwd":cwd.path()},"initialPrompt":text
+            }))
+            .await;
+        assert_eq!(created["type"], "agent.create.response", "{created}");
+        let finished = dispatcher.dispatch(json!({"type":"wait_for_finish_request","requestId":"wait","agentId":id,"timeoutMs":5000})).await;
+        assert_eq!(finished["payload"]["status"], "idle", "{finished}");
+        // A canonical page beginning at the prompt returns that row on its own.
+        let page = dispatcher.dispatch(json!({
+            "type":"fetch_agent_timeline_request","requestId":"history","agentId":id,
+            "direction":"after","projection":"canonical","limit":1,
+            "cursor":{"epoch":dispatcher.dispatch(json!({"type":"fetch_agent_timeline_request","requestId":"tail","agentId":id,"limit":1})).await["payload"]["epoch"],"seq":0}
+        })).await;
+        assert_eq!(
+            page["type"], "fetch_agent_timeline_response",
+            "{}",
+            page["payload"]["code"]
+        );
+        let saved = page["payload"]["entries"][0]["item"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            saved == text,
+            "canonical text differs ({} bytes)",
+            saved.len()
+        );
+    }
+    let log = std::fs::read_to_string(home.path().join("peer.jsonl")).unwrap();
+    let prompts: Vec<_> = log
+        .lines()
+        .filter_map(|line| {
+            let value: Value = serde_json::from_str(line).unwrap();
+            (value["kind"] == "prompt").then(|| value["text"].as_str().unwrap().len())
+        })
+        .collect();
+    assert_eq!(prompts, [128 * 1024, 1024 * 1024]);
+    dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn invalid_initial_prompts_fail_before_allocating_agents_or_workspaces() {
+    let home = TempDir::new().unwrap();
+    let cwd = TempDir::new().unwrap();
+    let dispatcher = open_with_probe_peers(home.path()).await;
+    for text in [
+        String::new(),
+        format!("{}a", "é".repeat(512 * 1024)),
+        "\u{1}".repeat(512 * 1024),
+    ] {
+        let response = dispatcher.dispatch(json!({
+            "type":"agent.create.request","requestId":"invalid","config":{"provider":"pi","cwd":cwd.path()},"initialPrompt":text
+        })).await;
+        assert_eq!(response["payload"]["code"], "INVALID_REQUEST", "{response}");
+        let compound = dispatcher
+            .dispatch(json!({
+                "type":"workspace.create.request","requestId":"compound",
+                "source":{"kind":"directory","path":cwd.path()},
+                "agent":{"config":{"provider":"pi","cwd":cwd.path()},"initialPrompt":text}
+            }))
+            .await;
+        assert_eq!(compound["payload"]["code"], "INVALID_REQUEST", "{compound}");
+    }
+    assert!(dispatcher.storage().agents.list_all().is_empty());
+    assert!(dispatcher.storage().workspaces.list_active().is_empty());
+    assert!(!home.path().join("peer.jsonl").exists());
     dispatcher.shutdown().await;
 }
 
