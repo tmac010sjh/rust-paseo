@@ -171,3 +171,16 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r10-clippy.log` | `464ef31605d81fdb2bca9766e892a7390067bfd8e5a1a19a84b3709a0fbdca33` |
 | `r10-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `r10-preflight.log` | `47cad53910be925e8c263bede5a3e1693ce3d102b5dfbc240135ac9b8e871f2b` |
+
+第十轮阶段预检所用 target 规模超过主机巡检预算。巡检第 1013–1015 轮保留正在验证的约 26.1 GB 本任务 target。该区间未发现巡检清除了本任务产物。最终全工作区重跑前先重建缓存并独立验证，不能以文件存在作为复用的唯一依据。
+
+首次全量运行 331.422 秒后退出 101，Cargo 检查耗时 0.16 秒，无重新编译。已完成的 91 组共 747 项通过、1 项失败、1 项默认忽略。`paseo-pty/tests/terminal.rs:759` 的 `cancelled_create_remains_owned_until_manager_shutdown` 解析 `child.pid` 时收到 `ParseIntError { kind: Empty }`。该用例仅等待文件出现，随后关闭终端并读取 PID，文件出现和内容写入之间可能存在时序差异。使用同一测试程序单独复跑该用例通过，整条命令耗时 0.156 秒。未修改 PTY 或跳过该用例。
+
+按原验收命令完整重跑退出 0，总耗时 489.799 秒。123 组共 884 项通过、0 失败、0 过滤，含上述 PTY 用例、2 项隧道单元测试和 9 项默认隧道集成测试。唯一默认忽略的官方 v0.21 SDK 对照已在 10 项专项中通过，分别验证了启用与禁用策略的 daemon。随后在相同环境执行 `cargo test --locked --workspace -j 1 --no-run`，退出 0。按 `r10-reuse.status` 起止毫秒数计算，耗时 0.275 秒。列出的 114 个程序与完整重跑逐一相同，未重新编译或等待锁。运行时性能和 RSS 未测。
+
+| 完整重跑或边界诊断日志 | SHA-256 |
+| --- | --- |
+| `r10-workspace.log`（PTY 间歇失败的首次运行） | `7c2d4686b4c373f41a443f257a8e16db570f65c3c4e37b8e2d50aac8713f96c4` |
+| `r10-pty.log`（单独通过的 PTY 重跑） | `8563340dec6ffc82e2f29ae80be8956439c371bba3fb2fc82b4d1cf553f192f4` |
+| `r10-retest.log`（完整重跑 123 组通过） | `e795916d72fe099bfaebc84107e88a6b5bc56c60ca63e5ef4aab2bdb11ff39c4` |
+| `r10-reuse.log`（复核全部测试程序可重用） | `6d503379af8ed94fe670d6d5a266a01ce4b6fd72666794d820b68d6f954e9d69` |
