@@ -203,3 +203,19 @@ Rust 实现固定在 `622ff7b201f7c0f959f8c354abd4b9793b267f60`。含最终 SDK 
 | `r11-sdk.log` | `b103d9a2ad707bf4f949d81fcaa9db7e34729245cec778779d719b5614766485` |
 | `r11-clippy.log` | `fd9264ee3243e1a8565f4f1675a69f7f623b18f49879aa4b2cf339dd541ebe43` |
 | `r11-reuse.log` | `b77bf3e1b0c5f2596b7d0d81a69466da03ddf9abadf69b4132e12d689fbfa470` |
+
+### 第十二轮专项与首次工作区检查
+
+测试提交 `bbfcae0f7538ba26d9c2c79b084ba2b3239191fa`。上轮外层失败的子代理用例在原 Daemon 测试程序中用 `--exact` 串行执行 8 次，均通过，单次 2.13–4.00 秒。原报告仅给出 `native-completion` 阶段和通用错误类型，该阶段有多次等待，无法据此确定原因。用例、Node 对照、合成 peer 和等待时限与基线相同。新增的脚本订阅回归与官方 v0.21.0 SDK 对照均通过，专项合计 11 项，0 失败、0 忽略，用时 8.71 秒。单独再跑新增回归 5 次全部通过。严格工作区 Clippy 和 fmt 均退出 0，Cargo 仍报告 `paseo-providers` 的既有清单警告。
+
+首次完整命令在 95.630 秒后退出 101。已执行的 11 组共 257 项通过，1 项失败。子代理用例及 2 项隧道单元测试均通过。失败发生在 `prompt_identity_tests.rs:513`，`promote_queue` 返回 `Provider process limit reached`。该测试设定一个进程名额，`idle()` 只等存储状态退出 running，`provider_runs.rs` 在 `finish_run` 返回后释放名额并调度自动出队。单独复跑原用例 0.62 秒通过。该现象与时序有关的可能性仍在，未修改 Provider、队列及相关测试。版本化配置移除本任务后与基线逐项相同，验收命令未变。
+
+| 专属 target 日志 | SHA-256 |
+| --- | --- |
+| `r12-child.log` | `8a476aebfecb939cd2b68f1fd3a14ee1ddd3d6e4a90bce6f0f1fa700184f1efd` |
+| `r12-sdk.log` | `73026952a96934555f5c86e286e50da900cf54414dff076d7feb515b11cefd30` |
+| `r12-release.log` | `49043ed9cc71080ba63110012a45bdddbb3f60a73a1be9cccd72ecbfb41b38dc` |
+| `r12-clippy.log` | `13db581730fd468248e5dbf7e868ed2ce89edbd19f60b9636b505d485231e6de` |
+| `r12-fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `r12-workspace.log` | `62453f06271b10722532d19b227c0daf954c0136dfe143620910b56163dbc661` |
+| `r12-queue.log` | `3aaa8dd584cc8f532f39e3a73f75dab5e2734f235677699139b6cfa9f6a134b0` |
