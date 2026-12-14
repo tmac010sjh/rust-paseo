@@ -562,6 +562,84 @@ async fn rejected_auth_identity_config_and_malformed_inputs_do_not_launch() {
 }
 
 #[tokio::test]
+async fn denied_requests_neither_probe_a_live_service_nor_interrupt_an_open_stream() {
+    let f = Fixture::new();
+    let server = f.serve().await;
+    let mut owner = connect(&server, true).await;
+    let mut guest = connect(&server, false).await;
+    let started = f.start(&mut owner).await;
+    assert_eq!(
+        rpc(&mut guest, call("tunnel.open")).await["code"],
+        "access_denied"
+    );
+    for (field, value) in [
+        ("host", json!("127.0.0.1")),
+        ("port", started["port"].clone()),
+        ("providerId", json!("🦀".repeat(129))),
+    ] {
+        let mut invalid = call("tunnel.open");
+        invalid[field] = value;
+        assert_eq!(rpc(&mut owner, invalid).await["code"], "INVALID_REQUEST");
+    }
+    let mut other = call("tunnel.open");
+    other["workspaceId"] = json!("other");
+    assert_eq!(
+        rpc(&mut owner, other).await["error"],
+        "Workspace not found: other"
+    );
+    let mut unknown = call("tunnel.open");
+    let provider = "🦀".repeat(128);
+    unknown["providerId"] = json!(provider);
+    assert_eq!(
+        rpc(&mut owner, unknown).await["error"],
+        format!("Unknown tunnel provider: {provider}")
+    );
+    assert_eq!(rpc(&mut owner, call("list")).await["scripts"][0], started);
+
+    let opened = rpc(&mut owner, call("tunnel.open")).await;
+    let mut stream = TcpStream::connect(address(&opened)).await.unwrap();
+    // TCP accept order includes the successful readiness probe. Counting on
+    // the forwarded stream makes any earlier probe visible without a sleep.
+    async fn check_connections(stream: &mut TcpStream) {
+        stream.write_u8(b'?').await.unwrap();
+        assert_eq!(
+            timeout(Duration::from_secs(3), stream.read_u32())
+                .await
+                .unwrap()
+                .unwrap(),
+            2
+        );
+    }
+    check_connections(&mut stream).await;
+    assert_eq!(
+        rpc(&mut guest, call("tunnel.close")).await["code"],
+        "access_denied"
+    );
+    for field in ["providerId", "host"] {
+        let mut invalid = call("tunnel.close");
+        invalid[field] = json!("loopback");
+        assert_eq!(rpc(&mut owner, invalid).await["code"], "INVALID_REQUEST");
+    }
+    check_connections(&mut stream).await;
+    assert_eq!(
+        rpc(&mut owner, call("list")).await["scripts"][0],
+        opened["script"]
+    );
+    assert_eq!(
+        rpc(&mut owner, call("tunnel.close")).await["script"],
+        started
+    );
+    assert_eq!(
+        timeout(Duration::from_secs(3), stream.read(&mut [0]))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn removed_config_only_projects_a_service_while_it_is_running() {
     let f = Fixture::new();
     let server = f.serve().await;

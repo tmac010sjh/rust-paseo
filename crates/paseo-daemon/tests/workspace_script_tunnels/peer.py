@@ -27,17 +27,21 @@ with socket.socket() as server:
     with open('ready' if name == 'web' else 'ready-api', 'w', encoding='ascii') as ready:
         ready.write(str(port))
     clients = set()
+    accepted = 0
     prefix = b'echo-' if name == 'web' else b'api-'
     while True:
         readable, _, _ = select.select([server, *clients], [], [])
         for stream in readable:
             if stream is server:
                 clients.add(server.accept()[0])
+                accepted += 1
                 continue
             data = stream.recv(128)
             if data == b'exit':
                 raise SystemExit(17)
-            if data:
+            if data == b'?':
+                stream.sendall(accepted.to_bytes(4, 'big'))
+            elif data:
                 stream.sendall(prefix + data)
             else:
                 clients.remove(stream)
