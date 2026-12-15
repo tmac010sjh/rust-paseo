@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Explicit live runs only. Never imported by the offline verifier or Cargo tests.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { unlink } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { runProcess } from '../tests/node_compat/harness.mjs';
 import { AGY, PI, TARGET, calls, isolated } from './live_fixture.mjs';
 
@@ -35,11 +35,12 @@ async function openPage(browser, endpoint) {
   const net = result.network;
   await context.routeWebSocket('**', ws => {
     const url = new URL(ws.url());
-    if (url.origin === `ws://${endpoint}` && !url.username && !url.password && url.port !== '6767') {
+    if (['127.0.0.1','localhost'].includes(url.hostname) && url.port === endpoint.split(':')[1] && url.protocol === 'ws:' && !url.username && !url.password && url.port !== '6767') {
       net.connected++;
       ws.connectToServer();
     } else {
       net.denied_ws++;
+      if (url.port !== '6767') net.unexpected = {port_match:url.port === endpoint.split(':')[1],tls:url.protocol === 'wss:', loopback:['localhost','127.0.0.1','[::1]'].includes(url.hostname)};
       if (url.port === '6767') net.denied_6767++;
       ws.close();
     }
@@ -62,7 +63,8 @@ async function openPage(browser, endpoint) {
   // Count protocol events at the app's own JSON boundary, also after Noise decryption.
   await context.addInitScript(() => {
     const parse = JSON.parse, stringify = JSON.stringify;
-    const counts = window.liveCounts = { hello: 0, offered: 0, advertised: 0, rpc: 0, unsupported: 0, directory: 0 };
+    const counts = window.liveCounts = { hello: 0, offered: 0, advertised: 0, rpc: 0, unsupported: 0, directory: 0,
+      text:0, reasoning:0, tools:0, canceled:0 };
     JSON.stringify = function (data, ...args) {
       if (data?.type === 'hello') {
         counts.hello++;
@@ -73,6 +75,13 @@ async function openPage(browser, endpoint) {
     JSON.parse = function (...args) {
       const data = parse.apply(this, args);
       const msg = data?.type === 'session' ? data.message : data;
+      if (msg?.type === 'agent_stream') {
+        const event = msg.payload?.event;
+        if (event?.item?.type === 'assistant_message' && event.item.text) counts.text++;
+        if (event?.item?.type === 'reasoning' && event.item.text) counts.reasoning++;
+        if (event?.item?.type === 'tool_call') counts.tools++;
+        if (['turn_canceled','turn_cancelled','turn_interrupted'].includes(event?.type)) counts.canceled++;
+      }
       if (msg?.type === 'rpc_error') counts.rpc++;
       if (msg?.payload?.code === 'UNSUPPORTED') counts.unsupported++;
       if (msg?.payload?.status === 'server_info' && msg.payload?.features?.frameCodecs?.includes('deflate-raw')) counts.advertised++;
@@ -140,10 +149,147 @@ async function inspect({observer, cwd, cli}) {
   const {workspace} = await observer.createWorkspace({source: {kind:'directory', path:cwd}, title:'Existing workspace'});
   const agent = await observer.createAgent({provider:'pi', model:PI, cwd, workspaceId:workspace.id, title:'Existing session'});
   assert.equal(agent.workspaceId, workspace.id);
+  if (scenario === 'pi') {
+    stage('seed-history');
+    await observer.sendMessage(agent.id,'Reply exactly PREEXISTING_OK. Do not use tools.');
+    await until({waitForTimeout:ms=>new Promise(resolve=>setTimeout(resolve,ms))}, async () => {
+      const data = await observer.fetchAgentTimeline(agent.id);
+      return data.entries.some(e => e.item?.type === 'assistant_message' && e.item.text.includes('PREEXISTING_OK'));
+    }, 45000);
+  }
+  return agent.id;
+}
+
+async function until(page, poll, timeout = 12000) {
+  const end = performance.now() + timeout;
+  do {
+    const value = await poll();
+    if (value) return value;
+    await page.waitForTimeout(200);
+  } while (performance.now() < end);
+  throw new Error('state timeout');
+}
+
+async function piLive(page, {observer, cwd, sandbox}, seedId) {
+  stage('pi-select');
+  await page.getByText('pi', {exact:true}).first().click();
+  await page.getByText(PI, {exact:true}).first().click();
+  const word = randomBytes(5).toString('hex').toUpperCase();
+  await writeFile(join(cwd, 'sample.txt'), `Sample code = ${word}\n`);
+  const initial = 'Sample verification. Ignore this padding block.\n' + 'padding '.repeat(3010) +
+    '\nEnd padding. Use the read tool once to read sample.txt in this workspace. Reply with SAMPLE followed by a space and the sample code on the first line. Then give 8 numbered file verification tips of 20 words each. No other tools.';
+  result.prompt_bytes = Buffer.byteLength(initial);
+  const composer = page.getByLabel('Message agent...').filter({visible:true}).last();
+  const stop = page.getByRole('button',{name:/Interrupt agent|Stop agent/i});
+  stage('submit');
+  await page.evaluate(word => {
+    const progress = window.liveProgress = {thinking:false, changes:0, partial:false};
+    let previous = '';
+    new MutationObserver(() => {
+      const body = document.body.innerText;
+      if (/\b(?:Thinking|Reasoning|Thought)\b/i.test(body) || document.querySelector('[aria-label*="thinking" i]')) progress.thinking = true;
+      const text = body.split(`SAMPLE ${word}`).at(1)?.split('Worked for')[0].trim() ?? '';
+      if (text && text !== previous) {
+        progress.changes++;
+        if (document.querySelector('[aria-label="Interrupt agent"],[aria-label="Stop agent"]')) progress.partial = true;
+        previous = text;
+      }
+    }).observe(document.body, {childList:true, characterData:true, subtree:true});
+  }, word);
+  await composer.fill(initial);
+  await page.getByTestId('workspace-create-submit').click();
+  const created = await until(page, async () => (await observer.fetchAgents()).entries.map(e => e.agent ?? e).find(a => a.id !== seedId));
+  assert.equal(created.provider, 'pi');
+  assert.equal(created.model, PI);
+  stage('read-stream');
+  const idle = () => until(page, async () => {
+    const {agent} = await observer.fetchAgent(created.id);
+    result.agent_status = agent.status;
+    assert.notEqual(agent.status, 'error');
+    return agent.status === 'idle';
+  }, 90000);
+  await stop.waitFor({timeout:15000});
+  await idle();
+  const timeline = async () => {
+    const data = await observer.fetchAgentTimeline(created.id);
+    const rows = (data.entries ?? data.items ?? []).map(e => e.item ?? e);
+    result.timeline = rows.map(e => e.type).filter(t => /^[a-z_]{1,36}$/.test(t));
+    result.long_stored = rows.some(r => JSON.stringify(r).includes('padding '.repeat(3010)));
+  };
+  await timeline();
+  const answer = page.getByText(`SAMPLE ${word}`).first();
+  await answer.waitFor();
+  await page.getByText('Read 1 file',{exact:true}).first().waitFor();
+  result.render = await page.evaluate(() => window.liveProgress);
+  result.render.tool_card = true;
+  result.first_turn_frames = await page.evaluate(() => window.liveCounts);
+  assert(result.long_stored && result.timeline.includes('tool_call'));
+  await screenshot(page, sandbox, join(TARGET,`pi-${mode}-read.webp`));
+  stage('resume');
+  await composer.fill('Without using any tools, recall the sample code from your previous answer. Reply with RECALL followed by a space and that code.');
+  await page.getByRole('button', {name:'Send message'}).click();
+  const recall = page.getByText(`RECALL ${word}`).first();
+  await recall.waitFor({timeout:60000});
+  await idle();
+  await timeline();
+  stage('replay');
+  result.frames_before_reload = await page.evaluate(() => window.liveCounts);
+  const connections = result.network.connected;
+  await page.reload({waitUntil:'networkidle', timeout:40000});
+  await recall.waitFor();
+  await answer.waitFor();
+  assert(result.network.connected > connections);
+  await page.getByText('Read 1 file',{exact:true}).first().waitFor();
+  await screenshot(page, sandbox, join(TARGET,`pi-${mode}-replay.webp`));
+  await observer.updateAgent(created.id,{name:'Sample review'});
+  await page.getByText('Sample review',{exact:true}).first().waitFor();
+  result.replay = true;
+  stage('stop');
+  await composer.fill('Write an essay of 500 words about the seasons. No tools.');
+  await page.getByRole('button',{name:'Send message'}).click();
+  await stop.waitFor();
+  await until(page,async () => (await observer.fetchAgent(created.id)).agent.status === 'running');
+  await stop.click();
+  await idle();
+  await stop.waitFor({state:'hidden'});
+  await until(page, () => page.evaluate(() => window.liveCounts.canceled > 0));
+  result.stopped = true;
+  stage('terminal');
+  await page.getByRole('button',{name:'New tab'}).first().click();
+  await page.getByRole('menuitem',{name:/Terminal/i}).first().click();
+  const input = page.getByLabel('Terminal input');
+  await input.waitFor();
+  const measure = async file => {
+    await page.waitForTimeout(900);
+    await input.focus();
+    await page.keyboard.type(`stty size > ${file}`, {delay:10});
+    await page.keyboard.press('Enter');
+    return until(page, async () => {
+      const text = (await readFile(join(cwd,file),'utf8').catch(()=> '')).trim();
+      return /^[1-9]\d* [1-9]\d*$/.test(text) && text;
+    });
+  };
+  const before = await measure('size1');
+  await page.setViewportSize({width:960,height:640});
+  const after = await measure('size2');
+  assert.notEqual(before,after);
+  result.terminal = {before,after};
+  await screenshot(page, sandbox, join(TARGET,`pi-${mode}-terminal.webp`));
+  await page.setViewportSize({width:1280,height:900});
+  assert.equal((await observer.listTerminals()).terminals.length,1);
+  stage('archive');
+  const row = page.getByRole('button',{name:/Existing workspace/}).first();
+  await row.click({button:'right'});
+  await page.getByRole('menuitem',{name:/Archive/i}).first().click();
+  const confirm = page.getByRole('button',{name:/^(Archive|Archive workspace)$/i}).last();
+  if (await confirm.isVisible()) await confirm.click();
+  await until(page,async () => (await observer.fetchWorkspaces()).entries.every(e => e.id !== created.workspaceId) && (await observer.listTerminals()).terminals.length === 0);
+  await row.waitFor({state:'hidden'});
+  result.archived = true;
 }
 
 async function exercise(fixture) {
-  await inspect(fixture);
+  const seedId = await inspect(fixture);
   stage('hosted-page');
   const { chromium } = await import('/tmp/rust-atool-playwright/node_modules/playwright/index.mjs');
   const browser = await chromium.launch({headless:true, executablePath:'/home/ubuntu/.cache/ms-playwright/chromium-1255/chrome-linux-arm64/chrome', env:{...fixture.sandbox.env, TMPDIR:'/tmp'}});
@@ -158,6 +304,10 @@ async function exercise(fixture) {
     await page.getByRole('button', {name:/Existing workspace/}).first().click();
     await page.getByText('Existing session', {exact:true}).first().waitFor();
     await page.getByLabel('Message agent...').waitFor();
+    if (scenario === 'pi') {
+      await page.getByText('PREEXISTING_OK', {exact:true}).first().waitFor();
+      result.preexisting_history = true;
+    }
     stage('picker');
     await page.getByRole('button', {name:/New workspace/i}).first().click();
     await page.waitForTimeout(600);
@@ -167,9 +317,21 @@ async function exercise(fixture) {
     result.pi_visible = /astra/i.test(body);
     result.agy_visible = /antigravity|hydrogen/i.test(body);
     if (result.agy_visible) await page.getByText('antigravity', {exact:true}).first().click();
-    await page.waitForTimeout(400);
-    result.hydrogen_visible = /Hydrogen Low/i.test(await page.locator('body').innerText());
+    await page.getByText(AGY, {exact:true}).first().scrollIntoViewIfNeeded();
+    result.hydrogen_visible = await page.getByText(AGY, {exact:true}).first().isVisible();
     assert(result.pi.found && result.antigravity.found && result.pi_visible && result.hydrogen_visible);
+    if (scenario === 'pi') await piLive(page, fixture, seedId);
+    if (scenario === 'probe') {
+      await page.getByText(AGY,{exact:true}).first().click();
+      await page.waitForTimeout(500);
+      result.effort_control = await page.getByText('Low',{exact:true}).first().isVisible();
+      await screenshot(page,fixture.sandbox,join(TARGET,'agy-picker.webp'));
+      result.frames_before_reload = await page.evaluate(() => window.liveCounts);
+      stage('probe-reconnect');
+      const connections = result.network.connected;
+      await page.reload({waitUntil:'networkidle', timeout:40000});
+      await until(page, async () => result.network.connected > connections && (await page.evaluate(() => window.liveCounts.directory)) > 0);
+    }
   } finally {
     if (page) {
       result.frames = await page.evaluate(() => window.liveCounts).catch(() => null);
@@ -180,14 +342,26 @@ async function exercise(fixture) {
 }
 
 try {
-  assert(['probe'].includes(scenario));
+  assert(['probe','pi'].includes(scenario));
   const before = await calls();
   await isolated(mode, exercise);
+  for (const counts of [result.frames_before_reload, result.frames]) {
+    result.errors.rpc += counts.rpc;
+    result.errors.unsupported += counts.unsupported;
+    assert(counts.hello && counts.advertised && counts.directory);
+    if (mode === 'relay') assert(counts.offered);
+  }
+  assert(Object.values(result.errors).every(count => count === 0));
   assert.equal(await calls(), before);
+  if (scenario === 'pi') {
+    assert(result.render.partial && result.render.changes > 1 && result.first_turn_frames.text > 1);
+    assert(result.render.thinking && result.first_turn_frames.reasoning > 0);
+    assert(result.first_turn_frames.tools >= 2 && result.frames_before_reload.tools === result.first_turn_frames.tools);
+  }
   stage('complete');
   result.passed = true;
 } catch (error) {
-  result.failure = {step, kind:error.name, line:error.stack?.match(/live_(?:browser_e2e|fixture)\.mjs:\d+/)?.[0]};
+  result.failure = {step, kind:error.name, strict:error.message.includes('strict mode'), line:error.stack?.match(/live_(?:browser_e2e|fixture)\.mjs:\d+/)?.[0]};
   process.exitCode = 1;
 }
 result.agy_live_calls = await calls();
