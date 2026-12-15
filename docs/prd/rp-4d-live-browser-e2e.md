@@ -12,6 +12,9 @@
 
 - `1fa5f2d` 直连 v0.21.4 目录预检中，隔离 `agy models` 正常列出 Hydrogen Low，页面却在 antigravity 旁显示警告，`listProviderModels` 报 discovery failed。`available()` 和真实会话用宿主提供的 PATH 找 `agy`，目录探测的 `SessionSpec` 默认清空环境，未显式提供 PATH 时只剩系统搜索路径，找不到私有 bin。修复仅向探测传入同一 PATH，保留显式配置与独立 HOME，不继承其他宿主环境。用临时 PATH 内的假 agy 回归。
 
+- PATH 修复后，官方页面 v0.21.4 与 `listProviderModels` 均列出 `gemini-4-hydrogen-low`。选择器显示 Gemini 4 Hydrogen (Low)，没有单独的 effort 选择器。用页面直接发起会话，限额入口仅在缺省时补 `--effort low`，显式其他值仍拒绝。实际执行参数以限额入口二次校验为准。
+- 上游 v0.21.0 `DaemonClient.advertisedFrameCodecs()` 对本地直连默认跳过压缩。官网 v0.21.4 的回环直连 hello 未提供 codec，Relay hello 提供 `deflate-raw`。两者均需看到 `server_info.features.frameCodecs` 声明和接下来的目录响应，Relay 额外断言双方能力相交。只统计页面解析后的事件类型及渲染变化，不保存帧内容。
+
 ## 验收矩阵
 
 | 路径 | 操作与通过条件 |

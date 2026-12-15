@@ -34,6 +34,15 @@ def validate(args):
         raise ValueError('unexpected model or options')
 
 
+def with_effort(args):
+    # The hosted model picker sends a model slug but has no effort control.
+    if '--effort' not in args:
+        pos = len(PREFIX) - 2
+        args = args[:pos] + ['--effort', 'low'] + args[pos:]
+    validate(args)
+    return args
+
+
 def authorize(line, permit, counter):
     frame = json.loads(line)
     prompt = permit.read_text()
@@ -50,7 +59,7 @@ def main(args):
         return 75
     if args in (['models'], ['--help']):
         os.execv(BINARY, [BINARY, *args])
-    validate(args)
+    args = with_effort(args)
     child = None
     try:
         while line := sys.stdin.buffer.readline(1024):

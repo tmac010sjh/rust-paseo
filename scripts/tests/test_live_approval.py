@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.live_approval import PREFIX, authorize, charge, validate
+from scripts.live_approval import PREFIX, authorize, charge, validate, with_effort
 
 
 class BudgetTest(unittest.TestCase):
@@ -35,6 +35,13 @@ class BudgetTest(unittest.TestCase):
             authorize(line, permit, counter)
             self.assertRaises(FileNotFoundError, authorize, line, permit, counter)
             self.assertEqual(counter.read_bytes(), b'1')
+
+    def test_picker_missing_effort(self):
+        for tail in ([], ['--conversation', 'fixture-1']):
+            self.assertEqual(with_effort(PREFIX[:-2] + tail), PREFIX + tail)
+            self.assertEqual(with_effort(PREFIX + tail), PREFIX + tail)
+        for args in (PREFIX[:-1] + ['high'], PREFIX[:-3] + ['other'], PREFIX + ['--effort', 'low']):
+            self.assertRaises(ValueError, with_effort, args)
 
     def test_exact_model_and_effort(self):
         validate(PREFIX)
