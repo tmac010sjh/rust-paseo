@@ -1,0 +1,20 @@
+# W4.4 官方浏览器真实模型验收
+
+依据 [并行 PRD §17](rust-paseo-parallel-web.md#17-新增无头浏览器真实模型全场景实测任务-rp-4d-live-browser-e2e2026-12-14-用户授权)。基线 main `1fa5f2d`，在专属 `target/wt-rp-4d-live-browser-e2e` 以 `CARGO_INCREMENTAL=0 cargo build --locked --release --bin paseo-daemon --bin rust-paseo` 构建。只运行 `scripts/live_browser_e2e.mjs` 显式指定的场景，自动验收只读证据、跑离线测试。
+
+## 边界与额度
+
+- 每次新建临时 `--home`、合成 Git 项目、随机密码、浏览器上下文及随机回环监听端口。仅允许官方页面静态资源及本次指定的 WebSocket，拦截 6767 和其他目标，禁用 Service Worker。Relay 为本地转发器，临时密钥和 protected Noise 配对。禁止生产配置、端口、Relay 和真实工作区。
+- Pi 固定 `/home/ubuntu/.local/bin/pi` 与 `a-xc/gpt-6.3-astra`。仅使用已有模型授权进行本任务对话，工作区只放合成文本，指定只读工具。禁止保存凭据、原始帧、认证表单、对话日志或异常原文。
+- 先做零请求目录及页面检查。真实 `/home/ubuntu/.local/bin/agy` 仅允许 `gemini-4-hydrogen-low` 与 `--effort low`。由进程入口原子占用跨轮持久槽位，最多 **3** 次，失败也占位，严禁自动重试。计划首问和追问各一次，第 3 次仅留给修复复测。不得在 Cargo、离线检查或循环里触发真实请求。
+
+## 验收矩阵
+
+| 路径 | 操作与通过条件 |
+| --- | --- |
+| 直连和隔离 Relay 各一次 | 连接前创建已有项目、工作区及历史会话。登录后目录直接出现，会话可打开。验证 Provider/模型目录、frameCodecs 协商和页面错误计数，要求零 UNSUPPORTED、零控制台错误、零未捕获异常。 |
+| 两条路径的 Pi | 在真实官方页面选模型，提交约 24 KiB 初始提示，读取合成文件，核对流式文本、思考、工具卡片、答案。追问未重复给出的随机内容，刷新后仍有完整历史。 |
+| 两条路径的工作区 | 页面新建 PTY 并执行命令，改变窗口前后 `stty size` 不同。页面打断运行中的请求，检查状态，归档后目录移除且 PTY 释放。 |
+| Antigravity | 先核对 `listProviderModels` 及官方页面选择器。若不支持，记录实际限制，用隔离 `rust-paseo` CLI 创建。检查短问答、上下文追问、官网实时显示和刷新回放。 |
+
+发现问题先在此记录根因，再最小修复、补离线回归、定向复测。`docs/validation/rp-4d-live-browser-e2e.json` 仅收录脱敏阶段结果、耗时、统计、实际调用数和截图引用，原始 PNG 转成 WebP 后立即删除。仅全部通过时设置 `overall_passed`，交付前运行 `python3 -B scripts/verify_rp_4d_evidence.py` 和隔离 `cargo test --locked -p paseo-providers -p paseo-daemon -j 2`。
