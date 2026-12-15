@@ -28,6 +28,12 @@
 - `agy direct` 已完成。当前任务 **3/3** 个槽位已使用，禁止重置 `agy.calls` 或再发真实 agy 对话。修复后官网直接选择 Hydrogen Low，首问、`--conversation` 恢复追问和刷新回放全部通过。记录包含首次未被 CLI 接受的尝试，不能据此推断供应商计费次数。用户见到的随机码仅为记忆验证所用的合成字符串。
 - 自动验收运行 `python3 -B scripts/verify_rp_4d_evidence.py`，无需网络、模型或浏览器。校验两条 Pi 路径的关键事件、耗时与零报错，检查 agy 官网首问、恢复、回放、累计次数，以及 9 张 WebP 的内容摘要。`overall_passed` 要求每个场景至少有一次从头到尾的完整通过记录，额外失败样本另列，不拼接不同运行的阶段。额度和入口回归运行 `python3 -B -m unittest scripts.tests.test_live_approval`，用独立临时计数文件与离线假进程。
 
+## 验收结果（2026-12-15）
+
+- [实测报告](../validation/rp-4d-live-browser-e2e.json)记录了官网 v0.21.4 上三次完整通过的运行。Pi 直连与隔离 Noise Relay 的初始提示均为 24,357 字节，终端均从 59 行 136 列变为 40 行 90 列。Hydrogen Low 首问与恢复追问成功。三次通过记录的控制台、页面、RPC、UNSUPPORTED 和 HTTP 错误计数均为零。报告另列 8 次 Pi 未完成的运行和 1 次 agy 参数拒绝。
+- 用 `7295923` 构建的两个 release 二进制的 SHA-256 均与报告一致。9 张 WebP 均通过离线校验，额度入口的 5 项单元测试全部通过。持久计数与报告一致，agy 已使用 3/3 次。
+- 隔离 Cargo 回归退出码为 0。`paseo-daemon` 通过 489 项，`paseo-providers` 通过 158 项，共 647 项通过、0 项失败。按顶层测试套件统计，目录探测测试的子进程不重复计数。依赖上游 Node 安装的 `official_v021_node_sdk_and_tunnel_manager` 按默认设置忽略。
+
 ## 验收矩阵
 
 | 路径 | 操作与通过条件 |
