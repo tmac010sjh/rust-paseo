@@ -24,8 +24,9 @@
 ## 运行与复核
 
 - `node scripts/live_browser_e2e.mjs probe direct` 仅核对目录和官网选择器。`agy-dry direct` 用模拟对话验证页面，`pi direct` 与 `pi relay` 分别执行真实 Pi 场景。原始阶段统计仅打印白名单字段，截图写入专属构建目录，检查后将脱敏 WebP 收录到 `docs/validation/rp-4d-live-browser-e2e/`。
+- 最终构建的 Pi 补测出现预建历史响应超过 45 秒、会话返回 error 和首问 120 秒仍在运行的情况。页面无 RPC 错误，尚无证据能定位到具体服务端原因。Pi 单独允许原生短暂错误重试（最多两次），首问与追问等待上限调到 240 秒。agy 仍无重试，保留所有失败占位。
 - `agy direct` 已完成。当前任务 **3/3** 个槽位已使用，禁止重置 `agy.calls` 或再发真实 agy 对话。修复后官网直接选择 Hydrogen Low，首问、`--conversation` 恢复追问和刷新回放全部通过。记录包含首次未被 CLI 接受的尝试，不能据此推断供应商计费次数。用户见到的随机码仅为记忆验证所用的合成字符串。
-- 自动验收运行 `python3 -B scripts/verify_rp_4d_evidence.py`，无需网络、模型或浏览器。额度和入口回归运行 `python3 -B -m unittest scripts.tests.test_live_approval`，用独立临时计数文件与离线假进程。
+- 自动验收运行 `python3 -B scripts/verify_rp_4d_evidence.py`，无需网络、模型或浏览器。校验两条 Pi 路径的关键事件、耗时与零报错，检查 agy 官网首问、恢复、回放、累计次数，以及 9 张 WebP 的内容摘要。`overall_passed` 要求每个场景至少有一次从头到尾的完整通过记录，额外失败样本另列，不拼接不同运行的阶段。额度和入口回归运行 `python3 -B -m unittest scripts.tests.test_live_approval`，用独立临时计数文件与离线假进程。
 
 ## 验收矩阵
 

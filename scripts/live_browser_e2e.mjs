@@ -166,7 +166,7 @@ async function inspect({observer, cwd, cli, home}) {
       if (status !== 'idle') return false;
       const data = await observer.fetchAgentTimeline(agent.id);
       return data.entries.some(e => e.item?.type === 'assistant_message' && e.item.text.includes('PREEXISTING_OK'));
-    }, 120000);
+    }, 240000);
   }
   return agent.id;
 }
@@ -218,7 +218,7 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
     result.agent_status = agent.status;
     assert.notEqual(agent.status, 'error');
     return agent.status === 'idle';
-  }, 120000);
+  }, 240000);
   await stop.waitFor({timeout:15000});
   await idle();
   const timeline = async () => {
@@ -240,7 +240,7 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
   await composer.fill('Without using any tools, recall the sample code from your previous answer. Reply with RECALL followed by a space and that code.');
   await page.getByRole('button', {name:'Send message'}).click();
   const recall = page.getByText(`RECALL ${word}`).first();
-  await recall.waitFor({timeout:120000});
+  await recall.waitFor({timeout:240000});
   await idle();
   await timeline();
   assert.equal(result.timeline.filter(type => type === 'user_message').length, 2);

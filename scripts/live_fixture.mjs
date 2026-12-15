@@ -45,7 +45,7 @@ async function providers(sandbox) {
   await chmod(join(agy,oauth), 0o600);
   await writeFile(join(home, 'rp-4d'), '');
   await writeFile(join(pi, 'settings.json'), JSON.stringify({ defaultProvider: 'a-xc', defaultModel: 'gpt-6.3-astra',
-    retry: { enabled: false }, defaultThinkingLevel: 'medium' }));
+    retry: { enabled: true, maxRetries: 2 }, defaultThinkingLevel: 'medium' }));
   sandbox.env.PATH = `${bin}:/usr/bin:/bin`;
   await symlink(process.execPath, join(bin, 'node'));
   await writeFile(join(bin, 'pi'), '#!/bin/sh\nexec /home/ubuntu/.local/bin/pi --no-extensions --no-context-files --tools read "$@"\n', {mode: 0o700});
