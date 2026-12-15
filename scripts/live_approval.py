@@ -5,13 +5,14 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
 import sys
 
 BINARY = '/home/ubuntu/.local/bin/agy'
 TARGET = Path('/home/ubuntu/ws/project/rust-paseo/target/wt-rp-4d-live-browser-e2e')
 COUNTER = TARGET / 'agy.calls'
-PREFIX = ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json',
+PREFIX = ['--print=', '--input-format', 'stream-json', '--output-format', 'stream-json',
           '--mode', 'auto', '--model', 'gemini-4-hydrogen-low', '--effort', 'low']
 
 
@@ -60,22 +61,20 @@ def main(args):
     if args in (['models'], ['--help']):
         os.execv(BINARY, [BINARY, *args])
     args = with_effort(args)
-    child = None
-    try:
-        while line := sys.stdin.buffer.readline(1024):
-            if not line.endswith(b'\n'):
-                return 75
-            permit = home / ('permit-resume' if '--conversation' in args else 'permit')
-            authorize(line, permit, COUNTER)
-            if child is None:
-                child = subprocess.Popen([BINARY, *args], stdin=subprocess.PIPE)
-            child.stdin.write(line)
-            child.stdin.flush()
-    finally:
-        if child:
-            child.stdin.close()
-            child.wait()
-    return child.returncode if child else 75
+    line = sys.stdin.buffer.readline(1024)
+    if not line.endswith(b'\n'):
+        return 75
+    permit = home / ('permit-resume' if '--conversation' in args else 'permit')
+    authorize(line, permit, COUNTER)
+    # A follow-up must use a fresh --conversation process. Keep the stream
+    # open until shutdown, but propagate early CLI exits to the daemon.
+    with subprocess.Popen([BINARY, *args], stdin=subprocess.PIPE) as child:
+        child.stdin.write(line)
+        child.stdin.flush()
+        while child.poll() is None:
+            if select.select([sys.stdin], [], [], 0.1)[0]:
+                break
+    return child.returncode
 
 
 if __name__ == '__main__':

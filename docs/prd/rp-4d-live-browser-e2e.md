@@ -19,6 +19,8 @@
 
 - 真实官网 + 隔离 release + 模拟 agy 首问在约 15 秒后触发 `rpc_error`，创建的会话随之消失。`send_prepared` 等 `wait_turn_started`，Antigravity 适配器却从未提供内部 `Action::TurnStarted`。每轮首个合法 `step_update` 或无步骤的成功 `result` 确认一次，`init`、本地写入、重复历史结果和首帧拒绝不能单独确认。保留既有启动超时及公开事件顺序。离线 mock 先等待确认再消费事件，覆盖两轮和恢复流程。
 
+- 首次真实 agy 首问已占用 **1** 个槽位。约 15 秒后 RPC 报错，创建流程回滚，测试读取已删除会话时抛出 TypeError。用相同参数、空 stdin 隔离重现，当前本机 agy 将裸 `--print` 后的 `--input-format` 吃作 prompt，退出码 2。限额包装器仍在等待下一行，掩盖了子进程提前退出。改用显式空值 `--print=`，保持 stream-json 只从 stdin 读用户帧。空 stdin 已验证只产生 init，正常退出。离线假进程必须拒绝旧 argv，限额入口每进程仅转发一个已授权帧，及时传递子进程退出。调用数保守按已授权帧计算，首次参数拒绝仍扣一次，余下两次限于修复后首问及恢复追问。
+
 ## 验收矩阵
 
 | 路径 | 操作与通过条件 |

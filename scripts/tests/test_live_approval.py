@@ -1,6 +1,8 @@
 """Run with python3 -B -m unittest scripts.tests.test_live_approval. No live child."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -43,7 +45,31 @@ class BudgetTest(unittest.TestCase):
         for args in (PREFIX[:-1] + ['high'], PREFIX[:-3] + ['other'], PREFIX + ['--effort', 'low']):
             self.assertRaises(ValueError, with_effort, args)
 
+    def test_early_cli_exit_does_not_wait_for_another_user_frame(self):
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp, 'paseo', 'provider-home')
+            home.mkdir(parents=True)
+            (home / 'rp-4d').touch()
+            (home / 'permit').write_text('hello')
+            fake = home / 'fake'
+            fake.write_text('#!/bin/sh\nread -r frame\nexit 2\n')
+            fake.chmod(0o700)
+            code = '''
+from scripts import live_approval as gate
+home = gate.Path.home()
+gate.BINARY = str(home / 'fake')
+gate.COUNTER = home / 'calls'
+raise SystemExit(gate.main(gate.PREFIX))
+'''
+            with subprocess.Popen([sys.executable, '-B', '-c', code], env={'HOME': str(home)},
+                                  stdin=subprocess.PIPE) as wrapper:
+                wrapper.stdin.write(b'{"event":"user","message":{"content":"hello"}}\n')
+                wrapper.stdin.flush()
+                self.assertEqual(wrapper.wait(timeout=3), 2)
+            self.assertEqual((home / 'calls').read_bytes(), b'1')
+
     def test_exact_model_and_effort(self):
+        self.assertRaises(ValueError, validate, ['--print', *PREFIX[1:]])
         validate(PREFIX)
         validate(PREFIX + ['--conversation', 'abc-123'])
         for args in ([], PREFIX[:-2], PREFIX[:-1] + ['high'], PREFIX + ['--model', 'other']):

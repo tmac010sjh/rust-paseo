@@ -240,6 +240,7 @@ fn managed_flags_efforts_add_dirs_resume_and_override_rejection() {
             cwd: spec.cwd.clone(),
         });
         AntigravityCodec::new().configure(&mut spec).unwrap();
+        assert_eq!(spec.args[0], "--print=");
         for pair in [
             ["--model", "mock-model"],
             ["--effort", effort],
@@ -262,6 +263,7 @@ fn managed_flags_efforts_add_dirs_resume_and_override_rejection() {
         "-p=prompt",
         "--settings={}",
         "--print",
+        "--print=unexpected",
         "--input-format=text",
         "--output-format",
         "--effort",

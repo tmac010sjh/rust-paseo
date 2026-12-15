@@ -409,7 +409,9 @@ impl Codec for AntigravityCodec {
         }
         spec.args.extend(
             [
-                "--print",
+                // agy accepts an optional prompt argument. Bind it explicitly
+                // so it cannot consume --input-format as the inline prompt.
+                "--print=",
                 "--input-format",
                 "stream-json",
                 "--output-format",
