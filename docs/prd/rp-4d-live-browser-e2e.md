@@ -21,6 +21,12 @@
 
 - 首次真实 agy 首问已占用 **1** 个槽位。约 15 秒后 RPC 报错，创建流程回滚，测试读取已删除会话时抛出 TypeError。用相同参数、空 stdin 隔离重现，当前本机 agy 将裸 `--print` 后的 `--input-format` 吃作 prompt，退出码 2。限额包装器仍在等待下一行，掩盖了子进程提前退出。改用显式空值 `--print=`，保持 stream-json 只从 stdin 读用户帧。空 stdin 已验证只产生 init，正常退出。离线假进程必须拒绝旧 argv，限额入口每进程仅转发一个已授权帧，及时传递子进程退出。调用数保守按已授权帧计算，首次参数拒绝仍扣一次，余下两次限于修复后首问及恢复追问。
 
+## 运行与复核
+
+- `node scripts/live_browser_e2e.mjs probe direct` 仅核对目录和官网选择器。`agy-dry direct` 用模拟对话验证页面，`pi direct` 与 `pi relay` 分别执行真实 Pi 场景。原始阶段统计仅打印白名单字段，截图写入专属构建目录，检查后将脱敏 WebP 收录到 `docs/validation/rp-4d-live-browser-e2e/`。
+- `agy direct` 已完成。当前任务 **3/3** 个槽位已使用，禁止重置 `agy.calls` 或再发真实 agy 对话。修复后官网直接选择 Hydrogen Low，首问、`--conversation` 恢复追问和刷新回放全部通过。记录包含首次未被 CLI 接受的尝试，不能据此推断供应商计费次数。用户见到的随机码仅为记忆验证所用的合成字符串。
+- 自动验收运行 `python3 -B scripts/verify_rp_4d_evidence.py`，无需网络、模型或浏览器。额度和入口回归运行 `python3 -B -m unittest scripts.tests.test_live_approval`，用独立临时计数文件与离线假进程。
+
 ## 验收矩阵
 
 | 路径 | 操作与通过条件 |

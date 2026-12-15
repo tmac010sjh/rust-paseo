@@ -154,8 +154,11 @@ async function inspect({observer, cwd, cli}) {
     await observer.sendMessage(agent.id,'Reply exactly PREEXISTING_OK. Do not use tools.');
     await until({waitForTimeout:ms=>new Promise(resolve=>setTimeout(resolve,ms))}, async () => {
       const data = await observer.fetchAgentTimeline(agent.id);
-      return data.entries.some(e => e.item?.type === 'assistant_message' && e.item.text.includes('PREEXISTING_OK'));
-    }, 45000);
+      if (data.entries.some(e => e.item?.type === 'assistant_message' && e.item.text.includes('PREEXISTING_OK'))) return true;
+      result.seed_status = (await observer.fetchAgent(agent.id)).agent.status;
+      assert.notEqual(result.seed_status, 'error');
+      return false;
+    }, 120000);
   }
   return agent.id;
 }
@@ -207,7 +210,7 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
     result.agent_status = agent.status;
     assert.notEqual(agent.status, 'error');
     return agent.status === 'idle';
-  }, 90000);
+  }, 120000);
   await stop.waitFor({timeout:15000});
   await idle();
   const timeline = async () => {
@@ -229,9 +232,12 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
   await composer.fill('Without using any tools, recall the sample code from your previous answer. Reply with RECALL followed by a space and that code.');
   await page.getByRole('button', {name:'Send message'}).click();
   const recall = page.getByText(`RECALL ${word}`).first();
-  await recall.waitFor({timeout:60000});
+  await recall.waitFor({timeout:120000});
   await idle();
   await timeline();
+  assert.equal(result.timeline.filter(type => type === 'user_message').length, 2);
+  assert(result.timeline.includes('tool_call') && result.long_stored);
+  result.resume = true;
   stage('replay');
   result.frames_before_reload = await page.evaluate(() => window.liveCounts);
   const connections = result.network.connected;
@@ -262,7 +268,7 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
   const measure = async file => {
     await page.waitForTimeout(900);
     await input.focus();
-    await page.keyboard.type(`stty size > ${file}`, {delay:10});
+    await page.keyboard.type(`stty size | tee ${file}`, {delay:10});
     await page.keyboard.press('Enter');
     return until(page, async () => {
       const text = (await readFile(join(cwd,file),'utf8').catch(()=> '')).trim();
@@ -274,6 +280,7 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
   const after = await measure('size2');
   assert.notEqual(before,after);
   result.terminal = {before,after};
+  await page.waitForTimeout(200);
   await screenshot(page, sandbox, join(TARGET,`pi-${mode}-terminal.webp`));
   await page.setViewportSize({width:1280,height:900});
   assert.equal((await observer.listTerminals()).terminals.length,1);
@@ -316,7 +323,9 @@ async function agyLive(page, {observer, sandbox, home}, seedId) {
   const recalled = page.getByText(code,{exact:true}).first();
   async function checkReply(turn, locator, expected) {
     await until(page, async () => {
-      const {agent} = await observer.fetchAgent(created.id);
+      const record = await observer.fetchAgent(created.id);
+      assert(record?.agent, 'Created agent was rolled back before reply');
+      const {agent} = record;
       result.agent_status = agent.status;
       assert.notEqual(agent.status,'error');
       if (agent.status !== 'idle') return false;
@@ -328,6 +337,7 @@ async function agyLive(page, {observer, sandbox, home}, seedId) {
       return true;
     }, 90000);
     await locator.waitFor();
+    await page.getByRole('button', {name:/Existing workspace/}).first().waitFor();
     if (dry) assert.equal(await readFile(join(provider,'dry.calls'),'utf8'), '1'.repeat(turn));
     assert.equal(await calls(), before + (dry ? 0 : turn));
   }
@@ -346,6 +356,7 @@ async function agyLive(page, {observer, sandbox, home}, seedId) {
   await page.reload({waitUntil:'networkidle',timeout:40000});
   await answer.waitFor();
   await recalled.waitFor();
+  await page.getByText(initial,{exact:true}).first().waitFor();
   await page.getByText(followup,{exact:true}).first().waitFor();
   assert(result.network.connected > connections);
   result.replay = true;
@@ -400,6 +411,10 @@ async function exercise(fixture) {
   } finally {
     if (page) {
       result.frames = await page.evaluate(() => window.liveCounts).catch(() => null);
+      for (const counts of [result.frames_before_reload, result.frames]) {
+        result.errors.rpc += counts?.rpc ?? 0;
+        result.errors.unsupported += counts?.unsupported ?? 0;
+      }
       if (paired && !scenario.startsWith('agy')) await screenshot(page, fixture.sandbox, join(TARGET,'inspect.webp')).catch(() => {});
     }
     await browser.close();
@@ -409,10 +424,9 @@ async function exercise(fixture) {
 try {
   assert(['probe','pi','agy-dry','agy'].includes(scenario));
   const before = await calls();
+  if (scenario === 'agy') assert(before <= 1, 'Insufficient budget for two requests');
   await isolated(mode, exercise);
   for (const counts of [result.frames_before_reload, result.frames]) {
-    result.errors.rpc += counts.rpc;
-    result.errors.unsupported += counts.unsupported;
     assert(counts.hello && counts.advertised && counts.directory);
     if (mode === 'relay') assert(counts.offered);
   }
@@ -426,6 +440,7 @@ try {
   stage('complete');
   result.passed = true;
 } catch (error) {
+  result.stages_ms[step] = Math.round(performance.now() - start);
   result.failure = {step, kind:error.name, strict:error.message.includes('strict mode'), line:error.stack?.match(/live_(?:browser_e2e|fixture)\.mjs:\d+/)?.[0]};
   process.exitCode = 1;
 }
