@@ -15,6 +15,10 @@
 - PATH 修复后，官方页面 v0.21.4 与 `listProviderModels` 均列出 `gemini-4-hydrogen-low`。选择器显示 Gemini 4 Hydrogen (Low)，没有单独的 effort 选择器。用页面直接发起会话，限额入口仅在缺省时补 `--effort low`，显式其他值仍拒绝。实际执行参数以限额入口二次校验为准。
 - 上游 v0.21.0 `DaemonClient.advertisedFrameCodecs()` 对本地直连默认跳过压缩。官网 v0.21.4 的回环直连 hello 未提供 codec，Relay hello 提供 `deflate-raw`。两者均需看到 `server_info.features.frameCodecs` 声明和接下来的目录响应，Relay 额外断言双方能力相交。只统计页面解析后的事件类型及渲染变化，不保存帧内容。
 
+- agy 先用 `agy-dry` 在官网预演，目录仍用 `agy models`，选择模型后将临时 bin 的对话入口替换为模拟进程，真实计数保持不变。`agy` 实测单独显式启动，首问要求模型记住随机合成码并仅回复 READY，追问不再提供该码，要求返回它。两次分别授权，第二次要求带 `--conversation`，页面与持久化时间线都需验证回答，刷新后复核。无需文件工具或第三次请求。
+
+- 真实官网 + 隔离 release + 模拟 agy 首问在约 15 秒后触发 `rpc_error`，创建的会话随之消失。`send_prepared` 等 `wait_turn_started`，Antigravity 适配器却从未提供内部 `Action::TurnStarted`。每轮首个合法 `step_update` 或无步骤的成功 `result` 确认一次，`init`、本地写入、重复历史结果和首帧拒绝不能单独确认。保留既有启动超时及公开事件顺序。离线 mock 先等待确认再消费事件，覆盖两轮和恢复流程。
+
 ## 验收矩阵
 
 | 路径 | 操作与通过条件 |
