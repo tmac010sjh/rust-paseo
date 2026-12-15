@@ -8,6 +8,10 @@
 - Pi 固定 `/home/ubuntu/.local/bin/pi` 与 `a-xc/gpt-6.3-astra`。仅使用已有模型授权进行本任务对话，工作区只放合成文本，指定只读工具。禁止保存凭据、原始帧、认证表单、对话日志或异常原文。
 - 先做零请求目录及页面检查。真实 `/home/ubuntu/.local/bin/agy` 仅允许 `gemini-4-hydrogen-low` 与 `--effort low`。由进程入口原子占用跨轮持久槽位，最多 **3** 次，失败也占位，严禁自动重试。计划首问和追问各一次，第 3 次仅留给修复复测。不得在 Cargo、离线检查或循环里触发真实请求。
 
+## 实测问题记录
+
+- `1fa5f2d` 直连 v0.21.4 目录预检中，隔离 `agy models` 正常列出 Hydrogen Low，页面却在 antigravity 旁显示警告，`listProviderModels` 报 discovery failed。`available()` 和真实会话用宿主提供的 PATH 找 `agy`，目录探测的 `SessionSpec` 默认清空环境，未显式提供 PATH 时只剩系统搜索路径，找不到私有 bin。修复仅向探测传入同一 PATH，保留显式配置与独立 HOME，不继承其他宿主环境。用临时 PATH 内的假 agy 回归。
+
 ## 验收矩阵
 
 | 路径 | 操作与通过条件 |
