@@ -136,7 +136,7 @@ async function pair(page, {password, endpoint, offer}) {
   assert(result.network.connected > 0);
 }
 
-async function inspect({observer, cwd, cli}) {
+async function inspect({observer, cwd, cli, home}) {
   stage('release-cli-status');
   assert.equal((await cli('status')).code, 0);
   stage('catalog');
@@ -153,11 +153,19 @@ async function inspect({observer, cwd, cli}) {
     stage('seed-history');
     await observer.sendMessage(agent.id,'Reply exactly PREEXISTING_OK. Do not use tools.');
     await until({waitForTimeout:ms=>new Promise(resolve=>setTimeout(resolve,ms))}, async () => {
+      const status = (await observer.fetchAgent(agent.id)).agent.status;
+      if (status === 'error') {
+        result.seed_status = status;
+        const history = await readFile(join(home,'provider-sessions', `${agent.id}.jsonl`), 'utf8').catch(() => '');
+        // Only classify known failure categories. Never log a provider's text.
+        result.seed_failure = /upstream_error|upstream request failed|temporarily unavailable/i.test(history) ? 'upstream'
+          : /rate limit|quota exceeded/i.test(history) ? 'rate-limit'
+          : /timed out|timeout/i.test(history) ? 'timeout' : 'unknown';
+        throw new Error('Pi seed failed');
+      }
+      if (status !== 'idle') return false;
       const data = await observer.fetchAgentTimeline(agent.id);
-      if (data.entries.some(e => e.item?.type === 'assistant_message' && e.item.text.includes('PREEXISTING_OK'))) return true;
-      result.seed_status = (await observer.fetchAgent(agent.id)).agent.status;
-      assert.notEqual(result.seed_status, 'error');
-      return false;
+      return data.entries.some(e => e.item?.type === 'assistant_message' && e.item.text.includes('PREEXISTING_OK'));
     }, 120000);
   }
   return agent.id;
