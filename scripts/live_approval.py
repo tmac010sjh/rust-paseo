@@ -65,7 +65,8 @@ def main(args):
         while line := sys.stdin.buffer.readline(1024):
             if not line.endswith(b'\n'):
                 return 75
-            authorize(line, home / 'permit', COUNTER)
+            permit = home / ('permit-resume' if '--conversation' in args else 'permit')
+            authorize(line, permit, COUNTER)
             if child is None:
                 child = subprocess.Popen([BINARY, *args], stdin=subprocess.PIPE)
             child.stdin.write(line)

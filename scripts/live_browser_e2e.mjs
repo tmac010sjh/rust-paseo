@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, readFile, unlink, writeFile } from 'node:fs/promises';
 import { runProcess } from '../tests/node_compat/harness.mjs';
 import { AGY, PI, TARGET, calls, isolated } from './live_fixture.mjs';
 
@@ -288,6 +288,70 @@ async function piLive(page, {observer, cwd, sandbox}, seedId) {
   result.archived = true;
 }
 
+async function agyLive(page, {observer, sandbox, home}, seedId) {
+  const dry = scenario === 'agy-dry';
+  const provider = join(home, 'provider-home');
+  const before = await calls();
+  if (dry) {
+    const bin = join(sandbox.root, 'bin');
+    await copyFile(join(bin,'agy'), join(bin,'live_approval.py'));
+    await copyFile(new URL('./tests/mock_live_agy.py', import.meta.url), join(bin,'agy'));
+    await chmod(join(bin,'agy'), 0o700);
+  } else assert(before <= 1, 'Insufficient budget for two requests');
+  const code = 'CODE-' + randomBytes(5).toString('hex').toUpperCase();
+  const initial = `Remember ${code}. Reply only READY. No tools.`;
+  const followup = 'Reply only with the exact code I gave you earlier, including its prefix. No tools.';
+  const composer = page.getByLabel('Message agent...').filter({visible:true}).last();
+  const arm = async (file, prompt) => {
+    await composer.fill(prompt);
+    await writeFile(join(provider,file), prompt, {flag:'wx',mode:0o600});
+  };
+  stage('agy-submit');
+  await arm('permit', initial);
+  await page.getByTestId('workspace-create-submit').click();
+  const created = await until(page, async () => (await observer.fetchAgents()).entries.map(e => e.agent ?? e).find(a => a.id !== seedId));
+  assert.equal(created.provider,'antigravity');
+  assert.equal(created.model, AGY);
+  const answer = page.getByText('READY',{exact:true}).first();
+  const recalled = page.getByText(code,{exact:true}).first();
+  async function checkReply(turn, locator, expected) {
+    await until(page, async () => {
+      const {agent} = await observer.fetchAgent(created.id);
+      result.agent_status = agent.status;
+      assert.notEqual(agent.status,'error');
+      if (agent.status !== 'idle') return false;
+      const {entries} = await observer.fetchAgentTimeline(created.id);
+      const replies = entries.filter(e => e.item.type === 'assistant_message');
+      result.assistant_rows = replies.length;
+      if (replies.length < turn) return false;
+      assert.equal(replies.at(-1).item.text.trim(), expected);
+      return true;
+    }, 90000);
+    await locator.waitFor();
+    if (dry) assert.equal(await readFile(join(provider,'dry.calls'),'utf8'), '1'.repeat(turn));
+    assert.equal(await calls(), before + (dry ? 0 : turn));
+  }
+  await checkReply(1, answer, 'READY');
+  result.live_first = true;
+  stage('agy-resume');
+  await arm('permit-resume', followup);
+  await page.getByRole('button',{name:'Send message'}).click();
+  await checkReply(2, recalled, code);
+  result.native_resume = true;
+  await screenshot(page, sandbox, join(TARGET,`${scenario}-live.webp`));
+  stage('agy-replay');
+  result.frames_before_reload = await page.evaluate(() => window.liveCounts);
+  assert(result.frames_before_reload.text >= 2);
+  const connections = result.network.connected;
+  await page.reload({waitUntil:'networkidle',timeout:40000});
+  await answer.waitFor();
+  await recalled.waitFor();
+  await page.getByText(followup,{exact:true}).first().waitFor();
+  assert(result.network.connected > connections);
+  result.replay = true;
+  await screenshot(page, sandbox, join(TARGET,`${scenario}-replay.webp`));
+}
+
 async function exercise(fixture) {
   const seedId = await inspect(fixture);
   stage('hosted-page');
@@ -321,11 +385,12 @@ async function exercise(fixture) {
     result.hydrogen_visible = await page.getByText(AGY, {exact:true}).first().isVisible();
     assert(result.pi.found && result.antigravity.found && result.pi_visible && result.hydrogen_visible);
     if (scenario === 'pi') await piLive(page, fixture, seedId);
-    if (scenario === 'probe') {
+    if (scenario !== 'pi') {
       await page.getByText(AGY,{exact:true}).first().click();
       await page.waitForTimeout(500);
       result.effort_control = await page.getByText('Low',{exact:true}).first().isVisible();
-      await screenshot(page,fixture.sandbox,join(TARGET,'agy-picker.webp'));
+      await screenshot(page,fixture.sandbox,join(TARGET,`${scenario}-picker.webp`));
+      if (scenario !== 'probe') return await agyLive(page,fixture,seedId);
       result.frames_before_reload = await page.evaluate(() => window.liveCounts);
       stage('probe-reconnect');
       const connections = result.network.connected;
@@ -335,14 +400,14 @@ async function exercise(fixture) {
   } finally {
     if (page) {
       result.frames = await page.evaluate(() => window.liveCounts).catch(() => null);
-      if (paired) await screenshot(page, fixture.sandbox, join(TARGET,'inspect.webp')).catch(() => {});
+      if (paired && !scenario.startsWith('agy')) await screenshot(page, fixture.sandbox, join(TARGET,'inspect.webp')).catch(() => {});
     }
     await browser.close();
   }
 }
 
 try {
-  assert(['probe','pi'].includes(scenario));
+  assert(['probe','pi','agy-dry','agy'].includes(scenario));
   const before = await calls();
   await isolated(mode, exercise);
   for (const counts of [result.frames_before_reload, result.frames]) {
@@ -352,7 +417,7 @@ try {
     if (mode === 'relay') assert(counts.offered);
   }
   assert(Object.values(result.errors).every(count => count === 0));
-  assert.equal(await calls(), before);
+  assert.equal(await calls(), before + (scenario === 'agy' ? 2 : 0));
   if (scenario === 'pi') {
     assert(result.render.partial && result.render.changes > 1 && result.first_turn_frames.text > 1);
     assert(result.render.thinking && result.first_turn_frames.reasoning > 0);
