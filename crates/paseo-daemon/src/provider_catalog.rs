@@ -261,6 +261,11 @@ impl ProviderCatalog {
             } else {
                 let mut spec = SessionSpec::new(ProviderKind::Antigravity, config.antigravity, cwd);
                 spec.env = config.env;
+                // Match availability and launch for a bare `agy`, keeping env_clear
+                // so discovery never inherits unrelated credentials.
+                if !spec.env.contains_key("PATH") && let Ok(path) = std::env::var("PATH") {
+                    spec.env.insert("PATH".into(), path);
+                }
                 spec.env.insert("HOME".into(), home.to_string_lossy().into_owned());
                 let catalog = AntigravityCatalog::new(spec, limits)?;
                 catalog.available().await?;

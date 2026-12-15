@@ -118,6 +118,42 @@ fn no_process(pid: i32) -> bool {
 }
 
 #[tokio::test]
+async fn agy_catalog_resolves_private_path_like_availability() {
+    // A separate process lets the test own PATH without mutating sibling tests.
+    if std::env::var_os("RP4D_MOCK_CHILD").is_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let agy = tmp.path().join("agy");
+        std::fs::write(
+            &agy,
+            "#!/bin/sh\n[ -z \"$RP4D_MOCK_CHILD\" ] || exit 1\ncase $1 in\n--help) echo '--print --input-format --output-format';;\nmodels) echo 'fixture-low  Fixture Low';;\n*) exit 1;;\nesac\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "agy_catalog_resolves_private_path_like_availability",
+            ])
+            .env("PATH", tmp.path())
+            .env("RP4D_MOCK_CHILD", "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let home = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open_with_providers(home.path(), ProviderLaunchConfig::default())
+        .await
+        .unwrap();
+    let payload = call(
+        &d,
+        json!({"type":"list_provider_models_request","provider":"antigravity","requestId":"rp4d"}),
+    )
+    .await;
+    assert_eq!(payload["models"][0]["id"], "fixture-low");
+}
+
+#[tokio::test]
 async fn concurrent_models_and_modes_share_a_real_pi_discovery_and_schema() {
     let f = Fixture::new(Duration::from_secs(3)).await;
     let mut tasks = tokio::task::JoinSet::new();

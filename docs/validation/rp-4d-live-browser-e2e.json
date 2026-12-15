@@ -1,0 +1,430 @@
+{
+  "overall_passed": true,
+  "prd": "docs/prd/rp-4d-live-browser-e2e.md",
+  "official_app": "https://app.paseo.sh",
+  "release": {
+    "main_base": "1fa5f2d",
+    "rust_revision": "7295923",
+    "sha256": {
+      "paseo-daemon": "07b368f428508fc90e3746ba2e62354f6db474af4f3fe71a4c29a63e73def9e3",
+      "rust-paseo": "6db7ae3448dc34ef1db6a41effa412f0bb93dcfd73a5c1a65008cf6392033499"
+    }
+  },
+  "isolation": "Per-run temporary home, synthetic Git project, loopback ephemeral ports, protected Noise on local Relay only. Playwright blocked default-port probes and analytics.",
+  "measurement": "Timings are single-run wall times per stage in milliseconds. Frame counts are events at the browser JSON boundary. Direct hello omits codecs by design. Relay offers deflate-raw. Both receive server_info and directory responses.",
+  "pi_live": {
+    "model": "a-xc/gpt-6.3-astra",
+    "direct": {
+      "scenario": "pi",
+      "mode": "direct",
+      "passed": true,
+      "stages_ms": {
+        "setup": 102,
+        "release-cli-status": 15,
+        "catalog": 4546,
+        "seed": 90,
+        "seed-history": 28288,
+        "hosted-page": 1978,
+        "pair": 1830,
+        "sidebar": 849,
+        "picker": 2822,
+        "pi-select": 140,
+        "submit": 375,
+        "read-stream": 38515,
+        "resume": 9538,
+        "replay": 3560,
+        "stop": 832,
+        "terminal": 5070,
+        "archive": 1589
+      },
+      "errors": {
+        "console": 0,
+        "page": 0,
+        "rpc": 0,
+        "unsupported": 0,
+        "http": 0
+      },
+      "network": {
+        "connected": 2,
+        "denied_ws": 2,
+        "denied_6767": 2,
+        "denied_http": 2,
+        "denied_type": "script",
+        "denied_official": false,
+        "denied_static": false,
+        "analytics_suppressed": 2
+      },
+      "pi": {
+        "models": 1,
+        "found": true,
+        "error": false
+      },
+      "antigravity": {
+        "models": 20,
+        "found": true,
+        "error": false
+      },
+      "browser": "159.0.8154.6",
+      "bundle_sha256": "0ac77cbdd91ef84d94da946d02b30855630619b898fb5b6231c78f1f3517d434",
+      "hosted_version": "v0.21.4",
+      "preexisting_history": true,
+      "pi_visible": true,
+      "agy_visible": true,
+      "hydrogen_visible": true,
+      "prompt_bytes": 24357,
+      "agent_status": "idle",
+      "timeline": [
+        "user_message",
+        "assistant_message",
+        "tool_call",
+        "reasoning",
+        "assistant_message",
+        "user_message",
+        "assistant_message"
+      ],
+      "long_stored": true,
+      "render": {
+        "thinking": true,
+        "changes": 66,
+        "partial": true,
+        "tool_card": true
+      },
+      "first_turn_frames": {
+        "hello": 1,
+        "offered": 0,
+        "advertised": 1,
+        "rpc": 0,
+        "unsupported": 0,
+        "directory": 2,
+        "text": 223,
+        "reasoning": 2,
+        "tools": 2,
+        "canceled": 0
+      },
+      "resume": true,
+      "frames_before_reload": {
+        "hello": 1,
+        "offered": 0,
+        "advertised": 1,
+        "rpc": 0,
+        "unsupported": 0,
+        "directory": 2,
+        "text": 233,
+        "reasoning": 2,
+        "tools": 2,
+        "canceled": 0
+      },
+      "replay": true,
+      "stopped": true,
+      "terminal": {
+        "before": "59 136",
+        "after": "40 90"
+      },
+      "archived": true,
+      "frames": {
+        "hello": 1,
+        "offered": 0,
+        "advertised": 1,
+        "rpc": 0,
+        "unsupported": 0,
+        "directory": 2,
+        "text": 0,
+        "reasoning": 0,
+        "tools": 0,
+        "canceled": 1
+      },
+      "finished_utc": "2026-12-15T07:45:02+00:00",
+      "pi_retry_enabled": true
+    },
+    "relay": {
+      "scenario": "pi",
+      "mode": "relay",
+      "passed": true,
+      "stages_ms": {
+        "setup": 114,
+        "release-cli-status": 15,
+        "catalog": 4267,
+        "seed": 98,
+        "seed-history": 61725,
+        "hosted-page": 1959,
+        "pair": 1991,
+        "sidebar": 846,
+        "picker": 2857,
+        "pi-select": 143,
+        "submit": 398,
+        "read-stream": 43135,
+        "resume": 9689,
+        "replay": 2989,
+        "stop": 736,
+        "terminal": 4727,
+        "archive": 1441
+      },
+      "errors": {
+        "console": 0,
+        "page": 0,
+        "rpc": 0,
+        "unsupported": 0,
+        "http": 0
+      },
+      "network": {
+        "connected": 5,
+        "denied_ws": 2,
+        "denied_6767": 2,
+        "denied_http": 2,
+        "denied_type": "script",
+        "denied_official": false,
+        "denied_static": false,
+        "analytics_suppressed": 2
+      },
+      "pi": {
+        "models": 1,
+        "found": true,
+        "error": false
+      },
+      "antigravity": {
+        "models": 20,
+        "found": true,
+        "error": false
+      },
+      "browser": "159.0.8154.6",
+      "bundle_sha256": "0ac77cbdd91ef84d94da946d02b30855630619b898fb5b6231c78f1f3517d434",
+      "hosted_version": "v0.21.4",
+      "preexisting_history": true,
+      "pi_visible": true,
+      "agy_visible": true,
+      "hydrogen_visible": true,
+      "prompt_bytes": 24357,
+      "agent_status": "idle",
+      "timeline": [
+        "user_message",
+        "assistant_message",
+        "tool_call",
+        "reasoning",
+        "assistant_message",
+        "user_message",
+        "assistant_message"
+      ],
+      "long_stored": true,
+      "render": {
+        "thinking": true,
+        "changes": 79,
+        "partial": true,
+        "tool_card": true
+      },
+      "first_turn_frames": {
+        "hello": 4,
+        "offered": 4,
+        "advertised": 4,
+        "rpc": 0,
+        "unsupported": 0,
+        "directory": 2,
+        "text": 223,
+        "reasoning": 2,
+        "tools": 2,
+        "canceled": 0
+      },
+      "resume": true,
+      "frames_before_reload": {
+        "hello": 4,
+        "offered": 4,
+        "advertised": 4,
+        "rpc": 0,
+        "unsupported": 0,
+        "directory": 2,
+        "text": 233,
+        "reasoning": 2,
+        "tools": 2,
+        "canceled": 0
+      },
+      "replay": true,
+      "stopped": true,
+      "terminal": {
+        "before": "59 136",
+        "after": "40 90"
+      },
+      "archived": true,
+      "frames": {
+        "hello": 1,
+        "offered": 1,
+        "advertised": 2,
+        "rpc": 0,
+        "unsupported": 0,
+        "directory": 2,
+        "text": 0,
+        "reasoning": 0,
+        "tools": 0,
+        "canceled": 1
+      },
+      "finished_utc": "2026-12-15T07:37:25+00:00",
+      "pi_retry_enabled": false
+    },
+    "passed": true,
+    "earlier_attempts_on_same_build": [
+      {
+        "mode": "direct",
+        "step": "seed-history",
+        "elapsed_ms": 45978,
+        "status": "wait deadline",
+        "browser_errors": 0
+      },
+      {
+        "mode": "relay",
+        "step": "seed-history",
+        "elapsed_ms": 45486,
+        "status": "wait deadline",
+        "browser_errors": 0
+      },
+      {
+        "mode": "direct",
+        "step": "seed-history",
+        "elapsed_ms": 31484,
+        "status": "error",
+        "browser_errors": 0
+      },
+      {
+        "mode": "direct",
+        "step": "seed-history",
+        "elapsed_ms": 31470,
+        "status": "error",
+        "browser_errors": 0
+      },
+      {
+        "mode": "direct",
+        "step": "seed-history",
+        "elapsed_ms": 31491,
+        "status": "error",
+        "browser_errors": 0
+      },
+      {
+        "mode": "relay",
+        "step": "seed-history",
+        "elapsed_ms": 31483,
+        "status": "error",
+        "browser_errors": 0
+      },
+      {
+        "mode": "direct",
+        "step": "read-stream",
+        "elapsed_ms": 38874,
+        "status": "error",
+        "browser_errors": 0
+      },
+      {
+        "mode": "direct",
+        "step": "read-stream",
+        "elapsed_ms": 121946,
+        "status": "running",
+        "browser_errors": 0
+      }
+    ],
+    "notes": "最终构建的两条通过记录各自来自一次完整浏览器运行。预建会话或首问的额外失败记录单列，具体服务端原因未确定。直连允许 Pi 原生最多两次重试，未统计其内部请求数。"
+  },
+  "antigravity_live": {
+    "scenario": "agy",
+    "mode": "direct",
+    "passed": true,
+    "stages_ms": {
+      "setup": 105,
+      "release-cli-status": 16,
+      "catalog": 4694,
+      "seed": 95,
+      "hosted-page": 1971,
+      "pair": 1882,
+      "sidebar": 743,
+      "picker": 3739,
+      "agy-submit": 6876,
+      "agy-resume": 9320,
+      "agy-replay": 2598
+    },
+    "errors": {
+      "console": 0,
+      "page": 0,
+      "rpc": 0,
+      "unsupported": 0,
+      "http": 0
+    },
+    "network": {
+      "connected": 2,
+      "denied_ws": 2,
+      "denied_6767": 2,
+      "denied_http": 2,
+      "denied_type": "script",
+      "denied_official": false,
+      "denied_static": false,
+      "analytics_suppressed": 2
+    },
+    "pi": {
+      "models": 1,
+      "found": true,
+      "error": false
+    },
+    "antigravity": {
+      "models": 20,
+      "found": true,
+      "error": false
+    },
+    "browser": "159.0.8154.6",
+    "bundle_sha256": "0ac77cbdd91ef84d94da946d02b30855630619b898fb5b6231c78f1f3517d434",
+    "hosted_version": "v0.21.4",
+    "pi_visible": true,
+    "agy_visible": true,
+    "hydrogen_visible": true,
+    "effort_control": false,
+    "agent_status": "idle",
+    "assistant_rows": 2,
+    "live_first": true,
+    "native_resume": true,
+    "frames_before_reload": {
+      "hello": 1,
+      "offered": 0,
+      "advertised": 1,
+      "rpc": 0,
+      "unsupported": 0,
+      "directory": 2,
+      "text": 5,
+      "reasoning": 0,
+      "tools": 0,
+      "canceled": 0
+    },
+    "replay": true,
+    "frames": {
+      "hello": 1,
+      "offered": 0,
+      "advertised": 1,
+      "rpc": 0,
+      "unsupported": 0,
+      "directory": 2,
+      "text": 0,
+      "reasoning": 0,
+      "tools": 0,
+      "canceled": 0
+    },
+    "agy_live_calls": 3,
+    "finished_utc": "2026-12-15T07:11:04+00:00",
+    "model": "gemini-4-hydrogen-low",
+    "effort": "low",
+    "binary": "/home/ubuntu/.local/bin/agy",
+    "effort_source": "Explicit --effort low at the one-shot approval gate. The hosted model picker has no separate effort selector.",
+    "failed_attempts": [
+      {
+        "step": "agy-submit",
+        "finished_utc": "2026-12-15T06:45:53+00:00",
+        "rpc_errors": 1,
+        "reason": "CLI rejected bare --print before reading stdin. Empty stdin reproduction exited 2. Fixed with --print= in 7295923."
+      }
+    ],
+    "successful_turns": 2,
+    "accounting": "One slot per authorized user frame before CLI launch, including the rejected attempt. Catalog and empty stdin probes sent no user frame."
+  },
+  "screenshots_sha256": {
+    "agy-live.webp": "b8e772a8d1b2e11fdda1fb6e2b46fdc7c07fedaca485a3cb7323bd9acc4a42e2",
+    "agy-picker.webp": "d64cbcc3003d1d5bfb8d3085be1618952bfe55303309252027310d478846204f",
+    "agy-replay.webp": "188bc93ee8922afdd6abd882ee57f24c32152ff6ef6a7924df467d4c6cc48e56",
+    "pi-direct-read.webp": "42d41ec16f8e2bb7d8f76621eb2b9ee6fa88c2349943c06efaa6a2321dfec161",
+    "pi-direct-replay.webp": "648b936e67a2a9666374202aa3d220de5dc89839d56716b8399206ae78b367b3",
+    "pi-direct-terminal.webp": "3b281b248ae98c298a7e2701318c8b26fd8c0657f499e5ee038d97e9197db1bd",
+    "pi-relay-read.webp": "90d2de30f920201cc96087f3007bae3444095ae3e51abba168dd32b01375be66",
+    "pi-relay-replay.webp": "f4219a2e83db35cf04b3315bbbda3fa3b08d1e6b54f69abb0ed3321c67d2bd09",
+    "pi-relay-terminal.webp": "10bee416ab47ed4a751acfe4985f182fb491c3c0ac40e7b90ba0665ce20ce5d5"
+  }
+}
