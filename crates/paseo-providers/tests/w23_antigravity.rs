@@ -102,6 +102,11 @@ async fn turn(session: &mut SessionHandle, id: &str) {
         })
         .await
         .unwrap();
+    // The daemon waits for admission before consuming public events.
+    timeout(Duration::from_secs(3), session.wait_turn_started(id))
+        .await
+        .expect("missing native agy admission")
+        .unwrap();
     let (mut text, mut tools, mut results) = (String::new(), 0, 0);
     loop {
         match next(session).await {
@@ -235,6 +240,7 @@ fn managed_flags_efforts_add_dirs_resume_and_override_rejection() {
             cwd: spec.cwd.clone(),
         });
         AntigravityCodec::new().configure(&mut spec).unwrap();
+        assert_eq!(spec.args[0], "--print=");
         for pair in [
             ["--model", "mock-model"],
             ["--effort", effort],
@@ -257,6 +263,7 @@ fn managed_flags_efforts_add_dirs_resume_and_override_rejection() {
         "-p=prompt",
         "--settings={}",
         "--print",
+        "--print=unexpected",
         "--input-format=text",
         "--output-format",
         "--effort",
@@ -336,10 +343,15 @@ fn official_two_turn_golden_matches_native_text_boundaries_and_resume_handle() {
             )]
         );
         let mut text = String::new();
+        let mut starts = 0;
         let mut ends = 0;
         for line in &lines[range] {
             for action in codec.on_line(line.as_bytes()).unwrap() {
                 match action {
+                    Action::TurnStarted { turn_id } => {
+                        assert_eq!(turn_id, id);
+                        starts += 1;
+                    }
                     Action::Emit(ProviderEvent::TextDelta {
                         turn_id,
                         text: delta,
@@ -358,7 +370,7 @@ fn official_two_turn_golden_matches_native_text_boundaries_and_resume_handle() {
             }
         }
         assert_eq!(text, "apple\n");
-        assert_eq!(ends, 1);
+        assert_eq!((starts, ends), (1, 1));
     }
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -496,6 +508,40 @@ fn tool_step_can_finish_as_subagent_and_done_only_errors_have_both_events() {
     ));
 }
 #[test]
+fn admission_needs_a_step_or_new_successful_result() {
+    let mut codec = active_codec(4096);
+    let started = Action::TurnStarted {
+        turn_id: "turn".into(),
+    };
+    let init = json!({"event":"init","conversation_id":"agy-native"});
+    assert!(!codec.on_frame(init).unwrap().contains(&started));
+    assert!(
+        codec
+            .on_frame(step(1, "ACTIVE", ""))
+            .unwrap()
+            .contains(&started)
+    );
+    assert!(
+        !codec
+            .on_frame(step(1, "DONE", "hi"))
+            .unwrap()
+            .contains(&started)
+    );
+    assert!(
+        !codec
+            .on_frame(result("SUCCESS", "hi", 1))
+            .unwrap()
+            .contains(&started)
+    );
+    let mut rejected = active_codec(4096);
+    assert!(
+        !rejected
+            .on_frame(result("ERROR", "", 0))
+            .unwrap()
+            .contains(&started)
+    );
+}
+#[test]
 fn cumulative_results_dedup_without_replaying_resumed_history() {
     let mut c = active_codec(4096);
     c.on_frame(result("SUCCESS", "one", 41)).unwrap();
@@ -507,6 +553,9 @@ fn cumulative_results_dedup_without_replaying_resumed_history() {
     assert!(c.on_frame(result("SUCCESS", "one", 41)).unwrap().is_empty());
     assert_eq!(c.pending_count(), 1);
     let actions = c.on_frame(result("SUCCESS", "two", 42)).unwrap();
+    assert!(actions.contains(&Action::TurnStarted {
+        turn_id: "second".into()
+    }));
     assert!(actions.iter().any(
         |a| matches!(a, Action::Emit(ProviderEvent::TextDelta { text, .. }) if text == "two")
     ));

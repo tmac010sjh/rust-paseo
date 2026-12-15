@@ -312,6 +312,12 @@ impl AntigravityCodec {
         };
         if matches!(outcome, TurnOutcome::Completed) {
             turn.final_text(response, &mut actions)?;
+            // A successful result can be the only response to a print prompt.
+            if turn.steps.is_empty() {
+                actions.push(Action::TurnStarted {
+                    turn_id: turn.id.clone(),
+                });
+            }
         }
         if let Some(denials) = result.get("denied_actions") {
             for denial in denials
@@ -403,7 +409,9 @@ impl Codec for AntigravityCodec {
         }
         spec.args.extend(
             [
-                "--print",
+                // agy accepts an optional prompt argument. Bind it explicitly
+                // so it cannot consume --input-format as the inline prompt.
+                "--print=",
                 "--input-format",
                 "stream-json",
                 "--output-format",
@@ -520,7 +528,15 @@ impl Codec for AntigravityCodec {
                 let mut actions = vec![];
                 self.session(payload, false, &mut actions)?;
                 if let Some(turn) = self.turn.as_mut() {
+                    // init can precede the user frame. The first validated step
+                    // establishes admission even when it has no visible text.
+                    let first = turn.steps.is_empty();
                     actions.extend(turn.step(payload)?);
+                    if first {
+                        actions.push(Action::TurnStarted {
+                            turn_id: turn.id.clone(),
+                        });
+                    }
                 }
                 Ok(actions)
             }

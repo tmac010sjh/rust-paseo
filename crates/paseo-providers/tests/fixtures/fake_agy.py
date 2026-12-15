@@ -60,7 +60,9 @@ def flag(name):
     return args[args.index(name) + 1]
 
 
-assert '--print' in args
+# Recent agy takes the argument after bare --print as the prompt, even
+# when it is --input-format, then exits 2 before reading any user frames.
+assert '--print=' in args and '--print' not in args
 assert flag('--input-format') == flag('--output-format') == 'stream-json'
 assert flag('--mode') in ['auto', 'accept-edits', 'plan']
 if os.environ.get('FAKE_AGY_EFFORT'):

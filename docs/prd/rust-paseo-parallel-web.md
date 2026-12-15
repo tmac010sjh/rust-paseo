@@ -18,3 +18,13 @@
 - `rust-paseo-control.service` 处于 `active (running)`，监听 `127.0.0.1:8812`，启动后 `global_paused=true`（0 个任务擅自开跑）。
 - `~/ws/project/one/bin/one-ctl verify rust-paseo` 通过。
 - 未携带 `X-One-Proxy-Secret` 访问 `/api/status` 返回 `401`；携带合法网关密钥访问 `/api/status` 返回 `200` 且包含全部 `rust-paseo` 任务与 `lock_model=true`、`global_paused=true`。
+
+## 17. 新增无头浏览器真实模型全场景实测任务 `rp-4d-live-browser-e2e`（2026-12-14 用户授权）
+
+- **背景与授权**：24/24 代码开发任务已全部合入 `main`（`86309bf`），此前全部自动化测试与官方页面验收均基于离线 mock Provider，尚未实测真实 `pi` 与 `antigravity`（`agy`）CLI 的端到端流式会话。用户明确授权新增并行任务 `rp-4d-live-browser-e2e`，在完全隔离的临时 `--home` 与随机端口上使用 Playwright 无头浏览器连接真实 `https://app.paseo.sh` 进行真实模型实测。
+- **真实模型与额度红线**：
+  - `pi`（额度充足）：使用 `/home/ubuntu/.local/bin/pi`、`a-xc` / `gpt-6.3-astra`，覆盖直连 + 隔离 Relay、侧边栏已有会话加载（`rp-3j`）、Provider 目录加载（`rp-3i`）、`frameCodecs` 协商（`rp-3k`）、真实多轮流式对话与只读工具调用、>16 KiB 初始 Prompt 提交、页面刷新历史回放、PTY 终端交互、打断与归档；
+  - `antigravity`（`agy`，额度紧张，严格限量）：使用 `/home/ubuntu/.local/bin/agy`、模型 `gemini-4-hydrogen-low`、`--effort low`，**全任务累计真实 `agy` 对话硬上限为 3 次短请求**，禁止在重试循环、蜂群或 `verify_cmd` 中重复触发真实 `agy` 请求；
+  - 任务配置 `swarm_enabled: false`、`max_rounds: 8`，`verify_cmd` 仅执行离线报告校验（`scripts/verify_rp_4d_evidence.py`）与隔离 Cargo 测试，零真实模型消耗；
+  - 运行期间保持 `ops-dispatch-guardian` 手动暂停，防止无待办时 60 秒周期空转唤醒。
+- **看板与配置同步**：同步新增至版本化 `scripts/pi_parallel_rust_paseo.json`、私有 `/home/ubuntu/.config/rust-paseo/tasks.json`（`0600`）及 `/home/ubuntu/ws/project/agent-swarm/presets/rust-paseo.ui.json`（27/27 全量归组）。
