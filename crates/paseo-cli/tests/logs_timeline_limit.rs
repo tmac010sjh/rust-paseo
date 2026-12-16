@@ -286,7 +286,7 @@ async fn expanded_tail_and_before_pages_keep_order_and_cover_every_anchor() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_appends_do_not_change_before_page_membership_or_loop() {
     let older_plugin = json!({"type":"plugin","pluginId":"external","id":"older-plugin",
-        "kind":"test","version":1,"data":"running"});
+        "kind":"test","version":1.0,"data":"running"});
     let mut rows = interleaved(430, 220);
     rows.insert(0, older_plugin.clone());
     let mut expected = projected(&rows, 431);

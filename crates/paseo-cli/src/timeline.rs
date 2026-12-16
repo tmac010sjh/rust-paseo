@@ -127,10 +127,6 @@ impl HistoryReader {
             && (cursor.epoch != page.epoch
                 || cursor.seq == 0
                 || cursor.seq > MAX_SAFE_SEQ
-                || page
-                    .entries
-                    .first()
-                    .is_some_and(|entry| cursor.seq > entry.seq_start)
                 || self
                     .cursor
                     .as_ref()
@@ -144,6 +140,14 @@ impl HistoryReader {
                 &request,
                 page.entries.len(),
             ));
+        }
+        if let Some(cursor) = &page.start_cursor
+            && page
+                .entries
+                .first()
+                .is_some_and(|entry| cursor.seq > entry.seq_start)
+        {
+            return Err(invalid_cursor());
         }
         if page.entries.len() > request.limit
             && (request.before.is_some() || !valid_tail_expansion(&page.entries, request.limit))
