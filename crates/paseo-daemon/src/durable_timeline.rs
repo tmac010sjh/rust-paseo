@@ -24,6 +24,7 @@ const HISTORY: usize = 512;
 const HISTORY_BYTES: usize = 1024 * 1024;
 const PAGE_BYTES: usize = 40 * 1024;
 const EVENT_BYTES: usize = 32 * 1024;
+const PROVIDER_EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
 const TAIL_SHADOW: usize = 21;
@@ -450,7 +451,7 @@ impl DurableTimeline {
             storage,
             manager,
             cells: ShardedIndex::new(32),
-            readers: Arc::new(Semaphore::new(2)),
+            readers: Arc::new(Semaphore::new(if cfg!(test) { 2 } else { 16 })),
             owner,
             child_updates: broadcast::channel(LIVE_EVENTS).0,
         }
@@ -581,13 +582,82 @@ impl DurableTimeline {
             .await
     }
 
+    fn truncate_utf8(text: &str, max_bytes: usize) -> String {
+        const SUFFIX: &str = "\n...[truncated by rust-paseo]";
+        if text.len() <= max_bytes {
+            return text.to_owned();
+        }
+        let keep = max_bytes.saturating_sub(SUFFIX.len());
+        let mut end = keep.min(text.len());
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut out = String::with_capacity(end + SUFFIX.len());
+        out.push_str(&text[..end]);
+        out.push_str(SUFFIX);
+        out
+    }
+
+    fn fit_provider_event(mut event: Value, budget: usize) -> Value {
+        if serde_json::to_vec(&event).is_ok_and(|b| b.len() <= budget) {
+            return event;
+        }
+        let target_field = (budget / 2).max(16 * 1024);
+        if let Some(item) = event.get_mut("item").and_then(Value::as_object_mut) {
+            if let Some(text) = item.get("text").and_then(Value::as_str)
+                && text.len() > target_field
+            {
+                let truncated = Self::truncate_utf8(text, target_field);
+                item.insert("text".into(), Value::String(truncated));
+            }
+            if let Some(detail) = item.get_mut("detail").and_then(Value::as_object_mut) {
+                for key in ["output", "content", "unifiedDiff", "newString", "oldString"] {
+                    if let Some(s) = detail.get(key).and_then(Value::as_str)
+                        && s.len() > target_field
+                    {
+                        let truncated = Self::truncate_utf8(s, target_field);
+                        detail.insert(key.into(), Value::String(truncated));
+                    }
+                }
+            }
+        }
+        if serde_json::to_vec(&event).is_ok_and(|b| b.len() > budget)
+            && let Some(detail) = event
+                .get_mut("item")
+                .and_then(|v| v.get_mut("detail"))
+                .and_then(Value::as_object_mut)
+        {
+            for key in ["output", "content", "unifiedDiff", "newString", "oldString"] {
+                if let Some(s) = detail.get(key).and_then(Value::as_str)
+                    && s.len() > 8192
+                {
+                    let truncated = Self::truncate_utf8(s, 8192);
+                    detail.insert(key.into(), Value::String(truncated));
+                }
+            }
+        }
+        if serde_json::to_vec(&event).is_ok_and(|b| b.len() > budget)
+            && let Some(detail) = event
+                .get_mut("item")
+                .and_then(|v| v.get_mut("detail"))
+                .and_then(Value::as_object_mut)
+            && let Some(input) = detail.get("input")
+            && serde_json::to_vec(input).is_ok_and(|b| b.len() > 16384)
+        {
+            let raw = serde_json::to_string(input).unwrap_or_default();
+            detail.insert("input".into(), Value::String(Self::truncate_utf8(&raw, 16384)));
+        }
+        event
+    }
+
     pub(crate) async fn publish_run(
         &self,
         id: &str,
         token: RunToken,
         event: Value,
     ) -> Result<Value> {
-        let event = Self::validate_event(event)?;
+        let fitted = Self::fit_provider_event(event, PROVIDER_EVENT_BYTES);
+        let event = Self::validate_bounded_event(fitted, PROVIDER_EVENT_BYTES)?;
         self.request(id, |reply| Command::Publish(Some(token), event, reply))
             .await
     }
@@ -1160,10 +1230,7 @@ impl<'a> Page<'a> {
         let size = serde_json::to_vec(&entry).expect("JSON row").len();
         // A large prompt needs one page of its own, including on cold replay.
         // Keep the usual sliding budget for surrounding rows.
-        if size > self.budget
-            && (row.entry.item["type"] != "user_message"
-                || size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)
-        {
+        if size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES {
             return Err(DispatchError::internal(
                 "Timeline row exceeds response budget",
             ));

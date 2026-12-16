@@ -628,3 +628,69 @@ async fn invalid_or_oversized_events_never_enter_durable_history() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_failing_turn() {
+    let (_dir, timeline) = fixture().await;
+    let prompt = json!({
+        "type": "timeline",
+        "provider": "pi",
+        "item": {"type": "user_message", "text": "run large tool"}
+    });
+    let token = timeline
+        .begin_run(AGENT, prompt, "fp-large-tool".into())
+        .await
+        .expect("begin run");
+
+    let sixty_four_kb = "a".repeat(64 * 1024);
+    let large_tool = json!({
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+            "type": "tool_call",
+            "callId": "call-64k",
+            "name": "read",
+            "detail": {"type": "read", "filePath": "big.rs", "content": sixty_four_kb},
+            "status": "completed",
+            "error": null
+        }
+    });
+    timeline
+        .publish_run(AGENT, token, large_tool)
+        .await
+        .expect("64 KiB tool_call must commit cleanly");
+
+    let huge_output = "中".repeat(900_000);
+    let huge_tool = json!({
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+            "type": "tool_call",
+            "callId": "call-huge",
+            "name": "bash",
+            "detail": {"type": "shell", "command": "cat huge", "output": huge_output, "exitCode": 0},
+            "status": "completed",
+            "error": null
+        }
+    });
+    let committed = timeline
+        .publish_run(AGENT, token, huge_tool)
+        .await
+        .expect("oversized tool_call must truncate safely instead of failing turn");
+    let out_str = committed["payload"]["event"]["item"]["detail"]["output"].as_str().or_else(|| committed["item"]["detail"]["output"].as_str()).expect("truncated string");
+    assert!(out_str.ends_with("...[truncated by rust-paseo]"));
+
+    let rows = timeline
+        .storage
+        .timelines
+        .tail(AGENT, 10)
+        .await
+        .expect("tail")
+        .rows;
+    assert!(rows.len() >= 3);
+    let mut page = Page::new("tail", None, 10, PAGE_BYTES);
+    for row in &rows {
+        page.push(row).expect("large tool_call row must pass Page::push");
+    }
+    assert!(!page.entries().is_empty());
+}

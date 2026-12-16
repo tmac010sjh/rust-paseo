@@ -126,7 +126,11 @@ impl State {
         } else {
             "idle"
         };
-        let persisted = status(storage, id, outcome, false, self.owner.as_ref()).await;
+        let error_detail = (outcome == "error")
+            .then(|| event.get("error").and_then(Value::as_str))
+            .flatten()
+            .filter(|s| !s.trim().is_empty());
+        let persisted = status_with_error(storage, id, outcome, false, self.owner.as_ref(), error_detail).await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
@@ -181,8 +185,24 @@ async fn status(
     user_message: bool,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
 ) -> Result<()> {
+    status_with_error(storage, id, status, user_message, owner, None).await
+}
+
+async fn status_with_error(
+    storage: &Storage,
+    id: &str,
+    status: &'static str,
+    user_message: bool,
+    owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
+    error_detail: Option<&str>,
+) -> Result<()> {
     let timestamp = now();
     let owner = owner.cloned();
+    let error_msg = error_detail
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(512).collect::<String>())
+        .unwrap_or_else(|| "Provider turn failed".into());
     storage
         .agents
         .update(id, move |record| {
@@ -197,7 +217,7 @@ async fn status(
             if status == "error" {
                 record
                     .extra
-                    .insert("lastError".into(), json!("Provider turn failed"));
+                    .insert("lastError".into(), json!(error_msg));
             }
             if let Some(owner) = &owner {
                 record
