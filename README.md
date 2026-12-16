@@ -88,7 +88,7 @@ Measured across **3 × 300-second serial formal comparison rounds** on a 4-core 
 
 #### Prebuilt Binaries (GitHub Releases)
 
-Every code update merged to `main` and every `v*` tag automatically builds and publishes verified binaries for Linux (`x86_64`, `aarch64`) and macOS (`aarch64`) via GitHub Actions.
+Every code update merged to `main` and every `v*` tag automatically builds and publishes verified binaries for Linux (`x86_64`, `aarch64`) via GitHub Actions.
 
 ```bash
 # Download the latest release with GitHub CLI
@@ -129,7 +129,7 @@ rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
 ### Continuous Integration & Releases
 
 - **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Runs `cargo fmt --check`, strict `cargo clippy --workspace --all-targets -- -D warnings`, workspace unit tests, and core CLI/Daemon integration tests on every push and pull request.
-- **Automated Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml))**: Automatically builds native `linux-x86_64`, `linux-aarch64`, and `macos-aarch64` release tarballs with `SHA256SUMS` on every code push to `main`, any `v*` tag, or manual `workflow_dispatch`.
+- **Automated Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml))**: Automatically builds native `linux-x86_64` and `linux-aarch64` release tarballs with `SHA256SUMS` on every code push to `main`, any `v*` tag, or manual `workflow_dispatch`.
 
 ### License
 
@@ -208,7 +208,7 @@ Licensed under the [MIT License](LICENSE).
 
 #### 直接下载预编译产物（GitHub Releases）
 
-每次合入 `main` 的代码变更或推送 `v*` 标签都会通过 GitHub Actions 自动构建并发布 Linux（`x86_64`、`aarch64`）与 macOS（`aarch64`）原生二进制包：
+每次合入 `main` 的代码变更或推送 `v*` 标签都会通过 GitHub Actions 自动构建并发布 Linux（`x86_64`、`aarch64`）原生二进制包：
 
 ```bash
 mkdir -p /tmp/rust-paseo-dl && cd /tmp/rust-paseo-dl
@@ -246,7 +246,7 @@ rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
 ### 持续集成与高频发布
 
 - **CI 门禁（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）**：每次推送 `main` 或发起 PR 自动运行 `cargo fmt --check`、严格 `cargo clippy --workspace --all-targets -- -D warnings`、工作区单测与核心 CLI/Daemon 集成测试。
-- **GitHub 自动构建发布（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：每次向 `main` 推送代码变更、推送 `v*` 版本标签或手动触发 `workflow_dispatch`，自动并行编译 `linux-x86_64`、`linux-aarch64`、`macos-aarch64` 三端原生 Release 包并校验发布 `SHA256SUMS`。
+- **GitHub 自动构建发布（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：每次向 `main` 推送代码变更、推送 `v*` 版本标签或手动触发 `workflow_dispatch`，自动并行编译 `linux-x86_64`、`linux-aarch64` 双架构原生 Release 包并校验发布 `SHA256SUMS`。
 
 ### 开源协议
 
