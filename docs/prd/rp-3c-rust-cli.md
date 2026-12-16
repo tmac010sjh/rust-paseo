@@ -141,7 +141,7 @@ JSON 输出为单个合法 JSON 值加换行，错误为 `{ "error": { "code": "
 
 ## 离线分页原型合同
 
-Timeline 页使用 `epoch/entries/startCursor/hasOlder/reset/staleCursor/gap` 语义；entry 为 `timestamp/seqStart/item`。每页最大 200，读取最末页后按 before 游标向前；按时间过滤但保持最终原始时间线顺序。N=0 不请求；有条件过滤时必须继续向前直到收齐匹配项。遇到 reset、stale cursor、gap、epoch 变化、无效或不前进的游标立即报错，禁止死循环或返回混合世代历史。仅明确的 frame-too-large 错误才把 page size 减半，limit=1 仍超限时报错。分页适配器只在 CLI crate 内，前置完成后映射正式协议类型。
+Timeline 页使用 `epoch/entries/startCursor/hasOlder/reset/staleCursor/gap` 语义；entry 为 `timestamp/seqStart/seqEnd/item`（旧离线 fixture 缺少 `seqEnd` 时视为单源 anchor）。请求 `limit` 最大 200，读取最末页后按 before 游标向前。v0.21.0 projected tail 会为保证交错事件的源覆盖完整，扩展到包含名义起点的完整 span，因此返回 entry 数可以超过请求 limit；CLI 依据递增的 `seqStart` 与 `seqEnd` 验证扩展范围，拒绝无关前缀、缺少覆盖证明及 before 页的真实超量。`--tail N` 始终按过滤后的 projected 日志 item 数裁剪，不按文本行/源事件/turn 计数。具体故障、计数单位、防御规则与验收见 [核心 PRD §5.4](rust-paseo-core.md#54-日志-tail-与-projected-时间线条数契约bug-20261216-a3a006)。按时间过滤但保持最终原始时间线顺序。N=0 不请求；有条件过滤时必须继续向前直到收齐匹配项。遇到 reset、stale cursor、gap、epoch 变化、无效或不前进的游标立即报错，禁止死循环或返回混合世代历史。仅明确的 frame-too-large 错误才把 page size 减半，limit=1 仍超限时报错。分页适配器只在 CLI crate 内，前置完成后映射正式协议类型。
 
 ## 预研与正式交付的界线
 
