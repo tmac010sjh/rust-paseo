@@ -1,0 +1,149 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "vendor/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/release.yml"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: Build (${{ matrix.artifact }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            artifact: rust-paseo-linux-x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            artifact: rust-paseo-linux-aarch64
+          - os: macos-14
+            target: aarch64-apple-darwin
+            artifact: rust-paseo-macos-aarch64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --locked --release -p paseo-cli --bin rust-paseo --target ${{ matrix.target }}
+
+      - name: Package and smoke-test artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/${{ matrix.target }}/release/rust-paseo"
+          test -x "$bin"
+          "$bin" --version | tee version.txt
+          grep -Eq '^rust-paseo ' version.txt
+          "$bin" --help | grep -q 'Usage:'
+
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          install -m 0755 "$bin" "$stage/rust-paseo"
+          cp LICENSE "$stage/LICENSE"
+          printf 'Source commit: %s\nTarget: %s\nRef: %s\n' "${GITHUB_SHA}" "${{ matrix.target }}" "${GITHUB_REF_NAME}" > "$stage/BUILD.txt"
+
+          mkdir -p dist
+          tar -C "$stage" -czf "dist/${{ matrix.artifact }}.tar.gz" rust-paseo BUILD.txt LICENSE
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          LC_ALL=C sha256sum rust-paseo-*.tar.gz | sort -k2 > SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            tag="${GITHUB_REF_NAME}"
+            name="rust-paseo ${tag}"
+          else
+            short_sha="${GITHUB_SHA:0:12}"
+            tag="main-${short_sha}"
+            name="rust-paseo (${tag})"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.meta.outputs.name }}
+          make_latest: "true"
+          generate_release_notes: true
+          body: |
+            Automated build from commit `${{ github.sha }}`.
+
+            ### Artifacts
+            - `rust-paseo-linux-x86_64.tar.gz` (Linux x86_64)
+            - `rust-paseo-linux-aarch64.tar.gz` (Linux ARM64)
+            - `rust-paseo-macos-aarch64.tar.gz` (macOS Apple Silicon)
+            - `SHA256SUMS`
+
+            ### Verify Checksum
+            ```bash
+            sha256sum -c SHA256SUMS
+            ```
+          files: |
+            dist/rust-paseo-*.tar.gz
+            dist/SHA256SUMS

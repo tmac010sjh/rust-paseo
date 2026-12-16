@@ -130,7 +130,15 @@ impl State {
             .then(|| event.get("error").and_then(Value::as_str))
             .flatten()
             .filter(|s| !s.trim().is_empty());
-        let persisted = status_with_error(storage, id, outcome, false, self.owner.as_ref(), error_detail).await;
+        let persisted = status_with_error(
+            storage,
+            id,
+            outcome,
+            false,
+            self.owner.as_ref(),
+            error_detail,
+        )
+        .await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
@@ -215,9 +223,7 @@ async fn status_with_error(
                     crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
             }
             if status == "error" {
-                record
-                    .extra
-                    .insert("lastError".into(), json!(error_msg));
+                record.extra.insert("lastError".into(), json!(error_msg));
             }
             if let Some(owner) = &owner {
                 record

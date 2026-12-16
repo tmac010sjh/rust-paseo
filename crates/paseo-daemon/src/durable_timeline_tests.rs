@@ -677,7 +677,10 @@ async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_
         .publish_run(AGENT, token, huge_tool)
         .await
         .expect("oversized tool_call must truncate safely instead of failing turn");
-    let out_str = committed["payload"]["event"]["item"]["detail"]["output"].as_str().or_else(|| committed["item"]["detail"]["output"].as_str()).expect("truncated string");
+    let out_str = committed["payload"]["event"]["item"]["detail"]["output"]
+        .as_str()
+        .or_else(|| committed["item"]["detail"]["output"].as_str())
+        .expect("truncated string");
     assert!(out_str.ends_with("...[truncated by rust-paseo]"));
 
     let rows = timeline
@@ -690,7 +693,8 @@ async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_
     assert!(rows.len() >= 3);
     let mut page = Page::new("tail", None, 10, PAGE_BYTES);
     for row in &rows {
-        page.push(row).expect("large tool_call row must pass Page::push");
+        page.push(row)
+            .expect("large tool_call row must pass Page::push");
     }
     assert!(!page.entries().is_empty());
 }

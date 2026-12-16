@@ -14,7 +14,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "Apache-2.0"
+license = "MIT"
 description = "Pure-Rust, wire-compatible Paseo daemon, relay transport, and CLI."
 repository = "https://github.com/tmac010sjh/rust-paseo"
 keywords = ["paseo", "tokio", "websocket", "daemon"]

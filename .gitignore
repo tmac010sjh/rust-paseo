@@ -1,9 +1,30 @@
+# Build artifacts and caches
 /target/
 __pycache__/
 *.py[cod]
 *.swp
 *.swo
+*~
+*.bak
+*.bak-*
+*.tmp
+*.orig
+*.rej
 .DS_Store
+Thumbs.db
+nohup.out
+core
+core.*
+
+# Profiling, coverage, and test reports
+*.profraw
+*.profdata
+perf.data
+perf.data.*
+flamegraph*.svg
+coverage/
+playwright-report/
+test-results/
 
 # Dependencies, caches, and editor state
 node_modules/
@@ -20,7 +41,7 @@ venv/
 *.pid
 *.pid.lock
 
-# Local environment and credentials; retain sanitized templates
+# Local environment, keys, tokens, and credentials (retain sanitized templates)
 .env
 .env.*
 !.env.example
@@ -37,6 +58,8 @@ venv/
 *.ppk
 *.kdbx
 *.ovpn
+*.secret
+*.token
 id_rsa
 id_dsa
 id_ecdsa
@@ -45,7 +68,12 @@ id_ed25519
 .git-credentials
 .pgpass
 
-# Local runtime databases and sessions
+# Local Paseo runtime homes, credentials, and databases
+.paseo/
+.paseo-*/
+local-credential
+daemon-keypair.json
+pairing-url.txt
 *.sqlite
 *.sqlite3
 *.db
@@ -54,3 +82,25 @@ id_ed25519
 *.db-shm
 *.session
 *.session-journal
+
+# Private local operations, host-specific control configs, and raw audit logs
+AGENTS.md
+AGENTS.local.md
+one-app.json
+docs/prd/
+docs/validation/
+docs/bugs/
+docs/CUTOVER.md
+docs/LEDGER.md
+docs/ROADMAP.md
+scripts/pi_parallel_rust_paseo.json
+scripts/run_parallel_web.py
+scripts/cargo_queue.py
+scripts/cargo-queued
+scripts/tests/test_cargo_queue.py
+scripts/live_fixture.mjs
+scripts/verify_rp_4d_evidence.py
+scripts/release/
+scripts/tests/test_main_release.py
+scripts/tests/test_verify_workspace.py
+tests/parallel_web_telemetry.cjs

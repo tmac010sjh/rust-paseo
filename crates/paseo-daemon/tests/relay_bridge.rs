@@ -28,8 +28,8 @@ fn persisted_config_is_scoped_and_public_endpoint_does_not_change_dial_target() 
     let config = RelayConfig::from_config_json(
         br#"{
         "version":1,"daemon":{"listen":"127.0.0.1:0","relay":{
-        "enabled":true,"endpoint":"yalerx.culab.top:443","useTls":true,
-        "publicEndpoint":"pd-fixture.culab.top:8443","publicUseTls":true,
+        "enabled":true,"endpoint":"relay.example.com:443","useTls":true,
+        "publicEndpoint":"pd-fixture.example.com:8443","publicUseTls":true,
         "requireProtectedSecurity":true}},"providers":{}}
     "#,
     )
@@ -42,13 +42,13 @@ fn persisted_config_is_scoped_and_public_endpoint_does_not_change_dial_target() 
             && config.public_use_tls
             && config.require_protected_security
     );
-    assert_eq!(config.public_endpoint, "pd-fixture.culab.top:8443");
+    assert_eq!(config.public_endpoint, "pd-fixture.example.com:8443");
     assert_eq!(
         config
             .websocket_url("fixture", Some("a b"))
             .unwrap()
             .as_str(),
-        "wss://yalerx.culab.top/ws?serverId=fixture&role=server&v=2&connectionId=a+b"
+        "wss://relay.example.com/ws?serverId=fixture&role=server&v=2&connectionId=a+b"
     );
 }
 

@@ -645,7 +645,10 @@ impl DurableTimeline {
             && serde_json::to_vec(input).is_ok_and(|b| b.len() > 16384)
         {
             let raw = serde_json::to_string(input).unwrap_or_default();
-            detail.insert("input".into(), Value::String(Self::truncate_utf8(&raw, 16384)));
+            detail.insert(
+                "input".into(),
+                Value::String(Self::truncate_utf8(&raw, 16384)),
+            );
         }
         event
     }
