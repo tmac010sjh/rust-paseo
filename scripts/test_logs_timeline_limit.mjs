@@ -14,8 +14,11 @@ const WebSocket = require('ws');
 const binary = process.argv[2];
 const expectedCode = Number(process.argv[3] ?? 0);
 const resultPath = process.argv[4];
-assert.ok(binary, 'usage: node scripts/test_logs_timeline_limit.mjs <binary> [expected-exit=0] [result.json]');
+const fixture = process.argv[5] ?? 'small';
+assert.ok(binary, 'usage: node scripts/test_logs_timeline_limit.mjs <binary> [expected-exit=0] [result.json] [fixture=small|pagination]');
 assert.ok([0, 1].includes(expectedCode), 'expected-exit must be 0 or 1');
+assert.ok(['small', 'pagination'].includes(fixture), 'fixture must be small or pagination');
+assert.ok(fixture === 'small' || expectedCode === 0, 'pagination fixture requires a fixed binary');
 const agent = '00000000-0000-4000-8000-000000000618';
 const home = await mkdtemp(join(tmpdir(),'logs-a3a006-'));
 const env = {HOME:home,PATH:'/usr/bin:/bin'};
@@ -28,20 +31,33 @@ const deadline = (promise,ms=10000) => {
 const invoke = async (...args) => {
   const child=command(...args); let stdout='',stderr='';
   child.stdout.on('data',b=>stdout+=b); child.stderr.on('data',b=>stderr+=b);
-  const [code]=await deadline(once(child,'exit'));
-  return {code,stdout,stderr};
+  try {
+    const [code]=await deadline(once(child,'close'));
+    return {code,stdout,stderr};
+  } finally {
+    if(child.exitCode===null) child.kill('SIGKILL');
+  }
 };
 async function call(ws,message) {
+  let handler,onError;
   const response=new Promise((resolve,reject)=>{
-    const handler=data=>{
+    onError=reject;
+    handler=data=>{
       const frame=JSON.parse(data.toString());
       if (frame.message?.requestId === message.requestId || frame.message?.payload?.requestId === message.requestId) {
-        ws.off('message',handler);resolve(frame.message);
+        resolve(frame.message);
       }
-    }; ws.on('message',handler); ws.once('error',reject);
+    };
+    ws.on('message',handler);
+    ws.once('error',onError);
   });
-  ws.send(JSON.stringify({type:'session',message}));
-  return deadline(response);
+  try {
+    ws.send(JSON.stringify({type:'session',message}));
+    return await deadline(response);
+  } finally {
+    ws.off('message',handler);
+    ws.off('error',onError);
+  }
 }
 try {
   daemon=command('daemon','start','--foreground','--listen','127.0.0.1:0','--json');
@@ -64,24 +80,84 @@ try {
   assert.equal(created.type,'agent.create.response');
   const message=i=>({type:'assistant_message',messageId:`message-${i}`,text:`log-${i}`});
   const tool={type:'tool_call',callId:'interleaved-tool',name:'shell',detail:{type:'shell',command:'true'},status:'running',error:null};
-  const items=Array.from({length:5},(_,i)=>message(i+1));
-  items.push(tool,...Array.from({length:21},(_,i)=>message(i+6)),{...tool,status:'completed'});
+  const prefix = fixture === 'small' ? 5 : 430;
+  const span = fixture === 'small' ? 22 : 220;
+  const olderPlugin = {type:'plugin',pluginId:'external',id:'older-plugin',kind:'test',version:1,data:'running'};
+  const items=Array.from({length:prefix},(_,i)=>message(i+1));
+  items.push(tool,...Array.from({length:span-1},(_,i)=>message(i+prefix+1)),{...tool,status:'completed'});
+  if (fixture === 'pagination') items.unshift(olderPlugin);
+  const expected = items.slice(0,-1);
+  expected[prefix + (fixture === 'pagination' ? 1 : 0)] = items.at(-1);
   await mkdir(join(home,'timelines'),{recursive:true});
   await writeFile(join(home,'timelines',`${agent}.jsonl`),items.map((item,i)=>JSON.stringify({seq:i+1,provider:'pi',timestamp:'2026-12-16T00:00:00Z',item})+'\n').join(''));
-  const page=await call(socket,{type:'fetch_agent_timeline_request',requestId:'page',agentId:agent,projection:'projected',direction:'tail',limit:18});
-  assert.equal(page.type,'fetch_agent_timeline_response');
-  const p=page.payload;
-  assert.equal(p.entries.length,22);
+  let requestId=0;
+  const timeline = async options => {
+    const response=await call(socket,{type:'fetch_agent_timeline_request',requestId:`page-${++requestId}`,agentId:agent,projection:'projected',...options});
+    assert.equal(response.type,'fetch_agent_timeline_response');
+    return response.payload;
+  };
+  const append = async item => {
+    const response=await call(socket,{type:'agent.timeline.append.request',requestId:`append-${++requestId}`,agentId:agent,item});
+    assert.equal(response.type,'agent.timeline.append.response');
+  };
+  const snapshot = async tail => {
+    const args=['logs',agent,'--json'];
+    if(tail!==null) args.push('--tail',String(tail));
+    const result=await invoke(...args);
+    assert.equal(result.code,0,result.stderr);
+    assert.equal(result.stderr,'');
+    return JSON.parse(result.stdout).items;
+  };
+  const p=await timeline({direction:'tail',limit:18});
+  assert.equal(p.entries.length,span);
   const result=await invoke('logs',agent,'--tail','18');
   assert.equal(result.code,expectedCode);
   if(expectedCode===0) {
     assert.equal(result.stderr,'');
-    assert.deepEqual(result.stdout.trimEnd().split('\n'),Array.from({length:18},(_,i)=>`log-${i+9}`));
+    assert.deepEqual(result.stdout.trimEnd().split('\n'),expected.slice(-18).map(item=>item.text));
   } else {
     assert.match(result.stderr,/Timeline returned more entries than requested/);
     assert.equal(result.stdout,'');
   }
-  const summary={binary,expected_exit:expectedCode,actual_exit:result.code,requested_limit:18,actual_entries:p.entries.length,start_seq:p.startCursor.seq,end_seq:p.endCursor.seq,stdout_lines:result.stdout.trimEnd()?result.stdout.trimEnd().split('\n').length:0,stderr:result.stderr.trim(),data:'synthetic 28 source rows; 27 projected items; tool interleaved with 21 messages',deployment:'foreground single binary; temporary home; random loopback TCP port'};
+  let paginationCases=[], concurrentPages=0;
+  if (fixture === 'pagination') {
+    paginationCases=[200,220,221,405,650,651,652,null];
+    for(const tail of paginationCases) {
+      assert.deepEqual(await snapshot(tail),tail===null?expected:expected.slice(-tail));
+    }
+    const first=await timeline({direction:'tail',limit:200});
+    const chunks=[first.entries.map(entry=>entry.item)];
+    let previous=first;
+    concurrentPages=1;
+    const completed={...olderPlugin,data:'completed'};
+    await append(completed);
+    const appended=[];
+    while(previous.hasOlder) {
+      assert.ok(concurrentPages<5,'pagination must terminate despite concurrent appends');
+      const item={type:'plugin',pluginId:'external',id:`new-${concurrentPages}`,kind:'test',version:1,data:concurrentPages};
+      const [page]=await Promise.all([
+        timeline({direction:'before',limit:200,cursor:previous.startCursor}),
+        append(item),
+      ]);
+      assert.ok(page.entries.length<=200,'before pages retain their entry limit');
+      assert.equal(page.epoch,first.epoch);
+      assert.ok(page.startCursor.seq<previous.startCursor.seq);
+      let anchor=0;
+      for(const entry of page.entries) {
+        assert.ok(entry.seqStart>anchor && entry.seqStart<previous.startCursor.seq);
+        anchor=entry.seqStart;
+      }
+      chunks.unshift(page.entries.map(entry=>entry.item));
+      appended.push(item);
+      previous=page;
+      concurrentPages++;
+    }
+    assert.equal(concurrentPages,4);
+    expected[0]=completed;
+    assert.deepEqual(chunks.flat(),expected,'concurrent updates retain stable anchors without duplicates or omissions');
+    assert.deepEqual(await snapshot(null),[...expected,...appended]);
+  }
+  const summary={binary,fixture,expected_exit:expectedCode,actual_exit:result.code,requested_limit:18,actual_entries:p.entries.length,start_seq:p.startCursor.seq,end_seq:p.endCursor.seq,stdout_lines:result.stdout.trimEnd()?result.stdout.trimEnd().split('\n').length:0,stderr:result.stderr.trim(),source_rows:items.length,projected_items:expected.length,pagination_cases:paginationCases.map(tail=>tail??'all'),concurrent_pages:concurrentPages,concurrent_appends:concurrentPages?concurrentPages-1:0,old_entry_updated:concurrentPages>0,deployment:'foreground single binary; temporary home; random loopback TCP port'};
   if (resultPath) await writeFile(resultPath,JSON.stringify(summary,null,2)+'\n');
   console.log(JSON.stringify(summary));
 } finally {
