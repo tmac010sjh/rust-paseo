@@ -7,6 +7,7 @@ fn page(start: u64, end: u64, has_older: bool) -> Page {
         entries: (start..=end)
             .map(|seq| Entry {
                 seq_start: seq,
+                seq_end: None,
                 timestamp: "2026-12-08T00:00:00Z".into(),
                 item: json!({"type":"assistant_message","text":seq.to_string()}),
             })
