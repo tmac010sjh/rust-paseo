@@ -84,7 +84,7 @@ impl State {
                 return Err(error);
             }
         }
-        if let Err(error) = status(storage, id, "running", true, self.owner.as_ref()).await {
+        if let Err(error) = status(storage, id, "running", true, None, self.owner.as_ref()).await {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
@@ -126,7 +126,11 @@ impl State {
         } else {
             "idle"
         };
-        let persisted = status(storage, id, outcome, false, self.owner.as_ref()).await;
+        let last_error = (outcome == "error")
+            .then(|| event["error"].as_str())
+            .flatten()
+            .map(str::to_owned);
+        let persisted = status(storage, id, outcome, false, last_error, self.owner.as_ref()).await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
@@ -148,7 +152,7 @@ impl State {
         if state.archived {
             return Ok(());
         }
-        status(storage, id, "idle", false, self.owner.as_ref()).await?;
+        status(storage, id, "idle", false, None, self.owner.as_ref()).await?;
         if state.phase == AgentPhase::Running {
             let mut event =
                 json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
@@ -179,6 +183,7 @@ async fn status(
     id: &str,
     status: &'static str,
     user_message: bool,
+    last_error: Option<String>,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
 ) -> Result<()> {
     let timestamp = now();
@@ -195,9 +200,11 @@ async fn status(
                     crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
             }
             if status == "error" {
-                record
-                    .extra
-                    .insert("lastError".into(), json!("Provider turn failed"));
+                let message = last_error
+                    .as_deref()
+                    .filter(|message| !message.trim().is_empty())
+                    .unwrap_or("Provider turn failed");
+                record.extra.insert("lastError".into(), json!(message));
             }
             if let Some(owner) = &owner {
                 record

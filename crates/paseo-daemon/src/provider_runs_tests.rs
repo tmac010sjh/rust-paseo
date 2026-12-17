@@ -1,4 +1,6 @@
 //! Offline native-session preparation boundaries required before provider switching.
+#[path = "provider_output_tests.rs"]
+mod output_tests;
 #[path = "provider_switch_runs_tests.rs"]
 mod switch_tests;
 use super::*;

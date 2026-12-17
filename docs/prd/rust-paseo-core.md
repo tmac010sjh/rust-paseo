@@ -115,5 +115,6 @@
 ### 5.4 Durable timeline 大工具输出边界（bug-20261216-6fab6f）
 
 - 现场诊断确认 `crates/paseo-daemon/src/durable_timeline.rs` 的 32 KiB 单事件硬限会拒绝合法 Provider 工具输出；`provider_runs::drive` 随后将持久化失败视作 Provider 失败并终止进程，导致会话误报 error。该变更覆盖事件预算、tool_call 输出截断及真实失败原因的 lastError 保存。
-- 一般事件预算与 `paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES` 对齐（2 MiB）。超过该预算的单条 tool_call 输出必须在入库和扇出前按 UTF-8 字符边界截断并带截断标记，序列化后仍在预算内；普通超限事件仍拒绝。大输出不得让运行中的 Provider 会话中止。
-- 回归范围：`durable_timeline_tests.rs` 覆盖 40 KiB、256 KiB、2 MiB 工具输出及极端输出；`child_writer_tests.rs` 与 `scripts/bench_timeline_tail_oracle.mjs` 的相关预算按实现同步；验证 daemon workspace 测试、严格 clippy 和 release 编译。实现涉及 `crates/paseo-daemon/src/{durable_timeline.rs,durable_runs.rs,provider_runs.rs}` 与 `crates/paseo-storage/src/timeline.rs`，不触碰生产 Paseo Daemon。
+- 一般事件预算与 `paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES`（2 MiB）对齐，并保留 32 KiB 的条目/传输外壳余量。超过该预算的单条 tool_call 输出必须在入库和扇出前按 UTF-8 字符边界截断并带截断标记，序列化后仍在预算内；覆盖 unknown 结构化 output、shell.output、read/search.content、edit.unifiedDiff 等结果字段，以及重复输出的 tool error.message。普通超限事件仍拒绝。大输出不得让运行中的 Provider 会话中止。
+- Provider 原生帧使用独立的 8 MiB 有界预算（与默认 relay `max_wire_bytes` 对齐），使 2 MiB 及更大的工具结果能到达持久化层截断；不取消原生传输的安全边界。canonical 历史允许合法大事件独占一个页面，冷启动重放不得沿用旧的 40 KiB 页面硬拒绝。
+- 回归范围：`durable_timeline_tests.rs` 覆盖 40 KiB、256 KiB、512 KiB、1 MiB、2 MiB 工具输出及极端输出、转义字符、UTF-8、提交前扇出一致性和重启读取；离线 Pi 进程回归验证大输出后继续响应并正常完成，以及真实 Provider/持久化失败原因的 lastError。`child_writer_tests.rs` 保持独立子 Agent 事件预算，`scripts/bench_timeline_tail_oracle.mjs` 的 projected 预算按实现同步；验证 workspace 测试、严格 clippy 和 release 编译。实现涉及 `crates/paseo-daemon/src/{durable_timeline.rs,durable_runs.rs,provider_runs.rs}` 与 `crates/paseo-storage/src/timeline.rs`，不触碰生产 Paseo Daemon。

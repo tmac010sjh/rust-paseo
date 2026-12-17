@@ -71,6 +71,32 @@ for line in sys.stdin:
                 if text == 'history':
                     text = previous
             pi_reply(message, {"agentInvoked": True})
+            if text.startswith("tool-output:"):
+                _, size, name, gate = text.split(":", 3)
+                size = int(size)
+                pattern = "界🙂"
+                output = pattern * (size // len(pattern.encode())) + "x" * (size % len(pattern.encode()))
+                args = {"path": "/offline-fixture"} if name == "read" else {"command": "offline"}
+                result = {"content": [{"type": "text", "text": output}]}
+                emit({"type": "tool_execution_start", "toolCallId": "large-call", "toolName": name, "args": args})
+                emit({"type": "tool_execution_update", "toolCallId": "large-call", "partialResult": result})
+                emit({"type": "tool_execution_end", "toolCallId": "large-call", "toolName": name, "result": result, "isError": False})
+                wait_gate("wait-gate:" + gate)
+                emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "continued after large tool output"}})
+                emit({"type": "agent_end", "willRetry": False, "messages": []})
+                emit({"type": "agent_settled"})
+                continue
+            if text == "oversized-stream":
+                emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "x" * (2 * 1024 * 1024)}})
+                emit({"type": "agent_end", "willRetry": False, "messages": []})
+                emit({"type": "agent_settled"})
+                continue
+            if text == "provider-failure":
+                failure = {"role": "assistant", "stopReason": "error", "errorMessage": "offline pi failure detail"}
+                emit({"type": "message_end", "message": failure})
+                emit({"type": "agent_end", "willRetry": False, "messages": [failure]})
+                emit({"type": "agent_settled"})
+                continue
             emit({"type": "message_start", "message": {"role": "assistant", "content": []}})
             emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "ready" if text == "hang" else text}})
             if text == "hang":
@@ -110,6 +136,9 @@ for line in sys.stdin:
             content = message["message"]["content"]
             text = content if isinstance(content, str) else content[0]["text"]
             log("prompt", text=text)
+            if text == "provider-failure":
+                emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": native, "uuid": f"r-{ordinal}", "errors": ["offline claude failure detail"]})
+                continue
             emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
             emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}})
             if text == "perm-request":
@@ -148,6 +177,9 @@ for line in sys.stdin:
             text = message["params"]["input"][0]["text"]
             log("prompt", text=text)
             emit({"id": message["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
+            if text == "provider-failure":
+                emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "failed", "error": {"message": "offline codex failure detail"}}}})
+                continue
             if text == "perm-request":
                 pending_perm = 77 + ordinal
                 emit({

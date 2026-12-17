@@ -108,7 +108,7 @@ impl State {
         {
             return Err(DispatchError::conflict("Provider run is no longer current"));
         }
-        if serde_json::to_vec(&event).expect("JSON event").len() > EVENT_BYTES {
+        if serde_json::to_vec(&event).expect("JSON event").len() > CHILD_EVENT_BYTES {
             return Err(DispatchError::invalid(
                 "Provider child event exceeds maximum size",
             ));

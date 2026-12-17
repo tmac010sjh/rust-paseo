@@ -36,6 +36,9 @@ use crate::{
 #[path = "provider_runs_tests.rs"]
 mod tests;
 
+// Admit bounded native tool results before the durable event budget truncates
+// them. This matches the default relay wire limit, independently of page size.
+const PROVIDER_FRAME_BYTES: usize = 4 * paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES;
 const MAX_PENDING_PERMISSIONS: usize = 16;
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -1261,7 +1264,7 @@ impl ProviderRuns {
             .map(str::to_owned);
         config.session_file = Some(file);
         let limits = ProviderLimits {
-            max_frame_bytes: paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
+            max_frame_bytes: PROVIDER_FRAME_BYTES,
             request_timeout: self.inner.config.startup_timeout,
             shutdown_grace: self
                 .inner
@@ -1373,7 +1376,7 @@ impl ProviderRuns {
             .get("thinkingOptionId")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        spec.max_frame_bytes = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES;
+        spec.max_frame_bytes = PROVIDER_FRAME_BYTES;
         spec.handshake_timeout = self.inner.config.startup_timeout;
         spec.request_timeout = self.inner.config.startup_timeout;
         spec.shutdown_timeout = self.inner.config.shutdown_timeout;
@@ -1555,7 +1558,11 @@ async fn drive(
             }
             event = next_event(&mut provider, &run) => match event {
                 Ok(Some(event)) => event,
-                _ => break,
+                Ok(None) => break,
+                Err(error) => {
+                    terminal["error"] = json!(error.message);
+                    break;
+                }
             }
         };
         if matches!(
@@ -1565,13 +1572,15 @@ async fn drive(
             terminal = event;
             break;
         }
-        if run
+        if let Err(error) = run
             .timeline
             .publish_run(&run.agent_id, run.token, event)
             .await
-            .is_err()
         {
-            terminal["error"] = json!("Provider event could not be committed");
+            terminal["error"] = json!(format!(
+                "Provider event could not be committed: {}",
+                error.message
+            ));
             break;
         }
     }
@@ -1635,10 +1644,15 @@ async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<
             identity_pending,
             ..
         } => loop {
-            let event = turn
-                .recv_protocol_event()
-                .await
-                .map_err(|_| DispatchError::internal("Invalid Pi stream"))?;
+            let event = match turn.recv_protocol_event().await {
+                Ok(event) => event,
+                Err(error) => {
+                    return Ok(Some(
+                        json!({"type":"turn_failed","provider":run.provider_name,
+                        "turnId":run.turn_id,"error":format!("Pi stream failed: {error}")}),
+                    ));
+                }
+            };
             // Do not race identity notifications against protocol translation:
             // translation can materialize images asynchronously and must not be
             // canceled by a capture arriving midway through that event.
@@ -1789,13 +1803,13 @@ async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<
                         TurnOutcome::Interrupted => {
                             json!({"type":"turn_canceled","provider":run.provider_name,"turnId":run.turn_id,"reason":"aborted"})
                         }
-                        TurnOutcome::Failed { .. } => {
-                            json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":"Provider turn failed"})
+                        TurnOutcome::Failed { message } => {
+                            json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":message})
                         }
                     }
                 }
-                CodecEvent::SessionFailed { .. } => {
-                    json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":"Provider session failed"})
+                CodecEvent::SessionFailed { message } => {
+                    json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":message})
                 }
             };
             return Ok(Some(value));

@@ -14,6 +14,8 @@ import { pathToFileURL } from 'node:url';
 
 const upstream = '/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo';
 const binary = process.argv[2];
+// Keep in sync with paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES.
+const projectedPageBytes = 2 * 1024 * 1024;
 assert.ok(binary?.startsWith('/') && binary.endsWith('/release/paseo-daemon'), 'explicit_release_binary_required');
 const home = await mkdtemp(join(tmpdir(), 'w42-tail-oracle-'));
 const deadline = (work, ms = 15000) => {
@@ -30,6 +32,7 @@ try {
   }
   const { TimelineProjection } = await import(pathToFileURL(join(upstream, 'server/dist/server/server/agent/timeline-projection.js')));
   const schemas = await import(pathToFileURL(join(upstream, 'protocol/dist/messages.js')));
+  const { limitAgentTimelineItemContent } = await import(pathToFileURL(join(upstream, 'server/dist/server/server/agent/agent-timeline-content.js')));
   const require = createRequire(join(upstream, 'client/package.json'));
   const WebSocket = require('ws');
   const env = Object.fromEntries(['PATH', 'LANG', 'LC_ALL'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
@@ -87,6 +90,14 @@ try {
   const assistant = index => ({ item: { type: 'assistant_message', messageId: `m-${index}`, text: `piece-${index}` }, turnId: 'active' });
   const base = () => Array.from({ length: 650 }, (_, i) => assistant(i));
   const cases = [{ name: 'distinct-cold', rows: base() }];
+  cases.push({ name: 'large-tool-output', rows: [40 * 1024, 256 * 1024, 1024 * 1024].map((size, i) => ({
+    item: { type: 'tool_call', callId: `large-${i}`, name: 'read', status: 'completed', error: null,
+      detail: { type: 'read', filePath: '/offline-fixture', content: 'x'.repeat(size) } },
+  })) });
+  // Large projected entries must still exercise the independent page budget.
+  cases.push({ name: 'projected-page-budget', rows: Array.from({ length: 10 }, (_, i) => ({
+    item: { type: 'plugin', pluginId: 'p', id: `large-${i}`, kind: 'test', version: 1, data: 'x'.repeat(270 * 1024) },
+  })) });
   const boundary = base();
   boundary[628].item.messageId = boundary[629].item.messageId; // witness may merge backward
   boundary[0] = { item: { type: 'plugin', pluginId: 'p', id: 'anchor', kind: 'test', version: 1, data: 1 } };
@@ -134,10 +145,10 @@ try {
       stage = `${fixture.name}/${direction}/${limit}/${wholeTurns}`;
       const cursor = direction === 'tail' ? undefined : { epoch, seq: Math.floor(rows.length / 2) };
       const expected = projection.selectPage({ bounds, direction, cursorSeq: cursor?.seq, limit, wholeTurns });
-      const entries = JSON.parse(JSON.stringify(expected.entries.map(({ seq, providerMessageId, ...entry }) => ({ provider: 'pi', ...entry }))));
+      const entries = JSON.parse(JSON.stringify(expected.entries.map(({ seq, providerMessageId, ...entry }) => ({ provider: 'pi', ...entry, item: limitAgentTimelineItemContent(entry.item) }))));
       const actual = await call({ type: 'fetch_agent_timeline_request', agentId, direction, cursor, limit, wholeTurns });
       const id = actual.payload.requestId;
-      if (entries.reduce((sum, entry) => sum + Buffer.byteLength(JSON.stringify(entry)), 0) > 40 * 1024) {
+      if (entries.reduce((sum, entry) => sum + Buffer.byteLength(JSON.stringify(entry)), 0) > projectedPageBytes) {
         assert.deepEqual(actual, { type: 'rpc_error', payload: { requestId: id, requestType: 'fetch_agent_timeline_request', code: 'INTERNAL_ERROR', error: 'Projected timeline page exceeds response budget' } });
         budgetRejections++;
         continue;

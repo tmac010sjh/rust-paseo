@@ -141,6 +141,7 @@ async fn attention_edges_are_durable_and_abandoned_clear_cannot_be_overwritten_b
     assert_eq!(failed.last_status, "error");
     assert_eq!(failed.extra["attentionReason"], "error");
     assert_eq!(failed.extra["requiresAttention"], true);
+    assert_eq!(failed.extra["lastError"], "redacted");
     let reopened = Storage::open(home.path()).await.unwrap();
     assert_eq!(reopened.agents.get(AGENT).unwrap(), failed);
 }
@@ -611,7 +612,7 @@ async fn invalid_or_oversized_events_never_enter_durable_history() {
     );
     assert_eq!(
         timeline
-            .publish(AGENT, event(&"x".repeat(EVENT_BYTES)))
+            .publish(AGENT, event(&"x".repeat(EVENT_BYTES + 1)))
             .await
             .unwrap_err()
             .code,
@@ -628,3 +629,6 @@ async fn invalid_or_oversized_events_never_enter_durable_history() {
             .is_empty()
     );
 }
+
+#[path = "durable_tool_output_tests.rs"]
+mod tool_output_tests;

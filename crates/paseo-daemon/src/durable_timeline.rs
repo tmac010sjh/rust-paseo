@@ -23,7 +23,11 @@ use crate::{
 const HISTORY: usize = 512;
 const HISTORY_BYTES: usize = 1024 * 1024;
 const PAGE_BYTES: usize = 40 * 1024;
-const EVENT_BYTES: usize = 32 * 1024;
+// Leave room for durable/canonical row metadata and the public stream envelope.
+const EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
+const CHILD_EVENT_BYTES: usize = 32 * 1024;
+const TOOL_OUTPUT_TRUNCATION_MARKER: &str =
+    "\n\n[tool output truncated: durable timeline event size limit]";
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
 const TAIL_SHADOW: usize = 21;
@@ -553,6 +557,50 @@ impl DurableTimeline {
         Self::validate_bounded_event(event, EVENT_BYTES)
     }
 
+    fn truncate_oversized_tool_output(event: &mut Value, budget: usize) {
+        if event["type"] != "timeline" || event["item"]["type"] != "tool_call" {
+            return;
+        }
+        let output = match event["item"]["detail"]["type"].as_str() {
+            Some("unknown" | "shell") => "/item/detail/output",
+            Some("read" | "search" | "write") => "/item/detail/content",
+            Some("edit") => "/item/detail/unifiedDiff",
+            Some("fetch") => "/item/detail/result",
+            Some("sub_agent") => "/item/detail/log",
+            Some("plain_text" | "plan") => "/item/detail/text",
+            _ => return,
+        };
+        let mut fields = Vec::new();
+        // Failed tool results can duplicate the entire output in error.message.
+        for path in [output, "/item/error/message"] {
+            if let Some(value) = event.pointer_mut(path).filter(|value| !value.is_null()) {
+                let text = match value.take() {
+                    Value::String(text) => text,
+                    output => serde_json::to_string(&output).expect("JSON tool output"),
+                };
+                let bytes = serde_json::to_vec(&text).expect("JSON string").len() - 2;
+                *value = json!("");
+                fields.push((path, text, bytes));
+            }
+        }
+        // Keep small fields intact first, then spend the remainder on large ones.
+        fields.sort_by_key(|(_, _, bytes)| *bytes);
+        let mut available =
+            budget.saturating_sub(serde_json::to_vec(event).expect("JSON event").len());
+        let count = fields.len();
+        for (index, (path, text, bytes)) in fields.into_iter().enumerate() {
+            let cap = available / (count - index);
+            let text = if bytes <= cap {
+                text
+            } else {
+                truncate_tool_text(text, cap)
+            };
+            available =
+                available.saturating_sub(serde_json::to_vec(&text).expect("JSON string").len() - 2);
+            *event.pointer_mut(path).expect("existing tool field") = Value::String(text);
+        }
+    }
+
     fn validate_bounded_event(event: Value, budget: usize) -> Result<Value> {
         let metadata: Vec<_> = [
             "providerMessageId",
@@ -570,7 +618,10 @@ impl DurableTimeline {
             event[key] = value;
         }
         if serde_json::to_vec(&event).expect("JSON event").len() > budget {
-            return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
+            Self::truncate_oversized_tool_output(&mut event, budget);
+            if serde_json::to_vec(&event).expect("JSON event").len() > budget {
+                return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
+            }
         }
         Ok(event)
     }
@@ -615,15 +666,7 @@ impl DurableTimeline {
     ) -> Result<RunToken> {
         let events = events
             .into_iter()
-            .map(|(event, fingerprint)| {
-                // Only the caller-admitted prompt can exceed the provider event limit.
-                let budget = if event["item"]["type"] == "user_message" {
-                    paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES
-                } else {
-                    EVENT_BYTES
-                };
-                Ok((Self::validate_bounded_event(event, budget)?, fingerprint))
-            })
+            .map(|(event, fingerprint)| Ok((Self::validate_event(event)?, fingerprint)))
             .collect::<Result<Vec<_>>>()?;
         if events.is_empty() {
             return Err(DispatchError::invalid("Empty prompt batch"));
@@ -1129,6 +1172,31 @@ pub(crate) fn canonical(row: &TimelineRow) -> Result<Value> {
     Ok(serde_json::to_value(parsed).expect("protocol row"))
 }
 
+/// Bound serialized JSON bytes, counting escapes while retaining a UTF-8 prefix.
+/// Only oversized tool results use this path; ordinary output stays unchanged.
+fn truncate_tool_text(mut text: String, budget: usize) -> String {
+    let marker_bytes = serde_json::to_vec(TOOL_OUTPUT_TRUNCATION_MARKER)
+        .expect("JSON marker")
+        .len()
+        - 2;
+    let available = budget.saturating_sub(marker_bytes);
+    let mut bytes = 0;
+    let end = text
+        .char_indices()
+        .find_map(|(index, ch)| {
+            bytes += match ch {
+                '"' | '\\' | '\u{08}' | '\u{0c}' | '\n' | '\r' | '\t' => 2,
+                '\u{00}'..='\u{1f}' => 6,
+                _ => ch.len_utf8(),
+            };
+            (bytes > available).then_some(index)
+        })
+        .unwrap_or(text.len());
+    text.truncate(end);
+    text.push_str(TOOL_OUTPUT_TRUNCATION_MARKER);
+    text
+}
+
 /// A bounded sliding page, including when scanning arbitrarily long histories.
 struct Page<'a> {
     direction: &'a str,
@@ -1158,12 +1226,9 @@ impl<'a> Page<'a> {
         }
         let entry = canonical(row)?;
         let size = serde_json::to_vec(&entry).expect("JSON row").len();
-        // A large prompt needs one page of its own, including on cold replay.
-        // Keep the usual sliding budget for surrounding rows.
-        if size > self.budget
-            && (row.entry.item["type"] != "user_message"
-                || size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)
-        {
+        // Any admitted large event can occupy one page by itself, including on
+        // cold replay. Keep the usual sliding budget for surrounding rows.
+        if size > self.budget && size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES {
             return Err(DispatchError::internal(
                 "Timeline row exceeds response budget",
             ));

@@ -228,7 +228,7 @@ async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_int
     let (_home, timeline, token) = fixture().await;
     let mut events = timeline.child_events();
     let mut too_large = declare("oversized");
-    too_large["description"] = json!("x".repeat(EVENT_BYTES));
+    too_large["description"] = json!("x".repeat(CHILD_EVENT_BYTES));
     assert_eq!(
         timeline
             .publish_child(PARENT, token, "claude", too_large)
