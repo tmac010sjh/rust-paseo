@@ -562,42 +562,52 @@ impl DurableTimeline {
             return;
         }
         let output = match event["item"]["detail"]["type"].as_str() {
-            Some("unknown" | "shell") => "/item/detail/output",
-            Some("read" | "search" | "write") => "/item/detail/content",
-            Some("edit") => "/item/detail/unifiedDiff",
-            Some("fetch") => "/item/detail/result",
-            Some("sub_agent") => "/item/detail/log",
-            Some("plain_text" | "plan") => "/item/detail/text",
-            _ => return,
+            Some("unknown" | "shell") => Some("/item/detail/output"),
+            Some("read" | "search" | "write") => Some("/item/detail/content"),
+            Some("edit") => Some("/item/detail/unifiedDiff"),
+            Some("fetch") => Some("/item/detail/result"),
+            Some("sub_agent") => Some("/item/detail/log"),
+            Some("plain_text" | "plan") => Some("/item/detail/text"),
+            _ => None,
+        };
+        // Failed tools can duplicate the output in error.message, or use any
+        // non-null JSON value directly as their error (including a string).
+        let error = if event.pointer("/item/error/message").is_some() {
+            "/item/error/message"
+        } else {
+            "/item/error"
         };
         let mut fields = Vec::new();
-        // Failed tool results can duplicate the entire output in error.message.
-        for path in [output, "/item/error/message"] {
+        for path in output.into_iter().chain(std::iter::once(error)) {
             if let Some(value) = event.pointer_mut(path).filter(|value| !value.is_null()) {
-                let text = match value.take() {
+                let original = value.take();
+                let bytes = serde_json::to_vec(&original)
+                    .expect("JSON tool field")
+                    .len();
+                fields.push((path, original, bytes));
+            }
+        }
+        // Charge full JSON values against the space left by null placeholders.
+        // Keeping original Values avoids changing a small structured result's
+        // type just because another field needs truncation.
+        fields.sort_by_key(|(_, _, bytes)| *bytes);
+        let overhead = serde_json::to_vec(event).expect("JSON event").len() - 4 * fields.len();
+        let mut available = budget.saturating_sub(overhead);
+        let count = fields.len();
+        for (index, (path, original, bytes)) in fields.into_iter().enumerate() {
+            let cap = available / (count - index);
+            let value = if bytes <= cap {
+                original
+            } else {
+                let text = match original {
                     Value::String(text) => text,
                     output => serde_json::to_string(&output).expect("JSON tool output"),
                 };
-                let bytes = serde_json::to_vec(&text).expect("JSON string").len() - 2;
-                *value = json!("");
-                fields.push((path, text, bytes));
-            }
-        }
-        // Keep small fields intact first, then spend the remainder on large ones.
-        fields.sort_by_key(|(_, _, bytes)| *bytes);
-        let mut available =
-            budget.saturating_sub(serde_json::to_vec(event).expect("JSON event").len());
-        let count = fields.len();
-        for (index, (path, text, bytes)) in fields.into_iter().enumerate() {
-            let cap = available / (count - index);
-            let text = if bytes <= cap {
-                text
-            } else {
-                truncate_tool_text(text, cap)
+                Value::String(truncate_tool_text(text, cap.saturating_sub(2)))
             };
-            available =
-                available.saturating_sub(serde_json::to_vec(&text).expect("JSON string").len() - 2);
-            *event.pointer_mut(path).expect("existing tool field") = Value::String(text);
+            available = available
+                .saturating_sub(serde_json::to_vec(&value).expect("JSON tool field").len());
+            *event.pointer_mut(path).expect("existing tool field") = value;
         }
     }
 

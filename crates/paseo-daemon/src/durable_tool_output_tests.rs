@@ -181,6 +181,28 @@ fn oversized_typed_and_structured_tool_results_fit_the_serialized_budget() {
     }
 }
 
+#[test]
+fn oversized_string_errors_are_truncated_without_changing_small_structured_outputs() {
+    let output = json!({"content":[{"type":"text","text":"small result"}],"exitCode":0});
+    let mut event = tool_event(json!({"type":"unknown","input":null,"output":output}));
+    event["item"]["status"] = json!("failed");
+    event["item"]["error"] = json!("failure detail ".repeat(300_000));
+
+    let bounded = DurableTimeline::validate_event(event).unwrap();
+    assert!(serde_json::to_vec(&bounded).unwrap().len() <= EVENT_BYTES);
+    assert_eq!(
+        bounded["item"]["detail"]["output"],
+        json!({"content":[{"type":"text","text":"small result"}],"exitCode":0})
+    );
+    let error = bounded["item"]["error"].as_str().unwrap();
+    assert!(error.ends_with(TOOL_OUTPUT_TRUNCATION_MARKER));
+    assert!(error.starts_with("failure detail "));
+    assert_eq!(
+        DurableTimeline::validate_event(bounded.clone()).unwrap(),
+        bounded
+    );
+}
+
 #[tokio::test]
 async fn large_streaming_text_remains_readable_after_restart() {
     let (home, timeline) = fixture().await;
