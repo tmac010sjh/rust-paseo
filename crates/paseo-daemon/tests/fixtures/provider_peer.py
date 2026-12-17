@@ -137,6 +137,7 @@ for line in sys.stdin:
             text = content if isinstance(content, str) else content[0]["text"]
             log("prompt", text=text)
             if text == "provider-failure":
+                emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
                 emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": native, "uuid": f"r-{ordinal}", "errors": ["offline claude failure detail"]})
                 continue
             emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
