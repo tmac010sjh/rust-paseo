@@ -336,7 +336,7 @@ impl SessionDispatcher {
                 "binaryChunkingV1":true, "frameCodecs":[paseo_protocol::frame_transport::DEFLATE_RAW],
                 "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
-                "projectAdd":true, "stableProjectIdentity":true,
+                "projectAdd":true, "projectList":true, "projectRemove":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }
@@ -1649,7 +1649,7 @@ impl SessionDispatcher {
         Ok(timestamp.to_owned())
     }
 
-    async fn archive_workspace_contents(&self, ws_id: &str, timestamp: &str) -> Result<()> {
+    async fn stop_workspace_runtime(&self, ws_id: &str, timestamp: &str) -> Result<()> {
         for record in self.storage().agents.list_all() {
             if record.workspace_id.as_deref() == Some(ws_id) && record.archived_at.is_none() {
                 let _guard = self.agent_locks.lock(record.id.clone()).await;
@@ -1658,6 +1658,11 @@ impl SessionDispatcher {
         }
         self.scripts.stop_workspace(ws_id).await;
         self.terminals.kill_workspace(ws_id).await;
+        Ok(())
+    }
+
+    async fn archive_workspace_contents(&self, ws_id: &str, timestamp: &str) -> Result<()> {
+        self.stop_workspace_runtime(ws_id, timestamp).await?;
         self.directory
             .archive_workspace_record(ws_id, timestamp)
             .await?;
@@ -1669,14 +1674,25 @@ impl SessionDispatcher {
         let id = text(request, "projectId")?;
         let (_guard, _) = self.directory.lock_project(id).await?;
         let mut removed = Vec::new();
+        let timestamp = now();
         for ws in self.storage().workspaces.list_active() {
             if ws["projectId"] == id {
-                let ws_id = text(&ws, "workspaceId")?;
-                self.archive_workspace_contents(ws_id, &now()).await?;
-                removed.push(ws_id.to_owned());
+                let ws_id = text(&ws, "workspaceId")?.to_owned();
+                self.stop_workspace_runtime(&ws_id, &timestamp).await?;
+                removed.push(ws_id);
             }
         }
+        // Remove the project before archiving workspace records so subscribed
+        // directory observers emit `removedProjectId` rather than a phantom `emptyProject`.
         self.storage().projects.remove(id).await?;
+        for ws_id in &removed {
+            self.directory
+                .archive_workspace_record(ws_id, &timestamp)
+                .await?;
+        }
+        if !removed.is_empty() {
+            self.terminals.notify_changed();
+        }
         Ok(reply(
             "project.remove.response",
             json!({"requestId":request["requestId"],"projectId":id,"accepted":true,"removedWorkspaceIds":removed,"error":null}),
