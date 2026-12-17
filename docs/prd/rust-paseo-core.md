@@ -111,3 +111,9 @@
 - 监督器在 08:00:00 独立验收通过 `rp-4d-live-browser-e2e`，固定来源 `f3de598853592ea02d8df0e12c4a256e95674df5`。其基线 `1fa5f2d` 包含集成起点 `1b72070` 与全部 24 个既有来源。两端基线的 Rust 代码、Cargo 清单和锁文件相同。直接快进会覆盖本分支规则、历史日志和门户配置，故双父合并只取该任务的交付、对应的并行 PRD §17 与任务条目，按现有台账格式登记。
 - 按 `docs/prd/rp-4d-live-browser-e2e.md` 验证隔离目录探测使用的 PATH、`--print=` 参数和每轮首次有效步骤或无步骤成功结果的启动确认。由本轮临时 home 内的离线测试复核，不启动真实模型。来源累计 agy 已用 3/3 次（含一次参数拒绝）。保留原报告及 9 张 WebP，运行 `scripts/verify_rp_4d_evidence.py` 并对最终暂存树执行全量门禁。计划、来源核对、门禁和提交树证据见 `target/integration/round-047/`。
 - 首次门禁在 `cargo fmt --all -- --check` 发现 `crates/paseo-daemon/tests/provider_catalog.rs` 的子进程参数列表需要换行。只调整该列表的排版，保留原断言和隔离方式，再完整复测。
+
+### 5.4 Durable timeline 大工具输出边界（bug-20261216-6fab6f）
+
+- 现场诊断确认 `crates/paseo-daemon/src/durable_timeline.rs` 的 32 KiB 单事件硬限会拒绝合法 Provider 工具输出；`provider_runs::drive` 随后将持久化失败视作 Provider 失败并终止进程，导致会话误报 error。该变更覆盖事件预算、tool_call 输出截断及真实失败原因的 lastError 保存。
+- 一般事件预算与 `paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES` 对齐（2 MiB）。超过该预算的单条 tool_call 输出必须在入库和扇出前按 UTF-8 字符边界截断并带截断标记，序列化后仍在预算内；普通超限事件仍拒绝。大输出不得让运行中的 Provider 会话中止。
+- 回归范围：`durable_timeline_tests.rs` 覆盖 40 KiB、256 KiB、2 MiB 工具输出及极端输出；`child_writer_tests.rs` 与 `scripts/bench_timeline_tail_oracle.mjs` 的相关预算按实现同步；验证 daemon workspace 测试、严格 clippy 和 release 编译。实现涉及 `crates/paseo-daemon/src/{durable_timeline.rs,durable_runs.rs,provider_runs.rs}` 与 `crates/paseo-storage/src/timeline.rs`，不触碰生产 Paseo Daemon。
