@@ -59,7 +59,15 @@ fn original_zod_golden_values_round_trip() {
     assert_eq!(oracle.manifest["positive_fixtures"], oracle.fixtures.len());
     let mut failures = Vec::new();
     for fixture in oracle.fixtures {
-        match generated::fixture_round_trip(&fixture.schema, fixture.input) {
+        let before = schema::normalization_count();
+        let result = generated::fixture_round_trip(&fixture.schema, fixture.input);
+        assert!(
+            schema::normalization_count() - before <= 1,
+            "{}/{} normalized nested wire types again",
+            fixture.schema,
+            fixture.case,
+        );
+        match result {
             Ok(actual) => {
                 if canonical_numbers(actual) != canonical_numbers(fixture.expected) {
                     failures.push(format!(
@@ -82,6 +90,81 @@ fn original_zod_golden_values_round_trip() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+#[test]
+fn nested_wire_types_normalize_once_and_standalone_decoding_still_validates() {
+    let item = json!({
+        "type":"tool_call", "callId":"c", "name":"extension", "status":"failed",
+        "detail":{"type":"unknown", "input":{"__proto__":"strip", "nested":{"__proto__":"opaque"}}, "output":[true, null]},
+        "error":{"__proto__":"strip", "code":"failure"},
+        "agentMessage":{"event":"message", "sender":{"id":"sender"}, "text":"hello"},
+    });
+    let event = json!({"type":"timeline", "provider":"pi", "item":item});
+    let frame = json!({"type":"session", "message":{"type":"agent_stream", "payload":{
+        "agentId":"a", "timestamp":"2026-01-02T03:04:05Z", "seq":1.0, "event":event,
+    }}});
+    let before = schema::normalization_count();
+    let decoded = decode_daemon(&serde_json::to_vec(&frame).unwrap()).unwrap();
+    assert_eq!(schema::normalization_count() - before, 1);
+    let normalized = serde_json::to_value(decoded).unwrap();
+    let nested = &normalized["message"]["payload"]["event"]["item"];
+    assert_eq!(normalized["message"]["payload"]["seq"], 1);
+    assert_eq!(nested["error"], json!({"code":"failure"}));
+    assert_eq!(
+        nested["detail"]["input"],
+        json!({"nested":{"__proto__":"opaque"}})
+    );
+
+    let before = schema::normalization_count();
+    let standalone: AgentTimelineItem = serde_json::from_value(item.clone()).unwrap();
+    assert_eq!(schema::normalization_count() - before, 1);
+    assert_eq!(serde_json::to_value(standalone).unwrap(), *nested);
+
+    // Successful/failed enclosing parses must never disable a later standalone
+    // check. Test both entry points on separate threads as well as this thread.
+    let mut invalid = item;
+    invalid["callId"] = Value::Null;
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let invalid = &invalid;
+            scope.spawn(move || {
+                assert!(serde_json::from_value::<AgentTimelineItem>(invalid.clone()).is_err());
+                assert!(
+                    serde_json::from_value::<AgentTimelineItemVariant4Failed>(invalid.clone())
+                        .is_err()
+                );
+            });
+        }
+    });
+    assert!(serde_json::from_value::<AgentTimelineItem>(invalid).is_err());
+}
+
+#[test]
+fn normalized_untagged_unions_keep_opaque_fallbacks_for_unsafe_integers() {
+    for speaker_id in [
+        json!(9_007_199_254_740_992_i64),
+        json!(-9_007_199_254_740_992_i64),
+    ] {
+        let value = json!({"provider":"local", "speakerId":speaker_id, "future":true});
+        let before = schema::normalization_count();
+        let parsed: MutableDaemonConfigPatchFeaturesVoiceModeTts =
+            serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(schema::normalization_count() - before, 1);
+        assert!(matches!(
+            parsed,
+            MutableDaemonConfigPatchFeaturesVoiceModeTts::Variant3(_)
+        ));
+        assert_eq!(serde_json::to_value(parsed).unwrap(), value);
+    }
+    let typed: MutableDaemonConfigPatchFeaturesVoiceModeTts = serde_json::from_value(json!({
+        "provider":"local", "speakerId":9_007_199_254_740_991_i64,
+    }))
+    .unwrap();
+    assert!(matches!(
+        typed,
+        MutableDaemonConfigPatchFeaturesVoiceModeTts::Variant1(_)
+    ));
 }
 
 #[test]

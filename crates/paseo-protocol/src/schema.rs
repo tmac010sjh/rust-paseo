@@ -139,7 +139,19 @@ fn table() -> &'static Table {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    static NORMALIZATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn normalization_count() -> usize {
+    NORMALIZATIONS.get()
+}
+
 pub(crate) fn normalize(id: usize, value: Value) -> Result<Value, ValidationError> {
+    #[cfg(test)]
+    NORMALIZATIONS.set(NORMALIZATIONS.get() + 1);
     parse(id, Some(value), "$", 0)?.ok_or_else(|| error("$", "expected a JSON value"))
 }
 pub(crate) fn normalize_named(name: &str, value: Value) -> Result<Value, ValidationError> {
