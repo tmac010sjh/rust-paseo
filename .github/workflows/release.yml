@@ -10,6 +10,7 @@ on:
       - "Cargo.lock"
       - ".github/workflows/release.yml"
       - ".github/scripts/generate_release_notes.py"
+      - ".github/scripts/resolve_release_version.py"
     tags:
       - "v*"
   workflow_dispatch:
@@ -113,27 +114,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          make_latest="true"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            tag="${GITHUB_REF_NAME}"
-            name="rust-paseo ${tag}"
-          else
-            commit_ts="$(TZ=UTC git show -s --format='%cd' --date='format-local:%Y%m%d-%H%M%S' "${GITHUB_SHA}")"
-            short_sha="${GITHUB_SHA:0:12}"
-            # GitHub groups releases by UTC date and sorts same-day releases by
-            # tag name descending. Prefixing with `t<YYYYMMDD>-<HHMMSS>` ensures
-            # monotonic chronological ordering within a day and sorts above
-            # legacy hex-only `main-<sha>` tags (`t` > `0-9a-f`).
-            tag="main-t${commit_ts}-${short_sha}"
-            name="rust-paseo (${tag})"
-            latest_sha="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.target_commitish // empty' 2>/dev/null || true)"
-            if [[ "${latest_sha}" =~ ^[0-9a-f]{40}$ && "${latest_sha}" != "${GITHUB_SHA}" ]] && git merge-base --is-ancestor "${GITHUB_SHA}" "${latest_sha}" 2>/dev/null; then
-              make_latest="false"
-            fi
-          fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "name=${name}" >> "$GITHUB_OUTPUT"
-          echo "make_latest=${make_latest}" >> "$GITHUB_OUTPUT"
+          git fetch --tags --force origin
+          python3 .github/scripts/resolve_release_version.py \
+            --repo-dir . \
+            --github-repo "${GITHUB_REPOSITORY}" \
+            --ref-type "${GITHUB_REF_TYPE}" \
+            --ref-name "${GITHUB_REF_NAME}" \
+            --sha "${GITHUB_SHA}" \
+            --github-output "${GITHUB_OUTPUT}"
 
       - name: Generate release notes
         run: |
