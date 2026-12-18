@@ -160,15 +160,20 @@ impl State {
         if state.archived {
             return Ok(());
         }
-        status(storage, id, "idle", false, self.owner.as_ref()).await?;
-        if state.phase == AgentPhase::Running {
-            let mut event =
-                json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
-            if let Some(turn) = self.turn_id.take() {
-                event["turnId"] = json!(turn);
-            }
-            self.publish(storage, id, event, None).await?;
+        // Cancel fences provider output above, but a cancel that finds no running turn must not
+        // rewrite the settled lifecycle. Upstream `cancelAgentRunCommand` returns `not_running`
+        // and leaves the record untouched, so a settled `error` stays `error` and the archived
+        // snapshot keeps its failure instead of degrading to a silent `idle`. The pipeline stops
+        // every session before archiving, so writing `idle` here erased real failures.
+        if state.phase != AgentPhase::Running {
+            return Ok(());
         }
+        status(storage, id, "idle", false, self.owner.as_ref()).await?;
+        let mut event = json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
+        if let Some(turn) = self.turn_id.take() {
+            event["turnId"] = json!(turn);
+        }
+        self.publish(storage, id, event, None).await?;
         Ok(())
     }
 }
