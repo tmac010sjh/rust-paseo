@@ -192,7 +192,7 @@ impl ProviderRuns {
             })
             .await
         {
-            run.close().await;
+            run.close(self.active_run_close_deadline()).await;
         }
         self.switch_first_turn(id, &turn).await?;
         Ok(SendOutcome::Started { behavior: None })

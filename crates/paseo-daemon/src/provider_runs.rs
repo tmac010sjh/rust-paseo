@@ -40,6 +40,14 @@ pub(crate) mod startup;
 mod tests;
 
 const MAX_PENDING_PERMISSIONS: usize = 16;
+const ACTIVE_RUN_CLOSE_OVERHEAD: Duration = Duration::from_secs(3);
+/// Hard ceiling for driver close, independent of the configured grace.
+///
+/// The CLI watchdog kills `paseo archive` after 15s, and archive spends that
+/// budget on the pre-flight snapshot, the run fence, and the durable writes.
+/// A host that raises `shutdown_timeout` must not be able to push provider
+/// teardown past the caller's budget, so the derived deadline is clamped here.
+const MAX_ACTIVE_RUN_CLOSE: Duration = Duration::from_secs(10);
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 
@@ -322,11 +330,14 @@ struct ActiveRun {
     task: JoinHandle<()>,
 }
 impl ActiveRun {
-    async fn close(mut self) {
+    async fn close(mut self, deadline: Duration) {
         self.stop.send_replace(true);
-        // Provider runtimes own their bounded process-group teardown. Do not
-        // abort this owner before it has joined and reaped its child processes.
-        let _ = (&mut self.task).await;
+        // Give provider cleanup its configured grace period, but never let an
+        // unresponsive driver keep a daemon mutation (archive/cancel) blocked.
+        if timeout(deadline, &mut self.task).await.is_err() {
+            self.task.abort();
+            let _ = (&mut self.task).await;
+        }
     }
 }
 impl Drop for ActiveRun {
@@ -1023,6 +1034,16 @@ impl ProviderRuns {
         self.stop_active(id).await
     }
 
+    fn active_run_close_deadline(&self) -> Duration {
+        // Provider shutdown is bounded internally; Pi process-group reaping can
+        // continue for two more seconds, so leave a small scheduling margin.
+        self.inner
+            .config
+            .shutdown_timeout
+            .saturating_add(ACTIVE_RUN_CLOSE_OVERHEAD)
+            .min(MAX_ACTIVE_RUN_CLOSE)
+    }
+
     async fn stop_active(&self, id: &str) -> Result<()> {
         let active = self
             .inner
@@ -1035,7 +1056,7 @@ impl ProviderRuns {
         }
         let result = self.inner.timeline.cancel_run(id).await;
         if let Some(active) = active {
-            active.close().await;
+            active.close(self.active_run_close_deadline()).await;
         }
         result
     }
@@ -1056,12 +1077,13 @@ impl ProviderRuns {
                 .await;
         }
         let mut tasks = tokio::task::JoinSet::new();
+        let close_deadline = self.active_run_close_deadline();
         for id in ids {
             if let Some(run) = self.inner.active.write(&id, |map| map.remove(&id)).await {
                 let timeline = self.inner.timeline.clone();
                 tasks.spawn(async move {
                     let _ = timeline.cancel_run(&run.id).await;
-                    run.close().await;
+                    run.close(close_deadline).await;
                 });
             }
         }
