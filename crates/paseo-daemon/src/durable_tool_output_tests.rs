@@ -42,7 +42,12 @@ async fn large_tool_outputs_commit_fanout_and_replay_without_failing_the_run() {
             };
             detail[field] = json!(text);
             let event = tool_event(detail);
-            let oversized = serde_json::to_vec(&event).unwrap().len() > EVENT_BYTES;
+            let serialized_bytes = serde_json::to_vec(&event).unwrap().len();
+            assert!(
+                serialized_bytes > 32 * 1024,
+                "fixture must cross the former 32 KiB hard limit"
+            );
+            let oversized = serialized_bytes > EVENT_BYTES;
             let wire = timeline.publish_run(AGENT, token, event).await.unwrap();
             assert_eq!(*live.recv().await.unwrap(), wire);
             assert!(
