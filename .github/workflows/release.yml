@@ -70,10 +70,11 @@ jobs:
           trap 'rm -rf "$stage"' EXIT
           install -m 0755 "$bin" "$stage/rust-paseo"
           cp LICENSE "$stage/LICENSE"
+          cp NOTICE "$stage/NOTICE"
           printf 'Source commit: %s\nTarget: %s\nRef: %s\n' "${GITHUB_SHA}" "${{ matrix.target }}" "${GITHUB_REF_NAME}" > "$stage/BUILD.txt"
 
           mkdir -p dist
-          tar -C "$stage" -czf "dist/${{ matrix.artifact }}.tar.gz" rust-paseo BUILD.txt LICENSE
+          tar -C "$stage" -czf "dist/${{ matrix.artifact }}.tar.gz" rust-paseo BUILD.txt LICENSE NOTICE
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
