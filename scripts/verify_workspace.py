@@ -46,13 +46,16 @@ def main():
     if not target.is_absolute() or target.resolve().is_relative_to('/dev/shm'):
         raise SystemExit('Set CARGO_TARGET_DIR to the task’s absolute on-disk target path')
 
-    phases = [('build', BUILD_SECONDS, [*COMMAND, '--no-run']), ('test', TEST_SECONDS, COMMAND)]
+    incremental = os.environ.get('VERIFY_INCREMENTAL', '0').strip() or '0'
+    jobs = os.environ.get('VERIFY_JOBS', '1').strip() or '1'
+    base_cmd = ['cargo', 'test', '--locked', '--workspace', '-j', jobs]
+    phases = [('build', BUILD_SECONDS, [*base_cmd, '--no-run']), ('test', TEST_SECONDS, base_cmd)]
     results = []
     with active_target(target), tempfile.TemporaryDirectory(prefix='paseo-verify-') as home:
         env = os.environ.copy()
         env.setdefault('CARGO_HOME', str(Path.home() / '.cargo'))
         env.setdefault('RUSTUP_HOME', str(Path.home() / '.rustup'))
-        env.update(HOME=home, PASEO_HOME=f'{home}/.paseo', CARGO_INCREMENTAL='0', RUST_TEST_THREADS='1')
+        env.update(HOME=home, PASEO_HOME=f'{home}/.paseo', CARGO_INCREMENTAL=incremental, RUST_TEST_THREADS='1')
         for name, seconds, command in phases:
             print(f'[verify] {name} limit={seconds}s {" ".join(command)}', flush=True)
             start = time.monotonic()
