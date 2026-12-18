@@ -1,8 +1,8 @@
 {
   "url_cases": [
     {"name":"hosted-control","endpoint":"relay.paseo.sh:443","useTls":true,"serverId":"fixture-server"},
-    {"name":"yalerx-data","endpoint":"yalerx.culab.top:443","useTls":true,"serverId":"fixture-server","connectionId":"client-1"},
-    {"name":"pd-control","endpoint":"pd-fixture.culab.top:443","useTls":true,"serverId":"fixture-server"},
+    {"name":"relay-alt-data","endpoint":"relay-alt.example.com:443","useTls":true,"serverId":"fixture-server","connectionId":"client-1"},
+    {"name":"pd-control","endpoint":"pd-fixture.example.com:443","useTls":true,"serverId":"fixture-server"},
     {"name":"local","endpoint":"127.0.0.1:19432","useTls":false,"serverId":"fixture-server","connectionId":"client-2"},
     {"name":"ipv6","endpoint":"[::1]:19433","useTls":false,"serverId":"fixture-server"},
     {"name":"form-encoding","endpoint":"localhost:80","useTls":false,"serverId":"s +/#?%&=","connectionId":"c +/#?%&="},

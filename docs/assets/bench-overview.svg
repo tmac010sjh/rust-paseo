@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="546" viewBox="0 0 1200 546" role="img" aria-label="rust-paseo headline benchmark">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="rustBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="1196" height="542" rx="16" fill="url(#bg)" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="38" y="42" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="700" fill="#F8FAFC">Headline Benchmark: Node Paseo vs. rust-paseo (--release)</text>
+  <text x="38" y="66" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#94A3B8">4-core Linux ARM64 · 3 × 300s formal serial runs · 50 WS + 20 req/s CLI polls + 10 × 20 Hz streaming agents</text>
+
+  <!-- Legend -->
+  <rect x="38" y="80" width="14" height="12" rx="3" fill="#F43F5E"/>
+  <text x="58" y="91" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" fill="#CBD5E1">Node Paseo (@getpaseo/server)</text>
+  <rect x="315" y="80" width="14" height="12" rx="3" fill="url(#rustBar)"/>
+  <text x="335" y="91" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#F8FAFC">rust-paseo (--release)</text>
+  <text x="1158" y="91" text-anchor="end" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" fill="#64748B">Lower is better ↓</text>
+
+  
+  <g transform="translate(0, 112)">
+    <line x1="36" y1="-8" x2="1164" y2="-8" stroke="#1E293B" stroke-width="1"/>
+    <text x="38" y="25" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">Idle Daemon RSS</text>
+    <!-- Node bar -->
+    <rect x="278" y="3" width="570" height="18" rx="5" fill="#F43F5E" fill-opacity="0.88"/>
+    <text x="858" y="17" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" fill="#FDA4AF">261.7 MiB</text>
+    <!-- Rust bar -->
+    <rect x="278" y="27" width="45" height="18" rx="5" fill="url(#rustBar)"/>
+    <text x="333" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#34D399">20.8 MiB</text>
+    <!-- Improvement badge -->
+    <rect x="992" y="10" width="166" height="30" rx="15" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="1075" y="30" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#34D399">-92.1% (12.6×)</text>
+  </g>
+  <g transform="translate(0, 180)">
+    <line x1="36" y1="-8" x2="1164" y2="-8" stroke="#1E293B" stroke-width="1"/>
+    <text x="38" y="25" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">Peak Loaded RSS (VmHWM)</text>
+    <!-- Node bar -->
+    <rect x="278" y="3" width="570" height="18" rx="5" fill="#F43F5E" fill-opacity="0.88"/>
+    <text x="858" y="17" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" fill="#FDA4AF">334.7 MiB</text>
+    <!-- Rust bar -->
+    <rect x="278" y="27" width="54" height="18" rx="5" fill="url(#rustBar)"/>
+    <text x="342" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#34D399">31.7 MiB</text>
+    <!-- Improvement badge -->
+    <rect x="992" y="10" width="166" height="30" rx="15" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="1075" y="30" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#34D399">-90.5% (10.6×)</text>
+  </g>
+  <g transform="translate(0, 248)">
+    <line x1="36" y1="-8" x2="1164" y2="-8" stroke="#1E293B" stroke-width="1"/>
+    <text x="38" y="25" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">CLI Cold Start (P99)</text>
+    <!-- Node bar -->
+    <rect x="278" y="3" width="570" height="18" rx="5" fill="#F43F5E" fill-opacity="0.88"/>
+    <text x="858" y="17" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" fill="#FDA4AF">58.7 ms</text>
+    <!-- Rust bar -->
+    <rect x="278" y="27" width="29" height="18" rx="5" fill="url(#rustBar)"/>
+    <text x="317" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#34D399">3.0 ms</text>
+    <!-- Improvement badge -->
+    <rect x="992" y="10" width="166" height="30" rx="15" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="1075" y="30" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#34D399">19.4× faster</text>
+  </g>
+  <g transform="translate(0, 316)">
+    <line x1="36" y1="-8" x2="1164" y2="-8" stroke="#1E293B" stroke-width="1"/>
+    <text x="38" y="25" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">Persistent WS Latency (P99)</text>
+    <!-- Node bar -->
+    <rect x="278" y="3" width="570" height="18" rx="5" fill="#F43F5E" fill-opacity="0.88"/>
+    <text x="858" y="17" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" fill="#FDA4AF">803.4 ms</text>
+    <!-- Rust bar -->
+    <rect x="278" y="27" width="14" height="18" rx="5" fill="url(#rustBar)"/>
+    <text x="302" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#34D399">8.2 ms</text>
+    <!-- Improvement badge -->
+    <rect x="992" y="10" width="166" height="30" rx="15" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="1075" y="30" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#34D399">98.0× lower</text>
+  </g>
+  <g transform="translate(0, 384)">
+    <line x1="36" y1="-8" x2="1164" y2="-8" stroke="#1E293B" stroke-width="1"/>
+    <text x="38" y="25" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">CLI Poll Latency (P99)</text>
+    <!-- Node bar -->
+    <rect x="278" y="3" width="570" height="18" rx="5" fill="#F43F5E" fill-opacity="0.88"/>
+    <text x="858" y="17" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" fill="#FDA4AF">1,908.8 ms</text>
+    <!-- Rust bar -->
+    <rect x="278" y="27" width="14" height="18" rx="5" fill="url(#rustBar)"/>
+    <text x="302" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#34D399">16.6 ms</text>
+    <!-- Improvement badge -->
+    <rect x="992" y="10" width="166" height="30" rx="15" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="1075" y="30" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#34D399">115.0× lower</text>
+  </g>
+
+  <!-- Stability Footer Card -->
+  <g transform="translate(36, 456)">
+    <rect width="1128" height="70" rx="10" fill="#0F172A" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="18" y="22" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="700" fill="#94A3B8">Reliability &amp; Total Failures (63,060 ops across 3 × 300s)</text>
+    <circle cx="24" cy="40" r="4.5" fill="#F43F5E"/>
+    <text x="36" y="44" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" fill="#FDA4AF">Node Paseo: 6,943 failures (2,963 CLI timeouts · 558 WS timeouts · 3,372 WS errors · 50 stream drops)</text>
+    <circle cx="24" cy="58" r="4.5" fill="#10B981"/>
+    <text x="36" y="62" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="700" fill="#34D399">rust-paseo: 0 timeouts · 0 errors · 0 stream drops (100% integrity at full 70.0 req/s)</text>
+  </g>
+</svg>

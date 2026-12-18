@@ -557,3 +557,46 @@ async fn pipelined_legacy_controls_replace_one_slot_and_preserve_peer_delivery()
     peer.close().await;
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn project_removal_emits_removed_project_id_without_empty_project() {
+    let (_home, repo, dispatcher, server) = fixture().await;
+    let info = dispatcher.initial_state();
+    assert_eq!(info["payload"]["features"]["projectList"], json!(true));
+    assert_eq!(info["payload"]["features"]["projectRemove"], json!(true));
+    let ws = workspace(&dispatcher, repo.path()).await;
+    let mut browser = tcp(&server, Some(true)).await;
+    let mut writer = tcp(&server, Some(true)).await;
+    let snapshot = browser
+        .call(json!({"type":"fetch_workspaces_request","requestId":"workspaces","subscribe":{}}))
+        .await;
+    let project = snapshot["entries"][0]["projectId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let removed = writer
+        .call(json!({"type":"project.remove.request","requestId":"rm","projectId":project}))
+        .await;
+    assert_eq!(removed["accepted"], json!(true));
+    assert_eq!(removed["removedWorkspaceIds"], json!([ws]));
+    let removal = timeout(WAIT, async {
+        loop {
+            let event = browser.next().await;
+            if event["type"] == "workspace_update" && event["payload"]["kind"] == "remove" {
+                break event;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(removal["payload"]["id"], ws);
+    assert_eq!(removal["payload"]["removedProjectId"], json!(project));
+    assert!(
+        removal["payload"].get("emptyProject").is_none()
+            || removal["payload"]["emptyProject"].is_null(),
+        "project removal must not emit phantom emptyProject: {removal}"
+    );
+    browser.close().await;
+    writer.close().await;
+    server.shutdown().await.unwrap();
+}

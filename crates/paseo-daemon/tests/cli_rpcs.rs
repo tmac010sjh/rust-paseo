@@ -135,7 +135,7 @@ async fn daemon_get_status_and_server_info_advertise_rpc() {
     .unwrap();
     std::fs::write(
         home.path().join("config.json"),
-        json!({"daemon": {"relay": {"enabled": true, "endpoint": "yalerx.culab.top:443", "publicEndpoint": "yalerx.culab.top:443", "useTls": true, "publicUseTls": true}}}).to_string(),
+        json!({"daemon": {"relay": {"enabled": true, "endpoint": "relay.example.com:443", "publicEndpoint": "relay.example.com:443", "useTls": true, "publicUseTls": true}}}).to_string(),
     )
     .unwrap();
 
@@ -153,7 +153,7 @@ async fn daemon_get_status_and_server_info_advertise_rpc() {
     assert_eq!(res["payload"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(res["payload"]["startedAt"], "2026-12-10T00:00:00Z");
     assert_eq!(res["payload"]["listen"], "127.0.0.1:49152");
-    assert_eq!(res["payload"]["relay"]["endpoint"], "yalerx.culab.top:443");
+    assert_eq!(res["payload"]["relay"]["endpoint"], "relay.example.com:443");
     let providers = res["payload"]["providers"].as_array().unwrap();
     assert_eq!(providers.len(), 4);
     assert!(

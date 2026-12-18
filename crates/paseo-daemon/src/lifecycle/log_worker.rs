@@ -38,11 +38,13 @@ pub struct LogWorkerReport {
     pub repaired_tail_bytes: u64,
 }
 
-// No owned strings, JSON buffers, arbitrary fields, or per-message hostname copies.
+// Lifecycle events allocate nothing. Startup evidence is sanitized and bounded
+// before enqueueing; no arbitrary JSON, raw stderr, argv or environment.
 struct PendingRecord {
     time_ms: u64,
     level: LogLevel,
     event: LifecycleEvent,
+    startup: Option<Box<crate::provider_runs::startup::StartupDiagnostic>>,
 }
 
 #[derive(Clone)]
@@ -64,6 +66,30 @@ impl LogHandle {
                 time_ms,
                 level,
                 event,
+                startup: None,
+            })
+            .map_err(|error| {
+                self.metrics.add_log_dropped(1);
+                match error {
+                    mpsc::error::TrySendError::Full(_) => LogEnqueueError::Full,
+                    mpsc::error::TrySendError::Closed(_) => LogEnqueueError::Closed,
+                }
+            })
+    }
+
+    pub(crate) fn try_startup(
+        &self,
+        diagnostic: crate::provider_runs::startup::StartupDiagnostic,
+    ) -> Result<(), LogEnqueueError> {
+        self.sender
+            .try_send(PendingRecord {
+                time_ms: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64,
+                level: LogLevel::Error,
+                event: LifecycleEvent::ProviderStartupFailed,
+                startup: Some(Box::new(diagnostic)),
             })
             .map_err(|error| {
                 self.metrics.add_log_dropped(1);
@@ -191,9 +217,10 @@ async fn run_writer(
                 None => break,
             },
         };
-        match write_pending(&mut writer, &hostname, record) {
+        match write_pending(&mut writer, &hostname, &record) {
             Ok(()) => written_records = written_records.saturating_add(1),
             Err(error) => {
+                fallback_startup(&record);
                 metrics.add_log_dropped(1);
                 failure = Some(error);
                 break;
@@ -206,14 +233,16 @@ async fn run_writer(
     receiver.close();
     while let Some(record) = receiver.recv().await {
         if failure.is_none() {
-            match write_pending(&mut writer, &hostname, record) {
+            match write_pending(&mut writer, &hostname, &record) {
                 Ok(()) => written_records = written_records.saturating_add(1),
                 Err(error) => {
+                    fallback_startup(&record);
                     metrics.add_log_dropped(1);
                     failure = Some(error);
                 }
             }
         } else {
+            fallback_startup(&record);
             metrics.add_log_dropped(1);
         }
     }
@@ -231,22 +260,125 @@ async fn run_writer(
     })
 }
 
+fn fallback_startup(record: &PendingRecord) {
+    if let Some(diagnostic) = &record.startup {
+        diagnostic.journal_fallback();
+    }
+}
+
 fn write_pending(
     writer: &mut JsonLogWriter,
     hostname: &str,
-    record: PendingRecord,
+    record: &PendingRecord,
 ) -> io::Result<()> {
-    writer.write_record(&LogRecord::new(
-        record.time_ms,
-        record.level,
-        hostname,
-        record.event,
-    ))
+    let mut entry = LogRecord::new(record.time_ms, record.level, hostname, record.event);
+    entry.startup = record.startup.as_deref();
+    writer.write_record(&entry)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn startup_disk_failure_keeps_journal_correlation() {
+        use crate::provider_runs::startup::StartupDiagnostic;
+        use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage, sanitize};
+        let ids = [uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)];
+        if std::env::var_os("RUST_PASEO_TEST_STARTUP_LOG_FAILURE").is_none() {
+            // A subprocess captures the actual journal output without mutating
+            // process-wide stderr or environment in concurrent lib tests.
+            let output = tokio::time::timeout(
+                std::time::Duration::from_secs(15),
+                tokio::process::Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "lifecycle::log_worker::tests::startup_disk_failure_keeps_journal_correlation",
+                        "--nocapture",
+                    ])
+                    .env("RUST_PASEO_TEST_STARTUP_LOG_FAILURE", "1")
+                    .output(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert!(
+                output.status.success(),
+                "child regression failed: {output:?}"
+            );
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert!(!stderr.contains("CANARY"));
+            let rows: Vec<serde_json::Value> = stderr
+                .lines()
+                .map(|line| serde_json::from_str(line).expect("safe JSON journal record"))
+                .collect();
+            assert_eq!(rows.len(), 2);
+            for (row, id) in rows.iter().zip(ids) {
+                assert_eq!(row["event"], "provider_startup_failed");
+                assert_eq!(row["correlation_id"], id.to_string());
+                assert_eq!(row["provider"], "pi");
+                assert_eq!(row["category"], "timeout");
+                assert_eq!(row["stage"], "handshake");
+                assert!(row["stderr"].as_str().unwrap().contains("module not found"));
+            }
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        // A real writer failure with no filesystem or production manipulation.
+        let writer = JsonLogWriter::open(
+            home.path(),
+            RotationPolicy {
+                max_bytes: 1,
+                archives: 1,
+            },
+        )
+        .unwrap();
+        let metrics = Arc::new(RuntimeMetrics::default());
+        let (sender, receiver) = mpsc::channel(2);
+        let handle = LogHandle {
+            sender,
+            metrics: metrics.clone(),
+        };
+        for id in ids {
+            handle
+                .try_startup(StartupDiagnostic {
+                    correlation_id: id.to_string(),
+                    provider: "pi",
+                    failure: StartupFailure::new(
+                        StartupCategory::Timeout,
+                        StartupStage::Handshake,
+                        "handshake timeout /CANARY_PRIVATE/path",
+                    )
+                    .with_evidence(
+                        None,
+                        sanitize(
+                            "error module not found\nAuthorization: Bearer CANARY_SECRET",
+                            2048,
+                        ),
+                    ),
+                })
+                .unwrap();
+        }
+        let (_stop, stop_receiver) = oneshot::channel();
+        let error = run_writer(
+            writer,
+            "fixture-host".into(),
+            receiver,
+            stop_receiver,
+            metrics.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(metrics.health_response().1.log_dropped, 2);
+        assert!(
+            tokio::fs::read(home.path().join("daemon.log"))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(handle.sender.is_closed());
+    }
 
     #[tokio::test]
     async fn full_queue_cannot_prevent_close_and_durable_drain() {

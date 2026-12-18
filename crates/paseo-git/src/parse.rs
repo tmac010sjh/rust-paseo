@@ -47,6 +47,17 @@ pub(crate) fn line_path(operation: &'static str, bytes: &[u8]) -> Result<PathBuf
     path(operation, bytes)
 }
 
+pub(crate) fn head_branch(bytes: &[u8]) -> Result<String> {
+    let bytes = bytes
+        .strip_suffix(b"\n")
+        .ok_or_else(|| invalid("head branch", "missing final newline"))?;
+    let branch = text("head branch", bytes)?;
+    if branch.is_empty() || branch.contains('\n') || branch.contains('\0') {
+        return Err(invalid("head branch", "invalid branch name"));
+    }
+    Ok(branch.into())
+}
+
 fn number(operation: &'static str, bytes: &[u8]) -> Result<u64> {
     let s = text(operation, bytes)?;
     if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {

@@ -16,6 +16,8 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[path = "support/pi_upstream_error.rs"]
+mod pi_upstream_error;
 #[path = "support/pr_checkout.rs"]
 mod pr_checkout;
 

@@ -6,13 +6,15 @@ client, paid model, production home, or implicit fixture fallback.
 import asyncio
 import hashlib
 import json
+import math
 from pathlib import Path
 import shutil
 import time
 import uuid
 
+from .integrity import atomic_epoch
 from .model import OPERATIONS
-from .process import run_owned
+from .process import run_owned, sample_proc
 from .real import PaseoSession, ProbeTarget, operation_request, validate_rpc
 from .websocket import WebSocketError
 
@@ -133,8 +135,12 @@ def validate_load_cli(operation, data, agent_id):
 class ReleaseTarget(ProbeTarget):
     measurement_kind = 'paseo_release_benchmark'
 
-    def __init__(self, backend, capture_wire=False):
-        super().__init__(backend)
+    def __init__(self, backend, capture_wire=False, rust_executable=None):
+        super().__init__(backend, rust_executable)
+        self.diagnostics = {}
+        self.source_failures = {}
+        self.prompt_pids = {}
+        self.require_first_events = True
         self.config = None
         self.agent_ids = []
         self.peer_pids = []
@@ -158,6 +164,11 @@ class ReleaseTarget(ProbeTarget):
             'agents': self.config.agents, 'stream_hz': self.config.stream_hz,
             'payload_bytes': self.config.payload_bytes}))
         self.env['W42_PROVIDER_PEER'] = self.env['PI_COMMAND'] = str(peer)
+        (self.root / 'pi').symlink_to(peer)
+        self.env['PATH'] = str(self.root) + ':/usr/bin:/bin'
+        node = shutil.which('node')
+        if node:
+            (self.root / 'node').symlink_to(Path(node).resolve())
 
     def provider_arguments(self):
         return ['--pi-binary', str(self.root / 'pi-bench-peer')]
@@ -220,8 +231,55 @@ class ReleaseTarget(ProbeTarget):
                 or len({row['pid'] for row in prompts}) != self.config.agents):
             raise WebSocketError('active_provider_count_mismatch')
         self.peer_pids = [row['pid'] for row in rows if row['kind'] == 'spawn']
-        (self.root / 'stream-epoch').write_text(str(time.monotonic() + 0.1))
-        self.stage = 'measuring'
+        if not set(row['pid'] for row in prompts).issubset(self.peer_pids):
+            raise WebSocketError('active_provider_count_mismatch')
+        self.prompt_pids = {row['agent']: row['pid'] for row in prompts}
+        deadline = time.monotonic() + self.config.timeout
+        while True:
+            sources = self.source_diagnostics()
+            if all(row['healthy'] and row['phase'] == 'waiting' for row in sources.values()):
+                break
+            if time.monotonic() >= deadline:
+                raise WebSocketError('provider_thread_not_ready')
+            await asyncio.sleep(0.01)
+        atomic_epoch(self.root, time.monotonic() + 0.1)
+        self.stage = 'first_events'
+
+    def source_diagnostics(self):
+        sources = {}
+        for agent in range(self.config.agents):
+            try:
+                state = json.loads((self.root / f'peer-state-{agent}.json').read_text())
+                if (not isinstance(state, dict) or state.get('agent') != agent
+                        or state.get('pid') != self.prompt_pids.get(agent)
+                        or state.get('phase') not in ('waiting', 'emitting', 'failed', 'stopped')
+                        or type(state.get('thread_alive')) is not bool
+                        or type(state.get('emitted')) is not int or state['emitted'] < 0
+                        or type(state.get('updated')) not in (int, float)
+                        or not math.isfinite(state['updated'])):
+                    raise ValueError('invalid_peer_state')
+                age = time.monotonic() - state['updated']
+                alive = sample_proc(state['pid']) is not None
+                healthy = (alive and state['thread_alive'] and 0 <= age <= max(2, self.config.timeout)
+                           and state['phase'] in ('waiting', 'emitting') and not state.get('error_code'))
+                error = state.get('error_code')
+                row = {'phase': state['phase'], 'thread_alive': state['thread_alive'],
+                       'process_alive': alive, 'emitted': state['emitted'],
+                       'state_age_ms': round(age * 1000, 1), 'healthy': healthy,
+                       'error_code': error if error in ('invalid_stream_epoch', 'peer_output_failed')
+                       else ('peer_source_unhealthy' if not healthy else None)}
+            except (OSError, ValueError, TypeError, KeyError):
+                row = {'phase': 'unknown', 'healthy': None, 'emitted': None,
+                       'error_code': 'peer_evidence_unavailable'}
+            sources[str(agent)] = row
+        return sources
+
+    async def monitor_sources(self):
+        while True:
+            await asyncio.sleep(1)
+            for agent, row in self.source_diagnostics().items():
+                if not row['healthy'] or row.get('phase') != 'emitting':
+                    self.source_failures.setdefault(agent, row['error_code'] or 'peer_not_emitting')
 
     async def cli(self, operation, agent):
         agent_id = self.agent_ids[agent]
@@ -255,13 +313,20 @@ class ReleaseTarget(ProbeTarget):
         await self.version()
 
     def metadata(self):
+        sources = self.source_diagnostics()
         return {'provider': 'pi', 'provider_driver': 'same_offline_rpc_subprocess',
                 'peer_sha256': self.peer_hash,
                 'release_artifacts_sha256': self.artifacts,
                 'release_artifacts_unchanged': all(
                     hashlib.sha256(self.rust_binary(name).read_bytes()).hexdigest() == digest
                     for name, digest in self.artifacts.items()),
-                'active_provider_processes': self.config.agents,
+                'active_provider_processes': sum(row.get('process_alive', False) for row in sources.values()),
+                'active_provider_threads': sum(row.get('thread_alive', False) for row in sources.values()),
+                'provider_sources_healthy': (len(sources) == self.config.agents and
+                    all(row['healthy'] and row['phase'] == 'emitting' for row in sources.values())
+                    and not self.source_failures),
+                'provider_source_failures': dict(self.source_failures),
+                'binary_layout': 'single_file' if self.rust_executable else 'separate_release_roles',
                 'direct_timeline_injection': False,
                 'rust_tokio_workers': 4 if self.backend == 'rust' else None,
                 'cli_version': '0.18.2' if self.backend == 'node' else 'rust-paseo release'}

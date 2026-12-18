@@ -3,6 +3,9 @@
 //! Local transport, sharded state and validated persistent session dispatch.
 
 mod agent_attention;
+#[cfg(test)]
+#[path = "archived_error_tests.rs"]
+mod archived_error_tests;
 pub mod auth;
 pub mod auth_admission;
 mod checkout_events;
@@ -34,6 +37,8 @@ mod provider_catalog;
 mod provider_children_tests;
 mod provider_handoff;
 pub mod provider_runs;
+#[cfg(test)]
+mod provider_startup_tests;
 mod queue_observations;
 mod resource_locks;
 pub mod server;

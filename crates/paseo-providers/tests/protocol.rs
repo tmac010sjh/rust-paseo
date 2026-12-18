@@ -216,6 +216,144 @@ fn dispatched_timeline_payloads_pass_the_complete_wire_schema() {
 }
 
 #[test]
+fn typed_pi_tool_details_preserve_nulls_alias_precedence_and_opaque_values() {
+    fn finish(name: &str, args: Value, result: Value, is_error: bool) -> Value {
+        let mut adapter = PiProtocolAdapter::default();
+        adapter
+            .translate(ProviderEvent::ToolCall {
+                call_id: "boundary".into(),
+                name: name.into(),
+                arguments: args,
+            })
+            .unwrap();
+        let event = adapter
+            .translate(ProviderEvent::ToolResult {
+                call_id: "boundary".into(),
+                name: "ignored-result-name".into(),
+                result,
+                is_error,
+            })
+            .unwrap()
+            .unwrap();
+        let value = serde_json::to_value(&event).unwrap();
+        assert_eq!(
+            serde_json::from_value::<paseo_protocol::AgentStreamEvent>(value.clone()).unwrap(),
+            event,
+        );
+        value["item"].clone()
+    }
+
+    let shell = finish(
+        "bash",
+        json!({"command":""}),
+        json!({"exitCode":"bad", "code":2.5, "output":"", "stdout":"ignored", "content":[{"type":"text", "text":"fallback"}]}),
+        false,
+    );
+    assert_eq!(shell["name"], "bash");
+    assert_eq!(
+        shell["detail"],
+        json!({"type":"shell", "command":"", "exitCode":2.5, "output":"fallback"})
+    );
+    let shell = finish(
+        "bash",
+        json!({"command":"x", "timeout":null}),
+        json!({}),
+        false,
+    );
+    assert_eq!(
+        shell["detail"],
+        json!({"type":"shell", "command":"x", "exitCode":null})
+    );
+    let read = finish(
+        "read",
+        json!({"path":"", "offset":-1.25, "limit":null}),
+        json!(""),
+        false,
+    );
+    assert_eq!(
+        read["detail"],
+        json!({"type":"read", "filePath":"", "offset":-1.25, "content":""})
+    );
+    let edit = finish(
+        "edit",
+        json!({"path":"f", "edits":[{"oldText":"", "newText":"", "extra":"strip"}], "oldString":"ignored", "newString":"ignored"}),
+        json!({"details":{"diff":""}}),
+        false,
+    );
+    assert_eq!(
+        edit["detail"],
+        json!({"type":"edit", "filePath":"f", "oldString":"", "newString":"", "unifiedDiff":""})
+    );
+    let invalid_alias =
+        json!({"path":"f", "old_string":null, "oldString":"valid", "newString":"new"});
+    let edit = finish("edit", invalid_alias.clone(), Value::Null, false);
+    assert_eq!(
+        edit["detail"],
+        json!({"type":"unknown", "input":invalid_alias, "output":null})
+    );
+    let ls = finish("ls", json!({"path":null}), json!(""), false);
+    assert_eq!(
+        ls["detail"],
+        json!({"type":"search", "query":"ls", "content":""})
+    );
+
+    // Passthrough object branches drop __proto__ at the object boundary, while
+    // unknown descendants and array elements remain opaque JSON values.
+    let opaque =
+        json!({"__proto__":"strip", "nested":{"__proto__":"keep"}, "array":[{"__proto__":"keep"}]});
+    let item = finish("extension", opaque.clone(), opaque, true);
+    let expected = json!({"nested":{"__proto__":"keep"}, "array":[{"__proto__":"keep"}]});
+    assert_eq!(item["detail"]["input"], expected);
+    assert_eq!(item["detail"]["output"], expected);
+    assert_eq!(item["error"], expected);
+    let item = finish(
+        "extension",
+        json!([{"__proto__":"keep"}]),
+        json!(false),
+        true,
+    );
+    assert_eq!(item["detail"]["input"], json!([{"__proto__":"keep"}]));
+    assert_eq!(item["error"], false);
+}
+
+#[test]
+fn typed_pi_turn_events_preserve_identity_and_pending_error_lifecycle() {
+    let mut adapter = PiProtocolAdapter::default();
+    adapter.set_turn_id("".into());
+    adapter
+        .translate(ProviderEvent::Error { message: "".into() })
+        .unwrap();
+    for (status, expected) in [
+        (
+            TurnStatus::Failed,
+            json!({"type":"turn_failed", "provider":"pi", "turnId":"", "error":""}),
+        ),
+        (
+            TurnStatus::Completed,
+            json!({"type":"turn_completed", "provider":"pi", "turnId":""}),
+        ),
+        (
+            TurnStatus::Canceled,
+            json!({"type":"turn_canceled", "provider":"pi", "turnId":"", "reason":"aborted"}),
+        ),
+        (
+            TurnStatus::Failed,
+            json!({"type":"turn_failed", "provider":"pi", "turnId":"", "error":"Pi request failed"}),
+        ),
+    ] {
+        let event = adapter
+            .translate(ProviderEvent::TurnEnd { status })
+            .unwrap()
+            .unwrap();
+        assert_eq!(serde_json::to_value(&event).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_value::<paseo_protocol::AgentStreamEvent>(expected).unwrap(),
+            event
+        );
+    }
+}
+
+#[test]
 fn inspect_serializes_to_official_snapshot_schema() {
     let info = RuntimeInfo::from_state(
         &json!({"model":{"provider":"xc", "id":"gpt-6.1-sol"}, "thinkingLevel":"max", "sessionId":"fixture"}),

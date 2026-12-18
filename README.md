@@ -1,56 +1,247 @@
-# rust-paseo
+<div align="center">
 
-纯 Rust 高并发 Paseo 重写工程（核心兼容版，面向 `@getpaseo/*` v0.18.2 协议与官方 `app.paseo.sh` 客户端）。
+<p>
+  <img src="docs/assets/hero-banner.svg" alt="rust-paseo — Pure-Rust High-Concurrency Paseo Daemon, Noise E2EE Relay, and CLI" width="100%" />
+</p>
 
-- 核心需求：[docs/prd/rust-paseo-core.md](docs/prd/rust-paseo-core.md)
-- 并行控制台需求：[docs/prd/rust-paseo-parallel-web.md](docs/prd/rust-paseo-parallel-web.md)
-- 路线图：[docs/ROADMAP.md](docs/ROADMAP.md)
-- 统一门户入口：`https://one.culab.top/app/rust-paseo/`（本地 `127.0.0.1:8812`）
+<p>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg?style=flat-square" alt="License: Apache-2.0" /></a>
+  <a href="https://github.com/tmac010sjh/rust-paseo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tmac010sjh/rust-paseo/ci.yml?style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://github.com/tmac010sjh/rust-paseo/releases/latest"><img src="https://img.shields.io/github/v/release/tmac010sjh/rust-paseo?style=flat-square&label=Release" alt="Latest Release" /></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-Edition%202024-orange.svg?style=flat-square&logo=rust&logoColor=white" alt="Rust Edition 2024" /></a>
+  <img src="https://img.shields.io/badge/Protocol-v0.21.0%20%7C%20v0.18.2-0ea5e9.svg?style=flat-square" alt="Protocol Compatibility" />
+</p>
 
-## Workspace Crates
-- `paseo-protocol`：核心协议 Schema 与消息类型
-- `paseo-relay`：Noise E2EE 与中继传输通道
-- `paseo-storage`：`~/.paseo` 兼容存储、分片索引与 `creations/` TTL 清理
-- `paseo-git`：有界异步 Git/Worktree/Diff 服务与缓存
-- `paseo-pty`：原生 Rust PTY 终端会话管理
-- `paseo-providers`：`pi` / `claude` / `codex` Agent Provider 适配器
-- `paseo-daemon`：多线程 Tokio 高并发 Daemon 服务
-- `paseo-cli`：纯 Rust `paseo` 单二进制 CLI
+<p>
+  <strong>English</strong> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-## 本机自动发布
+<p>
+  <a href="#why-rust-paseo">Why rust-paseo</a> &nbsp;·&nbsp;
+  <a href="#benchmarks">Benchmarks</a> &nbsp;·&nbsp;
+  <a href="#compatibility--providers">Compatibility</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#installation">Installation</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick Start</a>
+</p>
 
-Oracle 上的 systemd 定时器检查私有仓库 `main`。开机约 2 分钟后首次检查，每次任务结束约 5 分钟后再查。其他机器推送也会触发。编译使用本机 CPU，不占用 GitHub Actions 托管计算额度。两个 Linux GNU 包分别为 `rust-paseo-linux-aarch64.tar.gz` 和 `rust-paseo-linux-x86_64.tar.gz`，另有 `SHA256SUMS`。ARM64 原生运行，AMD64 交叉编译后由 QEMU 验证。每个 `main-<完整提交 SHA>` 标签对应其源码，Latest 指向主线上最新的成功版本。补发旧提交不会回退 Latest。
+</div>
 
-在这台 Oracle 上首次启用时，请在推送第一个待发版提交前执行安装脚本。它复用 `ubuntu` 的 SSH 和 `gh` 授权，检查两个 Rust GNU target 和 AMD64 交叉工具链，并校验、安装发布专用的静态 QEMU 10.2.1。
+---
 
-```bash
-sudo -n scripts/release/install.sh
+## Overview
+
+`rust-paseo` is a pure-Rust, high-concurrency, wire-compatible reimplementation of the [Paseo](https://github.com/getpaseo/paseo) daemon (`@getpaseo/server`), Noise NK end-to-end encrypted relay transport (`@getpaseo/relay`), and CLI (`@getpaseo/cli`).
+
+Designed for heavy parallel AI-coding workflows (dozens of concurrent agent sessions, worktrees, and live CLI pollers), `rust-paseo` replaces the single-threaded Node.js daemon with a multi-threaded Tokio runtime, sharded state, singleflight request coalescing, and a native Rust PTY engine—while remaining drop-in compatible with the hosted [`app.paseo.sh`](https://app.paseo.sh) client and `~/.paseo` on-disk layout.
+
+## Why `rust-paseo`?
+
+When orchestrating parallel coding agents across 30–50+ Git worktrees and high-frequency CLI supervision, the reference Node.js daemon hits event-loop contention, memory bloat, and timeout cascades. `rust-paseo` eliminates those bottlenecks at the architecture level:
+
+| Bottleneck in Parallel Workflows | Reference Node Paseo | `rust-paseo` Solution |
+| :--- | :--- | :--- |
+| **Event-loop stalls under load** | P99 spikes to `803 ms` (WS) and `1,909 ms` (CLI) with `6,943` timeouts/errors | Multi-threaded Tokio + sharded `AgentManager` (**`8.2 ms`** WS P99, **`16.6 ms`** CLI P99, **`0`** errors) |
+| **Memory footprint** | `261.7 MiB` idle / `334.7 MiB` peak RSS | **`20.8 MiB`** idle / **`31.7 MiB`** peak RSS (**-92.1%** / **-90.5%**) |
+| **CLI supervision overhead** | `58.7 ms` P99 Node startup per poll | Single native binary with **`3.0 ms`** P99 cold start (**19.4× faster**) |
+| **Git / worktree storms** | `WorkspaceGitWatcherSubscriptionTimeoutError` under concurrent queries | Bounded async Git executor + TTL cache + singleflight coalescing |
+| **Disk metadata pileup** | Unbounded `creations/` claim files & full-directory rescans | Sharded in-memory index + efficient tail reads + automatic `creations/` TTL GC |
+| **Terminal subprocesses** | Node PTY worker overhead | Native OS PTY manager with ring replay buffer & process-group reaping |
+
+---
+
+## Benchmarks
+
+Measured across **3 × 300-second serial formal comparison rounds** on a 4-core Linux ARM64 (`aarch64`) host (`Node v26.13.1` + `@getpaseo/server` vs. `rust-paseo --release`).
+
+- **Workload**: `50` persistent WebSocket connections (`1 req/s` each) + `20 req/s` short-lived CLI polls (`logs`, `inspect`, `project ls`, `workspace ls`) + `10` concurrent `20 Hz` streaming mock Pi RPC agents (`70 req/s` offered, `2 s` deadline).
+- **Total Volume**: `45,000` persistent WS requests + `18,000` CLI poll requests + `60` CLI cold-start runs per backend (`63,060` total operations each).
+
+### 1. Headline Performance & Resource Summary
+
+<p align="center">
+  <img src="docs/assets/bench-overview.svg" alt="Headline Benchmark: Node Paseo vs rust-paseo" width="100%" />
+</p>
+
+| Metric | Node Paseo (`@getpaseo/server`) | `rust-paseo` (`--release`) | Improvement |
+| :--- | ---: | ---: | :--- |
+| **Idle Daemon RSS** | `261.7 MiB` | **`20.8 MiB`** | **-92.1%** (`12.6×` lower) |
+| **Peak Loaded RSS (VmHWM)** | `334.7 MiB` | **`31.7 MiB`** | **-90.5%** (`10.6×` lower) |
+| **CLI Cold Start P50 / P99** | `55.5 ms` / `58.7 ms` | **`2.7 ms` / `3.0 ms`** | **19.4× faster** (P99) |
+| **Persistent WS P50 / P99** | `4.9 ms` / `803.4 ms` | **`1.8 ms` / `8.2 ms`** | **98.0× lower P99** (-99.0%) |
+| **CLI Poll P50 / P99** | `162.0 ms` / `1,908.8 ms` | **`10.9 ms` / `16.6 ms`** | **115.0× lower P99** (-99.1%) |
+| **Sustained Throughput** | `68.4 req/s` (degraded) | **`70.0 req/s`** (100% offered) | Zero backlog |
+| **Reliability (`63,060` ops)** | `2,963` CLI timeouts, `558` WS timeouts, `3,372` WS errors, `50` stream drops | **`0` timeouts, `0` errors, `0` stream drops** | **100% integrity** (`6,943 → 0`) |
+
+### 2. Per-Operation Latency Breakdown
+
+<p align="center">
+  <img src="docs/assets/bench-per-op.svg" alt="Per-Operation P99 Latency Breakdown and Speedup" width="100%" />
+</p>
+
+| Operation | Node P50 | Node P99 | `rust-paseo` P50 | `rust-paseo` P99 | P99 Improvement |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| `persistent.logs` | `4.0 ms` | `436.1 ms` | **`3.3 ms`** | **`9.4 ms`** | **46.4× faster** (-97.8%) |
+| `persistent.inspect` | `3.9 ms` | `441.4 ms` | **`1.7 ms`** | **`7.6 ms`** | **58.1× faster** (-98.3%) |
+| `persistent.project_ls` | `6.3 ms` | `1,210.1 ms` | **`1.4 ms`** | **`7.4 ms`** | **163.5× faster** (-99.4%) |
+| `persistent.workspace_ls` | `5.4 ms` | `746.5 ms` | **`1.5 ms`** | **`7.5 ms`** | **99.5× faster** (-99.0%) |
+| `cli.logs` | `169.1 ms` | `1,919.8 ms` | **`12.8 ms`** | **`18.7 ms`** | **102.7× faster** (-99.0%) |
+| `cli.inspect` | `154.1 ms` | `1,906.9 ms` | **`10.7 ms`** | **`15.0 ms`** | **127.1× faster** (-99.2%) |
+| `cli.project_ls` | `156.1 ms` | `1,908.8 ms` | **`9.9 ms`** | **`15.0 ms`** | **127.3× faster** (-99.2%) |
+| `cli.workspace_ls` | `155.8 ms` | `1,922.1 ms` | **`10.6 ms`** | **`14.8 ms`** | **129.9× faster** (-99.2%) |
+
+<details>
+<summary><strong>Methodology &amp; Benchmark Notes</strong></summary>
+
+- Latency is measured from scheduled arrival time (including load-generator queueing) using nearest-rank P50/P99 on a warm page cache.
+- Daemon RSS and CPU measure the daemon process only (child provider and CLI processes excluded).
+- Under shared 4-core host contention in Round 3, single-round `rust-paseo` CLI network poll P99 peaked at `54.9 ms` (`logs` P99 `83.7 ms`), while every persistent WS operation stayed `≤ 27.9 ms` P99 with 100% success across all `63,060` operations.
+- Benchmark harness scripts live in [`scripts/bench_high_concurrency.py`](scripts/bench_high_concurrency.py) and run strictly against isolated temporary `--home` directories and ephemeral ports.
+
+</details>
+
+---
+
+## Compatibility & Providers
+
+### Wire, Relay & Storage Compatibility
+
+| Surface | Status | Details |
+| :--- | :---: | :--- |
+| **Protocol Profile** | ✅ | Tracks `@getpaseo/*` **v0.21.0** with backward compatibility for **v0.18.2** clients |
+| **Hosted Web UI (`app.paseo.sh`)** | ✅ | Supports `paseo.bearer` subprotocol, direct WS, and Noise E2EE relay pairing |
+| **Noise E2EE Relay** | ✅ | Byte-compatible Noise NK handshake, protected records, and `binaryCiphertext` wire frames |
+| **On-Disk `~/.paseo` Layout** | ✅ | Atomic read/write for `config.json`, `daemon-keypair.json`, `local-credential`, projects, workspaces, and durable agent timelines |
+| **CLI Surface** | ✅ | Drop-in `run`, `ls`, `logs`, `inspect`, `send`, `stop`, `archive`, `project`, `workspace`, `daemon`, `status`, `host`, `import` (`--json`, `--tail`, `--home`, `--host`) |
+
+### Built-in Agent Providers
+
+| Provider | CLI / Binary | Highlights |
+| :--- | :--- | :--- |
+| **Pi** (`pi`) | `pi` | JSON/RPC streaming, `--provider`/`--model`/`--thinking`, singleflight catalog cache |
+| **Claude Code** (`claude`) | `claude` | Bidirectional `stream-json`, permission modes, thinking events |
+| **Codex** (`codex`) | `codex` | JSON event stream adapter & session resume |
+| **Google Antigravity** (`antigravity` / `agy`) | `agy` | Native NDJSON `stream-json`, `--effort`/`--mode`, session resume & singleflight `agy models` cache |
+
+> **Intentional Scope Boundaries**: Voice/STT/TTS, browser automation tools, and third-party plugin marketplaces are intentionally excluded so the core daemon stays lean, predictable, and easy to audit.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients["Clients & Control Surfaces"]
+        UI["app.paseo.sh<br/>Web / Mobile UI"]
+        CLI["rust-paseo CLI<br/>(~3 ms cold start)"]
+        SDK["@getpaseo/client<br/>v0.21.0 / v0.18.2"]
+    end
+
+    subgraph Transport["Transport & Security"]
+        RELAY["Noise NK E2EE Relay<br/>(paseo-relay)"]
+        DIRECT["Direct WS / UDS<br/>(local-credential / bearer)"]
+    end
+
+    subgraph Daemon["paseo-daemon (Multi-Threaded Tokio)"]
+        MGR["Sharded AgentManager<br/>& Timeline Broadcast"]
+        GIT["paseo-git<br/>Bounded + Singleflight + TTL"]
+        STORE["paseo-storage<br/>Sharded Index + creations/ TTL GC"]
+        PTY["paseo-pty<br/>Native PTY + Ring Buffer"]
+    end
+
+    subgraph Providers["paseo-providers (Unified AgentProvider)"]
+        PI["Pi (pi)"]
+        CLAUDE["Claude Code"]
+        CODEX["Codex"]
+        AGY["Antigravity (agy)"]
+    end
+
+    UI --> RELAY & DIRECT
+    CLI --> DIRECT
+    SDK --> RELAY & DIRECT
+    RELAY --> MGR
+    DIRECT --> MGR
+    MGR --> GIT & STORE & PTY
+    MGR --> PI & CLAUDE & CODEX & AGY
 ```
 
-初次安装把当时的远端 `main` 写为基线，历史提交不回填。之后按第一父链从旧到新发布，合并提交只发一次。服务恢复时从 `/var/lib/rust-paseo-release/state.json` 的游标继续，重复安装会保留状态。发现无法衔接的主线改写时，服务报错并停止推进游标。控制器与构建脚本由安装脚本复制到 `/usr/local/libexec/rust-paseo-release/`，更新发布逻辑后需在本机重新执行安装脚本。
+`rust-paseo` is structured as an 8-crate Cargo workspace:
 
-构建和 CLI 验证在 `rust-paseo-build` 专用账户的断网单元中运行，使用临时 Home、`CARGO_INCREMENTAL=0` 和磁盘缓存 `target/wt-main-release`。`cargo build --frozen` 要求已缓存锁定依赖，新增依赖时需补齐专用 `cargo/registry`。构建或验证失败不会发布。上传到草稿的三个附件都通过大小和 SHA256 比对后才发布。首次失败后最多再自动重试 4 次，持续失败的提交会被隔离，后续修复可以继续发布。`retry` 仅接受有失败记录的完整 SHA。
+| Crate | Responsibility |
+| :--- | :--- |
+| [`crates/paseo-protocol`](crates/paseo-protocol) | Core protocol schemas, client/daemon envelopes, and v0.21.0 / v0.18.2 codecs |
+| [`crates/paseo-relay`](crates/paseo-relay) | Noise NK E2EE handshake, protected records, and binary/text ciphertext wire frames |
+| [`crates/paseo-storage`](crates/paseo-storage) | `~/.paseo`-compatible atomic persistence, sharded in-memory index, tail timeline reader & `creations/` TTL GC |
+| [`crates/paseo-git`](crates/paseo-git) | Bounded async Git / Worktree / Diff service with TTL cache and singleflight coalescing |
+| [`crates/paseo-pty`](crates/paseo-pty) | Native Rust PTY manager, multi-subscriber broadcast, bounded ring replay & process-group cleanup |
+| [`crates/paseo-providers`](crates/paseo-providers) | Unified `AgentProvider` trait & adapters for `pi`, `claude`, `codex`, and `antigravity` (`agy`) |
+| [`crates/paseo-daemon`](crates/paseo-daemon) | Multi-threaded Tokio WS/UDS server, sharded `AgentManager`, relay bridge & lifecycle supervisor |
+| [`crates/paseo-cli`](crates/paseo-cli) | Single-binary `rust-paseo` CLI & daemon entrypoint |
 
-有仓库读取权限的用户可用 GitHub CLI 下载 Latest 并校验。
+---
+
+## Installation
+
+### Prebuilt Binaries (GitHub Releases)
+
+Native Linux (`x86_64`, `aarch64`) release tarballs with `SHA256SUMS` are built and published automatically on every merge to `main` and every `v*` tag:
 
 ```bash
-cd "$(mktemp -d)"
+mkdir -p /tmp/rust-paseo-dl && cd /tmp/rust-paseo-dl
 gh release download -R tmac010sjh/rust-paseo --pattern '*'
-sha256sum -c SHA256SUMS
-# 例如解压 ARM64 成品
-tar -xzf rust-paseo-linux-aarch64.tar.gz
+sha256sum -c SHA256SUMS --ignore-missing
+
+# Extract (Linux x86_64; use linux-aarch64 on ARM64)
+tar -xzf rust-paseo-linux-x86_64.tar.gz
+./rust-paseo --version
 ```
 
-### 运维与排查
+### Build from Source
+
+Requires a Rust toolchain with **Edition 2024** support (`rustc >= 1.85`):
 
 ```bash
-sudo -n /usr/bin/python3 /usr/local/libexec/rust-paseo-release/release.py status
-sudo -n systemctl status rust-paseo-main-release.timer rust-paseo-main-release.service --no-pager
-sudo -n journalctl -u rust-paseo-main-release.service -u 'rust-paseo-main-build-*' --since today --no-pager
-sudo -n systemctl start rust-paseo-main-release.service  # 立即检查
-sudo -n /usr/bin/python3 /usr/local/libexec/rust-paseo-release/release.py pause
-sudo -n /usr/bin/python3 /usr/local/libexec/rust-paseo-release/release.py resume
-sudo -n /usr/bin/python3 /usr/local/libexec/rust-paseo-release/release.py retry "$sha"
+git clone https://github.com/tmac010sjh/rust-paseo.git
+cd rust-paseo
+cargo build --locked --release -p paseo-cli --bin rust-paseo
+./target/release/rust-paseo --help
 ```
 
-PRD 与行为契约：[本机自动发布 PRD](docs/prd/rust-paseo-release.md)。
+---
+
+## Quick Start
+
+Start an isolated preview daemon without touching an existing `~/.paseo` or default port `6767`:
+
+```bash
+# Terminal 1: start foreground daemon in an isolated home directory
+rust-paseo --home /tmp/paseo-dev daemon start --foreground --listen 127.0.0.1:6768
+
+# Terminal 2: inspect status, agents, and logs
+rust-paseo --home /tmp/paseo-dev status
+rust-paseo --home /tmp/paseo-dev ls
+rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
+```
+
+### Safe Drop-In Migration
+
+1. Back up your existing `~/.paseo` directory (or snapshot it to a temporary `--home`).
+2. Validate your providers and `app.paseo.sh` pairing against an isolated port (`--home /tmp/paseo-preview --listen 127.0.0.1:6768`) before cutting over.
+3. Stop the Node Paseo daemon and point `rust-paseo daemon start` at `~/.paseo`—existing `daemon-keypair.json`, `local-credential`, projects, workspaces, and agent histories remain intact.
+
+---
+
+## Continuous Integration & Releases
+
+- **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Runs `cargo fmt --check`, strict `cargo clippy --workspace --all-targets -- -D warnings`, workspace unit tests, and core CLI/Daemon integration tests on every push and pull request.
+- **Automated Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml))**: Builds native `linux-x86_64` and `linux-aarch64` release archives (`rust-paseo`, `BUILD.txt`, `LICENSE`, `NOTICE`, `SHA256SUMS`) automatically on pushes to `main`, `v*` tags, or manual dispatch.
+
+---
+
+## Acknowledgements & Disclaimer
+
+`rust-paseo` is an independent community Rust reimplementation inspired by and built for wire/storage compatibility with [Paseo (`getpaseo/paseo`)](https://github.com/getpaseo/paseo). It is not officially affiliated with or endorsed by Paseo.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [`NOTICE`](NOTICE) for attribution and third-party notices.

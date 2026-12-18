@@ -5,7 +5,9 @@ import heapq
 import math
 import os
 import platform
+import time
 
+from .integrity import StreamIntegrity
 from .model import OPERATIONS, RequestStats, StreamStats
 from .process import ResourceMonitor
 
@@ -119,6 +121,9 @@ async def run_benchmark(target, config):
     consumers = []
     active_streams = [None]
     stream_failures = [0]
+    integrity = StreamIntegrity(config) if getattr(target, 'require_first_events', False) else None
+    source_monitor = None
+    target.cleanup_completed = False
     try:
         await target.start(config)
         startup_seconds = loop.time() - wall_start
@@ -145,17 +150,32 @@ async def run_benchmark(target, config):
         async def consume(index, session):
             try:
                 while True:
-                    event = await asyncio.wait_for(session.next_event(), max(1, 5 / config.stream_hz))
+                    event_timeout = (config.timeout if integrity is not None and index not in integrity.first
+                                     else max(1, 5 / config.stream_hz))
+                    event = await asyncio.wait_for(session.next_event(), event_timeout)
+                    if integrity is not None:
+                        integrity.observe(index, event)
                     if active_streams[0] is not None:
                         active_streams[0].observe(index, index % config.agents, event)
-            except (RuntimeError, asyncio.TimeoutError, OSError, ValueError):
+            except (RuntimeError, asyncio.TimeoutError, OSError, ValueError) as error:
                 stream_failures[0] += 1
+                if integrity is not None:
+                    integrity.error(index, 'stream_timeout' if isinstance(error, asyncio.TimeoutError)
+                                    else str(error))
 
-        consumers = [asyncio.create_task(consume(i, session)) for i, session in enumerate(sessions)]
         if hasattr(target, "begin_streams"):
             await target.begin_streams()
+        if integrity is not None:
+            integrity.started = time.monotonic()
+        consumers = [asyncio.create_task(consume(i, session)) for i, session in enumerate(sessions)]
+        if integrity is not None and not await integrity.wait_first():
+            raise RuntimeError('first_stream_events_invalid')
+        if hasattr(target, 'monitor_sources'):
+            source_monitor = asyncio.create_task(target.monitor_sources())
         if config.warmup:
+            target.stage = 'warmup'
             await offer_load(target, sessions, config, config.warmup)
+        target.stage = 'measuring'
         stream_stats = StreamStats(config.payload_bytes)
         active_streams[0] = stream_stats
         async with ResourceMonitor(target.pid) as load_monitor, ResourceMonitor(os.getpid()) as driver_monitor:
@@ -177,6 +197,12 @@ async def run_benchmark(target, config):
         target_info = target.metadata() if hasattr(target, "metadata") else {}
         if "release_artifacts_unchanged" in target_info:
             checks["release_artifacts_unchanged"] = target_info["release_artifacts_unchanged"]
+        if integrity is not None:
+            target.diagnostics = integrity.report(target.source_diagnostics())
+            checks['first_events_valid'] = target.diagnostics['startup_ready']
+            checks['whole_run_streams_intact'] = not any(getattr(integrity.stats, key) for key in
+                ('gaps', 'duplicates', 'out_of_order', 'invalid', 'errors'))
+            checks['provider_sources_healthy'] = target_info['provider_sources_healthy']
         is_real = target.measurement_kind == "paseo_release_benchmark"
         full_workload = (config.duration >= 300 and config.connections == 50
                          and config.short_rate == 20 and config.agents == 10
@@ -196,6 +222,7 @@ async def run_benchmark(target, config):
             "throughput_rps": (stats["cli"].succeeded + stats["persistent"].succeeded) / elapsed,
             "requests": requests,
             "streams": streams,
+            "stream_diagnostics": target.diagnostics if integrity is not None else {},
             "resources": resources,
             "self_test_passed": all(checks.values()),
             "acceptance": {"eligible": eligible,
@@ -218,13 +245,23 @@ async def run_benchmark(target, config):
         for task in consumers:
             task.cancel()
         await asyncio.gather(*consumers, return_exceptions=True)
+        if source_monitor is not None:
+            source_monitor.cancel()
+            await asyncio.gather(source_monitor, return_exceptions=True)
+        if integrity is not None and not target.diagnostics:
+            target.diagnostics = integrity.report(target.source_diagnostics())
         stop_start = loop.time()
         await target.stop()
+        process = getattr(target, 'process', None)
+        root = getattr(target, 'root', None)
+        target.lifecycle = {
+            "startup_seconds": startup_seconds if report is not None else None,
+            "shutdown_seconds": loop.time() - stop_start,
+            "total_wall_seconds": loop.time() - wall_start,
+            "owned_daemon_reaped": process is None or process.returncode is not None,
+            "temporary_root_removed": root is None or not root.exists(),
+        }
+        target.cleanup_completed = (target.lifecycle['owned_daemon_reaped']
+                                    and target.lifecycle['temporary_root_removed'])
         if report is not None:
-            report["lifecycle"] = {
-                "startup_seconds": startup_seconds,
-                "shutdown_seconds": loop.time() - stop_start,
-                "total_wall_seconds": loop.time() - wall_start,
-                "owned_daemon_reaped": target.process.returncode is not None,
-                "temporary_root_removed": not target.root.exists(),
-            }
+            report["lifecycle"] = target.lifecycle

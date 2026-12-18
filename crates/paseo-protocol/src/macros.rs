@@ -1,17 +1,24 @@
-// Keep the generated model compact. Each struct validates against its exact
-// extracted schema before deriving the field layout, so standalone serde use
-// has the same bounds/defaults/null semantics as complete WebSocket decoding.
+// Public entry points normalize the entire wire subtree once. The private
+// FromNormalized implementations retain the field layout/serde attributes but
+// read nested types without repeating schema traversal or JSON Value buffering.
 macro_rules! wire_struct {
     ($name:ident, $id:literal, { $( $(#[$attr:meta])* $field:ident: $ty:ty, )* }) => {
         #[derive(Debug, Clone, PartialEq, serde::Serialize)]
         pub struct $name { $( $(#[$attr])* pub $field: $ty, )* }
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                #[derive(serde::Deserialize)]
-                struct Fields { $( $(#[$attr])* $field: $ty, )* }
                 let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
                 let normalized = crate::schema::normalize($id, value).map_err(serde::de::Error::custom)?;
-                let fields: Fields = serde_json::from_value(normalized).map_err(serde::de::Error::custom)?;
+                crate::raw::deserialize(normalized).map_err(serde::de::Error::custom)
+            }
+        }
+        impl crate::raw::FromNormalized for $name {
+            fn from_normalized<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                #[derive(serde::Deserialize)]
+                struct Fields {
+                    $( $(#[$attr])* #[serde(deserialize_with = "crate::raw::deserialize")] $field: $ty, )*
+                }
+                let fields = <Fields as serde::Deserialize>::deserialize(deserializer)?;
                 Ok(Self { $( $field: fields.$field, )* })
             }
         }
@@ -24,6 +31,11 @@ macro_rules! wire_literals {
         pub enum $name { $( #[serde(rename = $wire)] $variant, )* }
         impl $name {
             pub const fn as_str(&self) -> &'static str { match self { $( Self::$variant => $wire, )* } }
+        }
+        impl crate::raw::FromNormalized for $name {
+            fn from_normalized<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                <Self as serde::Deserialize>::deserialize(deserializer)
+            }
         }
     };
 }
@@ -51,6 +63,18 @@ macro_rules! wire_messages {
                 }
             }
         }
+        impl crate::raw::FromNormalized for $name {
+            fn from_normalized<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+                match value.get($tag).and_then(serde_json::Value::as_str) {
+                    $( Some($wire) => crate::raw::deserialize::<$ty, _>(value)
+                        .map(|payload| Self::$variant(Box::new(payload)))
+                        .map_err(serde::de::Error::custom), )*
+                    Some(_) => Err(serde::de::Error::custom(concat!("unsupported ", stringify!($name), " tag at $.", $tag))),
+                    None => Err(serde::de::Error::custom(concat!("missing or invalid ", stringify!($name), " tag at $.", $tag))),
+                }
+            }
+        }
     };
 }
 
@@ -61,12 +85,19 @@ macro_rules! wire_union {
         pub enum $name { $( $variant(Box<$ty>), )* }
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                #[derive(serde::Deserialize)]
-                #[serde(untagged)]
-                enum Variants { $( $variant(Box<$ty>), )* }
                 let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
                 let normalized = crate::schema::normalize($id, value).map_err(serde::de::Error::custom)?;
-                let variant: Variants = serde_json::from_value(normalized).map_err(serde::de::Error::custom)?;
+                crate::raw::deserialize(normalized).map_err(serde::de::Error::custom)
+            }
+        }
+        impl crate::raw::FromNormalized for $name {
+            fn from_normalized<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                #[derive(serde::Deserialize)]
+                #[serde(untagged)]
+                enum Variants {
+                    $( $variant(#[serde(deserialize_with = "crate::raw::deserialize")] Box<$ty>), )*
+                }
+                let variant = <Variants as serde::Deserialize>::deserialize(deserializer)?;
                 Ok(match variant { $( Variants::$variant(payload) => Self::$variant(payload), )* })
             }
         }

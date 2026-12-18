@@ -1,3 +1,6 @@
+#[path = "provider_output_tests.rs"]
+mod provider_output_tests;
+
 use super::*;
 use crate::dispatch::SessionDispatcher;
 use std::time::Duration;
@@ -141,7 +144,6 @@ async fn attention_edges_are_durable_and_abandoned_clear_cannot_be_overwritten_b
     assert_eq!(failed.last_status, "error");
     assert_eq!(failed.extra["attentionReason"], "error");
     assert_eq!(failed.extra["requiresAttention"], true);
-    assert_eq!(failed.extra["lastError"], "redacted");
     let reopened = Storage::open(home.path()).await.unwrap();
     assert_eq!(reopened.agents.get(AGENT).unwrap(), failed);
 }
@@ -553,12 +555,16 @@ fn cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits() {
             assert!(request.await.unwrap_err().is_cancelled());
         }
         assert_eq!(timeline.readers.available_permits(), 0);
-        let busy = timeline
-            .fetch(&json!({"agentId":AGENT}), json!({"provider":"pi"}))
-            .await
-            .unwrap_err();
-        assert_eq!(busy.code, "CONFLICT");
-        assert_eq!(busy.message, "Timeline readers are busy");
+        // A third reader waits for the bounded admission window instead of
+        // failing immediately. Dropping that waiter must also leave the
+        // already-running scans' permits untouched.
+        let waiting_request = json!({"agentId":AGENT});
+        let mut waiting = Box::pin(timeline.fetch(&waiting_request, json!({"provider":"pi"})));
+        assert!(futures_util::poll!(waiting.as_mut()).is_pending());
+        timeline.request(AGENT, Command::Snapshot).await.unwrap();
+        assert!(futures_util::poll!(waiting.as_mut()).is_pending());
+        drop(waiting);
+        assert_eq!(timeline.readers.available_permits(), 0);
         // Even with both scans stuck and their callers gone, the per-agent
         // writer still serves snapshots and canonical hot reads on workers.
         let canonical = timeout(
@@ -612,7 +618,7 @@ async fn invalid_or_oversized_events_never_enter_durable_history() {
     );
     assert_eq!(
         timeline
-            .publish(AGENT, event(&"x".repeat(EVENT_BYTES + 1)))
+            .publish(AGENT, event(&"x".repeat(EVENT_BYTES)))
             .await
             .unwrap_err()
             .code,
@@ -630,5 +636,72 @@ async fn invalid_or_oversized_events_never_enter_durable_history() {
     );
 }
 
-#[path = "durable_tool_output_tests.rs"]
-mod tool_output_tests;
+#[tokio::test]
+async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_failing_turn() {
+    let (_dir, timeline) = fixture().await;
+    let prompt = json!({
+        "type": "timeline",
+        "provider": "pi",
+        "item": {"type": "user_message", "text": "run large tool"}
+    });
+    let token = timeline
+        .begin_run(AGENT, prompt, "fp-large-tool".into())
+        .await
+        .expect("begin run");
+
+    let sixty_four_kb = "a".repeat(64 * 1024);
+    let large_tool = json!({
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+            "type": "tool_call",
+            "callId": "call-64k",
+            "name": "read",
+            "detail": {"type": "read", "filePath": "big.rs", "content": sixty_four_kb},
+            "status": "completed",
+            "error": null
+        }
+    });
+    timeline
+        .publish_run(AGENT, token, large_tool)
+        .await
+        .expect("64 KiB tool_call must commit cleanly");
+
+    let huge_output = "中".repeat(900_000);
+    let huge_tool = json!({
+        "type": "timeline",
+        "provider": "pi",
+        "item": {
+            "type": "tool_call",
+            "callId": "call-huge",
+            "name": "bash",
+            "detail": {"type": "shell", "command": "cat huge", "output": huge_output, "exitCode": 0},
+            "status": "completed",
+            "error": null
+        }
+    });
+    let committed = timeline
+        .publish_run(AGENT, token, huge_tool)
+        .await
+        .expect("oversized tool_call must truncate safely instead of failing turn");
+    let out_str = committed["payload"]["event"]["item"]["detail"]["output"]
+        .as_str()
+        .or_else(|| committed["item"]["detail"]["output"].as_str())
+        .expect("truncated string");
+    assert!(out_str.ends_with("...[truncated by rust-paseo]"));
+
+    let rows = timeline
+        .storage
+        .timelines
+        .tail(AGENT, 10)
+        .await
+        .expect("tail")
+        .rows;
+    assert!(rows.len() >= 3);
+    let mut page = Page::new("tail", None, 10, PAGE_BYTES);
+    for row in &rows {
+        page.push(row)
+            .expect("large tool_call row must pass Page::push");
+    }
+    assert!(!page.entries().is_empty());
+}

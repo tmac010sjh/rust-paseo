@@ -6,6 +6,10 @@ use serde_json::{Value, json};
 
 const MAX_SAFE_SEQ: u64 = 9_007_199_254_740_991;
 
+#[cfg(test)]
+#[path = "timeline_tests.rs"]
+mod tests;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cursor {
     pub epoch: String,
@@ -16,6 +20,10 @@ pub struct Cursor {
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub seq_start: u64,
+    /// Source coverage may overlap later anchors after lifecycle updates.
+    /// Older offline fixtures omit this field and represent a single source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq_end: Option<u64>,
     pub timestamp: String,
     pub item: Value,
 }
@@ -54,7 +62,9 @@ pub struct HistoryReader {
 }
 
 impl HistoryReader {
-    /// tail is the history-fetch budget, not necessarily the final display tail.
+    /// tail counts projected items kept after the timestamp filter, not source
+    /// events or text lines. A coverage-expanded tail page may exceed this
+    /// budget; logs_snapshot applies the final display tail after item filtering.
     /// When filtering by item type, pass None here, then filter and apply display tail.
     pub fn new(tail: Option<usize>, since_ms: Option<i64>) -> Self {
         Self {
@@ -117,10 +127,6 @@ impl HistoryReader {
             && (cursor.epoch != page.epoch
                 || cursor.seq == 0
                 || cursor.seq > MAX_SAFE_SEQ
-                || page
-                    .entries
-                    .first()
-                    .is_some_and(|entry| cursor.seq > entry.seq_start)
                 || self
                     .cursor
                     .as_ref()
@@ -128,10 +134,28 @@ impl HistoryReader {
         {
             return Err(invalid_cursor());
         }
-        if page.entries.len() > request.limit {
-            return Err(CliError::new(
-                "TIMELINE_INVALID_PAGE",
-                "Timeline returned more entries than requested",
+        if !valid_anchors(&page.entries, request.before.as_ref()) {
+            return Err(invalid_page(
+                "Timeline entries have invalid or overlapping page anchors",
+                &request,
+                page.entries.len(),
+            ));
+        }
+        if let Some(cursor) = &page.start_cursor
+            && page
+                .entries
+                .first()
+                .is_some_and(|entry| cursor.seq > entry.seq_start)
+        {
+            return Err(invalid_cursor());
+        }
+        if page.entries.len() > request.limit
+            && (request.before.is_some() || !valid_tail_expansion(&page.entries, request.limit))
+        {
+            return Err(invalid_page(
+                "Timeline returned more entries than requested without valid tail coverage",
+                &request,
+                page.entries.len(),
             ));
         }
         self.epoch = Some(page.epoch);
@@ -162,6 +186,59 @@ impl HistoryReader {
         }
         Ok(self.chunks.into_iter().rev().flatten().collect())
     }
+}
+
+/// Anchors determine display order and before-page membership. seqEnd may
+/// cross the previous cursor when a tool is updated during pagination.
+fn valid_anchors(entries: &[Entry], before: Option<&Cursor>) -> bool {
+    let mut previous = 0;
+    for entry in entries {
+        let end = entry.seq_end.unwrap_or(entry.seq_start);
+        if entry.seq_start <= previous
+            || end < entry.seq_start
+            || end > MAX_SAFE_SEQ
+            || before.is_some_and(|cursor| entry.seq_start >= cursor.seq)
+        {
+            return false;
+        }
+        previous = entry.seq_start;
+    }
+    true
+}
+
+/// v0.21.0 projected tail selects the last `limit` entries, then moves the
+/// start left to the beginning of its source-coverage span. Reconstruct that
+/// span up to the nominal start: every extra prefix entry must belong to it.
+/// Missing seqEnd can represent a single-source entry but cannot prove overlap.
+fn valid_tail_expansion(entries: &[Entry], limit: usize) -> bool {
+    let nominal_start = entries.len() - limit;
+    let mut span_start = 0;
+    let mut span_end = 0;
+    for (index, entry) in entries[..=nominal_start].iter().enumerate() {
+        let end = entry.seq_end.unwrap_or(entry.seq_start);
+        if entry.seq_start > span_end {
+            span_start = index;
+            span_end = end;
+        } else {
+            span_end = span_end.max(end);
+        }
+    }
+    span_start == 0
+}
+
+fn invalid_page(reason: &str, request: &HistoryRequest, actual: usize) -> CliError {
+    let direction = if request.before.is_some() {
+        "before"
+    } else {
+        "tail"
+    };
+    CliError::new(
+        "TIMELINE_INVALID_PAGE",
+        format!(
+            "{reason} (direction={direction}, limit={}, entries={actual})",
+            request.limit
+        ),
+    )
 }
 
 fn invalid_cursor() -> CliError {

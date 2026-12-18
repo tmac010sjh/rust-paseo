@@ -141,6 +141,7 @@ pub struct PiSession {
     result: Option<Result<SessionExit, ProviderError>>,
     pid: u32,
     config: SessionConfig,
+    diagnostics: watch::Receiver<Option<crate::startup::StartupFailure>>,
 }
 
 impl PiSession {
@@ -163,6 +164,7 @@ impl PiSession {
             .extend(["--extension".into(), extension.path().as_os_str().into()]);
         let process = PiProcess::spawn(&launch, &limits)?;
         let (info_tx, info) = watch::channel(RuntimeInfo::default());
+        let (diagnostics_tx, diagnostics) = watch::channel(None);
         let (commands, rx) = mpsc::channel(limits.event_capacity);
         let (stop, mut stopped) = watch::channel(false);
         let (ready, initialized) = oneshot::channel();
@@ -191,13 +193,17 @@ impl PiSession {
                             limits,
                             rx,
                             stopped,
-                            info_tx,
+                            (info_tx, diagnostics_tx),
                         )
                         .await;
                     }
                 }
                 Err(error) => {
-                    let _ = ready.send(Err(error));
+                    process.shutdown(false, limits.shutdown_grace).await;
+                    let failure =
+                        process.startup_failure(&error, crate::startup::StartupStage::Handshake);
+                    let _ = ready.send(Err(ProviderError::Startup(Box::new(failure))));
+                    return Err(ProviderError::TaskStopped);
                 }
             }
             process.shutdown(false, limits.shutdown_grace).await;
@@ -213,12 +219,30 @@ impl PiSession {
             result: None,
             pid,
             config,
+            diagnostics,
         };
         if let Err(error) = initialized.await.unwrap_or(Err(ProviderError::TaskStopped)) {
             let _ = session.close().await;
             return Err(error);
         }
         Ok(session)
+    }
+
+    /// Available after close joins cleanup; contains only sanitized evidence.
+    pub fn startup_failure(&self, error: &ProviderError) -> crate::startup::StartupFailure {
+        let mut failure =
+            crate::startup::StartupFailure::pi(error, crate::startup::StartupStage::FirstTurn);
+        if let Some(evidence) = self.diagnostics.borrow().as_ref() {
+            // Keep a real protocol/I/O failure, otherwise the caller's deadline
+            // explains why it explicitly closed an otherwise running actor.
+            if evidence.category != crate::startup::StartupCategory::Stopped {
+                failure = evidence.clone();
+            } else {
+                failure.exit_code = evidence.exit_code;
+                failure.stderr = evidence.stderr.clone();
+            }
+        }
+        failure
     }
 
     pub fn pid(&self) -> u32 {
@@ -457,8 +481,12 @@ async fn run(
     limits: ProviderLimits,
     mut commands: mpsc::Receiver<Command>,
     mut stop: watch::Receiver<bool>,
-    info: watch::Sender<RuntimeInfo>,
+    signals: (
+        watch::Sender<RuntimeInfo>,
+        watch::Sender<Option<crate::startup::StartupFailure>>,
+    ),
 ) -> Result<SessionExit, ProviderError> {
+    let (info, diagnostics) = signals;
     let mut active: Option<Active> = None;
     let mut pending: HashMap<String, Pending> = HashMap::new();
     let mut sequence: u64 = 0;
@@ -713,6 +741,9 @@ async fn run(
     let exit_code = process
         .shutdown(exit_status == TurnStatus::Canceled, limits.shutdown_grace)
         .await;
+    diagnostics.send_replace(Some(
+        process.startup_failure(&error, crate::startup::StartupStage::FirstTurn),
+    ));
     Ok(SessionExit {
         status: exit_status,
         exit_code,

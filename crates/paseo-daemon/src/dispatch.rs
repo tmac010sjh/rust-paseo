@@ -30,42 +30,55 @@ pub(crate) const OWNED_SUBSCRIPTIONS: bool = true;
 #[error("{message}")]
 pub struct DispatchError {
     pub code: &'static str,
-    pub message: &'static str,
+    pub message: std::borrow::Cow<'static, str>,
+    pub(crate) startup: Option<Box<crate::provider_runs::startup::StartupDiagnostic>>,
 }
 
 impl DispatchError {
     pub(crate) fn invalid(message: &'static str) -> Self {
         Self {
             code: "INVALID_REQUEST",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn not_found(message: &'static str) -> Self {
         Self {
             code: "NOT_FOUND",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn conflict(message: &'static str) -> Self {
         Self {
             code: "CONFLICT",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn unsupported(message: &'static str) -> Self {
         Self {
             code: "UNSUPPORTED_REQUEST",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn internal(message: &'static str) -> Self {
         Self {
             code: "INTERNAL_ERROR",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
-    pub(crate) fn coded(code: &'static str, message: &'static str) -> Self {
-        Self { code, message }
+    pub(crate) fn coded(
+        code: &'static str,
+        message: impl Into<std::borrow::Cow<'static, str>>,
+    ) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            startup: None,
+        }
     }
 }
 
@@ -131,6 +144,10 @@ impl SessionDispatcher {
         Self::open_impl(home.as_ref(), config, false)
             .await
             .map(|(dispatcher, _)| dispatcher)
+    }
+
+    pub(crate) fn set_provider_log(&self, log: crate::lifecycle::log_worker::LogHandle) {
+        let _ = self.providers.inner_log(log);
     }
 
     /// Only the foreground owner may recover and publish a new execution.
@@ -336,7 +353,7 @@ impl SessionDispatcher {
                 "binaryChunkingV1":true, "frameCodecs":[paseo_protocol::frame_transport::DEFLATE_RAW],
                 "providersSnapshot":true, "providersSnapshotCwd":true,
                 "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
-                "projectAdd":true, "stableProjectIdentity":true,
+                "projectAdd":true, "projectList":true, "projectRemove":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
     }
@@ -1649,7 +1666,7 @@ impl SessionDispatcher {
         Ok(timestamp.to_owned())
     }
 
-    async fn archive_workspace_contents(&self, ws_id: &str, timestamp: &str) -> Result<()> {
+    async fn stop_workspace_runtime(&self, ws_id: &str, timestamp: &str) -> Result<()> {
         for record in self.storage().agents.list_all() {
             if record.workspace_id.as_deref() == Some(ws_id) && record.archived_at.is_none() {
                 let _guard = self.agent_locks.lock(record.id.clone()).await;
@@ -1658,6 +1675,11 @@ impl SessionDispatcher {
         }
         self.scripts.stop_workspace(ws_id).await;
         self.terminals.kill_workspace(ws_id).await;
+        Ok(())
+    }
+
+    async fn archive_workspace_contents(&self, ws_id: &str, timestamp: &str) -> Result<()> {
+        self.stop_workspace_runtime(ws_id, timestamp).await?;
         self.directory
             .archive_workspace_record(ws_id, timestamp)
             .await?;
@@ -1669,14 +1691,25 @@ impl SessionDispatcher {
         let id = text(request, "projectId")?;
         let (_guard, _) = self.directory.lock_project(id).await?;
         let mut removed = Vec::new();
+        let timestamp = now();
         for ws in self.storage().workspaces.list_active() {
             if ws["projectId"] == id {
-                let ws_id = text(&ws, "workspaceId")?;
-                self.archive_workspace_contents(ws_id, &now()).await?;
-                removed.push(ws_id.to_owned());
+                let ws_id = text(&ws, "workspaceId")?.to_owned();
+                self.stop_workspace_runtime(&ws_id, &timestamp).await?;
+                removed.push(ws_id);
             }
         }
+        // Remove the project before archiving workspace records so subscribed
+        // directory observers emit `removedProjectId` rather than a phantom `emptyProject`.
         self.storage().projects.remove(id).await?;
+        for ws_id in &removed {
+            self.directory
+                .archive_workspace_record(ws_id, &timestamp)
+                .await?;
+        }
+        if !removed.is_empty() {
+            self.terminals.notify_changed();
+        }
         Ok(reply(
             "project.remove.response",
             json!({"requestId":request["requestId"],"projectId":id,"accepted":true,"removedWorkspaceIds":removed,"error":null}),
@@ -1814,7 +1847,7 @@ impl SessionDispatcher {
         };
         let cwd_path = match PersistentDirectory::canonical_directory(raw_cwd).await {
             Ok(p) => p,
-            Err(err) => return fail(err.message),
+            Err(err) => return fail(&err.message),
         };
         let cwd = cwd_path.to_string_lossy().into_owned();
         let req_labels: BTreeMap<String, String> = match request.get("labels") {
@@ -1830,7 +1863,7 @@ impl SessionDispatcher {
             .await
         {
             Ok(ws) => ws,
-            Err(err) => return fail(err.message),
+            Err(err) => return fail(&err.message),
         };
         let ws_id = ws["id"].as_str().map(str::to_owned);
 

@@ -1,0 +1,426 @@
+//! Bounded startup evidence. Raw provider text never crosses the logging boundary.
+use serde::Serialize;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt},
+    task::JoinHandle,
+};
+
+pub const STDERR_CAPTURE_BYTES: usize = 8192;
+pub const STDERR_LOG_BYTES: usize = 2048;
+/// Guardian stderr control record: its payload is an errno, never raw error text.
+pub const SUPERVISED_EXEC_ERROR_PREFIX: &str = "paseo-supervisor-exec-error:";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartupStage {
+    Spawn,
+    Handshake,
+    FirstTurn,
+    Preparation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartupCategory {
+    SpawnFailed,
+    Exited,
+    Timeout,
+    Protocol,
+    Io,
+    Stopped,
+    Preparation,
+}
+impl StartupCategory {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SpawnFailed => "spawn_failed",
+            Self::Exited => "exited",
+            Self::Timeout => "timeout",
+            Self::Protocol => "protocol",
+            Self::Io => "io",
+            Self::Stopped => "stopped",
+            Self::Preparation => "preparation",
+        }
+    }
+}
+
+/// Only sanitized evidence is stored here. No executable, argv, env or prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
+#[error("provider startup {category:?} at {stage:?}: {cause}")]
+pub struct StartupFailure {
+    pub category: StartupCategory,
+    pub stage: StartupStage,
+    pub cause: String,
+    pub exit_code: Option<i32>,
+    pub stderr: String,
+}
+impl StartupFailure {
+    pub fn new(category: StartupCategory, stage: StartupStage, cause: &str) -> Self {
+        Self {
+            category,
+            stage,
+            cause: sanitize(cause, 512),
+            exit_code: None,
+            stderr: String::new(),
+        }
+    }
+    pub fn with_evidence(mut self, code: Option<i32>, stderr: String) -> Self {
+        self.exit_code = code.or(self.exit_code);
+        // Cleanup may itself yield a nonzero guardian exit (e.g. 143). Preserve
+        // the originating category instead of reclassifying a protocol failure.
+        self.stderr = stderr;
+        self
+    }
+
+    pub fn spawn(error: &std::io::Error) -> Self {
+        // ErrorKind/errno are useful even when an I/O error embeds a private path.
+        Self {
+            category: StartupCategory::SpawnFailed,
+            stage: StartupStage::Spawn,
+            cause: format!("{:?} (os error {:?})", error.kind(), error.raw_os_error()),
+            exit_code: None,
+            stderr: String::new(),
+        }
+    }
+    pub fn pi(error: &crate::ProviderError, stage: StartupStage) -> Self {
+        use crate::ProviderError as E;
+        let category = match error {
+            E::Startup(failure) => return *failure.clone(),
+            E::Timeout => StartupCategory::Timeout,
+            E::EarlyExit(_) => StartupCategory::Exited,
+            E::Io(_) => StartupCategory::Io,
+            E::TaskStopped => StartupCategory::Stopped,
+            E::Config(_) => StartupCategory::Preparation,
+            _ => StartupCategory::Protocol,
+        };
+        let mut failure = Self::new(category, stage, &error.to_string());
+        if let E::EarlyExit(code) = error {
+            failure.exit_code = *code;
+        }
+        failure
+    }
+    pub fn codec(error: &crate::CodecError, stage: StartupStage) -> Self {
+        use crate::CodecError as E;
+        let category = match error {
+            E::Io(error) if stage == StartupStage::Spawn => return Self::spawn(error),
+            E::Timeout(_) => StartupCategory::Timeout,
+            E::Io(_) => StartupCategory::Io,
+            E::Closed => StartupCategory::Exited,
+            _ => StartupCategory::Protocol,
+        };
+        Self::new(category, stage, &error.to_string())
+    }
+}
+
+/// Default deny: keep only diagnostic vocabulary, never arbitrary identifiers,
+/// paths, URLs, numbers, JSON values or long credential-like tokens. A credential
+/// label discards the remainder of its line (including separated Bearer values).
+/// This deliberately sacrifices detail rather than guessing every secret format.
+pub fn sanitize(input: &str, limit: usize) -> String {
+    const WORDS: &[&str] = &[
+        "error",
+        "failed",
+        "failure",
+        "cannot",
+        "could",
+        "not",
+        "found",
+        "no",
+        "such",
+        "file",
+        "or",
+        "directory",
+        "permission",
+        "denied",
+        "invalid",
+        "json",
+        "frame",
+        "protocol",
+        "provider",
+        "process",
+        "exited",
+        "before",
+        "completing",
+        "response",
+        "code",
+        "stdout",
+        "stdin",
+        "stderr",
+        "closed",
+        "unexpectedly",
+        "session",
+        "identity",
+        "persistence",
+        "handshake",
+        "request",
+        "timed",
+        "out",
+        "deadline",
+        "exceeded",
+        "module",
+        "load",
+        "loading",
+        "extension",
+        "import",
+        "syntax",
+        "unexpected",
+        "token",
+        "connection",
+        "refused",
+        "reset",
+        "broken",
+        "pipe",
+        "executable",
+        "format",
+        "exec",
+        "argument",
+        "arguments",
+        "option",
+        "unknown",
+        "unrecognized",
+        "timeout",
+        "configuration",
+        "initialization",
+        "first",
+        "turn",
+        "accepted",
+        "task",
+        "stopped",
+        "pi",
+        "claude",
+        "codex",
+        "antigravity",
+        "rpc",
+        "command",
+        "rejected",
+        "native",
+        "state",
+        "missing",
+        "unsupported",
+        "resource",
+        "temporarily",
+        "unavailable",
+        "limit",
+        "too",
+        "large",
+        "memory",
+        "allocated",
+        "space",
+        "device",
+        "operation",
+        "interrupted",
+        "os",
+        "io",
+    ];
+    let mut output = String::new();
+    let mut hidden = false;
+    for line in input.lines() {
+        for token in line.split_whitespace() {
+            let word = token
+                .trim_matches(|c: char| !c.is_ascii_alphabetic())
+                .to_ascii_lowercase();
+            // Labels and flags may include punctuation/JSON quoting. Values on
+            // this line must never be reconsidered as diagnostic vocabulary.
+            let lower = token.to_ascii_lowercase();
+            if [
+                "authorization",
+                "bearer",
+                "password",
+                "passwd",
+                "cookie",
+                "secret",
+                "api_key",
+                "api-key",
+                "apikey",
+                "access_key",
+                "token",
+                "private",
+                "credential",
+            ]
+            .iter()
+            .any(|label| lower.contains(label))
+            {
+                if !hidden {
+                    push_word(&mut output, "[redacted]", limit);
+                }
+                hidden = true;
+                break;
+            }
+            let known = token.len() <= 24
+                && token.chars().all(|c| {
+                    c.is_ascii_alphabetic()
+                        || matches!(c, ':' | ',' | '.' | ';' | '(' | ')' | '\'' | '"')
+                })
+                && WORDS.contains(&word.as_str());
+            if known {
+                push_word(&mut output, &word, limit);
+                hidden = false;
+            } else if !hidden {
+                push_word(&mut output, "[redacted]", limit);
+                hidden = true;
+            }
+            if output.len() >= limit {
+                return output;
+            }
+        }
+    }
+    output
+}
+fn push_word(output: &mut String, word: &str, limit: usize) {
+    let separator = usize::from(!output.is_empty());
+    if output.len() + separator + word.len() <= limit {
+        if separator != 0 {
+            output.push(' ');
+        }
+        output.push_str(word);
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct StderrCapture(Arc<Mutex<StderrTail>>);
+#[derive(Default)]
+struct StderrTail {
+    bytes: VecDeque<u8>,
+    partial_line: bool,
+}
+impl StderrCapture {
+    pub fn drain(reader: impl AsyncRead + Unpin + Send + 'static) -> (Self, JoinHandle<()>) {
+        let capture = Self::default();
+        let sink = capture.clone();
+        let task = tokio::spawn(async move {
+            let mut reader = reader;
+            let mut buffer = [0; 4096];
+            while let Ok(n) = reader.read(&mut buffer).await {
+                if n == 0 {
+                    break;
+                }
+                sink.append(&buffer[..n]);
+            }
+        });
+        (capture, task)
+    }
+    pub(crate) fn append(&self, bytes: &[u8]) {
+        let mut tail = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for byte in bytes {
+            if tail.bytes.len() == STDERR_CAPTURE_BYTES {
+                tail.partial_line = tail.bytes.pop_front() != Some(b'\n');
+            }
+            tail.bytes.push_back(*byte);
+        }
+    }
+    pub fn supervised_spawn_failure(&self) -> Option<StartupFailure> {
+        let tail = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes: Vec<_> = tail.bytes.iter().copied().collect();
+        String::from_utf8_lossy(&bytes).lines().find_map(|line| {
+            let errno: i32 = line
+                .strip_prefix(SUPERVISED_EXEC_ERROR_PREFIX)?
+                .parse()
+                .ok()?;
+            (1..=4095)
+                .contains(&errno)
+                .then(|| StartupFailure::spawn(&std::io::Error::from_raw_os_error(errno)))
+        })
+    }
+
+    pub fn snapshot(&self) -> String {
+        let tail = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes: Vec<_> = tail.bytes.iter().copied().collect();
+        // A truncated first line may have lost its credential label. Discard it
+        // entirely rather than interpreting an orphaned value as diagnostics.
+        let start = if tail.partial_line {
+            bytes
+                .iter()
+                .position(|b| *b == b'\n')
+                .map_or(bytes.len(), |i| i + 1)
+        } else {
+            0
+        };
+        sanitize(&String::from_utf8_lossy(&bytes[start..]), STDERR_LOG_BYTES)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn teardown_exit_code_does_not_replace_the_original_failure_category() {
+        for category in [
+            StartupCategory::Protocol,
+            StartupCategory::Io,
+            StartupCategory::Timeout,
+        ] {
+            let failure = StartupFailure::new(category, StartupStage::Handshake, "invalid json")
+                .with_evidence(Some(143), "error".into());
+            assert_eq!(failure.category, category);
+            assert_eq!(failure.exit_code, Some(143));
+            assert_eq!(failure.stderr, "error");
+        }
+    }
+
+    #[test]
+    fn missing_identity_keeps_a_useful_safe_cause() {
+        let failure = StartupFailure::pi(
+            &crate::ProviderError::Config("Pi has no session identity".into()),
+            StartupStage::Preparation,
+        );
+        assert_eq!(failure.category, StartupCategory::Preparation);
+        assert_eq!(failure.stage, StartupStage::Preparation);
+        assert!(failure.cause.contains("no session identity"));
+    }
+
+    #[test]
+    fn credential_labels_hide_values_even_when_they_are_diagnostic_words() {
+        for input in [
+            "error token: permission denied",
+            "error {\"token\": \"permission denied\"}",
+            "error {\"apiKey\": \"permission denied\"}",
+            "error AWS_ACCESS_KEY_ID: permission denied",
+            "error Authorization: Bearer permission denied",
+        ] {
+            assert_eq!(sanitize(input, STDERR_LOG_BYTES), "error [redacted]");
+        }
+    }
+
+    #[test]
+    fn guardian_exec_evidence_accepts_only_a_bounded_os_number() {
+        let capture = StderrCapture::default();
+        capture.append(b"paseo-supervisor-exec-error:/CANARY_PRIVATE/path\npaseo-supervisor-exec-error:-1\npaseo-supervisor-exec-error:99999\n");
+        assert!(capture.supervised_spawn_failure().is_none());
+        capture.append(b"paseo-supervisor-exec-error:2\n");
+        let failure = capture.supervised_spawn_failure().unwrap();
+        assert_eq!(failure.category, StartupCategory::SpawnFailed);
+        assert_eq!(failure.stage, StartupStage::Spawn);
+        assert!(failure.cause.contains("NotFound"));
+        assert!(failure.cause.contains("Some(2)"));
+        assert!(!failure.cause.contains("CANARY"));
+    }
+
+    #[test]
+    fn truncated_credential_line_is_discarded_even_when_value_looks_like_diagnostic_words() {
+        let capture = StderrCapture::default();
+        capture.append(b"password=");
+        capture.append(&b"error ".repeat(STDERR_CAPTURE_BYTES));
+        assert!(capture.snapshot().is_empty());
+        capture.append(b"\nmodule not found\n");
+        assert_eq!(capture.snapshot(), "module not found");
+    }
+
+    #[test]
+    fn stderr_is_bounded_and_unknown_text_credentials_and_controls_are_hidden() {
+        let capture = StderrCapture::default();
+        capture.append(&vec![b'x'; STDERR_CAPTURE_BYTES * 4]);
+        capture.append(b"\nerror: module not found /private/path\nAuthorization: Bearer CANARY_SECRET\n{\"password\": \"CANARY_PASSWORD\"}\nhttps://u:CANARY_URL@example.com\n\x1b[31mCANARY_ESCAPE\n");
+        assert_eq!(capture.0.lock().unwrap().bytes.len(), STDERR_CAPTURE_BYTES);
+        let text = capture.snapshot();
+        assert!(text.contains("error module not found"), "{text}");
+        assert!(text.len() <= STDERR_LOG_BYTES);
+        assert!(!text.contains("CANARY"));
+        assert!(!text.contains("/private"));
+        assert!(!text.contains('\x1b'));
+        assert!(sanitize(&"error ".repeat(4000), STDERR_LOG_BYTES).len() <= STDERR_LOG_BYTES);
+    }
+}

@@ -10,6 +10,7 @@ mod presence;
 mod macros;
 pub mod frame_transport;
 mod generated;
+mod raw;
 mod schema;
 
 pub use generated::*;

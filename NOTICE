@@ -1,0 +1,12 @@
+rust-paseo
+Copyright 2026 rust-paseo contributors
+
+This product is an independent pure-Rust reimplementation designed for wire,
+storage, and CLI compatibility with Paseo (https://github.com/getpaseo/paseo),
+which is licensed under the Apache License, Version 2.0.
+
+Protocol schemas and compatibility test fixtures in `crates/paseo-protocol`
+are derived from `@getpaseo/protocol` (Apache-2.0) to verify wire compatibility.
+
+This repository also vendors `vt100` (`vendor/vt100`), which is licensed under
+the MIT License; see `vendor/vt100/LICENSE` for details.

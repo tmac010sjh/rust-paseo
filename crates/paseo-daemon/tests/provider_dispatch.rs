@@ -572,7 +572,7 @@ async fn failed_startup_is_error_and_its_uncertain_durable_admission_never_reexe
     assert_eq!(failed["payload"]["accepted"], false);
     let failed_record = fixture.dispatcher.storage().agents.get(&agent).unwrap();
     assert_eq!(failed_record.last_status, "error");
-    assert_eq!(failed_record.extra["lastError"], "Provider turn failed");
+    assert_eq!(failed_record.extra["lastError"], "Provider startup failed");
     assert_eq!(fixture.logs("spawn").await.len(), 0);
     assert_eq!(
         fixture

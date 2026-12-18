@@ -22,7 +22,10 @@ pub struct ExitReport {
     pub code: Option<i32>,
     pub pending_count: usize,
     pub stderr_bytes: u64,
+    /// Sanitized, bounded stderr tail, including an explicitly closed startup.
+    pub stderr: String,
     pub error: Option<String>,
+    pub startup_failure: Option<crate::startup::StartupFailure>,
 }
 #[derive(Debug, Clone, Copy, Default)]
 struct Control {
@@ -527,6 +530,8 @@ async fn run_actor(
     let mut stderr = child.stderr.take().expect("piped stderr");
     let stderr_bytes = Arc::new(AtomicU64::new(0));
     let bytes = stderr_bytes.clone();
+    let stderr_tail = crate::startup::StderrCapture::default();
+    let tail = stderr_tail.clone();
     let stderr_task = tokio::spawn(async move {
         let mut buf = [0u8; 8192];
         while let Ok(n) = stderr.read(&mut buf).await {
@@ -534,6 +539,7 @@ async fn run_actor(
                 break;
             }
             bytes.fetch_add(n as u64, Ordering::Relaxed);
+            tail.append(&buf[..n]);
         }
     });
     let (write_tx, mut write_rx) = mpsc::channel::<Vec<u8>>(spec.queue_capacity);
@@ -561,7 +567,14 @@ async fn run_actor(
         history_task: None,
     };
     let mut native_id = 0;
-    let mut error = state.apply(initial, &spec).err().map(|e| e.to_string());
+    let mut startup_failure = None;
+    let mut error = state.apply(initial, &spec).err().map(|e| {
+        startup_failure = Some(crate::startup::StartupFailure::codec(
+            &e,
+            crate::startup::StartupStage::Handshake,
+        ));
+        e.to_string()
+    });
     let handshake = Instant::now() + spec.handshake_timeout;
     let mut status: Option<ExitStatus> = None;
     let mut exit_deadline = None;
@@ -662,7 +675,25 @@ async fn run_actor(
         };
         match actions.and_then(|actions| state.apply(actions, &spec)) {
             Ok(()) => {}
-            Err(e) => error = Some(e.to_string()),
+            Err(e) => {
+                let stage = if state.ready {
+                    crate::startup::StartupStage::FirstTurn
+                } else {
+                    crate::startup::StartupStage::Handshake
+                };
+                let mut failure = crate::startup::StartupFailure::codec(&e, stage);
+                if matches!(&e, ProviderError::Protocol(message) if message == "provider stdout closed unexpectedly")
+                    || (status.is_some()
+                        && matches!(&e, ProviderError::Timeout("process stdout drain")))
+                {
+                    // The provider already exited; a descendant retaining the
+                    // pipe must not turn its exit into a startup timeout.
+                    failure.category = crate::startup::StartupCategory::Exited;
+                    failure.cause = "provider process exited before stdout closed".into();
+                }
+                startup_failure = Some(failure);
+                error = Some(e.to_string());
+            }
         }
         if state.active.is_empty() {
             interrupt_deadline = None;
@@ -773,11 +804,25 @@ async fn run_actor(
             .await;
         });
     }
+    startup_failure = if group.1 {
+        stderr_tail.supervised_spawn_failure().or(startup_failure)
+    } else {
+        startup_failure
+    };
+    startup_failure = startup_failure.map(|failure| {
+        if failure.category == crate::startup::StartupCategory::SpawnFailed {
+            failure
+        } else {
+            failure.with_evidence(code, stderr_tail.snapshot())
+        }
+    });
     ExitReport {
         code,
         pending_count,
         stderr_bytes: stderr_bytes.load(Ordering::Relaxed),
+        stderr: stderr_tail.snapshot(),
         error,
+        startup_failure,
     }
 }
 

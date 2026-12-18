@@ -6,6 +6,7 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
 use paseo_storage::{Storage, TimelineEntry, TimelineRow};
@@ -23,11 +24,9 @@ use crate::{
 const HISTORY: usize = 512;
 const HISTORY_BYTES: usize = 1024 * 1024;
 const PAGE_BYTES: usize = 40 * 1024;
-// Leave room for durable/canonical row metadata and the public stream envelope.
-const EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
-const CHILD_EVENT_BYTES: usize = 32 * 1024;
-const TOOL_OUTPUT_TRUNCATION_MARKER: &str =
-    "\n\n[tool output truncated: durable timeline event size limit]";
+const TIMELINE_READER_WAIT: Duration = Duration::from_secs(5);
+const EVENT_BYTES: usize = 32 * 1024;
+const PROVIDER_EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
 const TAIL_SHADOW: usize = 21;
@@ -454,7 +453,7 @@ impl DurableTimeline {
             storage,
             manager,
             cells: ShardedIndex::new(32),
-            readers: Arc::new(Semaphore::new(2)),
+            readers: Arc::new(Semaphore::new(if cfg!(test) { 2 } else { 16 })),
             owner,
             child_updates: broadcast::channel(LIVE_EVENTS).0,
         }
@@ -557,140 +556,6 @@ impl DurableTimeline {
         Self::validate_bounded_event(event, EVENT_BYTES)
     }
 
-    fn truncate_oversized_tool_output(event: &mut Value, budget: usize) {
-        if event["type"] != "timeline" || event["item"]["type"] != "tool_call" {
-            return;
-        }
-        let output = match event["item"]["detail"]["type"].as_str() {
-            Some("unknown" | "shell") => Some("/item/detail/output"),
-            Some("read" | "search" | "write") => Some("/item/detail/content"),
-            Some("edit") => Some("/item/detail/unifiedDiff"),
-            Some("fetch") => Some("/item/detail/result"),
-            Some("sub_agent") => Some("/item/detail/log"),
-            Some("plain_text" | "plan") => Some("/item/detail/text"),
-            _ => None,
-        };
-        // Failed tools can duplicate the output in error.message, or use any
-        // non-null JSON value directly as their error (including a string).
-        let error = if event.pointer("/item/error/message").is_some() {
-            "/item/error/message"
-        } else {
-            "/item/error"
-        };
-        let mut fields = Vec::new();
-        for path in output.into_iter().chain(std::iter::once(error)) {
-            if let Some(value) = event.pointer_mut(path).filter(|value| !value.is_null()) {
-                let original = value.take();
-                let bytes = serde_json::to_vec(&original)
-                    .expect("JSON tool field")
-                    .len();
-                fields.push((path, original, bytes));
-            }
-        }
-        // Charge full JSON values against the space left by null placeholders.
-        // Keeping original Values avoids changing a small structured result's
-        // type just because another field needs truncation.
-        fields.sort_by_key(|(_, _, bytes)| *bytes);
-        let overhead = serde_json::to_vec(event).expect("JSON event").len() - 4 * fields.len();
-        let mut available = budget.saturating_sub(overhead);
-        let count = fields.len();
-        // A zero or trivial share means siblings already consumed the budget;
-        // emptying a small field would lose information and gain nothing, so
-        // leave it intact and let the last-resort pass shrink the real hogs.
-        const MIN_SHARE: usize = 64;
-        for (index, (path, original, bytes)) in fields.into_iter().enumerate() {
-            let cap = available / (count - index);
-            if bytes > cap && cap < MIN_SHARE {
-                // Restore the value taken above; skipping must not null it.
-                *event.pointer_mut(path).expect("existing tool field") = original;
-                continue;
-            }
-            let value = if bytes <= cap {
-                original
-            } else {
-                let text = match original {
-                    Value::String(text) => text,
-                    output => serde_json::to_string(&output).expect("JSON tool output"),
-                };
-                Value::String(truncate_tool_text(text, cap.saturating_sub(2)))
-            };
-            available = available
-                .saturating_sub(serde_json::to_vec(&value).expect("JSON tool field").len());
-            *event.pointer_mut(path).expect("existing tool field") = value;
-        }
-        // Typed result fields are the documented hot path, but new or nested
-        // detail payloads (worktree setup logs, per-command logs, structured
-        // sub-agent actions) can still exceed the budget. A single oversized
-        // tool result must never abort a running turn, so fall back to cutting
-        // the largest remaining string leaves, biggest first.
-        if serde_json::to_vec(event).expect("JSON event").len() > budget {
-            Self::truncate_largest_detail_strings(event, budget);
-        }
-    }
-
-    /// Last-resort bound for tool-call payloads: shrink the largest string
-    /// leaves under `item/detail` and `item/error` until the event fits.
-    fn truncate_largest_detail_strings(event: &mut Value, budget: usize) {
-        let mut fields = detail_string_fields(event);
-        fields.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
-        let total = fields.len();
-        // Biggest leaves first. Each one keeps its fair share of the *whole*
-        // budget instead of absorbing the global excess, so one huge log does
-        // not starve (or empty) small sibling fields. Already-small leaves are
-        // left byte-identical.
-        let mut remaining = budget;
-        for (index, (path, bytes)) in fields.into_iter().enumerate() {
-            let share = remaining / (total - index).max(1);
-            if bytes <= share {
-                remaining = remaining.saturating_sub(bytes);
-                continue;
-            }
-            let cap = share.saturating_sub(4).max(2);
-            let Some(value) = event.pointer_mut(&path) else {
-                continue;
-            };
-            let Some(text) = value.as_str() else {
-                continue;
-            };
-            let text = truncate_tool_text(text.to_owned(), cap);
-            remaining = remaining.saturating_sub(serde_json::to_vec(&text).expect("field").len());
-            *event.pointer_mut(&path).expect("existing tool field") = Value::String(text);
-        }
-        Self::cut_remaining_detail_bytes(event, budget);
-    }
-
-    /// Shares above are estimates: encoded escapes and fixed sibling metadata
-    /// can still leave the event slightly over. Cut the largest remaining leaf
-    /// by the exact excess, so an oversized tool result is always admitted.
-    fn cut_remaining_detail_bytes(event: &mut Value, budget: usize) {
-        for _ in 0..64 {
-            let current = serde_json::to_vec(event).expect("JSON event").len();
-            if current <= budget {
-                return;
-            }
-            let excess = current - budget;
-            let Some((path, bytes)) = detail_string_fields(event)
-                .into_iter()
-                .max_by_key(|(_, bytes)| *bytes)
-            else {
-                return;
-            };
-            let Some(value) = event.pointer_mut(&path) else {
-                return;
-            };
-            let Some(text) = value.as_str() else {
-                return;
-            };
-            // A leaf already reduced to its marker cannot shrink further.
-            if text.len() <= TOOL_OUTPUT_TRUNCATION_MARKER.len() + 1 {
-                return;
-            }
-            let cap = bytes.saturating_sub(excess + 8).max(2);
-            let text = truncate_tool_text(text.to_owned(), cap);
-            *event.pointer_mut(&path).expect("existing tool field") = Value::String(text);
-        }
-    }
-
     fn validate_bounded_event(event: Value, budget: usize) -> Result<Value> {
         let metadata: Vec<_> = [
             "providerMessageId",
@@ -708,10 +573,7 @@ impl DurableTimeline {
             event[key] = value;
         }
         if serde_json::to_vec(&event).expect("JSON event").len() > budget {
-            Self::truncate_oversized_tool_output(&mut event, budget);
-            if serde_json::to_vec(&event).expect("JSON event").len() > budget {
-                return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
-            }
+            return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
         }
         Ok(event)
     }
@@ -722,13 +584,85 @@ impl DurableTimeline {
             .await
     }
 
+    fn truncate_utf8(text: &str, max_bytes: usize) -> String {
+        const SUFFIX: &str = "\n...[truncated by rust-paseo]";
+        if text.len() <= max_bytes {
+            return text.to_owned();
+        }
+        let keep = max_bytes.saturating_sub(SUFFIX.len());
+        let mut end = keep.min(text.len());
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut out = String::with_capacity(end + SUFFIX.len());
+        out.push_str(&text[..end]);
+        out.push_str(SUFFIX);
+        out
+    }
+
+    fn fit_provider_event(mut event: Value, budget: usize) -> Value {
+        if serde_json::to_vec(&event).is_ok_and(|b| b.len() <= budget) {
+            return event;
+        }
+        let target_field = (budget / 2).max(16 * 1024);
+        if let Some(item) = event.get_mut("item").and_then(Value::as_object_mut) {
+            if let Some(text) = item.get("text").and_then(Value::as_str)
+                && text.len() > target_field
+            {
+                let truncated = Self::truncate_utf8(text, target_field);
+                item.insert("text".into(), Value::String(truncated));
+            }
+            if let Some(detail) = item.get_mut("detail").and_then(Value::as_object_mut) {
+                for key in ["output", "content", "unifiedDiff", "newString", "oldString"] {
+                    if let Some(s) = detail.get(key).and_then(Value::as_str)
+                        && s.len() > target_field
+                    {
+                        let truncated = Self::truncate_utf8(s, target_field);
+                        detail.insert(key.into(), Value::String(truncated));
+                    }
+                }
+            }
+        }
+        if serde_json::to_vec(&event).is_ok_and(|b| b.len() > budget)
+            && let Some(detail) = event
+                .get_mut("item")
+                .and_then(|v| v.get_mut("detail"))
+                .and_then(Value::as_object_mut)
+        {
+            for key in ["output", "content", "unifiedDiff", "newString", "oldString"] {
+                if let Some(s) = detail.get(key).and_then(Value::as_str)
+                    && s.len() > 8192
+                {
+                    let truncated = Self::truncate_utf8(s, 8192);
+                    detail.insert(key.into(), Value::String(truncated));
+                }
+            }
+        }
+        if serde_json::to_vec(&event).is_ok_and(|b| b.len() > budget)
+            && let Some(detail) = event
+                .get_mut("item")
+                .and_then(|v| v.get_mut("detail"))
+                .and_then(Value::as_object_mut)
+            && let Some(input) = detail.get("input")
+            && serde_json::to_vec(input).is_ok_and(|b| b.len() > 16384)
+        {
+            let raw = serde_json::to_string(input).unwrap_or_default();
+            detail.insert(
+                "input".into(),
+                Value::String(Self::truncate_utf8(&raw, 16384)),
+            );
+        }
+        event
+    }
+
     pub(crate) async fn publish_run(
         &self,
         id: &str,
         token: RunToken,
         event: Value,
     ) -> Result<Value> {
-        let event = Self::validate_event(event)?;
+        let fitted = Self::fit_provider_event(event, PROVIDER_EVENT_BYTES);
+        let event = Self::validate_bounded_event(fitted, PROVIDER_EVENT_BYTES)?;
         self.request(id, |reply| Command::Publish(Some(token), event, reply))
             .await
     }
@@ -756,7 +690,15 @@ impl DurableTimeline {
     ) -> Result<RunToken> {
         let events = events
             .into_iter()
-            .map(|(event, fingerprint)| Ok((Self::validate_event(event)?, fingerprint)))
+            .map(|(event, fingerprint)| {
+                // Caller-admitted prompts have a separate, larger byte budget.
+                let budget = if event["item"]["type"] == "user_message" {
+                    paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES
+                } else {
+                    EVENT_BYTES
+                };
+                Ok((Self::validate_bounded_event(event, budget)?, fingerprint))
+            })
             .collect::<Result<Vec<_>>>()?;
         if events.is_empty() {
             return Err(DispatchError::invalid("Empty prompt batch"));
@@ -819,6 +761,19 @@ impl DurableTimeline {
     pub(crate) async fn subscribe(&self, id: &str, cursor: Option<&Value>) -> Result<LiveTimeline> {
         self.request(id, |reply| Command::Subscribe(cursor.cloned(), reply))
             .await
+    }
+
+    /// Queue transient bursts without blocking a writer or a Tokio worker.
+    /// The admitted blocking task owns the permit even if its caller goes away.
+    async fn acquire_reader(&self) -> Result<tokio::sync::OwnedSemaphorePermit> {
+        match tokio::time::timeout(TIMELINE_READER_WAIT, self.readers.clone().acquire_owned()).await
+        {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(DispatchError::internal("Timeline reader pool is closed")),
+            Err(_) => Err(DispatchError::conflict(
+                "Timeline readers are busy (waited 5s for a reader permit)",
+            )),
+        }
     }
 
     pub(crate) async fn fetch(&self, request: &Value, agent: Value) -> Result<Value> {
@@ -893,11 +848,7 @@ impl DurableTimeline {
             // Zero means every matching projected row. The selector enforces
             // the response budget; do not silently change the requested window.
             let limit = usize::try_from(requested_limit).unwrap_or(usize::MAX);
-            let permit = self
-                .readers
-                .clone()
-                .try_acquire_owned()
-                .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
+            let permit = self.acquire_reader().await?;
             let direction = actual_direction.to_owned();
             let read_view = view.as_ref().expect("projected read version").clone();
             let selected = tokio::task::spawn_blocking(move || {
@@ -938,11 +889,7 @@ impl DurableTimeline {
                 }
                 page.entries()
             } else {
-                let permit = self
-                    .readers
-                    .clone()
-                    .try_acquire_owned()
-                    .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
+                let permit = self.acquire_reader().await?;
                 let direction = actual_direction.to_owned();
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
@@ -1262,64 +1209,6 @@ pub(crate) fn canonical(row: &TimelineRow) -> Result<Value> {
     Ok(serde_json::to_value(parsed).expect("protocol row"))
 }
 
-/// Collect JSON string leaves with their encoded size for last-resort truncation.
-fn detail_string_fields(event: &Value) -> Vec<(String, usize)> {
-    let mut fields = Vec::new();
-    for root in ["/item/detail", "/item/error"] {
-        if let Some(value) = event.pointer(root) {
-            collect_string_fields(value, root, &mut fields);
-        }
-    }
-    fields
-}
-
-/// Collect JSON string leaves with their encoded size for last-resort truncation.
-fn collect_string_fields(value: &Value, path: &str, out: &mut Vec<(String, usize)>) {
-    match value {
-        Value::String(_) => out.push((
-            path.to_owned(),
-            serde_json::to_vec(value).expect("JSON string").len(),
-        )),
-        Value::Array(items) => {
-            for (index, item) in items.iter().enumerate() {
-                collect_string_fields(item, &format!("{path}/{index}"), out);
-            }
-        }
-        Value::Object(map) => {
-            for (key, item) in map {
-                let key = key.replace('~', "~0").replace('/', "~1");
-                collect_string_fields(item, &format!("{path}/{key}"), out);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Bound serialized JSON bytes, counting escapes while retaining a UTF-8 prefix.
-/// Only oversized tool results use this path; ordinary output stays unchanged.
-fn truncate_tool_text(mut text: String, budget: usize) -> String {
-    let marker_bytes = serde_json::to_vec(TOOL_OUTPUT_TRUNCATION_MARKER)
-        .expect("JSON marker")
-        .len()
-        - 2;
-    let available = budget.saturating_sub(marker_bytes);
-    let mut bytes = 0;
-    let end = text
-        .char_indices()
-        .find_map(|(index, ch)| {
-            bytes += match ch {
-                '"' | '\\' | '\u{08}' | '\u{0c}' | '\n' | '\r' | '\t' => 2,
-                '\u{00}'..='\u{1f}' => 6,
-                _ => ch.len_utf8(),
-            };
-            (bytes > available).then_some(index)
-        })
-        .unwrap_or(text.len());
-    text.truncate(end);
-    text.push_str(TOOL_OUTPUT_TRUNCATION_MARKER);
-    text
-}
-
 /// A bounded sliding page, including when scanning arbitrarily long histories.
 struct Page<'a> {
     direction: &'a str,
@@ -1349,9 +1238,9 @@ impl<'a> Page<'a> {
         }
         let entry = canonical(row)?;
         let size = serde_json::to_vec(&entry).expect("JSON row").len();
-        // Any admitted large event can occupy one page by itself, including on
-        // cold replay. Keep the usual sliding budget for surrounding rows.
-        if size > self.budget && size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES {
+        // A large prompt needs one page of its own, including on cold replay.
+        // Keep the usual sliding budget for surrounding rows.
+        if size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES {
             return Err(DispatchError::internal(
                 "Timeline row exceeds response budget",
             ));
@@ -1413,3 +1302,7 @@ mod switch_tests;
 #[cfg(test)]
 #[path = "durable_timeline_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "timeline_reader_tests.rs"]
+mod reader_tests;

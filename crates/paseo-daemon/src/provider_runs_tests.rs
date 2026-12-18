@@ -1,6 +1,4 @@
 //! Offline native-session preparation boundaries required before provider switching.
-#[path = "provider_output_tests.rs"]
-mod output_tests;
 #[path = "provider_switch_runs_tests.rs"]
 mod switch_tests;
 use super::*;
@@ -163,6 +161,34 @@ impl Fixture {
     }
 }
 
+fn assert_startup_error(
+    error: &DispatchError,
+    provider: &str,
+    category: paseo_providers::startup::StartupCategory,
+    stage: paseo_providers::startup::StartupStage,
+) {
+    assert_eq!(error.code, "INTERNAL_ERROR");
+    let diagnostic = error.startup.as_ref().expect("startup evidence retained");
+    uuid::Uuid::parse_str(&diagnostic.correlation_id).unwrap();
+    assert_eq!(diagnostic.provider, provider);
+    assert_eq!(diagnostic.failure.category, category);
+    assert_eq!(diagnostic.failure.stage, stage);
+    assert!(!diagnostic.failure.cause.is_empty());
+    assert_eq!(
+        error.message,
+        format!(
+            "Provider startup failed [{}; correlation_id={}]",
+            category.as_str(),
+            diagnostic.correlation_id
+        )
+    );
+    assert!(
+        !serde_json::to_string(diagnostic)
+            .unwrap()
+            .contains("private fault detail")
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_preparation_waits_for_ready_without_prompt_receipt_or_source_mutation() {
     let fixture = Fixture::new("").await;
@@ -218,10 +244,26 @@ async fn failed_target_preparation_reaps_descendants_and_preserves_source() {
         .agents
         .get(&fixture.agent)
         .unwrap();
-    assert_eq!(
-        fixture.prepare("codex").await.err().unwrap().message,
-        "Provider handshake failed"
+    let error = fixture.prepare("codex").await.err().unwrap();
+    assert_startup_error(
+        &error,
+        "codex",
+        error.startup.as_ref().unwrap().failure.category,
+        paseo_providers::startup::StartupStage::Handshake,
     );
+    // The deliberately malformed frame races the subsequent exit(2): either
+    // originating failure is valid. Only the exit path guarantees code 2;
+    // protocol cleanup can terminate the process before it exits naturally.
+    assert!(matches!(
+        error.startup.as_ref().unwrap().failure.category,
+        paseo_providers::startup::StartupCategory::Exited
+            | paseo_providers::startup::StartupCategory::Protocol
+    ));
+    if error.startup.as_ref().unwrap().failure.category
+        == paseo_providers::startup::StartupCategory::Exited
+    {
+        assert_eq!(error.startup.unwrap().failure.exit_code, Some(2));
+    }
     assert_eq!(fixture.logs("spawn").await.len(), 1);
     assert_eq!(fixture.logs("descendant").await.len(), 1);
     fixture.reaped().await;
@@ -407,10 +449,19 @@ async fn pi_preparation_failures_and_cancellation_reap_processes_and_preserve_so
             task.abort();
             assert!(task.await.err().unwrap().is_cancelled());
         } else {
-            assert_eq!(
-                fixture.prepare_pi().await.err().unwrap().message,
-                "Pi preparation failed"
-            );
+            let error = fixture.prepare_pi().await.err().unwrap();
+            let (category, stage) = if fault == "pi-reject" {
+                (
+                    paseo_providers::startup::StartupCategory::Protocol,
+                    paseo_providers::startup::StartupStage::Handshake,
+                )
+            } else {
+                (
+                    paseo_providers::startup::StartupCategory::Preparation,
+                    paseo_providers::startup::StartupStage::Preparation,
+                )
+            };
+            assert_startup_error(&error, "pi", category, stage);
         }
         assert_eq!(fixture.logs("spawn").await.len(), 1);
         assert_eq!(fixture.logs("descendant").await.len(), 1);
@@ -571,4 +622,188 @@ async fn pi_ordinary_turn_persists_actual_identity_and_resumes_the_prepared_file
     fixture.runs.shutdown().await;
     fixture.reaped().await;
     fixture.dispatcher.shutdown().await;
+}
+
+/// Regression for `paseo archive <id>` timing out at 15s on oracle-db.
+///
+/// The CLI only reaches the daemon's archive RPC, so the stall has to be inside
+/// `archive_agent`: it cancels the run and then used to wait on the driver
+/// `JoinHandle` with no bound. A driver stuck in provider close/reap therefore
+/// blocked the RPC until the CLI gave up, leaving the agent unarchived.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn archive_does_not_wait_forever_for_stopped_provider_driver() {
+    let fixture = Fixture::new("").await;
+    let runs = fixture.dispatcher.provider_runs();
+    let token = fixture
+        .dispatcher
+        .manager()
+        .begin_run(&fixture.agent)
+        .await
+        .unwrap();
+    // A provider can still be in its close/reap tail after the visible agent
+    // status has settled to idle, so the CLI permits archive without --force.
+    fixture
+        .dispatcher
+        .manager()
+        .cancel(&fixture.agent)
+        .await
+        .unwrap();
+    let (stop, _stopped) = watch::channel(false);
+    // Model a driver parked in provider teardown: it observes the stop signal
+    // but never finishes, which is what an unresponsive provider child does.
+    // The guard records cancellation, since an aborted task runs no cleanup.
+    struct CancelGuard(Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for CancelGuard {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+    let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let guard = CancelGuard(cancelled.clone());
+    let task = tokio::spawn(async move {
+        let _guard = guard;
+        std::future::pending::<()>().await;
+    });
+    let abort = task.abort_handle();
+    runs.inner
+        .active
+        .write(&fixture.agent, |active| {
+            active.insert(
+                fixture.agent.clone(),
+                ActiveRun {
+                    id: fixture.agent.clone(),
+                    token,
+                    provider_name: "claude".into(),
+                    stop,
+                    perm_tx: mpsc::channel(MAX_PENDING_PERMISSIONS).0,
+                    pending_permissions: Arc::new(Mutex::new(BTreeMap::new())),
+                    task,
+                },
+            );
+        })
+        .await;
+
+    // The bound must stay well under the 15s CLI budget: provider shutdown
+    // grace is 100ms in this fixture, so the close deadline is ~3s.
+    let archived = timeout(
+        Duration::from_secs(10),
+        fixture.dispatcher.dispatch(json!({
+            "type":"archive_agent_request",
+            "requestId":"archive-stalled-driver",
+            "agentId":fixture.agent,
+        })),
+    )
+    .await;
+    if archived.is_err() {
+        abort.abort();
+    }
+    assert_eq!(
+        archived.unwrap()["type"],
+        "agent_archived",
+        "archiving must finish even when a stopped provider driver fails to exit"
+    );
+    // The stalled driver must be cancelled rather than left occupying the slot,
+    // otherwise a wedged run keeps a process permit forever.
+    assert!(
+        cancelled.load(std::sync::atomic::Ordering::Acquire),
+        "the bounded close must abort a driver that ignores the stop signal"
+    );
+    fixture.dispatcher.shutdown().await;
+}
+
+/// The close deadline must stay under the 15s CLI watchdog even when a host
+/// configures a long provider shutdown grace. Without the clamp, a slow host
+/// setting reintroduces exactly the archive timeout this fix is for.
+#[tokio::test]
+async fn active_run_close_deadline_is_clamped_below_the_cli_budget() {
+    let fixture = Fixture::new("").await;
+    // The fixture's own grace must still fit comfortably inside the budget.
+    let configured = fixture.runs.active_run_close_deadline();
+    assert!(
+        configured >= Duration::from_secs(3),
+        "the deadline must still cover provider teardown and process reaping"
+    );
+    assert!(
+        configured < Duration::from_secs(15),
+        "the close deadline must stay inside the 15s CLI watchdog budget"
+    );
+
+    // A host that raises the grace above the budget is clamped, not extended.
+    let mut slow = fixture.runs.inner.config.clone();
+    slow.shutdown_timeout = Duration::from_secs(600);
+    let slow_runs = ProviderRuns::new(
+        fixture.dispatcher.storage().clone(),
+        Arc::new(DurableTimeline::new(
+            fixture.dispatcher.storage().clone(),
+            fixture.dispatcher.manager().clone(),
+        )),
+        Arc::new(ResourceLocks::default()),
+        slow,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        slow_runs.active_run_close_deadline(),
+        MAX_ACTIVE_RUN_CLOSE,
+        "an oversized shutdown grace must not postpone archive past the CLI budget"
+    );
+    assert!(MAX_ACTIVE_RUN_CLOSE < Duration::from_secs(15));
+    fixture.dispatcher.shutdown().await;
+}
+
+/// Bulk shutdown reuses the same bounded close. A wedged driver must not delay
+/// daemon shutdown for the whole provider grace, which would also stall the
+/// archive-all path used by workspace teardown.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bulk_shutdown_does_not_wait_forever_for_stopped_provider_driver() {
+    let fixture = Fixture::new("").await;
+    let runs = fixture.dispatcher.provider_runs();
+    // The fixture grace is 100ms, so this asserts the bound rather than a long
+    // configured wait.
+    let token = fixture
+        .dispatcher
+        .manager()
+        .begin_run(&fixture.agent)
+        .await
+        .unwrap();
+    let (stop, _stopped) = watch::channel(false);
+    let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    struct CancelGuard(Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for CancelGuard {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+    let guard = CancelGuard(cancelled.clone());
+    let task = tokio::spawn(async move {
+        let _guard = guard;
+        std::future::pending::<()>().await;
+    });
+    runs.inner
+        .active
+        .write(&fixture.agent, |active| {
+            active.insert(
+                fixture.agent.clone(),
+                ActiveRun {
+                    id: fixture.agent.clone(),
+                    token,
+                    provider_name: "claude".into(),
+                    stop,
+                    perm_tx: mpsc::channel(MAX_PENDING_PERMISSIONS).0,
+                    pending_permissions: Arc::new(Mutex::new(BTreeMap::new())),
+                    task,
+                },
+            );
+        })
+        .await;
+
+    let shutdown = timeout(Duration::from_secs(10), fixture.dispatcher.shutdown()).await;
+    assert!(
+        shutdown.is_ok(),
+        "daemon shutdown must not block on a provider driver that never exits"
+    );
+    assert!(
+        cancelled.load(std::sync::atomic::Ordering::Acquire),
+        "bulk shutdown must abort a driver that ignores the stop signal"
+    );
 }

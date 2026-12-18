@@ -13,6 +13,7 @@ mod pi_history;
 mod process;
 mod protocol;
 mod session;
+pub mod startup;
 mod supervisor;
 mod translate;
 mod types;

@@ -59,13 +59,15 @@ impl PersistentDirectory {
                 } else {
                     &repo.root
                 };
+                // Repository identity and root are already established by probe. Branch is
+                // display metadata, so a transient status failure must not prevent a
+                // directory/workspace from being registered.
                 let branch = self
                     .git
                     .status(cwd)
                     .await
-                    .map_err(|_| DispatchError::internal("Git status failed"))?
-                    .branch
-                    .clone();
+                    .ok()
+                    .and_then(|status| status.branch.clone());
                 Ok((
                     root.to_string_lossy().into_owned(),
                     true,
@@ -77,7 +79,10 @@ impl PersistentDirectory {
             Err(GitError::NotWorkingTree(_)) => {
                 Ok((cwd.to_string_lossy().into_owned(), false, None, None))
             }
-            Err(_) => Err(DispatchError::internal("Git repository lookup failed")),
+            // Git metadata is advisory for a directory workspace. A transient
+            // probe failure must not prevent the agent session from being created;
+            // a later request can refresh the project kind after Git recovers.
+            Err(_) => Ok((cwd.to_string_lossy().into_owned(), false, None, None)),
         }
     }
 
@@ -830,4 +835,76 @@ fn sanitize_slug(raw: &str) -> String {
         }
     }
     out.trim_matches(['-', '.']).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use paseo_git::GitServiceOptions;
+    use std::{os::unix::fs::PermissionsExt, process::Command};
+
+    #[tokio::test]
+    async fn placement_survives_git_status_failure_after_repository_probe() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("/usr/bin/git")
+                .args(args)
+                .current_dir(&repo)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "git command failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-b", "main"]);
+        git(&["config", "user.name", "Regression Test"]);
+        git(&["config", "user.email", "test@example.invalid"]);
+        std::fs::write(repo.join("tracked.txt"), "initial\n").unwrap();
+        git(&["add", "tracked.txt"]);
+        git(&["commit", "-m", "initial"]);
+
+        let wrapper = temp.path().join("git-wrapper");
+        std::fs::write(
+            &wrapper,
+            "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = status ]; then\n    echo 'simulated transient status failure' >&2\n    exit 1\n  fi\ndone\nexec /usr/bin/git \"$@\"\n",
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&wrapper).unwrap().permissions();
+        permissions.set_mode(0o700);
+        std::fs::set_permissions(&wrapper, permissions).unwrap();
+        let git = GitService::new(GitServiceOptions {
+            git_program: wrapper,
+            ..Default::default()
+        })
+        .unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let storage = Storage::open(home.path()).await.unwrap();
+        let directory = PersistentDirectory::new(storage, git);
+
+        assert!(directory.git.probe(&repo).await.is_ok());
+        assert!(directory.git.status(&repo).await.is_err());
+        let (root, is_git, branch, main_repo) = directory.placement(&repo).await.unwrap();
+
+        assert_eq!(root, repo.to_string_lossy());
+        assert!(is_git);
+        assert_eq!(branch, None);
+        assert_eq!(main_repo, None);
+
+        let workspace = directory
+            .create_workspace(&json!({
+                "source": {"kind": "directory", "path": repo},
+            }))
+            .await
+            .unwrap();
+        assert_eq!(
+            workspace["workspaceDirectory"].as_str(),
+            Some(repo.to_str().unwrap())
+        );
+        assert_eq!(workspace["workspaceKind"], "local_checkout");
+        assert_eq!(workspace["name"], "repo");
+    }
 }

@@ -11,6 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "lifecycle/agent_identity.rs"]
+mod agent_identity;
+
 struct Fixture {
     home: tempfile::TempDir,
 }
@@ -27,7 +30,10 @@ impl Fixture {
         self.home.path()
     }
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+        self.command_with_binary(Path::new(env!("CARGO_BIN_EXE_rust-paseo")), args)
+    }
+    fn command_with_binary(&self, binary: &Path, args: &[&str]) -> Command {
+        let mut command = Command::new(binary);
         command
             .env_clear()
             .env("HOME", self.home())

@@ -84,7 +84,7 @@ impl State {
                 return Err(error);
             }
         }
-        if let Err(error) = status(storage, id, "running", true, None, self.owner.as_ref()).await {
+        if let Err(error) = status(storage, id, "running", true, self.owner.as_ref()).await {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
@@ -126,11 +126,19 @@ impl State {
         } else {
             "idle"
         };
-        let last_error = (outcome == "error")
-            .then(|| event["error"].as_str())
+        let error_detail = (outcome == "error")
+            .then(|| event.get("error").and_then(Value::as_str))
             .flatten()
-            .map(str::to_owned);
-        let persisted = status(storage, id, outcome, false, last_error, self.owner.as_ref()).await;
+            .filter(|s| !s.trim().is_empty());
+        let persisted = status_with_error(
+            storage,
+            id,
+            outcome,
+            false,
+            self.owner.as_ref(),
+            error_detail,
+        )
+        .await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
@@ -152,7 +160,7 @@ impl State {
         if state.archived {
             return Ok(());
         }
-        status(storage, id, "idle", false, None, self.owner.as_ref()).await?;
+        status(storage, id, "idle", false, self.owner.as_ref()).await?;
         if state.phase == AgentPhase::Running {
             let mut event =
                 json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
@@ -170,10 +178,9 @@ pub(super) fn manager_error(error: ManagerError) -> DispatchError {
         ManagerError::NotFound => DispatchError::not_found("Agent not found"),
         ManagerError::Busy => DispatchError::conflict("Agent is already running"),
         ManagerError::Archived => DispatchError::conflict("Agent is archived"),
-        ManagerError::StaleRun => DispatchError {
-            code: "STALE_RUN",
-            message: "Provider run is no longer current",
-        },
+        ManagerError::StaleRun => {
+            DispatchError::coded("STALE_RUN", "Provider run is no longer current")
+        }
         _ => DispatchError::internal("Agent lifecycle operation failed"),
     }
 }
@@ -183,11 +190,26 @@ async fn status(
     id: &str,
     status: &'static str,
     user_message: bool,
-    last_error: Option<String>,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
+) -> Result<()> {
+    status_with_error(storage, id, status, user_message, owner, None).await
+}
+
+async fn status_with_error(
+    storage: &Storage,
+    id: &str,
+    status: &'static str,
+    user_message: bool,
+    owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
+    error_detail: Option<&str>,
 ) -> Result<()> {
     let timestamp = now();
     let owner = owner.cloned();
+    let error_msg = error_detail
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(512).collect::<String>())
+        .unwrap_or_else(|| "Provider turn failed".into());
     storage
         .agents
         .update(id, move |record| {
@@ -200,11 +222,7 @@ async fn status(
                     crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
             }
             if status == "error" {
-                let message = last_error
-                    .as_deref()
-                    .filter(|message| !message.trim().is_empty())
-                    .unwrap_or("Provider turn failed");
-                record.extra.insert("lastError".into(), json!(message));
+                record.extra.insert("lastError".into(), json!(error_msg));
             }
             if let Some(owner) = &owner {
                 record

@@ -121,7 +121,8 @@ class StreamStats:
     errors: int = 0
 
     def observe(self, connection, agent, event):
-        if (not isinstance(event, dict) or event.get("agent") != agent
+        if (not isinstance(event, dict) or type(event.get("agent")) is not int
+                or event.get("agent") != agent
                 or type(event.get("seq")) is not int or event["seq"] < 1
                 or event.get("payload") != "x" * self.payload_bytes):
             self.invalid += 1
