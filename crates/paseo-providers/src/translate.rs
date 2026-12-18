@@ -5,6 +5,10 @@ use serde_json::Value;
 
 use crate::{ProviderEvent, TurnStatus};
 
+#[cfg(test)]
+#[path = "pi_upstream_error_tests.rs"]
+mod upstream_error_tests;
+
 #[derive(Default)]
 pub struct PiEventTranslator {
     emitted_bytes: HashMap<(usize, bool), usize>,
