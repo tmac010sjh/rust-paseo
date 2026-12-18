@@ -117,12 +117,36 @@ impl Client {
         auth_home: &Path,
         prefer_local: bool,
     ) -> Result<Self, CliError> {
-        timeout(
-            Duration::from_secs(5),
-            Self::connect_inner(target, auth_home, prefer_local),
-        )
+        let mut last_startup_error = None;
+        match timeout(Duration::from_secs(5), async {
+            loop {
+                match Self::connect_inner(target, auth_home, prefer_local).await {
+                    Ok(client) => return Ok(client),
+                    Err(error)
+                        if matches!(target, DaemonTarget::Local { .. })
+                            && matches!(
+                                error.code.as_str(),
+                                "DAEMON_NOT_RUNNING"
+                                    | "DAEMON_UNREACHABLE"
+                                    | "DAEMON_CONNECTION_LOST"
+                            ) =>
+                    {
+                        // A restarted daemon may briefly have no published endpoint,
+                        // or still be replacing the listener behind its PID record.
+                        last_startup_error = Some(error);
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+        })
         .await
-        .map_err(|_| CliError::new("CONNECT_TIMEOUT", "Daemon connection timed out"))?
+        {
+            Ok(result) => result,
+            Err(_) => Err(last_startup_error.unwrap_or_else(|| {
+                CliError::new("CONNECT_TIMEOUT", "Daemon connection timed out")
+            })),
+        }
     }
 
     async fn connect_inner(
@@ -361,4 +385,90 @@ fn connection_error() -> CliError {
         "DAEMON_UNREACHABLE",
         "Cannot connect to the selected daemon",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::json;
+    use tokio::{net::TcpListener, time::sleep};
+    use tokio_tungstenite::{accept_async, tungstenite::Message};
+
+    async fn connect_after_startup(initial_listen: Option<String>) {
+        let home = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let expected_error = if initial_listen.is_some() {
+            "DAEMON_UNREACHABLE"
+        } else {
+            "DAEMON_NOT_RUNNING"
+        };
+        std::fs::write(
+            home.path().join("paseo.pid"),
+            json!({"pid": std::process::id(), "listen": initial_listen}).to_string(),
+        )
+        .unwrap();
+        let target = DaemonTarget::Local {
+            home: home.path().to_owned(),
+        };
+        // A single connection attempt reproduces the former CLI behavior and the
+        // incident's startup errors; the public connect path below must recover.
+        let first_attempt = match Client::connect_inner(&target, home.path(), false).await {
+            Ok(_) => panic!("single connection attempt unexpectedly succeeded"),
+            Err(error) => error,
+        };
+        assert_eq!(first_attempt.code, expected_error);
+
+        let server = tokio::spawn(async move {
+            sleep(Duration::from_millis(100)).await;
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = accept_async(stream).await.unwrap();
+            let _hello = socket.next().await.unwrap().unwrap();
+            socket
+                .send(Message::text(
+                    json!({
+                        "type": "session",
+                        "message": {"type": "status", "payload": {"status": "server_info"}}
+                    })
+                    .to_string(),
+                ))
+                .await
+                .unwrap();
+        });
+        let publish = tokio::spawn({
+            let path = home.path().join("paseo.pid");
+            async move {
+                sleep(Duration::from_millis(50)).await;
+                let staged = path.with_extension("pid.next");
+                tokio::fs::write(
+                    &staged,
+                    json!({"pid": std::process::id(), "listen": address.to_string()}).to_string(),
+                )
+                .await
+                .unwrap();
+                tokio::fs::rename(staged, path).await.unwrap();
+            }
+        });
+
+        let result = Client::connect(&target, home.path()).await;
+        publish.await.unwrap();
+        if result.is_err() {
+            server.abort();
+        } else {
+            server.await.unwrap();
+        }
+        let client = result.expect("local connection should wait for daemon readiness");
+        assert_eq!(client.info["status"], "server_info");
+    }
+
+    #[tokio::test]
+    async fn local_connect_waits_for_endpoint_published_during_startup() {
+        connect_after_startup(None).await;
+    }
+
+    #[tokio::test]
+    async fn local_connect_retries_an_unreachable_endpoint_during_restart() {
+        connect_after_startup(Some("127.0.0.1:0".to_owned())).await;
+    }
 }
