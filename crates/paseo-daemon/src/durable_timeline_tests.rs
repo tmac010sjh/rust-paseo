@@ -1,3 +1,6 @@
+#[path = "provider_output_tests.rs"]
+mod provider_output_tests;
+
 use super::*;
 use crate::dispatch::SessionDispatcher;
 use std::time::Duration;

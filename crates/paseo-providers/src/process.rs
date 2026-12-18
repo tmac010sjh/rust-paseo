@@ -23,8 +23,8 @@ struct ProcessGroup {
 impl ProcessGroup {
     fn signal(&self, signal: i32) {
         if let Some(pgid) = self.pgid {
-            // A guardian owns escaped descendants too. Never bypass its reaper
-            // by killing the guardian itself, even on cancellation/drop.
+            // A guardian owns escaped descendants. Send TERM and let its own
+            // bounded shutdown path escalate and reap them.
             let signal = if self.supervised && signal == libc::SIGKILL {
                 libc::SIGTERM
             } else {
@@ -240,8 +240,10 @@ impl PiProcess {
         }
         // Kill descendants even if the leader exited gracefully or closed its pipes early.
         self.group.signal(libc::SIGKILL);
-        if self.exit.is_none() {
-            self.exit = self.child.wait().await.ok();
+        if self.exit.is_none()
+            && let Ok(Ok(status)) = timeout(grace, self.child.wait()).await
+        {
+            self.exit = Some(status);
         }
         if let Some(pgid) = self.group.pgid {
             crate::runtime::reap_group(pgid, grace).await;
@@ -264,5 +266,68 @@ impl Drop for PiProcess {
         self.group.signal(libc::SIGKILL);
         self.group.pgid = None;
         self.stderr_drain.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::{io::BufReader, process::Command, time::timeout};
+
+    #[tokio::test]
+    async fn shutdown_does_not_wait_forever_for_an_unresponsive_supervisor() {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "trap '' TERM; while :; do sleep 0.01; done"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command.as_std_mut().process_group(0);
+        let mut child = command.spawn().unwrap();
+        let pgid = child.id().unwrap() as i32;
+        let stdin = child.stdin.take().unwrap();
+        let stdout = child.stdout.take().unwrap();
+        // Mirror the real spawn path: the bounded capture keeps draining stderr so
+        // a chatty supervisor cannot block on a full pipe while shutdown is judged.
+        let (stderr, stderr_drain) =
+            crate::startup::StderrCapture::drain(child.stderr.take().unwrap());
+        let mut process = PiProcess {
+            child,
+            stdin,
+            stdout: JsonLines {
+                reader: BufReader::new(stdout),
+                partial: vec![],
+                max_bytes: 1024,
+            },
+            group: ProcessGroup {
+                pgid: Some(pgid),
+                supervised: true,
+            },
+            stderr_drain,
+            stderr,
+            exit: None,
+        };
+        let shutdown = timeout(
+            Duration::from_secs(2),
+            process.shutdown(true, Duration::from_millis(1)),
+        )
+        .await;
+
+        // The synthetic supervisor intentionally ignores group TERM. Kill this
+        // isolated test process group after the assertion window so a failing
+        // regression cannot leave its shell or descendants behind.
+        if process.exit.is_none() {
+            // SAFETY: pgid is the isolated process group created for this
+            // temporary regression child; it cannot target a host process group.
+            unsafe {
+                libc::kill(-pgid, libc::SIGKILL);
+            }
+            let _ = timeout(Duration::from_secs(1), process.child.wait()).await;
+        }
+        process.group.pgid = None;
+        assert!(
+            shutdown.is_ok(),
+            "shutdown exceeded its bounded cleanup deadline"
+        );
     }
 }

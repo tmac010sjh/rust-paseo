@@ -691,7 +691,7 @@ impl DurableTimeline {
         let events = events
             .into_iter()
             .map(|(event, fingerprint)| {
-                // Only the caller-admitted prompt can exceed the provider event limit.
+                // Caller-admitted prompts have a separate, larger byte budget.
                 let budget = if event["item"]["type"] == "user_message" {
                     paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES
                 } else {

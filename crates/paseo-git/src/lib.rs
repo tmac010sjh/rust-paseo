@@ -86,6 +86,13 @@ impl GitService {
         }
     }
 
+    pub async fn current_branch(&self, cwd: impl AsRef<Path>) -> Result<Option<String>> {
+        match self.read(cwd.as_ref(), Operation::HeadBranch).await? {
+            Value::HeadBranch(branch) => Ok(branch),
+            _ => unreachable!(),
+        }
+    }
+
     pub async fn branches(&self, cwd: impl AsRef<Path>) -> Result<Arc<Vec<Branch>>> {
         match self.read(cwd.as_ref(), Operation::Branches).await? {
             Value::Branches(v) => Ok(v),
@@ -411,6 +418,23 @@ impl Inner {
                     git_dir,
                     common_dir,
                 })))
+            }
+            Operation::HeadBranch => {
+                match self
+                    .runner
+                    .run(
+                        cwd,
+                        "head branch",
+                        args(&["symbolic-ref", "--quiet", "--short", "HEAD"]),
+                    )
+                    .await
+                {
+                    Ok(output) => Ok(Value::HeadBranch(Some(parse::head_branch(&output)?))),
+                    Err(GitError::CommandFailed { code: Some(1), .. }) => {
+                        Ok(Value::HeadBranch(None))
+                    }
+                    Err(error) => Err(error),
+                }
             }
             Operation::Branches => {
                 let output = self

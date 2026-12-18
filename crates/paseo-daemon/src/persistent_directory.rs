@@ -79,7 +79,10 @@ impl PersistentDirectory {
             Err(GitError::NotWorkingTree(_)) => {
                 Ok((cwd.to_string_lossy().into_owned(), false, None, None))
             }
-            Err(_) => Err(DispatchError::internal("Git repository lookup failed")),
+            // Git metadata is advisory for a directory workspace. A transient
+            // probe failure must not prevent the agent session from being created;
+            // a later request can refresh the project kind after Git recovers.
+            Err(_) => Ok((cwd.to_string_lossy().into_owned(), false, None, None)),
         }
     }
 

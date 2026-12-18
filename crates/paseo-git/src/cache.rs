@@ -14,6 +14,7 @@ use crate::{Branch, DiffSummary, DiffTarget, GitError, Repository, Result, Statu
 pub(crate) enum Operation {
     Resolve,
     Probe,
+    HeadBranch,
     Branches,
     Worktrees,
     Status,
@@ -30,6 +31,7 @@ pub(crate) struct Key {
 pub(crate) enum Value {
     Path(Arc<PathBuf>),
     Repository(Arc<Repository>),
+    HeadBranch(Option<String>),
     Branches(Arc<Vec<Branch>>),
     Worktrees(Arc<Vec<Worktree>>),
     Status(Arc<Status>),
