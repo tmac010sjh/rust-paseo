@@ -29,6 +29,7 @@ def parser():
     result.add_argument('--duration', type=float, help='measurement seconds; default 300, quick 2')
     result.add_argument('--rounds', type=int, help='serial repetitions; compare default 3, others 1')
     result.add_argument('--output', type=Path, help='save complete JSON, checkpoint after every target')
+    result.add_argument('--rust-binary', type=Path, help='explicit single-file release CLI/daemon')
     result.add_argument('--wire-output', type=Path, help='capture at most 200 post-auth frames per target for Node Oracle')
     return result
 
@@ -51,7 +52,7 @@ def compare_reports(results):
         for row in rows:
             value = row
             for key in path:
-                value = value[key]
+                value = value.get(key) if isinstance(value, dict) else None
             if value is None:
                 return None  # An unobserved metric cannot become zero or disappear.
             values.append(value)
@@ -61,6 +62,7 @@ def compare_reports(results):
     for kind, rows in groups.items():
         summary = {
             'rounds': len(rows),
+            'completed_rounds': sum(not r.get('error') for r in rows),
             'idle_rss_mib': median(rows, ('resources', 'daemon_idle', 'rss_max_mib')),
             'load_rss_mib': median(rows, ('resources', 'daemon_load', 'rss_max_mib')),
             'load_vmhwm_mib': median(rows, ('resources', 'daemon_load', 'vmhwm_mib')),
@@ -125,7 +127,8 @@ async def run_with_progress(target, config, backend, round_index):
         await asyncio.gather(ticker, return_exceptions=True)
 
 
-async def execute(config, backend='fixture', rounds=1, output=None, wire_output=None):
+async def execute(config, backend='fixture', rounds=1, output=None, wire_output=None,
+                  rust_executable=None):
     task = asyncio.current_task()
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
@@ -134,14 +137,33 @@ async def execute(config, backend='fixture', rounds=1, output=None, wire_output=
     try:
         for round_index in range(rounds):
             for kind in (('node', 'rust') if backend == 'compare' else (backend,)):
-                target = FixtureTarget() if kind == 'fixture' else ReleaseTarget(kind, bool(wire_output))
+                target = (FixtureTarget() if kind == 'fixture' else
+                          ReleaseTarget(kind, bool(wire_output), rust_executable if kind == 'rust' else None))
                 try:
                     result = await run_with_progress(target, config, kind, round_index)
                 except (RuntimeError, OSError, ValueError, EOFError, TypeError, KeyError, asyncio.TimeoutError):
                     report.update(error='benchmark_failed', failed_backend=kind,
-                                  failed_stage=getattr(target, 'stage', 'fixture'), round=round_index + 1)
+                                  failed_stage=getattr(target, 'stage', 'fixture'), round=round_index + 1,
+                                  stream_diagnostics=getattr(target, 'diagnostics', {}))
                     save(output, report)
-                    raise
+                    if backend != 'compare' or not getattr(target, 'cleanup_completed', False):
+                        raise
+                    result = {
+                        'schema_version': 1, 'backend': kind,
+                        'measurement_kind': target.measurement_kind,
+                        'config': config.to_dict(), 'error': 'benchmark_failed',
+                        'failed_stage': report['failed_stage'],
+                        'stream_diagnostics': report['stream_diagnostics'],
+                        'lifecycle': target.lifecycle,
+                        'elapsed_seconds': None, 'throughput_rps': None,
+                        'requests': {}, 'resources': {}, 'self_test_passed': False,
+                        'acceptance': {'eligible': False, 'passed': False,
+                                       'checks': {'benchmark_completed': False},
+                                       'threshold_checks': {}, 'reasons': ['benchmark_failed']},
+                        'perf_gain': None, 'mem_reduction': None,
+                    }
+                    progress('benchmark_failed', kind, round_index, report['failed_stage'],
+                             target.lifecycle['total_wall_seconds'])
                 result['round'] = round_index + 1
                 results.append(result)
                 if wire_output and kind != 'fixture':
@@ -170,7 +192,10 @@ def main():
         config = BenchConfig.quick() if args.quick else BenchConfig()
         if args.duration is not None:
             config = replace(config, duration=args.duration)
-        report = asyncio.run(execute(config, args.backend, rounds, args.output, args.wire_output))
+        if args.rust_binary and args.backend not in ('rust', 'compare'):
+            raise ValueError('rust_binary_requires_rust_backend')
+        report = asyncio.run(execute(config, args.backend, rounds, args.output, args.wire_output,
+                                     args.rust_binary))
     except (KeyboardInterrupt, asyncio.CancelledError):
         print(json.dumps({'schema_version': 1, 'error': 'interrupted'}))
         return 130

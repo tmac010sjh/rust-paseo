@@ -235,7 +235,8 @@ def validate_cli(operation, data, rpc, agent_id):
 class ProbeTarget:
     measurement_kind = "paseo_adapter_probe"
 
-    def __init__(self, backend):
+    def __init__(self, backend, rust_executable=None):
+        self.rust_executable = Path(rust_executable).resolve() if rust_executable else None
         if backend not in ("rust", "node"):
             raise ValueError("invalid_probe_backend")
         self.backend = backend
@@ -247,7 +248,7 @@ class ProbeTarget:
     def rust_binary(self, name):
         # One explicit target only: never silently benchmark a stale/debug binary.
         target = Path(os.environ.get("CARGO_TARGET_DIR", DEFAULT_TARGET))
-        binary = target / "release" / name
+        binary = self.rust_executable or target / "release" / name
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise WebSocketError("rust_release_binary_missing")
         return binary.resolve()
@@ -263,6 +264,13 @@ class ProbeTarget:
     def provider_arguments(self):
         return []
 
+    def daemon_arguments(self):
+        if self.rust_executable:
+            return [str(self.rust_binary("rust-paseo")), "--home", str(self.home),
+                    "daemon", "start", "--foreground", "--listen", "127.0.0.1:0", "--json"]
+        return [str(self.rust_binary("paseo-daemon")), "--home", str(self.home),
+                "--listen", "127.0.0.1:0", "--worker-threads", "4", *self.provider_arguments()]
+
     async def prepare(self):
         pass
 
@@ -273,8 +281,7 @@ class ProbeTarget:
         self.home = self.root / "paseo"
         await self.prepare()
         if self.backend == "rust":
-            argv = [str(self.rust_binary("paseo-daemon")), "--home", str(self.home),
-                    "--listen", "127.0.0.1:0", "--worker-threads", "4", *self.provider_arguments()]
+            argv = self.daemon_arguments()
         else:
             node = shutil.which("node")
             if node is None:
@@ -285,7 +292,15 @@ class ProbeTarget:
             stdin=(asyncio.subprocess.PIPE if self.backend == "node" else asyncio.subprocess.DEVNULL))
         self.pid = self.process.pid
         line = await asyncio.wait_for(self.process.stdout.readline(), 25)
+        if self.backend == "rust" and self.rust_executable and line.strip() == b'{':
+            line += await asyncio.wait_for(self.process.stdout.readuntil(b'\n}\n'), 10)
         ready = json.loads(line)
+        if self.backend == "rust" and self.rust_executable:
+            if (not isinstance(ready, dict) or ready.get('action') != 'started'
+                    or ready.get('pid') != self.pid or ready.get('home') != str(self.home)
+                    or not os.path.samefile(f'/proc/{self.pid}/exe', self.rust_executable)):
+                raise WebSocketError('invalid_release_process')
+            ready = {'event': 'listening', 'address': ready.get('listen')}
         if not isinstance(ready, dict) or ready.get("event") != "listening":
             raise WebSocketError("invalid_daemon_ready")
         if self.backend == "rust":
