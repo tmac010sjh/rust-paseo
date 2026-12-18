@@ -594,8 +594,17 @@ impl DurableTimeline {
         let overhead = serde_json::to_vec(event).expect("JSON event").len() - 4 * fields.len();
         let mut available = budget.saturating_sub(overhead);
         let count = fields.len();
+        // A zero or trivial share means siblings already consumed the budget;
+        // emptying a small field would lose information and gain nothing, so
+        // leave it intact and let the last-resort pass shrink the real hogs.
+        const MIN_SHARE: usize = 64;
         for (index, (path, original, bytes)) in fields.into_iter().enumerate() {
             let cap = available / (count - index);
+            if bytes > cap && cap < MIN_SHARE {
+                // Restore the value taken above; skipping must not null it.
+                *event.pointer_mut(path).expect("existing tool field") = original;
+                continue;
+            }
             let value = if bytes <= cap {
                 original
             } else {
@@ -608,6 +617,77 @@ impl DurableTimeline {
             available = available
                 .saturating_sub(serde_json::to_vec(&value).expect("JSON tool field").len());
             *event.pointer_mut(path).expect("existing tool field") = value;
+        }
+        // Typed result fields are the documented hot path, but new or nested
+        // detail payloads (worktree setup logs, per-command logs, structured
+        // sub-agent actions) can still exceed the budget. A single oversized
+        // tool result must never abort a running turn, so fall back to cutting
+        // the largest remaining string leaves, biggest first.
+        if serde_json::to_vec(event).expect("JSON event").len() > budget {
+            Self::truncate_largest_detail_strings(event, budget);
+        }
+    }
+
+    /// Last-resort bound for tool-call payloads: shrink the largest string
+    /// leaves under `item/detail` and `item/error` until the event fits.
+    fn truncate_largest_detail_strings(event: &mut Value, budget: usize) {
+        let mut fields = detail_string_fields(event);
+        fields.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
+        let total = fields.len();
+        // Biggest leaves first. Each one keeps its fair share of the *whole*
+        // budget instead of absorbing the global excess, so one huge log does
+        // not starve (or empty) small sibling fields. Already-small leaves are
+        // left byte-identical.
+        let mut remaining = budget;
+        for (index, (path, bytes)) in fields.into_iter().enumerate() {
+            let share = remaining / (total - index).max(1);
+            if bytes <= share {
+                remaining = remaining.saturating_sub(bytes);
+                continue;
+            }
+            let cap = share.saturating_sub(4).max(2);
+            let Some(value) = event.pointer_mut(&path) else {
+                continue;
+            };
+            let Some(text) = value.as_str() else {
+                continue;
+            };
+            let text = truncate_tool_text(text.to_owned(), cap);
+            remaining = remaining.saturating_sub(serde_json::to_vec(&text).expect("field").len());
+            *event.pointer_mut(&path).expect("existing tool field") = Value::String(text);
+        }
+        Self::cut_remaining_detail_bytes(event, budget);
+    }
+
+    /// Shares above are estimates: encoded escapes and fixed sibling metadata
+    /// can still leave the event slightly over. Cut the largest remaining leaf
+    /// by the exact excess, so an oversized tool result is always admitted.
+    fn cut_remaining_detail_bytes(event: &mut Value, budget: usize) {
+        for _ in 0..64 {
+            let current = serde_json::to_vec(event).expect("JSON event").len();
+            if current <= budget {
+                return;
+            }
+            let excess = current - budget;
+            let Some((path, bytes)) = detail_string_fields(event)
+                .into_iter()
+                .max_by_key(|(_, bytes)| *bytes)
+            else {
+                return;
+            };
+            let Some(value) = event.pointer_mut(&path) else {
+                return;
+            };
+            let Some(text) = value.as_str() else {
+                return;
+            };
+            // A leaf already reduced to its marker cannot shrink further.
+            if text.len() <= TOOL_OUTPUT_TRUNCATION_MARKER.len() + 1 {
+                return;
+            }
+            let cap = bytes.saturating_sub(excess + 8).max(2);
+            let text = truncate_tool_text(text.to_owned(), cap);
+            *event.pointer_mut(&path).expect("existing tool field") = Value::String(text);
         }
     }
 
@@ -1180,6 +1260,39 @@ pub(crate) fn canonical(row: &TimelineRow) -> Result<Value> {
     let parsed: paseo_protocol::AgentTimelineEntry = serde_json::from_value(value)
         .map_err(|_| DispatchError::internal("Invalid persisted timeline event"))?;
     Ok(serde_json::to_value(parsed).expect("protocol row"))
+}
+
+/// Collect JSON string leaves with their encoded size for last-resort truncation.
+fn detail_string_fields(event: &Value) -> Vec<(String, usize)> {
+    let mut fields = Vec::new();
+    for root in ["/item/detail", "/item/error"] {
+        if let Some(value) = event.pointer(root) {
+            collect_string_fields(value, root, &mut fields);
+        }
+    }
+    fields
+}
+
+/// Collect JSON string leaves with their encoded size for last-resort truncation.
+fn collect_string_fields(value: &Value, path: &str, out: &mut Vec<(String, usize)>) {
+    match value {
+        Value::String(_) => out.push((
+            path.to_owned(),
+            serde_json::to_vec(value).expect("JSON string").len(),
+        )),
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                collect_string_fields(item, &format!("{path}/{index}"), out);
+            }
+        }
+        Value::Object(map) => {
+            for (key, item) in map {
+                let key = key.replace('~', "~0").replace('/', "~1");
+                collect_string_fields(item, &format!("{path}/{key}"), out);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Bound serialized JSON bytes, counting escapes while retaining a UTF-8 prefix.

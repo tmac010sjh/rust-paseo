@@ -187,6 +187,63 @@ fn oversized_typed_and_structured_tool_results_fit_the_serialized_budget() {
 }
 
 #[test]
+fn nested_and_unlisted_detail_payloads_still_fit_the_budget() {
+    let text = "界🙂\n\"\\".repeat(200_000);
+    // worktree_setup has no single documented result field: its log and the
+    // per-command logs are all large, and neither is on the typed hot path.
+    let mut setup = tool_event(json!({
+        "type":"worktree_setup","worktreePath":"/offline","branchName":"b",
+        "log":text,"commands":[]
+    }));
+    setup["item"]["detail"]["commands"] = json!([
+        {"index":1,"command":"cargo test","cwd":"/offline","log":text,"status":"completed","exitCode":0},
+    ]);
+    let bounded = DurableTimeline::validate_event(setup)
+        .unwrap_or_else(|error| panic!("worktree_setup detail budget: {} {}", error.code, error.message));
+    assert!(serde_json::to_vec(&bounded).unwrap().len() <= EVENT_BYTES);
+    assert!(
+        bounded["item"]["detail"]["log"]
+            .as_str()
+            .unwrap()
+            .len()
+            < text.len()
+    );
+    assert!(
+        bounded["item"]["detail"]["commands"][0]["log"]
+            .as_str()
+            .unwrap()
+            .len()
+            < text.len()
+    );
+    // The surviving prefix must stay schema-valid and idempotent.
+    assert_eq!(
+        DurableTimeline::validate_event(bounded.clone()).unwrap(),
+        bounded
+    );
+
+    // sub_agent actions carry summarised child output outside `log`.
+    let mut sub_agent = tool_event(json!({
+        "type":"sub_agent","log":"short","actions":[]
+    }));
+    sub_agent["item"]["detail"]["actions"] = json!((0..8)
+        .map(|index| json!({"index":index + 1,"toolName":"read","summary":text}))
+        .collect::<Vec<_>>());
+    let bounded = DurableTimeline::validate_event(sub_agent)
+        .unwrap_or_else(|error| panic!("sub_agent detail budget: {} {}", error.code, error.message));
+    assert!(serde_json::to_vec(&bounded).unwrap().len() <= EVENT_BYTES);
+    assert_eq!(
+        bounded["item"]["detail"]["log"],
+        json!("short"),
+        "small sibling fields must survive an oversized neighbour"
+    );
+    assert_eq!(bounded["item"]["detail"]["actions"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        DurableTimeline::validate_event(bounded.clone()).unwrap(),
+        bounded
+    );
+}
+
+#[test]
 fn oversized_string_errors_are_truncated_without_changing_small_structured_outputs() {
     let output = json!({"content":[{"type":"text","text":"small result"}],"exitCode":0});
     let mut event = tool_event(json!({"type":"unknown","input":null,"output":output}));
@@ -231,3 +288,4 @@ async fn large_streaming_text_remains_readable_after_restart() {
         .await
         .unwrap();
 }
+
