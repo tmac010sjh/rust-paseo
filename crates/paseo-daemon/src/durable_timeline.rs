@@ -6,6 +6,7 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
 use paseo_storage::{Storage, TimelineEntry, TimelineRow};
@@ -23,6 +24,7 @@ use crate::{
 const HISTORY: usize = 512;
 const HISTORY_BYTES: usize = 1024 * 1024;
 const PAGE_BYTES: usize = 40 * 1024;
+const TIMELINE_READER_WAIT: Duration = Duration::from_secs(5);
 const EVENT_BYTES: usize = 32 * 1024;
 const PROVIDER_EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
 const COMMANDS: usize = 64;
@@ -761,6 +763,19 @@ impl DurableTimeline {
             .await
     }
 
+    /// Queue transient bursts without blocking a writer or a Tokio worker.
+    /// The admitted blocking task owns the permit even if its caller goes away.
+    async fn acquire_reader(&self) -> Result<tokio::sync::OwnedSemaphorePermit> {
+        match tokio::time::timeout(TIMELINE_READER_WAIT, self.readers.clone().acquire_owned()).await
+        {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(DispatchError::internal("Timeline reader pool is closed")),
+            Err(_) => Err(DispatchError::conflict(
+                "Timeline readers are busy (waited 5s for a reader permit)",
+            )),
+        }
+    }
+
     pub(crate) async fn fetch(&self, request: &Value, agent: Value) -> Result<Value> {
         let id = request["agentId"]
             .as_str()
@@ -833,11 +848,7 @@ impl DurableTimeline {
             // Zero means every matching projected row. The selector enforces
             // the response budget; do not silently change the requested window.
             let limit = usize::try_from(requested_limit).unwrap_or(usize::MAX);
-            let permit = self
-                .readers
-                .clone()
-                .try_acquire_owned()
-                .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
+            let permit = self.acquire_reader().await?;
             let direction = actual_direction.to_owned();
             let read_view = view.as_ref().expect("projected read version").clone();
             let selected = tokio::task::spawn_blocking(move || {
@@ -878,11 +889,7 @@ impl DurableTimeline {
                 }
                 page.entries()
             } else {
-                let permit = self
-                    .readers
-                    .clone()
-                    .try_acquire_owned()
-                    .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
+                let permit = self.acquire_reader().await?;
                 let direction = actual_direction.to_owned();
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
@@ -1295,3 +1302,7 @@ mod switch_tests;
 #[cfg(test)]
 #[path = "durable_timeline_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "timeline_reader_tests.rs"]
+mod reader_tests;

@@ -42,11 +42,7 @@ impl DurableTimeline {
         &self,
         request: &Value,
     ) -> Result<serde_json::Map<String, Value>> {
-        let permit = self
-            .readers
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| DispatchError::conflict("Timeline readers are busy"))?;
+        let permit = self.acquire_reader().await?;
         let children = self
             .storage
             .timelines

@@ -552,12 +552,16 @@ fn cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits() {
             assert!(request.await.unwrap_err().is_cancelled());
         }
         assert_eq!(timeline.readers.available_permits(), 0);
-        let busy = timeline
-            .fetch(&json!({"agentId":AGENT}), json!({"provider":"pi"}))
-            .await
-            .unwrap_err();
-        assert_eq!(busy.code, "CONFLICT");
-        assert_eq!(busy.message, "Timeline readers are busy");
+        // A third reader waits for the bounded admission window instead of
+        // failing immediately. Dropping that waiter must also leave the
+        // already-running scans' permits untouched.
+        let waiting_request = json!({"agentId":AGENT});
+        let mut waiting = Box::pin(timeline.fetch(&waiting_request, json!({"provider":"pi"})));
+        assert!(futures_util::poll!(waiting.as_mut()).is_pending());
+        timeline.request(AGENT, Command::Snapshot).await.unwrap();
+        assert!(futures_util::poll!(waiting.as_mut()).is_pending());
+        drop(waiting);
+        assert_eq!(timeline.readers.available_permits(), 0);
         // Even with both scans stuck and their callers gone, the per-agent
         // writer still serves snapshots and canonical hot reads on workers.
         let canonical = timeout(
