@@ -30,42 +30,55 @@ pub(crate) const OWNED_SUBSCRIPTIONS: bool = true;
 #[error("{message}")]
 pub struct DispatchError {
     pub code: &'static str,
-    pub message: &'static str,
+    pub message: std::borrow::Cow<'static, str>,
+    pub(crate) startup: Option<Box<crate::provider_runs::startup::StartupDiagnostic>>,
 }
 
 impl DispatchError {
     pub(crate) fn invalid(message: &'static str) -> Self {
         Self {
             code: "INVALID_REQUEST",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn not_found(message: &'static str) -> Self {
         Self {
             code: "NOT_FOUND",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn conflict(message: &'static str) -> Self {
         Self {
             code: "CONFLICT",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn unsupported(message: &'static str) -> Self {
         Self {
             code: "UNSUPPORTED_REQUEST",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
     pub(crate) fn internal(message: &'static str) -> Self {
         Self {
             code: "INTERNAL_ERROR",
-            message,
+            message: message.into(),
+            startup: None,
         }
     }
-    pub(crate) fn coded(code: &'static str, message: &'static str) -> Self {
-        Self { code, message }
+    pub(crate) fn coded(
+        code: &'static str,
+        message: impl Into<std::borrow::Cow<'static, str>>,
+    ) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            startup: None,
+        }
     }
 }
 
@@ -131,6 +144,10 @@ impl SessionDispatcher {
         Self::open_impl(home.as_ref(), config, false)
             .await
             .map(|(dispatcher, _)| dispatcher)
+    }
+
+    pub(crate) fn set_provider_log(&self, log: crate::lifecycle::log_worker::LogHandle) {
+        let _ = self.providers.inner_log(log);
     }
 
     /// Only the foreground owner may recover and publish a new execution.
@@ -1830,7 +1847,7 @@ impl SessionDispatcher {
         };
         let cwd_path = match PersistentDirectory::canonical_directory(raw_cwd).await {
             Ok(p) => p,
-            Err(err) => return fail(err.message),
+            Err(err) => return fail(&err.message),
         };
         let cwd = cwd_path.to_string_lossy().into_owned();
         let req_labels: BTreeMap<String, String> = match request.get("labels") {
@@ -1846,7 +1863,7 @@ impl SessionDispatcher {
             .await
         {
             Ok(ws) => ws,
-            Err(err) => return fail(err.message),
+            Err(err) => return fail(&err.message),
         };
         let ws_id = ws["id"].as_str().map(str::to_owned);
 

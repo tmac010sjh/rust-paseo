@@ -178,10 +178,9 @@ pub(super) fn manager_error(error: ManagerError) -> DispatchError {
         ManagerError::NotFound => DispatchError::not_found("Agent not found"),
         ManagerError::Busy => DispatchError::conflict("Agent is already running"),
         ManagerError::Archived => DispatchError::conflict("Agent is archived"),
-        ManagerError::StaleRun => DispatchError {
-            code: "STALE_RUN",
-            message: "Provider run is no longer current",
-        },
+        ManagerError::StaleRun => {
+            DispatchError::coded("STALE_RUN", "Provider run is no longer current")
+        }
         _ => DispatchError::internal("Agent lifecycle operation failed"),
     }
 }

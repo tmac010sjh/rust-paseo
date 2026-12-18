@@ -1,0 +1,97 @@
+//! Safe correlation between legacy client errors and daemon startup evidence.
+use crate::{dispatch::DispatchError, provider_runs::ProviderRuns};
+use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct StartupDiagnostic {
+    pub correlation_id: String,
+    pub provider: &'static str,
+    #[serde(flatten)]
+    pub failure: StartupFailure,
+}
+
+impl StartupDiagnostic {
+    pub(crate) fn journal_fallback(&self) {
+        #[derive(Serialize)]
+        struct Record<'a> {
+            event: &'static str,
+            #[serde(flatten)]
+            diagnostic: &'a StartupDiagnostic,
+        }
+        // All fields were sanitized before log admission. Use the same flat
+        // correlation fields in the journal as in daemon.log.
+        if let Ok(line) = serde_json::to_string(&Record {
+            event: "provider_startup_failed",
+            diagnostic: self,
+        }) {
+            eprintln!("{line}");
+        }
+    }
+}
+
+pub(super) async fn codec_failure(
+    handle: &mut paseo_providers::SessionHandle,
+    mut fallback: StartupFailure,
+) -> StartupFailure {
+    if let Ok(report) = handle.close().await {
+        if let Some(failure) = report.startup_failure {
+            return failure;
+        }
+        fallback = fallback.with_evidence(report.code, report.stderr);
+    }
+    fallback
+}
+
+impl ProviderRuns {
+    pub(super) fn startup_error(&self, provider: &str, failure: StartupFailure) -> DispatchError {
+        let diagnostic = StartupDiagnostic {
+            correlation_id: uuid::Uuid::new_v4().to_string(),
+            provider: match provider {
+                "pi" => "pi",
+                "claude" => "claude",
+                "codex" => "codex",
+                "antigravity" => "antigravity",
+                _ => "unknown",
+            },
+            failure,
+        };
+        let message = format!(
+            "Provider startup failed [{}; correlation_id={}]",
+            diagnostic.failure.category.as_str(),
+            diagnostic.correlation_id
+        );
+        if self
+            .inner
+            .startup_log
+            .get()
+            .is_none_or(|log| log.try_startup(diagnostic.clone()).is_err())
+        {
+            // Safe fallback reaches the journal for foreground daemons even if
+            // the bounded disk queue is closed/full. Never print raw errors.
+            diagnostic.journal_fallback();
+        }
+        let mut error = DispatchError::internal("Provider startup failed");
+        error.message = message.into();
+        error.startup = Some(Box::new(diagnostic));
+        error
+    }
+
+    pub(super) fn ensure_startup_error(
+        &self,
+        provider: &str,
+        error: DispatchError,
+    ) -> DispatchError {
+        if error.startup.is_some() || error.code != "INTERNAL_ERROR" {
+            return error;
+        }
+        self.startup_error(
+            provider,
+            StartupFailure::new(
+                StartupCategory::Preparation,
+                StartupStage::Preparation,
+                &error.message,
+            ),
+        )
+    }
+}

@@ -142,6 +142,7 @@ async fn serve(
             return Err(io::Error::other("dispatcher initialization failed"));
         }
     };
+    dispatcher.set_provider_log(log.clone());
     event(log, LogLevel::Info, LifecycleEvent::RecoveryComplete);
     let mut server_config = SessionServerConfig::default();
     server_config.transport.listen = config.listen;

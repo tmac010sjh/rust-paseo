@@ -6,6 +6,8 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum ProviderError {
+    #[error("{0}")]
+    Startup(Box<crate::startup::StartupFailure>),
     #[error("invalid provider configuration: {0}")]
     Config(String),
     #[error("provider I/O failed: {0}")]

@@ -42,7 +42,7 @@ impl SessionDispatcher {
             self.timeline
                 .fetch_child(request)
                 .await
-                .map_err(|error| error.message.to_owned())
+                .map_err(|error| error.message.into_owned())
         }
         .await;
         match read {

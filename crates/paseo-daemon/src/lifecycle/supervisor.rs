@@ -227,6 +227,14 @@ fn supervise(
     let child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
+            // A guardian can start successfully while the actual provider cannot
+            // exec. Send only an OS number; never print argv, paths or raw errors.
+            if let Some(errno) = error.raw_os_error() {
+                eprintln!(
+                    "{}{errno}",
+                    paseo_providers::startup::SUPERVISED_EXEC_ERROR_PREFIX
+                );
+            }
             remove(&registration)?;
             return Err(error);
         }

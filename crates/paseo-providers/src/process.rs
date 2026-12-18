@@ -87,6 +87,7 @@ pub(crate) struct PiProcess {
     stdout: JsonLines,
     group: ProcessGroup,
     stderr_drain: JoinHandle<()>,
+    stderr: crate::startup::StderrCapture,
     exit: Option<ExitStatus>,
 }
 
@@ -105,7 +106,9 @@ impl PiProcess {
             .stderr(Stdio::piped())
             .kill_on_drop(launch.supervisor.is_none());
         command.as_std_mut().process_group(0);
-        let mut child = command.spawn()?;
+        let mut child = command.spawn().map_err(|error| {
+            ProviderError::Startup(Box::new(crate::startup::StartupFailure::spawn(&error)))
+        })?;
         let group = ProcessGroup {
             pgid: child.id().map(|id| id as i32),
             supervised: launch.supervisor.is_some(),
@@ -116,17 +119,15 @@ impl PiProcess {
             partial: vec![],
             max_bytes: limits.max_frame_bytes,
         };
-        let mut stderr = child.stderr.take().expect("piped stderr");
-        // Drain continuously into a sink: no unbounded capture and no credential-bearing logs.
-        let stderr_drain = tokio::spawn(async move {
-            let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
-        });
+        let (stderr, stderr_drain) =
+            crate::startup::StderrCapture::drain(child.stderr.take().expect("piped stderr"));
         Ok(Self {
             child,
             stdin,
             stdout,
             group,
             stderr_drain,
+            stderr,
             exit: None,
         })
     }
@@ -166,6 +167,20 @@ impl PiProcess {
         timeout(Duration::from_millis(200), self.stdout.next())
             .await
             .unwrap_or(Ok(None))
+    }
+
+    pub fn startup_failure(
+        &self,
+        error: &ProviderError,
+        stage: crate::startup::StartupStage,
+    ) -> crate::startup::StartupFailure {
+        if self.group.supervised
+            && let Some(failure) = self.stderr.supervised_spawn_failure()
+        {
+            return failure;
+        }
+        crate::startup::StartupFailure::pi(error, stage)
+            .with_evidence(self.exit_code(), self.stderr.snapshot())
     }
 
     pub fn exit_code(&self) -> Option<i32> {
@@ -232,7 +247,13 @@ impl PiProcess {
             crate::runtime::reap_group(pgid, grace).await;
         }
         self.group.pgid = None;
-        self.stderr_drain.abort();
+        // Give buffered stderr a bounded opportunity to reach the evidence tail.
+        if timeout(Duration::from_millis(100), &mut self.stderr_drain)
+            .await
+            .is_err()
+        {
+            self.stderr_drain.abort();
+        }
         self.exit.and_then(|s| s.code())
     }
 }

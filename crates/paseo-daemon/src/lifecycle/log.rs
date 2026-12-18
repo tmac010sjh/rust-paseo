@@ -51,6 +51,7 @@ pub enum LifecycleEvent {
     RecoveryComplete,
     ShutdownRequested,
     StartupFailed,
+    ProviderStartupFailed,
     ShutdownFailed,
     Stopped,
     GcComplete,
@@ -65,6 +66,7 @@ impl LifecycleEvent {
             Self::RecoveryComplete => "Daemon recovery completed",
             Self::ShutdownRequested => "Daemon shutdown requested",
             Self::StartupFailed => "Daemon initialization failed",
+            Self::ProviderStartupFailed => "Provider startup failed",
             Self::ShutdownFailed => "Daemon shutdown failed",
             Self::Stopped => "Daemon stopped",
             Self::GcComplete => "Creations garbage collection completed",
@@ -81,6 +83,8 @@ pub struct LogRecord<'a> {
     pub pid: u32,
     pub hostname: &'a str,
     pub event: LifecycleEvent,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(crate) startup: Option<&'a crate::provider_runs::startup::StartupDiagnostic>,
 }
 
 impl<'a> LogRecord<'a> {
@@ -91,6 +95,7 @@ impl<'a> LogRecord<'a> {
             pid: std::process::id(),
             hostname,
             event,
+            startup: None,
         }
     }
 

@@ -34,6 +34,8 @@ mod provider_catalog;
 mod provider_children_tests;
 mod provider_handoff;
 pub mod provider_runs;
+#[cfg(test)]
+mod provider_startup_tests;
 mod queue_observations;
 mod resource_locks;
 pub mod server;

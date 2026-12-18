@@ -32,6 +32,9 @@ use crate::{
     sharded::ShardedIndex,
 };
 
+#[path = "provider_startup.rs"]
+pub(crate) mod startup;
+
 #[cfg(test)]
 #[path = "provider_runs_tests.rs"]
 mod tests;
@@ -342,6 +345,7 @@ struct ProviderRunsInner {
     active: ShardedIndex<String, ActiveRun>,
     pub(crate) queues: Arc<DurableQueue>,
     shutting_down: AtomicBool,
+    startup_log: std::sync::OnceLock<crate::lifecycle::log_worker::LogHandle>,
 }
 
 #[derive(Clone)]
@@ -382,8 +386,16 @@ impl ProviderRuns {
                 config,
                 active: ShardedIndex::new(32),
                 shutting_down: AtomicBool::new(false),
+                startup_log: std::sync::OnceLock::new(),
             }),
         })
+    }
+
+    pub(crate) fn inner_log(
+        &self,
+        log: crate::lifecycle::log_worker::LogHandle,
+    ) -> std::result::Result<(), crate::lifecycle::log_worker::LogHandle> {
+        self.inner.startup_log.set(log)
     }
 
     /// Trusted settings and the same process budget used by running agents.
@@ -614,7 +626,11 @@ impl ProviderRuns {
             && record.extra.contains_key("providerResume")
             && (pending.is_some() || record.extra.contains_key("providerFreshSessionId"))
         {
-            Some(self.prepare(&record).await?)
+            Some(
+                self.prepare(&record)
+                    .await
+                    .map_err(|error| self.ensure_startup_error(&record.provider, error))?,
+            )
         } else {
             None
         };
@@ -639,17 +655,18 @@ impl ProviderRuns {
         .await;
         let provider = match launched {
             Ok(provider) => provider,
-            Err(_) => {
+            Err(error) => {
+                let error = self.ensure_startup_error(&record.provider, error);
                 let _ = self
                     .inner
                     .timeline
                     .finish_run(
                         id,
                         token,
-                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":"Provider startup failed"}),
+                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":error.message}),
                     )
                     .await;
-                return Err(DispatchError::internal("Provider startup failed"));
+                return Err(error);
             }
         };
         self.activate(&record, provider, token, turn_id, permit)
@@ -1093,17 +1110,25 @@ impl ProviderRuns {
             }
             let mut turn = match prepared.session.send(text).await {
                 Ok(turn) => turn,
-                Err(_) => {
+                Err(error) => {
                     let _ = prepared.session.close().await;
-                    return Err(DispatchError::internal("Pi send failed"));
+                    return Err(self.startup_error(
+                        &record.provider,
+                        prepared.session.startup_failure(&error),
+                    ));
                 }
             };
-            if !matches!(
-                timeout(self.inner.config.startup_timeout, turn.wait_started()).await,
-                Ok(Ok(()))
-            ) {
+            let accepted = timeout(self.inner.config.startup_timeout, turn.wait_started()).await;
+            if !matches!(accepted, Ok(Ok(()))) {
+                let error = match accepted {
+                    Err(_) => paseo_providers::ProviderError::Timeout,
+                    Ok(Err(error)) => error,
+                    _ => unreachable!(),
+                };
                 let _ = prepared.session.close().await;
-                return Err(DispatchError::internal("Pi first turn was not accepted"));
+                return Err(
+                    self.startup_error(&record.provider, prepared.session.startup_failure(&error))
+                );
             }
             return Ok(RunningProvider::Pi {
                 session: Box::new(prepared.session),
@@ -1125,17 +1150,20 @@ impl ProviderRuns {
             let _ = prepared.handle.close().await;
             return Err(error);
         }
-        if prepared
+        if let Err(error) = prepared
             .handle
             .send(Command::Send {
                 turn_id: turn_id.into(),
                 text: text.into(),
             })
             .await
-            .is_err()
         {
-            let _ = prepared.handle.close().await;
-            return Err(DispatchError::internal("Provider send failed"));
+            let fallback = paseo_providers::startup::StartupFailure::codec(
+                &error,
+                paseo_providers::startup::StartupStage::FirstTurn,
+            );
+            let failure = startup::codec_failure(&mut prepared.handle, fallback).await;
+            return Err(self.startup_error(&record.provider, failure));
         }
         let accepted = timeout(
             self.inner.config.startup_timeout,
@@ -1173,10 +1201,17 @@ impl ProviderRuns {
             return Err(error);
         }
         if !matches!(accepted, Ok(Ok(()))) {
-            let _ = prepared.handle.close().await;
-            return Err(DispatchError::internal(
-                "Provider first turn was not accepted",
-            ));
+            let error = match accepted {
+                Err(_) => paseo_providers::CodecError::Timeout("first turn"),
+                Ok(Err(error)) => error,
+                _ => unreachable!(),
+            };
+            let fallback = paseo_providers::startup::StartupFailure::codec(
+                &error,
+                paseo_providers::startup::StartupStage::FirstTurn,
+            );
+            let failure = startup::codec_failure(&mut prepared.handle, fallback).await;
+            return Err(self.startup_error(&record.provider, failure));
         }
         Ok(RunningProvider::Codec(prepared.handle))
     }
@@ -1272,40 +1307,58 @@ impl ProviderRuns {
         };
         let provider = PiProvider::new(&self.inner.config.pi, config.clone(), limits)
             .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
-        let mut session = provider
-            .open_session(config)
-            .await
-            .map_err(|_| DispatchError::internal("Pi preparation failed"))?;
-        let persistence = session
-            .describe_persistence()
-            .ok()
-            .and_then(|handle| serde_json::to_value(handle).ok())
-            .ok_or_else(|| DispatchError::internal("Pi preparation failed"))
-            .and_then(|handle| {
+        let mut session = provider.open_session(config).await.map_err(|error| {
+            self.startup_error(
+                &record.provider,
+                paseo_providers::startup::StartupFailure::pi(
+                    &error,
+                    paseo_providers::startup::StartupStage::Handshake,
+                ),
+            )
+        })?;
+        use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
+        let preparation_failure = |cause: &str| {
+            StartupFailure::new(
+                StartupCategory::Preparation,
+                StartupStage::Preparation,
+                cause,
+            )
+        };
+        let persistence = async {
+            let handle = session
+                .describe_persistence()
+                .map_err(|error| StartupFailure::pi(&error, StartupStage::Preparation))?;
+            let handle = serde_json::to_value(handle)
+                .map_err(|_| preparation_failure("invalid native session state"))?;
+            let handle =
                 crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, &handle)
-            });
-        let persistence = match persistence {
-            Ok(handle)
-                if fresh
-                    || record.extra.get("providerResume").is_none_or(|previous| {
-                        previous["native_id"] == handle["native_id"]
-                            || previous["sessionId"] == handle["native_id"]
-                    }) =>
+                    .map_err(|error| preparation_failure(&error.message))?;
+            if !fresh
+                && record.extra.get("providerResume").is_some_and(|previous| {
+                    previous["native_id"] != handle["native_id"]
+                        && previous["sessionId"] != handle["native_id"]
+                })
             {
-                handle
+                return Err(preparation_failure("invalid native session state"));
             }
-            _ => {
+            crate::pi_sessions::validate_resume_file(&handle)
+                .await
+                .map_err(|error| preparation_failure(&error.message))?;
+            Ok(handle)
+        }
+        .await;
+        let persistence = match persistence {
+            Ok(handle) => handle,
+            Err(failure) => {
                 let _ = session.close().await;
-                return Err(DispatchError::internal("Pi preparation failed"));
+                let evidence =
+                    session.startup_failure(&paseo_providers::ProviderError::TaskStopped);
+                return Err(self.startup_error(
+                    &record.provider,
+                    failure.with_evidence(evidence.exit_code, evidence.stderr),
+                ));
             }
         };
-        if crate::pi_sessions::validate_resume_file(&persistence)
-            .await
-            .is_err()
-        {
-            let _ = session.close().await;
-            return Err(DispatchError::internal("Pi preparation failed"));
-        }
         if !fresh
             && record.extra.contains_key("providerResume")
             && let Err(error) = self
@@ -1384,10 +1437,15 @@ impl ProviderRuns {
             );
         }
         crate::durable_timeline::configure_claude_fresh(record, &mut spec).await?;
-        let mut handle = ProviderRegistry::new()
-            .spawn(spec)
-            .await
-            .map_err(|_| DispatchError::internal("Provider startup failed"))?;
+        let mut handle = ProviderRegistry::new().spawn(spec).await.map_err(|error| {
+            self.startup_error(
+                &record.provider,
+                paseo_providers::startup::StartupFailure::codec(
+                    &error,
+                    paseo_providers::startup::StartupStage::Spawn,
+                ),
+            )
+        })?;
         // These codecs reject Send until their actual handshake has completed.
         // Keep ownership of the handle outside timeout so every failure joins
         // process cleanup instead of leaving a detached startup task behind.
@@ -1399,14 +1457,29 @@ impl ProviderRuns {
                     Some(CodecEvent::PersistenceUpdated(resume)) => {
                         persistence = Some(serde_json::to_value(resume).expect("resume handle"));
                     }
-                    _ => return Err(DispatchError::internal("Provider handshake failed")),
+                    Some(CodecEvent::SessionFailed { message }) => return Err(message),
+                    _ => return Err("Provider handshake failed".to_owned()),
                 }
             }
         })
         .await;
         if !matches!(ready, Ok(Ok(()))) {
-            let _ = handle.close().await;
-            return Err(DispatchError::internal("Provider handshake failed"));
+            use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
+            let fallback = match ready {
+                Err(_) => StartupFailure::new(
+                    StartupCategory::Timeout,
+                    StartupStage::Handshake,
+                    "handshake deadline exceeded",
+                ),
+                Ok(Err(message)) => StartupFailure::new(
+                    StartupCategory::Protocol,
+                    StartupStage::Handshake,
+                    &message,
+                ),
+                _ => unreachable!(),
+            };
+            let failure = startup::codec_failure(&mut handle, fallback).await;
+            return Err(self.startup_error(&record.provider, failure));
         }
         if matches!(kind, ProviderKind::Codex | ProviderKind::Claude)
             && record.extra.contains_key("providerResume")

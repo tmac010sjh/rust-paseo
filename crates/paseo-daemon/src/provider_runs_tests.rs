@@ -161,6 +161,34 @@ impl Fixture {
     }
 }
 
+fn assert_startup_error(
+    error: &DispatchError,
+    provider: &str,
+    category: paseo_providers::startup::StartupCategory,
+    stage: paseo_providers::startup::StartupStage,
+) {
+    assert_eq!(error.code, "INTERNAL_ERROR");
+    let diagnostic = error.startup.as_ref().expect("startup evidence retained");
+    uuid::Uuid::parse_str(&diagnostic.correlation_id).unwrap();
+    assert_eq!(diagnostic.provider, provider);
+    assert_eq!(diagnostic.failure.category, category);
+    assert_eq!(diagnostic.failure.stage, stage);
+    assert!(!diagnostic.failure.cause.is_empty());
+    assert_eq!(
+        error.message,
+        format!(
+            "Provider startup failed [{}; correlation_id={}]",
+            category.as_str(),
+            diagnostic.correlation_id
+        )
+    );
+    assert!(
+        !serde_json::to_string(diagnostic)
+            .unwrap()
+            .contains("private fault detail")
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_preparation_waits_for_ready_without_prompt_receipt_or_source_mutation() {
     let fixture = Fixture::new("").await;
@@ -216,10 +244,26 @@ async fn failed_target_preparation_reaps_descendants_and_preserves_source() {
         .agents
         .get(&fixture.agent)
         .unwrap();
-    assert_eq!(
-        fixture.prepare("codex").await.err().unwrap().message,
-        "Provider handshake failed"
+    let error = fixture.prepare("codex").await.err().unwrap();
+    assert_startup_error(
+        &error,
+        "codex",
+        error.startup.as_ref().unwrap().failure.category,
+        paseo_providers::startup::StartupStage::Handshake,
     );
+    // The deliberately malformed frame races the subsequent exit(2): either
+    // originating failure is valid. Only the exit path guarantees code 2;
+    // protocol cleanup can terminate the process before it exits naturally.
+    assert!(matches!(
+        error.startup.as_ref().unwrap().failure.category,
+        paseo_providers::startup::StartupCategory::Exited
+            | paseo_providers::startup::StartupCategory::Protocol
+    ));
+    if error.startup.as_ref().unwrap().failure.category
+        == paseo_providers::startup::StartupCategory::Exited
+    {
+        assert_eq!(error.startup.unwrap().failure.exit_code, Some(2));
+    }
     assert_eq!(fixture.logs("spawn").await.len(), 1);
     assert_eq!(fixture.logs("descendant").await.len(), 1);
     fixture.reaped().await;
@@ -405,10 +449,19 @@ async fn pi_preparation_failures_and_cancellation_reap_processes_and_preserve_so
             task.abort();
             assert!(task.await.err().unwrap().is_cancelled());
         } else {
-            assert_eq!(
-                fixture.prepare_pi().await.err().unwrap().message,
-                "Pi preparation failed"
-            );
+            let error = fixture.prepare_pi().await.err().unwrap();
+            let (category, stage) = if fault == "pi-reject" {
+                (
+                    paseo_providers::startup::StartupCategory::Protocol,
+                    paseo_providers::startup::StartupStage::Handshake,
+                )
+            } else {
+                (
+                    paseo_providers::startup::StartupCategory::Preparation,
+                    paseo_providers::startup::StartupStage::Preparation,
+                )
+            };
+            assert_startup_error(&error, "pi", category, stage);
         }
         assert_eq!(fixture.logs("spawn").await.len(), 1);
         assert_eq!(fixture.logs("descendant").await.len(), 1);
