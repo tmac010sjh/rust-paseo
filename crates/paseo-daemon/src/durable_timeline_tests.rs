@@ -637,7 +637,7 @@ async fn invalid_or_oversized_events_never_enter_durable_history() {
 }
 
 #[tokio::test]
-async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_failing_turn() {
+async fn publish_run_accepts_large_tool_outputs_and_rejects_oversized_without_failing_turn() {
     let (_dir, timeline) = fixture().await;
     let prompt = json!({
         "type": "timeline",
@@ -680,16 +680,21 @@ async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_
             "error": null
         }
     });
-    let committed = timeline
+    // PRD core §5.4: over-budget provider events are refused before the write, so
+    // no truncated canonical row ever reaches storage or a replaying subscriber.
+    let rows_before = timeline
+        .storage
+        .timelines
+        .tail(AGENT, 10)
+        .await
+        .expect("tail")
+        .rows
+        .len();
+    let rejected = timeline
         .publish_run(AGENT, token, huge_tool)
         .await
-        .expect("oversized tool_call must truncate safely instead of failing turn");
-    let out_str = committed["payload"]["event"]["item"]["detail"]["output"]
-        .as_str()
-        .or_else(|| committed["item"]["detail"]["output"].as_str())
-        .expect("truncated string");
-    assert!(out_str.ends_with("...[truncated by rust-paseo]"));
-
+        .expect_err("oversized tool_call must be refused instead of truncated");
+    assert_eq!(rejected.code, "INVALID_REQUEST");
     let rows = timeline
         .storage
         .timelines
@@ -697,7 +702,8 @@ async fn publish_run_accepts_large_tool_outputs_and_truncates_oversized_without_
         .await
         .expect("tail")
         .rows;
-    assert!(rows.len() >= 3);
+    assert_eq!(rows.len(), rows_before, "refused events must not be written");
+    assert!(rows.len() >= 2);
     let mut page = Page::new("tail", None, 10, PAGE_BYTES);
     for row in &rows {
         page.push(row)
