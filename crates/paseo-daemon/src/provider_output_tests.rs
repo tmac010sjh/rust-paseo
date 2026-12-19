@@ -14,6 +14,79 @@ fn tool_output(text: &str) -> Value {
 
 #[tokio::test]
 async fn provider_output_admission_keeps_schema_size_and_run_fences() {
+    assert_admission_invariants().await;
+}
+
+/// Provider-scoped events keep the wider budget, but a single tool result that
+/// still overruns it must be truncated and admitted instead of failing the turn
+/// (PRD core §5.4 / bug-20261216-6fab6f acceptance 2).
+#[tokio::test]
+async fn extreme_provider_tool_output_is_truncated_and_admitted() {
+    let (_home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({ "type":"timeline", "provider":"pi",
+            "item":{"type":"user_message","text":"extreme output"} }),
+            "extreme-output".into(),
+        )
+        .await
+        .unwrap();
+    for (label, text) in [
+        // Far beyond the provider budget in raw bytes.
+        ("8 MiB ascii", "x".repeat(8 * 1024 * 1024)),
+        // Half the character count of the previous case, but every character
+        // expands to two bytes once JSON-escaped.
+        ("escaped", "\\".repeat(PROVIDER_EVENT_BYTES)),
+        // Multi-byte content: the cut must land on a UTF-8 char boundary.
+        ("multibyte", "界🙂\"\\\n".repeat(400_000)),
+    ] {
+        let published = timeline
+            .publish_run(AGENT, token, tool_output(&text))
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {}", error.message));
+        let event = &published["payload"]["event"];
+        assert_eq!(event["item"]["status"], "completed");
+        let content = event["item"]["detail"]["content"]
+            .as_str()
+            .expect("oversized tool result stays a string");
+        assert!(
+            serde_json::to_vec(event).unwrap().len() <= PROVIDER_EVENT_BYTES,
+            "{label}: admitted event must fit the provider budget"
+        );
+        assert!(content.len() < text.len(), "{label}: must be shortened");
+        assert!(
+            content.ends_with("[truncated by rust-paseo]"),
+            "{label}: truncation must be visible"
+        );
+        let prefix = content
+            .strip_suffix("\n...[truncated by rust-paseo]")
+            .expect("marker");
+        assert!(text.starts_with(prefix), "{label}: prefix must be intact");
+        assert!(!prefix.contains('\u{fffd}'), "{label}: no replacement chars");
+    }
+    // The run survives every oversized result and still accepts the next prompt.
+    assert_eq!(
+        timeline
+            .publish_run(AGENT, token, event("after extreme output"))
+            .await
+            .unwrap()["payload"]["event"]["item"]["text"],
+        "after extreme output"
+    );
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_completed","provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    let record = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(record.last_status, "idle");
+    assert!(!record.extra.contains_key("lastError"));
+}
+
+async fn assert_admission_invariants() {
     let (_home, timeline) = fixture().await;
     let token = timeline
         .begin_run(
@@ -39,21 +112,16 @@ async fn provider_output_admission_keeps_schema_size_and_run_fences() {
         "unscoped injection must retain its smaller budget"
     );
     let before = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
-    for invalid in [
-        json!({"type":"fake"}),
-        tool_output(&"x".repeat(paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)),
-        // Fewer characters than the byte budget, but JSON escaping exceeds it.
-        tool_output(&"\\".repeat(PROVIDER_EVENT_BYTES / 2)),
-    ] {
-        assert_eq!(
-            timeline
-                .publish_run(AGENT, token, invalid)
-                .await
-                .unwrap_err()
-                .code,
-            "INVALID_REQUEST"
-        );
-    }
+    // Only genuinely invalid events are refused now: over-budget tool results
+    // are truncated and admitted, so they must not appear here.
+    assert_eq!(
+        timeline
+            .publish_run(AGENT, token, json!({"type":"fake"}))
+            .await
+            .unwrap_err()
+            .code,
+        "INVALID_REQUEST"
+    );
     let after = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
     assert_eq!(before.rows, after.rows);
     timeline
@@ -104,28 +172,22 @@ async fn large_provider_events_page_in_full_from_hot_and_cold_history() {
         .unwrap();
         assert_eq!(wire["message"]["payload"]["event"], output);
         if bytes == PROVIDER_EVENT_BYTES {
+            // One byte past the budget: the next event must fit by truncating
+            // rather than rejecting, and the neighboring rows stay untouched.
             let mut oversized = output.clone();
             let text = oversized["item"]["detail"]["content"].as_str().unwrap();
             oversized["item"]["detail"]["content"] = json!(format!("{text}x"));
-            let before = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
-            assert_eq!(
-                timeline
-                    .publish_run(AGENT, token, oversized)
-                    .await
-                    .unwrap_err()
-                    .code,
-                "INVALID_REQUEST",
-                "one byte past the provider budget must be rejected"
-            );
-            assert_eq!(
-                timeline
-                    .storage
-                    .timelines
-                    .tail(AGENT, 10)
-                    .await
+            let admitted = timeline
+                .publish_run(AGENT, token, oversized)
+                .await
+                .expect("over-budget provider tool result is truncated, not refused");
+            let admitted = &admitted["payload"]["event"];
+            assert!(serde_json::to_vec(admitted).unwrap().len() <= PROVIDER_EVENT_BYTES);
+            assert!(
+                admitted["item"]["detail"]["content"]
+                    .as_str()
                     .unwrap()
-                    .rows,
-                before.rows
+                    .ends_with("\n...[truncated by rust-paseo]")
             );
         }
         timeline

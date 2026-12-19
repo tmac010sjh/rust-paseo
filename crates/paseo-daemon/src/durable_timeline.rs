@@ -26,6 +26,9 @@ const HISTORY_BYTES: usize = 1024 * 1024;
 const PAGE_BYTES: usize = 40 * 1024;
 const TIMELINE_READER_WAIT: Duration = Duration::from_secs(5);
 const EVENT_BYTES: usize = 32 * 1024;
+// Independent child-Agent budget: main already used EVENT_BYTES here, and this
+// keeps sub-agent events bounded without inheriting the provider channel.
+const CHILD_EVENT_BYTES: usize = EVENT_BYTES;
 const PROVIDER_EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
