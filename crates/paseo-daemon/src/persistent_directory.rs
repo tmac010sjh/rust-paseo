@@ -898,6 +898,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn placement_reads_linked_worktree_head_and_handles_detached_head() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        let linked = temp.path().join("linked");
+        std::fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("/usr/bin/git")
+                .args(args)
+                .current_dir(&repo)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        };
+        git(&["init", "-b", "main"]);
+        git(&[
+            "-c",
+            "user.name=Regression",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "initial",
+        ]);
+        git(&[
+            "worktree",
+            "add",
+            "-b",
+            "worker/timeout",
+            linked.to_str().unwrap(),
+        ]);
+        let home = tempfile::tempdir().unwrap();
+        let directory = PersistentDirectory::new(
+            Storage::open(home.path()).await.unwrap(),
+            GitService::default(),
+        );
+        let (_, is_git, branch, main_repo) = directory.placement(&linked).await.unwrap();
+        assert!(is_git);
+        assert_eq!(branch.as_deref(), Some("worker/timeout"));
+        assert_eq!(main_repo.as_deref(), repo.to_str());
+        let workspace = directory
+            .create_workspace(&json!({
+                "source": {"kind": "directory", "path": linked},
+            }))
+            .await
+            .unwrap();
+        assert_eq!(workspace["name"], "worker/timeout");
+        assert_eq!(workspace["workspaceKind"], "worktree");
+
+        git(&["-C", linked.to_str().unwrap(), "checkout", "--detach"]);
+        let (_, _, branch, _) = directory.placement(&linked).await.unwrap();
+        assert_eq!(branch, None);
+        assert_eq!(git_head_branch(&temp.path().join("missing")).await, None);
+    }
+
+    #[tokio::test]
     async fn placement_uses_head_branch_even_when_git_status_fails() {
         let temp = tempfile::tempdir().unwrap();
         let repo = temp.path().join("repo");
