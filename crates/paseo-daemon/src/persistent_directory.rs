@@ -959,6 +959,6 @@ mod tests {
             Some(repo.to_str().unwrap())
         );
         assert_eq!(workspace["workspaceKind"], "local_checkout");
-        assert_eq!(workspace["name"], "repo");
+        assert_eq!(workspace["name"], "main");
     }
 }
