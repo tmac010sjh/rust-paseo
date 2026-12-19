@@ -398,6 +398,8 @@ async fn tool_output_at_incident_sizes_keeps_the_run_alive() {
     for (label, bytes, verbatim) in [
         ("40 KB", 40 * 1024, true),
         ("256 KB", 256 * 1024, true),
+        ("512 KB", 512 * 1024, true),
+        ("1 MiB", 1024 * 1024, true),
         ("2 MB", 2 * 1024 * 1024, false),
     ] {
         let (_home, timeline) = fixture().await;
@@ -522,6 +524,53 @@ async fn unknown_detail_payload_is_truncated_instead_of_refused() {
         timeline.storage.agents.get(AGENT).unwrap().last_status,
         "idle"
     );
+}
+
+/// A structured error can be huge even when every individual value is small.
+/// Keep its object shape and a visible marker instead of allowing it to fail the
+/// provider turn after the detail fallback has already run.
+#[tokio::test]
+async fn oversized_structured_tool_error_is_truncated_and_admitted() {
+    let (_home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"structured error"}}),
+            "structured-error".into(),
+        )
+        .await
+        .unwrap();
+    let error: serde_json::Map<String, Value> = (0..120_000)
+        .map(|index| (format!("field-{index}"), json!(index)))
+        .collect();
+    let oversized_event = json!({"type":"timeline","provider":"pi","item":{
+        "type":"tool_call","callId":"structured-error","name":"codemode",
+        "status":"failed","detail":{"type":"unknown","input":{},"output":{}},
+        "error":error
+    }});
+    assert!(DurableTimeline::encoded_len(&oversized_event) > PROVIDER_EVENT_BYTES);
+    let admitted = timeline
+        .publish_run(AGENT, token, oversized_event)
+        .await
+        .expect("structured tool error must be admitted");
+    let admitted = &admitted["payload"]["event"];
+    assert!(DurableTimeline::encoded_len(admitted) <= PROVIDER_EVENT_BYTES);
+    assert_eq!(
+        admitted["item"]["error"]["message"],
+        TRUNC_SUFFIX.trim_start()
+    );
+    timeline
+        .publish_run(AGENT, token, event("after structured error"))
+        .await
+        .unwrap();
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_completed","provider":"pi"}),
+        )
+        .await
+        .unwrap();
 }
 
 /// Acceptance 3: `lastError` must carry the provider's real cause, even when the

@@ -693,6 +693,30 @@ impl DurableTimeline {
         Self::shrink_strings(event, target.min(8 * 1024), &mut changed);
     }
 
+    /// Last resort for a pathological structured tool error: retain the error's
+    /// JSON shape while replacing an unbounded object/array with a visible marker.
+    fn collapse_tool_error(event: &mut Value) {
+        let Some(error) = event
+            .get_mut("item")
+            .and_then(Value::as_object_mut)
+            .and_then(|item| item.get_mut("error"))
+        else {
+            return;
+        };
+        let error_bytes = Self::encoded_len(error);
+        let replacement = match error {
+            Value::String(text) if text.len() > 8 * 1024 => {
+                Value::String(Self::truncate_utf8(text, 8 * 1024))
+            }
+            Value::Array(_) if error_bytes > 8 * 1024 => json!([TRUNC_SUFFIX.trim_start()]),
+            Value::Object(_) if error_bytes > 8 * 1024 => {
+                json!({"message": TRUNC_SUFFIX.trim_start()})
+            }
+            _ => return,
+        };
+        *error = replacement;
+    }
+
     /// Admit an oversized provider/child event by truncating it instead of
     /// failing the turn. A single tool result larger than the channel budget is
     /// shortened on a UTF-8 boundary and stays visible via its marker
@@ -726,6 +750,9 @@ impl DurableTimeline {
             elements = (elements / 4).max(4);
         }
         Self::collapse_tool_detail(&mut event, target);
+        if Self::encoded_len(&event) > target {
+            Self::collapse_tool_error(&mut event);
+        }
         event
     }
 
