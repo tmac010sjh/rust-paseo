@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PRD: docs/prd/rust-paseo-core.md §5.4 (bug-20261216-a3a006).
+// PRD: docs/prd/rust-paseo-core.md §5.4–5.5 (a3a006 / f1e487).
 // Caller-specified binary, temporary home, random port, synthetic history only.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -15,10 +15,10 @@ const binary = process.argv[2];
 const expectedCode = Number(process.argv[3] ?? 0);
 const resultPath = process.argv[4];
 const fixture = process.argv[5] ?? 'small';
-assert.ok(binary, 'usage: node scripts/test_logs_timeline_limit.mjs <binary> [expected-exit=0] [result.json] [fixture=small|pagination]');
+assert.ok(binary, 'usage: node scripts/test_logs_timeline_limit.mjs <binary> [expected-exit=0] [result.json] [fixture=small|pagination|transitive|boundaries]');
 assert.ok([0, 1].includes(expectedCode), 'expected-exit must be 0 or 1');
-assert.ok(['small', 'pagination'].includes(fixture), 'fixture must be small or pagination');
-assert.ok(fixture === 'small' || expectedCode === 0, 'pagination fixture requires a fixed binary');
+assert.ok(['small', 'pagination', 'transitive', 'boundaries'].includes(fixture), 'unknown fixture');
+assert.ok(!['pagination', 'boundaries'].includes(fixture) || expectedCode === 0, 'pagination and boundaries fixtures require expected-exit 0');
 const agent = '00000000-0000-4000-8000-000000000618';
 const home = await mkdtemp(join(tmpdir(),'logs-a3a006-'));
 const env = {HOME:home,PATH:'/usr/bin:/bin'};
@@ -59,7 +59,7 @@ async function call(ws,message) {
     ws.off('error',onError);
   }
 }
-try {
+async function verify() {
   daemon=command('daemon','start','--foreground','--listen','127.0.0.1:0','--json');
   exited=once(daemon,'exit'); daemon.stderr.resume(); daemon.stdout.resume();
   const until=Date.now()+10000;let instance;
@@ -80,14 +80,26 @@ try {
   assert.equal(created.type,'agent.create.response');
   const message=i=>({type:'assistant_message',messageId:`message-${i}`,text:`log-${i}`});
   const tool={type:'tool_call',callId:'interleaved-tool',name:'shell',detail:{type:'shell',command:'true'},status:'running',error:null};
-  const prefix = fixture === 'small' ? 5 : 430;
-  const span = fixture === 'small' ? 22 : 220;
+  const prefix = fixture === 'pagination' ? 430 : fixture === 'transitive' ? 7 : 5;
+  const span = fixture === 'pagination' ? 220 : fixture === 'transitive' ? 23 : 22;
   const olderPlugin = {type:'plugin',pluginId:'external',id:'older-plugin',kind:'test',version:1,data:'running'};
   const items=Array.from({length:prefix},(_,i)=>message(i+1));
-  items.push(tool,...Array.from({length:span-1},(_,i)=>message(i+prefix+1)),{...tool,status:'completed'});
-  if (fixture === 'pagination') items.unshift(olderPlugin);
-  const expected = items.slice(0,-1);
-  expected[prefix + (fixture === 'pagination' ? 1 : 0)] = items.at(-1);
+  let expected;
+  if (fixture === 'transitive') {
+    // Same two overlapping lifecycles as timeline_projection_tests.rs:
+    // A spans 8..24, B spans 16..32; 32 sources -> 30 projected items.
+    const a = {...tool, callId:'a'}, b = {...tool, callId:'b'};
+    const messages = (start, end) => Array.from({length:end-start+1},(_,i)=>message(start+i));
+    items.push(a,...messages(8,14),b,...messages(15,21),{...a,status:'completed'},
+      ...messages(22,28),{...b,status:'completed'});
+    expected = [...items.slice(0,prefix),{...a,status:'completed'},...messages(8,14),
+      {...b,status:'completed'},...messages(15,28)];
+  } else {
+    items.push(tool,...Array.from({length:span-1},(_,i)=>message(i+prefix+1)),{...tool,status:'completed'});
+    if (fixture === 'pagination') items.unshift(olderPlugin);
+    expected = items.slice(0,-1);
+    expected[prefix + (fixture === 'pagination' ? 1 : 0)] = items.at(-1);
+  }
   await mkdir(join(home,'timelines'),{recursive:true});
   await writeFile(join(home,'timelines',`${agent}.jsonl`),items.map((item,i)=>JSON.stringify({seq:i+1,provider:'pi',timestamp:'2026-12-16T00:00:00Z',item})+'\n').join(''));
   let requestId=0;
@@ -108,13 +120,53 @@ try {
     assert.equal(result.stderr,'');
     return JSON.parse(result.stdout).items;
   };
+  if (fixture === 'boundaries') {
+    const counts = [0, 1, 17, 18, 19, 201];
+    const cases = [];
+    for (const [caseIndex, count] of counts.entries()) {
+      const boundaryAgent = `00000000-0000-4000-8000-${String(0x620 + caseIndex).padStart(12, '0')}`;
+      const createdBoundary = await call(socket,{type:'agent.create.request',requestId:`create-${caseIndex}`,agentId:boundaryAgent,config:{provider:'pi',cwd:home}});
+      assert.equal(createdBoundary.type,'agent.create.response');
+      const expectedItems = Array.from({length:count},(_,index)=>message(index+1));
+      await writeFile(join(home,'timelines',`${boundaryAgent}.jsonl`),expectedItems.map((item,index)=>JSON.stringify({seq:index+1,provider:'pi',timestamp:'2026-12-16T00:00:00Z',item})+'\n').join(''));
+      const tailPage = await call(socket,{type:'fetch_agent_timeline_request',requestId:`boundary-page-${caseIndex}`,agentId:boundaryAgent,projection:'projected',direction:'tail',limit:18});
+      assert.equal(tailPage.type,'fetch_agent_timeline_response');
+      assert.equal(tailPage.payload.entries.length,Math.min(18,count));
+      const text = await invoke('logs',boundaryAgent,'--tail','18');
+      assert.equal(text.code,0,`text tail count=${count}: ${text.stderr}`);
+      assert.equal(text.stderr,'');
+      const expectedTail = expectedItems.slice(-18);
+      assert.deepEqual(text.stdout.trimEnd() ? text.stdout.trimEnd().split('\n') : [],expectedTail.map(item=>item.text));
+      const jsonOutput = await invoke('logs',boundaryAgent,'--json','--tail','18');
+      assert.equal(jsonOutput.code,0,`JSON tail count=${count}: ${jsonOutput.stderr}`);
+      assert.equal(jsonOutput.stderr,'');
+      const snapshot = JSON.parse(jsonOutput.stdout);
+      assert.equal(snapshot.agentId,boundaryAgent);
+      assert.deepEqual(snapshot.items,expectedTail);
+      cases.push({source_rows:count,response_entries:tailPage.payload.entries.length,displayed_items:snapshot.items.length,text_exit:text.code,json_exit:jsonOutput.code,latest_items_match:true});
+    }
+    const summary={binary,fixture,expected_exit:expectedCode,requested_limit:18,cases,all_text_and_json_pass:true,deployment:'foreground single binary; temporary home; random loopback TCP port'};
+    if(resultPath) await writeFile(resultPath,JSON.stringify(summary,null,2)+'\n');
+    console.log(JSON.stringify(summary));
+    return;
+  }
   const p=await timeline({direction:'tail',limit:18});
   assert.equal(p.entries.length,span);
   const result=await invoke('logs',agent,'--tail','18');
   assert.equal(result.code,expectedCode);
+  let displayedItems = 0;
   if(expectedCode===0) {
     assert.equal(result.stderr,'');
-    assert.deepEqual(result.stdout.trimEnd().split('\n'),expected.slice(-18).map(item=>item.text));
+    const snapshotItems = await snapshot(18);
+    assert.deepEqual(snapshotItems,expected.slice(-18));
+    displayedItems = snapshotItems.length;
+    const lines = result.stdout.trimEnd().split('\n');
+    const expectedTail = expected.slice(-18);
+    assert.equal(lines.length,expectedTail.length);
+    expectedTail.forEach((item,index) => {
+      if (typeof item.text === 'string') assert.equal(lines[index],item.text);
+      else assert.deepEqual(JSON.parse(lines[index]),item);
+    });
   } else {
     assert.match(result.stderr,/Timeline returned more entries than requested/);
     assert.equal(result.stdout,'');
@@ -157,9 +209,12 @@ try {
     assert.deepEqual(chunks.flat(),expected,'concurrent updates retain stable anchors without duplicates or omissions');
     assert.deepEqual(await snapshot(null),[...expected,...appended]);
   }
-  const summary={binary,fixture,expected_exit:expectedCode,actual_exit:result.code,requested_limit:18,actual_entries:p.entries.length,start_seq:p.startCursor.seq,end_seq:p.endCursor.seq,stdout_lines:result.stdout.trimEnd()?result.stdout.trimEnd().split('\n').length:0,stderr:result.stderr.trim(),source_rows:items.length,projected_items:expected.length,pagination_cases:paginationCases.map(tail=>tail??'all'),concurrent_pages:concurrentPages,concurrent_appends:concurrentPages?concurrentPages-1:0,old_entry_updated:concurrentPages>0,deployment:'foreground single binary; temporary home; random loopback TCP port'};
+  const summary={binary,fixture,expected_exit:expectedCode,actual_exit:result.code,requested_limit:18,actual_entries:p.entries.length,start_seq:p.startCursor.seq,end_seq:p.endCursor.seq,displayed_items:displayedItems,stdout_lines:result.stdout.trimEnd()?result.stdout.trimEnd().split('\n').length:0,stderr:result.stderr.trim(),source_rows:items.length,projected_items:expected.length,pagination_cases:paginationCases.map(tail=>tail??'all'),concurrent_pages:concurrentPages,concurrent_appends:concurrentPages?concurrentPages-1:0,old_entry_updated:concurrentPages>0,deployment:'foreground single binary; temporary home; random loopback TCP port'};
   if (resultPath) await writeFile(resultPath,JSON.stringify(summary,null,2)+'\n');
   console.log(JSON.stringify(summary));
+}
+try {
+  await verify();
 } finally {
   if(socket)socket.terminate();
   if(daemon && daemon.exitCode===null) {

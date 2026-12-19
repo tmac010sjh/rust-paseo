@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 const MAX_SAFE_SEQ: u64 = 9_007_199_254_740_991;
 
 #[cfg(test)]
+#[path = "timeline_projection_tests.rs"]
+mod projection_tests;
+#[cfg(test)]
 #[path = "timeline_tests.rs"]
 mod tests;
 
