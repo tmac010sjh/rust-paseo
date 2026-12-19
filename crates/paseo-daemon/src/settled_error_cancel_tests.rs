@@ -23,7 +23,7 @@
 use crate::dispatch::SessionDispatcher;
 use crate::durable_timeline::DurableTimeline;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 const AGENT: &str = "00000000-0000-4000-8000-000000002232";
 const FAILURE: &str = "om API error (403): insufficient balance";
@@ -71,7 +71,7 @@ async fn fail_one_turn(timeline: &DurableTimeline) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_of_a_settled_error_session_keeps_the_error_and_archival_preserves_it() {
-    let (_home, _cwd, dispatcher) = fixture().await;
+    let (home, _cwd, dispatcher) = fixture().await;
     fail_one_turn(dispatcher.timeline_for_test().as_ref()).await;
 
     let errored = call(
@@ -82,20 +82,32 @@ async fn stop_of_a_settled_error_session_keeps_the_error_and_archival_preserves_
     assert_eq!(errored["agent"]["status"], "error", "{errored}");
     assert_eq!(errored["agent"]["lastError"], json!(FAILURE), "{errored}");
 
-    // The pipeline stops the failing session before archiving it. No turn is
-    // running at this point, so the stop must not touch the settled lifecycle.
-    let stopped = call(
-        &dispatcher,
-        json!({"type":"cancel_agent_request","requestId":"stop","agentId":AGENT}),
-    )
-    .await;
-    assert_eq!(stopped["agent"]["status"], "error", "{stopped}");
+    // The pipeline stops the failing session before archiving it. Repeated stop
+    // requests must not mutate any settled field or publish a false cancellation.
     let record = dispatcher.storage().agents.get(AGENT).unwrap();
-    assert_eq!(
-        record.last_status, "error",
-        "a stop without a running turn rewrote the settled error"
+    let state = dispatcher.manager().get(AGENT).await.unwrap();
+    let mut live = dispatcher
+        .timeline_for_test()
+        .subscribe(AGENT, None)
+        .await
+        .unwrap();
+    for request_id in ["stop", "stop-again"] {
+        let stopped = call(
+            &dispatcher,
+            json!({"type":"cancel_agent_request","requestId":request_id,"agentId":AGENT}),
+        )
+        .await;
+        assert_eq!(stopped["agent"]["status"], "error", "{stopped}");
+        assert_eq!(dispatcher.storage().agents.get(AGENT).unwrap(), record);
+        assert_eq!(dispatcher.manager().get(AGENT).await.unwrap(), state);
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(30), live.recv())
+            .await
+            .is_err(),
+        "stopping a settled failure published an unexpected event"
     );
-    assert_eq!(record.extra["lastError"], json!(FAILURE));
+    drop(live);
 
     let archived = call(
         &dispatcher,
@@ -114,32 +126,36 @@ async fn stop_of_a_settled_error_session_keeps_the_error_and_archival_preserves_
     assert_eq!(record.last_status, "error");
     assert_eq!(record.extra["lastError"], json!(FAILURE));
 
-    // Clearing the archive marker through the resume path surfaces the failure
-    // again; it must never look like a finished, silent `idle` session.
-    let storage = dispatcher.storage().clone();
-    storage
-        .agents
-        .update(AGENT, |record| {
-            record.archived_at = None;
-            Ok(())
-        })
-        .await
-        .unwrap();
-    dispatcher.manager().unarchive(AGENT).await.unwrap();
+    // Reopen the actual storage before using the public resume path; both the
+    // archived lifecycle and failure detail must survive daemon recovery.
+    dispatcher.shutdown().await;
+    drop(dispatcher);
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let recovered = call(
+        &dispatcher,
+        json!({"type":"fetch_agent_request","requestId":"recovered","agentId":AGENT}),
+    )
+    .await;
+    assert_eq!(recovered["agent"]["status"], "closed", "{recovered}");
+    assert_eq!(recovered["agent"]["archivedAt"], json!(archived_at));
+    assert_eq!(dispatcher.storage().agents.get(AGENT).unwrap(), record);
     let resumed = call(
         &dispatcher,
-        json!({"type":"fetch_agent_request","requestId":"resumed","agentId":AGENT}),
+        json!({"type":"resume_agent_request","requestId":"resume",
+            "handle":{"provider":"pi","sessionId":AGENT}}),
     )
     .await;
     assert_eq!(resumed["agent"]["status"], "error", "{resumed}");
     assert_eq!(resumed["agent"]["lastError"], json!(FAILURE), "{resumed}");
+    assert_eq!(resumed["agent"]["archivedAt"], Value::Null);
+    dispatcher.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_of_a_running_session_still_settles_idle_and_publishes_the_cancel() {
     let (_home, _cwd, dispatcher) = fixture().await;
     let timeline = dispatcher.timeline_for_test();
-    let _token = timeline
+    let token = timeline
         .begin_run(
             AGENT,
             json!({"type":"timeline","provider":"pi","turnId":"live-turn",
@@ -148,15 +164,75 @@ async fn stop_of_a_running_session_still_settles_idle_and_publishes_the_cancel()
         )
         .await
         .unwrap();
+    let mut live = timeline.subscribe(AGENT, None).await.unwrap();
     let stopped = call(
         &dispatcher,
         json!({"type":"cancel_agent_request","requestId":"stop-live","agentId":AGENT}),
     )
     .await;
     assert_eq!(stopped["agent"]["status"], "idle", "{stopped}");
-    // The cancel fence survives: the interrupted turn can no longer commit output,
-    // and a queued follow-up is accepted afterwards.
+    let canceled = tokio::time::timeout(Duration::from_secs(2), live.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        canceled["payload"]["event"],
+        json!({"type":"turn_canceled","provider":"pi","reason":"aborted","turnId":"live-turn"})
+    );
+    timeline.cancel_run(AGENT).await.unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(30), live.recv())
+            .await
+            .is_err(),
+        "repeated stop published a second cancellation"
+    );
+
+    // The cancel fence survives: the interrupted turn cannot commit either
+    // output or completion, including after a fresh generation has started.
+    let fresh = timeline
+        .begin_run(
+            AGENT,
+            json!({"type":"timeline","provider":"pi","turnId":"fresh-turn",
+                "item":{"type":"user_message","text":"retry","clientMessageId":"retry"}}),
+            "fresh-turn".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        timeline
+            .publish_run(
+                AGENT,
+                token,
+                json!({"type":"timeline","provider":"pi",
+                "item":{"type":"assistant_message","text":"stale output"}})
+            )
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert_eq!(
+        timeline
+            .finish_run(
+                AGENT,
+                token,
+                json!({"type":"turn_completed","provider":"pi"})
+            )
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    timeline
+        .finish_run(
+            AGENT,
+            fresh,
+            json!({"type":"turn_completed","provider":"pi","turnId":"fresh-turn"}),
+        )
+        .await
+        .unwrap();
     let record = dispatcher.storage().agents.get(AGENT).unwrap();
     assert_eq!(record.last_status, "idle");
     assert_eq!(record.extra.get("lastError"), None);
+    dispatcher.shutdown().await;
 }
