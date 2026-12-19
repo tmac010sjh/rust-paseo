@@ -41,6 +41,8 @@ pub mod provider_runs;
 mod provider_startup_tests;
 mod queue_observations;
 mod resource_locks;
+#[cfg(all(test, target_os = "linux"))]
+mod restart_inspect_tests;
 pub mod server;
 mod session_context;
 mod sharded;
