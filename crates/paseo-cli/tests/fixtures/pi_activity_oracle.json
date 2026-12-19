@@ -1,0 +1,197 @@
+{
+  "reference": "@getpaseo/server v0.21.0 curateProjectedActivityEntries",
+  "vectors": [
+    {
+      "item": {
+        "type": "user_message",
+        "text": "  prompt  "
+      },
+      "text": "[User] prompt"
+    },
+    {
+      "item": {
+        "type": "assistant_message",
+        "text": "  answer  "
+      },
+      "text": "answer"
+    },
+    {
+      "item": {
+        "type": "reasoning",
+        "text": "  thinking  "
+      },
+      "text": "[Thought] thinking"
+    },
+    {
+      "item": {
+        "type": "error",
+        "message": "stream interrupted"
+      },
+      "text": "[Error] stream interrupted"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "bash",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "shell",
+          "command": "printf\n  ok",
+          "cwd": null,
+          "exitCode": 0,
+          "output": "ok"
+        }
+      },
+      "text": "[Shell] printf ok"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "read",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "read",
+          "filePath": "src/main.rs"
+        }
+      },
+      "text": "[Read] src/main.rs"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "edit",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "edit",
+          "filePath": "src/main.rs"
+        }
+      },
+      "text": "[Edit] src/main.rs"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "write",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "write",
+          "filePath": "src/main.rs"
+        }
+      },
+      "text": "[Write] src/main.rs"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "codemode",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {},
+          "output": null
+        }
+      },
+      "text": "[Codemode]"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "mcp__agy_fast__batch_search",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {
+            "pattern": "x"
+          },
+          "output": null
+        }
+      },
+      "text": "[mcp__agy_fast__batch_search] {\"pattern\":\"x\"}"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "agent_message",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {},
+          "output": null
+        },
+        "agentMessage": {
+          "event": "message",
+          "sender": {
+            "id": "sender",
+            "title": "Peer"
+          },
+          "text": " hello "
+        }
+      },
+      "text": "[Message received] Peer\nhello"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "custom-tool",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {},
+          "output": null
+        }
+      },
+      "text": "[Custom tool]"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "task",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "unknown",
+          "input": {},
+          "output": null
+        },
+        "metadata": {
+          "subAgentActivity": "running locally"
+        }
+      },
+      "text": "[Task] running locally"
+    },
+    {
+      "item": {
+        "type": "tool_call",
+        "callId": "offline",
+        "name": "bash",
+        "status": "completed",
+        "error": null,
+        "detail": {
+          "type": "shell",
+          "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "cwd": null,
+          "exitCode": 0,
+          "output": "ok"
+        }
+      },
+      "text": "[Shell] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+    }
+  ]
+}

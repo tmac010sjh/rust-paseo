@@ -1,6 +1,9 @@
 //! PRD: docs/prd/bug-20261216-b85087-logs-tail.md.
 //! Real daemon + CLI regressions using only temporary homes and loopback port 0.
-use paseo_cli::timeline::{HistoryReader, Page, logs_snapshot};
+use paseo_cli::{
+    activity,
+    timeline::{HistoryReader, Page, logs_snapshot},
+};
 use paseo_daemon::{
     auth::LocalCredential,
     dispatch::SessionDispatcher,
@@ -23,6 +26,17 @@ fn oracle() -> Value {
 fn notification(n: usize) -> Value {
     json!({"timestamp":"2026-12-16T11:15:00.000Z", "provider":"pi",
         "item":{"type":"notification","level":"info","message":format!("notice-{n}")}})
+}
+fn watchdog_activity_rows() -> Vec<Value> {
+    vec![
+        json!({"timestamp":"2026-12-19T08:00:00.000Z", "provider":"pi",
+            "item":{"type":"user_message","text":"continue round","messageId":"message-1","clientMessageId":"client-1"}}),
+        json!({"timestamp":"2026-12-19T08:00:01.000Z", "provider":"pi",
+            "item":{"type":"tool_call","callId":"call-1","name":"bash","status":"completed",
+                "detail":{"type":"shell","command":"cargo test -p paseo-cli"},"error":null}}),
+        json!({"timestamp":"2026-12-19T08:00:02.000Z", "provider":"pi",
+            "item":{"type":"reasoning","text":"waiting for the command"}}),
+    ]
 }
 
 struct Fixture {
@@ -143,25 +157,11 @@ async fn incident_tail_18_succeeds_for_json_and_agent_swarm_text_consumers() {
     let lines: Vec<_> = actual.lines().collect();
     let expected: Vec<_> = items[items.len() - 18..]
         .iter()
-        .map(|item| {
-            item["text"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| item.to_string())
-        })
+        .map(activity::format_item)
         .collect();
-    // Object key ordering does not affect the supervisor's line-oriented consumption.
-    assert_eq!(lines.len(), expected.len());
-    for (line, expected) in lines.into_iter().zip(expected) {
-        if expected.starts_with('{') {
-            assert_eq!(
-                serde_json::from_str::<Value>(line).unwrap(),
-                serde_json::from_str::<Value>(&expected).unwrap()
-            );
-        } else {
-            assert_eq!(line, expected);
-        }
-    }
+    assert_eq!(lines, expected);
+    assert!(lines.iter().any(|line| line.starts_with("[Shell]")));
+    assert!(lines.iter().all(|line| !line.trim_start().starts_with('{')));
     if let Ok(source) = std::env::var("PASEO_AGENT_SWARM_SOURCE") {
         let output = Command::new("python3")
             .arg(concat!(
@@ -185,6 +185,29 @@ async fn incident_tail_18_succeeds_for_json_and_agent_swarm_text_consumers() {
         );
         assert_eq!(String::from_utf8(output.stdout).unwrap(), actual);
     }
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn plain_logs_emit_activity_labels_for_watchdog_tool_detection() {
+    let f = Fixture::new(&watchdog_activity_rows()).await;
+    let output = f.command(&["logs", AGENT, "--tail", "3"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        vec![
+            "[User] continue round",
+            "[Shell] cargo test -p paseo-cli",
+            "[Thought] waiting for the command",
+        ]
+    );
+    assert!(!text.contains("\"tool_call\""));
     f.server.shutdown().await.unwrap();
 }
 
@@ -273,9 +296,12 @@ async fn coverage_expansion_at_200_row_boundary_pages_without_duplicates_or_omis
                 let dispatcher = f.dispatcher.clone();
                 let writer = tokio::spawn(async move {
                     for n in 1..=12 {
-                        let response = dispatcher.dispatch(json!({"type":"agent.timeline.append", "requestId":format!("append-{n}"),
-                            "agentId":AGENT,"item":notification(1000+n)["item"]})).await;
-                        assert_eq!(response["type"], "agent.timeline.appended", "{response}");
+                        let response = dispatcher.dispatch(json!({"type":"agent.timeline.append.request", "requestId":format!("append-{n}"),
+                            "agentId":AGENT,"item":{"type":"plugin","id":format!("new-{n}"),"pluginId":"test","kind":"test","version":1,"data":n}})).await;
+                        assert_eq!(
+                            response["type"], "agent.timeline.append.response",
+                            "{response}"
+                        );
                         tokio::task::yield_now().await;
                     }
                 });

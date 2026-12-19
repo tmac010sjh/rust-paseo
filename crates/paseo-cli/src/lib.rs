@@ -1,5 +1,6 @@
 //! CLI-owned contracts, independent of the daemon wire schema.
 //! See docs/prd/rp-3c-rust-cli.md for the pre-research integration boundary.
+pub mod activity;
 pub mod args;
 pub mod client;
 pub mod execute;

@@ -1190,11 +1190,12 @@ fn print_log(item: &Value, global: &GlobalArgs, filter: Option<&str>) -> Result<
     }
     let text = if global.effective_format() == Format::Json {
         item.to_string()
-    } else if let Some(text) = item["text"].as_str() {
-        text.to_owned()
     } else {
-        item.to_string()
+        crate::activity::format_item(item)
     };
+    if text.is_empty() {
+        return Ok(());
+    }
     writeln!(std::io::stdout().lock(), "{text}")
         .map_err(|_| CliError::new("OUTPUT_FAILED", "Cannot write log output"))
 }
