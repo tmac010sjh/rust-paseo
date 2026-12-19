@@ -879,6 +879,18 @@ mod tests {
         let storage = Storage::open(home.path()).await.unwrap();
         let directory = PersistentDirectory::new(storage, git);
 
+        // This is the failure mode of the old placement implementation: the
+        // optional status lookup can consume the whole request deadline.
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(100),
+                directory.git.status(&repo),
+            )
+            .await
+            .is_err(),
+            "the controlled status command must reproduce the old timeout"
+        );
+
         let workspace = tokio::time::timeout(
             std::time::Duration::from_millis(500),
             directory.create_workspace(&json!({
