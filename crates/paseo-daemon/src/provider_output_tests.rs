@@ -14,6 +14,82 @@ fn tool_output(text: &str) -> Value {
 
 #[tokio::test]
 async fn provider_output_admission_keeps_schema_size_and_run_fences() {
+    assert_admission_invariants().await;
+}
+
+/// Provider-scoped events keep the wider budget, but a single tool result that
+/// still overruns it must be truncated and admitted instead of failing the turn
+/// (PRD core §5.4 / bug-20261216-6fab6f acceptance 2).
+#[tokio::test]
+async fn extreme_provider_tool_output_is_truncated_and_admitted() {
+    let (_home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({ "type":"timeline", "provider":"pi",
+            "item":{"type":"user_message","text":"extreme output"} }),
+            "extreme-output".into(),
+        )
+        .await
+        .unwrap();
+    for (label, text) in [
+        // Far beyond the provider budget in raw bytes.
+        ("8 MiB ascii", "x".repeat(8 * 1024 * 1024)),
+        // Half the character count of the previous case, but every character
+        // expands to two bytes once JSON-escaped.
+        ("escaped", "\\".repeat(PROVIDER_EVENT_BYTES)),
+        // Multi-byte content: the cut must land on a UTF-8 char boundary.
+        ("multibyte", "界🙂\"\\\n".repeat(400_000)),
+    ] {
+        let published = timeline
+            .publish_run(AGENT, token, tool_output(&text))
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {}", error.message));
+        let event = &published["payload"]["event"];
+        assert_eq!(event["item"]["status"], "completed");
+        let content = event["item"]["detail"]["content"]
+            .as_str()
+            .expect("oversized tool result stays a string");
+        assert!(
+            serde_json::to_vec(event).unwrap().len() <= PROVIDER_EVENT_BYTES,
+            "{label}: admitted event must fit the provider budget"
+        );
+        assert!(content.len() < text.len(), "{label}: must be shortened");
+        assert!(
+            content.ends_with("[truncated by rust-paseo]"),
+            "{label}: truncation must be visible"
+        );
+        let prefix = content
+            .strip_suffix("\n...[truncated by rust-paseo]")
+            .expect("marker");
+        assert!(text.starts_with(prefix), "{label}: prefix must be intact");
+        assert!(
+            !prefix.contains('\u{fffd}'),
+            "{label}: no replacement chars"
+        );
+    }
+    // The run survives every oversized result and still accepts the next prompt.
+    assert_eq!(
+        timeline
+            .publish_run(AGENT, token, event("after extreme output"))
+            .await
+            .unwrap()["payload"]["event"]["item"]["text"],
+        "after extreme output"
+    );
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_completed","provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    let record = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(record.last_status, "idle");
+    assert!(!record.extra.contains_key("lastError"));
+}
+
+async fn assert_admission_invariants() {
     let (_home, timeline) = fixture().await;
     let token = timeline
         .begin_run(
@@ -39,21 +115,16 @@ async fn provider_output_admission_keeps_schema_size_and_run_fences() {
         "unscoped injection must retain its smaller budget"
     );
     let before = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
-    for invalid in [
-        json!({"type":"fake"}),
-        tool_output(&"x".repeat(paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES)),
-        // Fewer characters than the byte budget, but JSON escaping exceeds it.
-        tool_output(&"\\".repeat(PROVIDER_EVENT_BYTES / 2)),
-    ] {
-        assert_eq!(
-            timeline
-                .publish_run(AGENT, token, invalid)
-                .await
-                .unwrap_err()
-                .code,
-            "INVALID_REQUEST"
-        );
-    }
+    // Only genuinely invalid events are refused now: over-budget tool results
+    // are truncated and admitted, so they must not appear here.
+    assert_eq!(
+        timeline
+            .publish_run(AGENT, token, json!({"type":"fake"}))
+            .await
+            .unwrap_err()
+            .code,
+        "INVALID_REQUEST"
+    );
     let after = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
     assert_eq!(before.rows, after.rows);
     timeline
@@ -104,28 +175,22 @@ async fn large_provider_events_page_in_full_from_hot_and_cold_history() {
         .unwrap();
         assert_eq!(wire["message"]["payload"]["event"], output);
         if bytes == PROVIDER_EVENT_BYTES {
+            // One byte past the budget: the next event must fit by truncating
+            // rather than rejecting, and the neighboring rows stay untouched.
             let mut oversized = output.clone();
             let text = oversized["item"]["detail"]["content"].as_str().unwrap();
             oversized["item"]["detail"]["content"] = json!(format!("{text}x"));
-            let before = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
-            assert_eq!(
-                timeline
-                    .publish_run(AGENT, token, oversized)
-                    .await
-                    .unwrap_err()
-                    .code,
-                "INVALID_REQUEST",
-                "one byte past the provider budget must be rejected"
-            );
-            assert_eq!(
-                timeline
-                    .storage
-                    .timelines
-                    .tail(AGENT, 10)
-                    .await
+            let admitted = timeline
+                .publish_run(AGENT, token, oversized)
+                .await
+                .expect("over-budget provider tool result is truncated, not refused");
+            let admitted = &admitted["payload"]["event"];
+            assert!(serde_json::to_vec(admitted).unwrap().len() <= PROVIDER_EVENT_BYTES);
+            assert!(
+                admitted["item"]["detail"]["content"]
+                    .as_str()
                     .unwrap()
-                    .rows,
-                before.rows
+                    .ends_with("\n...[truncated by rust-paseo]")
             );
         }
         timeline
@@ -324,4 +389,223 @@ async fn pi_large_tool_output_completes_streams_persists_and_resumes() {
         4
     );
     assert_eq!(rows.iter().filter(|r| r.entry.item["type"] == "tool_call" && r.entry.item["status"] == "completed").count(), 4);
+}
+
+/// Acceptance 3: the reported sizes from the incident (40 KB / 256 KB / 2 MB)
+/// must all be admitted, and the run must survive every one of them.
+#[tokio::test]
+async fn tool_output_at_incident_sizes_keeps_the_run_alive() {
+    for (label, bytes, verbatim) in [
+        ("40 KB", 40 * 1024, true),
+        ("256 KB", 256 * 1024, true),
+        ("512 KB", 512 * 1024, true),
+        ("1 MiB", 1024 * 1024, true),
+        ("2 MB", 2 * 1024 * 1024, false),
+    ] {
+        let (_home, timeline) = fixture().await;
+        let token = timeline
+            .begin_run(
+                AGENT,
+                json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"sized"}}),
+                format!("sized-{label}"),
+            )
+            .await
+            .unwrap();
+        let text = "a".repeat(bytes);
+        let published = timeline
+            .publish_run(AGENT, token, tool_output(&text))
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {}", error.message));
+        let admitted = &published["payload"]["event"];
+        assert!(
+            DurableTimeline::encoded_len(admitted) <= PROVIDER_EVENT_BYTES,
+            "{label}"
+        );
+        let content = admitted["item"]["detail"]["content"].as_str().unwrap();
+        if verbatim {
+            assert_eq!(content, text, "{label}: fits the channel untouched");
+        } else {
+            assert!(content.len() < text.len(), "{label}: shortened");
+            assert!(
+                content.ends_with("[truncated by rust-paseo]"),
+                "{label}: marker"
+            );
+        }
+        // The turn still accepts the next event and finishes cleanly.
+        timeline
+            .publish_run(AGENT, token, event("still running"))
+            .await
+            .unwrap();
+        timeline
+            .finish_run(
+                AGENT,
+                token,
+                json!({"type":"turn_completed","provider":"pi"}),
+            )
+            .await
+            .unwrap();
+        let record = timeline.storage.agents.get(AGENT).unwrap();
+        assert_eq!(record.last_status, "idle", "{label}");
+        assert!(!record.extra.contains_key("lastError"), "{label}");
+    }
+}
+
+/// A codemode (`unknown`) detail carries an arbitrary nested JSON payload, so a
+/// fixed key list can never bound it. It must be truncated, not refused.
+#[tokio::test]
+async fn unknown_detail_payload_is_truncated_instead_of_refused() {
+    let (_home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"codemode"}}),
+            "codemode".into(),
+        )
+        .await
+        .unwrap();
+    for (label, payload) in [
+        (
+            "nested text",
+            json!({"content":[{"type":"text","text":"界🙂".repeat(400_000)}]}),
+        ),
+        (
+            "wide array",
+            json!({"files":(0..120_000).map(|i| json!({"i":i,"path":"p"})).collect::<Vec<_>>()}),
+        ),
+    ] {
+        let advertised = json!({"type":"timeline","provider":"pi","item":{
+            "type":"tool_call","callId":"codemode/run","name":"codemode",
+            "status":"completed","error":null,
+            "detail":{"type":"unknown","input":{"code":"run()"},"output":payload}
+        }});
+        assert!(
+            DurableTimeline::encoded_len(&advertised) > PROVIDER_EVENT_BYTES,
+            "{label}: fixture must exercise truncation"
+        );
+        let published = timeline
+            .publish_run(AGENT, token, advertised)
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {}", error.message));
+        let admitted = &published["payload"]["event"];
+        assert_eq!(admitted["item"]["status"], "completed", "{label}");
+        assert!(
+            DurableTimeline::encoded_len(admitted) <= PROVIDER_EVENT_BYTES,
+            "{label}: admitted event must fit the provider budget"
+        );
+        assert!(
+            !admitted["item"]["detail"]["output"].is_null(),
+            "{label}: detail survives in some form"
+        );
+        match label {
+            "nested text" => assert!(
+                admitted["item"]["detail"]["output"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("[truncated by rust-paseo]"),
+                "UTF-8 output keeps its truncation marker"
+            ),
+            "wide array" => assert_eq!(
+                admitted["item"]["metadata"]["rustPaseoTruncationMarker"],
+                "...[truncated by rust-paseo]",
+                "structural output keeps a truncation marker"
+            ),
+            _ => unreachable!(),
+        }
+    }
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_completed","provider":"pi"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        timeline.storage.agents.get(AGENT).unwrap().last_status,
+        "idle"
+    );
+}
+
+/// A structured error can be huge even when every individual value is small.
+/// Keep its object shape and a visible marker instead of allowing it to fail the
+/// provider turn after the detail fallback has already run.
+#[tokio::test]
+async fn oversized_structured_tool_error_is_truncated_and_admitted() {
+    let (_home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"structured error"}}),
+            "structured-error".into(),
+        )
+        .await
+        .unwrap();
+    let error: serde_json::Map<String, Value> = (0..120_000)
+        .map(|index| (format!("field-{index}"), json!(index)))
+        .collect();
+    let oversized_event = json!({"type":"timeline","provider":"pi","item":{
+        "type":"tool_call","callId":"structured-error","name":"codemode",
+        "status":"failed","detail":{"type":"unknown","input":{},"output":{}},
+        "error":error
+    }});
+    assert!(DurableTimeline::encoded_len(&oversized_event) > PROVIDER_EVENT_BYTES);
+    let admitted = timeline
+        .publish_run(AGENT, token, oversized_event)
+        .await
+        .expect("structured tool error must be admitted");
+    let admitted = &admitted["payload"]["event"];
+    assert!(DurableTimeline::encoded_len(admitted) <= PROVIDER_EVENT_BYTES);
+    assert_eq!(
+        admitted["item"]["error"]["message"],
+        TRUNC_SUFFIX.trim_start()
+    );
+    timeline
+        .publish_run(AGENT, token, event("after structured error"))
+        .await
+        .unwrap();
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_completed","provider":"pi"}),
+        )
+        .await
+        .unwrap();
+}
+
+/// Acceptance 3: `lastError` must carry the provider's real cause, even when the
+/// provider writes an oversized error string. It is shortened, never replaced by
+/// the generic `Provider turn failed` fallback.
+#[tokio::test]
+async fn oversized_turn_error_keeps_the_real_cause() {
+    let (_home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"boom"}}),
+            "boom".into(),
+        )
+        .await
+        .unwrap();
+    let cause = format!(
+        "pi exited 137 while running read: {}",
+        "d".repeat(80 * 1024)
+    );
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_failed","provider":"pi","error":cause}),
+        )
+        .await
+        .expect("an oversized error string must not fail the finish");
+    let record = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(record.last_status, "error");
+    let last_error = record.extra["lastError"].as_str().unwrap();
+    assert_ne!(last_error, "Provider turn failed");
+    assert!(
+        cause.starts_with(last_error),
+        "the reported cause must be a prefix of the real one: {last_error}"
+    );
+    assert!(last_error.contains("pi exited 137"));
 }

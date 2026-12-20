@@ -223,15 +223,42 @@ async fn invalid_child_write_never_pushes_and_dropped_reply_still_commits() {
     );
 }
 #[tokio::test]
-async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_internal_parents_stay_private()
+async fn pending_history_and_invalid_child_events_do_not_commit_or_push_and_internal_parents_stay_private()
  {
     let (_home, timeline, token) = fixture().await;
     let mut events = timeline.child_events();
+    // An oversized sub-agent payload is truncated and admitted, never refused:
+    // refusing it used to kill the whole parent turn (bug-20261216-6fab6f).
     let mut too_large = declare("oversized");
-    too_large["description"] = json!("x".repeat(EVENT_BYTES));
+    too_large["description"] = json!("x".repeat(CHILD_EVENT_BYTES + 1024));
+    timeline
+        .publish_child(PARENT, token, "claude", too_large)
+        .await
+        .expect("oversized child event is truncated, not refused");
+    let upsert = events.recv().await.unwrap();
+    let description = upsert["payload"]["subagent"]["description"]
+        .as_str()
+        .expect("descriptor keeps a string description");
+    assert!(description.ends_with("[truncated by rust-paseo]"));
+    assert!(
+        timeline
+            .storage
+            .timelines
+            .children_snapshot(PARENT)
+            .await
+            .unwrap()
+            .get("oversized")
+            .is_some()
+    );
+    // Genuinely invalid events still never commit and never fan out.
     assert_eq!(
         timeline
-            .publish_child(PARENT, token, "claude", too_large)
+            .publish_child(
+                PARENT,
+                token,
+                "claude",
+                json!({"type":"nonsense","id":"bad"})
+            )
             .await
             .unwrap_err()
             .code,
@@ -245,8 +272,8 @@ async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_int
             .children_snapshot(PARENT)
             .await
             .unwrap()
-            .list()
-            .is_empty()
+            .get("bad")
+            .is_none()
     );
 
     // Exercise the same state guard after loading committed pending operations.
@@ -300,16 +327,16 @@ async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_int
         .await
         .unwrap();
     assert!(events.try_recv().is_err());
-    assert!(
-        timeline
-            .storage
-            .timelines
-            .children_snapshot(PARENT)
-            .await
-            .unwrap()
-            .list()
-            .is_empty()
-    );
+    // Only the admitted oversized child remains; pending history operations
+    // still block new writes entirely.
+    let held = timeline
+        .storage
+        .timelines
+        .children_snapshot(PARENT)
+        .await
+        .unwrap();
+    assert_eq!(held.list().len(), 1);
+    assert!(held.get("pending-switch").is_none());
 
     timeline
         .storage

@@ -25,8 +25,18 @@ const HISTORY: usize = 512;
 const HISTORY_BYTES: usize = 1024 * 1024;
 const PAGE_BYTES: usize = 40 * 1024;
 const TIMELINE_READER_WAIT: Duration = Duration::from_secs(5);
+/// Truncation marker appended to every shortened tool payload.
+const TRUNC_SUFFIX: &str = "\n...[truncated by rust-paseo]";
+/// Bound for plugin appends and compact run/control events. Provider stream output uses the wider budget below.
 const EVENT_BYTES: usize = 32 * 1024;
 const PROVIDER_EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES - 32 * 1024;
+// Child-Agent events ride the same streamed page envelope as provider events, so
+// they share its budget instead of the smaller plugin-append budget. Oversized
+// sub-agent tool output is truncated and admitted, never refused: a hard 32 KiB
+// child limit killed whole turns (bug-20261216-6fab6f acceptance 1/2).
+const CHILD_EVENT_BYTES: usize = PROVIDER_EVENT_BYTES;
+// Bounded re-fitting passes: each pass strictly shrinks the encoded event.
+const SHAPE_PASSES: usize = 4;
 const COMMANDS: usize = 64;
 const LIVE_EVENTS: usize = 128;
 const TAIL_SHADOW: usize = 21;
@@ -584,16 +594,176 @@ impl DurableTimeline {
             .await
     }
 
+    fn truncate_utf8(text: &str, max_bytes: usize) -> String {
+        if text.len() <= max_bytes {
+            return text.to_owned();
+        }
+        let keep = max_bytes.saturating_sub(TRUNC_SUFFIX.len());
+        let mut end = keep.min(text.len());
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut out = String::with_capacity(end + TRUNC_SUFFIX.len());
+        out.push_str(&text[..end]);
+        out.push_str(TRUNC_SUFFIX);
+        out
+    }
+
+    pub(crate) fn encoded_len(value: &Value) -> usize {
+        serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
+    }
+
+    /// Shrink every string longer than `cap` to `cap` bytes on a UTF-8 boundary.
+    /// Walking the whole value covers arbitrary tool detail shapes (including
+    /// `unknown` codemode input/output payloads) instead of a fixed key list.
+    fn shrink_strings(value: &mut Value, cap: usize, changed: &mut bool) {
+        match value {
+            Value::String(text) if text.len() > cap => {
+                *text = Self::truncate_utf8(text, cap);
+                *changed = true;
+            }
+            Value::Array(items) => items
+                .iter_mut()
+                .for_each(|item| Self::shrink_strings(item, cap, changed)),
+            Value::Object(map) => map
+                .values_mut()
+                .for_each(|item| Self::shrink_strings(item, cap, changed)),
+            _ => {}
+        }
+    }
+
+    /// Drop array elements past `cap`. Retained elements stay schema-valid, and
+    /// a wide array of small values can only be bounded this way.
+    fn shrink_arrays(value: &mut Value, cap: usize, changed: &mut bool) {
+        match value {
+            Value::Array(items) => {
+                if items.len() > cap {
+                    items.truncate(cap);
+                    *changed = true;
+                }
+                items
+                    .iter_mut()
+                    .for_each(|item| Self::shrink_arrays(item, cap, changed));
+            }
+            Value::Object(map) => map
+                .values_mut()
+                .for_each(|item| Self::shrink_arrays(item, cap, changed)),
+            _ => {}
+        }
+    }
+
+    /// Record structural truncation without changing the output's JSON type.
+    /// Tool-call metadata is an open JSON map and survives protocol normalization.
+    fn mark_structural_truncation(event: &mut Value) {
+        let Some(item) = event.get_mut("item").and_then(Value::as_object_mut) else {
+            return;
+        };
+        let metadata = item.entry("metadata").or_insert_with(|| json!({}));
+        if let Some(metadata) = metadata.as_object_mut() {
+            metadata.insert(
+                "rustPaseoTruncationMarker".into(),
+                json!(TRUNC_SUFFIX.trim_start()),
+            );
+        }
+    }
+
+    /// Last resort for pathological payloads: keep the item identity and replace
+    /// the unbounded detail with a visible, schema-valid marker.
+    fn collapse_tool_detail(event: &mut Value, target: usize) {
+        let Some(item) = event.get_mut("item").and_then(Value::as_object_mut) else {
+            return;
+        };
+        if !item.contains_key("detail") {
+            return;
+        }
+        let name = item
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("tool")
+            .to_owned();
+        item.insert(
+            "detail".into(),
+            json!({
+                "type": "plain_text",
+                "label": name,
+                "text": "...[truncated by rust-paseo]",
+            }),
+        );
+        let mut changed = false;
+        Self::shrink_strings(event, target.min(8 * 1024), &mut changed);
+    }
+
+    /// Last resort for a pathological structured tool error: retain the error's
+    /// JSON shape while replacing an unbounded object/array with a visible marker.
+    fn collapse_tool_error(event: &mut Value) {
+        let Some(error) = event
+            .get_mut("item")
+            .and_then(Value::as_object_mut)
+            .and_then(|item| item.get_mut("error"))
+        else {
+            return;
+        };
+        let error_bytes = Self::encoded_len(error);
+        let replacement = match error {
+            Value::String(text) if text.len() > 8 * 1024 => {
+                Value::String(Self::truncate_utf8(text, 8 * 1024))
+            }
+            Value::Array(_) if error_bytes > 8 * 1024 => json!([TRUNC_SUFFIX.trim_start()]),
+            Value::Object(_) if error_bytes > 8 * 1024 => {
+                json!({"message": TRUNC_SUFFIX.trim_start()})
+            }
+            _ => return,
+        };
+        *error = replacement;
+    }
+
+    /// Admit an oversized provider/child event by truncating it instead of
+    /// failing the turn. A single tool result larger than the channel budget is
+    /// shortened on a UTF-8 boundary and stays visible via its marker
+    /// (PRD core §5.4, bug-20261216-6fab6f acceptance 1/2).
+    pub(crate) fn fit_event(mut event: Value, budget: usize) -> Value {
+        if Self::encoded_len(&event) <= budget {
+            return event;
+        }
+        // Leave headroom for metadata the validator re-attaches after fitting.
+        let target = budget.saturating_sub(32 * 1024).max(32 * 1024);
+        // Start with the gentlest cap: only strings larger than the whole budget
+        // must be cut. Later passes halve it when the event is still too big.
+        let mut cap = target.max(8 * 1024);
+        let mut elements = 1024;
+        for _ in 0..SHAPE_PASSES {
+            let mut changed = false;
+            let mut arrays_truncated = false;
+            Self::shrink_strings(&mut event, cap, &mut changed);
+            Self::shrink_arrays(&mut event, elements, &mut arrays_truncated);
+            changed |= arrays_truncated;
+            if Self::encoded_len(&event) <= target {
+                if arrays_truncated {
+                    Self::mark_structural_truncation(&mut event);
+                }
+                return event;
+            }
+            if !changed {
+                break;
+            }
+            cap = (cap / 2).max(1024);
+            elements = (elements / 4).max(4);
+        }
+        Self::collapse_tool_detail(&mut event, target);
+        if Self::encoded_len(&event) > target {
+            Self::collapse_tool_error(&mut event);
+        }
+        event
+    }
+
     pub(crate) async fn publish_run(
         &self,
         id: &str,
         token: RunToken,
         event: Value,
     ) -> Result<Value> {
-        // PRD core §5.4 adjudication: the documented contract wins over the
-        // undocumented truncate-then-commit path from 1552598. Rejecting keeps
-        // canonical rows byte-faithful; the caller ends the turn explicitly.
-        let event = Self::validate_bounded_event(event, PROVIDER_EVENT_BYTES)?;
+        let fitted = Self::fit_event(event, PROVIDER_EVENT_BYTES);
+        let event = Self::validate_bounded_event(fitted, PROVIDER_EVENT_BYTES)?;
         self.request(id, |reply| Command::Publish(Some(token), event, reply))
             .await
     }
@@ -639,7 +809,10 @@ impl DurableTimeline {
     }
 
     pub(crate) async fn finish_run(&self, id: &str, token: RunToken, event: Value) -> Result<()> {
-        let event = Self::validate_event(event)?;
+        // A pathological provider error string must not fail the turn either; the
+        // real cause is preserved, only shortened.
+        let fitted = Self::fit_event(event, EVENT_BYTES);
+        let event = Self::validate_bounded_event(fitted, EVENT_BYTES)?;
         let cell = self.cell(id).await?;
         let (tx, rx) = oneshot::channel();
         cell.send(Command::Finish(token, event, tx))

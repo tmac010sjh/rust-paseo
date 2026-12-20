@@ -104,7 +104,11 @@ impl State {
         {
             return Err(DispatchError::conflict("Provider run is no longer current"));
         }
-        if serde_json::to_vec(&event).expect("JSON event").len() > EVENT_BYTES {
+        // A sub-agent tool result may be far larger than one streamed page. Truncate
+        // it on a UTF-8 boundary and keep the run alive instead of refusing the
+        // event and failing the parent turn (bug-20261216-6fab6f acceptance 2).
+        let event = DurableTimeline::fit_event(event, CHILD_EVENT_BYTES);
+        if serde_json::to_vec(&event).expect("JSON event").len() > CHILD_EVENT_BYTES {
             return Err(DispatchError::invalid(
                 "Provider child event exceeds maximum size",
             ));
