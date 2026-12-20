@@ -31,3 +31,17 @@ paseo-daemon = { path = "crates/paseo-daemon" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
+
+# Keep file:line backtraces for workspace dev/test builds while eliminating
+# multi-gigabyte full DWARF bloat (especially across 200+ third-party deps).
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.test]
+debug = "line-tables-only"
+
+[profile.test.package."*"]
+debug = 0
