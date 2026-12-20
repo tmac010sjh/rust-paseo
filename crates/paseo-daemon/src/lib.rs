@@ -47,6 +47,8 @@ pub mod server;
 mod session_context;
 mod sharded;
 pub mod singleflight;
+#[cfg(test)]
+mod settled_error_cancel_tests;
 pub mod stream_capsule;
 mod terminal_collections;
 mod terminal_model;
