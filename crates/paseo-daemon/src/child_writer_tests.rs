@@ -223,7 +223,7 @@ async fn invalid_child_write_never_pushes_and_dropped_reply_still_commits() {
     );
 }
 #[tokio::test]
-async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_internal_parents_stay_private()
+async fn pending_history_and_invalid_child_events_do_not_commit_or_push_and_internal_parents_stay_private()
  {
     let (_home, timeline, token) = fixture().await;
     let mut events = timeline.child_events();
