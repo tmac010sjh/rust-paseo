@@ -38,6 +38,8 @@ pub struct AgentSnapshot {
     pub available_modes: Option<Vec<Value>>,
     #[serde(default)]
     pub pending_permissions: Vec<Value>,
+    #[serde(default)]
+    pub last_error: Option<String>,
 }
 
 fn normalized_model(model: Option<&str>) -> Option<&str> {
@@ -89,7 +91,7 @@ pub fn inspect_summary(agent: &AgentSnapshot) -> Value {
         "DynamicModes": v.get("supportsDynamicModes").and_then(Value::as_bool).unwrap_or(false),
         "McpServers": v.get("supportsMcpServers").and_then(Value::as_bool).unwrap_or(false),
     }));
-    json!({
+    let mut summary = json!({
         "Id": agent.id,
         "Name": agent.title.as_deref().unwrap_or("-"),
         "Provider": agent.provider,
@@ -117,7 +119,14 @@ pub fn inspect_summary(agent: &AgentSnapshot) -> Value {
         }).collect::<Vec<_>>(),
         "Worktree": agent.labels.get("paseo.worktree"),
         "ParentAgentId": agent.labels.get("paseo.parent-agent-id"),
-    })
+    });
+    // The daemon already persists the provider's terminal failure as `lastError`.
+    // Surface it to CLI callers (supervisors filter/attribute failures by cause)
+    // without adding a meaningless null to healthy agents.
+    if let Some(error) = agent.last_error.as_deref().filter(|s| !s.trim().is_empty()) {
+        summary["LastError"] = json!(error);
+    }
+    summary
 }
 
 pub fn list_fetch_options(args: &ListArgs) -> Result<Value, CliError> {

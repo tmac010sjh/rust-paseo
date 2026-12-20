@@ -275,6 +275,31 @@ fn prompt_files_preserve_utf8_whitespace_and_never_evaluate_shell_text() {
     );
 }
 
+// bug-20261220-b2141a: the agent-swarm supervisor attributes an errored session by
+// reading LastError from `paseo inspect --json`. Dropping the persisted lastError made
+// every quota/rate-limit failure look like a generic "session became error" fault.
+#[test]
+fn inspect_surfaces_the_persisted_last_error_only_when_present() {
+    let mut raw = corpus()["agents"][1].clone();
+    raw["lastError"] = json!("ed API error (429): rate_limit");
+    let failed: AgentSnapshot = serde_json::from_value(raw).unwrap();
+    assert_eq!(failed.last_error.as_deref(), Some("ed API error (429): rate_limit"));
+    let summary = inspect_summary(&failed);
+    assert_eq!(summary["Status"], failed.status);
+    assert_eq!(summary["LastError"], json!("ed API error (429): rate_limit"));
+
+    // Healthy agents keep the exact upstream key set (no `LastError: null`).
+    let healthy = inspect_summary(&agents()[1]);
+    assert!(healthy.get("LastError").is_none());
+    let blank: AgentSnapshot = serde_json::from_value({
+        let mut raw = corpus()["agents"][0].clone();
+        raw["lastError"] = json!("   ");
+        raw
+    })
+    .unwrap();
+    assert!(inspect_summary(&blank).get("LastError").is_none());
+}
+
 #[test]
 fn inspect_is_a_capitalized_summary_with_exact_nullable_fields() {
     let agents = agents();
