@@ -890,6 +890,9 @@ mod tests {
             .is_err(),
             "the controlled status command must reproduce the old timeout"
         );
+        // Clear the marker created by the timeout-reproduction probe above so we
+        // strictly verify that create_workspace itself never invokes git status.
+        let _ = std::fs::remove_file(&marker);
 
         let workspace = tokio::time::timeout(
             std::time::Duration::from_millis(500),

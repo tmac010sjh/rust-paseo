@@ -680,8 +680,8 @@ async fn publish_run_accepts_large_tool_outputs_and_rejects_oversized_without_fa
             "error": null
         }
     });
-    // PRD core §5.4: over-budget provider events are refused before the write, so
-    // no truncated canonical row ever reaches storage or a replaying subscriber.
+    // bug-20261216-6fab6f: oversized provider tool outputs are safely UTF-8 truncated
+    // within PROVIDER_EVENT_BYTES so large tool calls never abort the active turn.
     let rows_before = timeline
         .storage
         .timelines
@@ -690,11 +690,15 @@ async fn publish_run_accepts_large_tool_outputs_and_rejects_oversized_without_fa
         .expect("tail")
         .rows
         .len();
-    let rejected = timeline
+    let committed = timeline
         .publish_run(AGENT, token, huge_tool)
         .await
-        .expect_err("oversized tool_call must be refused instead of truncated");
-    assert_eq!(rejected.code, "INVALID_REQUEST");
+        .expect("oversized tool_call must be truncated within budget and committed");
+    let committed_json = committed.to_string();
+    assert!(
+        committed_json.contains("[truncated by rust-paseo]"),
+        "truncated output must include visible marker: {committed_json}"
+    );
     let rows = timeline
         .storage
         .timelines
@@ -702,7 +706,7 @@ async fn publish_run_accepts_large_tool_outputs_and_rejects_oversized_without_fa
         .await
         .expect("tail")
         .rows;
-    assert_eq!(rows.len(), rows_before, "refused events must not be written");
+    assert_eq!(rows.len(), rows_before + 1, "bounded truncated event must be stored");
     assert!(rows.len() >= 2);
     let mut page = Page::new("tail", None, 10, PAGE_BYTES);
     for row in &rows {
