@@ -257,7 +257,7 @@ async fn pending_history_and_child_budget_failures_do_not_commit_or_push_and_int
                 PARENT,
                 token,
                 "claude",
-                json!({"type":"timeline","id":"bad","item":{"type":"invalid"}})
+                json!({"type":"nonsense","id":"bad"})
             )
             .await
             .unwrap_err()
