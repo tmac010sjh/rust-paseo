@@ -59,15 +59,9 @@ impl PersistentDirectory {
                 } else {
                     &repo.root
                 };
-                // Repository identity and root are already established by probe. Branch is
-                // display metadata, so a transient status failure must not prevent a
-                // directory/workspace from being registered.
-                let branch = self
-                    .git
-                    .status(cwd)
-                    .await
-                    .ok()
-                    .and_then(|status| status.branch.clone());
+                // Branch is optional display metadata. Read the worktree's symbolic HEAD
+                // directly instead of queuing a full index/worktree scan during creation.
+                let branch = git_head_branch(&repo.git_dir).await;
                 Ok((
                     root.to_string_lossy().into_owned(),
                     true,
@@ -837,6 +831,12 @@ fn sanitize_slug(raw: &str) -> String {
     out.trim_matches(['-', '.']).to_owned()
 }
 
+async fn git_head_branch(git_dir: &Path) -> Option<String> {
+    let head = tokio::fs::read_to_string(git_dir.join("HEAD")).await.ok()?;
+    let branch = head.strip_prefix("ref: refs/heads/")?.trim();
+    (!branch.is_empty()).then(|| branch.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -844,7 +844,129 @@ mod tests {
     use std::{os::unix::fs::PermissionsExt, process::Command};
 
     #[tokio::test]
-    async fn placement_survives_git_status_failure_after_repository_probe() {
+    async fn workspace_creation_does_not_wait_for_git_status() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("/usr/bin/git")
+                .args(args)
+                .current_dir(&repo)
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+        };
+        git(&["init", "-b", "main"]);
+        let marker = temp.path().join("status-called");
+        let wrapper = temp.path().join("git-wrapper");
+        std::fs::write(
+            &wrapper,
+            format!(
+                "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = status ]; then\n    touch '{}'\n    sleep 2\n  fi\ndone\nexec /usr/bin/git \"$@\"\n",
+                marker.display()
+            ),
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&wrapper).unwrap().permissions();
+        permissions.set_mode(0o700);
+        std::fs::set_permissions(&wrapper, permissions).unwrap();
+        let git = GitService::new(GitServiceOptions {
+            git_program: wrapper,
+            ..Default::default()
+        })
+        .unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let storage = Storage::open(home.path()).await.unwrap();
+        let directory = PersistentDirectory::new(storage, git);
+
+        // This is the failure mode of the old placement implementation: the
+        // optional status lookup can consume the whole request deadline.
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(100),
+                directory.git.status(&repo),
+            )
+            .await
+            .is_err(),
+            "the controlled status command must reproduce the old timeout"
+        );
+
+        let workspace = tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            directory.create_workspace(&json!({
+                "source": {"kind": "directory", "path": repo},
+            })),
+        )
+        .await
+        .expect("workspace setup must not wait for a full git status scan")
+        .unwrap();
+
+        assert!(
+            !marker.exists(),
+            "workspace creation must not invoke git status"
+        );
+        assert_eq!(workspace["name"], "main");
+        assert_eq!(workspace["workspaceKind"], "local_checkout");
+    }
+
+    #[tokio::test]
+    async fn placement_reads_linked_worktree_head_and_handles_detached_head() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        let linked = temp.path().join("linked");
+        std::fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("/usr/bin/git")
+                .args(args)
+                .current_dir(&repo)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        };
+        git(&["init", "-b", "main"]);
+        git(&[
+            "-c",
+            "user.name=Regression",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "initial",
+        ]);
+        git(&[
+            "worktree",
+            "add",
+            "-b",
+            "worker/timeout",
+            linked.to_str().unwrap(),
+        ]);
+        let home = tempfile::tempdir().unwrap();
+        let directory = PersistentDirectory::new(
+            Storage::open(home.path()).await.unwrap(),
+            GitService::default(),
+        );
+        let (_, is_git, branch, main_repo) = directory.placement(&linked).await.unwrap();
+        assert!(is_git);
+        assert_eq!(branch.as_deref(), Some("worker/timeout"));
+        assert_eq!(main_repo.as_deref(), repo.to_str());
+        let workspace = directory
+            .create_workspace(&json!({
+                "source": {"kind": "directory", "path": linked},
+            }))
+            .await
+            .unwrap();
+        assert_eq!(workspace["name"], "worker/timeout");
+        assert_eq!(workspace["workspaceKind"], "worktree");
+
+        git(&["-C", linked.to_str().unwrap(), "checkout", "--detach"]);
+        let (_, _, branch, _) = directory.placement(&linked).await.unwrap();
+        assert_eq!(branch, None);
+        assert_eq!(git_head_branch(&temp.path().join("missing")).await, None);
+    }
+
+    #[tokio::test]
+    async fn placement_uses_head_branch_even_when_git_status_fails() {
         let temp = tempfile::tempdir().unwrap();
         let repo = temp.path().join("repo");
         std::fs::create_dir(&repo).unwrap();
@@ -891,7 +1013,7 @@ mod tests {
 
         assert_eq!(root, repo.to_string_lossy());
         assert!(is_git);
-        assert_eq!(branch, None);
+        assert_eq!(branch.as_deref(), Some("main"));
         assert_eq!(main_repo, None);
 
         let workspace = directory
@@ -905,6 +1027,6 @@ mod tests {
             Some(repo.to_str().unwrap())
         );
         assert_eq!(workspace["workspaceKind"], "local_checkout");
-        assert_eq!(workspace["name"], "repo");
+        assert_eq!(workspace["name"], "main");
     }
 }
