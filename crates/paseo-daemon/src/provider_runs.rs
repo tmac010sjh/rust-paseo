@@ -51,6 +51,9 @@ const ACTIVE_RUN_CLOSE_OVERHEAD: Duration = Duration::from_secs(3);
 /// A host that raises `shutdown_timeout` must not be able to push provider
 /// teardown past the caller's budget, so the derived deadline is clamped here.
 const MAX_ACTIVE_RUN_CLOSE: Duration = Duration::from_secs(10);
+/// The run must fail before the outer worker's 480s no-tool watchdog fires,
+/// leaving time for provider teardown and slot release to complete cleanly.
+const PROVIDER_TOOL_IDLE_TIMEOUT: Duration = Duration::from_secs(450);
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 
@@ -1631,12 +1634,49 @@ async fn handle_permission_reply(
     let _ = cmd.ack.send(Ok(()));
 }
 
+fn tool_call_started(event: &Value) -> bool {
+    event["item"]["type"] == "tool_call" && event["item"]["status"] == "running"
+}
+
+fn tool_deadline_after_event(
+    event: &Value,
+    now: tokio::time::Instant,
+    deadline: tokio::time::Instant,
+) -> tokio::time::Instant {
+    if tool_call_started(event) {
+        now + PROVIDER_TOOL_IDLE_TIMEOUT
+    } else {
+        deadline
+    }
+}
+
+async fn next_event_before_tool_deadline<F>(
+    future: F,
+    deadline: tokio::time::Instant,
+    provider: &str,
+    turn_id: &str,
+) -> Result<Option<Value>>
+where
+    F: std::future::Future<Output = Result<Option<Value>>>,
+{
+    match tokio::time::timeout_at(deadline, future).await {
+        Ok(result) => result,
+        Err(_) => Ok(Some(json!({
+            "type":"turn_failed",
+            "provider":provider,
+            "turnId":turn_id,
+            "error":"Provider made no tool call before the idle deadline",
+        }))),
+    }
+}
+
 async fn drive(
     mut provider: RunningProvider,
     run: Run,
     mut perm_rx: mpsc::Receiver<PermissionReplyCmd>,
 ) {
     let mut stopped = run.stopped.clone();
+    let mut tool_deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
     let mut terminal = json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":"Provider stopped before completing the turn"});
     loop {
         if *stopped.borrow() {
@@ -1645,19 +1685,27 @@ async fn drive(
         let event = tokio::select! {
             biased;
             _ = stopped.changed() => break,
-            reply = perm_rx.recv() => {
-                if let Some(cmd) = reply {
-                    handle_permission_reply(&mut provider, &run, cmd).await;
-                }
-                continue;
-            }
-            event = next_event(&mut provider, &run) => match event {
+            // Keep the deadline branch ahead of permission replies: `select!`
+            // is biased, and a sustained reply stream must not starve the idle
+            // timeout while the provider itself remains silent.
+            event = next_event_before_tool_deadline(
+                next_event(&mut provider, &run),
+                tool_deadline,
+                &run.provider_name,
+                &run.turn_id,
+            ) => match event {
                 Ok(Some(event)) => event,
                 Ok(None) => break,
                 Err(error) => {
                     terminal["error"] = json!(error.message);
                     break;
                 }
+            },
+            reply = perm_rx.recv() => {
+                if let Some(cmd) = reply {
+                    handle_permission_reply(&mut provider, &run, cmd).await;
+                }
+                continue;
             }
         };
         if matches!(
@@ -1667,6 +1715,8 @@ async fn drive(
             terminal = event;
             break;
         }
+        tool_deadline =
+            tool_deadline_after_event(&event, tokio::time::Instant::now(), tool_deadline);
         if let Err(error) = run
             .timeline
             .publish_run(&run.agent_id, run.token, event)

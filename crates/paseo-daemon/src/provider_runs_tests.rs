@@ -711,6 +711,64 @@ async fn archive_does_not_wait_forever_for_stopped_provider_driver() {
     fixture.dispatcher.shutdown().await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn silent_provider_event_stream_fails_at_idle_deadline() {
+    assert!(PROVIDER_TOOL_IDLE_TIMEOUT < Duration::from_secs(480));
+    let deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
+    let event = next_event_before_tool_deadline(
+        std::future::pending::<Result<Option<Value>>>(),
+        deadline,
+        "pi",
+        "turn-silent",
+    )
+    .await
+    .expect("an idle timeout is a terminal provider event")
+    .expect("silent provider must yield a failure event");
+
+    assert_eq!(event["type"], "turn_failed");
+    assert_eq!(event["provider"], "pi");
+    assert_eq!(event["turnId"], "turn-silent");
+    assert_eq!(
+        event["error"],
+        "Provider made no tool call before the idle deadline"
+    );
+}
+
+#[test]
+fn only_a_running_tool_call_resets_the_tool_idle_deadline() {
+    let now = tokio::time::Instant::now();
+    let initial_deadline = now + Duration::from_secs(10);
+    let later = now + Duration::from_secs(3);
+
+    let assistant_event = json!({
+        "type":"timeline",
+        "item":{"type":"assistant_message","text":"still thinking"}
+    });
+    assert_eq!(
+        tool_deadline_after_event(&assistant_event, later, initial_deadline),
+        initial_deadline,
+        "assistant output must not hide a no-tool-call stall"
+    );
+
+    let running_tool = json!({
+        "type":"timeline",
+        "item":{"type":"tool_call","status":"running"}
+    });
+    let reset = tool_deadline_after_event(&running_tool, later, initial_deadline);
+    assert_eq!(reset, later + PROVIDER_TOOL_IDLE_TIMEOUT);
+    assert!(reset > initial_deadline);
+
+    let completed_tool = json!({
+        "type":"timeline",
+        "item":{"type":"tool_call","status":"completed"}
+    });
+    assert_eq!(
+        tool_deadline_after_event(&completed_tool, reset, reset),
+        reset,
+        "tool completion must not count as a new tool start"
+    );
+}
+
 /// The close deadline must stay under the 15s CLI watchdog even when a host
 /// configures a long provider shutdown grace. Without the clamp, a slow host
 /// setting reintroduces exactly the archive timeout this fix is for.
