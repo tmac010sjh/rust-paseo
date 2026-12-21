@@ -417,3 +417,61 @@ async fn startup_first_turn_exit_is_correlated_and_reaped() {
 async fn startup_first_turn_timeout_keeps_stderr_and_recovers() {
     exercise("turn-timeout", "timeout").await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn initial_provider_failure_keeps_agent_identity_inspectable() {
+    let mut fixture = Fixture::new().await;
+    tokio::fs::write(fixture.home.path().join("fault"), "exit")
+        .await
+        .unwrap();
+    let request = fixture.create_request("pi", true);
+    let agent_id = request["agentId"].as_str().unwrap().to_owned();
+    let failed = fixture.call(request).await;
+    assert_eq!(failed["type"], "rpc_error", "{failed}");
+
+    // The initial provider turn failed, but creation had already committed the
+    // Agent identity. It must remain queryable instead of becoming NOT_FOUND.
+    let inspected = fixture
+        .call(json!({
+            "type": "fetch_agent_request",
+            "requestId": uuid::Uuid::new_v4().to_string(),
+            "agentId": agent_id,
+        }))
+        .await;
+    assert_eq!(inspected["type"], "fetch_agent_response", "{inspected}");
+    assert_eq!(inspected["payload"]["error"], Value::Null, "{inspected}");
+    assert_eq!(inspected["payload"]["agent"]["id"], agent_id);
+    assert_eq!(inspected["payload"]["agent"]["status"], "error");
+    assert!(inspected["payload"]["agent"]["lastError"].is_string());
+
+    let record = fixture
+        .home
+        .path()
+        .join("agents")
+        .join(paseo_storage::AgentRecord::project_directory(
+            fixture.cwd.path().to_str().unwrap(),
+        ))
+        .join(format!("{agent_id}.json"));
+    let persisted: Value = serde_json::from_slice(&tokio::fs::read(record).await.unwrap()).unwrap();
+    assert_eq!(persisted["id"], agent_id);
+    assert_eq!(persisted["lastStatus"], "error");
+    assert!(persisted["lastError"].is_string());
+    fixture.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn missing_agent_still_returns_empty_fetch_response() {
+    let mut fixture = Fixture::new().await;
+    let missing = uuid::Uuid::new_v4().to_string();
+    let response = fixture
+        .call(json!({
+            "type": "fetch_agent_request",
+            "requestId": uuid::Uuid::new_v4().to_string(),
+            "agentId": missing,
+        }))
+        .await;
+    assert_eq!(response["type"], "fetch_agent_response", "{response}");
+    assert_eq!(response["payload"]["agent"], Value::Null, "{response}");
+    assert_eq!(response["payload"]["error"], Value::Null, "{response}");
+    fixture.stop().await;
+}

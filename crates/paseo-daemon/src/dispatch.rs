@@ -1599,11 +1599,10 @@ impl SessionDispatcher {
             if let Some(images) = request.get("images") {
                 send_req["images"] = images.clone();
             }
-            if let Err(err) = self.providers.send_initial(&send_req).await {
-                let _ = self.storage().agents.remove(&agent_id).await;
-                self.manager.remove(&agent_id).await;
-                return Err(err);
-            }
+            // Creation has already durably claimed the agent ID and admitted
+            // the first turn. Keep that identity and its settled failure so
+            // callers can inspect/retry it instead of seeing AGENT_NOT_FOUND.
+            self.providers.send_initial(&send_req).await?;
         }
 
         let current_record = self
