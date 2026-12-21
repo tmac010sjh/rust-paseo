@@ -174,7 +174,8 @@ async fn send_prompt_file_over_16k_preserves_complete_utf8_message() {
     let peer = std::fs::read_to_string(f.home.path().join("peer.jsonl")).unwrap();
     let turns: Vec<Value> = peer
         .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["kind"] == "prompt")
         .collect();
     assert_eq!(turns.len(), 2);
     assert_eq!(turns[1]["text"], prompt);
