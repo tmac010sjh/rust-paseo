@@ -252,6 +252,36 @@ async fn swarm_logs_tail_18_returns_latest_items_over_unix_and_websocket() {
     f.shutdown().await;
 }
 
+// bug-20261221-96a3c4: replay with PASEO_LOGS_TEST_BINARY pointing to 1552598.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn polling_tail_18_survives_a_late_update_outside_the_display_window() {
+    let mut update = json!({"type":"plugin","pluginId":"external","id":"progress",
+        "kind":"test","version":1.0,"data":"running"});
+    let mut rows = vec![message(0), update.clone()];
+    rows.extend((1..=18).map(message));
+    let f = Fixture::seed(&rows).await;
+    let expected = (1..=18).map(|i| format!("log-{i}\n")).collect::<String>();
+
+    // A live update extends seq 2 through seq 21 without adding a display
+    // item. The same poll must succeed both before and after the expansion.
+    for count in [18, 19] {
+        if count == 19 {
+            update["data"] = json!("completed");
+            f.append_item(update.clone()).await;
+        }
+        let page = f.page(json!({"direction":"tail","limit":18})).await;
+        assert_eq!(page["entries"].as_array().unwrap().len(), count);
+        if count == 19 {
+            assert_eq!(page["entries"][0]["seqStart"], 2);
+            assert_eq!(page["entries"][0]["seqEnd"], 21);
+        }
+        let output = f.logs(&["--tail", "18"], true);
+        assert_eq!(output.stdout, expected.as_bytes());
+        assert_eq!(f.snapshot(&["--tail", "18"]), rows[2..]);
+    }
+    f.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn logs_tail_18_handles_fewer_equal_and_more_entries() {
     for count in [0, 1, 17, 18, 19, 201] {

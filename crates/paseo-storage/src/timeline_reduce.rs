@@ -838,21 +838,33 @@ impl Projection {
     // Disjoint coverage spans in display order. Interleaved lifecycle updates
     // can pull an otherwise tiny tail back to a much earlier tool-call anchor.
     fn spans(&self) -> Vec<(usize, u64)> {
-        let mut spans: Vec<(usize, u64)> = vec![];
-        for (index, row) in self.rows.iter().enumerate() {
-            if let Some(last) = spans.last_mut()
-                && last.1 >= row.seq_start
-            {
-                last.1 = last.1.max(row.seq_end);
-            } else {
-                spans.push((index, row.seq_end));
-            }
-        }
-        spans
+        coverage_spans(
+            self.rows
+                .iter()
+                .enumerate()
+                .map(|(index, row)| (index, row.seq_start, row.seq_end)),
+        )
     }
 }
 
-fn covered_start(spans: &[(usize, u64)], index: usize) -> usize {
+/// Merge source coverage into the same inclusive, transitive spans used by
+/// projection selection and by CLI validation of expanded tail pages.
+pub fn coverage_spans(entries: impl IntoIterator<Item = (usize, u64, u64)>) -> Vec<(usize, u64)> {
+    let mut spans: Vec<(usize, u64)> = vec![];
+    for (index, start, end) in entries {
+        if let Some(last) = spans.last_mut()
+            && last.1 >= start
+        {
+            last.1 = last.1.max(end);
+        } else {
+            spans.push((index, end));
+        }
+    }
+    spans
+}
+
+/// Return the first entry index in the coverage span containing `index`.
+pub fn covered_start(spans: &[(usize, u64)], index: usize) -> usize {
     spans[spans
         .partition_point(|span| span.0 <= index)
         .saturating_sub(1)]
@@ -1304,6 +1316,62 @@ mod tests {
         }
         assert!(full.select("tail", None, 20, false, 30, 1).is_err());
         assert!(Projection::assistant_tail("pi".into(), &rows, 20, 30, 1).is_err());
+    }
+
+    #[test]
+    fn coverage_spans_match_exhaustive_interval_connectivity() {
+        // Enumerate every inclusive interval family of up to five entries.
+        // This covers isolated ranges, touching/intersecting ranges, chains,
+        // containment, and late bridges that join earlier components.
+        fn check_families(starts: &[u64], index: usize, ends: &mut Vec<u64>, checked: &mut usize) {
+            if index < starts.len() {
+                for end in starts[index]..=(starts.len() as u64 * 2) {
+                    ends.push(end);
+                    check_families(starts, index + 1, ends, checked);
+                    ends.pop();
+                }
+                return;
+            }
+
+            let spans = coverage_spans(
+                starts
+                    .iter()
+                    .copied()
+                    .zip(ends.iter().copied())
+                    .enumerate()
+                    .map(|(entry, (start, end))| (entry, start, end)),
+            );
+            for target in 0..starts.len() {
+                let mut component = vec![target];
+                let mut seen = vec![false; starts.len()];
+                seen[target] = true;
+                while let Some(current) = component.pop() {
+                    for candidate in 0..starts.len() {
+                        if !seen[candidate]
+                            && starts[current] <= ends[candidate]
+                            && starts[candidate] <= ends[current]
+                        {
+                            seen[candidate] = true;
+                            component.push(candidate);
+                        }
+                    }
+                }
+                let expected = seen.iter().position(|connected| *connected).unwrap();
+                assert_eq!(
+                    covered_start(&spans, target),
+                    expected,
+                    "starts={starts:?}, ends={ends:?}, target={target}"
+                );
+            }
+            *checked += 1;
+        }
+
+        let mut families = 0;
+        for count in 1..=5 {
+            let starts: Vec<_> = (0..count).map(|index| index as u64 * 2).collect();
+            check_families(&starts, 0, &mut Vec::new(), &mut families);
+        }
+        assert!(families > 10_000);
     }
 
     #[test]

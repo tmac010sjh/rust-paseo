@@ -215,18 +215,16 @@ fn valid_anchors(entries: &[Entry], before: Option<&Cursor>) -> bool {
 /// Missing seqEnd can represent a single-source entry but cannot prove overlap.
 fn valid_tail_expansion(entries: &[Entry], limit: usize) -> bool {
     let nominal_start = entries.len() - limit;
-    let mut span_start = 0;
-    let mut span_end = 0;
-    for (index, entry) in entries[..=nominal_start].iter().enumerate() {
-        let end = entry.seq_end.unwrap_or(entry.seq_start);
-        if entry.seq_start > span_end {
-            span_start = index;
-            span_end = end;
-        } else {
-            span_end = span_end.max(end);
-        }
-    }
-    span_start == 0
+    let spans = paseo_storage::timeline_reduce::coverage_spans(entries.iter().enumerate().map(
+        |(index, entry)| {
+            (
+                index,
+                entry.seq_start,
+                entry.seq_end.unwrap_or(entry.seq_start),
+            )
+        },
+    ));
+    paseo_storage::timeline_reduce::covered_start(&spans, nominal_start) == 0
 }
 
 fn invalid_page(reason: &str, request: &HistoryRequest, actual: usize) -> CliError {

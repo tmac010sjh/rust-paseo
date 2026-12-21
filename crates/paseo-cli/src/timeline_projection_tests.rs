@@ -94,6 +94,38 @@ fn f1e487_tail_18_counts_real_projected_items_for_empty_small_and_large_historie
 }
 
 #[test]
+fn tail_18_expands_only_while_a_late_tool_update_covers_the_window_start() {
+    let mut projection = Projection::new("pi".into());
+    append(&mut projection, message(0));
+    append(&mut projection, tool("late", "running"));
+    for index in 1..=18 {
+        append(&mut projection, message(index));
+    }
+    append(&mut projection, tool("late", "completed"));
+
+    // The old tool spans seq 2..21. With 17 newer messages the nominal
+    // start is still inside it (seq 20); one more moves it outside (seq 22).
+    for newer in 0..=18 {
+        if newer > 0 {
+            append(&mut projection, message(18 + newer));
+        }
+        let mut reader = HistoryReader::new(Some(18), None);
+        let page = fetch(&projection, &reader.request().unwrap());
+        let (start, count) = if newer < 18 {
+            (2, 19 + newer)
+        } else {
+            (22, 18)
+        };
+        assert_eq!(page.start_cursor.as_ref().unwrap().seq, start);
+        assert_eq!(page.entries.len(), count);
+        reader.accept_page(page).unwrap();
+        let snapshot = logs_snapshot("96a3c4", &reader.finish().unwrap(), None, Some(18));
+        let expected: Vec<_> = (newer + 1..=newer + 18).map(message).collect();
+        assert_eq!(snapshot["items"], json!(expected));
+    }
+}
+
+#[test]
 fn f1e487_tail_18_accepts_transitive_tool_coverage_but_displays_only_latest_18() {
     let (projection, expected) = overlapping_tools(7, 7);
     let mut reader = HistoryReader::new(Some(18), None);
