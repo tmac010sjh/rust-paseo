@@ -148,6 +148,41 @@ fn failure(output: Output, code: &str) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn send_prompt_file_over_16k_preserves_complete_utf8_message() {
+    let f = Fixture::new().await;
+    let created = f.invoke(&["run", "seed", "--provider", "pi", "--no-wait", "--json"]);
+    let id = created["agentId"].as_str().unwrap();
+    f.idle(id).await;
+    let path = f.cwd.path().join("large-prompt.txt");
+    // Include multibyte text and whitespace; neither truncation nor splitting
+    // into separate turns is an acceptable workaround for the old byte cap.
+    let prompt = format!("{}\n第二轮 $(no shell)\n", "x".repeat(16 * 1024 + 1));
+    std::fs::write(&path, &prompt).unwrap();
+    let sent = f.invoke(&[
+        "send",
+        id,
+        "--prompt-file",
+        path.to_str().unwrap(),
+        "--no-wait",
+        "--json",
+    ]);
+    assert_eq!(sent["status"], "sent");
+    f.idle(id).await;
+    let history = f.invoke(&["logs", id, "--filter", "user", "--json"]);
+    assert_eq!(history["items"].as_array().unwrap().len(), 2);
+    assert_eq!(history["items"][1]["text"], prompt);
+    let peer = std::fs::read_to_string(f.home.path().join("peer.jsonl")).unwrap();
+    let turns: Vec<Value> = peer
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["kind"] == "prompt")
+        .collect();
+    assert_eq!(turns.len(), 2);
+    assert_eq!(turns[1]["text"], prompt);
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
     let f = Fixture::new().await;
     for provider in ["pi", "claude", "codex"] {

@@ -55,12 +55,22 @@ const MAX_ACTIVE_RUN_CLOSE: Duration = Duration::from_secs(10);
 /// leaving time for provider teardown and slot release to complete cleanly.
 const PROVIDER_TOOL_IDLE_TIMEOUT: Duration = Duration::from_secs(450);
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
+pub(crate) const MAX_MESSAGE_TEXT_BYTES: usize = 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) struct DecodedImage {
     pub(crate) mime_type: String,
     pub(crate) ext: &'static str,
     pub(crate) bytes: Vec<u8>,
+}
+
+fn validate_message_text(text: &str) -> Result<()> {
+    if text.is_empty() || text.len() > MAX_MESSAGE_TEXT_BYTES {
+        return Err(DispatchError::invalid(
+            "Message must contain 1..1048576 text bytes",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn parse_permission_mode(mode_id: &str) -> Result<PermissionMode> {
@@ -445,11 +455,7 @@ impl ProviderRuns {
     /// Caller holds only this agent's request lock through admission/launch.
     pub(crate) async fn send(&self, request: &Value) -> Result<SendOutcome> {
         let text = request["text"].as_str().expect("validated request");
-        if text.is_empty() || text.len() > 16 * 1024 {
-            return Err(DispatchError::invalid(
-                "Message must contain 1..16384 text bytes",
-            ));
-        }
+        validate_message_text(text)?;
         self.send_validated(request).await
     }
 

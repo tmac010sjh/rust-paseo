@@ -13,7 +13,8 @@ use crate::{
     manager::{AgentManager, AgentPhase, NewAgent},
     persistent_directory::PersistentDirectory,
     provider_runs::{
-        ProviderLaunchConfig, ProviderRuns, SendOutcome, parse_permission_mode, validate_images,
+        MAX_MESSAGE_TEXT_BYTES, ProviderLaunchConfig, ProviderRuns, SendOutcome,
+        parse_permission_mode, validate_images,
     },
     resource_locks::ResourceLocks,
     terminal_service::TerminalService,
@@ -2874,7 +2875,7 @@ fn safe_id(id: &str) -> Result<()> {
     }
 }
 
-const INITIAL_PROMPT_BYTES: usize = 1024 * 1024;
+const INITIAL_PROMPT_BYTES: usize = MAX_MESSAGE_TEXT_BYTES;
 
 fn initial_prompt(request: &Value) -> Result<Option<&str>> {
     let Some(value) = request.get("initialPrompt") else {

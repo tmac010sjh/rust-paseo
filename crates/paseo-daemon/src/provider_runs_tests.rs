@@ -1,5 +1,14 @@
 //! Offline native-session preparation boundaries required before provider switching.
 
+#[test]
+fn send_message_text_limit_matches_initial_prompt_limit() {
+    assert_eq!(MAX_MESSAGE_TEXT_BYTES, 1024 * 1024);
+    assert!(validate_message_text(&"x".repeat(16 * 1024 + 1)).is_ok());
+    assert!(validate_message_text(&"x".repeat(MAX_MESSAGE_TEXT_BYTES)).is_ok());
+    assert!(validate_message_text(&"x".repeat(MAX_MESSAGE_TEXT_BYTES + 1)).is_err());
+    assert!(validate_message_text("").is_err());
+}
+
 #[tokio::test]
 async fn default_provider_admission_allows_high_concurrency_and_enforces_cap() {
     let default_limit = ProviderLaunchConfig::default().max_processes;
