@@ -204,8 +204,7 @@ fn prompt(label: &str, cancel: &AtomicBool) -> Result<String, CliError> {
         .write_all(label.as_bytes())
         .and_then(|_| output.flush())
         .map_err(|_| input_error())?;
-    let mut bytes = Vec::with_capacity(73);
-    let mut overlong = false;
+    let mut input = PasswordBuffer::default();
     let result = loop {
         if cancel.load(Ordering::Acquire) {
             break Err(CliError::new(
@@ -234,54 +233,82 @@ fn prompt(label: &str, cancel: &AtomicBool) -> Result<String, CliError> {
         if unsafe { libc::read(libc::STDIN_FILENO, byte.as_mut_ptr().cast(), 1) } != 1 {
             break Err(input_error());
         }
-        match byte[0] {
-            b'\n' | b'\r' => break Ok(()),
-            3 | 4 | 26 => {
+        match input.push(byte[0]) {
+            PasswordInput::Continue => {}
+            PasswordInput::Complete => break Ok(()),
+            PasswordInput::Cancel => {
                 break Err(CliError::new(
                     "PASSWORD_CANCELLED",
                     "Password update cancelled",
                 ));
             }
-            8 | 127 => {
-                // Delete one complete UTF-8 character, not one byte.
-                if let Some(last) = bytes.pop()
-                    && last & 0xc0 == 0x80
-                {
-                    while bytes.last().is_some_and(|byte| byte & 0xc0 == 0x80) {
-                        bytes.pop();
-                    }
-                    bytes.pop();
-                }
-            }
-            21 => {
-                bytes.clear();
-                overlong = false;
-            }
-            value => {
-                // Drain an overlong line before restoring the terminal; its tail
-                // must never become visible shell input. Storage remains bounded.
-                if bytes.len() < 73 {
-                    bytes.push(value);
-                }
-                overlong |= bytes.len() > 72;
-            }
         }
     };
     let _ = writeln!(output);
     result?;
-    if bytes.is_empty() {
-        return Err(CliError::new(
-            "PASSWORD_REQUIRED",
-            "Password cannot be empty",
-        ));
+    input.finish()
+}
+
+#[derive(Default)]
+struct PasswordBuffer {
+    bytes: Vec<u8>,
+    overlong: bool,
+}
+
+enum PasswordInput {
+    Continue,
+    Complete,
+    Cancel,
+}
+
+impl PasswordBuffer {
+    fn push(&mut self, value: u8) -> PasswordInput {
+        match value {
+            b'\n' | b'\r' => PasswordInput::Complete,
+            3 | 4 | 26 => PasswordInput::Cancel,
+            8 | 127 => {
+                // Delete one complete UTF-8 character, not one byte.
+                if let Some(last) = self.bytes.pop()
+                    && last & 0xc0 == 0x80
+                {
+                    while self.bytes.last().is_some_and(|byte| byte & 0xc0 == 0x80) {
+                        self.bytes.pop();
+                    }
+                    self.bytes.pop();
+                }
+                PasswordInput::Continue
+            }
+            21 => {
+                self.bytes.clear();
+                self.overlong = false;
+                PasswordInput::Continue
+            }
+            value => {
+                // Keep one byte beyond the limit so finish can reject the entry.
+                if self.bytes.len() < 73 {
+                    self.bytes.push(value);
+                }
+                self.overlong |= self.bytes.len() > 72;
+                PasswordInput::Continue
+            }
+        }
     }
-    if overlong || bytes.len() > 72 {
-        return Err(CliError::new(
-            "INVALID_PASSWORD",
-            "Password must be 72 bytes or fewer",
-        ));
+
+    fn finish(self) -> Result<String, CliError> {
+        if self.bytes.is_empty() {
+            return Err(CliError::new(
+                "PASSWORD_REQUIRED",
+                "Password cannot be empty",
+            ));
+        }
+        if self.overlong || self.bytes.len() > 72 {
+            return Err(CliError::new(
+                "INVALID_PASSWORD",
+                "Password must be 72 bytes or fewer",
+            ));
+        }
+        String::from_utf8(self.bytes).map_err(|_| input_error())
     }
-    String::from_utf8(bytes).map_err(|_| input_error())
 }
 
 fn input_error() -> CliError {
@@ -317,3 +344,7 @@ impl Drop for HiddenTerminal {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "password_tests.rs"]
+mod password_tests;

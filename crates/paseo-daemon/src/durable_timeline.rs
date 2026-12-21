@@ -2,10 +2,7 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::Duration,
 };
 
@@ -38,24 +35,24 @@ const CHILD_EVENT_BYTES: usize = PROVIDER_EVENT_BYTES;
 // Bounded re-fitting passes: each pass strictly shrinks the encoded event.
 const SHAPE_PASSES: usize = 4;
 const COMMANDS: usize = 64;
+// 16 bounded 32 KiB events leave encoding/metadata headroom below the
+// storage batch's 1 MiB ceiling, even for escape-heavy payloads.
+const COMMIT_ROWS: usize = 16;
 const LIVE_EVENTS: usize = 128;
-const TAIL_SHADOW: usize = 21;
+fn reader_capacity(cpus: usize) -> usize {
+    cpus.saturating_mul(4).clamp(8, 64)
+}
 
 #[derive(Clone)]
 struct FrozenRow {
     seq: u64,
-    bytes: Arc<[u8]>,
+    row: Arc<TimelineRow>,
+    encoded_len: usize,
 }
 
 impl FrozenRow {
     fn encoded_len(&self) -> usize {
-        self.bytes.len()
-    }
-
-    fn decode(&self, decoded_rows: &AtomicUsize) -> Result<TimelineRow> {
-        decoded_rows.fetch_add(1, Ordering::Relaxed);
-        serde_json::from_slice(&self.bytes)
-            .map_err(|_| DispatchError::internal("Invalid persisted timeline event"))
+        self.encoded_len
     }
 }
 
@@ -86,11 +83,13 @@ struct State {
     head: u64,
     bytes: usize,
     rows: VecDeque<FrozenRow>,
-    typed_tail: VecDeque<Arc<TimelineRow>>,
-    decoded_rows: Arc<AtomicUsize>,
+    writer: Option<paseo_storage::TimelineWriter>,
+    last_commit: Option<tokio::time::Instant>,
     sender: broadcast::Sender<Arc<StreamCapsule>>,
     #[cfg(test)]
     encoded_capsules: usize,
+    #[cfg(test)]
+    committed_batches: usize,
     turn_id: Option<String>,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
     control: paseo_storage::TimelineControl,
@@ -108,11 +107,13 @@ impl State {
             head: 0,
             bytes: 0,
             rows: VecDeque::new(),
-            typed_tail: VecDeque::new(),
-            decoded_rows: Arc::new(AtomicUsize::new(0)),
+            writer: None,
+            last_commit: None,
             sender: broadcast::channel(LIVE_EVENTS).0,
             #[cfg(test)]
             encoded_capsules: 0,
+            #[cfg(test)]
+            committed_batches: 0,
             turn_id: None,
             owner,
             control: paseo_storage::TimelineControl::default(),
@@ -132,35 +133,16 @@ impl State {
         if self.head != 0 && row.seq != self.head + 1 {
             return Err(DispatchError::internal("Non-contiguous timeline history"));
         }
-        let encoded = serde_json::to_vec(&row).expect("JSON row");
-        let typed = Arc::new(row);
-        let frozen = FrozenRow {
-            seq: typed.seq,
-            bytes: Arc::from(encoded.into_boxed_slice()),
-        };
-        self.head = typed.seq;
-        self.bytes += frozen.encoded_len();
-        self.rows.push_back(frozen);
-        self.typed_tail.push_back(typed);
+        let encoded_len = serde_json::to_vec(&row).expect("JSON row").len();
+        self.head = row.seq;
+        self.bytes += encoded_len;
+        self.rows.push_back(FrozenRow {
+            seq: row.seq,
+            row: Arc::new(row),
+            encoded_len,
+        });
         while self.rows.len() > HISTORY || self.bytes > HISTORY_BYTES {
             self.bytes -= self.rows.pop_front().expect("retained row").encoded_len();
-        }
-        // The shadow is a bounded proof cache, not a second history. Remove
-        // entries that byte eviction removed, then cap it to the 20-row page
-        // plus one boundary witness. A single over-budget row evicts all data.
-        if let Some(first) = self.rows.front() {
-            while self
-                .typed_tail
-                .front()
-                .is_some_and(|row| row.seq < first.seq)
-            {
-                self.typed_tail.pop_front();
-            }
-            while self.typed_tail.len() > TAIL_SHADOW {
-                self.typed_tail.pop_front();
-            }
-        } else {
-            self.typed_tail.clear();
         }
         Ok(())
     }
@@ -185,7 +167,6 @@ impl State {
             } else {
                 vec![]
             },
-            decoded_rows: self.decoded_rows.clone(),
         })
     }
 
@@ -224,7 +205,6 @@ impl State {
         self.head = 0;
         self.bytes = 0;
         self.rows.clear();
-        self.typed_tail.clear();
         let mut recovered = Vec::new();
         for row in rows {
             if row.seq > previous_head && row.entry.item["type"] == "provider_switch" {
@@ -269,86 +249,6 @@ impl State {
             self.fanout(&wire);
         }
         Ok(())
-    }
-
-    async fn publish(
-        &mut self,
-        storage: &Storage,
-        id: &str,
-        event: Value,
-        fingerprint: Option<String>,
-    ) -> Result<Value> {
-        let record = storage
-            .agents
-            .get(id)
-            .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
-        if record.archived_at.is_some() {
-            return Err(DispatchError::conflict("Agent is archived"));
-        }
-        let timestamp = now();
-        let mut payload = json!({"agentId":id,"event":event,"timestamp":timestamp});
-        if event["type"] == "timeline" {
-            if self.head >= crate::timeline::MAX_SAFE_SEQUENCE {
-                return Err(DispatchError::internal("Timeline sequence exhausted"));
-            }
-            let mut extra = BTreeMap::new();
-            extra.insert("provider".into(), event["provider"].clone());
-            if let Some(fingerprint) = fingerprint {
-                extra.insert("messageFingerprint".into(), json!(fingerprint));
-            }
-            if let Some(turn) = event.get("turnId") {
-                extra.insert("turnId".into(), turn.clone());
-            }
-            for field in [
-                "providerMessageId",
-                "providerPromptText",
-                "rejected",
-                "turnMetrics",
-            ] {
-                if let Some(value) = event.get(field) {
-                    extra.insert(field.into(), value.clone());
-                }
-            }
-            let entry = TimelineEntry {
-                timestamp,
-                item: event["item"].clone(),
-                extra,
-            };
-            let candidate_row = TimelineRow {
-                seq: self.head + 1,
-                entry: entry.clone(),
-            };
-            if self.view.is_retired(&candidate_row) {
-                return Ok(Value::Null);
-            }
-            let candidate = self.append_candidate(candidate_row.clone()).await?;
-            let row = match storage.timelines.append_if_head(id, entry, self.head).await {
-                Ok(row) => row,
-                Err(_) => {
-                    self.loaded = false;
-                    return Err(DispatchError::internal("Timeline persistence failed"));
-                }
-            };
-            if row.seq != candidate_row.seq {
-                self.loaded = false;
-                return Err(DispatchError::internal("Timeline commit requires recovery"));
-            }
-            let manifest = match storage.timelines.snapshot(id).await {
-                Ok(manifest) if manifest.head == row.seq => manifest,
-                _ => {
-                    self.loaded = false;
-                    return Err(DispatchError::internal("Timeline commit requires recovery"));
-                }
-            };
-            self.view = candidate;
-            self.manifest = Some(manifest);
-            payload["seq"] = json!(row.seq);
-            payload["epoch"] = json!(self.epoch);
-            self.retain(row)?;
-        }
-        let wire = reply("agent_stream", payload);
-        self.fanout(&wire);
-        Ok(wire)
     }
 
     async fn append_candidate(
@@ -396,7 +296,6 @@ struct CanonicalSnapshot {
     manifest: paseo_storage::TimelineSnapshot,
     epoch: String,
     rows: Vec<FrozenRow>,
-    decoded_rows: Arc<AtomicUsize>,
 }
 
 struct Snapshot {
@@ -407,16 +306,11 @@ struct Snapshot {
     active_segment_start_seq: u64,
     rows: Vec<FrozenRow>,
     #[cfg(test)]
-    typed_tail: Vec<Arc<TimelineRow>>,
-    decoded_rows: Arc<AtomicUsize>,
+    committed_batches: usize,
     #[cfg(test)]
     retained_capacity: usize,
     #[cfg(test)]
     retained_bytes: usize,
-    #[cfg(test)]
-    shadow_rows: usize,
-    #[cfg(test)]
-    shadow_capacity: usize,
 }
 
 pub(crate) struct DurableTimeline {
@@ -463,7 +357,11 @@ impl DurableTimeline {
             storage,
             manager,
             cells: ShardedIndex::new(32),
-            readers: Arc::new(Semaphore::new(if cfg!(test) { 2 } else { 16 })),
+            readers: Arc::new(Semaphore::new(if cfg!(test) {
+                2
+            } else {
+                reader_capacity(std::thread::available_parallelism().map_or(1, usize::from))
+            })),
             owner,
             child_updates: broadcast::channel(LIVE_EVENTS).0,
         }
@@ -755,7 +653,6 @@ impl DurableTimeline {
         }
         event
     }
-
     pub(crate) async fn publish_run(
         &self,
         id: &str,
@@ -891,7 +788,7 @@ impl DurableTimeline {
                 "Whole-turn paging requires projected history",
             ));
         }
-        let (view, manifest, epoch, head, active_segment_start_seq, rows, decoded_rows) =
+        let (view, manifest, epoch, head, active_segment_start_seq, rows) =
             if projection == "canonical" {
                 let snapshot = self.request(id, Command::CanonicalSnapshot).await?;
                 let head = snapshot.manifest.head;
@@ -903,7 +800,6 @@ impl DurableTimeline {
                     head,
                     active,
                     snapshot.rows,
-                    snapshot.decoded_rows,
                 )
             } else {
                 let Snapshot {
@@ -913,7 +809,6 @@ impl DurableTimeline {
                     head,
                     active_segment_start_seq,
                     rows,
-                    decoded_rows,
                     ..
                 } = self.request(id, Command::Snapshot).await?;
                 (
@@ -923,7 +818,6 @@ impl DurableTimeline {
                     head,
                     active_segment_start_seq,
                     rows,
-                    decoded_rows,
                 )
             };
         let retirement_count = manifest.control.retirements.len();
@@ -985,9 +879,13 @@ impl DurableTimeline {
                     && cursor_seq.is_some_and(|value| value.saturating_add(1) >= hot_start);
             let entries = if use_hot {
                 let mut page = Page::new(actual_direction, cursor_seq, limit, PAGE_BYTES);
-                for frozen in &rows {
-                    let row = frozen.decode(&decoded_rows)?;
-                    if !page.push(&row)? {
+                let skip = if actual_direction == "tail" {
+                    rows.len().saturating_sub(limit)
+                } else {
+                    0
+                };
+                for frozen in rows.iter().skip(skip) {
+                    if !page.push(&frozen.row)? {
                         break;
                     }
                 }
@@ -1005,18 +903,10 @@ impl DurableTimeline {
                             })
                         })
                         .map_err(crate::timeline_projection::error)?;
-                    Ok::<_, DispatchError>(
-                        page.rows
-                            .into_iter()
-                            .map(|(row, _, _)| row)
-                            .collect::<Vec<_>>(),
-                    )
+                    Ok::<_, DispatchError>(page.entries())
                 })
                 .await
                 .map_err(|_| DispatchError::internal("Timeline reader failed"))??
-                .iter()
-                .map(canonical)
-                .collect::<Result<Vec<_>>>()?
             };
             let start = entries.first().and_then(|row| row["seqStart"].as_u64());
             let end = entries.last().and_then(|row| row["seqEnd"].as_u64());
@@ -1060,6 +950,9 @@ impl DurableTimeline {
         Ok(response)
     }
 }
+
+#[path = "durable_commit.rs"]
+mod commit;
 
 #[path = "durable_children.rs"]
 mod children;
@@ -1110,7 +1003,39 @@ async fn run_writer(
 ) {
     let mut state = State::new(owner);
     state.child_updates = Some(child_updates);
-    while let Some(command) = commands.recv().await {
+    let mut pending = None;
+    loop {
+        if state.writer.is_some()
+            && state
+                .last_commit
+                .is_none_or(|last| last.elapsed() >= std::time::Duration::from_secs(60))
+        {
+            state.writer = None;
+        }
+        let command = match pending.take() {
+            Some(command) => command,
+            None => {
+                let received = if state.writer.is_some() {
+                    let deadline = state.last_commit.expect("active writer commit")
+                        + std::time::Duration::from_secs(60);
+                    match tokio::time::timeout_at(deadline, commands.recv()).await {
+                        Ok(command) => command,
+                        Err(_) => {
+                            // Cells may outlive provider runs. Release idle write
+                            // descriptors instead of pinning every historical agent.
+                            state.writer = None;
+                            continue;
+                        }
+                    }
+                } else {
+                    commands.recv().await
+                };
+                let Some(command) = received else {
+                    break;
+                };
+                command
+            }
+        };
         // Raw reads remain available even when projection metadata exceeds its
         // independent budget. All other commands still require admitted state.
         let loaded = if matches!(
@@ -1186,6 +1111,42 @@ async fn run_writer(
             }
             Command::ProviderSwitch(operation, tx) => {
                 let _ = tx.send(state.switch(&storage, &manager, &id, operation).await);
+            }
+            Command::Publish(run, event, tx) if event["type"] == "timeline" => {
+                let mut group = vec![(run, event, tx)];
+                while group.len() < COMMIT_ROWS {
+                    match commands.try_recv() {
+                        Ok(Command::Publish(run, event, tx)) if event["type"] == "timeline" => {
+                            group.push((run, event, tx));
+                        }
+                        Ok(barrier) => {
+                            pending = Some(barrier);
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let mut events = Vec::with_capacity(group.len());
+                let mut responses = Vec::with_capacity(group.len());
+                for (run, event, tx) in group {
+                    let valid = match run {
+                        Some(token) => manager
+                            .validate_run(&id, token)
+                            .await
+                            .map_err(runs::manager_error),
+                        None => Ok(()),
+                    };
+                    if valid.is_ok() {
+                        events.push((event, None));
+                    }
+                    responses.push((tx, valid));
+                }
+                let mut results = state.publish_batch(&storage, &id, events).await.into_iter();
+                for (tx, valid) in responses {
+                    let result =
+                        valid.and_then(|()| results.next().expect("admitted publish result"));
+                    let _ = tx.send(result);
+                }
             }
             Command::Publish(run, event, tx) => {
                 let result = async {
@@ -1277,16 +1238,11 @@ async fn run_writer(
                     active_segment_start_seq: state.control.active_segment_start_seq,
                     rows: state.rows.iter().cloned().collect(),
                     #[cfg(test)]
-                    typed_tail: state.typed_tail.iter().cloned().collect(),
-                    decoded_rows: state.decoded_rows.clone(),
+                    committed_batches: state.committed_batches,
                     #[cfg(test)]
                     retained_capacity: state.rows.capacity(),
                     #[cfg(test)]
                     retained_bytes: state.bytes,
-                    #[cfg(test)]
-                    shadow_rows: state.typed_tail.len(),
-                    #[cfg(test)]
-                    shadow_capacity: state.typed_tail.capacity(),
                 }));
             }
         }
@@ -1410,3 +1366,7 @@ mod tests;
 #[cfg(test)]
 #[path = "timeline_reader_tests.rs"]
 mod reader_tests;
+
+#[cfg(test)]
+#[path = "durable_timeline_bench.rs"]
+mod bench;

@@ -10,7 +10,11 @@ use paseo_daemon::{
     server::{SessionServer, SessionServerConfig},
 };
 use serde_json::{Value, json};
-use std::{process::Command, sync::Arc};
+use std::{
+    io::{BufRead, BufReader},
+    process::{Command, Stdio},
+    sync::Arc,
+};
 
 const AGENT: &str = "c2167619-4d62-49fe-89f8-7384004e8fe9";
 
@@ -35,6 +39,9 @@ fn watchdog_activity_rows() -> Vec<Value> {
             "item":{"type":"tool_call","callId":"call-1","name":"bash","status":"completed",
                 "detail":{"type":"shell","command":"cargo test -p paseo-cli"},"error":null}}),
         json!({"timestamp":"2026-12-19T08:00:02.000Z", "provider":"pi",
+            "item":{"type":"tool_call","callId":"call-2","name":"read","status":"completed",
+                "detail":{"type":"read","filePath":"crates/paseo-cli/src/execute.rs"},"error":null}}),
+        json!({"timestamp":"2026-12-19T08:00:03.000Z", "provider":"pi",
             "item":{"type":"reasoning","text":"waiting for the command"}}),
     ]
 }
@@ -190,7 +197,8 @@ async fn incident_tail_18_succeeds_for_json_and_agent_swarm_text_consumers() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn plain_logs_emit_activity_labels_for_watchdog_tool_detection() {
-    let f = Fixture::new(&watchdog_activity_rows()).await;
+    let rows = watchdog_activity_rows();
+    let f = Fixture::new(&rows).await;
     let output = f.command(&["logs", AGENT, "--tail", "3"]);
     assert!(
         output.status.success(),
@@ -202,12 +210,85 @@ async fn plain_logs_emit_activity_labels_for_watchdog_tool_detection() {
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         vec![
-            "[User] continue round",
             "[Shell] cargo test -p paseo-cli",
+            "[Read] crates/paseo-cli/src/execute.rs",
             "[Thought] waiting for the command",
         ]
     );
+    assert!(text.lines().any(|line| line.starts_with("[Shell]")));
+    assert!(text.lines().any(|line| line.starts_with("[Read]")));
     assert!(!text.contains("\"tool_call\""));
+
+    let machine_items: Vec<_> = rows.iter().map(|row| row["item"].clone()).collect();
+    assert_eq!(f.logs("4")["items"], json!(machine_items));
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn follow_yaml_logs_keep_raw_items_for_machine_consumers() {
+    let rows = watchdog_activity_rows();
+    let f = Fixture::new(&rows).await;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+        .env_clear()
+        .env("HOME", f.home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .arg("--home")
+        .arg(f.home.path())
+        .args([
+            "logs",
+            AGENT,
+            "--tail",
+            &rows.len().to_string(),
+            "--follow",
+            "--format=yaml",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let mut lines = BufReader::new(stdout).lines();
+    let actual: Vec<_> = (0..rows.len())
+        .map(|_| lines.next().unwrap().unwrap())
+        .collect();
+
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        sender.send(lines.next()).unwrap();
+    });
+    let appended = json!({"type":"plugin","id":"live-item","pluginId":"external",
+        "kind":"test","version":1.0,"data":{"activity":"read"}});
+    let response = f
+        .dispatcher
+        .dispatch(
+            json!({"type":"agent.timeline.append.request","requestId":"append-live",
+            "agentId":AGENT,"item":appended}),
+        )
+        .await;
+    assert_eq!(
+        response["type"], "agent.timeline.append.response",
+        "{response}"
+    );
+    let followed = receiver.recv_timeout(std::time::Duration::from_secs(5));
+    unsafe {
+        libc::kill(child.id() as libc::pid_t, libc::SIGINT);
+    }
+    let status = child.wait().unwrap();
+    reader.join().unwrap();
+    assert!(status.success(), "follow command exited with {status}");
+    let followed = followed
+        .expect("followed log event did not arrive")
+        .expect("follow command closed before the appended event")
+        .expect("followed log event was not valid UTF-8");
+    let actual_items: Vec<_> = actual
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .collect();
+    let expected: Vec<_> = rows.iter().map(|row| row["item"].clone()).collect();
+    assert_eq!(actual_items, expected);
+    assert_eq!(serde_json::from_str::<Value>(&followed).unwrap(), appended);
+    assert!(actual.iter().all(|line| !line.starts_with("[Shell]")));
+    assert!(!followed.starts_with("[Read]"));
     f.server.shutdown().await.unwrap();
 }
 

@@ -426,3 +426,7 @@ fn parse_seconds(value: &str) -> Result<f64, String> {
     }
     Ok(seconds)
 }
+
+#[cfg(test)]
+#[path = "args_tests.rs"]
+mod args_tests;

@@ -11,7 +11,7 @@ impl State {
     ) -> Result<bool> {
         let mut found = None;
         for frozen in self.rows.iter().rev() {
-            let row = frozen.decode(&self.decoded_rows)?;
+            let row = &frozen.row;
             if row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key
             {
                 found = Some(
@@ -169,7 +169,8 @@ impl State {
             return Ok(());
         }
         status(storage, id, "idle", false, self.owner.as_ref()).await?;
-        let mut event = json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
+        let mut event =
+            json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
         if let Some(turn) = self.turn_id.take() {
             event["turnId"] = json!(turn);
         }

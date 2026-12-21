@@ -17,6 +17,8 @@ struct ConnectionAdmission {
 }
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+#[cfg(test)]
+use std::sync::Mutex;
 use std::{
     io,
     net::{Ipv4Addr, SocketAddr},
@@ -27,7 +29,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    net::{TcpListener, UnixListener},
+    net::{TcpListener, TcpStream, UnixListener, UnixStream},
     sync::{Semaphore, mpsc, watch},
     task::{JoinHandle, JoinSet},
     time::timeout,
@@ -139,6 +141,67 @@ pub struct LocalServer {
     sessions: mpsc::Receiver<LocalSession>,
     shutdown: watch::Sender<bool>,
     supervisor: Option<JoinHandle<io::Result<()>>>,
+    #[cfg(test)]
+    gate: AcceptGate,
+}
+
+/// Injectable admission seam. Production has no state; the test build lets a
+/// regression test deliver an exact `accept()` error without exhausting real
+/// host descriptors, which would damage the shared runner.
+#[cfg(not(test))]
+#[derive(Clone)]
+struct AcceptGate;
+
+#[cfg(not(test))]
+impl AcceptGate {
+    fn new() -> Self {
+        Self
+    }
+
+    /// Never resolves: production admission is purely kernel driven.
+    async fn fault(&self) -> Option<io::Error> {
+        std::future::pending().await
+    }
+}
+
+#[cfg(test)]
+#[derive(Clone, Default)]
+struct AcceptGate {
+    faults: Arc<Mutex<std::collections::VecDeque<io::Error>>>,
+    wake: Arc<tokio::sync::Notify>,
+}
+
+#[cfg(test)]
+impl AcceptGate {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// Resolves as soon as a fault is queued so admission reacts immediately
+    /// instead of waiting for traffic that the regression never sends.
+    async fn fault(&self) -> Option<io::Error> {
+        loop {
+            // Register before draining so a concurrent push is not missed.
+            let notified = self.wake.notified();
+            if let Some(error) = self
+                .faults
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .pop_front()
+            {
+                return Some(error);
+            }
+            notified.await;
+        }
+    }
+
+    fn push(&self, error: io::Error) {
+        self.faults
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .push_back(error);
+        self.wake.notify_one();
+    }
 }
 
 impl LocalServer {
@@ -154,12 +217,13 @@ impl LocalServer {
         credential: LocalCredential,
         metrics: Option<Arc<RuntimeMetrics>>,
     ) -> io::Result<Self> {
-        Self::bind_with_ingress(
+        Self::bind_with_ingress_and_gate(
             config,
             Arc::new(SessionAdmission::LocalCredential(credential.clone())),
             None,
             Some(credential),
             metrics,
+            AcceptGate::new(),
         )
         .await
     }
@@ -170,6 +234,25 @@ impl LocalServer {
         ingress: Option<RequestIngress>,
         health_credential: Option<LocalCredential>,
         metrics: Option<Arc<RuntimeMetrics>>,
+    ) -> io::Result<Self> {
+        Self::bind_with_ingress_and_gate(
+            config,
+            policy,
+            ingress,
+            health_credential,
+            metrics,
+            AcceptGate::new(),
+        )
+        .await
+    }
+
+    async fn bind_with_ingress_and_gate(
+        config: LocalTransportConfig,
+        policy: Arc<SessionAdmission>,
+        ingress: Option<RequestIngress>,
+        health_credential: Option<LocalCredential>,
+        metrics: Option<Arc<RuntimeMetrics>>,
+        gate: AcceptGate,
     ) -> io::Result<Self> {
         if !config.listen.ip().is_loopback() {
             return Err(io::Error::new(
@@ -218,6 +301,7 @@ impl LocalServer {
             shutdown: stop,
             socket_identity,
             metrics,
+            gate: gate.clone(),
         };
         let supervisor = tokio::spawn(supervise(tcp, unix, admission));
         Ok(Self {
@@ -225,6 +309,8 @@ impl LocalServer {
             sessions,
             shutdown,
             supervisor: Some(supervisor),
+            #[cfg(test)]
+            gate,
         })
     }
 
@@ -232,8 +318,28 @@ impl LocalServer {
         self.address
     }
 
+    /// Deliver one exact `accept()` error on the next admission poll. Test-only:
+    /// exhausting real descriptors would damage the shared runner.
+    #[cfg(test)]
+    pub(crate) fn inject_accept_fault(&self, error: io::Error) {
+        self.gate.push(error);
+    }
+
     pub async fn accept(&mut self) -> Option<LocalSession> {
         self.sessions.recv().await
+    }
+
+    /// Observe the admission supervisor without first requesting shutdown, so a
+    /// test can prove a fatal listener error propagates instead of racing the
+    /// shutdown signal (an explicit stop legitimately wins and reports Ok).
+    #[cfg(test)]
+    pub(crate) async fn wait_supervisor(&mut self) -> io::Result<()> {
+        let Some(supervisor) = self.supervisor.take() else {
+            return Ok(());
+        };
+        supervisor
+            .await
+            .map_err(|_| io::Error::other("local transport supervisor failed"))?
     }
 
     pub async fn shutdown(mut self) -> io::Result<()> {
@@ -260,6 +366,7 @@ struct AdmissionState {
     shutdown: watch::Receiver<bool>,
     socket_identity: Option<(u64, u64)>,
     metrics: Option<Arc<RuntimeMetrics>>,
+    gate: AcceptGate,
 }
 
 async fn supervise(
@@ -274,15 +381,18 @@ async fn supervise(
         mut shutdown,
         socket_identity,
         metrics,
+        gate,
     } = admission;
     let permits = Arc::new(Semaphore::new(config.max_connections.get()));
     let mut connections = JoinSet::new();
     let config = Arc::new(config);
+    // Independent probe so an accept error handler never aliases the select arm.
+    let mut stop_probe = shutdown.clone();
     let result = loop {
         tokio::select! {
             _ = shutdown.changed() => break Ok(()),
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
-            accepted = tcp.accept() => match accepted {
+            accepted = accept_tcp(&tcp, &gate) => match accepted {
                 Ok((stream, address)) => {
                     // Status and timeline updates often arrive as separate small
                     // frames; Nagle plus delayed ACKs otherwise adds ~40 ms.
@@ -294,18 +404,25 @@ async fn supervise(
                         connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics, crate::connected_clients::PeerIdentity {transport:"local",ip:Some(address.ip()),user_agent:None}).await; });
                     }
                 }
+                // A per-connection abort or a transient kernel condition must not
+                // end admission for every other client.
+                Err(error) if is_transient_accept_error(&error) => {
+                    if pause_after_accept_error(&error, &mut stop_probe).await {
+                        break Ok(());
+                    }
+                }
                 Err(error) => break Err(error),
             },
-            accepted = async {
-                match &unix {
-                    Some(unix) => unix.accept().await,
-                    None => std::future::pending().await,
-                }
-            } => match accepted {
+            accepted = accept_unix(unix.as_ref(), &gate) => match accepted {
                 Ok((stream, _)) => {
                     if let Ok(permit) = permits.clone().try_acquire_owned() {
                         let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
                         connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics, crate::connected_clients::PeerIdentity {transport:"local_ipc",ip:None,user_agent:None}).await; });
+                    }
+                }
+                Err(error) if is_transient_accept_error(&error) => {
+                    if pause_after_accept_error(&error, &mut stop_probe).await {
+                        break Ok(());
                     }
                 }
                 Err(error) => break Err(error),
@@ -328,6 +445,77 @@ async fn supervise(
         }
     }
     result
+}
+
+/// Single admission poll. An injected fault takes precedence so the transient
+/// error path is reachable on a real listener without host-wide descriptor
+/// pressure; production builds always poll the kernel.
+async fn accept_tcp(tcp: &TcpListener, gate: &AcceptGate) -> io::Result<(TcpStream, SocketAddr)> {
+    tokio::select! {
+        biased;
+        // An injected fault takes precedence so the transient error path is
+        // reachable on a real listener without host-wide descriptor pressure.
+        Some(error) = gate.fault() => Err(error),
+        accepted = tcp.accept() => accepted,
+    }
+}
+
+async fn accept_unix(
+    unix: Option<&UnixListener>,
+    gate: &AcceptGate,
+) -> io::Result<(UnixStream, ())> {
+    let Some(unix) = unix else {
+        return std::future::pending().await;
+    };
+    tokio::select! {
+        biased;
+        Some(error) = gate.fault() => Err(error),
+        accepted = unix.accept() => accepted.map(|(stream, _)| (stream, ())),
+    }
+}
+
+/// A single aborted inbound connection, an interrupted syscall or a per-process
+/// file-descriptor ceiling surfaces as an `accept()` error. Treating those as
+/// fatal used to end admission for every other client while the process stayed
+/// alive, which only became visible later as an unexplained `shutdown_failed`.
+fn is_transient_accept_error(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::Interrupted
+            | io::ErrorKind::WouldBlock
+            | io::ErrorKind::TimedOut
+            | io::ErrorKind::PermissionDenied
+    ) || matches!(
+        error.raw_os_error(),
+        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM | libc::ECONNABORTED)
+    )
+}
+
+/// Back off before retrying so a persistent limit cannot spin a hot loop.
+/// Returns true when shutdown was requested while waiting; the caller must then
+/// exit as a clean stop instead of reporting a listener failure.
+async fn pause_after_accept_error(error: &io::Error, stopping: &mut watch::Receiver<bool>) -> bool {
+    // A descriptor or buffer ceiling needs a wider window than a single aborted
+    // peer, whose slot is released as soon as its connection task is reaped.
+    let delay = if matches!(
+        error.raw_os_error(),
+        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)
+    ) {
+        Duration::from_millis(250)
+    } else {
+        Duration::from_millis(20)
+    };
+    // Two independent receivers: the waiter owns the mutable borrow, while the
+    // sleep arm re-reads the shared value without aliasing it.
+    let mut waiter = stopping.clone();
+    let probe = stopping.clone();
+    tokio::select! {
+        biased;
+        _ = waiter.wait_for(|value| *value) => true,
+        _ = tokio::time::sleep(delay) => *probe.borrow(),
+    }
 }
 
 async fn connection<S>(

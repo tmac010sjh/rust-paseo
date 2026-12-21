@@ -71,13 +71,16 @@ fn read_owned(home: &Path) -> Result<Option<PidLockInfo>, CliError> {
         )
     })
 }
-fn output(data: Value, global: &GlobalArgs) {
-    let text = CommandOutput {
+fn render_output(data: Value, global: &GlobalArgs) -> String {
+    CommandOutput {
         data,
         quiet_ids: vec!["daemon".into()],
         columns: vec![],
     }
-    .render(global);
+    .render(global)
+}
+fn output(data: Value, global: &GlobalArgs) {
+    let text = render_output(data, global);
     if !text.is_empty() {
         println!("{text}");
     }
@@ -105,7 +108,7 @@ pub async fn start(
         let deadline = tokio::time::Instant::now() + limit;
         loop {
             if matches!(
-                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                tokio::time::timeout_at(deadline, Client::probe(target, home)).await,
                 Ok(Ok(_))
             ) {
                 let current = read_instance(home)?.unwrap_or(instance.clone());
@@ -163,7 +166,7 @@ pub async fn start(
             && instance.listen.is_some()
             && owned(&instance)
             && matches!(
-                tokio::time::timeout_at(deadline, Client::connect(target, home)).await,
+                tokio::time::timeout_at(deadline, Client::probe(target, home)).await,
                 Ok(Ok(_))
             )
         {
@@ -211,7 +214,7 @@ pub async fn start(
 
 /// A competing child can acquire the stable lock before publishing paseo.pid.
 /// Observing that lock avoids mistaking this safe startup window for failure.
-fn home_locked(home: &Path) -> Result<bool, CliError> {
+pub(crate) fn home_locked(home: &Path) -> Result<bool, CliError> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = match std::fs::OpenOptions::new()
         .read(true)
@@ -418,6 +421,10 @@ async fn wait_exit(home: &Path, instance: &PidLockInfo, limit: Duration) -> Resu
     }
     Ok(true)
 }
+
+#[cfg(test)]
+#[path = "lifecycle_tests.rs"]
+mod lifecycle_tests;
 
 fn parse_provider_max_processes(raw: Option<&str>) -> usize {
     const MIN_PROCESSES: usize = 1;

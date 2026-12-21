@@ -210,3 +210,118 @@ fn invalid_order_ranges_and_cross_page_anchors_fail_closed() {
         "TIMELINE_INVALID_PAGE"
     );
 }
+
+#[test]
+fn history_reader_covers_finished_large_page_and_change_states() {
+    let mut finished = HistoryReader::new(Some(0), None);
+    assert_eq!(
+        finished.message_too_large().unwrap_err().code,
+        "TIMELINE_FINISHED"
+    );
+    let mut finished = HistoryReader::new(Some(0), None);
+    assert_eq!(
+        finished.accept_page(page(1, 1, false)).unwrap_err().code,
+        "TIMELINE_FINISHED"
+    );
+
+    let mut single = HistoryReader::new(Some(1), None);
+    assert_eq!(
+        single.message_too_large().unwrap_err().code,
+        "TIMELINE_ITEM_TOO_LARGE"
+    );
+    let mut large = HistoryReader::new(None, None);
+    large.message_too_large().unwrap();
+    assert_eq!(large.request().unwrap().limit, 100);
+
+    for mutate in [
+        (|v: &mut Value| v["reset"] = json!(true)) as fn(&mut Value),
+        |v| v["staleCursor"] = json!(true),
+        |v| v["gap"] = json!(true),
+    ] {
+        let mut value = serde_json::to_value(page(1, 1, false)).unwrap();
+        mutate(&mut value);
+        let page: Page = serde_json::from_value(value).unwrap();
+        let mut reader = HistoryReader::new(None, None);
+        assert_eq!(
+            reader.accept_page(page).unwrap_err().code,
+            "TIMELINE_CHANGED"
+        );
+    }
+    let mut reader = HistoryReader::new(None, None);
+    reader.accept_page(page(1, 1, true)).unwrap();
+    let mut other = serde_json::to_value(page(2, 1, false)).unwrap();
+    other["epoch"] = json!("other");
+    other["startCursor"] = json!({"epoch":"other","seq":2});
+    let other: Page = serde_json::from_value(other).unwrap();
+    assert_eq!(
+        reader.accept_page(other).unwrap_err().code,
+        "TIMELINE_CHANGED"
+    );
+}
+
+#[test]
+fn history_reader_rejects_every_invalid_cursor_shape() {
+    let mut value = serde_json::to_value(page(1, 1, true)).unwrap();
+    value["startCursor"] = Value::Null;
+    let missing: Page = serde_json::from_value(value).unwrap();
+    let mut reader = HistoryReader::new(None, None);
+    assert_eq!(
+        reader.accept_page(missing).unwrap_err().code,
+        "TIMELINE_INVALID_CURSOR"
+    );
+
+    for cursor in [
+        json!({"epoch":"wrong","seq":1}),
+        json!({"epoch":"fixture","seq":0}),
+        json!({"epoch":"fixture","seq":9_007_199_254_740_992_u64}),
+    ] {
+        let mut value = serde_json::to_value(page(1, 1, false)).unwrap();
+        value["startCursor"] = cursor;
+        let page: Page = serde_json::from_value(value).unwrap();
+        let mut reader = HistoryReader::new(None, None);
+        assert_eq!(
+            reader.accept_page(page).unwrap_err().code,
+            "TIMELINE_INVALID_CURSOR"
+        );
+    }
+
+    let mut reader = HistoryReader::new(None, None);
+    reader.accept_page(page(5, 1, true)).unwrap();
+    let mut non_decreasing = serde_json::to_value(page(3, 1, false)).unwrap();
+    non_decreasing["startCursor"] = json!({"epoch":"fixture","seq":5});
+    let non_decreasing: Page = serde_json::from_value(non_decreasing).unwrap();
+    assert_eq!(
+        reader.accept_page(non_decreasing).unwrap_err().code,
+        "TIMELINE_INVALID_CURSOR"
+    );
+
+    let mut value = serde_json::to_value(page(5, 1, false)).unwrap();
+    value["startCursor"] = json!({"epoch":"fixture","seq":6});
+    let cursor_after: Page = serde_json::from_value(value).unwrap();
+    let mut reader = HistoryReader::new(None, None);
+    assert_eq!(
+        reader.accept_page(cursor_after).unwrap_err().code,
+        "TIMELINE_INVALID_CURSOR"
+    );
+}
+
+#[test]
+fn filters_and_follow_json_items_cover_named_kinds() {
+    assert!(matches_filter(&json!({"type":"tool_call"}), Some("tools")));
+    assert!(!matches_filter(&json!({"type":"error"}), Some("tools")));
+    assert!(matches_filter(&json!({"type":"error"}), Some("errors")));
+    assert!(matches_filter(
+        &json!({"type":"permission_request"}),
+        Some("permissions")
+    ));
+    assert!(!matches_filter(
+        &json!({"type":"assistant_message"}),
+        Some("errors")
+    ));
+    let item = json!({"type":"assistant_message","text":"hi"});
+    assert_eq!(
+        follow_json_item(&item, Some("text")),
+        Some(format!("{item}\n"))
+    );
+    assert_eq!(follow_json_item(&item, Some("errors")), None);
+}

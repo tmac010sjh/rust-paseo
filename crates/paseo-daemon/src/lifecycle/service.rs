@@ -98,24 +98,34 @@ pub async fn run_foreground_with_ready(
     metrics.advance(Phase::Recovering);
     let result = serve(config, &shutdown, &metrics, &log, &pid, ready).await;
     metrics.advance(Phase::Draining);
-    event(
-        &log,
-        if result.is_ok() {
-            LogLevel::Info
-        } else {
-            LogLevel::Error
-        },
-        if result.is_ok() {
-            LifecycleEvent::Stopped
-        } else {
-            LifecycleEvent::ShutdownFailed
-        },
-    );
+    if let Err(failure) = &result {
+        let _ = log.try_log_shutdown_failure(
+            chrono::Utc::now().timestamp_millis().max(0) as u64,
+            failure.stage,
+            failure.error.raw_os_error(),
+        );
+    } else {
+        event(&log, LogLevel::Info, LifecycleEvent::Stopped);
+    }
     // Do not let either a sync error or a server error skip the remaining cleanup.
     let log_result = logs.shutdown().await;
     let pid_result = release_pid(pid).await;
     metrics.advance(Phase::Stopped);
-    result.and(log_result.map(|_| ())).and(pid_result)
+    result
+        .map_err(|failure| failure.error)
+        .and(log_result.map(|_| ()))
+        .and(pid_result)
+}
+
+struct ServeFailure {
+    stage: &'static str,
+    error: io::Error,
+}
+
+impl ServeFailure {
+    fn new(stage: &'static str, error: io::Error) -> Self {
+        Self { stage, error }
+    }
 }
 
 async fn serve(
@@ -125,7 +135,7 @@ async fn serve(
     log: &LogHandle,
     pid: &Arc<Mutex<PidLock>>,
     ready: impl FnOnce(&PidLockInfo) -> io::Result<()> + Send + 'static,
-) -> io::Result<()> {
+) -> Result<(), ServeFailure> {
     let mut stopping = shutdown.subscribe();
     if stopping.borrow().is_some() {
         event(log, LogLevel::Info, LifecycleEvent::ShutdownRequested);
@@ -139,20 +149,23 @@ async fn serve(
         }
         Err(_) => {
             event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
-            return Err(io::Error::other("dispatcher initialization failed"));
+            return Err(ServeFailure::new(
+                "dispatcher_initialize",
+                io::Error::other("dispatcher initialization failed"),
+            ));
         }
     };
     dispatcher.set_provider_log(log.clone());
     event(log, LogLevel::Info, LifecycleEvent::RecoveryComplete);
     let mut server_config = SessionServerConfig::default();
     server_config.transport.listen = config.listen;
-    server_config.transport.unix_socket = config.unix_socket;
+    server_config.transport.unix_socket = config.unix_socket.clone();
     let mut server = match bind_server(server_config, dispatcher.clone(), metrics.clone()).await {
         Ok(server) => server,
         Err(error) => {
             event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
             dispatcher.shutdown().await;
-            return Err(error);
+            return Err(ServeFailure::new("local_server_bind", error));
         }
     };
     let cleanup = match CreationCleanup::start(
@@ -167,39 +180,51 @@ async fn serve(
             // Dropping SessionServer would only notify a detached supervisor.
             // Keep PID ownership until its listener/dispatcher cleanup is joined.
             let _ = server.shutdown().await;
-            return Err(error);
+            return Err(ServeFailure::new("creation_cleanup_start", error));
         }
     };
     let address = server.local_addr();
     let result = if stopping.borrow().is_some() {
         Ok(())
     } else {
-        // Disk work and stdout publication stay off the Tokio request workers.
-        let server_id = dispatcher.storage().home.get_or_create_server_id().await;
-        match server_id {
+        match dispatcher.storage().home.get_or_create_server_id().await {
             Ok(server_id) => {
                 let pid = pid.clone();
                 blocking(move || {
                     pid.lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .publish_ready(address, server_id)
+                        .publish_ready_with_unix_socket(address, server_id, config.unix_socket)
                 })
                 .await
+                .map_err(|error| ServeFailure::new("server_identity_publish", error))
             }
-            Err(_) => Err(io::Error::other("server identity read failed")),
+            Err(_) => Err(ServeFailure::new(
+                "server_identity",
+                io::Error::other("server identity read failed"),
+            )),
         }
     };
     let result = if result.is_ok() && stopping.borrow().is_none() {
         metrics.advance(Phase::Ready);
         let instance = pid.lock().unwrap_or_else(|e| e.into_inner()).info().clone();
-        let ready = blocking(move || ready(&instance)).await;
+        let ready = blocking(move || ready(&instance))
+            .await
+            .map_err(|error| ServeFailure::new("readiness_publish", error));
         // First-request-wins also handles a signal received during startup.
         if ready.is_ok() && stopping.borrow_and_update().is_none() {
             tokio::select! {
-                _ = stopping.changed() => Ok(()),
-                stopped = server.wait() => {
-                    stopped.and(Err(io::Error::other("session server stopped unexpectedly")))
+                // A listener that already died is the true cause; shutdown cannot
+                // be blamed for it, and it must not stay undetected until a later
+                // stop request turns it into a misleading `shutdown_failed`.
+                biased;
+                stopped = server.wait() => match stopped {
+                    Ok(()) => Err(ServeFailure::new(
+                        "session_server_exit",
+                        io::Error::other("session server stopped unexpectedly"),
+                    )),
+                    Err(error) => Err(ServeFailure::new("session_server_exit", error)),
                 },
+                _ = stopping.changed() => Ok(()),
             }
         } else {
             ready
@@ -211,7 +236,9 @@ async fn serve(
     event(log, LogLevel::Info, LifecycleEvent::ShutdownRequested);
     server.request_shutdown();
     let (gc_result, stopped) = tokio::join!(cleanup.shutdown(), server.shutdown());
-    result.and(gc_result).and(stopped)
+    result
+        .and(gc_result.map_err(|error| ServeFailure::new("creation_cleanup_shutdown", error)))
+        .and(stopped.map_err(|error| ServeFailure::new("session_server_shutdown", error)))
 }
 
 async fn bind_server(

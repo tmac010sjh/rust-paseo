@@ -20,6 +20,8 @@ use tempfile::TempDir;
 mod pi_upstream_error;
 #[path = "support/pr_checkout.rs"]
 mod pr_checkout;
+#[path = "support/provider_startup.rs"]
+mod provider_startup;
 
 struct Fixture {
     home: TempDir,
@@ -88,7 +90,7 @@ impl Fixture {
         .unwrap();
         assert_ne!(server.local_addr().port(), 6767);
         let endpoint = format!("ws://{}/ws", server.local_addr());
-        std::fs::write(home.path().join("paseo.pid"), json!({"pid":std::process::id(),"listen":format!("unix://{}", home.path().join("session.sock").display())}).to_string()).unwrap();
+        std::fs::write(home.path().join("paseo.pid"), json!({"pid":std::process::id(),"listen":endpoint,"unixSocket":home.path().join("session.sock")}).to_string()).unwrap();
         Self {
             home,
             cwd,

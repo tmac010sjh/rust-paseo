@@ -68,13 +68,13 @@ impl<T> ShardedIndex<T> {
 /// Weak entries are reclaimed; a daemon processing many short-lived IDs does not
 /// retain one mutex per historical request. The same live key always gets one lock.
 #[derive(Default)]
-pub(crate) struct KeyedLocks {
-    shards: [std::sync::Mutex<HashMap<String, Weak<Mutex<()>>>>; SHARDS],
+pub(crate) struct KeyedLocks<T = ()> {
+    shards: [std::sync::Mutex<HashMap<String, Weak<Mutex<T>>>>; SHARDS],
     hasher: RandomState,
 }
 
-impl KeyedLocks {
-    pub fn get(&self, key: &str) -> Arc<Mutex<()>> {
+impl<T: Default> KeyedLocks<T> {
+    pub fn get(&self, key: &str) -> Arc<Mutex<T>> {
         let bucket = self.hasher.hash_one(key) as usize % SHARDS;
         let mut shard = self.shards[bucket]
             .lock()
@@ -85,7 +85,7 @@ impl KeyedLocks {
         if shard.len() >= 64 {
             shard.retain(|_, lock| lock.strong_count() > 0);
         }
-        let lock = Arc::new(Mutex::new(()));
+        let lock = Arc::new(Mutex::new(T::default()));
         shard.insert(key.to_string(), Arc::downgrade(&lock));
         lock
     }

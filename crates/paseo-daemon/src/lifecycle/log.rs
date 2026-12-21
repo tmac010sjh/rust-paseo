@@ -85,6 +85,10 @@ pub struct LogRecord<'a> {
     pub event: LifecycleEvent,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub(crate) startup: Option<&'a crate::provider_runs::startup::StartupDiagnostic>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_stage: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_os_error: Option<i32>,
 }
 
 impl<'a> LogRecord<'a> {
@@ -96,7 +100,19 @@ impl<'a> LogRecord<'a> {
             hostname,
             event,
             startup: None,
+            failure_stage: None,
+            failure_os_error: None,
         }
+    }
+
+    pub fn with_failure_stage(mut self, stage: &'a str) -> Self {
+        self.failure_stage = Some(stage);
+        self
+    }
+
+    pub fn with_failure_os_error(mut self, code: i32) -> Self {
+        self.failure_os_error = Some(code);
+        self
     }
 
     pub fn json_line(&self) -> io::Result<Vec<u8>> {

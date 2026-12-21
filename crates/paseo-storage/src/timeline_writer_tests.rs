@@ -1,0 +1,412 @@
+use super::*;
+use serde_json::json;
+use std::collections::BTreeMap;
+
+fn entry(text: &str) -> TimelineEntry {
+    TimelineEntry {
+        timestamp: "offline".into(),
+        item: json!({"type":"assistant_message","text":text}),
+        extra: BTreeMap::from([("provider".into(), json!("pi"))]),
+    }
+}
+
+#[tokio::test]
+async fn persistent_batches_reuse_handles_and_sync_once_before_returning_snapshot() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    let (rows, pinned) = writer
+        .append_batch_if_head(vec![entry("a"), entry("b")], 0)
+        .await
+        .unwrap();
+    assert_eq!(rows.iter().map(|row| row.seq).collect::<Vec<_>>(), [1, 2]);
+    let (rows, next) = writer
+        .append_batch_if_head(vec![entry("c")], 2)
+        .await
+        .unwrap();
+    assert_eq!(rows[0].seq, 3);
+    assert_eq!(next.head, 3);
+    let mut old = Vec::new();
+    pinned
+        .scan(|row| {
+            old.push(row.seq);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(old, [1, 2]);
+    {
+        let files = writer.files.lock().await;
+        let files = files.as_ref().unwrap();
+        assert_eq!(
+            files.reloads, 1,
+            "hot append must not reload control or read the tail"
+        );
+        assert_eq!(
+            files.syncs, 2,
+            "two batches, not three per-row fdatasync calls"
+        );
+    }
+    drop(writer);
+    assert_eq!(
+        store.append("agent", entry("reopened")).await.unwrap().seq,
+        4
+    );
+}
+
+#[tokio::test]
+async fn active_handles_share_cache_and_weak_index_releases_idle_files() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    let another = store.writer("agent").unwrap();
+    assert!(Arc::ptr_eq(&writer.files, &another.files));
+    let weak = Arc::downgrade(&writer.files);
+    writer
+        .append_batch_if_head(vec![entry("a")], 0)
+        .await
+        .unwrap();
+    assert_eq!(store.append("agent", entry("b")).await.unwrap().seq, 2);
+    assert_eq!(writer.files.lock().await.as_ref().unwrap().reloads, 1);
+    drop((writer, another));
+    assert!(weak.upgrade().is_none());
+    assert_eq!(store.append("agent", entry("c")).await.unwrap().seq, 3);
+}
+
+#[tokio::test]
+async fn failed_batch_forgets_speculative_head_and_recovers_only_complete_prefix() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    let (_, pinned) = writer
+        .append_batch_if_head(vec![entry("a")], 0)
+        .await
+        .unwrap();
+    let complete = row_bytes(&TimelineRow {
+        seq: 2,
+        entry: entry("b"),
+    })
+    .unwrap()
+    .len();
+    writer
+        .files
+        .lock()
+        .await
+        .as_mut()
+        .unwrap()
+        .fault_after_bytes = Some(complete + 5);
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry("b"), entry("c")], 1)
+            .await
+            .is_err()
+    );
+    assert!(writer.files.lock().await.as_ref().unwrap().cached.is_none());
+    let mut old = Vec::new();
+    pinned
+        .scan(|row| {
+            old.push(row.seq);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(old, [1]);
+    assert_eq!(
+        writer
+            .append_batch_if_head(vec![entry("retry")], 2)
+            .await
+            .unwrap()
+            .0[0]
+            .seq,
+        3
+    );
+    // An error after a complete write is ambiguous: recovery keeps those rows,
+    // rather than reusing their sequence numbers on the next acknowledged batch.
+    writer
+        .files
+        .lock()
+        .await
+        .as_mut()
+        .unwrap()
+        .fault_after_bytes = Some(usize::MAX);
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry("ambiguous")], 3)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        writer
+            .append_batch_if_head(vec![entry("after")], 4)
+            .await
+            .unwrap()
+            .0[0]
+            .seq,
+        5
+    );
+    assert_eq!(
+        store
+            .snapshot("agent")
+            .await
+            .unwrap()
+            .replay("pi".into())
+            .unwrap()
+            .head(),
+        5
+    );
+}
+
+#[tokio::test]
+async fn invalid_batch_and_stale_head_do_not_change_source_bytes() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    writer
+        .append_batch_if_head(vec![entry("a")], 0)
+        .await
+        .unwrap();
+    let path = home.path().join("agent.jsonl");
+    let before = fs::read(&path).unwrap();
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry("stale")], 0)
+            .await
+            .is_err()
+    );
+    let mut invalid = entry("invalid");
+    invalid.extra.insert("seq".into(), json!(999));
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry("valid"), invalid], 1)
+            .await
+            .is_err()
+    );
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry("x"); TIMELINE_BATCH_ROWS + 1], 1)
+            .await
+            .is_err()
+    );
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry(&"x".repeat(BATCH_BYTES)), entry("extra")], 1)
+            .await
+            .is_err()
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert_eq!(
+        writer
+            .append_batch_if_head(vec![entry("retry")], 1)
+            .await
+            .unwrap()
+            .0[0]
+            .seq,
+        2
+    );
+}
+
+#[tokio::test]
+async fn external_append_partial_suffix_rewrite_and_rename_invalidate_cached_source() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    writer
+        .append_batch_if_head(vec![entry("a")], 0)
+        .await
+        .unwrap();
+    let path = home.path().join("agent.jsonl");
+    // Another store's append must be observed despite unchanged control generation.
+    TimelineStore::new(home.path())
+        .append("agent", entry("b"))
+        .await
+        .unwrap();
+    assert!(
+        writer
+            .append_batch_if_head(vec![entry("stale")], 1)
+            .await
+            .is_err()
+    );
+    writer
+        .append_batch_if_head(vec![entry("c")], 2)
+        .await
+        .unwrap();
+    // A killed writer left one whole row and half of the next record.
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    file.write_all(
+        &row_bytes(&TimelineRow {
+            seq: 4,
+            entry: entry("d"),
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    file.write_all(b"{\"seq\":5").unwrap();
+    file.sync_data().unwrap();
+    let (_, snapshot) = writer
+        .append_batch_if_head(vec![entry("e")], 4)
+        .await
+        .unwrap();
+    let mut seqs = Vec::new();
+    snapshot
+        .scan(|row| {
+            seqs.push(row.seq);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(seqs, [1, 2, 3, 4, 5]);
+    // Same-length rewrite and then atomic replacement must both cause reloads.
+    let rewritten = fs::read_to_string(&path)
+        .unwrap()
+        .replace("\"text\":\"a\"", "\"text\":\"z\"");
+    let reloads = writer.files.lock().await.as_ref().unwrap().reloads;
+    fs::write(&path, rewritten).unwrap();
+    writer
+        .append_batch_if_head(vec![entry("f")], 5)
+        .await
+        .unwrap();
+    assert_eq!(
+        writer.files.lock().await.as_ref().unwrap().reloads,
+        reloads + 1
+    );
+    let replacement = path.with_extension("replacement");
+    fs::copy(&path, &replacement).unwrap();
+    fs::rename(replacement, &path).unwrap();
+    writer
+        .append_batch_if_head(vec![entry("g")], 6)
+        .await
+        .unwrap();
+    assert_eq!(
+        writer.files.lock().await.as_ref().unwrap().reloads,
+        reloads + 2
+    );
+    assert_eq!(store.tail("agent", 10).await.unwrap().rows.len(), 7);
+}
+
+#[tokio::test]
+async fn control_generation_and_logical_retirement_head_invalidate_hot_writer() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    writer
+        .append_batch_if_head(vec![entry("a"), entry("b")], 0)
+        .await
+        .unwrap();
+    store
+        .control_operation("agent", |path, mut control| {
+            control.head.retirements.push(crate::TimelineRetirement {
+                seq: 3,
+                retire_from_seq: 1,
+                applied_after_seq: 2,
+                intent_id: "rewind".into(),
+            });
+            crate::timeline_control::save(path, &mut control)
+        })
+        .await
+        .unwrap();
+    let (rows, snapshot) = writer
+        .append_batch_if_head(vec![entry("c")], 3)
+        .await
+        .unwrap();
+    assert_eq!(rows[0].seq, 4);
+    assert_eq!(snapshot.control.generation, 1);
+    assert_eq!(snapshot.replay("pi".into()).unwrap().head(), 4);
+    assert_eq!(writer.files.lock().await.as_ref().unwrap().reloads, 2);
+}
+
+#[tokio::test]
+async fn hot_writer_recovers_external_marker_redo_before_allocating_sequence() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    writer
+        .append_batch_if_head(vec![entry("a")], 0)
+        .await
+        .unwrap();
+    let input = serde_json::from_value(json!({
+        "messageId":"source-message", "fromProvider":"pi", "fromPersistence":null,
+        "fromModel":null, "toProvider":"codex", "toConfig":{"provider":"codex","cwd":"/offline"},
+        "targetPersistence":{"provider":"codex","sessionId":"target"},
+        "context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}
+    }))
+    .unwrap();
+    store
+        .begin_provider_switch("agent", "switch", input)
+        .await
+        .unwrap();
+    let marker = TimelineEntry {
+        timestamp: "offline".into(),
+        item: json!({"type":"provider_switch","fromProvider":"pi","toProvider":"codex",
+            "fromModel":null,"toModel":null,"fromSessionId":null,"toSessionId":"target",
+            "context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}}),
+        extra: BTreeMap::from([("provider".into(), json!("codex"))]),
+    };
+    let fault = home.path().join("agent.control.atomic-fault");
+    fs::write(&fault, "after-rename").unwrap();
+    assert!(
+        store
+            .commit_provider_switch("agent", "switch", marker, None)
+            .await
+            .is_err()
+    );
+    fs::remove_file(fault).unwrap();
+    let (rows, snapshot) = writer
+        .append_batch_if_version(vec![entry("after redo")], 2, 2)
+        .await
+        .unwrap();
+    assert_eq!(rows[0].seq, 3);
+    assert_eq!(snapshot.control.active_segment_start_seq, 2);
+    assert_eq!(snapshot.replay("pi".into()).unwrap().head(), 3);
+    assert_eq!(store.tail("agent", 10).await.unwrap().rows.len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn independent_active_handles_serialize_against_another_process() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    writer
+        .append_batch(vec![entry("initial")], None, None)
+        .await
+        .unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "timeline_writer::tests::writer_child_process",
+            "--test-threads=1",
+        ])
+        .env("P2_WRITER_CHILD_HOME", home.path())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    for _ in 0..16 {
+        writer
+            .append_batch(vec![entry("parent"); 2], None, None)
+            .await
+            .unwrap();
+    }
+    let status = tokio::task::spawn_blocking(move || child.wait().unwrap())
+        .await
+        .unwrap();
+    assert!(status.success());
+    let page = store.tail("agent", 100).await.unwrap();
+    assert_eq!(
+        page.rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
+        (1..=65).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn writer_child_process() {
+    let Some(home) = std::env::var_os("P2_WRITER_CHILD_HOME") else {
+        return;
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let store = TimelineStore::new(home);
+        let writer = store.writer("agent").unwrap();
+        for _ in 0..16 {
+            writer
+                .append_batch(vec![entry("child"); 2], None, None)
+                .await
+                .unwrap();
+        }
+    });
+}

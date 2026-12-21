@@ -20,7 +20,14 @@ repository = "https://github.com/tmac010sjh/rust-paseo"
 keywords = ["paseo", "tokio", "websocket", "daemon"]
 categories = ["command-line-utilities", "network-programming"]
 
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
 [workspace.dependencies]
+mimalloc = { version = "0.1.52", default-features = false }
 paseo-protocol = { path = "crates/paseo-protocol" }
 paseo-relay = { path = "crates/paseo-relay" }
 paseo-storage = { path = "crates/paseo-storage" }

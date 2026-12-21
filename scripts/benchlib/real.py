@@ -33,6 +33,7 @@ REPLIES = {
     "fetch_agent_request": "fetch_agent_response",
     "project.list.request": "project.list.response",
     "fetch_workspaces_request": "fetch_workspaces_response",
+    "daemon.clients.list.request": "daemon.clients.list.response",
 }
 
 

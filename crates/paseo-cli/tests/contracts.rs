@@ -283,10 +283,16 @@ fn inspect_surfaces_the_persisted_last_error_only_when_present() {
     let mut raw = corpus()["agents"][1].clone();
     raw["lastError"] = json!("ed API error (429): rate_limit");
     let failed: AgentSnapshot = serde_json::from_value(raw).unwrap();
-    assert_eq!(failed.last_error.as_deref(), Some("ed API error (429): rate_limit"));
+    assert_eq!(
+        failed.last_error.as_deref(),
+        Some("ed API error (429): rate_limit")
+    );
     let summary = inspect_summary(&failed);
     assert_eq!(summary["Status"], failed.status);
-    assert_eq!(summary["LastError"], json!("ed API error (429): rate_limit"));
+    assert_eq!(
+        summary["LastError"],
+        json!("ed API error (429): rate_limit")
+    );
 
     // Healthy agents keep the exact upstream key set (no `LastError: null`).
     let healthy = inspect_summary(&agents()[1]);

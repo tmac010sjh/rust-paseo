@@ -19,6 +19,8 @@ pub struct PidLockInfo {
     #[serde(deserialize_with = "required_listen")]
     pub listen: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unix_socket: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_managed: Option<bool>,
@@ -213,6 +215,7 @@ impl PidLock {
             hostname: fs::read_to_string("/etc/hostname")?.trim().to_owned(),
             uid: identity.uid,
             listen,
+            unix_socket: None,
             server_id: None,
             desktop_managed: None,
             heartbeat: None, // No heartbeat worker until service integration.
@@ -248,6 +251,19 @@ impl PidLock {
         listen: std::net::SocketAddr,
         server_id: String,
     ) -> io::Result<()> {
+        self.publish_ready_with_unix_socket(listen, server_id, None)
+    }
+
+    /// Advertise an optional bound Unix listener alongside the compatible TCP endpoint.
+    pub fn publish_ready_with_unix_socket(
+        &mut self,
+        listen: std::net::SocketAddr,
+        server_id: String,
+        unix_socket: Option<PathBuf>,
+    ) -> io::Result<()> {
+        if unix_socket.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err(invalid("ready Unix socket path must be absolute"));
+        }
         if self.released || !listen.ip().is_loopback() || listen.port() == 0 || server_id.is_empty()
         {
             return Err(invalid("invalid ready PID metadata"));
@@ -263,6 +279,7 @@ impl PidLock {
         }
         let mut info = self.info.clone();
         info.listen = Some(listen.to_string());
+        info.unix_socket = unix_socket;
         info.server_id = Some(server_id);
         let bytes = serde_json::to_vec(&info)?;
         if bytes.len() as u64 > MAX_LOCK_BYTES {

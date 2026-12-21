@@ -45,6 +45,8 @@ struct PendingRecord {
     level: LogLevel,
     event: LifecycleEvent,
     startup: Option<Box<crate::provider_runs::startup::StartupDiagnostic>>,
+    failure_stage: Option<&'static str>,
+    failure_os_error: Option<i32>,
 }
 
 #[derive(Clone)]
@@ -61,12 +63,40 @@ impl LogHandle {
         level: LogLevel,
         event: LifecycleEvent,
     ) -> Result<(), LogEnqueueError> {
+        self.try_log_with_failure(time_ms, level, event, None, None)
+    }
+
+    pub fn try_log_shutdown_failure(
+        &self,
+        time_ms: u64,
+        failure_stage: &'static str,
+        failure_os_error: Option<i32>,
+    ) -> Result<(), LogEnqueueError> {
+        self.try_log_with_failure(
+            time_ms,
+            LogLevel::Error,
+            LifecycleEvent::ShutdownFailed,
+            Some(failure_stage),
+            failure_os_error,
+        )
+    }
+
+    fn try_log_with_failure(
+        &self,
+        time_ms: u64,
+        level: LogLevel,
+        event: LifecycleEvent,
+        failure_stage: Option<&'static str>,
+        failure_os_error: Option<i32>,
+    ) -> Result<(), LogEnqueueError> {
         self.sender
             .try_send(PendingRecord {
                 time_ms,
                 level,
                 event,
                 startup: None,
+                failure_stage,
+                failure_os_error,
             })
             .map_err(|error| {
                 self.metrics.add_log_dropped(1);
@@ -90,6 +120,8 @@ impl LogHandle {
                 level: LogLevel::Error,
                 event: LifecycleEvent::ProviderStartupFailed,
                 startup: Some(Box::new(diagnostic)),
+                failure_stage: None,
+                failure_os_error: None,
             })
             .map_err(|error| {
                 self.metrics.add_log_dropped(1);
@@ -273,6 +305,8 @@ fn write_pending(
 ) -> io::Result<()> {
     let mut entry = LogRecord::new(record.time_ms, record.level, hostname, record.event);
     entry.startup = record.startup.as_deref();
+    entry.failure_stage = record.failure_stage;
+    entry.failure_os_error = record.failure_os_error;
     writer.write_record(&entry)
 }
 

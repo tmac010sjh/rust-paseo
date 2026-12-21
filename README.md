@@ -196,6 +196,34 @@ tar -xzf rust-paseo-linux-x86_64.tar.gz
 ./rust-paseo --version
 ```
 
+### Local Deployment and Rollback
+
+下载成品后，使用受验证的部署事务维护 CLI 与 systemd 共用的 `current/rust-paseo` 入口。`install.sh` 同时安装 `deploy.py` 到 `/usr/local/libexec/rust-paseo-release/`；也可以直接执行源码中的脚本。GitHub 发布定时器仍只上传附件，不自动重启任何 daemon。
+
+```bash
+# root、sha、archive、checksum 由本次目标部署与 SHA256SUMS 明确提供。
+python3 scripts/release/deploy.py --root "$root" install \
+  --archive "$archive" --sha256 "$checksum" --commit "$sha"
+python3 scripts/release/deploy.py --root "$root" inspect
+python3 scripts/release/deploy.py --root "$root" prune --keep 2
+python3 scripts/release/deploy.py --root "$root" rollback
+# 需要重启时，给 install/rollback 追加 --service <unit.service> --home <daemon-home>；
+# 用户服务再追加 --user。调用方需具有操作该目标服务和部署目录的权限。
+```
+
+部署器先核对 SHA256、包元数据、ELF 架构、解释器和真实启动，再切换入口并按显式请求重启服务。`current -> entry/` 保持稳定，只有二进制通过原子替换更新；清理保护当前和上一版本，失败时恢复已验证入口并重启旧 daemon。迁移旧版本符号链接时保留原目录。操作与文件状态记录在目标根的 `deploy.jsonl`。现有 systemd `ExecStart` 应指向同一个根的 `current/rust-paseo --home <daemon-home> daemon start --foreground ...`。
+
+隔离回归（不操作现有服务，也不调用外部模型）：
+
+```bash
+python3 -m unittest discover -s scripts/tests -p 'test_release_deploy.py' -v
+# --binary 必须显式指定本次隔离构建的二进制；临时 systemd 测试需 sudo -n。
+python3 scripts/tests/test_release_deploy_live.py --binary "$CARGO_TARGET_DIR/release/rust-paseo" \
+  --report target/release-deploy-live.json
+```
+
+事故取证、已知限制和验收记录见 [bug-20261216-c13249](docs/validation/bug-20261216-c13249.md)，行为契约见 [发布 PRD](docs/prd/rust-paseo-release.md)。
+
 ### Build from Source
 
 Requires a Rust toolchain with **Edition 2024** support (`rustc >= 1.85`):

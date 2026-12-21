@@ -7,19 +7,27 @@ fn exhausted_rate_limit_survives_agent_end_without_message_error() {
     let mut translator = PiEventTranslator::default();
     let error = "xc API error (429): {\"code\":\"gift_api_limited\",\"message\":\"The account's request frequency limit has been reached.\",\"type\":\"rate_limit_error\"}";
 
-    assert!(translator
-        .translate(&json!({"type":"auto_retry_end", "success":false, "finalError":error}))
-        .is_empty());
-    assert!(translator
-        .translate(&json!({"type":"agent_end", "willRetry":false, "messages":[{
-            "role":"assistant", "stopReason":"error", "content":[]
-        }]}))
-        .is_empty());
+    assert!(
+        translator
+            .translate(&json!({"type":"auto_retry_end", "success":false, "finalError":error}))
+            .is_empty()
+    );
+    assert!(
+        translator
+            .translate(&json!({"type":"agent_end", "willRetry":false, "messages":[{
+                "role":"assistant", "stopReason":"error", "content":[]
+            }]}))
+            .is_empty()
+    );
     assert_eq!(
         translator.translate(&json!({"type":"agent_settled"})),
         vec![
-            ProviderEvent::Error { message: error.into() },
-            ProviderEvent::TurnEnd { status: TurnStatus::Failed },
+            ProviderEvent::Error {
+                message: error.into()
+            },
+            ProviderEvent::TurnEnd {
+                status: TurnStatus::Failed
+            },
         ]
     );
     assert_eq!(translator.status(), Some(TurnStatus::Failed));
@@ -28,23 +36,35 @@ fn exhausted_rate_limit_survives_agent_end_without_message_error() {
 #[test]
 fn retry_start_discards_previous_attempt_error_before_success() {
     let mut translator = PiEventTranslator::default();
-    assert!(translator
-        .translate(&json!({"type":"auto_retry_end", "success":false, "finalError":"transient 429"}))
-        .is_empty());
-    assert!(translator
-        .translate(&json!({"type":"agent_end", "willRetry":true, "messages":[]}))
-        .is_empty());
-    assert!(translator
-        .translate(&json!({"type":"auto_retry_start", "attempt":2}))
-        .is_empty());
-    assert!(translator
-        .translate(&json!({"type":"agent_end", "willRetry":false, "messages":[{
-            "role":"assistant", "stopReason":"stop", "content":[]
-        }]}))
-        .is_empty());
+    assert!(
+        translator
+            .translate(
+                &json!({"type":"auto_retry_end", "success":false, "finalError":"transient 429"})
+            )
+            .is_empty()
+    );
+    assert!(
+        translator
+            .translate(&json!({"type":"agent_end", "willRetry":true, "messages":[]}))
+            .is_empty()
+    );
+    assert!(
+        translator
+            .translate(&json!({"type":"auto_retry_start", "attempt":2}))
+            .is_empty()
+    );
+    assert!(
+        translator
+            .translate(&json!({"type":"agent_end", "willRetry":false, "messages":[{
+                "role":"assistant", "stopReason":"stop", "content":[]
+            }]}))
+            .is_empty()
+    );
     assert_eq!(
         translator.translate(&json!({"type":"agent_settled"})),
-        vec![ProviderEvent::TurnEnd { status: TurnStatus::Completed }]
+        vec![ProviderEvent::TurnEnd {
+            status: TurnStatus::Completed
+        }]
     );
 }
 

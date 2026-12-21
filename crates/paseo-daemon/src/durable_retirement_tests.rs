@@ -179,7 +179,14 @@ async fn canonical_read_version_pins_raw_prefix_and_unmerged_retirement_facts() 
             .collect::<Vec<_>>(),
         vec![1, 2, 5]
     );
-    assert_eq!(raw.decoded_rows.load(Ordering::Relaxed), 0);
+    // Canonical disk reads never install or decode the writer's hot cache.
+    assert!(
+        cold.request(AGENT, Command::CanonicalSnapshot)
+            .await
+            .unwrap()
+            .rows
+            .is_empty()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

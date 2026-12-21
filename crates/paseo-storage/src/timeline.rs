@@ -45,6 +45,7 @@ pub struct TailPage {
 pub struct TimelineStore {
     pub(super) directory: PathBuf,
     pub(super) locks: Arc<KeyedLocks>,
+    pub(super) writers: Arc<KeyedLocks<Option<crate::timeline_writer::WriterFiles>>>,
 }
 
 impl TimelineStore {
@@ -52,6 +53,7 @@ impl TimelineStore {
         Self {
             directory: directory.as_ref().to_path_buf(),
             locks: Arc::new(KeyedLocks::default()),
+            writers: Arc::new(KeyedLocks::default()),
         }
     }
 
@@ -102,43 +104,11 @@ impl TimelineStore {
         entry: TimelineEntry,
         expected_head: Option<u64>,
     ) -> Result<TimelineRow> {
-        component(agent_id)?;
-        if ["seq", "timestamp", "item"]
-            .iter()
-            .any(|key| entry.extra.contains_key(*key))
-        {
-            return Err(StorageError::Invalid(
-                "timeline extras cannot override row fields",
-            ));
-        }
-        let guard = self.locks.get(agent_id).lock_owned().await;
-        let path = self.directory.join(format!("{agent_id}.jsonl"));
-        blocking(move || {
-            let _guard = guard;
-            let _transaction = crate::timeline_control::transaction_lock(&path, true)?;
-            let control = crate::timeline_control::recover(&path)?;
-            if control.claude_rewind_redo.is_some() {
-                return Err(StorageError::TimelineRewindPending);
-            }
-            let mut file = open_history(&path)?;
-            FileExt::lock_exclusive(&file)?;
-            let tail = read_tail(&mut file, 1)?;
-            let head = crate::timeline_retirement::logical_head(
-                &control,
-                tail.rows.last().map_or(0, |row| row.seq),
-            )?;
-            if expected_head.is_some_and(|expected| expected != head) {
-                return Err(StorageError::Invalid("timeline head changed before append"));
-            }
-            let seq = head
-                .checked_add(1)
-                .filter(|seq| *seq <= 9_007_199_254_740_991)
-                .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
-            let row = TimelineRow { seq, entry };
-            write_row(&mut file, tail.complete_len, &row)?;
-            Ok(row)
-        })
-        .await
+        let (mut rows, _) = self
+            .writer(agent_id)?
+            .append_batch(vec![entry], expected_head, None)
+            .await?;
+        Ok(rows.remove(0))
     }
 }
 

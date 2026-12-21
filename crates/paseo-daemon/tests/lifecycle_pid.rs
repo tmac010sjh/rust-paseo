@@ -48,6 +48,13 @@ fn pid_ready_publication_is_private_atomic_and_releases_the_new_inode() {
         .unwrap();
     let info = read_pid_lock(home.path()).unwrap().unwrap();
     assert_eq!(info.listen.as_deref(), Some("127.0.0.1:12345"));
+    assert!(info.unix_socket.is_none());
+    assert!(
+        serde_json::to_value(&info)
+            .unwrap()
+            .get("unixSocket")
+            .is_none()
+    );
     assert_eq!(info.server_id.as_deref(), Some("fixture-server"));
     assert_eq!(info.pid, original.pid);
     assert_eq!(info.started_at, original.started_at);
@@ -89,6 +96,16 @@ fn pid_ready_publication_rejects_replaced_modified_and_invalid_metadata() {
     assert!(
         guard
             .publish_ready("127.0.0.1:12345".parse().unwrap(), "x".repeat(16 * 1024))
+            .is_err()
+    );
+    assert_eq!(fs::read(home.path().join("paseo.pid")).unwrap(), bytes);
+    assert!(
+        guard
+            .publish_ready_with_unix_socket(
+                "127.0.0.1:12345".parse().unwrap(),
+                "fixture-server".into(),
+                Some("relative.sock".into()),
+            )
             .is_err()
     );
     assert_eq!(fs::read(home.path().join("paseo.pid")).unwrap(), bytes);

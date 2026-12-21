@@ -8,7 +8,11 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+mimalloc = ["dep:mimalloc"]
+
 [dependencies]
+mimalloc = { workspace = true, optional = true }
 bcrypt = "0.17"
 base64 = "0.22"
 icu_collator = "2"

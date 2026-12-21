@@ -6,6 +6,14 @@ import sys
 import time
 
 scenario = os.environ['MOCK_SCENARIO']
+if scenario == 'stall_once_read':
+    try:
+        descriptor = os.open('history-stall-claimed', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        scenario = 'legacy'
+    else:
+        os.close(descriptor)
+        scenario = 'stall_read'
 thread = 'source'
 with open('pid', 'w') as marker:
     marker.write(str(os.getpid()))

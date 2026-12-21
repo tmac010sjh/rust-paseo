@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchlib.model import BenchConfig
@@ -65,6 +66,26 @@ class ProviderStreamTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(WebSocketError, 'active_provider_count_mismatch'):
                 await target.begin_streams()
             self.assertFalse((target.root / 'stream-epoch').exists())
+
+    async def test_stream_epoch_is_published_only_after_sources_are_ready(self):
+        target = ReleaseTarget('rust')
+        target.config = BenchConfig.quick()
+        with tempfile.TemporaryDirectory() as root:
+            target.root = Path(root)
+            rows = [{'kind': kind, 'pid': 1000 + a, 'agent': a}
+                    for a in range(target.config.agents) for kind in ('spawn', 'prompt')]
+            (target.root / 'peer-processes.jsonl').write_text(
+                ''.join(json.dumps(row) + '\n' for row in rows))
+            gate = target.root / 'stream-epoch'
+            target.source_diagnostics = lambda: {
+                str(agent): {'healthy': True, 'phase': 'waiting'}
+                for agent in range(target.config.agents)
+            }
+            with patch('benchlib.release.time.monotonic', return_value=123.0):
+                await target.begin_streams()
+            self.assertEqual(float(gate.read_text()), 123.1)
+            self.assertEqual(target.peer_pids, list(range(1000, 1010)))
+            self.assertEqual(target.stage, 'first_events')
 
 
 class ContentValidationTests(unittest.TestCase):

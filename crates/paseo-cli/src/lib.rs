@@ -15,6 +15,9 @@ pub mod timeline;
 use serde::Serialize;
 use std::fmt;
 
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CliError {
     pub code: String,
@@ -58,3 +61,7 @@ pub fn read_prompt(args: &args::PromptArgs) -> Result<String, CliError> {
     }
     Ok(text)
 }
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;

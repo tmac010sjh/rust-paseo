@@ -143,3 +143,7 @@ fn extract_json(text: &str) -> Result<Value, serde_json::Error> {
     }
     serde_json::from_str(text.trim())
 }
+
+#[cfg(test)]
+#[path = "structured_tests.rs"]
+mod structured_tests;

@@ -5,7 +5,7 @@ use crate::{
     transport::{LocalServer, LocalSession, LocalTransportConfig},
 };
 use futures_util::{SinkExt, StreamExt};
-use std::{sync::Arc, time::Duration};
+use std::{io, sync::Arc, time::Duration};
 use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
@@ -17,13 +17,24 @@ const BOTH: FrameOptions = FrameOptions {
 };
 
 async fn connect() -> (LocalServer, LocalSession, Socket) {
-    let token = "A".repeat(43);
-    let mut server = LocalServer::bind(
-        LocalTransportConfig::default(),
-        LocalCredential::from_token(&token).unwrap(),
+    connect_bound(
+        LocalServer::bind(
+            LocalTransportConfig::default(),
+            LocalCredential::from_token(&"A".repeat(43)).unwrap(),
+        )
+        .await
+        .unwrap(),
+        "A".repeat(43).as_str(),
     )
     .await
-    .unwrap();
+}
+
+/// Admit one real session on an already bound server, so a regression can keep
+/// the returned server and interleave injected admission faults with a client.
+async fn connect_bound(
+    mut server: LocalServer,
+    token: &str,
+) -> (LocalServer, LocalSession, Socket) {
     let address = server.local_addr();
     let (mut socket, _) = client_async(
         format!("ws://{address}/ws"),
@@ -184,4 +195,72 @@ async fn shutdown_cancels_a_queued_encode_and_drops_partial_inbound_state() {
         timeout(WAIT, socket.next()).await.unwrap(),
         Some(Ok(Message::Binary(_)))
     ));
+}
+
+/// Regression for a plausible failure path behind the oracle-db `shutdown_failed`
+/// symptom: one transient `accept()` error used to break admission and kill the
+/// listener while existing clients stayed connected. The supplied incident log
+/// has no failure stage or OS error, so it does not establish that this path was
+/// the actual trigger; this test verifies that it can no longer strand admission.
+#[tokio::test]
+async fn transient_accept_errors_do_not_close_admission_for_other_clients() {
+    let token = "A".repeat(43);
+    let server = LocalServer::bind(
+        LocalTransportConfig::default(),
+        LocalCredential::from_token(&token).unwrap(),
+    )
+    .await
+    .unwrap();
+    // Every transient kind a real host can produce under load.
+    for code in [
+        libc::ECONNABORTED,
+        libc::EMFILE,
+        libc::ENFILE,
+        libc::ENOBUFS,
+        libc::ENOMEM,
+        libc::EINTR,
+    ] {
+        server.inject_accept_fault(io::Error::from_raw_os_error(code));
+    }
+    server.inject_accept_fault(io::Error::from(io::ErrorKind::ConnectionReset));
+    // A real client must still be admitted after all injected faults.
+    let (server, session, mut socket) = connect_bound(server, &token).await;
+    ready(&session, &mut socket).await;
+    timeout(WAIT, server.shutdown()).await.unwrap().unwrap();
+}
+
+/// A genuinely fatal listener error must still fail fast, so the fix cannot be
+/// mistaken for swallowing every `accept()` error.
+#[tokio::test]
+async fn fatal_accept_errors_still_end_admission() {
+    let token = "A".repeat(43);
+    let mut server = LocalServer::bind(
+        LocalTransportConfig::default(),
+        LocalCredential::from_token(&token).unwrap(),
+    )
+    .await
+    .unwrap();
+    server.inject_accept_fault(io::Error::from_raw_os_error(libc::EBADF));
+    // Await the supervisor directly: calling shutdown() first would legitimately
+    // win the race and report a clean stop, hiding the fatal listener error.
+    let error = timeout(WAIT, server.wait_supervisor())
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(libc::EBADF));
+}
+
+/// Shutdown requested while the listener is backing off must be reported as a
+/// clean stop, not as an admission failure.
+#[tokio::test]
+async fn shutdown_during_accept_backoff_is_a_clean_stop() {
+    let token = "A".repeat(43);
+    let server = LocalServer::bind(
+        LocalTransportConfig::default(),
+        LocalCredential::from_token(&token).unwrap(),
+    )
+    .await
+    .unwrap();
+    server.inject_accept_fault(io::Error::from_raw_os_error(libc::EMFILE));
+    timeout(WAIT, server.shutdown()).await.unwrap().unwrap();
 }

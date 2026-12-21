@@ -1,4 +1,4 @@
-//! Real `logs --tail 18` subprocesses during same/different-agent timeline writes.
+//! Real JSON `logs --tail 18` subprocesses during same/different-agent timeline writes.
 //! All data and listeners are isolated; this never launches a provider.
 use paseo_daemon::{
     auth::LocalCredential,
@@ -94,8 +94,7 @@ async fn fifty_cli_tails_succeed_while_same_and_other_agents_keep_writing() {
     for n in 0..50 {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
         let id = AGENTS[n % AGENTS.len()];
-        // Exercise both the incident's plain output and the machine-readable contract.
-        let as_json = n % 4 < 2;
+        // Plugin timeline items are visible in the machine-readable logs contract.
         command
             .env_clear()
             .env("HOME", home.path())
@@ -104,10 +103,8 @@ async fn fifty_cli_tails_succeed_while_same_and_other_agents_keep_writing() {
             .arg("--home")
             .arg(home.path())
             .args(["logs", id, "--tail", "18"])
+            .arg("--json")
             .kill_on_drop(true);
-        if as_json {
-            command.arg("--json");
-        }
         let barrier = barrier.clone();
         reads.spawn(async move {
             barrier.wait().await;
@@ -124,18 +121,9 @@ async fn fifty_cli_tails_succeed_while_same_and_other_agents_keep_writing() {
                 "{}",
                 String::from_utf8_lossy(&output.stderr)
             );
-            let items = if as_json {
-                let data: Value = serde_json::from_slice(&output.stdout).unwrap();
-                assert_eq!(data["agentId"], id);
-                data["items"].as_array().unwrap().clone()
-            } else {
-                String::from_utf8(output.stdout)
-                    .unwrap()
-                    .lines()
-                    .map(|line| serde_json::from_str(line).unwrap())
-                    .collect()
-            };
-            assert_tail(id, &items);
+            let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(data["agentId"], id);
+            assert_tail(id, data["items"].as_array().unwrap());
             started.elapsed()
         });
     }

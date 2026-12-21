@@ -130,8 +130,13 @@ fn inspect_reports_persisted_provider_error_before_and_after_archival() {
     // The daemon already persisted the provider's rejection; the CLI must expose it
     // instead of hiding it behind a generic status transition.
     let stored = fixture.record(id);
-    let persisted = stored["lastError"].as_str().expect("persisted provider cause");
-    assert!(persisted.contains(CAUSE), "unexpected stored cause: {stored}");
+    let persisted = stored["lastError"]
+        .as_str()
+        .expect("persisted provider cause");
+    assert!(
+        persisted.contains(CAUSE),
+        "unexpected stored cause: {stored}"
+    );
     assert_eq!(inspected["LastError"], persisted, "{inspected}");
     let reported = inspected["LastError"].as_str().unwrap();
     assert!(reported.contains("gift_api_limited"), "{inspected}");

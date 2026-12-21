@@ -45,10 +45,10 @@ mod resource_locks;
 mod restart_inspect_tests;
 pub mod server;
 mod session_context;
-mod sharded;
-pub mod singleflight;
 #[cfg(test)]
 mod settled_error_cancel_tests;
+mod sharded;
+pub mod singleflight;
 pub mod stream_capsule;
 mod terminal_collections;
 mod terminal_model;

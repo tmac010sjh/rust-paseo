@@ -3,6 +3,8 @@
 
 PRD rp-4e-stream-integrity: atomic epoch/state publication, actual thread
 liveness, bounded per-second source evidence, and owned temporary sessions.
+The paired timeline benchmark reuses a daemon-owned session file when one is
+provided; existing history is read without being overwritten.
 """
 import json
 import math
@@ -26,12 +28,16 @@ def session_path(root, argv):
         raise ValueError('invalid_peer_session')
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(descriptor, 'w') as file:
+    with os.fdopen(descriptor, 'r+') as file:
         metadata = os.fstat(file.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size:
+        if not stat.S_ISREG(metadata.st_mode):
             raise ValueError('invalid_peer_session')
+        if metadata.st_size:
+            # The daemon may have created and populated this session before
+            # launching the peer. Keep its identity and history intact.
+            return path
         file.write(json.dumps({'type': 'session', 'version': 3,
-                              'id': f'bench-{os.getpid()}', 'cwd': str(root)}) + '\n')
+                              'id': f'bench-{os.getpid()}', 'cwd': str(Path.cwd())}) + '\n')
     return path
 
 
@@ -43,6 +49,8 @@ class Peer:
         self.stopping = threading.Event()
         self.stream = None
         self.session_file = session_path(root, argv)
+        first_line = self.session_file.read_text().splitlines()[0]
+        self.session_id = json.loads(first_line)['id']
 
     def emit(self, value):
         with self.output_lock:
@@ -124,7 +132,7 @@ class Peer:
                 message = json.loads(line)
                 kind = message.get('type')
                 if kind == 'get_state':
-                    self.reply(message, {'sessionId': f'bench-{os.getpid()}',
+                    self.reply(message, {'sessionId': self.session_id,
                         'sessionFile': str(self.session_file), 'model': None,
                         'thinkingLevel': 'off', 'messageCount': 0,
                         'isStreaming': bool(self.stream and self.stream.is_alive()

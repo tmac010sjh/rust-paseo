@@ -227,3 +227,6 @@ mod tests {
         assert_eq!(format_item(&json!({"type":"future"})), "");
     }
 }
+#[cfg(test)]
+#[path = "activity_tests.rs"]
+mod activity_tests;

@@ -312,3 +312,7 @@ pub fn project_summary(value: &Value) -> Value {
     }
     Value::Object(result)
 }
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod model_tests;

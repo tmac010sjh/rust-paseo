@@ -43,8 +43,8 @@ async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() 
     assert_eq!(state.encoded_capsules, 1);
 }
 
-const AGENT: &str = "00000000-0000-4000-8000-000000000999";
-async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
+pub(super) const AGENT: &str = "00000000-0000-4000-8000-000000000999";
+pub(super) async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
@@ -53,7 +53,7 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
     (home, timeline)
 }
-fn event(text: &str) -> Value {
+pub(super) fn event(text: &str) -> Value {
     json!({"type":"timeline","provider":"pi","item":{"type":"assistant_message","text":text}})
 }
 
@@ -398,8 +398,12 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
             .sum::<usize>()
     );
     assert!(snapshot.retained_capacity <= HISTORY * 2);
-    assert!(snapshot.shadow_rows <= TAIL_SHADOW);
-    assert!(snapshot.shadow_capacity <= TAIL_SHADOW * 2);
+    assert!(
+        snapshot
+            .rows
+            .iter()
+            .all(|frozen| frozen.row.seq == frozen.seq)
+    );
     assert!(
         timeline
             .receipt(AGENT, "durable-message", "same-input")
@@ -430,7 +434,7 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
 }
 
 #[tokio::test]
-async fn frozen_window_bounds_capacity_and_projected_tail_avoids_row_decode() {
+async fn typed_window_bounds_capacity_and_snapshots_share_rows_without_json_thawing() {
     let (_home, timeline) = fixture().await;
     let mut content = String::new();
     for seq in 1..=600 {
@@ -484,15 +488,7 @@ async fn frozen_window_bounds_capacity_and_projected_tail_avoids_row_decode() {
             .sum::<usize>()
     );
     assert!(snapshot.retained_capacity <= HISTORY * 2);
-    assert_eq!(snapshot.shadow_rows, TAIL_SHADOW);
-    assert!(snapshot.shadow_capacity <= TAIL_SHADOW * 2);
-    assert_eq!(snapshot.typed_tail.first().unwrap().seq, 580);
-    assert_eq!(snapshot.typed_tail.last().unwrap().seq, 600);
-    assert_eq!(
-        snapshot.decoded_rows.load(Ordering::Relaxed),
-        0,
-        "the proven projected tail must use the typed shadow without thawing FrozenRows"
-    );
+    let shared = snapshot.rows.last().unwrap().row.clone();
 
     let canonical = timeline
         .fetch(
@@ -507,7 +503,7 @@ async fn frozen_window_bounds_capacity_and_projected_tail_avoids_row_decode() {
     );
     assert_eq!(canonical["payload"]["entries"][0]["seqStart"], 581);
     let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
-    assert_eq!(snapshot.decoded_rows.load(Ordering::Relaxed), HISTORY);
+    assert!(Arc::ptr_eq(&shared, &snapshot.rows.last().unwrap().row));
 }
 
 #[test]
@@ -532,7 +528,9 @@ fn cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits() {
         });
         ready.await.unwrap();
         let mut requests = Vec::new();
-        for remaining in [1, 0] {
+        let capacity = timeline.readers.available_permits();
+        assert_eq!(capacity, 2);
+        for remaining in (0..capacity).rev() {
             let reader = timeline.clone();
             requests.push(tokio::spawn(async move {
                 reader
@@ -565,7 +563,7 @@ fn cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits() {
         assert!(futures_util::poll!(waiting.as_mut()).is_pending());
         drop(waiting);
         assert_eq!(timeline.readers.available_permits(), 0);
-        // Even with both scans stuck and their callers gone, the per-agent
+        // Even with all scans stuck and their callers gone, the per-agent
         // writer still serves snapshots and canonical hot reads on workers.
         let canonical = timeout(
             Duration::from_secs(5),
@@ -581,7 +579,7 @@ fn cancelled_projected_reads_keep_their_capacity_until_blocking_work_exits() {
         drop(release);
         blocker.await.unwrap();
         timeout(Duration::from_secs(5), async {
-            while timeline.readers.available_permits() != 2 {
+            while timeline.readers.available_permits() != capacity {
                 tokio::task::yield_now().await;
             }
         })
@@ -706,7 +704,11 @@ async fn publish_run_accepts_large_tool_outputs_and_rejects_oversized_without_fa
         .await
         .expect("tail")
         .rows;
-    assert_eq!(rows.len(), rows_before + 1, "bounded truncated event must be stored");
+    assert_eq!(
+        rows.len(),
+        rows_before + 1,
+        "bounded truncated event must be stored"
+    );
     assert!(rows.len() >= 2);
     let mut page = Page::new("tail", None, 10, PAGE_BYTES);
     for row in &rows {

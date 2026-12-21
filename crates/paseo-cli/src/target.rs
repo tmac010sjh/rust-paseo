@@ -119,3 +119,7 @@ fn absolute_home(home: &Path, env: &TargetEnvironment<'_>) -> PathBuf {
     }
     normalized
 }
+
+#[cfg(test)]
+#[path = "target_tests.rs"]
+mod target_tests;

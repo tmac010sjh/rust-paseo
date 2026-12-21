@@ -1184,15 +1184,19 @@ async fn history(
     }
     Ok((reader.finish()?, end))
 }
+fn render_log_item(item: &Value, format: Format) -> String {
+    if matches!(format, Format::Json | Format::Yaml) {
+        item.to_string()
+    } else {
+        crate::activity::format_item(item)
+    }
+}
+
 fn print_log(item: &Value, global: &GlobalArgs, filter: Option<&str>) -> Result<(), CliError> {
     if !timeline::matches_filter(item, filter) {
         return Ok(());
     }
-    let text = if global.effective_format() == Format::Json {
-        item.to_string()
-    } else {
-        crate::activity::format_item(item)
-    };
+    let text = render_log_item(item, global.effective_format());
     if text.is_empty() {
         return Ok(());
     }
@@ -1296,3 +1300,90 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_rendering_keeps_machine_items_and_labels_plain_tool_calls() {
+        let item = json!({
+            "type": "tool_call",
+            "name": "bash",
+            "detail": {"type": "shell", "command": "cargo test -p paseo-cli"}
+        });
+        assert_eq!(render_log_item(&item, Format::Json), item.to_string());
+        assert_eq!(render_log_item(&item, Format::Yaml), item.to_string());
+        assert_eq!(
+            render_log_item(&item, Format::Table),
+            "[Shell] cargo test -p paseo-cli"
+        );
+    }
+
+    /// Incident-time watchdog predicate (agent-swarm 94fc6ac `is_paseo_tool_log_line`):
+    /// only a `[Tag] detail` line counted as a real tool call, raw JSON never did.
+    fn watchdog_counts_tool_call(line: &str) -> bool {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix('[') else {
+            return false;
+        };
+        let Some((tag, _)) = rest.split_once(']') else {
+            return false;
+        };
+        let tag = tag.trim();
+        !tag.is_empty()
+            && tag
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+            && ![
+                "user",
+                "thinking",
+                "error",
+                "message received",
+                "xc-retry",
+                "thought",
+                "assistant",
+                "paseo-rollover",
+            ]
+            .contains(&tag.to_ascii_lowercase().as_str())
+    }
+
+    #[test]
+    fn legacy_plain_json_output_was_invisible_to_the_480s_idle_watchdog() {
+        let items = [
+            json!({
+                "type": "tool_call",
+                "callId": "call-1",
+                "name": "bash",
+                "status": "completed",
+                "detail": {"type": "shell", "command": "cargo test -p paseo-cli"},
+                "error": null
+            }),
+            json!({
+                "type": "tool_call",
+                "callId": "call-2",
+                "name": "read",
+                "status": "completed",
+                "detail": {"type": "read", "filePath": "crates/paseo-cli/src/execute.rs"},
+                "error": null
+            }),
+        ];
+        for item in &items {
+            // Pre-fix plain output was the raw JSON item, which the watchdog ignored.
+            assert!(!watchdog_counts_tool_call(&item.to_string()), "{item}");
+            let fixed = render_log_item(item, Format::Table);
+            assert!(watchdog_counts_tool_call(&fixed), "{fixed}");
+        }
+        // Reasoning stays informative but must not be mistaken for a tool call.
+        let thought = render_log_item(
+            &json!({"type": "reasoning", "text": "waiting for the command"}),
+            Format::Table,
+        );
+        assert_eq!(thought, "[Thought] waiting for the command");
+        assert!(!watchdog_counts_tool_call(&thought));
+    }
+}
+
+#[cfg(test)]
+#[path = "execute_tests.rs"]
+mod execute_tests;

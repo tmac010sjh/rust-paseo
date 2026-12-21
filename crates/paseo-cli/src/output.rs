@@ -161,3 +161,7 @@ fn table(data: &Value, columns: &[Column<'_>], no_headers: bool) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+#[cfg(test)]
+#[path = "output_tests.rs"]
+mod output_tests;

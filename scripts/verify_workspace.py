@@ -11,7 +11,8 @@ from pathlib import Path
 
 
 BUILD_SECONDS = 2400
-TEST_SECONDS = 600
+# The queued Cargo wrapper's wall time includes shared-queue wait as well as tests.
+TEST_SECONDS = int(os.environ.get('VERIFY_TEST_SECONDS', '2400'))
 COMMAND = ['cargo', 'test', '--locked', '--workspace', '-j', '1']
 
 

@@ -290,12 +290,15 @@ class ReleaseTarget(ProbeTarget):
             'workspace_ls': ['workspace', 'ls', '--json'],
         }[operation]
         prefix = ['--host', self.endpoint] if self.backend == 'node' else ['--home', str(self.home)]
-        output = await run_owned([str(self.cli_binary), *prefix, *command], self.root, self.env)
+        output = await self.run_cli([str(self.cli_binary), *prefix, *command])
         data = json.loads(output)
         validate_load_cli(operation, data, agent_id)
         if operation == 'logs':
             validate_timeline_items(data['items'], agent, self.config.payload_bytes)
         self.validate_listing(operation, data, cli=True)
+
+    async def run_cli(self, argv):
+        return await run_owned(argv, self.root, self.env)
 
     def validate_listing(self, operation, data, cli):
         if operation not in ('project_ls', 'workspace_ls'):

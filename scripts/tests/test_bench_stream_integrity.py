@@ -102,25 +102,27 @@ class EpochTests(unittest.TestCase):
 
 
 class SessionPathTests(unittest.TestCase):
-    def test_supplied_owned_session_is_used_instead_of_a_second_file(self):
+    def test_supplied_existing_session_is_reused_without_overwriting_history(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            supplied = root / 'tmp/provider/session.jsonl'
+            supplied = root / 'session.jsonl'
+            supplied.write_text(json.dumps({'type': 'session', 'version': 3,
+                                           'id': 'daemon-owned', 'cwd': str(root)}) + '\n')
+            before = supplied.read_bytes()
             actual = peer_module.session_path(root, ['--session', str(supplied)])
             self.assertEqual(actual, supplied)
-            self.assertEqual(json.loads(supplied.read_text())['version'], 3)
+            self.assertEqual(supplied.read_bytes(), before)
             self.assertEqual(list(root.glob('peer-session-*')), [])
-            self.assertEqual(supplied.stat().st_mode & 0o777, 0o600)
 
-    def test_empty_existing_session_is_allowed_but_history_is_never_overwritten(self):
+    def test_empty_existing_session_is_initialized_once(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             supplied = root / 'session.jsonl'
             supplied.touch()
             peer_module.session_path(root, ['--session', str(supplied)])
             before = supplied.read_bytes()
-            with self.assertRaises(ValueError):
-                peer_module.session_path(root, ['--session', str(supplied)])
+            self.assertTrue(before)
+            peer_module.session_path(root, ['--session', str(supplied)])
             self.assertEqual(supplied.read_bytes(), before)
 
     def test_external_relative_symlink_and_missing_session_arguments_are_rejected(self):

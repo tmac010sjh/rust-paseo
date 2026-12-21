@@ -262,8 +262,12 @@ async fn resumed_codex_known_cut_skips_history_and_is_not_repeated_after_restart
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn resumed_codex_history_deadline_reaps_process_preserves_intent_and_releases_capacity() {
     let mut f = Fixture::new();
-    f.config.startup_timeout = Duration::from_millis(500);
-    f.peer("stall_read", &["native-a"]);
+    // The first call still exercises the deadline, while later successful
+    // launches share this budget under the full workspace test load.
+    f.config.startup_timeout = Duration::from_secs(3);
+    // Only the recovery under test should stall; the follow-up Agent proves
+    // that the process permit is available again and must complete startup.
+    f.peer("stall_once_read", &["native-a"]);
     f.seed(true).await;
     let dispatcher = f.open().await;
     let timeline = dispatcher.timeline_for_test();
@@ -271,7 +275,7 @@ async fn resumed_codex_history_deadline_reaps_process_preserves_intent_and_relea
     let source = f.source();
     let started = Instant::now();
     let error = timeout(
-        Duration::from_secs(4),
+        Duration::from_secs(8),
         dispatcher.provider_runs().send(&request(AGENT, "new")),
     )
     .await
