@@ -821,7 +821,7 @@ async fn silent_provider_event_stream_fails_at_idle_deadline() {
 }
 
 #[test]
-fn only_a_running_tool_call_resets_the_tool_idle_deadline() {
+fn any_non_terminal_provider_event_resets_the_tool_idle_deadline() {
     let now = tokio::time::Instant::now();
     let initial_deadline = now + Duration::from_secs(10);
     let later = now + Duration::from_secs(3);
@@ -830,11 +830,9 @@ fn only_a_running_tool_call_resets_the_tool_idle_deadline() {
         "type":"timeline",
         "item":{"type":"assistant_message","text":"still thinking"}
     });
-    assert_eq!(
-        tool_deadline_after_event(&assistant_event, later, initial_deadline),
-        initial_deadline,
-        "assistant output must not hide a no-tool-call stall"
-    );
+    let reset_from_assistant = tool_deadline_after_event(&assistant_event, later, initial_deadline);
+    assert_eq!(reset_from_assistant, later + PROVIDER_TOOL_IDLE_TIMEOUT);
+    assert!(reset_from_assistant > initial_deadline);
 
     let running_tool = json!({
         "type":"timeline",
@@ -850,8 +848,69 @@ fn only_a_running_tool_call_resets_the_tool_idle_deadline() {
     });
     assert_eq!(
         tool_deadline_after_event(&completed_tool, reset, reset),
-        reset,
-        "tool completion must not count as a new tool start"
+        reset + PROVIDER_TOOL_IDLE_TIMEOUT,
+        "a completed tool event still proves the provider stream is alive"
+    );
+}
+
+/// Regression for bug-20261221-aeded5: a Pi session may stream assistant and
+/// thinking progress for longer than the idle deadline without starting a new
+/// tool call. Every progress event must renew the deadline, while a truly
+/// silent stream still fails at the same deadline.
+#[tokio::test(start_paused = true)]
+async fn streaming_provider_progress_renews_the_idle_deadline_until_the_turn_completes() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let producer = tokio::spawn(async move {
+        for index in 0..10 {
+            sleep(Duration::from_secs(60)).await;
+            let item = if index % 2 == 0 {
+                json!({"type":"reasoning","text":format!("thinking step {index}")})
+            } else {
+                json!({"type":"assistant_message","text":format!("progress step {index}")})
+            };
+            tx.send(json!({
+                "type":"timeline",
+                "provider":"pi",
+                "turnId":"turn-streaming",
+                "item":item
+            }))
+            .unwrap();
+        }
+        sleep(Duration::from_secs(60)).await;
+        tx.send(json!({
+            "type":"turn_completed",
+            "provider":"pi",
+            "turnId":"turn-streaming"
+        }))
+        .unwrap();
+    });
+
+    let mut deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
+    let mut terminal = None;
+    for _ in 0..32 {
+        let event = next_event_before_tool_deadline(
+            async { Ok::<_, DispatchError>(rx.recv().await) },
+            deadline,
+            "pi",
+            "turn-streaming",
+        )
+        .await
+        .expect("a live stream must end through its own terminal event")
+        .expect("the producer sends an event");
+        if matches!(
+            event["type"].as_str(),
+            Some("turn_completed" | "turn_failed" | "turn_canceled")
+        ) {
+            terminal = Some(event);
+            break;
+        }
+        deadline = tool_deadline_after_event(&event, tokio::time::Instant::now(), deadline);
+    }
+    producer.await.unwrap();
+    let terminal = terminal.expect("the turn reaches a terminal event");
+    assert_eq!(
+        terminal["type"], "turn_completed",
+        "streaming provider progress must not be failed as an idle no-tool-call run: {terminal}"
     );
 }
 

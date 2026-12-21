@@ -572,7 +572,11 @@ async fn failed_startup_is_error_and_its_uncertain_durable_admission_never_reexe
     assert_eq!(failed["payload"]["accepted"], false);
     let failed_record = fixture.dispatcher.storage().agents.get(&agent).unwrap();
     assert_eq!(failed_record.last_status, "error");
-    assert_eq!(failed_record.extra["lastError"], "Provider startup failed");
+    let last_error = failed_record.extra["lastError"].as_str().unwrap();
+    assert!(
+        last_error.starts_with("Provider startup failed [spawn_failed; correlation_id="),
+        "unexpected startup failure message: {last_error}"
+    );
     assert_eq!(fixture.logs("spawn").await.len(), 0);
     assert_eq!(
         fixture
@@ -617,17 +621,17 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
     let fixture = Fixture::new(1).await;
     let a = fixture.create("pi").await;
     let b = fixture.create("codex").await;
+    let c = fixture.create("codex").await;
     accepted(&fixture.dispatcher.dispatch(send(&a, "busy", "hang")).await);
     fixture.wait_logs("descendant", 1).await;
-    let full = fixture
-        .dispatcher
-        .dispatch(send(&b, "limited", "never run"))
-        .await;
-    assert_eq!(full["payload"]["accepted"], false);
-    let mut request = send(&a, "unsupported-session-mode", "never run");
-    request["sessionMode"] = json!("plan");
-    let response = fixture.dispatcher.dispatch(request).await;
-    assert_eq!(response["payload"]["accepted"], false);
+    let limited_dispatch = {
+        let dispatcher = fixture.dispatcher.clone();
+        let request = send(&b, "limited", "never run");
+        tokio::spawn(async move { dispatcher.dispatch(request).await })
+    };
+    // Admission is back-pressured by the occupied global process slot rather
+    // than rejected. Release the owned process so this regression stays fast.
+    sleep(Duration::from_millis(50)).await;
     assert!(
         fixture
             .dispatcher
@@ -639,10 +643,48 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
             .rows
             .is_empty()
     );
-    assert_eq!(fixture.logs("prompt").await.len(), 1);
+    let canceled = fixture
+        .dispatcher
+        .dispatch(json!({"type":"cancel_agent_request","requestId":"cancel","agentId":a}))
+        .await;
+    assert_eq!(canceled["type"], "cancel_agent_response", "{canceled}");
+    assert_eq!(canceled["payload"]["agent"]["status"], "idle", "{canceled}");
+    let full = limited_dispatch.await.unwrap();
+    // Saturation delays durable admission until a process slot is available; it
+    // does not reject the request. Once accepted, the user message is persisted.
+    assert_eq!(full["payload"]["accepted"], true);
+    let b_timeline = fixture
+        .dispatcher
+        .storage()
+        .timelines
+        .tail(&b, 10)
+        .await
+        .unwrap();
+    assert!(
+        b_timeline
+            .rows
+            .iter()
+            .any(|row| row.entry.item["text"] == "never run")
+    );
+    let mut request = send(&c, "unsupported-session-mode", "never run");
+    request["sessionMode"] = json!("plan");
+    let response = fixture.dispatcher.dispatch(request).await;
+    assert_eq!(response["payload"]["accepted"], false);
+    assert!(
+        fixture
+            .dispatcher
+            .storage()
+            .timelines
+            .tail(&c, 10)
+            .await
+            .unwrap()
+            .rows
+            .is_empty()
+    );
+    assert_eq!(fixture.logs("prompt").await.len(), 2);
     assert_eq!(
         fixture.dispatcher.manager().get(&a).await.unwrap().phase,
-        paseo_daemon::manager::AgentPhase::Running
+        paseo_daemon::manager::AgentPhase::Idle
     );
     fixture.dispatcher.shutdown().await;
     reaped(fixture.logs("spawn").await).await;

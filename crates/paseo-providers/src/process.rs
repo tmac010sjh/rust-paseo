@@ -248,7 +248,9 @@ impl PiProcess {
         if let Some(pgid) = self.group.pgid {
             crate::runtime::reap_group(pgid, grace).await;
         }
-        self.group.pgid = None;
+        if self.exit.is_some() {
+            self.group.pgid = None;
+        }
         // Give buffered stderr a bounded opportunity to reach the evidence tail.
         if timeout(Duration::from_millis(100), &mut self.stderr_drain)
             .await
@@ -313,16 +315,23 @@ mod tests {
         )
         .await;
 
-        // The synthetic supervisor intentionally ignores group TERM. Kill this
-        // isolated test process group after the assertion window so a failing
-        // regression cannot leave its shell or descendants behind.
         if process.exit.is_none() {
+            assert_eq!(
+                process.group.pgid,
+                Some(pgid),
+                "a still-live leader must retain its process-group cleanup handle"
+            );
+            // The synthetic supervisor intentionally ignores group TERM. Kill this
+            // isolated test process group after the assertion window so a failing
+            // regression cannot leave its shell or descendants behind.
             // SAFETY: pgid is the isolated process group created for this
             // temporary regression child; it cannot target a host process group.
             unsafe {
                 libc::kill(-pgid, libc::SIGKILL);
             }
             let _ = timeout(Duration::from_secs(1), process.child.wait()).await;
+        } else {
+            assert_eq!(process.group.pgid, None);
         }
         process.group.pgid = None;
         assert!(

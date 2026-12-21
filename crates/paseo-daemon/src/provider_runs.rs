@@ -1641,16 +1641,19 @@ async fn handle_permission_reply(
     let _ = cmd.ack.send(Ok(()));
 }
 
-fn tool_call_started(event: &Value) -> bool {
-    event["item"]["type"] == "tool_call" && event["item"]["status"] == "running"
-}
-
 fn tool_deadline_after_event(
     event: &Value,
     now: tokio::time::Instant,
     deadline: tokio::time::Instant,
 ) -> tokio::time::Instant {
-    if tool_call_started(event) {
+    // Any provider event proves that the stream is alive. In particular, Pi
+    // may emit reasoning/assistant chunks for longer than the idle interval
+    // before it starts a tool call. Only a genuinely silent stream should
+    // trip this watchdog; terminal events are handled before this function.
+    if !matches!(
+        event["type"].as_str(),
+        Some("turn_completed" | "turn_failed" | "turn_canceled")
+    ) {
         now + PROVIDER_TOOL_IDLE_TIMEOUT
     } else {
         deadline
