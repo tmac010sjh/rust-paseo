@@ -239,10 +239,8 @@ impl Client {
             {
                 Ok(Ok(client)) => return Ok(client),
                 Ok(Err(failure)) => {
-                    if retry_local {
-                        if let DaemonTarget::Local { home } = target {
-                            observed_local_daemon |= local_daemon_evidence(home);
-                        }
+                    if retry_local && let DaemonTarget::Local { home } = target {
+                        observed_local_daemon |= local_daemon_evidence(home);
                     }
                     if !retry_local
                         || !failure.retryable
