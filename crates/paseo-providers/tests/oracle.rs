@@ -16,6 +16,138 @@ fn fixture(name: &str) -> String {
 }
 
 #[test]
+fn card_deepseek_launch_disables_unsupported_reasoning_effort_without_losing_other_config() {
+    let home = tempfile::tempdir().unwrap();
+    let agent_dir = home.path().join(".pi/agent");
+    std::fs::create_dir_all(&agent_dir).unwrap();
+    let path = agent_dir.join("models.json");
+    std::fs::write(
+        &path,
+        r#"{"providers":{"card":{"modelOverrides":{"deepseek-v4.1-flash":{"reasoning":true,"compat":{"thinkingFormat":"deepseek"},"privateSynthetic":"preserve"}}},"unrelated":{"headers":{"x-test":"keep"}}}}"#,
+    )
+    .unwrap();
+    let before: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_ne!(
+        before.pointer(
+            "/providers/card/modelOverrides/deepseek-v4.1-flash/compat/supportsReasoningEffort"
+        ),
+        Some(&Value::Bool(false)),
+        "the incident configuration must reproduce Pi's URL-based reasoning_effort default"
+    );
+
+    let mut config = SessionConfig::new(home.path(), home.path(), "incident regression");
+    config.model = Some("deepseek-v4.1-flash".into());
+    config.upstream_provider = Some("card".into());
+    config.thinking = Some("max".into());
+    PiLaunch::build("pi".into(), &config).unwrap();
+
+    let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        saved.pointer(
+            "/providers/card/modelOverrides/deepseek-v4.1-flash/compat/supportsReasoningEffort"
+        ),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(
+        saved.pointer("/providers/card/modelOverrides/deepseek-v4.1-flash/compat/thinkingFormat"),
+        Some(&json!("deepseek"))
+    );
+    assert_eq!(
+        saved.pointer("/providers/card/modelOverrides/deepseek-v4.1-flash/privateSynthetic"),
+        Some(&json!("preserve"))
+    );
+    assert_eq!(
+        saved.pointer("/providers/unrelated/headers/x-test"),
+        Some(&json!("keep"))
+    );
+}
+
+#[test]
+fn card_deepseek_launch_creates_missing_model_override_compatibility() {
+    let home = tempfile::tempdir().unwrap();
+    let agent_dir = home.path().join(".pi/agent");
+    std::fs::create_dir_all(&agent_dir).unwrap();
+    let path = agent_dir.join("models.json");
+    std::fs::write(
+        &path,
+        r#"{"providers":{"card":{"api":"openai-completions","privateSynthetic":"preserve"},"unrelated":{"baseUrl":"http://example.invalid"}}}"#,
+    )
+    .unwrap();
+
+    let mut config = SessionConfig::new(home.path(), home.path(), "incident regression");
+    config.model = Some("card/deepseek-v4.1-flash".into());
+    PiLaunch::build("pi".into(), &config).unwrap();
+
+    let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        saved.pointer(
+            "/providers/card/modelOverrides/deepseek-v4.1-flash/compat/supportsReasoningEffort"
+        ),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(
+        saved.pointer("/providers/card/privateSynthetic"),
+        Some(&json!("preserve"))
+    );
+    assert_eq!(
+        saved.pointer("/providers/unrelated/baseUrl"),
+        Some(&json!("http://example.invalid"))
+    );
+}
+
+#[test]
+fn card_deepseek_launch_creates_model_config_when_file_is_missing() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join(".pi/agent/models.json");
+
+    let mut config = SessionConfig::new(home.path(), home.path(), "incident regression");
+    config.model = Some("card/deepseek-v4.1-flash".into());
+    PiLaunch::build("pi".into(), &config).unwrap();
+
+    let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        saved.pointer(
+            "/providers/card/modelOverrides/deepseek-v4.1-flash/compat/supportsReasoningEffort"
+        ),
+        Some(&Value::Bool(false))
+    );
+}
+
+#[test]
+fn non_card_deepseek_launch_does_not_disable_reasoning_effort() {
+    let home = tempfile::tempdir().unwrap();
+    let agent_dir = home.path().join(".pi/agent");
+    std::fs::create_dir_all(&agent_dir).unwrap();
+    let path = agent_dir.join("models.json");
+    let original = br#"{"providers":{"deepseek":{"modelOverrides":{"deepseek-v4.1-flash":{"compat":{"thinkingFormat":"deepseek"}}}}}}"#;
+    std::fs::write(&path, original).unwrap();
+
+    let mut config = SessionConfig::new(home.path(), home.path(), "unrelated model");
+    config.model = Some("deepseek-v4.1-flash".into());
+    config.upstream_provider = Some("deepseek".into());
+    config.thinking = Some("max".into());
+    PiLaunch::build("pi".into(), &config).unwrap();
+
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn unrelated_pi_launch_does_not_rewrite_model_config() {
+    let home = tempfile::tempdir().unwrap();
+    let agent_dir = home.path().join(".pi/agent");
+    std::fs::create_dir_all(&agent_dir).unwrap();
+    let path = agent_dir.join("models.json");
+    let original = br#"{"providers":{"card":{"modelOverrides":{"deepseek-v4.1-flash":{"compat":{"thinkingFormat":"deepseek"}}}}}}"#;
+    std::fs::write(&path, original).unwrap();
+
+    let mut config = SessionConfig::new(home.path(), home.path(), "unrelated model");
+    config.model = Some("xc/gpt-6.1-sol".into());
+    PiLaunch::build("pi".into(), &config).unwrap();
+
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn launch_and_inspect_match_read_only_node_oracle() {
     let vectors: Value = serde_json::from_str(&fixture("oracle_vectors.json")).unwrap();
     let oracle: Value = serde_json::from_str(&fixture("oracle_snapshot.json")).unwrap();
