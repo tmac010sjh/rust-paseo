@@ -644,6 +644,72 @@ async fn pi_ordinary_turn_persists_actual_identity_and_resumes_the_prepared_file
     fixture.dispatcher.shutdown().await;
 }
 
+/// Provider saturation is backpressure: an otherwise valid agent turn waits
+/// for a running provider to release a slot, then starts without CONFLICT.
+#[tokio::test]
+async fn saturated_agent_start_waits_for_provider_capacity() {
+    let fixture = Fixture::new("").await;
+    let capacity = fixture.runs.inner.config.max_processes;
+    let mut held = Vec::with_capacity(capacity);
+    for _ in 0..capacity {
+        held.push(
+            fixture
+                .runs
+                .inner
+                .processes
+                .clone()
+                .try_acquire_owned()
+                .expect("test should occupy every provider slot"),
+        );
+    }
+
+    let runs = fixture.runs.clone();
+    let agent = fixture.agent.clone();
+    let waiting = tokio::spawn(async move {
+        runs.send(&json!({"agentId":agent,"text":"start after capacity is free"}))
+            .await
+    });
+    tokio::task::yield_now().await;
+    assert!(
+        !waiting.is_finished(),
+        "full capacity should queue the agent start"
+    );
+
+    drop(held.pop());
+    let outcome = timeout(Duration::from_secs(5), waiting)
+        .await
+        .expect("released capacity should wake the queued agent start")
+        .expect("agent start task should not panic")
+        .expect("waiting for capacity must not return CONFLICT");
+    assert!(matches!(outcome, SendOutcome::Started { .. }));
+
+    let runs = fixture.runs.clone();
+    let shutdown_waiter = tokio::spawn(async move { runs.acquire_process().await });
+    tokio::task::yield_now().await;
+    assert!(
+        !shutdown_waiter.is_finished(),
+        "all slots should remain occupied before shutdown"
+    );
+    fixture.runs.shutdown().await;
+    assert!(
+        timeout(Duration::from_secs(1), shutdown_waiter)
+            .await
+            .expect("shutdown should wake process-capacity waiters")
+            .expect("shutdown waiter should not panic")
+            .is_err(),
+        "closed process capacity must not admit a new provider"
+    );
+
+    drop(held);
+    fixture.reaped().await;
+    fixture.dispatcher.shutdown().await;
+    assert_eq!(
+        fixture.runs.inner.processes.available_permits(),
+        capacity,
+        "all capacity must be returned after shutdown"
+    );
+}
+
 /// Regression for `paseo archive <id>` timing out at 15s on oracle-db.
 ///
 /// The CLI only reaches the daemon's archive RPC, so the stall has to be inside

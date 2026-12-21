@@ -240,12 +240,7 @@ impl ProviderRuns {
                 &serde_json::to_value(settings).expect("switch settings"),
             )?
         };
-        let permit = self
-            .inner
-            .processes
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
+        let permit = self.acquire_process().await?;
         let prepared = if target.provider == "pi" {
             PreparedTarget::Pi(Box::new(self.prepare_pi(&target, retry.is_none()).await?))
         } else {

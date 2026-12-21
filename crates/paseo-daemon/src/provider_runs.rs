@@ -433,6 +433,15 @@ impl ProviderRuns {
         )
     }
 
+    async fn acquire_process(&self) -> Result<OwnedSemaphorePermit> {
+        self.inner
+            .processes
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| DispatchError::conflict("Provider process limit reached"))
+    }
+
     /// Caller holds only this agent's request lock through admission/launch.
     pub(crate) async fn send(&self, request: &Value) -> Result<SendOutcome> {
         let text = request["text"].as_str().expect("validated request");
@@ -633,12 +642,7 @@ impl ProviderRuns {
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
-        let permit = self
-            .inner
-            .processes
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| DispatchError::conflict("Provider process limit reached"))?;
+        let permit = self.acquire_process().await?;
         // A pending rewind blocks begin_run: resume and settle before admitting
         // the next receipt, then reuse that same native session for the send.
         let pending = self.inner.storage.timelines.control(id).await?.rewind;
