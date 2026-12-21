@@ -20,6 +20,21 @@ use tokio_tungstenite::{
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 type Socket = WebSocketStream<Box<dyn Io>>;
+
+struct ConnectFailure {
+    error: CliError,
+    retryable: bool,
+}
+
+impl From<CliError> for ConnectFailure {
+    fn from(error: CliError) -> Self {
+        Self {
+            error,
+            retryable: true,
+        }
+    }
+}
+
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(30);
 /// Upper bound for one non-retrying readiness probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -194,6 +209,7 @@ impl Client {
         timeout(PROBE_TIMEOUT, Self::connect_inner(target, auth_home, false))
             .await
             .map_err(|_| connect_timeout_error())?
+            .map_err(|failure| failure.error)
     }
 
     pub(crate) async fn connect_with_preference(
@@ -222,16 +238,19 @@ impl Client {
             .await
             {
                 Ok(Ok(client)) => return Ok(client),
-                Ok(Err(error)) => {
+                Ok(Err(failure)) => {
                     if retry_local {
                         if let DaemonTarget::Local { home } = target {
                             observed_local_daemon |= local_daemon_evidence(home);
                         }
                     }
-                    if !retry_local || !retryable_local(&error, observed_local_daemon) {
-                        return Err(error);
+                    if !retry_local
+                        || !failure.retryable
+                        || !retryable_local(&failure.error, observed_local_daemon)
+                    {
+                        return Err(failure.error);
                     }
-                    last_retryable = Some(error);
+                    last_retryable = Some(failure.error);
                     let remaining = deadline.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
                         return Err(last_retryable.unwrap_or_else(connect_timeout_error));
@@ -247,7 +266,7 @@ impl Client {
         target: &DaemonTarget,
         auth_home: &Path,
         prefer_local: bool,
-    ) -> Result<Self, CliError> {
+    ) -> Result<Self, ConnectFailure> {
         let (address, preferred_unix) = endpoint(target).await?;
         // Only a failed raw Unix connect may fall back. Once a peer accepts,
         // handshake/authentication errors must never cause retries or replay.
@@ -262,11 +281,12 @@ impl Client {
                 {
                     None
                 }
-                Err(_) => return Err(connection_error()),
+                Err(_) => return Err(connection_error().into()),
             }
         } else {
             None
         };
+        let preferred_unix_connected = preferred_stream.is_some();
         let (url, stream): (String, Box<dyn Io>) = if let Some(stream) = preferred_stream {
             ("ws://localhost/ws".into(), Box::new(stream))
         } else if let Some(path) = unix_path(&address) {
@@ -287,7 +307,8 @@ impl Client {
                 return Err(CliError::new(
                     "TRANSPORT_UNSUPPORTED",
                     "This build supports Unix sockets and plaintext WebSocket endpoints",
-                ));
+                )
+                .into());
             }
             let url = if address.starts_with("ws://") {
                 address.clone()
@@ -315,7 +336,10 @@ impl Client {
             .max_frame_size(Some(16 * 1024 * 1024));
         let (socket, _) = client_async_with_config(url, stream, Some(config))
             .await
-            .map_err(|_| connection_error())?;
+            .map_err(|_| ConnectFailure {
+                error: connection_error(),
+                retryable: !preferred_unix_connected,
+            })?;
         let mut client = Self {
             socket,
             info: Value::Null,
@@ -357,9 +381,15 @@ impl Client {
                 }
             }
         }
-        client.send(hello).await?;
+        client.send(hello).await.map_err(|error| ConnectFailure {
+            error,
+            retryable: !preferred_unix_connected,
+        })?;
         loop {
-            let mut frame = client.receive().await?;
+            let mut frame = client.receive().await.map_err(|error| ConnectFailure {
+                error,
+                retryable: !preferred_unix_connected,
+            })?;
             if frame["type"] == "status" && frame["payload"]["status"] == "server_info" {
                 client.info = frame["payload"].take();
                 return Ok(client);
