@@ -118,9 +118,13 @@ impl PiEventTranslator {
                 }
             }
             "agent_end" => {
-                // New Pi emits agent_end per attempt. Only agent_settled closes the prompt.
-                self.pending_error = None;
-                self.pending_canceled = false;
+                // New Pi emits agent_end per attempt. Keep a settled retry error
+                // until the turn settles; discard attempt-local errors only when
+                // Pi says it will retry.
+                if frame["willRetry"] == true {
+                    self.pending_error = None;
+                    self.pending_canceled = false;
+                }
                 if let Some(messages) = frame["messages"].as_array()
                     && let Some(message) = messages.iter().rev().find(|m| m["role"] == "assistant")
                 {
@@ -131,6 +135,11 @@ impl PiEventTranslator {
                 }
             }
             "agent_settled" => out.extend(self.complete()),
+            "auto_retry_start" => {
+                // A new attempt must not inherit the previous attempt's failure.
+                self.pending_error = None;
+                self.pending_canceled = false;
+            }
             "auto_retry_end" if frame["success"] == false => {
                 self.pending_error = frame["finalError"].as_str().map(str::to_owned);
             }
@@ -190,10 +199,12 @@ impl PiEventTranslator {
         self.pending_canceled = message["stopReason"]
             .as_str()
             .is_some_and(|s| s.eq_ignore_ascii_case("aborted"));
-        self.pending_error = message["errorMessage"]
+        if message["errorMessage"]
             .as_str()
-            .filter(|s| !s.trim().is_empty())
-            .map(|_| format_pi_error(message));
+            .is_some_and(|error| !error.trim().is_empty())
+        {
+            self.pending_error = Some(format_pi_error(message));
+        }
     }
 
     fn tool_call(&mut self, id: &Value, name: &Value, args: &Value, out: &mut Vec<ProviderEvent>) {
