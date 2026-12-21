@@ -278,6 +278,7 @@ pub async fn serve(
                         "Cannot resolve daemon executable",
                     )
                 })?),
+                max_processes: provider_max_processes_from_env(),
                 ..ProviderLaunchConfig::default()
             },
             creations: Default::default(),
@@ -416,4 +417,34 @@ async fn wait_exit(home: &Path, instance: &PidLockInfo, limit: Duration) -> Resu
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     Ok(true)
+}
+
+fn parse_provider_max_processes(raw: Option<&str>) -> usize {
+    const MIN_PROCESSES: usize = 1;
+    const MAX_PROCESSES: usize = 256;
+    raw.and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| (MIN_PROCESSES..=MAX_PROCESSES).contains(&n))
+        .unwrap_or_else(|| ProviderLaunchConfig::default().max_processes)
+}
+
+fn provider_max_processes_from_env() -> usize {
+    let raw = std::env::var("PASEO_MAX_PROVIDER_PROCESSES").ok();
+    parse_provider_max_processes(raw.as_deref())
+}
+
+#[cfg(test)]
+mod provider_limit_tests {
+    use super::*;
+
+    #[test]
+    fn provider_max_processes_env_parsing_and_bounds() {
+        let def = ProviderLaunchConfig::default().max_processes;
+        assert_eq!(def, 64);
+        assert_eq!(parse_provider_max_processes(None), def);
+        assert_eq!(parse_provider_max_processes(Some("48")), 48);
+        assert_eq!(parse_provider_max_processes(Some(" 128 ")), 128);
+        assert_eq!(parse_provider_max_processes(Some("0")), def);
+        assert_eq!(parse_provider_max_processes(Some("257")), def);
+        assert_eq!(parse_provider_max_processes(Some("invalid")), def);
+    }
 }

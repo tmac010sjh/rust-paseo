@@ -319,9 +319,10 @@ impl Default for ProviderLaunchConfig {
             antigravity: "agy".into(),
             supervisor_binary: None,
             env: BTreeMap::new(),
-            // Keep local provider bursts below common upstream account concurrency caps.
-            // Hosts with a documented higher allowance can override this host-only setting.
-            max_processes: 8,
+            // High-concurrency default (>= 32). Upstream LLM account concurrency is governed
+            // per-provider by model-pool; NEVER lower this default to work around upstream 429/quota errors.
+            // Hosts can tune this via PASEO_MAX_PROVIDER_PROCESSES (1..=256).
+            max_processes: 64,
             startup_timeout: Duration::from_secs(15),
             shutdown_timeout: Duration::from_secs(5),
         }

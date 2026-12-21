@@ -1,10 +1,17 @@
 //! Offline native-session preparation boundaries required before provider switching.
 
 #[tokio::test]
-async fn default_provider_admission_blocks_a_ninth_concurrent_process() {
+async fn default_provider_admission_allows_high_concurrency_and_enforces_cap() {
+    let default_limit = ProviderLaunchConfig::default().max_processes;
+    assert!(
+        default_limit >= 32,
+        "ProviderLaunchConfig::default().max_processes must stay >= 32 (got {default_limit}); upstream LLM concurrency is governed by model-pool"
+    );
+    assert_eq!(default_limit, 64);
+
     let fixture = Fixture::new("").await;
     let processes = fixture.runs.inner.processes.clone();
-    let running: Vec<_> = (0..ProviderLaunchConfig::default().max_processes)
+    let running: Vec<_> = (0..default_limit)
         .map(|_| processes.clone().try_acquire_owned().unwrap())
         .collect();
     assert!(processes.clone().try_acquire_owned().is_err());
