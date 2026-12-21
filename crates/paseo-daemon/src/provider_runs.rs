@@ -319,7 +319,9 @@ impl Default for ProviderLaunchConfig {
             antigravity: "agy".into(),
             supervisor_binary: None,
             env: BTreeMap::new(),
-            max_processes: 32,
+            // Keep local provider bursts below common upstream account concurrency caps.
+            // Hosts with a documented higher allowance can override this host-only setting.
+            max_processes: 8,
             startup_timeout: Duration::from_secs(15),
             shutdown_timeout: Duration::from_secs(5),
         }

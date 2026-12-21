@@ -1,4 +1,17 @@
 //! Offline native-session preparation boundaries required before provider switching.
+
+#[tokio::test]
+async fn default_provider_admission_blocks_a_ninth_concurrent_process() {
+    let fixture = Fixture::new("").await;
+    let processes = fixture.runs.inner.processes.clone();
+    let running: Vec<_> = (0..ProviderLaunchConfig::default().max_processes)
+        .map(|_| processes.clone().try_acquire_owned().unwrap())
+        .collect();
+    assert!(processes.clone().try_acquire_owned().is_err());
+
+    drop(running.into_iter().next());
+    assert!(processes.try_acquire_owned().is_ok());
+}
 #[path = "provider_switch_runs_tests.rs"]
 mod switch_tests;
 use super::*;
