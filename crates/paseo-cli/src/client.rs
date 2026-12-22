@@ -590,6 +590,25 @@ mod startup_tests {
         };
         assert_eq!(first_attempt.error.code, expected_error);
 
+        // The public retry path only waits on a null endpoint when the record
+        // identifies a live local owner; keep the first probe above as a stale
+        // PID-file case, then model the daemon's actual startup record here.
+        let identity = paseo_daemon::lifecycle::pid::process_identity(std::process::id()).unwrap();
+        std::fs::write(
+            home.path().join("paseo.pid"),
+            json!({
+                "pid": identity.pid,
+                "listen": initial_listen,
+                "uid": identity.uid,
+                "bootId": identity.boot_id,
+                "processStartTicks": identity.start_ticks,
+                "startedAt": "2026-01-01T00:00:00Z",
+                "hostname": "test-host"
+            })
+            .to_string(),
+        )
+        .unwrap();
+
         let server = tokio::spawn(async move {
             sleep(Duration::from_millis(100)).await;
             let (stream, _) = listener.accept().await.unwrap();
