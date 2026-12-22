@@ -1,5 +1,7 @@
 # paseo-protocol
 
+`paseo_protocol::federation` defines a separate multi-host discovery, host-label routing, read-only Agent/Timeline snapshot and inbound read-only capability contract. It does not extend the official v0.21 client wire schema or perform network I/O. `aggregate_read_only` keeps disconnected/expired snapshots visible as stale and makes a partial view explicit; see [the federation PRD](../../docs/prd/multi-host-federation.md) and its fixture in `tests/fixtures/federation-golden.json`.
+
 Core JSON wire schemas for `@getpaseo/protocol` **0.21.0**, implementing the [v0.21 compatibility PRD](../../docs/prd/rp-3h-latest-v021-compat.md) and the W1.1 contract in [the core PRD](../../docs/prd/rust-paseo-core.md). The preserved v0.18.2 oracle corpus is checked independently; the real v0.21 Zod uses UTF-16 string bounds and rejects the two synthetic 129/256 emoji host-label cases accepted by v0.18.2. All other legacy core envelope fixtures remain decodable.
 
 `ClientMessage` and `DaemonMessage` are complete WebSocket frames. A `session` frame contains `ClientSessionMessage` or `DaemonSessionMessage`. The generated models use the upstream wire names verbatim, including both legacy `fetch_agent_request` and newer `agent.create.request` naming. Requests generally carry `requestId` directly; responses generally carry it under `payload`. Hello is client initiated; the daemon announces itself through the `status` / `server_info` session payload. There is no invented `auth` RPC or `hello.ok` frame.

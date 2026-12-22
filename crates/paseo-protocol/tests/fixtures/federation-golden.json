@@ -1,0 +1,114 @@
+{
+  "now_ms": 100,
+  "max_age_ms": 20,
+  "route_intent": {
+    "required_labels": ["gpu", "build"],
+    "preferred_node_id": "db-01"
+  },
+  "snapshots": [
+    {
+      "node": {
+        "node_id": "db-01",
+        "display_name": "Database host",
+        "role": "database",
+        "labels": ["database", "build"],
+        "endpoint": "https://db.example.invalid/federation",
+        "protocol_version": "1",
+        "discovered_at_ms": 1,
+        "expires_at_ms": 200
+      },
+      "link_state": "disconnected",
+      "observed_at_ms": 70,
+      "agents": [
+        {"agent_id": "agent-db", "node_id": "db-01", "state": "completed", "updated_at_ms": 65}
+      ],
+      "timeline": [
+        {"event_id": "event-db", "agent_id": "agent-db", "node_id": "db-01", "timestamp_ms": 75, "kind": "completed", "summary": "Read-only completion snapshot"}
+      ]
+    },
+    {
+      "node": {
+        "node_id": "dev-01",
+        "display_name": "Developer host",
+        "role": "developer",
+        "labels": ["build", "gpu"],
+        "endpoint": null,
+        "protocol_version": "1",
+        "discovered_at_ms": 1,
+        "expires_at_ms": 200
+      },
+      "link_state": "connected",
+      "observed_at_ms": 95,
+      "agents": [
+        {"agent_id": "agent-dev", "node_id": "dev-01", "state": "running", "updated_at_ms": 94}
+      ],
+      "timeline": [
+        {"event_id": "event-dev", "agent_id": "agent-dev", "node_id": "dev-01", "timestamp_ms": 80, "kind": "started", "summary": "Agent is running"}
+      ]
+    }
+  ],
+  "expected_route": "dev-01",
+  "expected_view": {
+    "generated_at_ms": 100,
+    "partial": true,
+    "nodes": [
+      {"node_id": "db-01", "link_state": "disconnected", "observed_at_ms": 70, "stale": true},
+      {"node_id": "dev-01", "link_state": "connected", "observed_at_ms": 95, "stale": false}
+    ],
+    "agents": [
+      {"stale": true, "agent_id": "agent-db", "node_id": "db-01", "state": "completed", "updated_at_ms": 65},
+      {"stale": false, "agent_id": "agent-dev", "node_id": "dev-01", "state": "running", "updated_at_ms": 94}
+    ],
+    "timeline": [
+      {"stale": true, "event_id": "event-db", "agent_id": "agent-db", "node_id": "db-01", "timestamp_ms": 75, "kind": "completed", "summary": "Read-only completion snapshot"},
+      {"stale": false, "event_id": "event-dev", "agent_id": "agent-dev", "node_id": "dev-01", "timestamp_ms": 80, "kind": "started", "summary": "Agent is running"}
+    ]
+  },
+  "negative_credentials": [
+    {
+      "expected_error": "invalid federation credential direction",
+      "claims": {
+        "credential_id": "wrong-direction",
+        "issuer_node_id": "db-01",
+        "subject_node_id": "db-01",
+        "audience_node_id": "dev-01",
+        "grants": ["agent_read"],
+        "not_before_ms": 10,
+        "expires_at_ms": 200
+      }
+    },
+    {
+      "expected_error": "federation credential grants must not be empty",
+      "claims": {
+        "credential_id": "no-grants",
+        "issuer_node_id": "dev-01",
+        "subject_node_id": "db-01",
+        "audience_node_id": "dev-01",
+        "grants": [],
+        "not_before_ms": 10,
+        "expires_at_ms": 200
+      }
+    },
+    {
+      "expected_error": "federation credential has expired",
+      "claims": {
+        "credential_id": "expired",
+        "issuer_node_id": "dev-01",
+        "subject_node_id": "db-01",
+        "audience_node_id": "dev-01",
+        "grants": ["timeline_read"],
+        "not_before_ms": 10,
+        "expires_at_ms": 100
+      }
+    }
+  ],
+  "credential": {
+    "credential_id": "inbound-db-to-dev",
+    "issuer_node_id": "dev-01",
+    "subject_node_id": "db-01",
+    "audience_node_id": "dev-01",
+    "grants": ["agent_read", "timeline_read", "node_discover"],
+    "not_before_ms": 10,
+    "expires_at_ms": 200
+  }
+}

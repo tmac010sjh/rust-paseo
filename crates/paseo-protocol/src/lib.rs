@@ -8,6 +8,7 @@
 mod presence;
 #[macro_use]
 mod macros;
+pub mod federation;
 pub mod frame_transport;
 mod generated;
 mod raw;
