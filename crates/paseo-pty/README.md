@@ -64,12 +64,12 @@ Closure first signals the shell process group with TERM, then KILL after the gra
 ## Verification
 
 ```sh
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1e-pty-terminal cargo test -p paseo-pty
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/dev/shm/rust-paseo-wt-rp-1e-pty-terminal cargo clippy -p paseo-pty --all-targets -- -D warnings
+CARGO_INCREMENTAL=1 cargo test --offline --locked -p paseo-pty
+CARGO_INCREMENTAL=1 cargo clippy --offline --locked -p paseo-pty --all-targets -- -D warnings
 ```
 
-The 3 unit tests and 19 integration-test entries cover ring offsets/eviction, stale ID reservation cleanup, cwd/env and binary echo, initial size/SIGWINCH, independent subscribers, replay/live continuity, exit-code/output drain, TERM and KILL, foreground Ctrl-C, background/double-fork descendant cleanup, last-handle drop, cancelled callers, runtime destruction, 32 simultaneous starts versus shutdown, ID reuse, a 1 MiB binary input round trip, a 4 MiB binary output with fast/slow viewers, and blocked input alongside another active terminal.
+The 3 unit tests and 23 integration-test entries cover ring offsets/eviction, stale ID reservation cleanup, cwd/env and binary echo, initial size/SIGWINCH, rapid repeated resize, independent subscribers, replay/live continuity, exit-code/output drain, TERM and KILL, foreground Ctrl-C, background/double-fork descendant cleanup, last-handle drop, cancelled callers, runtime destruction, 32 simultaneous starts versus shutdown, ID reuse, a 1 MiB binary input round trip, a 4 MiB binary output with fast/slow viewers, a 64 MiB output storm with a 64 KiB replay ring, xterm-256color ANSI/screen replay via a test-only vt100 parser, split UTF-8 output bytes, and blocked input alongside another active terminal.
 
 The integration executable also serves as its own filtered Rust fixture. All test sessions use temporary cwd/HOME and no network service. The isolated resource audit runs 32 successful and 32 failed starts in each of two processes: ordinary signal state, and inherited SIGCHLD/SIGTERM ignored plus SIGINT blocked. On this Linux arm64 host both reported `fds_before=8 fds_after=8 children=0`. Child checks cover every thread's `/proc/self/task/*/children`; the descendant tests verify both shell and supervisor PIDs have disappeared.
 
-These are engine correctness and cleanup measurements. No Node performance comparison, daemon-wide P99/RSS benchmark, or official-client end-to-end integration is claimed here.
+The extreme-output test verifies replay/broadcast bounds and offset integrity; it does not measure process RSS or constitute an OOM benchmark. The ANSI emulator is test-only; production PTY output remains a raw byte stream. These are engine correctness and cleanup measurements. No Node performance comparison, daemon-wide P99/RSS benchmark, or official-client end-to-end integration is claimed here.

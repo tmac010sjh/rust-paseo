@@ -1271,6 +1271,7 @@ dependencies = [
  "libc",
  "tempfile",
  "tokio",
+ "vt100",
 ]
 
 [[package]]

@@ -430,7 +430,12 @@ fn fixture_entrypoint() {
             );
         });
         drop(runtime);
-    } else if mode == "binary" || mode == "roundtrip" {
+    } else if mode == "binary"
+        || mode == "roundtrip"
+        || mode == "vt100"
+        || mode == "utf8-split"
+        || mode == "storm"
+    {
         unsafe {
             let mut termios: libc::termios = std::mem::zeroed();
             assert_eq!(libc::tcgetattr(0, &mut termios), 0);
@@ -438,7 +443,34 @@ fn fixture_entrypoint() {
             assert_eq!(libc::tcsetattr(0, libc::TCSANOW, &termios), 0);
         }
         let mut out = std::io::stdout().lock();
-        if mode == "roundtrip" {
+        if mode == "vt100" {
+            out.write_all(
+                b"\x1b[2J\x1b[H\x1b[38;5;196;48;5;22mR\x1b[0m\x1b[3;5HVT100\x1b[?25lANSI_READY",
+            )
+            .unwrap();
+            out.flush().unwrap();
+            std::io::stdin().read_exact(&mut [0u8; 1]).unwrap();
+        } else if mode == "utf8-split" {
+            out.write_all(b"UTF8_READY").unwrap();
+            out.flush().unwrap();
+            let mut input = std::io::stdin().lock();
+            let mut ack = [0u8; 1];
+            input.read_exact(&mut ack).unwrap();
+            out.write_all(&[0xf0, 0x9f]).unwrap();
+            out.flush().unwrap();
+            input.read_exact(&mut ack).unwrap();
+            out.write_all(&[0xa6, 0x80]).unwrap();
+            out.flush().unwrap();
+            input.read_exact(&mut ack).unwrap();
+        } else if mode == "storm" {
+            out.write_all(b"STORM_READY").unwrap();
+            out.flush().unwrap();
+            std::io::stdin().read_exact(&mut [0u8; 1]).unwrap();
+            let data: Vec<u8> = (0..16384).map(|n| (n % 251) as u8).collect();
+            for _ in 0..4096 {
+                out.write_all(&data).unwrap();
+            }
+        } else if mode == "roundtrip" {
             out.write_all(b"ROUNDTRIP_READY").unwrap();
             out.flush().unwrap();
             let mut remaining = 1024 * 1024;
@@ -550,6 +582,138 @@ async fn detached_double_fork_is_reaped_on_both_natural_exit_and_close() {
         gone(session.pid()).await;
         gone(parent).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn vt100_ansi_256color_and_reconnect_snapshot_restore_exactly() {
+    let home = TempDir::new().unwrap();
+    let mut config = fixture_options(&home, "vt100");
+    config.size = TerminalSize { rows: 8, cols: 32 };
+    let session = within(Session::spawn(config)).await.unwrap();
+    until(&mut session.attach(), b"ANSI_READY").await;
+
+    let first = session.attach();
+    let raw_snapshot = first.replay.data.clone();
+    assert!(
+        raw_snapshot
+            .windows(b"\x1b[38;5;196;48;5;22m".len())
+            .any(|w| { w == b"\x1b[38;5;196;48;5;22m" })
+    );
+    let mut screen = vt100::Parser::new(8.try_into().unwrap(), 32.try_into().unwrap(), 32);
+    screen.process(&raw_snapshot);
+    assert_eq!(screen.screen().cell(0, 0).unwrap().contents(), "R");
+    assert_eq!(
+        screen.screen().cell(0, 0).unwrap().fgcolor(),
+        vt100::Color::Idx(196)
+    );
+    assert_eq!(
+        screen.screen().cell(0, 0).unwrap().bgcolor(),
+        vt100::Color::Idx(22)
+    );
+    assert_eq!(screen.screen().cell(2, 4).unwrap().contents(), "V");
+    assert_eq!(screen.screen().cursor_position(), (2, 19));
+
+    drop(first); // model a detached terminal client
+    let reconnected = session.attach();
+    assert_eq!(reconnected.replay.data, raw_snapshot);
+    let mut restored = vt100::Parser::new(8.try_into().unwrap(), 32.try_into().unwrap(), 32);
+    restored.process(&reconnected.replay.data);
+    assert_eq!(
+        restored.screen().contents_formatted(),
+        screen.screen().contents_formatted()
+    );
+    assert_eq!(
+        restored.screen().cursor_position(),
+        screen.screen().cursor_position()
+    );
+    assert_eq!(restored.screen().cell(0, 0), screen.screen().cell(0, 0));
+
+    let state = screen.screen().state_formatted();
+    let mut state_restored = vt100::Parser::new(8.try_into().unwrap(), 32.try_into().unwrap(), 32);
+    state_restored.process(state.as_bytes());
+    assert_eq!(
+        state_restored.screen().contents_formatted(),
+        screen.screen().contents_formatted()
+    );
+    assert_eq!(
+        state_restored.screen().cursor_position(),
+        screen.screen().cursor_position()
+    );
+    within(session.close()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn utf8_codepoint_split_across_pty_output_chunks_is_reassembled_by_terminal_parser() {
+    let home = TempDir::new().unwrap();
+    let session = within(Session::spawn(fixture_options(&home, "utf8-split")))
+        .await
+        .unwrap();
+    let mut subscription = session.attach();
+    until(&mut subscription, b"UTF8_READY").await;
+    let before = session.replay().end_offset;
+    within(session.write(b"a")).await.unwrap();
+    let first = within(subscription.recv()).await.unwrap();
+    assert_eq!(first.offset, before);
+    assert_eq!(&*first.data, &[0xf0, 0x9f]);
+    within(session.write(b"b")).await.unwrap();
+    let second = within(subscription.recv()).await.unwrap();
+    assert_eq!(second.offset, first.end_offset());
+    assert_eq!(&*second.data, &[0xa6, 0x80]);
+    let mut parser = vt100::Parser::default();
+    parser.process(&first.data);
+    parser.process(&second.data);
+    assert_eq!(parser.screen().cell(0, 0).unwrap().contents(), "🦀");
+    within(session.write(b"c")).await.unwrap();
+    assert!(within(session.wait()).await.success());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rapid_resize_storm_keeps_kernel_and_shell_window_sizes_in_sync() {
+    let home = TempDir::new().unwrap();
+    let session = spawn(
+        &home,
+        "stty -echo; trap 'printf SIZE:; stty size' WINCH; printf READY; while :; do sleep 1; done",
+    )
+    .await;
+    let mut subscription = session.attach();
+    until(&mut subscription, b"READY").await;
+    for index in 0..40u16 {
+        let size = TerminalSize {
+            rows: 10 + index,
+            cols: 40 + index * 2,
+        };
+        session.resize(size).unwrap();
+        let marker = format!("SIZE:{} {}", size.rows, size.cols);
+        until(&mut subscription, marker.as_bytes()).await;
+    }
+    assert!(within(session.close()).await.error.is_none());
+    gone(session.pid()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sixty_four_mib_output_storm_keeps_replay_and_slow_viewer_bounded() {
+    const OUTPUT_BYTES: usize = 64 * 1024 * 1024;
+    const REPLAY_BYTES: usize = 64 * 1024;
+    let home = TempDir::new().unwrap();
+    let mut config = fixture_options(&home, "storm");
+    config.replay_capacity = REPLAY_BYTES;
+    config.broadcast_capacity = 1;
+    let session = within(Session::spawn(config)).await.unwrap();
+    until(&mut session.attach(), b"STORM_READY").await;
+    let baseline_end = session.replay().end_offset;
+    let mut slow = session.attach();
+    within(session.write(b"x")).await.unwrap();
+    let exit = within(session.wait()).await;
+    assert!(exit.success(), "{exit:?}");
+    let replay = session.replay();
+    assert_eq!(replay.data.len(), REPLAY_BYTES);
+    assert_eq!(replay.end_offset, baseline_end + OUTPUT_BYTES as u64);
+    assert_eq!(replay.start_offset, replay.end_offset - REPLAY_BYTES as u64);
+    assert!(replay.data.iter().enumerate().all(|(index, byte)| {
+        *byte == (((OUTPUT_BYTES - REPLAY_BYTES + index) % 16384) % 251) as u8
+    }));
+    assert!(matches!(slow.try_recv(), Err(TryRecvError::Lagged(_))));
+    assert_eq!(session.replay_from(replay.start_offset).unwrap(), replay);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
