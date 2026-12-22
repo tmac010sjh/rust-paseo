@@ -100,6 +100,28 @@ pub async fn start(
     foreground: bool,
     global: &GlobalArgs,
 ) -> Result<(), CliError> {
+    start_inner(target, seconds, listen, foreground, global, true).await
+}
+
+/// Start and wait for readiness without emitting lifecycle status; compound
+/// commands such as onboard own their final output document.
+pub async fn start_silent(
+    target: &DaemonTarget,
+    seconds: f64,
+    listen: Option<&str>,
+    global: &GlobalArgs,
+) -> Result<(), CliError> {
+    start_inner(target, seconds, listen, false, global, false).await
+}
+
+async fn start_inner(
+    target: &DaemonTarget,
+    seconds: f64,
+    listen: Option<&str>,
+    foreground: bool,
+    global: &GlobalArgs,
+    report: bool,
+) -> Result<(), CliError> {
     let home = local(target)?;
     let limit = duration(seconds)?;
     if let Some(instance) = read_instance(home)?
@@ -112,10 +134,12 @@ pub async fn start(
                 Ok(Ok(_))
             ) {
                 let current = read_instance(home)?.unwrap_or(instance.clone());
-                output(
-                    json!({"action":"already_running","home":home,"pid":current["pid"],"listen":current["listen"],"logPath":home.join("daemon.log")}),
-                    global,
-                );
+                if report {
+                    output(
+                        json!({"action":"already_running","home":home,"pid":current["pid"],"listen":current["listen"],"logPath":home.join("daemon.log")}),
+                        global,
+                    );
+                }
                 return Ok(());
             }
             if tokio::time::Instant::now() >= deadline {
@@ -170,18 +194,20 @@ pub async fn start(
                 Ok(Ok(_))
             )
         {
-            output(
-                started(
-                    &instance,
-                    home,
-                    if instance.pid == child.id() {
-                        "started"
-                    } else {
-                        "already_running"
-                    },
-                ),
-                global,
-            );
+            if report {
+                output(
+                    started(
+                        &instance,
+                        home,
+                        if instance.pid == child.id() {
+                            "started"
+                        } else {
+                            "already_running"
+                        },
+                    ),
+                    global,
+                );
+            }
             return Ok(());
         }
         if child

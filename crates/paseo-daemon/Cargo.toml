@@ -38,6 +38,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
+qrcodegen = "=1.8.0"
 unicode-width = "=0.2.3"
 vte = { version = "=0.15.0", default-features = false }
 vt100 = { version = "=0.18.1", path = "../../vendor/vt100", default-features = false }

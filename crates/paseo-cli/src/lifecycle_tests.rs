@@ -300,9 +300,18 @@ async fn stop_refuses_malformed_and_foreign_pid_records() {
 #[test]
 fn lifecycle_output_is_safe_for_table_and_quiet_modes() {
     let data = json!({"daemon":"ready"});
-    assert!(render_output(data.clone(), &GlobalArgs::default()).contains("daemon"));
+    let render = |data, args| {
+        crate::output::CommandOutput {
+            data,
+            quiet_ids: vec!["daemon".to_owned()],
+            columns: vec![],
+        }
+        .render(args)
+    };
+    let default_args = GlobalArgs::default();
+    assert!(render(data.clone(), &default_args).contains("daemon"));
     assert_eq!(
-        render_output(
+        render(
             data,
             &GlobalArgs {
                 quiet: true,

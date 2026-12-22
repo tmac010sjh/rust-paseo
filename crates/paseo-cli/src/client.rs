@@ -206,10 +206,13 @@ impl Client {
     /// Single readiness probe used by callers that already run their own poll
     /// loop (`daemon start`). It must not consume the local retry window.
     pub async fn probe(target: &DaemonTarget, auth_home: &Path) -> Result<Self, CliError> {
-        timeout(PROBE_TIMEOUT, Self::connect_inner(target, auth_home, false))
-            .await
-            .map_err(|_| connect_timeout_error())?
-            .map_err(|failure| failure.error)
+        timeout(
+            PROBE_TIMEOUT,
+            Self::connect_inner(target, auth_home, false, true),
+        )
+        .await
+        .map_err(|_| connect_timeout_error())?
+        .map_err(|failure| failure.error)
     }
 
     pub(crate) async fn connect_with_preference(
@@ -223,6 +226,17 @@ impl Client {
         let mut observed_local_daemon = false;
         let deadline = Instant::now() + CONNECT_WINDOW;
         let mut last_retryable = None;
+        // A home that publishes a Unix socket has an authoritative local
+        // endpoint: a retry must never fall back to the legacy TCP listener,
+        // otherwise a dropped accepted peer silently redirects the retry.
+        let published_unix = match target {
+            DaemonTarget::Local { home } => read_instance(home)
+                .ok()
+                .flatten()
+                .is_some_and(|instance| published_unix_path(&instance).is_some()),
+            _ => false,
+        };
+        let mut allow_tcp_fallback = true;
         loop {
             if let DaemonTarget::Local { home } = target {
                 observed_local_daemon |= local_daemon_evidence(home);
@@ -233,7 +247,7 @@ impl Client {
             }
             match timeout(
                 remaining,
-                Self::connect_inner(target, auth_home, prefer_local),
+                Self::connect_inner(target, auth_home, prefer_local, allow_tcp_fallback),
             )
             .await
             {
@@ -249,6 +263,7 @@ impl Client {
                         return Err(failure.error);
                     }
                     last_retryable = Some(failure.error);
+                    allow_tcp_fallback = !published_unix;
                     let remaining = deadline.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
                         return Err(last_retryable.unwrap_or_else(connect_timeout_error));
@@ -264,6 +279,7 @@ impl Client {
         target: &DaemonTarget,
         auth_home: &Path,
         prefer_local: bool,
+        allow_tcp_fallback: bool,
     ) -> Result<Self, ConnectFailure> {
         let (address, preferred_unix) = endpoint(target).await?;
         // Only a failed raw Unix connect may fall back. Once a peer accepts,
@@ -277,6 +293,9 @@ impl Client {
                         std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
                     ) =>
                 {
+                    if !allow_tcp_fallback {
+                        return Err(connection_error().into());
+                    }
                     None
                 }
                 Err(_) => return Err(connection_error().into()),
@@ -537,4 +556,89 @@ fn connection_error() -> CliError {
         "DAEMON_UNREACHABLE",
         "Cannot connect to the selected daemon",
     )
+}
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::json;
+    use tokio::{net::TcpListener, time::sleep};
+    use tokio_tungstenite::{accept_async, tungstenite::Message};
+
+    async fn connect_after_startup(initial_listen: Option<String>) {
+        let home = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let expected_error = if initial_listen.is_some() {
+            "DAEMON_UNREACHABLE"
+        } else {
+            "DAEMON_NOT_RUNNING"
+        };
+        std::fs::write(
+            home.path().join("paseo.pid"),
+            json!({"pid": std::process::id(), "listen": initial_listen}).to_string(),
+        )
+        .unwrap();
+        let target = DaemonTarget::Local {
+            home: home.path().to_owned(),
+        };
+        // A single connection attempt reproduces the former CLI behavior and the
+        // incident's startup errors; the public connect path below must recover.
+        let first_attempt = match Client::connect_inner(&target, home.path(), false, true).await {
+            Ok(_) => panic!("single connection attempt unexpectedly succeeded"),
+            Err(error) => error,
+        };
+        assert_eq!(first_attempt.error.code, expected_error);
+
+        let server = tokio::spawn(async move {
+            sleep(Duration::from_millis(100)).await;
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = accept_async(stream).await.unwrap();
+            let _hello = socket.next().await.unwrap().unwrap();
+            socket
+                .send(Message::text(
+                    json!({
+                        "type": "session",
+                        "message": {"type": "status", "payload": {"status": "server_info"}}
+                    })
+                    .to_string(),
+                ))
+                .await
+                .unwrap();
+        });
+        let publish = tokio::spawn({
+            let path = home.path().join("paseo.pid");
+            async move {
+                sleep(Duration::from_millis(50)).await;
+                let staged = path.with_extension("pid.next");
+                tokio::fs::write(
+                    &staged,
+                    json!({"pid": std::process::id(), "listen": address.to_string()}).to_string(),
+                )
+                .await
+                .unwrap();
+                tokio::fs::rename(staged, path).await.unwrap();
+            }
+        });
+
+        let result = Client::connect(&target, home.path()).await;
+        publish.await.unwrap();
+        if result.is_err() {
+            server.abort();
+        } else {
+            server.await.unwrap();
+        }
+        let client = result.expect("local connection should wait for daemon readiness");
+        assert_eq!(client.info["status"], "server_info");
+    }
+
+    #[tokio::test]
+    async fn local_connect_waits_for_endpoint_published_during_startup() {
+        connect_after_startup(None).await;
+    }
+
+    #[tokio::test]
+    async fn local_connect_retries_an_unreachable_endpoint_during_restart() {
+        connect_after_startup(Some("127.0.0.1:0".to_owned())).await;
+    }
 }

@@ -6,17 +6,27 @@ pub mod client;
 pub mod execute;
 pub mod lifecycle;
 pub mod model;
+pub mod onboard;
 pub mod output;
 pub mod password;
 pub mod structured;
 pub mod target;
 pub mod timeline;
 
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 use serde::Serialize;
 use std::fmt;
+#[cfg(test)]
+use std::sync::OnceLock;
 
 #[cfg(test)]
-pub(crate) static TEST_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub static TEST_ENV_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+#[cfg(test)]
+pub fn test_env_lock() -> &'static tokio::sync::Mutex<()> {
+    TEST_ENV_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CliError {
@@ -61,7 +71,3 @@ pub fn read_prompt(args: &args::PromptArgs) -> Result<String, CliError> {
     }
     Ok(text)
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

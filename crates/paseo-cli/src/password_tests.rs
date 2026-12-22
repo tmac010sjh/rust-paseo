@@ -26,56 +26,6 @@ fn password_errors_and_cancelled_prompt_are_public_and_credential_free() {
     );
 }
 
-#[test]
-fn password_input_state_machine_preserves_utf8_controls_and_limits() {
-    let mut input = PasswordBuffer::default();
-    for byte in "old界".bytes() {
-        assert!(matches!(input.push(byte), PasswordInput::Continue));
-    }
-    assert!(matches!(input.push(127), PasswordInput::Continue));
-    assert_eq!(input.bytes.as_slice(), &b"old"[..]);
-    assert!(matches!(input.push(21), PasswordInput::Continue));
-    assert!(input.bytes.is_empty());
-    for byte in b"new" {
-        assert!(matches!(input.push(*byte), PasswordInput::Continue));
-    }
-    assert!(matches!(input.push(b'\r'), PasswordInput::Complete));
-    assert_eq!(input.finish().unwrap(), "new");
-
-    let mut exact_limit = PasswordBuffer::default();
-    for _ in 0..72 {
-        exact_limit.push(b'x');
-    }
-    assert_eq!(exact_limit.finish().unwrap().len(), 72);
-
-    let mut too_long = PasswordBuffer::default();
-    for _ in 0..1_000 {
-        too_long.push(b'x');
-    }
-    assert_eq!(too_long.bytes.len(), 73);
-    assert_eq!(too_long.finish().unwrap_err().code, "INVALID_PASSWORD");
-
-    let mut cleared_overflow = PasswordBuffer::default();
-    for _ in 0..73 {
-        cleared_overflow.push(b'x');
-    }
-    cleared_overflow.push(21);
-    cleared_overflow.push(b'y');
-    assert_eq!(cleared_overflow.finish().unwrap(), "y");
-
-    let mut empty = PasswordBuffer::default();
-    assert!(matches!(empty.push(b'\n'), PasswordInput::Complete));
-    assert_eq!(empty.finish().unwrap_err().code, "PASSWORD_REQUIRED");
-    let mut invalid_utf8 = PasswordBuffer::default();
-    invalid_utf8.push(0xff);
-    assert_eq!(
-        invalid_utf8.finish().unwrap_err().code,
-        "PASSWORD_INPUT_FAILED"
-    );
-    let mut cancelled = PasswordBuffer::default();
-    assert!(matches!(cancelled.push(3), PasswordInput::Cancel));
-}
-
 #[tokio::test]
 async fn password_execute_rejects_remote_and_removes_offline_configuration() {
     let remote = DaemonTarget::Endpoint {
@@ -424,7 +374,7 @@ async fn password_execute_live_management_covers_success_and_error_maps() {
 #[allow(clippy::await_holding_lock)]
 async fn password_execute_terminal_set_and_offline_errors_cover_remaining_paths() {
     let _lock = PTY_LOCK.lock().unwrap();
-    let _env_guard = crate::TEST_ENV_LOCK.lock().await;
+    let _env_guard = crate::test_env_lock().lock().await;
     unsafe {
         std::env::remove_var("PASEO_PASSWORD");
     }

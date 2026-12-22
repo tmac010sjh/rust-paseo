@@ -29,6 +29,7 @@ mod git_mutations;
 mod git_routes;
 mod hosts;
 pub mod manager;
+pub mod pairing;
 mod password_management;
 mod persistent_directory;
 mod pi_sessions;

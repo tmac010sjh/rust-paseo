@@ -148,6 +148,20 @@ pub fn validate(command: &Command) -> Result<(), CliError> {
                 return Err(CliError::new("MISSING_PROVIDER", "Provider is required"));
             }
         }
+        Command::Onboard(a) => {
+            if !a.timeout.is_finite() || a.timeout <= 0.0 {
+                return Err(CliError::new(
+                    "INVALID_TIMEOUT",
+                    "Onboard timeout must be a positive finite number",
+                ));
+            }
+            if a.hostnames.iter().any(|host| host.trim().is_empty()) {
+                return Err(CliError::new(
+                    "ONBOARD_INVALID_HOSTNAME",
+                    "Allowed hostnames cannot be empty",
+                ));
+            }
+        }
         Command::Run(a) => {
             provider_and_model(a)?;
             if a.prompt.trim().is_empty() {
@@ -338,6 +352,9 @@ pub async fn execute(
 ) -> Result<(), CliError> {
     validate(&command)?;
     match &command {
+        Command::Onboard(args) => {
+            return crate::onboard::execute(args, &global, &target, auth_home).await;
+        }
         Command::Daemon {
             command:
                 DaemonCommand::Start {

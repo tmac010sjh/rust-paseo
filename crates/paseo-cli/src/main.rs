@@ -14,6 +14,16 @@ fn main() -> ExitCode {
     if let Some(code) = paseo_daemon::lifecycle::supervisor::run_internal() {
         return ExitCode::from(code as u8);
     }
+    let argv: Vec<_> = std::env::args_os().collect();
+    if argv.get(1).is_some_and(|arg| arg == "onboard")
+        && argv
+            .iter()
+            .skip(2)
+            .any(|arg| arg == "--help" || arg == "-h")
+    {
+        print!("{}", paseo_cli::onboard::HELP);
+        return ExitCode::SUCCESS;
+    }
     let cli = Cli::parse();
     let format = cli.global.effective_format();
     match execute(cli) {

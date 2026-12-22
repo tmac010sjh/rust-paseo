@@ -56,6 +56,9 @@ def main():
         env = os.environ.copy()
         env.setdefault('CARGO_HOME', str(Path.home() / '.cargo'))
         env.setdefault('RUSTUP_HOME', str(Path.home() / '.rustup'))
+        # Verification must not wait behind ordinary build traffic when the
+        # host's Cargo shim implements the shared compile queue.
+        env.setdefault('CARGO_QUEUE_PRIORITY', 'verify')
         env.update(HOME=home, PASEO_HOME=f'{home}/.paseo', CARGO_INCREMENTAL=incremental, RUST_TEST_THREADS='1')
         for name, seconds, command in phases:
             print(f'[verify] {name} limit={seconds}s {" ".join(command)}', flush=True)

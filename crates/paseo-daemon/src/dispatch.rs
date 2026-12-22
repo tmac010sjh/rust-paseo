@@ -105,6 +105,8 @@ impl From<StorageError> for DispatchError {
 
 #[path = "attention_routes.rs"]
 mod attention_routes;
+#[path = "pairing_rpc.rs"]
+pub(crate) mod pairing_rpc;
 #[path = "provider_children.rs"]
 mod provider_children;
 
@@ -126,6 +128,9 @@ pub struct SessionDispatcher {
     pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
     workspace_history: crate::workspace_activity::History,
     password_store: std::sync::OnceLock<crate::daemon_password::DaemonPasswordStore>,
+    pub(crate) startup_config: Value,
+    pub(crate) pairing_runtime:
+        std::sync::OnceLock<Option<crate::dispatch::pairing_rpc::PairingRuntime>>,
 }
 
 impl SessionDispatcher {
@@ -176,6 +181,11 @@ impl SessionDispatcher {
             .await
             .map_err(|_| DispatchError::internal("Git service initialization failed"))?;
         let server_id = storage.home.get_or_create_server_id().await?;
+        let startup_config = storage
+            .home
+            .read_config()
+            .await?
+            .unwrap_or_else(|| json!({}));
         let manager = Arc::new(AgentManager::default());
         let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
             storage.clone(),
@@ -276,6 +286,8 @@ impl SessionDispatcher {
                 connected_clients,
                 workspace_history: crate::workspace_activity::History::new(16),
                 password_store: std::sync::OnceLock::new(),
+                startup_config,
+                pairing_runtime: std::sync::OnceLock::new(),
             }),
             recovered,
         ))
@@ -1261,6 +1273,8 @@ impl SessionDispatcher {
             "set_agent_thinking_request" => self.set_agent_thinking(request).await,
             "wait_for_finish_request" => self.wait_for_finish(request).await,
             "daemon.get_status.request" => self.daemon_status(request).await,
+            "daemon.get_pairing_offer.request" => self.daemon_pairing_offer(request).await,
+            "daemon.config.reload.request" => self.daemon_config_reload(request).await,
             "hosts.list.request" => self.hosts_list(request).await,
             "hosts.add.request" => self.hosts_add(request).await,
             "hosts.update.request" => self.hosts_update(request).await,

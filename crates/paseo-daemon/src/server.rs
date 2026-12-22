@@ -67,18 +67,19 @@ impl RelaySessionConfig {
         if !relay.enabled {
             return Ok(None);
         }
-        let keypair =
-            if let Some(document) = home.read_daemon_keypair().await.map_err(|_| invalid())? {
-                let text = serde_json::to_string(&document).map_err(|_| invalid())?;
-                paseo_relay::KeyPair::from_daemon_json(&text).map_err(|_| invalid())?
-            } else {
+        let document = home
+            .get_or_create_daemon_keypair(|| {
                 let pair = paseo_relay::KeyPair::generate();
-                let document = pair.to_daemon_json().map_err(|_| invalid())?;
-                home.write_daemon_keypair(serde_json::from_str(&document).map_err(|_| invalid())?)
-                    .await
-                    .map_err(|_| invalid())?;
-                pair
-            };
+                let text = pair.to_daemon_json().map_err(|_| {
+                    paseo_storage::StorageError::Invalid("daemon keypair generation failed")
+                })?;
+                serde_json::from_str(&text)
+                    .map_err(|_| paseo_storage::StorageError::Invalid("invalid daemon keypair"))
+            })
+            .await
+            .map_err(|_| invalid())?;
+        let text = serde_json::to_string(&document).map_err(|_| invalid())?;
+        let keypair = paseo_relay::KeyPair::from_daemon_json(&text).map_err(|_| invalid())?;
         Ok(Some(Self {
             relay,
             keypair,
@@ -188,6 +189,19 @@ impl SessionServer {
                     r.limits.max_sessions.get()
                 }),
         );
+        let pairing_runtime =
+            relay
+                .as_ref()
+                .map(|relay| crate::dispatch::pairing_rpc::PairingRuntime {
+                    config: crate::pairing::PairingConfig::from_relay(
+                        &relay.relay,
+                        &dispatcher.startup_config,
+                    ),
+                    server_id: relay.server_id.clone(),
+                    daemon_public_key_b64: paseo_relay::crypto::export_public_key(
+                        &relay.keypair.public_key,
+                    ),
+                });
         let remote_limit = relay.as_ref().map_or(0, |r| r.limits.max_sessions.get());
         let remote_protected = relay
             .as_ref()
@@ -211,6 +225,12 @@ impl SessionServer {
         } else {
             None
         };
+        if dispatcher.pairing_runtime.set(pairing_runtime).is_err() {
+            transport.shutdown().await?;
+            return Err(io::Error::other(
+                "dispatcher already bound to a session server",
+            ));
+        }
         drop(ingress);
         let (stop, mut stopping) = watch::channel(false);
         let supervisor = tokio::spawn(async move {

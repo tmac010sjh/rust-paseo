@@ -1276,7 +1276,7 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
     let png = work.path().join("pic.png");
     std::fs::write(&png, [0_u8, 1, 2]).unwrap();
     {
-        let _guard = crate::TEST_ENV_LOCK.lock().await;
+        let _guard = crate::test_env_lock().lock().await;
         unsafe {
             std::env::remove_var("PASEO_AGENT_ID");
             std::env::remove_var("PASEO_WORKSPACE_ID");
@@ -1803,7 +1803,7 @@ async fn run_command_covers_workspace_creation_fallback_and_schema() {
         quiet: true,
         ..Default::default()
     };
-    let _guard = crate::TEST_ENV_LOCK.lock().await;
+    let _guard = crate::test_env_lock().lock().await;
     unsafe {
         std::env::remove_var("PASEO_AGENT_ID");
         std::env::remove_var("PASEO_WORKSPACE_ID");

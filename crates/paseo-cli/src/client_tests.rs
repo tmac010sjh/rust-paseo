@@ -381,7 +381,7 @@ async fn unix_sockets_and_handshake_failures_are_mapped() {
 
 #[tokio::test]
 async fn connect_sends_password_and_local_credential_auth() {
-    let _guard = crate::TEST_ENV_LOCK.lock().await;
+    let _guard = crate::test_env_lock().lock().await;
     let home = tempfile::tempdir().unwrap();
     unsafe {
         std::env::set_var("PASEO_PASSWORD", "pw-secret");

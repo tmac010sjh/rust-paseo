@@ -146,8 +146,9 @@ pub enum Command {
         #[arg(long, default_value = "127.0.0.1:0")]
         listen: std::net::SocketAddr,
     },
-    /// Observe the selected daemon
     Status,
+    /// Configure a local daemon and pair a Paseo client
+    Onboard(OnboardArgs),
     Host {
         #[command(subcommand)]
         command: HostCommand,
@@ -188,6 +189,42 @@ impl Command {
             other => other,
         }
     }
+}
+
+#[derive(Debug, Args)]
+pub struct OnboardArgs {
+    /// Daemon listen address (must be loopback)
+    #[arg(long, conflicts_with = "port")]
+    pub listen: Option<String>,
+    /// Daemon listen port (0 selects an available port)
+    #[arg(long, conflicts_with = "listen")]
+    pub port: Option<u16>,
+    /// Enable relay pairing
+    #[arg(long, conflicts_with = "no_relay")]
+    pub relay: bool,
+    /// Disable relay pairing
+    #[arg(long)]
+    pub no_relay: bool,
+    /// Disable the daemon MCP endpoint
+    #[arg(long)]
+    pub no_mcp: bool,
+    /// Additional allowed application hostnames
+    #[arg(long, alias = "allowed-hosts", value_delimiter = ',', action = clap::ArgAction::Append)]
+    pub hostnames: Vec<String>,
+    /// Daemon startup and ready timeout in seconds
+    #[arg(long, default_value_t = 600.0)]
+    pub timeout: f64,
+    /// Dictation and voice mode preference
+    #[arg(long, value_enum, default_value_t = VoiceChoice::Ask)]
+    pub voice: VoiceChoice,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum VoiceChoice {
+    #[default]
+    Ask,
+    Enable,
+    Disable,
 }
 
 #[derive(Debug, Args)]

@@ -577,6 +577,13 @@ async fn failed_startup_is_error_and_its_uncertain_durable_admission_never_reexe
         last_error.starts_with("Provider startup failed [spawn_failed; correlation_id="),
         "unexpected startup failure message: {last_error}"
     );
+    let startup_error = failed["payload"]["error"].as_str().unwrap();
+    assert_eq!(startup_error, last_error);
+    let correlation_id = startup_error
+        .strip_prefix("Provider startup failed [spawn_failed; correlation_id=")
+        .and_then(|message| message.strip_suffix(']'))
+        .expect("startup failure should include a safe category and correlation id");
+    assert!(uuid::Uuid::parse_str(correlation_id).is_ok());
     assert_eq!(fixture.logs("spawn").await.len(), 0);
     assert_eq!(
         fixture
@@ -624,14 +631,24 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
     let c = fixture.create("codex").await;
     accepted(&fixture.dispatcher.dispatch(send(&a, "busy", "hang")).await);
     fixture.wait_logs("descendant", 1).await;
-    let limited_dispatch = {
-        let dispatcher = fixture.dispatcher.clone();
-        let request = send(&b, "limited", "never run");
-        tokio::spawn(async move { dispatcher.dispatch(request).await })
-    };
-    // Admission is back-pressured by the occupied global process slot rather
-    // than rejected. Release the owned process so this regression stays fast.
-    sleep(Duration::from_millis(50)).await;
+    let limited_dispatcher = fixture.dispatcher.clone();
+    let limited_agent = b.clone();
+    let mut limited_dispatch = tokio::spawn(async move {
+        limited_dispatcher
+            .dispatch(send(&limited_agent, "limited", "hang"))
+            .await
+    });
+    assert!(
+        timeout(Duration::from_millis(50), &mut limited_dispatch)
+            .await
+            .is_err(),
+        "a valid request should wait while the only provider slot is occupied"
+    );
+
+    let mut request = send(&a, "unsupported-session-mode", "never run");
+    request["sessionMode"] = json!("plan");
+    let response = fixture.dispatcher.dispatch(request).await;
+    assert_eq!(response["payload"]["accepted"], false);
     assert!(
         fixture
             .dispatcher
@@ -649,10 +666,14 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
         .await;
     assert_eq!(canceled["type"], "cancel_agent_response", "{canceled}");
     assert_eq!(canceled["payload"]["agent"]["status"], "idle", "{canceled}");
-    let full = limited_dispatch.await.unwrap();
+    let full = timeout(Duration::from_secs(5), &mut limited_dispatch)
+        .await
+        .expect("cancelling the owner should release a queued request")
+        .expect("queued dispatch should not panic");
     // Saturation delays durable admission until a process slot is available; it
     // does not reject the request. Once accepted, the user message is persisted.
     assert_eq!(full["payload"]["accepted"], true);
+    fixture.wait_logs("descendant", 2).await;
     let b_timeline = fixture
         .dispatcher
         .storage()
@@ -664,7 +685,7 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
         b_timeline
             .rows
             .iter()
-            .any(|row| row.entry.item["text"] == "never run")
+            .any(|row| row.entry.item["text"] == "hang")
     );
     let mut request = send(&c, "unsupported-session-mode", "never run");
     request["sessionMode"] = json!("plan");
@@ -681,12 +702,31 @@ async fn limits_and_unsupported_delivery_options_fail_before_side_effects() {
             .rows
             .is_empty()
     );
+    let shutdown_dispatcher = fixture.dispatcher.clone();
+    let shutdown_agent = c.clone();
+    let mut waiting = tokio::spawn(async move {
+        shutdown_dispatcher
+            .dispatch(send(&shutdown_agent, "shutdown-waiter", "never run"))
+            .await
+    });
+    assert!(
+        timeout(Duration::from_millis(50), &mut waiting)
+            .await
+            .is_err(),
+        "a request should remain queued while the second provider is running"
+    );
     assert_eq!(fixture.logs("prompt").await.len(), 2);
     assert_eq!(
         fixture.dispatcher.manager().get(&a).await.unwrap().phase,
         paseo_daemon::manager::AgentPhase::Idle
     );
+
     fixture.dispatcher.shutdown().await;
+    let full = timeout(Duration::from_secs(5), &mut waiting)
+        .await
+        .expect("shutdown should release provider capacity waiters")
+        .expect("waiting dispatch task should not panic");
+    assert_eq!(full["payload"]["accepted"], false);
     reaped(fixture.logs("spawn").await).await;
     reaped(fixture.logs("descendant").await).await;
 }
