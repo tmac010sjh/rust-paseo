@@ -1,0 +1,170 @@
+"""Safety and report regression tests for the isolated chaos harness."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "chaos"))
+import harness  # noqa: E402
+
+
+class IsolationTests(unittest.TestCase):
+    def test_port_allocator_never_selects_production_port(self):
+        ports = {harness.reserve_loopback_port() for _ in range(12)}
+        self.assertTrue(all(1 <= port <= 65535 and port != 6767 for port in ports))
+
+    def test_port_allocator_retries_if_kernel_returns_production_port(self):
+        ports = iter((6767, 43001))
+
+        class FakeSocket:
+            def __init__(self, *_args):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def bind(self, _address):
+                self.port = next(ports)
+
+            def getsockname(self):
+                return "127.0.0.1", self.port
+
+        with patch.object(harness.socket, "socket", side_effect=FakeSocket):
+            self.assertEqual(harness.reserve_loopback_port(), 43001)
+
+    def test_home_guard_rejects_production_path_before_cli_execution(self):
+        runner = harness.IsolatedRun(Path(sys.executable), 41)
+        with self.assertRaisesRegex(harness.ChaosError, "production Paseo home"):
+            runner.command(harness.PRODUCTION_HOME, ["--version"])
+        self.assertEqual(runner.commands, 0)
+
+    def test_owned_pid_requires_exact_endpoint_and_process_identity(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
+        try:
+            identity = harness._proc_identity(child.pid)
+            self.assertIsNotNone(identity)
+            with tempfile.TemporaryDirectory(prefix="chaos-pid-test-") as directory:
+                home = Path(directory)
+                record = {"pid": child.pid, "uid": os.getuid(), "listen": "127.0.0.1:43127",
+                          "processStartTicks": identity[1],
+                          "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip()}
+                (home / "paseo.pid").write_text(json.dumps(record))
+                self.assertEqual(harness.read_owned_daemon(home, 43127)["pid"], child.pid)
+                with self.assertRaisesRegex(harness.ChaosError, "unverified identity"):
+                    harness.read_owned_daemon(home, 43128)
+                record["listen"] = "127.0.0.1:43127"
+                record.pop("processStartTicks")
+                (home / "paseo.pid").write_text(json.dumps(record))
+                with self.assertRaisesRegex(harness.ChaosError, "unverified identity"):
+                    harness.read_owned_daemon(home, 43127)
+                record["processStartTicks"] = identity[1]
+                record["listen"] = "127.0.0.1:6767"
+                (home / "paseo.pid").write_text(json.dumps(record))
+                with self.assertRaisesRegex(harness.ChaosError, "unverified identity"):
+                    harness.read_owned_daemon(home, 6767)
+        finally:
+            child.terminate()
+            child.wait(timeout=5)
+
+    def test_cleanup_signals_only_the_revalidated_owned_process(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
+        try:
+            identity = harness._proc_identity(child.pid)
+            self.assertIsNotNone(identity)
+            with tempfile.TemporaryDirectory(prefix="chaos-cleanup-test-") as directory:
+                home = Path(directory)
+                record = {"pid": child.pid, "uid": os.getuid(), "listen": "127.0.0.1:43127",
+                          "processStartTicks": identity[1],
+                          "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip()}
+                (home / "paseo.pid").write_text(json.dumps(record))
+                runner = harness.IsolatedRun(Path(sys.executable), 41)
+                self.assertFalse(runner.cleanup_daemon(home, 43128))
+                self.assertIsNotNone(harness._proc_identity(child.pid))
+                self.assertTrue(runner.cleanup_daemon(home, 43127))
+                child.wait(timeout=2)
+                self.assertIsNone(harness._proc_identity(child.pid))
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                child.wait(timeout=5)
+
+    def test_campaign_schema_records_scenarios_and_never_counts_skips_as_passes(self):
+        class FakeRunner:
+            seed = 7
+            rng = harness.random.Random(7)
+
+            def __init__(self):
+                self.calls = 0
+
+            def run_once(self):
+                self.calls += 1
+                return {"scenarios": [
+                    {"name": "sigkill_restart", "status": "passed"},
+                    {"name": "slow_consumer_storm", "status": "skipped"},
+                ]}
+
+        runner = FakeRunner()
+        checkpoints = []
+        report = harness.run_campaign(
+            runner, iterations=2, duration_hours=0, on_iteration=checkpoints.append)
+        self.assertEqual([entry["iterations"] for entry in checkpoints], [1, 2])
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["acceptance_eligible"])
+        self.assertEqual(report["skipped_scenarios"], ["slow_consumer_storm"])
+        self.assertEqual(report["iterations"], 2)
+        self.assertEqual(report["scenario_counts"]["slow_consumer_storm"], 2)
+        self.assertEqual(runner.calls, 2)
+
+    def test_campaign_reports_failed_scenarios(self):
+        class FailedRunner:
+            seed = 9
+
+            class Rng:
+                @staticmethod
+                def uniform(_low, _high):
+                    return 0
+
+            rng = Rng()
+
+            def run_once(self):
+                return {"scenarios": [{"name": "sigkill_restart", "status": "failed"}]}
+
+        self.assertFalse(harness.run_campaign(FailedRunner(), 1, 0)["passed"])
+
+    def test_report_is_atomic_json_and_private(self):
+        with tempfile.TemporaryDirectory(prefix="chaos-report-test-") as directory:
+            report_path = Path(directory) / "reports" / "sample.json"
+            harness.write_report(report_path, {"passed": True, "seed": 5})
+            self.assertEqual(json.loads(report_path.read_text()), {"passed": True, "seed": 5})
+            self.assertEqual(report_path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(list(report_path.parent.iterdir()), [report_path])
+
+    def test_report_guard_refuses_production_home(self):
+        path = harness.PRODUCTION_HOME / "chaos-report.json"
+        with self.assertRaisesRegex(harness.ChaosError, "production Paseo home"):
+            harness.write_report(path, {"passed": True})
+
+    def test_campaign_rejects_non_finite_duration(self):
+        class NeverRun:
+            seed = 1
+            rng = harness.random.Random(1)
+
+            def run_once(self):
+                self.fail("invalid duration must be rejected before running")
+
+        for duration in (float("nan"), float("inf")):
+            with self.subTest(duration=duration), self.assertRaisesRegex(
+                    harness.ChaosError, "duration-hours finite"):
+                harness.run_campaign(NeverRun(), iterations=1, duration_hours=duration)
+
+
+if __name__ == "__main__":
+    unittest.main()
