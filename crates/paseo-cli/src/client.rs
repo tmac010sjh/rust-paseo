@@ -221,6 +221,7 @@ impl Client {
         prefer_local: bool,
     ) -> Result<Self, CliError> {
         const CONNECT_WINDOW: Duration = Duration::from_secs(5);
+        const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(1);
         const RETRY_INTERVAL: Duration = Duration::from_millis(100);
         let retry_local = matches!(target, DaemonTarget::Local { .. });
         let mut observed_local_daemon = false;
@@ -247,12 +248,19 @@ impl Client {
             }
             match timeout(
                 remaining,
-                Self::connect_inner(target, auth_home, prefer_local, allow_tcp_fallback),
+                timeout(
+                    if retry_local {
+                        ATTEMPT_TIMEOUT.min(remaining)
+                    } else {
+                        remaining
+                    },
+                    Self::connect_inner(target, auth_home, prefer_local, allow_tcp_fallback),
+                ),
             )
             .await
             {
-                Ok(Ok(client)) => return Ok(client),
-                Ok(Err(failure)) => {
+                Ok(Ok(Ok(client))) => return Ok(client),
+                Ok(Ok(Err(failure))) => {
                     if retry_local && let DaemonTarget::Local { home } = target {
                         observed_local_daemon |= local_daemon_evidence(home);
                     }
@@ -263,6 +271,18 @@ impl Client {
                         return Err(failure.error);
                     }
                     last_retryable = Some(failure.error);
+                    allow_tcp_fallback = !published_unix;
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return Err(last_retryable.unwrap_or_else(connect_timeout_error));
+                    }
+                    tokio::time::sleep(RETRY_INTERVAL.min(remaining)).await;
+                }
+                Ok(Err(_)) => {
+                    if !retry_local || !observed_local_daemon {
+                        return Err(connect_timeout_error());
+                    }
+                    last_retryable = Some(connection_error());
                     allow_tcp_fallback = !published_unix;
                     let remaining = deadline.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
@@ -657,7 +677,59 @@ mod startup_tests {
     }
 
     #[tokio::test]
-    async fn local_connect_retries_an_unreachable_endpoint_during_restart() {
-        connect_after_startup(Some("127.0.0.1:0".to_owned())).await;
+    async fn local_connect_retries_after_a_server_stalls_during_initial_server_info() {
+        let home = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let identity = paseo_daemon::lifecycle::pid::process_identity(std::process::id()).unwrap();
+        std::fs::write(
+            home.path().join("paseo.pid"),
+            json!({
+                "pid": identity.pid,
+                "listen": address.to_string(),
+                "uid": identity.uid,
+                "bootId": identity.boot_id,
+                "processStartTicks": identity.start_ticks,
+                "startedAt": "2026-01-01T00:00:00Z",
+                "hostname": "test-host"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let target = DaemonTarget::Local {
+            home: home.path().to_owned(),
+        };
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut first = accept_async(stream).await.unwrap();
+            let _hello = first.next().await.unwrap().unwrap();
+            // Keep the first socket open but never send server_info. A fresh
+            // connection must succeed without weakening the overall deadline.
+            let _stalled_socket = first;
+
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut second = accept_async(stream).await.unwrap();
+            let _hello = second.next().await.unwrap().unwrap();
+            second
+                .send(Message::text(
+                    json!({
+                        "type": "session",
+                        "message": {"type": "status", "payload": {"status": "server_info"}}
+                    })
+                    .to_string(),
+                ))
+                .await
+                .unwrap();
+        });
+
+        let result = Client::connect(&target, home.path()).await;
+        if result.is_err() {
+            server.abort();
+        } else {
+            server.await.unwrap();
+        }
+        let client = result.expect("local connect should retry after a stalled daemon response");
+        assert_eq!(client.info["status"], "server_info");
     }
 }
