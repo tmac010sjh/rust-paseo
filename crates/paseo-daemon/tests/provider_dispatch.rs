@@ -42,6 +42,7 @@ impl Fixture {
             antigravity: home.path().join("agy-peer"),
             supervisor_binary: None,
             max_processes: limit,
+            max_starting_processes: limit.min(4),
             startup_timeout: Duration::from_secs(5),
             shutdown_timeout: Duration::from_millis(150),
             env: [(

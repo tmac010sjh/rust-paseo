@@ -316,6 +316,8 @@ pub struct ProviderLaunchConfig {
     pub supervisor_binary: Option<PathBuf>,
     pub env: BTreeMap<String, String>,
     pub max_processes: usize,
+    /// Bound simultaneous provider initialization independently of long-lived process capacity.
+    pub max_starting_processes: usize,
     pub startup_timeout: Duration,
     pub shutdown_timeout: Duration,
 }
@@ -333,7 +335,11 @@ impl Default for ProviderLaunchConfig {
             // per-provider by model-pool; NEVER lower this default to work around upstream 429/quota errors.
             // Hosts can tune this via PASEO_MAX_PROVIDER_PROCESSES (1..=256).
             max_processes: 64,
-            startup_timeout: Duration::from_secs(15),
+            // Heavy provider runtimes must not all cold-start at once on small hosts.
+            max_starting_processes: 4,
+            // Generous startup budget for cold-starting providers and first-turn admission
+            // under heavy host CPU load. Tunable via PASEO_PROVIDER_STARTUP_TIMEOUT_SECS (5..=300).
+            startup_timeout: Duration::from_secs(45),
             shutdown_timeout: Duration::from_secs(5),
         }
     }
@@ -372,6 +378,7 @@ struct ProviderRunsInner {
     config: ProviderLaunchConfig,
     supervisor: Option<paseo_providers::ProcessSupervisor>,
     processes: Arc<Semaphore>,
+    startup_processes: Arc<Semaphore>,
     active: ShardedIndex<String, ActiveRun>,
     pub(crate) queues: Arc<DurableQueue>,
     shutting_down: AtomicBool,
@@ -392,6 +399,8 @@ impl ProviderRuns {
         supervisor: Option<paseo_providers::ProcessSupervisor>,
     ) -> Result<Self> {
         if config.max_processes == 0
+            || config.max_starting_processes == 0
+            || config.max_starting_processes > 256
             || config.startup_timeout.is_zero()
             || config.shutdown_timeout.is_zero()
         {
@@ -412,6 +421,9 @@ impl ProviderRuns {
                 timeline,
                 agent_locks,
                 processes: Arc::new(Semaphore::new(config.max_processes)),
+                startup_processes: Arc::new(Semaphore::new(
+                    config.max_starting_processes.min(config.max_processes),
+                )),
                 supervisor,
                 config,
                 active: ShardedIndex::new(32),
@@ -434,11 +446,13 @@ impl ProviderRuns {
     ) -> (
         ProviderLaunchConfig,
         Arc<Semaphore>,
+        Arc<Semaphore>,
         Option<paseo_providers::ProcessSupervisor>,
     ) {
         (
             self.inner.config.clone(),
             self.inner.processes.clone(),
+            self.inner.startup_processes.clone(),
             self.inner.supervisor.clone(),
         )
     }
@@ -450,6 +464,26 @@ impl ProviderRuns {
             .acquire_owned()
             .await
             .map_err(|_| DispatchError::conflict("Provider process limit reached"))
+    }
+
+    async fn acquire_startup(&self, provider: &str) -> Result<OwnedSemaphorePermit> {
+        match tokio::time::timeout(
+            self.inner.config.startup_timeout,
+            self.inner.startup_processes.clone().acquire_owned(),
+        )
+        .await
+        {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(DispatchError::conflict("Provider startup queue is closed")),
+            Err(_) => Err(self.startup_error(
+                provider,
+                paseo_providers::startup::StartupFailure::new(
+                    paseo_providers::startup::StartupCategory::Timeout,
+                    paseo_providers::startup::StartupStage::Spawn,
+                    "provider startup queue admission timed out",
+                ),
+            )),
+        }
     }
 
     /// Caller holds only this agent's request lock through admission/launch.
@@ -1348,6 +1382,9 @@ impl ProviderRuns {
         };
         let provider = PiProvider::new(&self.inner.config.pi, config.clone(), limits)
             .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
+        // Bound concurrent cold-starts only across local process spawn + RPC handshake;
+        // never hold a startup slot across upstream network waits in send_prepared().
+        let _startup_permit = self.acquire_startup(&record.provider).await?;
         let mut session = provider.open_session(config).await.map_err(|error| {
             self.startup_error(
                 &record.provider,
@@ -1478,6 +1515,9 @@ impl ProviderRuns {
             );
         }
         crate::durable_timeline::configure_claude_fresh(record, &mut spec).await?;
+        // Bound concurrent cold-starts only across local process spawn + handshake;
+        // never hold a startup slot while waiting for upstream LLM responses.
+        let _startup_permit = self.acquire_startup(&record.provider).await?;
         let mut handle = ProviderRegistry::new().spawn(spec).await.map_err(|error| {
             self.startup_error(
                 &record.provider,

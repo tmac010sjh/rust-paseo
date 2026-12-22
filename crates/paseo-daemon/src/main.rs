@@ -2,7 +2,7 @@
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use std::{net::SocketAddr, path::PathBuf};
+use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
 use paseo_daemon::{
     lifecycle::{
@@ -28,6 +28,21 @@ fn args() -> Result<Option<Args>, &'static str> {
         ),
         ..Default::default()
     };
+    if let Some(value) = std::env::var_os("PASEO_MAX_PROVIDER_STARTUPS") {
+        providers.max_starting_processes = value
+            .to_str()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|value| (1..=256).contains(value))
+            .ok_or("PASEO_MAX_PROVIDER_STARTUPS must be 1..256")?;
+    }
+    if let Some(value) = std::env::var_os("PASEO_PROVIDER_STARTUP_TIMEOUT_SECS") {
+        let secs = value
+            .to_str()
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|value| (5..=300).contains(value))
+            .ok_or("PASEO_PROVIDER_STARTUP_TIMEOUT_SECS must be 5..300")?;
+        providers.startup_timeout = Duration::from_secs(secs);
+    }
     let (mut home, mut listen, mut unix_socket, mut workers) =
         (None, "127.0.0.1:0".parse::<SocketAddr>().unwrap(), None, 4);
     while let Some(arg) = args.next() {

@@ -682,14 +682,39 @@ async fn run_actor(
                     crate::startup::StartupStage::Handshake
                 };
                 let mut failure = crate::startup::StartupFailure::codec(&e, stage);
-                if matches!(&e, ProviderError::Protocol(message) if message == "provider stdout closed unexpectedly")
+                let exited_before_pipe_close = matches!(&e, ProviderError::Protocol(message) if message == "provider stdout closed unexpectedly");
+                if exited_before_pipe_close
+                    && status.is_none()
+                    && let Ok(Ok(observed)) =
+                        timeout(Duration::from_millis(200), child.wait()).await
+                {
+                    status = Some(observed);
+                }
+                if exited_before_pipe_close
                     || (status.is_some()
                         && matches!(&e, ProviderError::Timeout("process stdout drain")))
                 {
-                    // The provider already exited; a descendant retaining the
-                    // pipe must not turn its exit into a startup timeout.
-                    failure.category = crate::startup::StartupCategory::Exited;
-                    failure.cause = "provider process exited before stdout closed".into();
+                    // A leader that already exited is classified from its observed
+                    // status, never from SIGTERM/SIGKILL used by cleanup below.
+                    let code = status.and_then(crate::startup::exit_status_code);
+                    let signal = match code {
+                        Some(137) => Some((
+                            crate::startup::StartupCategory::Killed,
+                            "provider process killed by SIGKILL; possible resource pressure",
+                        )),
+                        Some(143) => Some((
+                            crate::startup::StartupCategory::Terminated,
+                            "provider process terminated by SIGTERM",
+                        )),
+                        _ => None,
+                    };
+                    if let Some((category, cause)) = signal {
+                        failure.category = category;
+                        failure.cause = crate::startup::sanitize(cause, 512);
+                    } else {
+                        failure.category = crate::startup::StartupCategory::Exited;
+                        failure.cause = "provider process exited before stdout closed".into();
+                    }
                 }
                 startup_failure = Some(failure);
                 error = Some(e.to_string());
@@ -749,7 +774,7 @@ async fn run_actor(
     {
         stderr_task.abort();
     }
-    let code = status.and_then(|s| s.code());
+    let code = status.and_then(crate::startup::exit_status_code);
     // Preserve the originating protocol/deadline error over the expected kill signal.
     if let Some(message) = &error {
         state.emit(ProviderEvent::SessionFailed {

@@ -184,7 +184,7 @@ impl PiProcess {
     }
 
     pub fn exit_code(&self) -> Option<i32> {
-        self.exit.and_then(|status| status.code())
+        self.exit.and_then(crate::startup::exit_status_code)
     }
 
     pub async fn request(
@@ -210,7 +210,9 @@ impl PiProcess {
                 }
                 return Ok(frame.get("data").cloned().unwrap_or(Value::Null));
             }
-            Err(ProviderError::EarlyExit(self.exit.and_then(|s| s.code())))
+            Err(ProviderError::EarlyExit(
+                self.exit.and_then(crate::startup::exit_status_code),
+            ))
         })
         .await
         .map_err(|_| ProviderError::Timeout)?
@@ -258,7 +260,7 @@ impl PiProcess {
         {
             self.stderr_drain.abort();
         }
-        self.exit.and_then(|s| s.code())
+        self.exit.and_then(crate::startup::exit_status_code)
     }
 }
 

@@ -101,6 +101,7 @@ mod tests {
             root.path(),
             ProviderLaunchConfig::default(),
             Arc::new(Semaphore::new(1)),
+            Arc::new(Semaphore::new(1)),
             None,
         )
         .await

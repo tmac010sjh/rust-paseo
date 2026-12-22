@@ -10,21 +10,29 @@ use crate::{
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
+use std::{
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 use tokio::{
     net::TcpStream,
-    sync::oneshot,
+    sync::{Mutex, OwnedMutexGuard, oneshot},
     task::JoinHandle,
     time::{sleep, timeout},
 };
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
 type Socket = WebSocketStream<TcpStream>;
+static STARTUP_TEST_LOCK: OnceLock<Arc<Mutex<()>>> = OnceLock::new();
 const FAULT: &str = r#"
 def startup_fault():
     descendant()
     # Saturate the capture, then leave diagnostic words and private canaries.
     os.write(2, b'x' * 24000 + b'\nerror: module not found /CANARY_PRIVATE/path\nAuthorization: Bearer CANARY_BEARER\npassword=CANARY_PASSWORD\nhttps://u:CANARY_URL@example.test\n')
+    if fault.startswith('signal-'):
+        os.kill(os.getpid(), int(fault.split('-', 1)[1]))
     if 'exit' in fault:
         sys.exit(23)
     if fault == 'protocol':
@@ -32,9 +40,46 @@ def startup_fault():
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     while True:
         time.sleep(0.01)
+def startup_pressure():
+    marker = os.environ['STARTUP_STRESS_FILE']
+    if not Path(marker).exists():
+        return
+    import fcntl
+    state_path = Path(marker + '.state')
+    with state_path.open('a+') as state:
+        fcntl.flock(state, fcntl.LOCK_EX)
+        state.seek(0)
+        values = state.read().strip().split(',')
+        active, peak = (map(int, values) if len(values) == 2 else (0, 0))
+        active += 1
+        peak = max(peak, active)
+        state.seek(0)
+        state.truncate()
+        state.write(f'{active},{peak}')
+        state.flush()
+        fcntl.flock(state, fcntl.LOCK_UN)
+    # Keep a bounded resident working set and do CPU work as well as sleeping;
+    # this makes the cap meaningful without risking host-wide resource exhaustion.
+    working_set = bytearray(8 * 1024 * 1024)
+    for offset in range(0, len(working_set), 4096):
+        working_set[offset] = (offset // 4096) & 0xff
+    checksum = sum((value * 17) % 251 for value in range(300_000))
+    assert checksum > 0
+    time.sleep(0.2)
+    with state_path.open('r+') as state:
+        fcntl.flock(state, fcntl.LOCK_EX)
+        state.seek(0)
+        values = state.read().strip().split(',')
+        active, peak = map(int, values)
+        state.seek(0)
+        state.truncate()
+        state.write(f'{active - 1},{peak}')
+        state.flush()
+        fcntl.flock(state, fcntl.LOCK_UN)
 fault = Path(os.environ['STARTUP_FAULT_FILE']).read_text()
-if fault in ('exit', 'timeout', 'protocol'):
+if fault in ('exit', 'timeout', 'protocol') or fault.startswith('signal-'):
     startup_fault()
+startup_pressure()
 "#;
 struct Fixture {
     home: tempfile::TempDir,
@@ -42,9 +87,23 @@ struct Fixture {
     socket: Socket,
     shutdown: ShutdownCoordinator,
     task: Option<JoinHandle<std::io::Result<()>>>,
+    _serial: OwnedMutexGuard<()>,
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::with_limits(1, 4, Duration::from_secs(1)).await
+    }
+
+    async fn with_limits(
+        max_processes: usize,
+        max_starting_processes: usize,
+        startup_timeout: Duration,
+    ) -> Self {
+        let serial = STARTUP_TEST_LOCK
+            .get_or_init(|| Arc::new(Mutex::new(())))
+            .clone()
+            .lock_owned()
+            .await;
         let home = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
         // Add deterministic faults before handshake or before first native
@@ -70,11 +129,12 @@ impl Fixture {
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
             antigravity: home.path().join("antigravity-peer"),
-            max_processes: 1,
+            max_processes,
+            max_starting_processes,
             // Present in integration-test builds: exercise the real guardian
             // without changing the lib-test fixture or using a production home.
             supervisor_binary: option_env!("CARGO_BIN_EXE_paseo-daemon").map(Into::into),
-            startup_timeout: Duration::from_secs(1),
+            startup_timeout,
             shutdown_timeout: Duration::from_millis(100),
             env: [
                 (
@@ -89,6 +149,13 @@ impl Fixture {
                         .into_owned(),
                 ),
                 ("CANARY_API_TOKEN".into(), "CANARY_ENV_SECRET".into()),
+                (
+                    "STARTUP_STRESS_FILE".into(),
+                    home.path()
+                        .join("startup-stress-enabled")
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
             ]
             .into(),
         };
@@ -134,6 +201,7 @@ impl Fixture {
             socket,
             shutdown,
             task: Some(task),
+            _serial: serial,
         }
     }
     async fn call(&mut self, request: Value) -> Value {
@@ -155,6 +223,35 @@ impl Fixture {
         .await
         .unwrap()
     }
+    async fn concurrent_calls(&mut self, requests: Vec<Value>) -> Vec<Value> {
+        let mut pending = requests
+            .iter()
+            .map(|request| request["requestId"].as_str().unwrap().to_owned())
+            .collect::<std::collections::HashSet<_>>();
+        for request in requests {
+            self.socket
+                .send(Message::text(
+                    json!({"type":"session","message":request}).to_string(),
+                ))
+                .await
+                .unwrap();
+        }
+        let mut responses = Vec::with_capacity(pending.len());
+        timeout(Duration::from_secs(15), async {
+            while !pending.is_empty() {
+                let response = receive(&mut self.socket).await;
+                if let Some(id) = response["payload"]["requestId"].as_str()
+                    && pending.remove(id)
+                {
+                    responses.push(response);
+                }
+            }
+        })
+        .await
+        .unwrap();
+        responses
+    }
+
     fn create_request(&self, provider: &str, prompt: bool) -> Value {
         let mut request = json!({"type":"agent.create.request","requestId":uuid::Uuid::new_v4().to_string(),"agentId":uuid::Uuid::new_v4().to_string(),"config":{"provider":provider,"cwd":self.cwd.path()}});
         if prompt {
@@ -286,6 +383,33 @@ async fn check_failure(
         assert!(row["cause"].as_str().unwrap().contains("NotFound"), "{row}");
         assert!(row["cause"].as_str().unwrap().contains("Some(2)"), "{row}");
     }
+    if let Some(signal) = fault.strip_prefix("signal-") {
+        let signal: i32 = signal.parse().unwrap();
+        let expected_exit = 128 + signal;
+        assert_eq!(row["exit_code"], expected_exit, "{row}");
+        assert!(
+            row["cause"].as_str().unwrap().contains(if signal == 9 {
+                "sigkill"
+            } else {
+                "sigterm"
+            }),
+            "{row}"
+        );
+        assert!(
+            row["resource_context"]
+                .as_str()
+                .unwrap()
+                .contains("startup_limit=1"),
+            "{row}"
+        );
+    }
+    assert!(
+        row["resource_context"]
+            .as_str()
+            .unwrap()
+            .contains("process_limit=1"),
+        "{row}"
+    );
     if fault.contains("exit") {
         assert_eq!(row["exit_code"], 23, "{row}");
     }
@@ -404,6 +528,100 @@ async fn startup_pre_handshake_exit_preserves_safe_stderr_and_code() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_protocol_failure_is_not_masked_by_cleanup_exit() {
     exercise("protocol", "protocol").await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_provider_startups_are_bounded_and_complete_under_pressure() {
+    let mut fixture = Fixture::with_limits(8, 2, Duration::from_secs(3)).await;
+    tokio::fs::write(
+        fixture.home.path().join("startup-stress-enabled"),
+        "enabled",
+    )
+    .await
+    .unwrap();
+    let requests = (0..8)
+        .map(|_| fixture.create_request("pi", true))
+        .collect::<Vec<_>>();
+    let started = std::time::Instant::now();
+    let responses = fixture.concurrent_calls(requests).await;
+    assert!(
+        responses
+            .iter()
+            .all(|response| response["type"] == "agent.create.response")
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "startup took {:?}",
+        started.elapsed()
+    );
+    let state = tokio::fs::read_to_string(fixture.home.path().join("startup-stress-enabled.state"))
+        .await
+        .unwrap();
+    let (active, peak) = state.split_once(',').unwrap();
+    assert_eq!(
+        active.parse::<usize>().unwrap(),
+        0,
+        "active startups leaked: {state}"
+    );
+    assert!(
+        peak.parse::<usize>().unwrap() <= 2,
+        "startup cap exceeded: {state}"
+    );
+    assert!(
+        peak.parse::<usize>().unwrap() >= 2,
+        "stress did not overlap startups: {state}"
+    );
+    fixture.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn startup_admission_deadline_reports_queue_pressure() {
+    let mut fixture = Fixture::with_limits(4, 1, Duration::from_millis(150)).await;
+    tokio::fs::write(fixture.home.path().join("fault"), "timeout")
+        .await
+        .unwrap();
+    let requests = (0..4)
+        .map(|_| fixture.create_request("pi", true))
+        .collect::<Vec<_>>();
+    let responses = fixture.concurrent_calls(requests).await;
+    assert_eq!(responses.len(), 4);
+    assert!(
+        responses
+            .iter()
+            .all(|response| response["type"] == "rpc_error")
+    );
+    let log = tokio::fs::read_to_string(fixture.home.path().join("daemon.log"))
+        .await
+        .unwrap();
+    assert!(
+        log.contains("provider startup queue admission timed out"),
+        "{log}"
+    );
+    assert!(log.contains("startup_limit=1"), "{log}");
+    fixture.reaped().await;
+    fixture.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn startup_sigkill_is_not_reported_as_a_handshake_timeout() {
+    let mut fixture = Fixture::new().await;
+    tokio::fs::write(fixture.home.path().join("fault"), "signal-9")
+        .await
+        .unwrap();
+    let response = fixture.call(fixture.create_request("pi", true)).await;
+    assert_eq!(response["type"], "rpc_error", "{response}");
+    check_failure(&fixture, &response, "pi", "killed", "signal-9").await;
+    fixture.stop().await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn startup_sigterm_is_not_reported_as_a_handshake_timeout() {
+    let mut fixture = Fixture::new().await;
+    tokio::fs::write(fixture.home.path().join("fault"), "signal-15")
+        .await
+        .unwrap();
+    let response = fixture.call(fixture.create_request("pi", true)).await;
+    assert_eq!(response["type"], "rpc_error", "{response}");
+    check_failure(&fixture, &response, "pi", "terminated", "signal-15").await;
+    fixture.stop().await;
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_timeout_reaps_descendants_and_allows_recovery() {

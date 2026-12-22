@@ -36,6 +36,8 @@ impl From<CliError> for ConnectFailure {
 }
 
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(30);
+/// Extended budget for RPCs that wait on provider startup admission, handshake, and first turn.
+pub const AGENT_START_RPC_TIMEOUT: Duration = Duration::from_secs(105);
 /// Upper bound for one non-retrying readiness probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 

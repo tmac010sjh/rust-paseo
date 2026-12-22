@@ -308,6 +308,8 @@ pub async fn serve(
                     )
                 })?),
                 max_processes: provider_max_processes_from_env(),
+                max_starting_processes: provider_max_startups_from_env(),
+                startup_timeout: provider_startup_timeout_from_env(),
                 ..ProviderLaunchConfig::default()
             },
             creations: Default::default(),
@@ -465,6 +467,33 @@ fn provider_max_processes_from_env() -> usize {
     parse_provider_max_processes(raw.as_deref())
 }
 
+fn parse_provider_max_startups(raw: Option<&str>) -> usize {
+    const MIN_STARTUPS: usize = 1;
+    const MAX_STARTUPS: usize = 256;
+    raw.and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|&value| (MIN_STARTUPS..=MAX_STARTUPS).contains(&value))
+        .unwrap_or_else(|| ProviderLaunchConfig::default().max_starting_processes)
+}
+
+fn provider_max_startups_from_env() -> usize {
+    let raw = std::env::var("PASEO_MAX_PROVIDER_STARTUPS").ok();
+    parse_provider_max_startups(raw.as_deref())
+}
+
+fn parse_provider_startup_timeout(raw: Option<&str>) -> Duration {
+    const MIN_SECS: u64 = 5;
+    const MAX_SECS: u64 = 300;
+    raw.and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|&value| (MIN_SECS..=MAX_SECS).contains(&value))
+        .map(Duration::from_secs)
+        .unwrap_or_else(|| ProviderLaunchConfig::default().startup_timeout)
+}
+
+fn provider_startup_timeout_from_env() -> Duration {
+    let raw = std::env::var("PASEO_PROVIDER_STARTUP_TIMEOUT_SECS").ok();
+    parse_provider_startup_timeout(raw.as_deref())
+}
+
 #[cfg(test)]
 mod provider_limit_tests {
     use super::*;
@@ -479,5 +508,39 @@ mod provider_limit_tests {
         assert_eq!(parse_provider_max_processes(Some("0")), def);
         assert_eq!(parse_provider_max_processes(Some("257")), def);
         assert_eq!(parse_provider_max_processes(Some("invalid")), def);
+    }
+
+    #[test]
+    fn provider_max_startups_env_parsing_and_bounds() {
+        let def = ProviderLaunchConfig::default().max_starting_processes;
+        assert_eq!(def, 4);
+        assert_eq!(parse_provider_max_startups(None), def);
+        assert_eq!(parse_provider_max_startups(Some("2")), 2);
+        assert_eq!(parse_provider_max_startups(Some(" 256 ")), 256);
+        assert_eq!(parse_provider_max_startups(Some("0")), def);
+        assert_eq!(parse_provider_max_startups(Some("257")), def);
+        assert_eq!(parse_provider_max_startups(Some("invalid")), def);
+    }
+
+    #[test]
+    fn provider_startup_timeout_env_parsing_and_bounds() {
+        let def = ProviderLaunchConfig::default().startup_timeout;
+        assert_eq!(def, Duration::from_secs(45));
+        assert_eq!(parse_provider_startup_timeout(None), def);
+        assert_eq!(
+            parse_provider_startup_timeout(Some("5")),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            parse_provider_startup_timeout(Some(" 120 ")),
+            Duration::from_secs(120)
+        );
+        assert_eq!(
+            parse_provider_startup_timeout(Some("300")),
+            Duration::from_secs(300)
+        );
+        assert_eq!(parse_provider_startup_timeout(Some("4")), def);
+        assert_eq!(parse_provider_startup_timeout(Some("301")), def);
+        assert_eq!(parse_provider_startup_timeout(Some("invalid")), def);
     }
 }

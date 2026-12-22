@@ -8,9 +8,15 @@ async fn cache_capacity_evicts_only_idle_keys_and_never_active_leases() {
         codex: root.path().join("absent-codex"),
         ..ProviderLaunchConfig::default()
     };
-    let catalog = ProviderCatalog::new(root.path(), config, Arc::new(Semaphore::new(1)), None)
-        .await
-        .unwrap();
+    let catalog = ProviderCatalog::new(
+        root.path(),
+        config,
+        Arc::new(Semaphore::new(1)),
+        Arc::new(Semaphore::new(1)),
+        None,
+    )
+    .await
+    .unwrap();
     let first = Key {
         provider: "codex".into(),
         cwd: root.path().join("first"),
@@ -73,6 +79,7 @@ async fn shutdown_racing_admission_and_budget_waits_never_starts_late_work() {
                 ..ProviderLaunchConfig::default()
             },
             budget.clone(),
+            Arc::new(Semaphore::new(1)),
             None,
         )
         .await

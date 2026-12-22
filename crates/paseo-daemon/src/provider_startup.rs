@@ -44,7 +44,20 @@ pub(super) async fn codec_failure(
 }
 
 impl ProviderRuns {
-    pub(super) fn startup_error(&self, provider: &str, failure: StartupFailure) -> DispatchError {
+    pub(super) fn startup_error(
+        &self,
+        provider: &str,
+        mut failure: StartupFailure,
+    ) -> DispatchError {
+        failure.resource_context = Some(format!(
+            "process_limit={}; startup_limit={}; startup_timeout_s={}",
+            self.inner.config.max_processes,
+            self.inner
+                .config
+                .max_starting_processes
+                .min(self.inner.config.max_processes),
+            self.inner.config.startup_timeout.as_secs()
+        ));
         let diagnostic = StartupDiagnostic {
             correlation_id: uuid::Uuid::new_v4().to_string(),
             provider: match provider {

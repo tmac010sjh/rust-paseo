@@ -2,7 +2,7 @@
 use crate::{
     CliError,
     args::*,
-    client::{Client, RPC_TIMEOUT, read_instance},
+    client::{AGENT_START_RPC_TIMEOUT, Client, RPC_TIMEOUT, read_instance},
     model::{self, AgentSnapshot},
     output::{Column, CommandOutput},
     structured::{self, Schema},
@@ -720,7 +720,7 @@ async fn send(
     } else if caller.is_some() {
         request["activeTurnBehavior"] = json!("queue");
     }
-    client.request(request, RPC_TIMEOUT).await
+    client.request(request, AGENT_START_RPC_TIMEOUT).await
 }
 
 fn images(paths: &[PathBuf]) -> Result<Value, CliError> {
@@ -820,7 +820,10 @@ async fn run(
         request["workspaceId"] = ws["workspace"]["id"].clone();
         request["config"]["cwd"] = ws["workspace"]["workspaceDirectory"].clone();
     }
-    let payload = match client.request(request.clone(), RPC_TIMEOUT).await {
+    let payload = match client
+        .request(request.clone(), AGENT_START_RPC_TIMEOUT)
+        .await
+    {
         Ok(value) => value,
         Err(error)
             if client.info["features"]["creationLifecycle"] == false
@@ -830,7 +833,7 @@ async fn run(
                 && a.image.is_empty() =>
         {
             request.as_object_mut().unwrap().remove("initialPrompt");
-            let payload = client.request(request, RPC_TIMEOUT).await?;
+            let payload = client.request(request, AGENT_START_RPC_TIMEOUT).await?;
             let id = payload["agent"]["id"]
                 .as_str()
                 .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Created agent has no ID"))?

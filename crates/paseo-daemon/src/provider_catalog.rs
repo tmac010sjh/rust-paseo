@@ -83,6 +83,7 @@ pub(crate) struct ProviderCatalog {
     home: PathBuf,
     config: ProviderLaunchConfig,
     processes: Arc<Semaphore>,
+    startup_processes: Arc<Semaphore>,
     supervisor: Option<paseo_providers::ProcessSupervisor>,
     slots: ShardedIndex<Key, Arc<Slot>>,
     stopping: watch::Sender<bool>,
@@ -95,6 +96,7 @@ impl ProviderCatalog {
         home: &Path,
         config: ProviderLaunchConfig,
         processes: Arc<Semaphore>,
+        startup_processes: Arc<Semaphore>,
         supervisor: Option<paseo_providers::ProcessSupervisor>,
     ) -> Result<Self> {
         let home = home.join("provider-home");
@@ -108,6 +110,7 @@ impl ProviderCatalog {
             home,
             config,
             processes,
+            startup_processes,
             supervisor,
             slots: ShardedIndex::new(SHARDS),
             stopping: watch::channel(false).0,
@@ -214,6 +217,7 @@ impl ProviderCatalog {
         let config = self.config.clone();
         let home = self.home.clone();
         let processes = self.processes.clone();
+        let startup_processes = self.startup_processes.clone();
         let supervisor = self.supervisor.clone();
         let mut stopping = self.stopping.subscribe();
         let lease = slot.clone();
@@ -225,6 +229,11 @@ impl ProviderCatalog {
                 biased;
                 _ = stopping.changed() => return Err(ProviderError::TaskStopped),
                 permit = tokio::time::timeout(config.startup_timeout, processes.acquire_owned()) => permit.map_err(|_| ProviderError::Timeout)?.map_err(|_| ProviderError::TaskStopped)?,
+            };
+            let _startup_permit = tokio::select! {
+                biased;
+                _ = stopping.changed() => return Err(ProviderError::TaskStopped),
+                permit = tokio::time::timeout(config.startup_timeout, startup_processes.acquire_owned()) => permit.map_err(|_| ProviderError::Config("Provider startup queue admission timed out".into()))?.map_err(|_| ProviderError::TaskStopped)?,
             };
             let limits = ProviderLimits {
                 request_timeout: config.startup_timeout,
@@ -535,6 +544,11 @@ fn public_error(error: &ProviderError) -> &'static str {
     match error {
         ProviderError::Timeout => "Provider catalog discovery timed out",
         ProviderError::TaskStopped => "Provider catalog discovery stopped",
+        ProviderError::Config(message)
+            if message == "Provider startup queue admission timed out" =>
+        {
+            "Provider catalog startup queue timed out"
+        }
         ProviderError::Config(message) if message == "Unknown provider" => "Unknown provider",
         ProviderError::Config(message)
             if message == "Provider catalog discovery is not supported" =>

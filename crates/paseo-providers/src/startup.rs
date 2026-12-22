@@ -2,6 +2,8 @@
 use serde::Serialize;
 use std::{
     collections::VecDeque,
+    os::unix::process::ExitStatusExt,
+    process::ExitStatus,
     sync::{Arc, Mutex},
 };
 use tokio::{
@@ -13,6 +15,13 @@ pub const STDERR_CAPTURE_BYTES: usize = 8192;
 pub const STDERR_LOG_BYTES: usize = 2048;
 /// Guardian stderr control record: its payload is an errno, never raw error text.
 pub const SUPERVISED_EXEC_ERROR_PREFIX: &str = "paseo-supervisor-exec-error:";
+
+/// Report shell-compatible signal exit values for both guardians and direct children.
+pub(crate) fn exit_status_code(status: ExitStatus) -> Option<i32> {
+    status
+        .code()
+        .or_else(|| status.signal().map(|signal| 128 + signal))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,6 +37,8 @@ pub enum StartupStage {
 pub enum StartupCategory {
     SpawnFailed,
     Exited,
+    Killed,
+    Terminated,
     Timeout,
     Protocol,
     Io,
@@ -39,6 +50,8 @@ impl StartupCategory {
         match self {
             Self::SpawnFailed => "spawn_failed",
             Self::Exited => "exited",
+            Self::Killed => "killed",
+            Self::Terminated => "terminated",
             Self::Timeout => "timeout",
             Self::Protocol => "protocol",
             Self::Io => "io",
@@ -57,6 +70,8 @@ pub struct StartupFailure {
     pub cause: String,
     pub exit_code: Option<i32>,
     pub stderr: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_context: Option<String>,
 }
 impl StartupFailure {
     pub fn new(category: StartupCategory, stage: StartupStage, cause: &str) -> Self {
@@ -66,6 +81,7 @@ impl StartupFailure {
             cause: sanitize(cause, 512),
             exit_code: None,
             stderr: String::new(),
+            resource_context: None,
         }
     }
     pub fn with_evidence(mut self, code: Option<i32>, stderr: String) -> Self {
@@ -84,6 +100,7 @@ impl StartupFailure {
             cause: format!("{:?} (os error {:?})", error.kind(), error.raw_os_error()),
             exit_code: None,
             stderr: String::new(),
+            resource_context: None,
         }
     }
     pub fn pi(error: &crate::ProviderError, stage: StartupStage) -> Self {
@@ -91,13 +108,22 @@ impl StartupFailure {
         let category = match error {
             E::Startup(failure) => return *failure.clone(),
             E::Timeout => StartupCategory::Timeout,
+            E::EarlyExit(Some(137)) => StartupCategory::Killed,
+            E::EarlyExit(Some(143)) => StartupCategory::Terminated,
             E::EarlyExit(_) => StartupCategory::Exited,
             E::Io(_) => StartupCategory::Io,
             E::TaskStopped => StartupCategory::Stopped,
             E::Config(_) => StartupCategory::Preparation,
             _ => StartupCategory::Protocol,
         };
-        let mut failure = Self::new(category, stage, &error.to_string());
+        let cause = match error {
+            E::EarlyExit(Some(137)) => {
+                "provider process killed by SIGKILL; possible resource pressure".to_owned()
+            }
+            E::EarlyExit(Some(143)) => "provider process terminated by SIGTERM".to_owned(),
+            _ => error.to_string(),
+        };
+        let mut failure = Self::new(category, stage, &cause);
         if let E::EarlyExit(code) = error {
             failure.exit_code = *code;
         }
@@ -143,6 +169,10 @@ pub fn sanitize(input: &str, limit: usize) -> String {
         "provider",
         "process",
         "exited",
+        "killed",
+        "terminated",
+        "by",
+        "possible",
         "before",
         "completing",
         "response",
@@ -183,6 +213,17 @@ pub fn sanitize(input: &str, limit: usize) -> String {
         "unknown",
         "unrecognized",
         "timeout",
+        "startup",
+        "queue",
+        "admission",
+        "capacity",
+        "wait",
+        "sigkill",
+        "sigterm",
+        "resource",
+        "pressure",
+        "signal",
+        "termination",
         "configuration",
         "initialization",
         "first",
@@ -346,6 +387,14 @@ impl StderrCapture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn signalled_children_use_shell_compatible_exit_codes() {
+        let killed = ExitStatus::from_raw(libc::SIGKILL);
+        let terminated = ExitStatus::from_raw(libc::SIGTERM);
+        assert_eq!(exit_status_code(killed), Some(137));
+        assert_eq!(exit_status_code(terminated), Some(143));
+    }
+
     #[test]
     fn teardown_exit_code_does_not_replace_the_original_failure_category() {
         for category in [

@@ -248,11 +248,13 @@ impl SessionDispatcher {
             config,
             supervisor,
         )?;
-        let (catalog_config, process_budget, catalog_supervisor) = providers.catalog_launch();
+        let (catalog_config, process_budget, startup_budget, catalog_supervisor) =
+            providers.catalog_launch();
         let provider_catalog = crate::provider_catalog::ProviderCatalog::new(
             storage.home.path(),
             catalog_config,
             process_budget,
+            startup_budget,
             catalog_supervisor,
         )
         .await?;
