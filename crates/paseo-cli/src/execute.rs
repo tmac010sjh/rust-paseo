@@ -1189,11 +1189,12 @@ async fn history(
         }
         let payload = match client.request(request, RPC_TIMEOUT).await {
             Ok(payload) => payload,
-            Err(e) if e.message == "Logical message too large" => {
-                reader.message_too_large()?;
-                continue;
+            Err(e) => {
+                if reader.retry_after_page_size_error(&e)? {
+                    continue;
+                }
+                return Err(e);
             }
-            Err(e) => return Err(e),
         };
         if end.is_none() {
             end = payload.get("endCursor").filter(|v| !v.is_null()).cloned();

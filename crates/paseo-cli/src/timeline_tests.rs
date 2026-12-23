@@ -152,6 +152,44 @@ fn stable_anchors_cross_page_boundaries_despite_later_lifecycle_updates() {
 }
 
 #[test]
+fn projected_response_budget_error_retries_same_cursor_with_smaller_tail_pages() {
+    let mut reader = HistoryReader::new(Some(80), None);
+    let initial = reader.request().unwrap();
+    assert_eq!(initial.limit, 80);
+    assert_eq!(initial.before, None);
+
+    // This is the exact application-level error emitted by the daemon when
+    // all projected rows in the requested page exceed its 2 MiB response cap.
+    let error = CliError::new(
+        "INTERNAL_ERROR",
+        "Projected timeline page exceeds response budget",
+    );
+    assert!(reader.retry_after_page_size_error(&error).unwrap());
+    let retry = reader.request().unwrap();
+    assert_eq!(retry.limit, 40);
+    assert_eq!(retry.before, initial.before);
+
+    reader.accept_page(page(41, 40, true)).unwrap();
+    let next = reader.request().unwrap();
+    assert_eq!(next.limit, 40);
+    assert_eq!(next.before.as_ref().map(|cursor| cursor.seq), Some(41));
+    reader.accept_page(page(1, 40, false)).unwrap();
+    let items = reader.finish().unwrap();
+    assert_eq!(items.len(), 80);
+    assert_eq!(items.first().unwrap()["text"], "1");
+    assert_eq!(items.last().unwrap()["text"], "80");
+}
+
+#[test]
+fn unrelated_timeline_rpc_error_is_not_retried_as_a_page_size_error() {
+    let mut reader = HistoryReader::new(Some(80), None);
+    let request = reader.request().unwrap();
+    let error = CliError::new("INTERNAL_ERROR", "Storage is unavailable");
+    assert!(!reader.retry_after_page_size_error(&error).unwrap());
+    assert_eq!(reader.request().unwrap(), request);
+}
+
+#[test]
 fn shrink_retry_accepts_expanded_tail_without_changing_display_tail() {
     let mut reader = HistoryReader::new(Some(18), None);
     reader.message_too_large().unwrap();

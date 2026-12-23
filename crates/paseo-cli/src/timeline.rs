@@ -94,7 +94,19 @@ impl HistoryReader {
         })
     }
 
-    /// Retry the same cursor with a smaller page after a transport size error.
+    /// Retry the same cursor with a smaller page after either a transport or
+    /// projected-response budget error.
+    pub fn retry_after_page_size_error(&mut self, error: &CliError) -> Result<bool, CliError> {
+        if error.message != "Logical message too large"
+            && error.message != "Projected timeline page exceeds response budget"
+        {
+            return Ok(false);
+        }
+        self.message_too_large()?;
+        Ok(true)
+    }
+
+    /// Halve the page after a size error, preserving the cursor for a retry.
     pub fn message_too_large(&mut self) -> Result<(), CliError> {
         let request = self
             .request()
@@ -102,7 +114,7 @@ impl HistoryReader {
         if request.limit <= 1 {
             return Err(CliError::new(
                 "TIMELINE_ITEM_TOO_LARGE",
-                "A timeline page exceeds the transport size limit even at limit 1.",
+                "A timeline entry exceeds the response size limit even at limit 1.",
             ));
         }
         self.page_limit = (request.limit / 2).max(1);
