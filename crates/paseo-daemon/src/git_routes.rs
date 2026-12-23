@@ -1,5 +1,7 @@
 //! Read-only Git routes use the shared bounded service and its Singleflight cache.
-use paseo_git::{GitError, GitService};
+mod checkout_commits;
+
+use paseo_git::GitError;
 use serde_json::{Value, json};
 
 use crate::dispatch::{DispatchError, Result, reply, text};
@@ -21,7 +23,7 @@ pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<V
     // common outer permit in their owning task until those reads complete.
     tokio::spawn(async move {
         let _permit = execution.permit().await;
-        route_read(execution.service(), &request).await
+        route_read(&execution, &request).await
     })
     .await
     .map_err(|_| DispatchError::internal("Git worker stopped"))?
@@ -81,10 +83,12 @@ async fn diff_route(execution: &GitExecution, request: &Value) -> Result<Value> 
     ))
 }
 
-async fn route_read(git: &GitService, request: &Value) -> Result<Value> {
+async fn route_read(execution: &GitExecution, request: &Value) -> Result<Value> {
+    let git = execution.service();
     let cwd = text(request, "cwd")?;
     let id = text(request, "requestId")?;
     match text(request, "type")? {
+        "checkout.commits.list.request" => Ok(checkout_commits::list(execution, cwd, id).await),
         "checkout_status_request" => {
             let mut payload = json!({"requestId":id,"cwd":cwd,"error":null,
                 "isGit":false,"isPaseoOwnedWorktree":false,"repoRoot":null,

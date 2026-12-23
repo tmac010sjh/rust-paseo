@@ -1197,6 +1197,7 @@ impl SessionDispatcher {
             | "branch_suggestions_request"
             | "checkout.diff.get.request"
             | "subscribe_checkout_diff_request"
+            | "checkout.commits.list.request"
             | "checkout.commits.file_diff.request" => {
                 crate::git_routes::route(&self.git_execution, request).await
             }
