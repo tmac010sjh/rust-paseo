@@ -116,6 +116,8 @@ impl From<StorageError> for DispatchError {
 
 #[path = "attention_routes.rs"]
 mod attention_routes;
+#[path = "folder_routes.rs"]
+mod folder_routes;
 #[path = "pairing_rpc.rs"]
 pub(crate) mod pairing_rpc;
 #[path = "provider_children.rs"]
@@ -560,6 +562,18 @@ impl SessionDispatcher {
             .filter(|kind| kind.len() <= 128)
             .unwrap_or("invalid")
             .to_owned();
+        // Explorer uses the opt-in file protocol, not the core session enums.
+        if request_type == "file_explorer_request" {
+            let result = folder_routes::route(
+                self.storage().home.path(),
+                context.map(Arc::as_ref),
+                request,
+            )
+            .await;
+            return Some(
+                result.unwrap_or_else(|error| rpc_error(&request_id, &request_type, error)),
+            );
+        }
         let untracked_attention =
             request_type == "clear_agent_attention" && request.get("requestId").is_none();
         if crate::workspace_scripts::invalid_fields(&request_type, &request) {
