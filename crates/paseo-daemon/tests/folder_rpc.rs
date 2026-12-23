@@ -190,21 +190,23 @@ async fn list_preserves_enumerator_metadata_and_order_at_millisecond_boundaries(
     let root = tmp.path().join("workspace");
     let home = tmp.path().join("daemon");
     let base = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-    // Rounding can split a tie or create one. Keep each pair on disk for the
-    // optional same-tree upstream comparison after the WS session closes.
+    // Nanoseconds within one second. Rounding can split a tie, create a tie,
+    // change at consecutive nanoseconds in Node's f64 mtimeMs, or carry a second.
     let cases = [
-        ("whole", [0, 125_000]),
-        ("split", [250, 750]),
-        ("tie", [750, 1_250]),
+        ("whole", [0, 125_000_000]),
+        ("split", [250_000, 750_000]),
+        ("tie", [750_000, 1_250_000]),
+        ("adjacent", [499_877, 499_878]),
+        ("carry", [999_250_000, 999_750_000]),
     ];
     let mut client = Client::start(&home, true).await;
     let mut listings = Vec::with_capacity(cases.len());
     for (path, offsets) in cases {
         let dir = root.join(path);
         fs::create_dir_all(&dir).unwrap();
-        for (name, micros) in ["a", "b"].into_iter().zip(offsets) {
+        for (name, nanos) in ["a", "b"].into_iter().zip(offsets) {
             let file = fs::File::create(dir.join(name)).unwrap();
-            let stamp = base + Duration::from_micros(micros);
+            let stamp = base + Duration::from_nanos(nanos);
             file.set_modified(stamp).unwrap();
             assert_eq!(file.metadata().unwrap().modified().unwrap(), stamp);
         }
@@ -219,7 +221,6 @@ async fn list_preserves_enumerator_metadata_and_order_at_millisecond_boundaries(
         assert_eq!(response["directory"], json!(expected), "{path}");
         listings.push(response["directory"].take());
     }
-    client.stop().await;
     assert_eq!(
         listings[0]["entries"],
         json!([
@@ -228,41 +229,69 @@ async fn list_preserves_enumerator_metadata_and_order_at_millisecond_boundaries(
         ])
     );
 
-    // Same opt-in oracle as folder_list's offline tests. Compare all three
-    // listings at once so a mismatch in the first pair cannot mask the second.
-    if let Some(service) = std::env::var_os("PASEO_FOLDER_LIST_ORACLE") {
-        let output = tokio::process::Command::new("node")
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap())
-            .env("HOME", tmp.path())
-            .env("PASEO_HOME", &home)
-            .current_dir(&root)
-            .kill_on_drop(true)
-            .args([
-                "--input-type=module",
-                "-e",
-                r#"
-                const { listDirectoryEntries } = await import(process.argv[1]);
-                const root = process.cwd();
-                const results = [];
-                for (const relativePath of process.argv.slice(2)) {
-                    results.push(await listDirectoryEntries({root, relativePath}));
+    // Use the very same server and tree for the SDK and the raw WS. Only the
+    // opt-in check needs Node and the matching upstream client/server packages.
+    let Some(service) = std::env::var_os("PASEO_FOLDER_LIST_ORACLE") else {
+        client.stop().await;
+        return;
+    };
+    let output = tokio::process::Command::new("node")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", tmp.path())
+        .env("PASEO_HOME", &home)
+        .current_dir(&root)
+        .kill_on_drop(true)
+        .args([
+            "--input-type=module",
+            "-e",
+            r#"
+            import { readFileSync } from 'node:fs';
+            import { createRequire } from 'node:module';
+            import { join } from 'node:path';
+            const [service, endpoint, ...paths] = process.argv.slice(1);
+            const { listDirectoryEntries } = await import(service);
+            const { createHostClient } = await import(createRequire(service).resolve('@getpaseo/client/node'));
+            const client = createHostClient(endpoint, {
+                clientId: 'folder-sdk-test', clientType: 'cli',
+                localCredential: () => readFileSync(join(process.env.PASEO_HOME, 'local-credential'), 'utf8').trim(),
+                reconnect: { enabled: false }, livenessHeartbeat: false,
+                logger: { debug() {}, info() {}, warn() {}, error() {} },
+            });
+            const root = process.cwd();
+            const results = [];
+            try {
+                await client.connect();
+                for (const relativePath of paths) {
+                    const sdk = await client.listDirectory(root, relativePath, `sdk-${relativePath}`);
+                    const upstream = await listDirectoryEntries({root, relativePath});
+                    results.push([sdk, upstream]);
                 }
-                console.log(JSON.stringify(results));
-            "#,
-                "--",
-            ])
-            .arg(service)
-            .args(cases.map(|(path, _)| path))
-            .output();
-        let output = timeout(Duration::from_secs(10), output)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(output.status.success(), "Node directory oracle failed");
-        let upstream: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(listings, upstream, "WS vs v0.21 listDirectoryEntries");
+            } finally {
+                await client.close();
+            }
+            console.log(JSON.stringify(results));
+        "#,
+            "--",
+        ])
+        .arg(service)
+        .arg(client.server.local_addr().to_string())
+        .args(cases.map(|(path, _)| path))
+        .output();
+    let result = timeout(Duration::from_secs(15), output).await;
+    client.stop().await;
+    let output = result.unwrap().unwrap();
+    assert!(output.status.success(), "Node SDK directory oracle failed");
+    let pairs: Vec<(Value, Value)> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(pairs.len(), cases.len());
+    let mut matched = true;
+    for (((path, _), ws), (sdk, upstream)) in cases.into_iter().zip(listings).zip(pairs) {
+        let forwarded = sdk == ws;
+        let compatible = sdk == upstream;
+        eprintln!("{path}: SDK == WS: {forwarded}; SDK == upstream: {compatible}");
+        matched &= forwarded && compatible;
     }
+    assert!(matched, "directory results differ on the same tree");
 }
 
 #[cfg(unix)]
