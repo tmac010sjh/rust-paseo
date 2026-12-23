@@ -22,6 +22,7 @@ pub mod timeline_reduce;
 mod timeline_retirement;
 mod timeline_rewind;
 mod timeline_writer;
+pub mod workspace_labels;
 
 pub use agents::{AgentRecord, AgentStorage, LoadIssue};
 pub use atomic::{write_file_atomic, write_json_atomic};
@@ -46,6 +47,10 @@ pub use timeline_claude_rewind::{
 pub use timeline_identities::TimelinePromptIdentityRef;
 pub use timeline_retirement::{TimelineRetirement, TimelineSnapshot};
 pub use timeline_writer::{TIMELINE_BATCH_ROWS, TimelineWriter};
+pub use workspace_labels::{
+    WorkspaceLabelAssignment, WorkspaceLabelColor, WorkspaceLabelDefinition, WorkspaceLabelEdit,
+    WorkspaceLabelError, WorkspaceLabelStore,
+};
 
 pub use timeline_rewind::{TimelineRewindCut, TimelineRewindVerdict};
 
