@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 
 from build import build, cargo_env, inventory, queue
 from common import (FLAGS, PACKAGES, SDK, Invalid, Tools, gate, require, run,
@@ -66,15 +67,20 @@ def verify(args, tmp, report, path):
     for name in selected:
         directory = tmp / name
         directory.mkdir()
-        report['stage'] = name + ':build'
-        write_json(path, report)
-        print(f'{name}: building queued tests', flush=True)
+        def progress(stage):
+            report['stage'] = name + ':' + stage
+            write_json(path, report)
+            print(report['stage'], flush=True)
+
+        progress('build')
         artifacts = build(metadata[name], directory, env)
-        fixture = sdk_fixture(env, directory) if name == SDK else None
-        report['stage'] = name + ':test'
+        fixture = None
+        if name == SDK:
+            progress('build:fixtures')
+            fixture = sdk_fixture(env, directory)
         print(f'{name}: running {len(artifacts.tests)} test targets', flush=True)
-        tests, profile = test_package(tools, artifacts, directory, fixture)
-        report['stage'] = name + ':export'
+        tests, profile = test_package(tools, artifacts, directory, progress, fixture)
+        progress('export')
         result = summarize(tools, artifacts, directory, profile)
         result.update(tests=tests, cargo=[*artifacts.command[:-1], rel(artifacts.manifest),
                                          '--offline', '--locked', '--target-dir', '<fresh>/cargo',
@@ -95,6 +101,13 @@ def main():
         path = tmp.parent / 'reports' / (args.mode + '-' + tmp.name + '.json')
         print('report:', path, flush=True)
         report = {'ok': False, 'stage': 'preflight'}
+        finished = threading.Event()
+
+        def heartbeat():
+            while not finished.wait(60):
+                print('coverage in progress:', report['stage'], flush=True)
+
+        threading.Thread(target=heartbeat, daemon=True).start()
         try:
             verify(args, tmp, report, path)
         except Exception as exc:
@@ -102,6 +115,7 @@ def main():
             report['error'] = reason
             raise Invalid(report['stage'] + ': ' + reason) from None
         finally:
+            finished.set()
             write_json(path, report)
 
 

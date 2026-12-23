@@ -120,10 +120,12 @@ def summarize(tools, build, directory, profile):
         require(lib_objects, 'no production objects')
         objects = lib_objects + list(build.programs.values())
         mask = show(tools, objects, build.source)
+        binary_hits = {}
         for name, binary in build.programs.items():
             binary_map = show(tools, [binary], build.source, profile)
             entry = binary_map.get(build.source / 'main.rs')
             require(entry and any(entry.lines.values()), f'no production binary hits: {name}')
+            binary_hits[name] = counts(sum(entry.lines.values()), len(entry.lines))
         measured = show(tools, objects + list(build.tests.values()) + list(build.fixture_bins.values()),
                         build.source, profile)
     require(mask.keys() <= production and measured.keys() <= production | test_only,
@@ -146,4 +148,5 @@ def summarize(tools, build, directory, profile):
     require(totals['c0']['covered'], 'no production lines executed')
     return dict(totals, files=files, unmapped_sources=unmapped,
                 test_only_sources=sorted(map(rel, test_only)), library=build.library.name,
-                production_bins=sorted(build.programs), fixture_bins=sorted(build.fixture_bins))
+                production_bins=sorted(build.programs), binary_main_lines=binary_hits,
+                fixture_bins=sorted(build.fixture_bins))

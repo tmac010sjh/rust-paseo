@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from build import compile_json
-from common import ROOT, disk, require
+from common import PROFILE_PATTERN, ROOT, disk, require
 
 
 def isolated_env(home, bindir):
@@ -66,7 +66,9 @@ def sdk_fixture(env, directory):
     return isolated_daemon
 
 
-def test_package(tools, build, directory, sdk_runner=None):
+def test_package(tools, build, directory, progress, sdk_runner=None):
+    if sdk_runner:
+        require('test:daemon' in build.tests, 'missing SDK real daemon integration suite')
     raw = directory / 'raw'
     require(not list(raw.iterdir()), 'pre-existing profile data')
     bindir = directory / 'bin'
@@ -76,13 +78,14 @@ def test_package(tools, build, directory, sdk_runner=None):
         (bindir / 'node').symlink_to(node)
     results, batches = {}, []
     for name, exe in sorted(build.tests.items()):
+        progress(name)
         disk(directory, 1)
         start = time.time_ns()
         with tempfile.TemporaryDirectory(prefix='home-') as tmp:
             env = isolated_env(Path(tmp), bindir)
-            env['LLVM_PROFILE_FILE'] = str(raw / '%c%p-%m.profraw')
+            env['LLVM_PROFILE_FILE'] = str(raw / PROFILE_PATTERN)
             if sdk_runner and name == 'test:daemon':
-                result = sdk_runner(exe, env)
+                result = dict(sdk_runner(exe, env), isolated_daemon=True, status_example=True)
             else:
                 result = suite(name, exe, env)
         profiles = sorted(raw.glob('*.profraw'))

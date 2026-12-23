@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import time
 
-from common import HERE, ROOT, ROOT_PACKAGES, SDK, Invalid, disk, require, run
+from common import HERE, PROFILE_PATTERN, ROOT, ROOT_PACKAGES, SDK, Invalid, disk, require, run
 
 
 @dataclass
@@ -101,7 +101,7 @@ def build(package, directory, env):
     wrapper.symlink_to(HERE / 'instrument.py')
     raw = directory / 'raw'
     raw.mkdir()
-    fallback = json.dumps(str(raw / '%p-%m.profraw'))
+    fallback = json.dumps(str(raw / PROFILE_PATTERN))
     run('cc', '-x', 'c', '-c', '-o', directory / 'filename.o', '-',
         stdin=f'const char cov_output[] = {fallback};\n', strict=True)
     env = dict(env, RUSTC_WORKSPACE_WRAPPER=str(wrapper), COVERAGE_PACKAGE=name,

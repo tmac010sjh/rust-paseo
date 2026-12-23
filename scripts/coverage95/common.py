@@ -18,7 +18,11 @@ SDK = 'paseo-client'
 PACKAGES = (*ROOT_PACKAGES, SDK)
 RUST_COMMIT = '20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
 LLVM = '23.1.5-rust-1.100.1-stable'
-FLAGS = ['-Cinstrument-coverage', '-Zcoverage-options=branch']
+# Relocate counters for continuous updates, including before tests lower
+# RLIMIT_FSIZE or terminate disposable children without running exit handlers.
+FLAGS = ['-Cinstrument-coverage', '-Zcoverage-options=branch',
+         '-Cllvm-args=-runtime-counter-relocation', '-Ccodegen-units=16']
+PROFILE_PATTERN = '%c%p-%m.profraw'
 
 
 class Invalid(RuntimeError):

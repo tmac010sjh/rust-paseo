@@ -45,7 +45,8 @@ def probe(tools, directory):
         for label, args in [('one', []), ('both', ['other'])]:
             raw = directory / f'{mode}-{label}.profraw'
             require(not raw.exists(), 'stale probe data')
-            run(exe, *args, env={'LLVM_PROFILE_FILE': str(raw)}, cwd=directory, strict=True)
+            pattern = str(raw) + ('%c' if mode == 'branch' else '')
+            run(exe, *args, env={'LLVM_PROFILE_FILE': pattern}, cwd=directory, strict=True)
             runs.append(raw)
             result[f'{mode}_{label}'] = outcomes(tools, exe, runs, f'{mode}-{label}')
     sensitivity(result['branch_one']['if/else'], result['branch_both']['if/else'])
