@@ -10,7 +10,7 @@ use tokio::{sync::watch, task::JoinHandle};
 use crate::{
     dispatch::{DispatchError, Result, reply, text},
     terminal_screen::{Restore, ScreenEvent, ScreenReplay},
-    terminal_service::{TerminalRecord, TerminalService},
+    terminal_service::{SizeConnection, SizeSource, TerminalRecord, TerminalService},
     transport::{SessionFrame, SessionOutput},
 };
 
@@ -36,6 +36,7 @@ pub(crate) struct TerminalStreams {
     stopping: watch::Sender<bool>,
     serial: tokio::sync::Mutex<()>,
     state: Mutex<State>,
+    size_connection: Arc<SizeConnection>,
     owned: bool,
     chunked: bool,
 }
@@ -57,6 +58,7 @@ impl TerminalStreams {
             stopping,
             serial: tokio::sync::Mutex::new(()),
             state: Mutex::new(State::default()),
+            size_connection: Arc::default(),
             owned,
             chunked,
         })
@@ -70,8 +72,16 @@ impl TerminalStreams {
         let _serial = self.serial.lock().await;
         let restore = Restore::from_request(request, self.chunked)?;
         let terminal = service.get(text(request, "terminalId")?).await?;
-        if let Some(size) = request["restore"].get("size") {
-            terminal.resize(size).await?;
+        // server::serve_ordered_requests runs subscriptions and JSON input in
+        // one dedicated task per socket. Bind once here: binary frames run in
+        // separate short-lived tasks, and slots can be released or replaced.
+        if let Some(lane) = tokio::task::try_id() {
+            self.size_connection.get_or_init(|| lane);
+        }
+        if !self.owned
+            && let Some(size) = request["restore"].get("size")
+        {
+            terminal.resize(self.size_source(), size).await?;
         }
         let mut attachment = terminal.screen.attach(restore).await?;
         if !self.chunked
@@ -267,6 +277,10 @@ impl TerminalStreams {
         }
     }
 
+    fn size_source(&self) -> SizeSource {
+        SizeSource::Socket(Arc::downgrade(&self.size_connection))
+    }
+
     pub async fn binary_input(&self, bytes: &[u8]) -> Result<()> {
         let [opcode, slot, payload @ ..] = bytes else {
             return Err(DispatchError::invalid("Invalid terminal frame"));
@@ -291,13 +305,7 @@ impl TerminalStreams {
             RESIZE => {
                 let size: Value = serde_json::from_slice(payload)
                     .map_err(|_| DispatchError::invalid("Invalid terminal resize payload"))?;
-                if size
-                    .get("intent")
-                    .is_some_and(|intent| intent != "claim" && intent != "update")
-                {
-                    return Err(DispatchError::invalid("Invalid terminal resize intent"));
-                }
-                terminal.resize(&size).await
+                terminal.resize(self.size_source(), &size).await
             }
             _ => Ok(()),
         }
@@ -308,7 +316,13 @@ impl TerminalStreams {
         let message = &request["message"];
         match text(message, "type")? {
             "input" => terminal.write(text(message, "data")?.as_bytes()).await,
-            "resize" => terminal.resize(message).await,
+            "resize" => {
+                // JSON can also claim before the first subscription.
+                let lane = tokio::task::try_id().ok_or_else(|| {
+                    DispatchError::internal("Terminal resize requires a session lane")
+                })?;
+                terminal.resize(SizeSource::Json(lane), message).await
+            }
             "palette" => Ok(()),
             _ => Err(DispatchError::unsupported(
                 "Terminal mouse input is not supported",

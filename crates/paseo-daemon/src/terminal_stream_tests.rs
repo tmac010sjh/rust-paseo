@@ -70,6 +70,81 @@ async fn owned_terminal_attachments_have_distinct_slots_and_independent_release(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn size_claim_survives_slot_release_but_is_not_shared_between_stream_sets() {
+    fn resize(slot: u8, size: Value) -> Vec<u8> {
+        let mut frame = vec![RESIZE, slot];
+        frame.extend(serde_json::to_vec(&size).unwrap());
+        frame
+    }
+    let (_home, service, terminal) = fixture().await;
+    let (output, mut rx) = SessionOutput::channel(8);
+    let owner = TerminalStreams::with_ownership(output, watch::channel(false).0, true, true);
+    let (output, mut other_rx) = SessionOutput::channel(8);
+    let other = TerminalStreams::with_ownership(output, watch::channel(false).0, true, true);
+    // Even if driven from the same task, binary input belongs to its socket.
+    let (owner, other) = tokio::spawn({
+        let service = service.clone();
+        let request = request(&terminal.id);
+        async move {
+            for streams in [&owner, &owner, &other] {
+                streams.subscribe(&service, &request).await.unwrap();
+            }
+            (owner, other)
+        }
+    })
+    .await
+    .unwrap();
+    let first = json(rx.recv().await.unwrap())["payload"].clone();
+    let second = json(rx.recv().await.unwrap())["payload"]["slot"]
+        .as_u64()
+        .unwrap() as u8;
+    let foreign = json(other_rx.recv().await.unwrap())["payload"]["slot"]
+        .as_u64()
+        .unwrap() as u8;
+    let slot = first["slot"].as_u64().unwrap() as u8;
+    owner
+        .binary_input(&resize(slot, json!({"rows":30,"cols":100})))
+        .await
+        .unwrap();
+    assert!(owner.release(first["subscriptionId"].as_str().unwrap()));
+    for bad in [
+        json!({"rows":129,"cols":100,"intent":"claim"}),
+        json!({"rows":31,"cols":101,"intent":"invalid"}),
+    ] {
+        assert!(other.binary_input(&resize(foreign, bad)).await.is_err());
+    }
+    owner
+        .binary_input(&resize(
+            second,
+            json!({"rows":32,"cols":102,"intent":"update"}),
+        ))
+        .await
+        .unwrap();
+    other
+        .binary_input(&resize(
+            foreign,
+            json!({"rows":33,"cols":103,"intent":"update"}),
+        ))
+        .await
+        .unwrap();
+    let snapshot = terminal
+        .screen
+        .attach(Restore::Snapshot { scrollback: 0 })
+        .await
+        .unwrap()
+        .replay
+        .unwrap();
+    assert_eq!(snapshot.metadata["rows"], 32);
+    assert_eq!(snapshot.metadata["cols"], 102);
+    let token = Arc::downgrade(&owner.size_connection);
+    owner.shutdown();
+    drop(owner);
+    assert!(token.upgrade().is_none());
+    other.shutdown();
+    service.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unread_terminal_ack_closes_only_slow_owner_without_blocking_another_subscriber() {
     let (_home, service, terminal) = fixture().await;
     let (slow_output, _slow_rx) = SessionOutput::channel(1);

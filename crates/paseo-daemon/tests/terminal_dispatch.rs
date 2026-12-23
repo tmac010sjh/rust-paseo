@@ -38,12 +38,16 @@ enum Frame {
 }
 impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     async fn hello(socket: WebSocketStream<S>) -> Self {
-        Self::hello_with_replay(socket, false).await
+        Self::hello_with_features(socket, false, false).await
     }
 
-    async fn hello_with_replay(mut socket: WebSocketStream<S>, chunked: bool) -> Self {
+    async fn hello_with_features(
+        mut socket: WebSocketStream<S>,
+        chunked: bool,
+        owned: bool,
+    ) -> Self {
         socket.send(Message::text(json!({"type":"hello","clientId":"terminal-test","clientType":"cli","protocolVersion":1,
-            "capabilities":{"terminal_chunked_replay":chunked},
+            "capabilities":{"terminal_chunked_replay":chunked,"owned_subscriptions":owned},
             "auth":{"kind":"localCredential","token":TOKEN}}).to_string())).await.unwrap();
         let mut client = Self {
             socket,
@@ -150,6 +154,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             .send(Message::Binary(frame.into()))
             .await
             .unwrap();
+    }
+
+    async fn json_resize_and_probe(&mut self, terminal: &str, mut size: Value) {
+        size["type"] = json!("resize");
+        self.send(json!({"type":"terminal_input","terminalId":terminal,"message":size}))
+            .await;
+        self.send(json!({"type":"terminal_input","terminalId":terminal,
+            "message":{"type":"input","data":"size\n"}}))
+            .await;
     }
 
     async fn output_until(&mut self, slot: u8, needle: &[u8]) -> Vec<u8> {
@@ -270,12 +283,15 @@ impl Fixture {
         self.tcp_with_replay(false).await
     }
     async fn tcp_with_replay(&self, chunked: bool) -> Client<TcpStream> {
+        self.tcp_with_features(chunked, false).await
+    }
+    async fn tcp_with_features(&self, chunked: bool, owned: bool) -> Client<TcpStream> {
         let stream = TcpStream::connect(self.server.local_addr()).await.unwrap();
         stream.set_nodelay(true).unwrap();
         let (socket, _) = client_async(format!("ws://{}", self.server.local_addr()), stream)
             .await
             .unwrap();
-        Client::hello_with_replay(socket, chunked).await
+        Client::hello_with_features(socket, chunked, owned).await
     }
     async fn unix(&self) -> Client<UnixStream> {
         let stream = UnixStream::connect(&self.socket_path).await.unwrap();
@@ -408,6 +424,78 @@ async fn tcp_and_unix_live_fanout_keep_bytes_ack_order_and_binary_input_resize_o
     unix.exit(&terminal).await;
     reaped(&pids).await;
     fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn size_owner_is_the_socket_across_restore_binary_and_json_even_with_one_client_id() {
+    let fixture = Fixture::new().await;
+    // All fixture sockets advertise the same clientId. Probe over the same lane
+    // as the resize, and observe the real PTY reply on the Unix socket.
+    let mut a = fixture.unix().await;
+    let mut b = fixture.tcp_with_features(true, true).await;
+    let (id, pids) = fixture.peer(&mut a, "size-owner").await;
+    let slot = a.subscribe(&id).await;
+    a.resize(slot, json!({"rows":25,"cols":81,"intent":"update"}))
+        .await;
+    a.input(slot, b"size\n").await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:24x80\n");
+
+    // Legacy restore.size claims; a modern restore with size just observes.
+    let restore = |rows, cols| {
+        json!({"type":"subscribe_terminal_request","terminalId":id,
+        "restore":{"mode":"visible-snapshot","size":{"rows":rows,"cols":cols}}})
+    };
+    let slot = a.rpc(restore(30, 100)).await["payload"]["slot"]
+        .as_u64()
+        .unwrap() as u8;
+    a.replay(slot, false).await;
+    let other = b.rpc(restore(31, 101)).await["payload"]["slot"]
+        .as_u64()
+        .unwrap() as u8;
+    let (meta, _) = b.replay(other, true).await;
+    assert_eq!(
+        (meta["rows"].as_u64(), meta["cols"].as_u64()),
+        (Some(30), Some(100))
+    );
+    a.json_resize_and_probe(&id, json!({"rows":32,"cols":102,"intent":"update"}))
+        .await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:32x102\n");
+
+    // Same-size claim still transfers ownership. Non-owner input must work.
+    b.resize(other, json!({"rows":32,"cols":102,"intent":"claim"}))
+        .await;
+    b.input(other, b"size\n").await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:32x102\n");
+    a.json_resize_and_probe(&id, json!({"rows":33,"cols":103,"intent":"update"}))
+        .await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:32x102\n");
+    b.json_resize_and_probe(&id, json!({"rows":34,"cols":104,"intent":"update"}))
+        .await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:34x104\n");
+    b.socket.close(None).await.unwrap();
+
+    let mut fresh = fixture.tcp_with_features(true, true).await;
+    fresh
+        .json_resize_and_probe(&id, json!({"rows":35,"cols":105,"intent":"update"}))
+        .await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:34x104\n");
+    a.resize(slot, json!({"rows":36,"cols":106,"intent":"update"}))
+        .await;
+    a.input(slot, b"size\n").await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:34x104\n");
+    // JSON can claim before subscribing. Missing intent is a legacy claim.
+    fresh
+        .json_resize_and_probe(&id, json!({"rows":34,"cols":104}))
+        .await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:34x104\n");
+    let new_slot = fresh.subscribe(&id).await;
+    fresh
+        .resize(new_slot, json!({"rows":37,"cols":107,"intent":"update"}))
+        .await;
+    fresh.input(new_slot, b"size\n").await;
+    assert_eq!(a.output_until(slot, b"\n").await, b"SIZE:37x107\n");
+    fixture.server.shutdown().await.unwrap();
+    reaped(&pids).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

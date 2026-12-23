@@ -2,7 +2,7 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock, Weak},
 };
 
 use paseo_pty::{Session, SessionOptions, TerminalManager, TerminalSize};
@@ -19,6 +19,32 @@ use crate::{
 const MAX_TERMINALS: usize = 32;
 pub(crate) const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
 
+pub(crate) type SizeConnection = OnceLock<tokio::task::Id>;
+
+pub(crate) enum SizeSource {
+    // A terminal must not keep its owning connection alive. All of the
+    // connection's slots share one token, including across re-subscriptions.
+    Socket(Weak<SizeConnection>),
+    Json(tokio::task::Id),
+}
+
+impl SizeSource {
+    fn same_connection(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Socket(a), Self::Socket(b)) => a.ptr_eq(b),
+            (Self::Json(a), Self::Json(b)) => a == b,
+            (Self::Socket(socket), Self::Json(lane)) | (Self::Json(lane), Self::Socket(socket)) => {
+                socket.upgrade().is_some_and(|id| id.get() == Some(lane))
+            }
+        }
+    }
+}
+
+struct InputState {
+    size: Option<TerminalSize>,
+    owner: Option<SizeSource>,
+}
+
 pub(crate) struct TerminalRecord {
     pub id: String,
     pub cwd: PathBuf,
@@ -30,7 +56,7 @@ pub(crate) struct TerminalRecord {
     title: Mutex<Option<String>>,
     created_at: String,
     // Input backpressure is local to this terminal; kill never needs this lock.
-    input: tokio::sync::Mutex<()>,
+    input: tokio::sync::Mutex<InputState>,
     _permit: OwnedSemaphorePermit,
 }
 
@@ -58,14 +84,39 @@ impl TerminalRecord {
             .map_err(|_| DispatchError::conflict("Terminal input is closed"))
     }
 
-    pub async fn resize(&self, value: &Value) -> Result<()> {
+    pub async fn resize(&self, source: SizeSource, value: &Value) -> Result<()> {
         let size = parse_size(value)?;
+        let claim = match value.get("intent") {
+            None => true, // Legacy resize (including restore.size) implicitly claims.
+            Some(intent) if intent == "claim" => true,
+            Some(intent) if intent == "update" => false,
+            Some(_) => return Err(DispatchError::invalid("Invalid terminal resize intent")),
+        };
         if self.is_script {
             // Subscribers can request an initial size. Keep the service PTY fixed.
             return Ok(());
         }
-        let _input = self.input.lock().await;
-        self.screen.resize(size).await
+        let mut input = self.input.lock().await;
+        let current = input
+            .owner
+            .as_ref()
+            .is_some_and(|owner| owner.same_connection(&source));
+        if !claim && !current {
+            return Ok(());
+        }
+        // Even an equal-size claim transfers ownership. Prefer a weak socket
+        // token once available, including after a JSON-only initial claim.
+        if !current || matches!(source, SizeSource::Socket(_)) {
+            input.owner = Some(source);
+        }
+        if input.size != Some(size) {
+            // A cancelled waiter may have already queued the screen command.
+            // Don't skip the next resize based on a now uncertain old size.
+            input.size = None;
+            self.screen.resize(size).await?;
+            input.size = Some(size);
+        }
+        Ok(())
     }
 }
 
@@ -257,7 +308,10 @@ impl TerminalService {
             is_script,
             title: Mutex::new(None),
             created_at: now(),
-            input: tokio::sync::Mutex::new(()),
+            input: tokio::sync::Mutex::new(InputState {
+                size: Some(size),
+                owner: None,
+            }),
             _permit: permit,
         });
         self.records
