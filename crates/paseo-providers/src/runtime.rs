@@ -580,6 +580,7 @@ async fn run_actor(
     let mut exit_deadline = None;
     let mut interrupt = 0;
     let mut interrupt_deadline = None;
+    let mut turn_idle_deadline = None;
     while error.is_none() && !state.close {
         let native_pending = state.native.is_some();
         let native_deadline = state.native.as_ref().map(|p| p.deadline);
@@ -604,6 +605,9 @@ async fn run_actor(
             }
             _ = async { if let Some(deadline) = interrupt_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } }, if !state.active.is_empty() => {
                 Err(ProviderError::Timeout("interrupt"))
+            }
+            _ = async { if let Some(deadline) = turn_idle_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } }, if !state.active.is_empty() && state.outbox.is_empty() => {
+                Err(ProviderError::Timeout("provider turn idle"))
             }
             _ = async { if let Some(deadline) = native_deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
                 Err(ProviderError::Timeout(native_context))
@@ -648,11 +652,25 @@ async fn run_actor(
                 }
             }
             permit = events.reserve(), if !state.outbox.is_empty() => {
-                match permit { Ok(permit) => { permit.send(state.outbox.pop_front().unwrap()); Ok(vec![]) }, Err(_) => break }
+                match permit {
+                    Ok(permit) => {
+                        permit.send(state.outbox.pop_front().unwrap());
+                        if state.outbox.is_empty() && !state.active.is_empty() {
+                            turn_idle_deadline = Some(Instant::now() + spec.turn_idle_timeout);
+                        }
+                        Ok(vec![])
+                    }
+                    Err(_) => break,
+                }
             }
             incoming = input_rx.recv(), if (native_pending || state.outbox.len() < spec.queue_capacity) && state.writes.len() < spec.queue_capacity => {
                 match incoming {
-                    Some(Input::Frame(frame)) => codec.on_line(&frame),
+                    Some(Input::Frame(frame)) => {
+                        if !state.active.is_empty() {
+                            turn_idle_deadline = Some(Instant::now() + spec.turn_idle_timeout);
+                        }
+                        codec.on_line(&frame)
+                    }
                     Some(Input::Error(e)) => Err(ProviderError::Protocol(e)),
                     // Both protocols keep stdout open for the entire session. A successful
                     // exit code does not make an unsolicited EOF a clean session close.
@@ -663,7 +681,10 @@ async fn run_actor(
                 match command {
                     Some(Command::Send { ref turn_id, .. }) if state.active.contains(turn_id) || state.finished.contains(turn_id) => Err(ProviderError::Protocol("duplicate turn ID".into())),
                     Some(command) => {
-                        if let Command::Send { turn_id, .. } = &command { state.active.insert(turn_id.clone()); }
+                        if let Command::Send { turn_id, .. } = &command {
+                            state.active.insert(turn_id.clone());
+                            turn_idle_deadline = Some(Instant::now() + spec.turn_idle_timeout);
+                        }
                         codec.on_command(command)
                     }
                     None => break,
@@ -722,6 +743,7 @@ async fn run_actor(
         }
         if state.active.is_empty() {
             interrupt_deadline = None;
+            turn_idle_deadline = None;
         }
     }
     if let Some(task) = state.history_task.take() {

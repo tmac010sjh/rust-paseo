@@ -278,6 +278,7 @@ async fn invalid_and_oversized_frames_fail_without_echoing_the_payload() {
     for (case, message) in [
         ("malformed", "invalid Pi JSONL frame"),
         ("oversized", "Pi frame exceeded the configured limit"),
+        ("truncated_tool_call", "invalid Pi JSONL frame"),
     ] {
         let mut h = Harness::new(case);
         h.limits.max_frame_bytes = 2048;
@@ -290,8 +291,31 @@ async fn invalid_and_oversized_frames_fail_without_echoing_the_payload() {
                 message: message.into()
             }
         );
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, ProviderEvent::ToolCall { .. })),
+            "an incomplete tool call escaped the failed JSONL frame: {events:?}"
+        );
         assert_stopped(session.pid()).await;
     }
+}
+
+#[tokio::test]
+async fn silent_pi_turn_times_out_and_reaps_the_rpc_process() {
+    let mut h = Harness::new("hang");
+    h.limits.turn_idle_timeout = Duration::from_millis(150);
+    let mut session = h.provider().start_session(h.config.clone()).await.unwrap();
+    let pid = session.pid();
+    let events = collect(&mut session).await;
+    terminal(&events, TurnStatus::Failed);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, ProviderEvent::Error { message } if message.contains("timed out"))),
+        "silent Pi turn ended without a timeout: {events:?}"
+    );
+    assert_stopped(pid).await;
 }
 
 #[tokio::test]

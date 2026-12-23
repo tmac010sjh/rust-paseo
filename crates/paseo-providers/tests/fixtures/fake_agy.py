@@ -120,6 +120,21 @@ for line in sys.stdin:
         init()
     count += 1
     base = count * 4
+    if case.startswith('http_'):
+        status = case.split('_')[1]
+        step(base, 'user_input', 'DONE')
+        step(base + 1, 'agent_response', 'ACTIVE', text_delta='partial')
+        terminal = {'event': 'result', 'result': {'conversation_id': native,
+                    'status': 'ERROR' if count == 1 else 'SUCCESS', 'response': 'partial', 'num_turns': count}}
+        if count == 1:
+            terminal['result']['error'] = f'HTTP {status}: offline upstream detail'
+        send(terminal)
+        continue
+    if case == 'turn_stall':
+        step(base, 'user_input', 'DONE')
+        step(base + 1, 'agent_response', 'ACTIVE', text_delta='working')
+        while True:
+            time.sleep(60)
     if case == 'crash':
         sys.exit(23)
     if case == 'zero_exit':

@@ -3,8 +3,9 @@
 mod support;
 
 use paseo_providers::{
-    AgentProvider, CodecEvent, Command, PermissionDecision, PiProvider, PiTurn, ProviderEvent,
-    ProviderKind, ProviderLimits, SessionConfig, SessionHandle, TurnOutcome, TurnStatus,
+    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider, PiTurn,
+    ProviderEvent, ProviderKind, ProviderLimits, SessionConfig, SessionHandle, TurnOutcome,
+    TurnStatus,
 };
 use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
 use support::{Peer, next, ready};
@@ -96,12 +97,37 @@ async fn all_four_providers_coexist_and_close_without_cross_session_cleanup() {
         let binary = home.path().join("fake-pi");
         fs::write(&binary, include_bytes!("fixtures/fake_pi.py")).unwrap();
         fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let pi_launch_log = home.path().join("pi-launch.jsonl");
         let mut config = SessionConfig::new(home.path(), home.path(), "");
+        config.upstream_provider = Some("xc".into());
+        config.model = Some("pi-isolated-model".into());
         config.env.insert("FAKE_PI_CASE".into(), "multi".into());
+        config.env.insert(
+            "FAKE_LAUNCH_LOG".into(),
+            pi_launch_log.to_string_lossy().into_owned(),
+        );
         let provider = PiProvider::new(binary, config.clone(), ProviderLimits::default()).unwrap();
-        let claude_peer = Peer::new(ProviderKind::Claude, "normal");
-        let codex_peer = Peer::new(ProviderKind::Codex, "normal");
-        let agy_peer = Peer::new(ProviderKind::Antigravity, "normal");
+        let mut claude_peer = Peer::new(ProviderKind::Claude, "normal");
+        claude_peer.mode(PermissionMode::AcceptEdits);
+        claude_peer.spec.model = Some("claude-isolated-model".into());
+        claude_peer
+            .spec
+            .env
+            .insert("MOCK_MODEL".into(), "claude-isolated-model".into());
+        let mut codex_peer = Peer::new(ProviderKind::Codex, "normal");
+        codex_peer.mode(PermissionMode::Plan);
+        codex_peer.spec.model = Some("codex-isolated-model".into());
+        codex_peer
+            .spec
+            .env
+            .insert("MOCK_MODEL".into(), "codex-isolated-model".into());
+        let mut agy_peer = Peer::new(ProviderKind::Antigravity, "normal");
+        agy_peer.mode(PermissionMode::Bypass);
+        agy_peer.spec.model = Some("agy-isolated-model".into());
+        agy_peer
+            .spec
+            .env
+            .insert("FAKE_AGY_MODEL".into(), "agy-isolated-model".into());
         let (pi, mut claude, mut codex, mut agy) = tokio::join!(
             provider.open_session(config),
             claude_peer.spawn(),
@@ -110,6 +136,25 @@ async fn all_four_providers_coexist_and_close_without_cross_session_cleanup() {
         );
         let mut pi = pi.unwrap();
         tokio::join!(ready(&mut claude), ready(&mut codex), ready(&mut agy));
+        let pi_launch: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(&pi_launch_log).expect("fake Pi records its isolated launch"),
+        )
+        .unwrap();
+        let pi_args = pi_launch["args"].as_array().unwrap();
+        assert!(
+            pi_args
+                .windows(2)
+                .any(|pair| pair[0] == "--provider" && pair[1] == "xc")
+        );
+        assert!(
+            pi_args
+                .windows(2)
+                .any(|pair| pair[0] == "--model" && pair[1] == "pi-isolated-model")
+        );
+        assert_eq!(pi_launch["cwd"], home.path().to_string_lossy().as_ref());
+        assert_eq!(claude_peer.spec.cwd, claude_peer.home.path());
+        assert_eq!(codex_peer.spec.cwd, codex_peer.home.path());
+        assert_eq!(agy_peer.spec.cwd, agy_peer.home.path());
         let pi_pid = pi.pid() as i32;
         let claude_pid: i32 = fs::read_to_string(claude_peer.file("pid"))
             .unwrap()

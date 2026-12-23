@@ -37,6 +37,9 @@ impl Peer {
             .into(),
         );
         spec.env.insert("MOCK_SCENARIO".into(), scenario.into());
+        if provider == ProviderKind::Antigravity {
+            spec.env.insert("FAKE_AGY_CASE".into(), scenario.into());
+        }
         spec.env
             .insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
         spec.handshake_timeout = Duration::from_secs(3);

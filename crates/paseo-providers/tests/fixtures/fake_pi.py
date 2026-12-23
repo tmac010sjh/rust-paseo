@@ -52,6 +52,30 @@ def response(command, data=None, error=None):
 
 def prompt(message):
     record(os.environ.get("FAKE_PROMPT_LOG"), message)
+    if case == "truncated_tool_call":
+        # A valid JSON prefix that stops inside tool arguments is not a complete
+        # Pi JSONL event. The adapter must fail closed instead of publishing a
+        # partially assembled call or treating EOF as a successful turn.
+        sys.stdout.buffer.write(
+            b'{"type":"message_end","message":{"role":"assistant","content":'
+            b'[{"type":"toolCall","id":"partial-tool","name":"bash",'
+            b'"arguments":{"command":"echo partial"}'
+        )
+        sys.stdout.buffer.flush()
+        sys.exit(0)
+    if case.startswith("http_"):
+        _, status, outcome = case.split("_")
+        error = f"HTTP {status}: offline upstream detail"
+        send({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "partial"}})
+        for attempt in range(1, 3):
+            send({"type": "auto_retry_end", "success": False, "finalError": error})
+            send({"type": "agent_end", "willRetry": True, "messages": []})
+            send({"type": "auto_retry_start", "attempt": attempt + 1})
+        if outcome == "failed" and message != "recover":
+            send({"type": "auto_retry_end", "success": False, "finalError": error})
+        send({"type": "agent_end", "willRetry": False, "messages": []})
+        send({"type": "agent_settled"})
+        return
     if case == "crash":
         # More than an OS pipe: failure to drain stderr would hang this test.
         sys.stderr.write("fake-sensitive-value " * 32000)

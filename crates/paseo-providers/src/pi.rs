@@ -32,6 +32,7 @@ impl PiProvider {
         if limits.max_frame_bytes == 0
             || limits.event_capacity == 0
             || limits.request_timeout.is_zero()
+            || limits.turn_idle_timeout.is_zero()
             || limits.shutdown_grace.is_zero()
         {
             return Err(ProviderError::Config(
@@ -284,7 +285,12 @@ async fn drive(
                 biased;
                 _ = canceled(&mut cancel) => { abort = true; break; },
                 _ = tx.closed() => { abort = true; break; },
-                result = process.next() => result,
+                result = timeout(limits.turn_idle_timeout, process.next()) => {
+                    match result {
+                        Ok(frame) => frame,
+                        Err(_) => Err(ProviderError::Timeout),
+                    }
+                },
             };
             let events = match frame {
                 Ok(Some(frame)) if frame["type"] == "response" => {

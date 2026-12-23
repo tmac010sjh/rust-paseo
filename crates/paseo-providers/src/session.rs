@@ -390,6 +390,7 @@ struct Active {
     translator: PiEventTranslator,
     queued: VecDeque<ProviderEvent>,
     interrupted: Option<Instant>,
+    last_activity: Instant,
 }
 
 impl Active {
@@ -509,6 +510,12 @@ async fn run(
             .values()
             .map(|p| p.deadline)
             .chain(active.as_ref().and_then(|a| a.interrupted))
+            .chain(
+                active
+                    .as_ref()
+                    .filter(|a| a.queued.is_empty())
+                    .map(|a| a.last_activity + limits.turn_idle_timeout),
+            )
             .min()
             .unwrap_or_else(|| Instant::now() + std::time::Duration::from_secs(86400));
         let forward = active
@@ -615,7 +622,7 @@ async fn run(
                         if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
                             let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
                         }
-                        active = Some(Active { id: id.clone(), tx, status, prompt_identity, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None });
+                        active = Some(Active { id: id.clone(), tx, status, prompt_identity, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None, last_activity: Instant::now() });
                         let sent = tokio::select! {
                             biased;
                             _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
@@ -653,11 +660,17 @@ async fn run(
                 }
             }
             permit = async { if let Some(tx) = forward { tx.reserve_owned().await.ok() } else { std::future::pending().await } } => {
-                if let (Some(permit), Some(turn)) = (permit, &mut active) { permit.send(turn.queued.pop_front().unwrap()); }
+                if let (Some(permit), Some(turn)) = (permit, &mut active) { permit.send(turn.queued.pop_front().unwrap());
+                    if turn.queued.is_empty() {
+                        turn.last_activity = Instant::now();
+                    } }
             }
             frame = process.next(), if can_read => {
                 match frame {
                     Ok(Some(frame)) if frame["type"] == "response" => {
+                        if let Some(turn) = &mut active {
+                            turn.last_activity = Instant::now();
+                        }
                         if let Some(id) = frame["id"].as_str() && let Some(request) = pending.remove(id) {
                             let result = if frame["success"] == true { Ok(frame["data"].clone()) } else {
                                 Err(ProviderError::Rpc(frame["error"].as_str().unwrap_or("Pi command rejected").into()))
@@ -675,6 +688,9 @@ async fn run(
                         }
                     }
                     Ok(Some(frame)) => {
+                        if let Some(turn) = &mut active {
+                            turn.last_activity = Instant::now();
+                        }
                         if frame["type"] == "extension_ui_request" && frame["method"] == "notify"
                             && let Some(payload) = frame["message"].as_str().and_then(|s| s.strip_prefix("paseo_submitted_user_entry "))
                         {

@@ -126,6 +126,8 @@ pub struct ProviderLimits {
     pub max_frame_bytes: usize,
     pub event_capacity: usize,
     pub request_timeout: Duration,
+    /// Maximum silence while a turn is active; stdout activity refreshes this deadline.
+    pub turn_idle_timeout: Duration,
     pub shutdown_grace: Duration,
     pub catalog_ttl: Duration,
     pub catalog_error_ttl: Duration,
@@ -137,6 +139,7 @@ impl Default for ProviderLimits {
             max_frame_bytes: 1024 * 1024,
             event_capacity: 128,
             request_timeout: Duration::from_secs(15),
+            turn_idle_timeout: Duration::from_secs(300),
             shutdown_grace: Duration::from_millis(150),
             catalog_ttl: Duration::from_secs(300),
             catalog_error_ttl: Duration::from_secs(30),

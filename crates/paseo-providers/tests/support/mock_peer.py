@@ -106,6 +106,8 @@ if KIND == "claude":
     mode_arg = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--permission-mode=")), None)
     assert (mode_arg or (args[args.index("--permission-mode") + 1] if "--permission-mode" in args else "default")) == MODE
     assert ("--allow-dangerously-skip-permissions" in args) == (MODE == "bypassPermissions")
+    if os.environ.get("MOCK_MODEL"):
+        assert args[args.index("--model") + 1] == os.environ["MOCK_MODEL"]
     if "--resume" in args:
         assert args[args.index("--resume") + 1] == SESSION
     init = read()
@@ -131,6 +133,22 @@ if KIND == "claude":
         stream({"type": "message_start", "message": {"id": message}})
         stream({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})
         stream({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello 🌏\u2028\n"}})
+        if SCENARIO.startswith("http_"):
+            status = SCENARIO.split("_")[1]
+            failed = number == 1
+            emit({"type": "result", "subtype": "error_during_execution" if failed else "success",
+                  "is_error": failed, "uuid": f"http-result-{number}", "session_id": SESSION,
+                  "errors": [f"HTTP {status}: offline upstream detail"] if failed else [],
+                  "result": "Hello 🌏\u2028\n"})
+            continue
+        if SCENARIO == "turn_stall":
+            wait()
+        if SCENARIO == "tool_incomplete":
+            # A valid envelope with a missing required tool name is not an
+            # executable tool declaration and must fail closed.
+            emit({"type": "assistant", "session_id": SESSION, "message": {"id": message,
+                  "content": [{"type": "tool_use", "id": "unfinished", "input": {"command": "pwd"}}]}})
+            wait()
         end_at("running")
         if SCENARIO in ("interrupt", "ignore_interrupt"):
             control = read()
@@ -179,6 +197,8 @@ else:
     params = load["params"]
     approval, sandbox = {"default": ("on-request", "workspace-write"), "acceptEdits": ("on-request", "workspace-write"), "plan": ("on-request", "read-only"), "bypassPermissions": ("never", "danger-full-access")}[MODE]
     assert params["cwd"] == os.getcwd() and params["approvalPolicy"] == approval and params["sandbox"] == sandbox
+    if os.environ.get("MOCK_MODEL"):
+        assert params["model"] == os.environ["MOCK_MODEL"]
     if load["method"] == "thread/resume":
         assert params["threadId"] == SESSION
     if SCENARIO == "resume_error":
@@ -210,6 +230,24 @@ else:
         notice("item/agentMessage/delta", {"itemId": "old", "delta": "must not replay"}, "old-turn")
         notice("item/agentMessage/delta", {"itemId": "msg", "delta": "Hello 🌏\u2028\n"})
         emit({"id": start["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
+        if SCENARIO.startswith("http_"):
+            _, status, outcome = SCENARIO.split("_")
+            error = f"HTTP {status}: offline upstream detail"
+            for attempt in range(2):
+                notice("error", {"willRetry": True, "error": {"message": error}})
+            if outcome == "failed" and number == 1:
+                notice("error", {"willRetry": False, "error": {"message": error}})
+                # The duplicate native completion must not create a second terminal.
+                notice("turn/completed", {"turn": {"id": turn, "status": "failed", "error": {"message": error}}})
+            else:
+                notice("turn/completed", {"turn": {"id": turn, "status": "completed"}})
+            continue
+        if SCENARIO == "turn_stall":
+            wait()
+        if SCENARIO == "tool_incomplete":
+            # An unfinished Codex command item must not become a tool call.
+            notice("item/started", {"item": {"type": "commandExecution", "command": "pwd"}})
+            wait()
         notice("item/agentMessage/delta", {"itemId": "foreign", "delta": "foreign turn must be ignored"}, "foreign-turn")
         end_at("running")
         if SCENARIO in ("interrupt", "ignore_interrupt"):

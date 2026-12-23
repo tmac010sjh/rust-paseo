@@ -61,6 +61,8 @@ pub struct SessionSpec {
     pub shutdown_timeout: Duration,
     /// Deadline for a native history/rewind transaction; never an unbounded RPC wait.
     pub request_timeout: Duration,
+    /// Maximum silence while a turn is active; stdout activity refreshes this deadline.
+    pub turn_idle_timeout: Duration,
     /// Trusted host launcher, applied after the codec prepares its argv.
     pub supervisor: Option<crate::ProcessSupervisor>,
 }
@@ -91,13 +93,18 @@ impl SessionSpec {
             handshake_timeout: Duration::from_secs(2),
             shutdown_timeout: Duration::from_secs(2),
             request_timeout: Duration::from_secs(15),
+            turn_idle_timeout: Duration::from_secs(300),
             supervisor: None,
         }
     }
     pub fn validate(&self) -> Result<()> {
-        if self.queue_capacity == 0 || self.max_frame_bytes == 0 || self.request_timeout.is_zero() {
+        if self.queue_capacity == 0
+            || self.max_frame_bytes == 0
+            || self.request_timeout.is_zero()
+            || self.turn_idle_timeout.is_zero()
+        {
             return Err(ProviderError::Protocol(
-                "queue/frame limits and request timeout must be positive".into(),
+                "queue/frame limits and request/turn idle timeouts must be positive".into(),
             ));
         }
         if let Some(id) = &self.fresh_session_id

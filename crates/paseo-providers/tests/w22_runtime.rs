@@ -48,6 +48,114 @@ async fn handshake_and_framing_failures_reap_children_and_clear_pending() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn incomplete_tool_declarations_fail_closed_and_reap_the_native_turn() {
+    for provider in [ProviderKind::Claude, ProviderKind::Codex] {
+        let peer = Peer::new(provider, "tool_incomplete");
+        let mut session = peer.spawn().await;
+        ready(&mut session).await;
+        session
+            .send(Command::Send {
+                turn_id: "incomplete-tool-turn".into(),
+                text: "offline prompt".into(),
+            })
+            .await
+            .unwrap();
+
+        let (mut failure, mut tool_calls, mut outcomes) = (0, 0, Vec::new());
+        timeout(Duration::from_secs(5), async {
+            while let Some(event) = session.events.recv().await {
+                match event {
+                    ProviderEvent::SessionFailed { .. } => failure += 1,
+                    ProviderEvent::ToolCall { .. } => tool_calls += 1,
+                    ProviderEvent::TurnFinished { turn_id, outcome } => {
+                        assert_eq!(turn_id, "incomplete-tool-turn");
+                        outcomes.push(outcome);
+                    }
+                    ProviderEvent::TextDelta { .. } | ProviderEvent::ThinkingDelta { .. } => {}
+                    event => panic!("unexpected {provider:?} incomplete-tool event: {event:?}"),
+                }
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{provider:?} incomplete tool call did not terminate"));
+
+        let report = session.close().await.unwrap();
+        assert_eq!(failure, 1, "{provider:?}: {report:?}");
+        assert_eq!(
+            tool_calls, 0,
+            "{provider:?} published an incomplete tool call"
+        );
+        assert_eq!(outcomes.len(), 1, "{provider:?}: {report:?}");
+        assert!(matches!(outcomes[0], TurnOutcome::Failed { .. }));
+        assert_eq!(report.pending_count, 0, "{provider:?}: {report:?}");
+        assert!(report.error.is_some(), "{provider:?}: {report:?}");
+        let pid: i32 = fs::read_to_string(peer.file("pid"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "child {pid} survived");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn silent_active_turn_times_out_and_reaps_claude_codex_and_antigravity() {
+    for provider in [
+        ProviderKind::Claude,
+        ProviderKind::Codex,
+        ProviderKind::Antigravity,
+    ] {
+        let mut peer = Peer::new(provider, "turn_stall");
+        peer.spec.turn_idle_timeout = Duration::from_millis(150);
+        let mut session = peer.spawn().await;
+        ready(&mut session).await;
+        session
+            .send(Command::Send {
+                turn_id: "silent-turn".into(),
+                text: "offline prompt".into(),
+            })
+            .await
+            .unwrap();
+        assert!(matches!(
+            next(&mut session).await,
+            ProviderEvent::TextDelta { turn_id, .. } if turn_id == "silent-turn"
+        ));
+        let mut failure_count = 0;
+        let mut terminal_count = 0;
+        while terminal_count == 0 {
+            match timeout(Duration::from_secs(3), session.events.recv())
+                .await
+                .expect("silent turn did not time out")
+                .expect("event channel closed before the terminal")
+            {
+                ProviderEvent::SessionFailed { message } => {
+                    assert!(message.contains("provider turn idle"), "{message}");
+                    failure_count += 1;
+                }
+                ProviderEvent::TurnFinished { turn_id, outcome } => {
+                    assert_eq!(turn_id, "silent-turn");
+                    assert!(matches!(outcome, TurnOutcome::Failed { .. }));
+                    terminal_count += 1;
+                }
+                event => panic!("unexpected silent-turn event for {provider:?}: {event:?}"),
+            }
+        }
+        let report = session.close().await.unwrap();
+        assert_eq!(failure_count, 1, "{provider:?}: {report:?}");
+        assert_eq!(terminal_count, 1, "{provider:?}: {report:?}");
+        assert!(report.error.unwrap().contains("provider turn idle"));
+        let pid: i32 = fs::read_to_string(peer.file("pid"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            unsafe { libc::kill(pid, 0) },
+            -1,
+            "{provider:?} child survived"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unexpected_eof_and_exit_fail_idle_or_live_sessions_without_losing_tail_frames() {
     for provider in [ProviderKind::Claude, ProviderKind::Codex] {
         for phase in ["idle", "running", "completed"] {
