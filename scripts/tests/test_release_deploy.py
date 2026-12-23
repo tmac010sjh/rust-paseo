@@ -162,6 +162,8 @@ class DeploymentTests(unittest.TestCase):
             package(self.root, self.binaries[1], mode=0o644),
             package(self.root, b"", members=[("../escape", b"data", 0o755)]),
             package(self.root, b"", members=[("rust-paseo", self.binaries[1], 0o755)]),
+            package(self.root, b"", members=[("rust-paseo", self.binaries[1], 0o755),
+                                               ("BUILD.txt", b"b" * (deploy.MAX_BUILD_SIZE + 1), 0o644)]),
             package(self.root, b"", members=[("rust-paseo", self.binaries[1], 0o755)] * 2),
         ]
         invalid.append(package(self.root, b"", members=[("rust-paseo", b"not ELF", 0o755),

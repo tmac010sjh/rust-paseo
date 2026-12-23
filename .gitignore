@@ -101,6 +101,9 @@ scripts/tests/test_cargo_queue.py
 scripts/live_fixture.mjs
 scripts/verify_rp_4d_evidence.py
 scripts/release/
+!scripts/release/
+scripts/release/*
+!scripts/release/pipeline.py
 scripts/tests/test_main_release.py
 scripts/tests/test_auto_promote_main.py
 scripts/tests/test_verify_workspace.py

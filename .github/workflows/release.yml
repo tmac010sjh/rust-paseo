@@ -11,6 +11,7 @@ on:
       - ".github/workflows/release.yml"
       - ".github/scripts/generate_release_notes.py"
       - ".github/scripts/resolve_release_version.py"
+      - "scripts/release/pipeline.py"
     tags:
       - "v*"
   workflow_dispatch:
@@ -100,6 +101,18 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate and verify release manifest and size report
+        run: |
+          set -euo pipefail
+          python3 scripts/release/pipeline.py manifest \
+            --source-commit "${GITHUB_SHA}" \
+            --aarch64 dist/rust-paseo-linux-aarch64.tar.gz \
+            --x86_64 dist/rust-paseo-linux-x86_64.tar.gz \
+            --output dist/release-manifest.json
+          python3 scripts/release/pipeline.py validate dist/release-manifest.json
+          python3 scripts/release/pipeline.py report dist/release-manifest.json \
+            --output dist/BUILD_REPORT.json
+
       - name: Generate and verify SHA256SUMS
         run: |
           set -euo pipefail
@@ -145,4 +158,6 @@ jobs:
           body_path: dist/RELEASE_NOTES.md
           files: |
             dist/rust-paseo-*.tar.gz
+            dist/release-manifest.json
+            dist/BUILD_REPORT.json
             dist/SHA256SUMS
