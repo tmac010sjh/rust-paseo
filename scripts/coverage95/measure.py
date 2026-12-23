@@ -27,13 +27,14 @@ def hit(text):
     return text != '0'
 
 
-def parse_show(text, source):
+def parse_show(text, source, fixtures=()):
     files = {}
     current = None
     for row in text.splitlines():
         if row.startswith('/') and row.endswith(':'):
             path = Path(row[:-1]).resolve()
-            require(path.is_relative_to(source) and path not in files, 'unexpected coverage file')
+            require(path.is_relative_to(source) or path in fixtures, 'unexpected coverage file')
+            require(path not in files, 'duplicate coverage file')
             current = files[path] = FileMap()
         elif match := LINE.match(row):
             require(current is not None, 'missing LLVM file header')
@@ -52,24 +53,28 @@ def parse_show(text, source):
                 current.outcomes[key] = hit(value) or current.outcomes.get(key, False)
         else:
             require(not row.strip(' -'), 'unexpected LLVM show format')
+    # LLVM matches the raw src/../../../tests/... name but shows the resolved
+    # header. Only test dep-info can authorize these external fixture paths.
+    for path in fixtures:
+        files.pop(path, None)
     require(files, 'empty LLVM export')
     return files
 
 
-def show(tools, objects, source, profile=None):
+def show(tools, objects, source, profile=None, *, fixtures=()):
     require(objects and len(objects) == len(set(objects)), 'empty or duplicate objects')
     text = run(tools.cov, 'show', '--show-branches=count', '--show-instantiations=false',
                '--use-color=false', '--num-threads=2', f'--include-filename-regex=^{re.escape(str(source))}/',
                f'--instr-profile={profile}' if profile else '--empty-profile', objects[0],
                *(f'--object={p}' for p in objects[1:]), strict=True, timeout=600)
-    return parse_show(text, source)
+    return parse_show(text, source, fixtures)
 
 
 def classify(build, directory):
     """Use rustc dep-info, not file names, to classify entire test-only modules."""
     source = build.source
     root = source.parent if source == ROOT / 'sdk/rust/src' else ROOT
-    prod, tests = set(), set()
+    prod, tests, fixtures = set(), set(), set()
     markers = list(directory.glob('*.dep'))
     require(len(markers) == len(build.tests) + len(build.programs) + len(build.fixture_bins) + 1,
             'missing instrumentation receipt')
@@ -81,11 +86,14 @@ def classify(build, directory):
         require(files, 'empty dep-info')
         group = tests if marker.name.endswith('.test.dep') else prod
         group.update(p for p in files if p.is_relative_to(source))
+        external = {p for p in files if p.is_relative_to(ROOT / 'tests/fixtures')}
+        require(not external or group is tests, 'production target uses a test fixture')
+        fixtures.update(external)
     all_rs = set(source.rglob('*.rs'))
     require(prod and prod | tests == all_rs,
             'source missing from target inventory: ' + str(sorted(str(p.relative_to(source))
                                                                  for p in all_rs - prod - tests)))
-    return prod, tests - prod
+    return prod, tests - prod, fixtures
 
 
 def file_counts(prod, measured):
@@ -110,7 +118,7 @@ def rel(path):
 
 
 def summarize(tools, build, directory, profile):
-    production, test_only = classify(build, directory)
+    production, test_only, fixtures = classify(build, directory)
     with tempfile.TemporaryDirectory(dir=directory) as obj:
         # llvm-cov does not load Rust rlib metadata as ELF. Extract exactly
         # the archive named by Cargo, never scan the target for old objects.
@@ -127,7 +135,7 @@ def summarize(tools, build, directory, profile):
             require(entry and any(entry.lines.values()), f'no production binary hits: {name}')
             binary_hits[name] = counts(sum(entry.lines.values()), len(entry.lines))
         measured = show(tools, objects + list(build.tests.values()) + list(build.fixture_bins.values()),
-                        build.source, profile)
+                        build.source, profile, fixtures=fixtures)
     require(mask.keys() <= production and measured.keys() <= production | test_only,
             'unknown mapped source')
     files = {}
@@ -148,5 +156,6 @@ def summarize(tools, build, directory, profile):
     require(totals['c0']['covered'], 'no production lines executed')
     return dict(totals, files=files, unmapped_sources=unmapped,
                 test_only_sources=sorted(map(rel, test_only)), library=build.library.name,
+                fixture_sources=sorted(map(rel, fixtures)),
                 production_bins=sorted(build.programs), binary_main_lines=binary_hits,
                 fixture_bins=sorted(build.fixture_bins))

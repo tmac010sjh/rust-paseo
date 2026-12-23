@@ -4,8 +4,8 @@ import tempfile
 import unittest
 
 from build import artifact_path, release_harnesses
-from common import Invalid, ROOT, Tools, counts, workspace
-from measure import file_counts, parse_show
+from common import FLAGS, Invalid, ROOT, Tools, counts, run, workspace
+from measure import file_counts, parse_show, show
 from probe import probe
 from verify import options
 
@@ -34,6 +34,31 @@ class Accounting(unittest.TestCase):
         self.assertEqual(result['excluded_nonproduction_lines'], [3])
         with self.assertRaisesRegex(Invalid, 'lost production'):
             file_counts(mask, parse_show(header + '    2|      1|fn unused() {}', source)[path])
+
+    def test_llvm_relative_fixture_only_in_test_view(self):
+        with workspace() as tmp:
+            tools = Tools()
+            src = tmp / 'crates/sample/src'
+            src.mkdir(parents=True)
+            fixture = tmp / 'tests/fixtures/sample.rs'
+            fixture.parent.mkdir(parents=True)
+            fixture.write_text('pub fn value() -> bool { true }\n')
+            (src / 'code.rs').write_text('pub fn code(x: bool) -> u8 { if x { 1 } else { 2 } }\n')
+            (src / 'main.rs').write_text(
+                '#[path="../../../tests/fixtures/sample.rs"] mod fixture;\nmod code;\n'
+                'fn main() { assert_eq!(code::code(fixture::value()), 1); }\n')
+            exe = tmp / 'sample'
+            run(tools.rustc, '--crate-name', 'sample', src / 'main.rs', *FLAGS, '-o', exe,
+                cwd=tmp, env=dict(os.environ, RUSTC_BOOTSTRAP='sample'), strict=True)
+            with self.assertRaisesRegex(Invalid, 'unexpected coverage file'):
+                show(tools, [exe], src)
+            view = show(tools, [exe], src, fixtures={fixture})
+            self.assertEqual(set(view), {src / 'code.rs', src / 'main.rs'})
+            self.assertEqual(len(view[src / 'code.rs'].outcomes), 2)
+            with self.assertRaisesRegex(Invalid, 'duplicate'):
+                parse_show(f'{fixture}:\n{fixture}:', src, {fixture})
+            with self.assertRaisesRegex(Invalid, 'empty LLVM export'):
+                parse_show(f'{fixture}:', src, {fixture})
 
     def test_reject_empty_stale_or_external_objects(self):
         with tempfile.TemporaryDirectory() as tmp:
