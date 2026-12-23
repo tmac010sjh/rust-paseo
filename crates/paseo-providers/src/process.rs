@@ -270,7 +270,20 @@ impl PiProcess {
                 self.send(&serde_json::json!({"id":"cancel", "type":"abort"})),
             )
             .await;
-            if let Ok(Ok(status)) = timeout(grace, self.child.wait()).await {
+            // Event forwarding has stopped. A peer may need to flush an in-flight
+            // write before it can finish aborting. Discard bytes without parsing
+            // frames, and never wait for EOF from a descendant holding the pipe.
+            let wait_for_exit = async {
+                let mut sink = tokio::io::sink();
+                let wait = self.child.wait();
+                tokio::pin!(wait);
+                tokio::select! {
+                    biased;
+                    status = &mut wait => status,
+                    _ = tokio::io::copy_buf(&mut self.stdout.reader, &mut sink) => wait.await,
+                }
+            };
+            if let Ok(Ok(status)) = timeout(grace, wait_for_exit).await {
                 self.exit = Some(status);
             }
         }
@@ -525,6 +538,43 @@ mod tests {
             drop(recovered);
             assert_eq!(count(), baseline);
         });
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn abort_drains_a_full_stdout_pipe_before_reaping_the_child() {
+        let home = tempfile::tempdir().unwrap();
+        // The tail cannot fit even in an empty pipe. Do not rely on scheduling
+        // or sleep to reproduce the stalled writer observed during WS rejoin.
+        let peer = r#"
+import fcntl, json, sys
+print('{}', flush=True)
+assert json.loads(input())['type'] == 'abort'
+capacity = fcntl.fcntl(1, fcntl.F_GETPIPE_SZ)
+sys.stdout.buffer.write(b'x' * (capacity + 1))
+sys.stdout.buffer.flush()
+sys.exit(17)
+"#;
+        let launch = PiLaunch {
+            executable: "/usr/bin/python3".into(),
+            args: vec!["-I".into(), "-c".into(), peer.into()],
+            cwd: home.path().into(),
+            env: Default::default(),
+            supervisor: None,
+        };
+        let mut process = PiProcess::spawn(&launch, &ProviderLimits::default()).unwrap();
+        timeout(Duration::from_secs(5), process.next())
+            .await
+            .expect("offline peer did not start")
+            .unwrap()
+            .expect("offline peer exited before readiness");
+        let code = timeout(
+            Duration::from_secs(5),
+            process.shutdown(true, Duration::from_secs(1)),
+        )
+        .await
+        .expect("canceled peer was not reaped");
+        assert_eq!(code, Some(17), "peer could not flush its final output");
     }
 
     #[tokio::test]
