@@ -332,9 +332,9 @@ pub struct PiTurn {
     id: String,
     admission: oneshot::Receiver<Result<Value, ProviderError>>,
     rx: mpsc::Receiver<ProviderEvent>,
-    status: watch::Receiver<Option<TurnStatus>>,
+    terminal: oneshot::Receiver<VecDeque<ProviderEvent>>,
     prompt_identity: watch::Receiver<Option<String>>,
-    terminal_seen: bool,
+    tail: Option<VecDeque<ProviderEvent>>,
     protocol: PiProtocolAdapter,
     protocol_pending: VecDeque<AgentStreamEvent>,
 }
@@ -364,12 +364,17 @@ impl PiTurn {
         if let Some(event) = self.rx.recv().await {
             return Some(event);
         }
-        if self.terminal_seen {
-            return None;
-        }
-        self.terminal_seen = true;
-        let status = self.status.borrow().unwrap_or(TurnStatus::Failed);
-        Some(ProviderEvent::TurnEnd { status })
+        // Active sends the final batch before dropping the last queue sender.
+        // No wait or additional buffer is needed, even for a saturated channel.
+        self.tail
+            .get_or_insert_with(|| {
+                self.terminal.try_recv().unwrap_or_else(|_| {
+                    VecDeque::from([ProviderEvent::TurnEnd {
+                        status: TurnStatus::Failed,
+                    }])
+                })
+            })
+            .pop_front()
     }
     pub async fn recv_protocol_event(&mut self) -> Result<Option<AgentStreamEvent>, ProviderError> {
         loop {
@@ -388,7 +393,7 @@ impl PiTurn {
 struct Active {
     id: String,
     tx: mpsc::Sender<ProviderEvent>,
-    status: watch::Sender<Option<TurnStatus>>,
+    terminal: oneshot::Sender<VecDeque<ProviderEvent>>,
     prompt_identity: watch::Sender<Option<String>>,
     translator: PiEventTranslator,
     queued: VecDeque<ProviderEvent>,
@@ -405,16 +410,17 @@ impl Active {
                 .filter(|e| !matches!(e, ProviderEvent::TurnEnd { .. })),
         );
     }
-    fn fail(&mut self, error: &str) {
+    fn fail(&mut self, end: crate::PiStreamEnd, error: &str) {
         self.queued.extend(
             self.translator
-                .fail(error)
+                .fail_with_stream_end(end, error)
                 .into_iter()
                 .filter(|e| !matches!(e, ProviderEvent::TurnEnd { .. })),
         );
     }
-    fn finish(&self, status: TurnStatus) {
-        self.status.send_replace(Some(status));
+    fn finish(mut self, status: TurnStatus) {
+        self.queued.push_back(ProviderEvent::TurnEnd { status });
+        let _ = self.terminal.send(self.queued);
     }
 }
 
@@ -503,11 +509,12 @@ async fn run(
                 && !(a.interrupted.is_some() && pending.values().any(|p| p.kind == "abort"))
         }) {
             let turn = active.take().unwrap();
-            turn.finish(if turn.interrupted.is_some() {
+            let status = if turn.interrupted.is_some() {
                 TurnStatus::Canceled
             } else {
                 turn.translator.status().unwrap()
-            });
+            };
+            turn.finish(status);
         }
         let deadline = pending
             .values()
@@ -611,7 +618,7 @@ async fn run(
                         if active.is_some() { let _ = reply.send(Err(ProviderError::Rpc("Pi session already has an active turn".into()))); continue; }
                         let turn_id = format!("pi-{}-{sequence}", process.pid());
                         let (tx, rx) = mpsc::channel(limits.event_capacity);
-                        let (status, status_rx) = watch::channel(None);
+                        let (terminal, terminal_rx) = oneshot::channel();
                         let (prompt_identity, prompt_identity_rx) = watch::channel(None);
                         let mut protocol = PiProtocolAdapter::new(attachment_dir.clone());
                         protocol.set_turn_id(turn_id.clone());
@@ -620,12 +627,12 @@ async fn run(
                             provider: "pi".into(), turn_id: turn_id.clone().into(),
                         }));
                         let (ack, admission) = oneshot::channel();
-                        let turn = PiTurn { id: turn_id.clone(), admission, rx, status: status_rx, prompt_identity: prompt_identity_rx, terminal_seen: false, protocol, protocol_pending: VecDeque::from([started]) };
+                        let turn = PiTurn { id: turn_id.clone(), admission, rx, terminal: terminal_rx, prompt_identity: prompt_identity_rx, tail: None, protocol, protocol_pending: VecDeque::from([started]) };
                         let frame = json!({"id":id, "type":"prompt", "message":message, "streamingBehavior":"followUp"});
                         if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
                             let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
                         }
-                        active = Some(Active { id: id.clone(), tx, status, prompt_identity, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None, last_activity: Instant::now() });
+                        active = Some(Active { id: id.clone(), tx, terminal, prompt_identity, translator: PiEventTranslator::default(), queued: VecDeque::new(), interrupted: None, last_activity: Instant::now() });
                         let sent = tokio::select! {
                             biased;
                             _ = stop_signal(&mut stop) => Err(ProviderError::TaskStopped),
@@ -681,7 +688,7 @@ async fn run(
                             if request.kind == "get_state" && let Ok(state) = &result { info.send_replace(RuntimeInfo::from_state(state)); }
                             if request.kind == "prompt" && let Some(turn) = &mut active && turn.id == id {
                                 match &result {
-                                    Err(error) => turn.fail(&error.to_string()),
+                                    Err(error) => turn.fail(crate::PiStreamEnd::PromptRejected, &error.to_string()),
                                     Ok(data) if data["agentInvoked"] == false => { turn.translate(&json!({"type":"agent_end", "messages":[]})); }
                                     _ => {}
                                 }
@@ -732,16 +739,22 @@ async fn run(
     for request in pending.into_values() {
         let _ = request.reply.send(Err(error.clone()));
     }
-    // Publish terminal independently of queue pressure. Buffered content is bounded; try_send
-    // preserves any available room while close/timeout never waits for a slow consumer.
+    // Move the already-buffered final batch out-of-band. try_send used to
+    // silently drop the error after a synthetic result filled the last slot.
     if let Some(mut turn) = active {
         if exit_status == TurnStatus::Failed {
-            turn.fail(&error.to_string());
+            let end = match error {
+                ProviderError::EarlyExit(_) => crate::PiStreamEnd::Eof,
+                _ => crate::PiStreamEnd::StreamError,
+            };
+            turn.fail(end, &error.to_string());
+        } else {
+            // Preserve best-effort delivery and discard excess on cancellation.
+            for event in turn.queued.drain(..) {
+                let _ = turn.tx.try_send(event);
+            }
         }
-        for event in turn.queued {
-            let _ = turn.tx.try_send(event);
-        }
-        turn.status.send_replace(Some(exit_status));
+        turn.finish(exit_status);
     }
     commands.close();
     while let Some(command) = commands.recv().await {

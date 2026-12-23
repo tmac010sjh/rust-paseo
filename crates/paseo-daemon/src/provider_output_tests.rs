@@ -13,6 +13,243 @@ fn tool_output(text: &str) -> Value {
 }
 
 #[tokio::test]
+async fn incomplete_tool_failure_persists_reconciliation_without_archiving_or_restarting() {
+    let (home, timeline) = fixture().await;
+    let token = timeline
+        .begin_run(
+            AGENT,
+            json!({
+                "type":"timeline",
+                "provider":"pi",
+                "turnId":"responses-turn",
+                "item":{"type":"user_message","text":"write a file"}
+            }),
+            "responses-incomplete-tool".into(),
+        )
+        .await
+        .unwrap();
+    let recovery = json!({"phase":"execution_result","streamEnd":"eof","stopReason":"error"});
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_failed","provider":"pi","turnId":"responses-turn",
+                "code":"INCOMPLETE_TOOL_CALL","error":paseo_providers::PiToolRecovery::MESSAGE,
+                "diagnostic":recovery.to_string()}),
+        )
+        .await
+        .unwrap();
+
+    let record = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(record.last_status, "error");
+    assert!(
+        record.archived_at.is_none(),
+        "failed recovery must keep the agent resumable"
+    );
+    assert_eq!(
+        record.metadata["paseo.lastFailure"]["code"],
+        "INCOMPLETE_TOOL_CALL"
+    );
+    assert_eq!(record.metadata["paseo.lastFailure"]["recovery"], recovery);
+    assert!(
+        record.extra["lastError"]
+            .as_str()
+            .unwrap()
+            .contains("INCOMPLETE_TOOL_CALL")
+    );
+    assert_eq!(
+        record.extra["providerRecovery"]["kind"],
+        "incomplete_tool_call"
+    );
+    assert_eq!(record.extra["providerRecovery"]["recoverable"], true);
+    assert_eq!(record.extra["providerRecovery"]["provider"], "pi");
+    assert_eq!(record.extra["providerRecovery"]["turnId"], "responses-turn");
+    assert_eq!(
+        record.extra["providerRecovery"]["executionResult"],
+        "unconfirmed"
+    );
+    assert_eq!(
+        record.extra["providerRecovery"]["retryPolicy"],
+        "manual_reconcile"
+    );
+
+    let reopened = Storage::open(home.path()).await.unwrap();
+    let durable = reopened.agents.get(AGENT).unwrap();
+    assert_eq!(
+        durable.extra["providerRecovery"],
+        record.extra["providerRecovery"]
+    );
+    assert!(durable.archived_at.is_none());
+
+    let manual_token = timeline
+        .begin_run(
+            AGENT,
+            json!({
+                "type":"timeline",
+                "provider":"pi",
+                "turnId":"manual-reconcile-turn",
+                "item":{"type":"user_message","text":"reconcile the write result first"}
+            }),
+            "manual-reconcile-next-run".into(),
+        )
+        .await
+        .unwrap();
+    let after_new_run = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(
+        after_new_run.extra["providerRecovery"], durable.extra["providerRecovery"],
+        "starting another run must not discard an unconfirmed write outcome"
+    );
+
+    // A later non-tool provider failure is a different class and must not carry
+    // the old manual reconciliation instruction forward.
+    timeline
+        .finish_run(
+            AGENT,
+            manual_token,
+            json!({
+                "type":"turn_failed",
+                "provider":"pi",
+                "error":"provider protocol rejected the next request; code=INCOMPLETE_TOOL_CALL; phase=execution_result; PRIVATE"
+            }),
+        )
+        .await
+        .unwrap();
+    let ordinary = timeline.storage.agents.get(AGENT).unwrap();
+    assert!(!ordinary.extra.contains_key("providerRecovery"));
+    assert_eq!(
+        ordinary.metadata["paseo.lastFailure"]["code"],
+        "PROVIDER_PROTOCOL_ERROR"
+    );
+    assert!(!ordinary.extra["lastError"].to_string().contains("PRIVATE"));
+}
+
+/// Exercise actual subprocess EOF through provider runs, durable state and resume.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_truncated_tool_eof_preserves_agent_and_resumes_without_write_replay() {
+    for phase in ["arguments", "tool_call_completion", "execution_result"] {
+        let home = tempfile::tempdir().unwrap();
+        let binary = home.path().join("pi-incomplete-peer");
+        tokio::fs::write(
+            &binary,
+            include_bytes!("../tests/fixtures/pi_incomplete_tool.py"),
+        )
+        .await
+        .unwrap();
+        tokio::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))
+            .await
+            .unwrap();
+        let marker = home.path().join("write-count");
+        let config = ProviderLaunchConfig {
+            pi: binary,
+            env: [("OFFLINE_WRITE_MARKER".into(), marker.display().to_string())].into(),
+            startup_timeout: Duration::from_secs(5),
+            shutdown_timeout: Duration::from_millis(50),
+            ..Default::default()
+        };
+        let dispatcher = SessionDispatcher::open_with_providers(home.path(), config)
+            .await
+            .unwrap();
+        let created = dispatcher
+            .dispatch(json!({
+                "type":"agent.create.request", "requestId":"create", "agentId":AGENT,
+                "config":{"provider":"pi", "cwd":home.path()}
+            }))
+            .await;
+        assert_eq!(created["type"], "agent.create.response", "{created}");
+        let timeline = dispatcher.timeline_for_test();
+        let mut resume = None;
+        for (index, prompt) in [phase, "reconciled"].into_iter().enumerate() {
+            let mut live = timeline.subscribe(AGENT, None).await.unwrap();
+            let response = dispatcher
+                .dispatch(json!({
+                    "type":"send_agent_message_request", "requestId":format!("send-{index}"),
+                    "agentId":AGENT, "messageId":format!("message-{index}"), "text":prompt
+                }))
+                .await;
+            assert_eq!(response["payload"]["accepted"], true, "{response}");
+            let terminal = timeout(Duration::from_secs(15), async {
+                loop {
+                    let wire = live.recv().await.unwrap();
+                    let event = wire["payload"]["event"].clone();
+                    if matches!(
+                        event["type"].as_str(),
+                        Some("turn_failed" | "turn_completed" | "turn_canceled")
+                    ) {
+                        break event;
+                    }
+                }
+            })
+            .await
+            .expect("EOF and explicit followup must both settle");
+            let expected = if index == 0 {
+                "turn_failed"
+            } else {
+                "turn_completed"
+            };
+            assert_eq!(terminal["type"], expected, "{phase}: {terminal}");
+            timeout(Duration::from_secs(5), async {
+                while dispatcher.manager().get(AGENT).await.unwrap().phase
+                    == crate::manager::AgentPhase::Running
+                {
+                    sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let record = timeline.storage.agents.get(AGENT).unwrap();
+            assert!(record.archived_at.is_none());
+            let native = record.extra["providerResume"].clone();
+            assert!(native["native_id"].is_string(), "{record:?}");
+            assert_eq!(resume.get_or_insert_with(|| native.clone()), &native);
+            if index == 0 {
+                let recovery = &record.extra["providerRecovery"];
+                assert_eq!(recovery["phase"], phase, "{recovery}");
+                assert_eq!(terminal["code"], "INCOMPLETE_TOOL_CALL");
+                assert_eq!(recovery["streamEnd"], "eof");
+                assert_eq!(recovery["turnId"], terminal["turnId"]);
+                assert_eq!(
+                    record.metadata["paseo.lastFailure"]["code"],
+                    "INCOMPLETE_TOOL_CALL"
+                );
+                for diagnostic in [&terminal, recovery, &record.metadata["paseo.lastFailure"]] {
+                    let serialized = diagnostic.to_string();
+                    for forbidden in [
+                        "call-write",
+                        "out.txt",
+                        "PRIVATE",
+                        "Responses stream truncated",
+                    ] {
+                        assert!(!serialized.contains(forbidden));
+                    }
+                }
+                assert_eq!(recovery["stopReason"], "error");
+                assert_eq!(recovery["retryPolicy"], "manual_reconcile");
+                assert_eq!(recovery["executionResult"], "unconfirmed");
+                let reopened = Storage::open(home.path()).await.unwrap();
+                assert_eq!(
+                    reopened.agents.get(AGENT).unwrap().extra["providerRecovery"],
+                    *recovery
+                );
+            } else {
+                assert_eq!(record.last_status, "idle");
+                assert!(!record.extra.contains_key("providerRecovery"));
+            }
+        }
+        dispatcher.shutdown().await;
+        let writes = tokio::fs::read_to_string(marker).await.unwrap_or_default();
+        assert_eq!(
+            writes.lines().count(),
+            usize::from(phase == "execution_result"),
+            "explicit reconciliation must not replay the uncertain write"
+        );
+        let reopened = Storage::open(home.path()).await.unwrap();
+        let record = reopened.agents.get(AGENT).unwrap();
+        assert_eq!(record.last_status, "idle");
+        assert!(record.archived_at.is_none());
+    }
+}
+
+#[tokio::test]
 async fn provider_output_admission_keeps_schema_size_and_run_fences() {
     assert_admission_invariants().await;
 }

@@ -216,6 +216,56 @@ fn dispatched_timeline_payloads_pass_the_complete_wire_schema() {
 }
 
 #[test]
+fn incomplete_tool_failure_has_typed_diagnostic_but_generic_failure_does_not() {
+    let recovery = paseo_providers::PiToolRecovery {
+        phase: paseo_providers::PiToolPhase::ExecutionResult,
+        stream_end: paseo_providers::PiStreamEnd::Eof,
+        stop_reason: paseo_providers::PiStopReason::Error,
+    };
+
+    let mut incomplete = PiProtocolAdapter::default();
+    assert!(
+        incomplete
+            .translate(ProviderEvent::IncompleteToolCall { recovery })
+            .unwrap()
+            .is_none()
+    );
+    let failed = incomplete
+        .translate(ProviderEvent::TurnEnd {
+            status: TurnStatus::Failed,
+        })
+        .unwrap()
+        .unwrap();
+    let failed = serde_json::to_value(failed).unwrap();
+    assert_eq!(failed["type"], "turn_failed");
+    assert_eq!(failed["code"], "INCOMPLETE_TOOL_CALL");
+    assert_eq!(
+        serde_json::from_str::<Value>(failed["diagnostic"].as_str().unwrap()).unwrap(),
+        serde_json::json!(recovery)
+    );
+    assert_eq!(failed["error"], paseo_providers::PiToolRecovery::MESSAGE);
+
+    let mut generic = PiProtocolAdapter::default();
+    assert!(
+        generic
+            .translate(ProviderEvent::Error {
+                message: "code=INCOMPLETE_TOOL_CALL; phase=execution_result".into(),
+            })
+            .unwrap()
+            .is_none()
+    );
+    let failed = generic
+        .translate(ProviderEvent::TurnEnd {
+            status: TurnStatus::Failed,
+        })
+        .unwrap()
+        .unwrap();
+    let failed = serde_json::to_value(failed).unwrap();
+    assert!(failed.get("code").is_none_or(Value::is_null));
+    assert!(failed.get("diagnostic").is_none_or(Value::is_null));
+}
+
+#[test]
 fn typed_pi_tool_details_preserve_nulls_alias_precedence_and_opaque_values() {
     fn finish(name: &str, args: Value, result: Value, is_error: bool) -> Value {
         let mut adapter = PiProtocolAdapter::default();

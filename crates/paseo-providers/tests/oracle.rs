@@ -227,6 +227,9 @@ fn stream_semantics_and_retry_boundaries_match_node_oracle() {
                 }
                 ProviderEvent::ToolUpdate { .. } => continue,
                 ProviderEvent::MessageStart { .. } | ProviderEvent::TurnEnd { .. } => continue,
+                ProviderEvent::IncompleteToolCall { .. } => {
+                    panic!("complete fixture misclassified")
+                }
                 ProviderEvent::Error { message } => panic!("unexpected fixture error: {message}"),
             };
             if (row["type"] == "text" || row["type"] == "thinking")

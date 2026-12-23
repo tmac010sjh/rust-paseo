@@ -1,9 +1,11 @@
 //! Stateful normalization shared by JSON print mode and RPC mode.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+
+mod tool_calls;
 
 use serde_json::Value;
 
-use crate::{ProviderEvent, TurnStatus};
+use crate::{PiStopReason, PiStreamEnd, PiToolRecovery, ProviderEvent, TurnStatus};
 
 #[cfg(test)]
 #[path = "pi_upstream_error_tests.rs"]
@@ -12,8 +14,8 @@ mod upstream_error_tests;
 #[derive(Default)]
 pub struct PiEventTranslator {
     emitted_bytes: HashMap<(usize, bool), usize>,
-    tool_calls: HashSet<String>,
-    tool_results: HashSet<String>,
+    tools: tool_calls::ToolCalls,
+    stop_reason: PiStopReason,
     pending_error: Option<String>,
     pending_canceled: bool,
     terminal: Option<TurnStatus>,
@@ -50,6 +52,7 @@ impl PiEventTranslator {
                     return out;
                 }
                 let event = &frame["assistantMessageEvent"];
+                self.tools.update(event, &mut out);
                 let thinking = event["type"] == "thinking_delta";
                 if (thinking || event["type"] == "text_delta")
                     && let Some(delta) = event["delta"].as_str().filter(|d| !d.is_empty())
@@ -73,30 +76,28 @@ impl PiEventTranslator {
                                 out.push(content_event(index, thinking, tail));
                                 *received = text.len();
                             }
-                        } else if part["type"] == "toolCall" {
-                            self.tool_call(
-                                &part["id"],
-                                &part["name"],
-                                &part["arguments"],
-                                &mut out,
-                            );
+                        } else if part["type"] == "toolCall"
+                            && let (Some(id), Some(name)) =
+                                (part["id"].as_str(), part["name"].as_str())
+                        {
+                            self.tools
+                                .message_call(id, name, part.get("arguments"), &mut out);
                         }
                     }
                 }
                 self.observe_terminal_message(message);
             }
+            "message_end" => self.tools.message_result(&frame["message"], &mut out),
             "tool_execution_start" => {
-                self.tool_call(
-                    &frame["toolCallId"],
-                    &frame["toolName"],
-                    &frame["args"],
-                    &mut out,
-                );
+                if let (Some(id), Some(name)) =
+                    (frame["toolCallId"].as_str(), frame["toolName"].as_str())
+                {
+                    self.tools.start(id, name, &frame["args"], &mut out);
+                }
             }
             "tool_execution_update" => {
                 if let Some(id) = frame["toolCallId"].as_str()
-                    && self.tool_calls.contains(id)
-                    && !self.tool_results.contains(id)
+                    && self.tools.has_call(id)
                 {
                     out.push(ProviderEvent::ToolUpdate {
                         call_id: id.into(),
@@ -107,7 +108,8 @@ impl PiEventTranslator {
             "tool_execution_end" => {
                 if let (Some(id), Some(name)) =
                     (frame["toolCallId"].as_str(), frame["toolName"].as_str())
-                    && self.tool_results.insert(id.into())
+                    && frame.get("result").is_some()
+                    && self.tools.finish(id)
                 {
                     out.push(ProviderEvent::ToolResult {
                         call_id: id.into(),
@@ -125,10 +127,14 @@ impl PiEventTranslator {
                     self.pending_error = None;
                     self.pending_canceled = false;
                 }
-                if let Some(messages) = frame["messages"].as_array()
-                    && let Some(message) = messages.iter().rev().find(|m| m["role"] == "assistant")
-                {
-                    self.observe_terminal_message(message);
+                if let Some(messages) = frame["messages"].as_array() {
+                    for message in messages {
+                        self.tools.message_result(message, &mut out);
+                    }
+                    if let Some(message) = messages.iter().rev().find(|m| m["role"] == "assistant")
+                    {
+                        self.observe_terminal_message(message);
+                    }
                 }
                 if frame.get("willRetry").is_none() {
                     out.extend(self.complete());
@@ -136,7 +142,9 @@ impl PiEventTranslator {
             }
             "agent_settled" => out.extend(self.complete()),
             "auto_retry_start" => {
-                // A new attempt must not inherit the previous attempt's failure.
+                // A retry can discard incomplete arguments, not side-effect evidence.
+                self.stop_reason = PiStopReason::Unknown;
+                self.tools.retry();
                 self.pending_error = None;
                 self.pending_canceled = false;
             }
@@ -158,18 +166,45 @@ impl PiEventTranslator {
     }
 
     pub fn fail(&mut self, message: impl Into<String>) -> Vec<ProviderEvent> {
+        self.fail_with_stream_end(PiStreamEnd::ProviderError, message)
+    }
+
+    pub fn fail_with_stream_end(
+        &mut self,
+        stream_end: PiStreamEnd,
+        message: impl Into<String>,
+    ) -> Vec<ProviderEvent> {
         if self.terminal.is_some() {
             return vec![];
         }
         self.terminal = Some(TurnStatus::Failed);
-        vec![
-            ProviderEvent::Error {
-                message: message.into(),
-            },
-            ProviderEvent::TurnEnd {
-                status: TurnStatus::Failed,
-            },
-        ]
+        let message = message.into();
+        let headline = self.pending_error.as_deref().unwrap_or(&message);
+        let mut out = vec![];
+        if let Some(phase) = self.tools.phase(headline) {
+            let stop_reason = if self.stop_reason == PiStopReason::Unknown
+                && (headline.ends_with(" (stopReason=erro)")
+                    || headline.ends_with(" (stopReason=error)"))
+            {
+                PiStopReason::Error
+            } else {
+                self.stop_reason
+            };
+            out = self.tools.drain_executing();
+            out.push(ProviderEvent::IncompleteToolCall {
+                recovery: PiToolRecovery {
+                    phase,
+                    stream_end,
+                    stop_reason,
+                },
+            });
+        } else {
+            out.push(ProviderEvent::Error { message });
+        }
+        out.push(ProviderEvent::TurnEnd {
+            status: TurnStatus::Failed,
+        });
+        out
     }
 
     pub fn cancel(&mut self) -> Vec<ProviderEvent> {
@@ -183,11 +218,14 @@ impl PiEventTranslator {
     }
 
     fn complete(&mut self) -> Vec<ProviderEvent> {
-        if let Some(error) = self.pending_error.take() {
-            return self.fail(error);
-        }
         if self.pending_canceled {
             return self.cancel();
+        }
+        if let Some(error) = self.pending_error.take() {
+            return self.fail_with_stream_end(PiStreamEnd::TerminalEvent, error);
+        }
+        if self.tools.phase("").is_some() {
+            return self.fail_with_stream_end(PiStreamEnd::TerminalEvent, "");
         }
         self.terminal = Some(TurnStatus::Completed);
         vec![ProviderEvent::TurnEnd {
@@ -196,6 +234,13 @@ impl PiEventTranslator {
     }
 
     fn observe_terminal_message(&mut self, message: &Value) {
+        self.stop_reason = match message["stopReason"].as_str() {
+            Some("erro" | "error") => PiStopReason::Error,
+            Some("toolUse") => PiStopReason::ToolUse,
+            Some("stop") => PiStopReason::Stop,
+            Some("length") => PiStopReason::Length,
+            _ => PiStopReason::Unknown,
+        };
         self.pending_canceled = message["stopReason"]
             .as_str()
             .is_some_and(|s| s.eq_ignore_ascii_case("aborted"));
@@ -204,18 +249,6 @@ impl PiEventTranslator {
             .is_some_and(|error| !error.trim().is_empty())
         {
             self.pending_error = Some(format_pi_error(message));
-        }
-    }
-
-    fn tool_call(&mut self, id: &Value, name: &Value, args: &Value, out: &mut Vec<ProviderEvent>) {
-        if let (Some(id), Some(name)) = (id.as_str(), name.as_str())
-            && self.tool_calls.insert(id.into())
-        {
-            out.push(ProviderEvent::ToolCall {
-                call_id: id.into(),
-                name: name.into(),
-                arguments: args.clone(),
-            });
         }
     }
 }

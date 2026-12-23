@@ -392,6 +392,26 @@ async fn protocol_stream_contains_turn_id_and_official_tool_updates() {
 }
 
 #[tokio::test]
+async fn eof_with_a_full_queue_preserves_the_failed_tool_and_diagnostic() {
+    let h = Harness::new("missing_write_result", 1);
+    let mut session = h.provider.open_session(h.config.clone()).await.unwrap();
+    let mut turn = session.send("write once").await.unwrap();
+    turn.wait_started().await.unwrap();
+    // Do not drain until the peer and actor have exited. No cleanup wait can
+    // depend on a free channel slot.
+    stopped(session.pid()).await;
+    let events = collect(&mut turn).await;
+    assert!(matches!(events.as_slice(), [
+        ProviderEvent::ToolCall{..},
+        ProviderEvent::ToolResult{is_error:true,..},
+        ProviderEvent::IncompleteToolCall{recovery},
+        ProviderEvent::TurnEnd{status:TurnStatus::Failed}
+    ] if recovery.phase == paseo_providers::PiToolPhase::ExecutionResult
+       && recovery.stream_end == paseo_providers::PiStreamEnd::Eof));
+    session.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn saturated_queue_close_drop_and_abandoned_turn_always_reclaim() {
     for action in ["close", "drop owner", "drop turn"] {
         let h = Harness::new("flood", 1);

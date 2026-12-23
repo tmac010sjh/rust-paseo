@@ -295,7 +295,10 @@ async fn drive(
             let events = match frame {
                 Ok(Some(frame)) if frame["type"] == "response" => {
                     if frame["id"] == "prompt" && frame["success"] == false {
-                        translator.fail(frame["error"].as_str().unwrap_or("Pi prompt rejected"))
+                        translator.fail_with_stream_end(
+                            crate::PiStreamEnd::PromptRejected,
+                            frame["error"].as_str().unwrap_or("Pi prompt rejected"),
+                        )
                     } else {
                         vec![]
                     }
@@ -308,10 +311,12 @@ async fn drive(
                     }
                     translator.translate(&frame)
                 }
-                Ok(None) => {
-                    translator.fail(ProviderError::EarlyExit(process.exit_code()).to_string())
-                }
-                Err(error) => translator.fail(error.to_string()),
+                Ok(None) => translator.fail_with_stream_end(
+                    crate::PiStreamEnd::Eof,
+                    ProviderError::EarlyExit(process.exit_code()).to_string(),
+                ),
+                Err(error) => translator
+                    .fail_with_stream_end(crate::PiStreamEnd::StreamError, error.to_string()),
             };
             if !emit(&tx, &mut cancel, events).await {
                 abort = true;

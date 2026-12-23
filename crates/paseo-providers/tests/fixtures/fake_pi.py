@@ -52,6 +52,16 @@ def response(command, data=None, error=None):
 
 def prompt(message):
     record(os.environ.get("FAKE_PROMPT_LOG"), message)
+    if case == "responses_truncated":
+        send({"type": "agent_end", "willRetry": False, "messages": [{
+            "role": "assistant", "stopReason": "error", "content": [],
+            "errorMessage": "OpenAI Responses stream completed with an unfinished tool call: write (call_responses|fc_1)",
+        }]})
+        sys.exit(0)
+    if case == "missing_write_result":
+        send({"type": "tool_execution_start", "toolCallId": "call-write",
+              "toolName": "write", "args": {}})
+        sys.exit(0)
     if case == "truncated_tool_call":
         # A valid JSON prefix that stops inside tool arguments is not a complete
         # Pi JSONL event. The adapter must fail closed instead of publishing a

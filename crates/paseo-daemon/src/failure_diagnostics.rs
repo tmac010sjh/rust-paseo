@@ -8,6 +8,7 @@ pub(crate) const METADATA_KEY: &str = "paseo.lastFailure";
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum FailureCode {
+    IncompleteToolCall,
     ProviderExited,
     ProviderProtocolError,
     ProviderRateLimited,
@@ -79,6 +80,8 @@ pub(crate) struct FailureDiagnostic {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<paseo_providers::PiToolRecovery>,
     #[serde(flatten)]
     worker_idle: Option<Box<WorkerIdle>>,
 }
@@ -98,7 +101,22 @@ impl FailureDiagnostic {
         let exit_code = exit_code(&lower);
         let startup = startup_summary(raw);
         let worker_idle = WorkerIdle::from_terminal(id, turn_id, event).map(Box::new);
-        let code = if worker_idle.is_some() {
+        // A provider-supplied prose error is never a recovery instruction.
+        let recovery = if provider == "pi"
+            && event["provider"] == "pi"
+            && event["code"] == paseo_providers::PiToolRecovery::CODE
+            && event["error"] == paseo_providers::PiToolRecovery::MESSAGE
+        {
+            event["diagnostic"]
+                .as_str()
+                .filter(|s| s.trim_start().starts_with('{'))
+                .and_then(|s| serde_json::from_str(s).ok())
+        } else {
+            None
+        };
+        let code = if recovery.is_some() {
+            FailureCode::IncompleteToolCall
+        } else if worker_idle.is_some() {
             FailureCode::WorkerLivenessTimeout
         } else if startup.is_some() {
             FailureCode::ProviderStartupFailed
@@ -149,6 +167,7 @@ impl FailureDiagnostic {
             FailureCode::ProviderTurnFailed
         };
         let message = match code {
+            FailureCode::IncompleteToolCall => paseo_providers::PiToolRecovery::MESSAGE,
             // Preserve recognized upstream attribution using constants, never
             // provider-controlled JSON, partial output, model names or headers.
             FailureCode::ProviderRateLimited
@@ -213,6 +232,7 @@ impl FailureDiagnostic {
                     None => message.into(),
                 }),
             exit_code,
+            recovery,
             worker_idle,
         }
     }
@@ -327,6 +347,30 @@ mod tests {
             assert_eq!(failure.code, FailureCode::ProviderExited);
             assert_eq!(failure.exit_code, code, "{raw}");
             assert!(!json!(failure).to_string().contains("secret"));
+        }
+    }
+
+    #[test]
+    fn tool_recovery_requires_a_closed_pi_diagnostic() {
+        use paseo_providers::PiToolRecovery;
+        let diagnostic = json!({"phase":"arguments","streamEnd":"eof","stopReason":"error"});
+        let event = json!({"provider":"pi","code":PiToolRecovery::CODE,"error":PiToolRecovery::MESSAGE,"diagnostic":diagnostic.to_string()});
+        let classify = |provider: &str, event: &Value| {
+            FailureDiagnostic::from_terminal("agent", provider, Some("turn"), event)
+        };
+        assert!(classify("pi", &event).recovery.is_some());
+        assert!(classify("codex", &event).recovery.is_none());
+        for (key, value) in [
+            ("provider", json!("codex")), ("code", Value::Null), ("error", json!("fake")),
+            ("diagnostic", json!(json!({"phase":"arguments","streamEnd":"eof"}).to_string())),
+            ("diagnostic", json!(json!(["arguments","eof","error"]).to_string())),
+            ("diagnostic", json!(json!({"phase":"arguments","streamEnd":"eof","stopReason":"error","raw":"PRIVATE"}).to_string())),
+        ] {
+            let mut altered = event.clone();
+            altered[key] = value;
+            let failure = classify("pi", &altered);
+            assert!(failure.recovery.is_none());
+            assert!(!json!(failure).to_string().contains("PRIVATE"));
         }
     }
 

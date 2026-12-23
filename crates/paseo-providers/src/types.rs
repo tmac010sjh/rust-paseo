@@ -215,6 +215,49 @@ pub enum TurnStatus {
     Canceled,
 }
 
+/// Only closed sets of labels cross the provider/daemon diagnostic boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PiToolRecovery {
+    pub phase: PiToolPhase,
+    pub stream_end: PiStreamEnd,
+    pub stop_reason: PiStopReason,
+}
+
+impl PiToolRecovery {
+    pub const CODE: &str = "INCOMPLETE_TOOL_CALL";
+    pub const MESSAGE: &str = "Pi tool call incomplete; verify the effect manually before retrying";
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PiToolPhase {
+    Arguments,
+    ToolCallCompletion,
+    ExecutionResult,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PiStreamEnd {
+    Eof,
+    StreamError,
+    ProviderError,
+    PromptRejected,
+    TerminalEvent,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PiStopReason {
+    #[default]
+    Unknown,
+    Error,
+    ToolUse,
+    Stop,
+    Length,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ProviderEvent {
@@ -247,6 +290,9 @@ pub enum ProviderEvent {
     },
     Error {
         message: String,
+    },
+    IncompleteToolCall {
+        recovery: PiToolRecovery,
     },
     TurnEnd {
         status: TurnStatus,

@@ -155,6 +155,35 @@ async fn assert_stopped(pid: u32) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn truncated_openai_responses_call_becomes_failed_not_silent_or_replayed() {
+    let h = Harness::new("responses_truncated");
+    let mut session = h.provider().start_session(h.config.clone()).await.unwrap();
+    let events = collect(&mut session).await;
+    terminal(&events, TurnStatus::Failed);
+
+    assert!(
+        matches!(events[0],ProviderEvent::IncompleteToolCall { recovery }
+        if recovery.phase == paseo_providers::PiToolPhase::ToolCallCompletion
+        && recovery.stop_reason == paseo_providers::PiStopReason::Error
+        && recovery.stream_end == paseo_providers::PiStreamEnd::Eof)
+    );
+    assert!(
+        !serde_json::to_string(&events)
+            .unwrap()
+            .contains("call_responses")
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, ProviderEvent::ToolResult { .. }))
+            .count(),
+        0,
+        "the upstream rejected call never reached execution and must not get an orphan result"
+    );
+    assert_eq!(session.wait().await.unwrap().status, TurnStatus::Failed);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rpc_stream_tools_inspect_and_launch_environment() {
     let h = Harness::new("split");
     let provider: Arc<dyn AgentProvider> = Arc::new(h.provider());

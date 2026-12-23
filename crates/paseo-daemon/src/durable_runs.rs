@@ -247,6 +247,22 @@ async fn status_with_failure(
                 let _ =
                     crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
             }
+            if let Some((failure, recovery)) =
+                failure.as_ref().and_then(|f| f.recovery.map(|r| (f, r)))
+            {
+                record.extra.insert(
+                    "providerRecovery".into(),
+                    json!({
+                        "kind":"incomplete_tool_call", "provider":"pi", "turnId":failure.turn_id,
+                        "phase":recovery.phase, "streamEnd":recovery.stream_end,
+                        "stopReason":recovery.stop_reason, "executionResult":"unconfirmed",
+                        "retryPolicy":"manual_reconcile", "recoverable":true
+                    }),
+                );
+            } else if matches!(status, "idle" | "error") {
+                // Starting the next turn is not evidence of reconciliation.
+                record.extra.remove("providerRecovery");
+            }
             if let Some(failure) = &failure {
                 record
                     .extra

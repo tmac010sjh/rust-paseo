@@ -1869,6 +1869,7 @@ impl SessionDispatcher {
             "internal",
             "background",
             "lastError",
+            "providerRecovery",
             "runtimeInfo",
             "requiresAttention",
             "attentionReason",

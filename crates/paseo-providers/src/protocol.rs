@@ -16,6 +16,7 @@ use crate::{
 pub struct PiProtocolAdapter {
     calls: HashMap<String, (String, Value)>,
     pending_error: Option<String>,
+    pending_recovery: Option<crate::PiToolRecovery>,
     attachment_dir: Option<PathBuf>,
     turn_id: Option<String>,
     message_id: Option<String>,
@@ -128,13 +129,20 @@ impl PiProtocolAdapter {
                 };
                 Some(self.timeline(tool_item(call_id, name, detail, outcome)))
             }
+            ProviderEvent::IncompleteToolCall { recovery } => {
+                self.pending_error = Some(crate::PiToolRecovery::MESSAGE.into());
+                self.pending_recovery = Some(recovery);
+                None
+            }
             ProviderEvent::Error { message } => {
+                self.pending_recovery = None;
                 self.pending_error = Some(message);
                 None
             }
             ProviderEvent::TurnEnd { status } => {
                 self.calls.clear();
                 let error = self.pending_error.take();
+                let recovery = self.pending_recovery.take();
                 let turn_id = optional(self.turn_id.clone());
                 Some(match status {
                     TurnStatus::Completed => AgentStreamEvent::TurnCompleted(Box::new(
@@ -153,8 +161,10 @@ impl PiProtocolAdapter {
                             provider: "pi".into(),
                             turn_id,
                             error: error.unwrap_or_else(|| "Pi request failed".into()),
-                            code: Optional::Missing,
-                            diagnostic: Optional::Missing,
+                            code: optional(recovery.map(|_| crate::PiToolRecovery::CODE.into())),
+                            diagnostic: optional(recovery.map(|r| {
+                                serde_json::to_string(&r).expect("closed tool diagnostic")
+                            })),
                         }))
                     }
                     TurnStatus::Canceled => AgentStreamEvent::TurnCanceled(Box::new(
