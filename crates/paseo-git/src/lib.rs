@@ -10,6 +10,7 @@ mod change_request;
 mod parse;
 mod runner;
 mod stash;
+mod stash_save;
 mod types;
 
 pub use stash::StashEntry;

@@ -122,7 +122,7 @@ impl<'a> View<'a> {
     }
 }
 
-async fn exercise_pair(service: &GitService, git: &mut Git, common: &Path, pair: &[PathBuf]) {
+async fn exercise_pair(service: &GitService, git: &mut Git, common: &Path, pair: &[PathBuf; 2]) {
     let mut left = View::open(service, git, &pair[0], common).await;
     let mut right = View::open(service, git, &pair[1], common).await;
     assert_ne!(left.merge_head, right.merge_head);
@@ -195,7 +195,9 @@ async fn matrix(count: usize) {
         .await;
         roots.push(root);
     }
-    for pair in roots.chunks_exact(2) {
+    let (pairs, remainder) = roots.as_chunks::<2>();
+    assert!(remainder.is_empty(), "every linked tree must have a peer");
+    for pair in pairs {
         exercise_pair(&service, &mut git, &common, pair).await;
     }
     let metrics = service.metrics();
