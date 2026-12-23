@@ -184,6 +184,87 @@ async fn pipelined_listings_are_correlated_and_refresh_after_rename_and_rebuild(
     client.stop().await;
 }
 
+#[tokio::test]
+async fn list_preserves_enumerator_metadata_and_order_at_millisecond_boundaries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("workspace");
+    let home = tmp.path().join("daemon");
+    let base = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    // Rounding can split a tie or create one. Keep each pair on disk for the
+    // optional same-tree upstream comparison after the WS session closes.
+    let cases = [
+        ("whole", [0, 125_000]),
+        ("split", [250, 750]),
+        ("tie", [750, 1_250]),
+    ];
+    let mut client = Client::start(&home, true).await;
+    let mut listings = Vec::with_capacity(cases.len());
+    for (path, offsets) in cases {
+        let dir = root.join(path);
+        fs::create_dir_all(&dir).unwrap();
+        for (name, micros) in ["a", "b"].into_iter().zip(offsets) {
+            let file = fs::File::create(dir.join(name)).unwrap();
+            let stamp = base + Duration::from_micros(micros);
+            file.set_modified(stamp).unwrap();
+            assert_eq!(file.metadata().unwrap().modified().unwrap(), stamp);
+        }
+        let expected =
+            paseo_daemon::folder_list::list_directory(root.to_str().unwrap(), Some(path), |p| {
+                p.starts_with(&home)
+            })
+            .await
+            .unwrap();
+        let mut response = client.list(&root, path, path).await;
+        assert_eq!(response["error"], Value::Null);
+        assert_eq!(response["directory"], json!(expected), "{path}");
+        listings.push(response["directory"].take());
+    }
+    client.stop().await;
+    assert_eq!(
+        listings[0]["entries"],
+        json!([
+            {"name":"b", "path":"whole/b", "kind":"file", "size":0, "modifiedAt":"2023-11-14T22:13:20.125Z"},
+            {"name":"a", "path":"whole/a", "kind":"file", "size":0, "modifiedAt":"2023-11-14T22:13:20.000Z"}
+        ])
+    );
+
+    // Same opt-in oracle as folder_list's offline tests. Compare all three
+    // listings at once so a mismatch in the first pair cannot mask the second.
+    if let Some(service) = std::env::var_os("PASEO_FOLDER_LIST_ORACLE") {
+        let output = tokio::process::Command::new("node")
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", tmp.path())
+            .env("PASEO_HOME", &home)
+            .current_dir(&root)
+            .kill_on_drop(true)
+            .args([
+                "--input-type=module",
+                "-e",
+                r#"
+                const { listDirectoryEntries } = await import(process.argv[1]);
+                const root = process.cwd();
+                const results = [];
+                for (const relativePath of process.argv.slice(2)) {
+                    results.push(await listDirectoryEntries({root, relativePath}));
+                }
+                console.log(JSON.stringify(results));
+            "#,
+                "--",
+            ])
+            .arg(service)
+            .args(cases.map(|(path, _)| path))
+            .output();
+        let output = timeout(Duration::from_secs(10), output)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(output.status.success(), "Node directory oracle failed");
+        let upstream: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(listings, upstream, "WS vs v0.21 listDirectoryEntries");
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn outside_links_and_daemon_state_are_hidden_and_not_listable() {
@@ -219,6 +300,49 @@ async fn outside_links_and_daemon_state_are_hidden_and_not_listable() {
             error["error"],
             "Access to Paseo daemon state is not allowed"
         );
+    }
+    client.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn retargeted_link_is_rechecked_for_both_parent_and_child_requests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("workspace");
+    // Keep state inside the workspace so the second denial must come from
+    // the daemon-state policy, not just the workspace boundary.
+    let home = root.join(".daemon");
+    let visible = root.join("visible");
+    let outside = tmp.path().join("outside");
+    for target in [&visible, &outside, &home] {
+        fs::create_dir_all(target.join("item")).unwrap();
+    }
+    fs::create_dir(root.join("links")).unwrap();
+    let link = root.join("links/current");
+    let mut client = Client::start(&home, true).await;
+    for target in [&visible, &outside, &home, &visible] {
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        let parent = client.list(&root, "links", "parent").await;
+        let child = client.list(&root, "links/current", "child").await;
+        let entries = parent["directory"]["entries"].as_array().unwrap();
+        if target == &visible {
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0]["path"], "links/current");
+            assert_eq!(
+                child["directory"]["entries"][0]["path"],
+                "links/current/item"
+            );
+        } else {
+            assert!(entries.is_empty());
+            let expected = if target == &outside {
+                "Access outside of workspace is not allowed"
+            } else {
+                "Access to Paseo daemon state is not allowed"
+            };
+            assert_eq!(child["error"], expected);
+            assert!(child["directory"].is_null());
+        }
+        fs::remove_file(&link).unwrap();
     }
     client.stop().await;
 }
