@@ -147,6 +147,99 @@ async fn timeout_kills_process_group_and_releases_permit() {
 }
 
 #[tokio::test]
+async fn huge_binary_diff_is_summarized_without_capturing_binary_payload() {
+    let repo = Repo::new();
+    let mut original = vec![0xA5; 8 * 1024 * 1024];
+    original[0] = 0;
+    repo.write("large-binary.dat", &original);
+    repo.git(["add", "--", "large-binary.dat"]);
+    repo.git(["commit", "-m", "add large binary"]);
+
+    let changed_offset = original.len() / 2;
+    original[changed_offset] ^= 0xFF;
+    repo.write("large-binary.dat", &original);
+    let service = GitService::new(GitServiceOptions {
+        max_output_bytes: 128,
+        ..Default::default()
+    })
+    .unwrap();
+    let diff = service
+        .diff_summary(&repo.path, paseo_git::DiffTarget::WorkingTree)
+        .await
+        .unwrap();
+    assert_eq!(diff.binary_files, 1);
+    assert_eq!(diff.files.len(), 1);
+    assert!(diff.files[0].is_binary());
+    assert_eq!(service.metrics().active_commands, 0);
+}
+
+#[tokio::test]
+async fn oversized_diff_summary_fails_closed_instead_of_returning_partial_entries() {
+    let repo = Repo::new();
+    for index in 0..24 {
+        repo.write(format!("changed-file-{index:02}.txt"), "before\n");
+    }
+    repo.git(["add", "--all"]);
+    repo.git(["commit", "-m", "add many tracked files"]);
+    for index in 0..24 {
+        repo.write(format!("changed-file-{index:02}.txt"), "after\n");
+    }
+
+    let service = GitService::new(GitServiceOptions {
+        max_output_bytes: 128,
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(matches!(
+        service
+            .diff_summary(&repo.path, paseo_git::DiffTarget::WorkingTree)
+            .await,
+        Err(GitError::OutputLimit { operation: "diff" })
+    ));
+    assert_eq!(service.metrics().active_commands, 0);
+}
+
+#[tokio::test]
+async fn real_diff_entry_limit_accepts_exact_boundary_and_recovers_after_overflow() {
+    let repo = Repo::new();
+    for index in 0..4097 {
+        repo.write(format!("entry-{index:04}.txt"), "before\n");
+    }
+    repo.git(["add", "--all"]);
+    repo.git(["commit", "-m", "entry limit fixture"]);
+    for index in 0..4096 {
+        repo.write(format!("entry-{index:04}.txt"), "after\n");
+    }
+    let service = GitService::default();
+    let exact = service
+        .diff_summary(&repo.path, paseo_git::DiffTarget::WorkingTree)
+        .await
+        .unwrap();
+    assert_eq!(exact.files.len(), 4096);
+    assert_eq!((exact.additions, exact.deletions), (4096, 4096));
+
+    repo.write("entry-4096.txt", "after\n");
+    service.invalidate(&repo.path).await.unwrap();
+    assert!(matches!(
+        service
+            .diff_summary(&repo.path, paseo_git::DiffTarget::WorkingTree)
+            .await,
+        Err(GitError::OutputLimit { operation: "diff" })
+    ));
+    assert_eq!(service.metrics().active_commands, 0);
+
+    repo.write("entry-4096.txt", "before\n");
+    service.invalidate(&repo.path).await.unwrap();
+    let recovered = service
+        .diff_summary(&repo.path, paseo_git::DiffTarget::WorkingTree)
+        .await
+        .unwrap();
+    assert_eq!(*exact, *recovered);
+    assert!(!std::sync::Arc::ptr_eq(&exact, &recovered));
+    assert_eq!(service.metrics().git_commands, 3);
+}
+
+#[tokio::test]
 async fn oversized_stdout_and_stderr_are_killed_without_caching_partial_success() {
     for (name, body) in [
         ("huge-stdout", "exec yes overflow"),

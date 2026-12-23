@@ -14,15 +14,10 @@ pub struct Repo {
 
 impl Repo {
     pub fn unborn() -> Self {
-        // Keep repository fixtures off the shared build disk where possible.
-        // This also makes the sub-20ms small-repository latency gate reproducible.
-        let mut builder = tempfile::Builder::new();
-        builder.prefix("paseo-git-test-");
-        let temp = if Path::new("/dev/shm").is_dir() {
-            builder.tempdir_in("/dev/shm").unwrap()
-        } else {
-            builder.tempdir().unwrap()
-        };
+        let temp = tempfile::Builder::new()
+            .prefix("paseo-git-test-")
+            .tempdir()
+            .unwrap();
         let path = temp.path().join("仓库 空格\nroot");
         std::fs::create_dir(&path).unwrap();
         let repo = Self { temp, path };

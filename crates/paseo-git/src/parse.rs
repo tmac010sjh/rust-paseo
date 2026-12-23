@@ -262,54 +262,223 @@ impl SplitOnceByte for [u8] {
     }
 }
 
-pub(crate) fn diff(bytes: &[u8]) -> Result<DiffSummary> {
-    let mut summary = DiffSummary::default();
-    let mut records = records("diff", bytes)?.into_iter();
-    while let Some(record) = records.next() {
-        let fields: Vec<_> = record.splitn(3, |b| *b == b'\t').collect();
-        if fields.len() != 3 {
-            return Err(invalid("diff", "expected numstat fields"));
+pub(crate) const MAX_DIFF_ENTRIES: usize = 4096;
+const MAX_DIFF_RECORD_BYTES: usize = 64 * 1024;
+
+/// Incremental `git diff --numstat -z` decoder. Only a record split across reads
+/// is copied; complete records are parsed directly out of the runner's chunk.
+pub(crate) struct DiffParser {
+    summary: DiffSummary,
+    record: Vec<u8>,
+    rename: Option<DiffEntry>,
+    max_entries: usize,
+}
+
+impl DiffParser {
+    pub fn new(max_entries: usize) -> Self {
+        Self {
+            summary: DiffSummary::default(),
+            record: Vec::new(),
+            rename: None,
+            max_entries,
         }
-        let binary = fields[0] == b"-" && fields[1] == b"-";
-        let (additions, deletions) = if binary {
-            summary.binary_files += 1;
+    }
+
+    pub fn push(&mut self, bytes: &[u8]) -> Result<()> {
+        for part in bytes.split_inclusive(|b| *b == 0) {
+            if self.rename.is_none() && self.summary.files.len() == self.max_entries {
+                return Err(GitError::OutputLimit { operation: "diff" });
+            }
+            let complete = part.last() == Some(&0);
+            let part = if complete {
+                &part[..part.len() - 1]
+            } else {
+                part
+            };
+            if part.len() > MAX_DIFF_RECORD_BYTES - self.record.len() {
+                return Err(GitError::OutputLimit { operation: "diff" });
+            }
+            if self.record.is_empty() && complete {
+                self.record(part)?;
+            } else {
+                // Exact growth avoids a near-limit record doubling its backing
+                // allocation beyond the explicit record budget.
+                self.record.reserve_exact(part.len());
+                self.record.extend_from_slice(part);
+                if complete {
+                    let mut record = std::mem::take(&mut self.record);
+                    self.record(&record)?;
+                    record.clear();
+                    self.record = record;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn record(&mut self, record: &[u8]) -> Result<()> {
+        if let Some(mut rename) = self.rename.take() {
+            if rename.original_path.is_none() {
+                rename.original_path = Some(path("diff", record)?);
+                self.rename = Some(rename);
+                return Ok(());
+            }
+            rename.path = path("diff", record)?;
+            return self.entry(rename);
+        }
+        let mut fields = record.splitn(3, |b| *b == b'\t');
+        let (Some(additions), Some(deletions), Some(destination)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            return Err(invalid("diff", "expected numstat fields"));
+        };
+        let (additions, deletions) = if additions == b"-" && deletions == b"-" {
             (None, None)
         } else {
-            let (a, d) = (number("diff", fields[0])?, number("diff", fields[1])?);
-            summary.additions = summary
-                .additions
-                .checked_add(a)
-                .ok_or_else(|| invalid("diff", "total overflow"))?;
-            summary.deletions = summary
-                .deletions
-                .checked_add(d)
-                .ok_or_else(|| invalid("diff", "total overflow"))?;
-            (Some(a), Some(d))
+            (
+                Some(number("diff", additions)?),
+                Some(number("diff", deletions)?),
+            )
         };
-        let (original_path, destination) = if fields[2].is_empty() {
-            let source = records
-                .next()
-                .ok_or_else(|| invalid("diff", "missing rename source"))?;
-            let dest = records
-                .next()
-                .ok_or_else(|| invalid("diff", "missing rename destination"))?;
-            (Some(path("diff", source)?), path("diff", dest)?)
-        } else {
-            (None, path("diff", fields[2])?)
-        };
-        summary.files.push(DiffEntry {
-            path: destination,
-            original_path,
+        let mut entry = DiffEntry {
+            path: PathBuf::new(),
+            original_path: None,
             additions,
             deletions,
-        });
+        };
+        if destination.is_empty() {
+            self.rename = Some(entry);
+            Ok(())
+        } else {
+            entry.path = path("diff", destination)?;
+            self.entry(entry)
+        }
     }
-    Ok(summary)
+
+    fn entry(&mut self, entry: DiffEntry) -> Result<()> {
+        if let (Some(additions), Some(deletions)) = (entry.additions, entry.deletions) {
+            self.summary.additions = self
+                .summary
+                .additions
+                .checked_add(additions)
+                .ok_or_else(|| invalid("diff", "total overflow"))?;
+            self.summary.deletions = self
+                .summary
+                .deletions
+                .checked_add(deletions)
+                .ok_or_else(|| invalid("diff", "total overflow"))?;
+        } else {
+            self.summary.binary_files += 1;
+        }
+        self.summary.files.push(entry);
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<DiffSummary> {
+        if !self.record.is_empty() || self.rename.is_some() {
+            return Err(invalid("diff", "unterminated NUL record or rename"));
+        }
+        Ok(self.summary)
+    }
+}
+
+#[cfg(test)]
+fn diff(bytes: &[u8], max_entries: usize) -> Result<DiffSummary> {
+    let mut parser = DiffParser::new(max_entries);
+    parser.push(bytes)?;
+    parser.finish()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streaming_diff_handles_every_chunk_boundary_and_rename() {
+        let input =
+            "12\t3\t中文\tline\n.txt\0-\t-\timage.bin\00\t1\t\0old\t名\n\0new\n名\t\0".as_bytes();
+        let expected = diff(input, 3).unwrap();
+        assert_eq!(
+            (
+                expected.additions,
+                expected.deletions,
+                expected.binary_files
+            ),
+            (12, 4, 1)
+        );
+        assert_eq!(
+            expected.files[2].original_path.as_deref(),
+            Some(std::path::Path::new("old\t名\n"))
+        );
+        assert_eq!(expected.files[2].path, PathBuf::from("new\n名\t"));
+        for size in 1..=input.len() {
+            let mut parser = DiffParser::new(3);
+            for chunk in input.chunks(size) {
+                parser.push(chunk).unwrap();
+            }
+            assert_eq!(parser.finish().unwrap(), expected, "chunk size {size}");
+        }
+    }
+
+    #[test]
+    fn streaming_diff_record_and_entry_budgets_include_partial_records() {
+        let mut input = b"1\t0\t".to_vec();
+        input.resize(MAX_DIFF_RECORD_BYTES, b'p');
+        input.push(0);
+        let mut parser = DiffParser::new(1);
+        for chunk in input.chunks(8191) {
+            parser.push(chunk).unwrap();
+            assert!(parser.record.capacity() <= MAX_DIFF_RECORD_BYTES);
+        }
+        assert_eq!(parser.finish().unwrap().files.len(), 1);
+        input.insert(input.len() - 1, b'p');
+        let mut parser = DiffParser::new(1);
+        assert!(matches!(
+            parser.push(&input),
+            Err(GitError::OutputLimit { .. })
+        ));
+        let mut parser = DiffParser::new(1);
+        parser.push(b"1\t0\tfirst\0").unwrap();
+        // Reject even an incomplete extra record, before allocating its path.
+        assert!(matches!(
+            parser.push(b"1"),
+            Err(GitError::OutputLimit { .. })
+        ));
+        assert!(diff(b"", 0).unwrap().files.is_empty());
+        assert!(matches!(
+            diff(b"1\t0\tp\0", 0),
+            Err(GitError::OutputLimit { .. })
+        ));
+    }
+
+    #[test]
+    fn streaming_diff_rejects_incomplete_renames_and_overflow_at_all_splits() {
+        for input in [
+            b"0\t0\t\0".as_slice(),
+            b"0\t0\t\0old",
+            b"0\t0\t\0old\0",
+            b"0\t0\t\0old\0new",
+            b"0\t0\t\0\0new\0",
+            b"18446744073709551615\t0\ta\x001\t0\tb\0",
+        ] {
+            for split in 0..=input.len() {
+                let mut parser = DiffParser::new(2);
+                let result = parser
+                    .push(&input[..split])
+                    .and_then(|()| parser.push(&input[split..]))
+                    .and_then(|()| parser.finish());
+                assert!(result.is_err(), "split {split} of {input:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn diff_summary_stops_before_exceeding_the_entry_budget() {
+        assert!(matches!(
+            diff(b"1\t0\tfirst\0\x31\t0\tsecond\0", 1),
+            Err(GitError::OutputLimit { operation: "diff" })
+        ));
+    }
 
     #[test]
     fn malformed_output_fails_closed() {
@@ -336,7 +505,7 @@ mod tests {
             b"0\t0\t\0old\0",
             b"1\t2\tp",
         ] {
-            assert!(diff(input).is_err());
+            assert!(diff(input, 5).is_err());
         }
         assert!(branches(b"refs/heads/main\0abc\0*\0\n").is_ok());
         assert!(branches(b"malformed\n").is_err());

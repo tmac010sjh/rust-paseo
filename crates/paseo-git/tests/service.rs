@@ -391,6 +391,49 @@ async fn unsafe_checkout_requests_do_not_write_or_overwrite_paths() {
 }
 
 #[tokio::test]
+async fn submodule_status_and_diff_are_reported_without_recursing_or_panicking() {
+    let repo = Repo::new();
+    let submodule = Repo::new();
+    let source = submodule.path.to_str().unwrap();
+    repo.git([
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        source,
+        "modules/child",
+    ]);
+    repo.git(["commit", "-m", "add submodule"]);
+
+    let service = cached_service();
+    assert!(!service.status(&repo.path).await.unwrap().is_dirty());
+    std::fs::write(
+        repo.path.join("modules/child/tracked.txt"),
+        "one\ntwo\nthree\nchanged\n",
+    )
+    .unwrap();
+    service.invalidate(&repo.path).await.unwrap();
+    let status = service.status(&repo.path).await.unwrap();
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == Path::new("modules/child"))
+        .expect("modified gitlink should be visible in parent status");
+    assert!(entry.submodule.starts_with('S'));
+
+    service.invalidate(&repo.path).await.unwrap();
+    let diff = service
+        .diff_summary(&repo.path, DiffTarget::WorkingTree)
+        .await
+        .unwrap();
+    assert!(
+        diff.files
+            .iter()
+            .any(|entry| entry.path == Path::new("modules/child"))
+    );
+}
+
+#[tokio::test]
 async fn conflicts_are_reported_as_unmerged() {
     let repo = Repo::new();
     repo.git(["checkout", "-b", "other"]);

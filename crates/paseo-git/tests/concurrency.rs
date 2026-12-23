@@ -59,7 +59,7 @@ fn rss_kib() -> Option<u64> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn fifty_same_repository_requests_and_fifty_two_distinct_worktrees() {
+async fn fifty_callers_and_one_hundred_distinct_worktrees_stay_bounded() {
     let repo = Repo::new();
     let nested = repo.path.join("nested");
     std::fs::create_dir(&nested).unwrap();
@@ -156,10 +156,10 @@ async fn fifty_same_repository_requests_and_fifty_two_distinct_worktrees() {
         assert_eq!(service.metrics().read_loads - before.read_loads, 1);
     }
 
-    // Create more than 50 actual linked worktrees, not simulated keys. Their
-    // dirty paths differ, so a shared/common-dir cache key would fail this test.
+    // Create 100 actual linked worktrees, not simulated keys. Their dirty paths
+    // differ, so a shared/common-dir cache key would fail this test.
     let mut paths = Vec::new();
-    for index in 0..52 {
+    for index in 0..100 {
         let worktree = service
             .create_worktree(
                 &repo.path,
@@ -175,7 +175,7 @@ async fn fifty_same_repository_requests_and_fifty_two_distinct_worktrees() {
         .unwrap();
         paths.push(worktree.path);
     }
-    assert_eq!(service.list_worktrees(&repo.path).await.unwrap().len(), 53);
+    assert_eq!(service.list_worktrees(&repo.path).await.unwrap().len(), 101);
     // Artificial latency makes the semaphore and the queue-time/deadline
     // distinction observable, independent of a particularly fast filesystem.
     #[cfg(unix)]
@@ -191,25 +191,62 @@ async fn fifty_same_repository_requests_and_fifty_two_distinct_worktrees() {
     })
     .unwrap();
     let start = Instant::now();
-    let (distinct_times, statuses) = burst(&bounded, &paths, 52).await;
+    let (distinct_times, statuses) = burst(&bounded, &paths, 100).await;
     let elapsed_us = start.elapsed().as_micros() as u64;
     assert!(statuses.iter().all(|s| s.entries.len() == 1));
     let mut filenames: Vec<_> = statuses.iter().map(|s| s.entries[0].path.clone()).collect();
     filenames.sort();
     filenames.dedup();
-    assert_eq!(filenames.len(), 52);
+    assert_eq!(filenames.len(), 100);
     let metrics = bounded.metrics();
-    assert_eq!(metrics.git_commands, 52);
-    assert_eq!(metrics.read_loads, 52);
+    assert_eq!(metrics.git_commands, 100);
+    assert_eq!(metrics.read_loads, 100);
     assert_eq!(metrics.peak_commands, 2);
     assert_eq!(metrics.active_commands, 0);
+
+    // Every linked worktree now has different tracked content. Concurrent diff
+    // reads must preserve those per-tree summaries rather than keying on common-dir.
+    for (index, path) in paths.iter().enumerate() {
+        let content = "changed\n".repeat(index + 1);
+        std::fs::write(path.join("tracked.txt"), content).unwrap();
+    }
+    let diff_start = Instant::now();
+    let mut readers = JoinSet::new();
+    for (index, path) in paths.iter().cloned().enumerate() {
+        let service = bounded.clone();
+        readers.spawn(async move {
+            let diff = service
+                .diff_summary(path, paseo_git::DiffTarget::WorkingTree)
+                .await
+                .unwrap();
+            (index + 1, diff)
+        });
+    }
+    let mut diff_additions = Vec::new();
+    while let Some(result) = readers.join_next().await {
+        let (expected_additions, diff) = result.unwrap();
+        assert_eq!(diff.additions, expected_additions as u64);
+        assert_eq!(diff.deletions, 3);
+        diff_additions.push(diff.additions);
+    }
+    diff_additions.sort_unstable();
+    assert_eq!(
+        diff_additions,
+        (1..=100).map(|n| n as u64).collect::<Vec<_>>()
+    );
+    let diff_elapsed_us = diff_start.elapsed().as_micros() as u64;
+    let diff_metrics = bounded.metrics();
+    assert_eq!(diff_metrics.git_commands, 200);
+    assert_eq!(diff_metrics.read_loads, 200);
+    assert_eq!(diff_metrics.peak_commands, 2);
+    assert_eq!(diff_metrics.active_commands, 0);
     #[cfg(unix)]
     assert!(
         elapsed_us > 2_000_000,
         "queued reads should succeed even after the execution-deadline duration has elapsed"
     );
     println!(
-        "52 distinct dirty worktrees: total={elapsed_us}us; peak Git processes={}; queue-inclusive P99={}us (includes artificial 100ms per command)",
+        "100 distinct dirty worktrees: total={elapsed_us}us; peak Git processes={}; queue-inclusive P99={}us (includes artificial 100ms per command)",
         metrics.peak_commands,
         p99(&distinct_times)
     );
@@ -218,7 +255,7 @@ async fn fifty_same_repository_requests_and_fifty_two_distinct_worktrees() {
         "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
         "runtime_workers": 4,
         "git_program": GitServiceOptions::default().git_program,
-        "fixture_storage": if repo.temp.path().starts_with("/dev/shm") { "tmpfs /dev/shm" } else { "system temporary directory" },
+        "fixture_storage": "system temporary directory",
         "same_repository": {
             "cold_requests": 50, "cold_git_commands": 1, "cold_p99_us": cold_p99,
             "cold_p99_target_us": 20_000, "cold_p99_target_met": cold_p99 < 20_000,
@@ -230,11 +267,19 @@ async fn fifty_same_repository_requests_and_fifty_two_distinct_worktrees() {
             "aliases": "root, subdirectory, and Unix symlink; temporary small repository"
         },
         "distinct_worktrees": {
-            "linked_worktrees": 52, "dirty_paths": 52, "git_commands": metrics.git_commands,
+            "linked_worktrees": 100, "dirty_paths": 100, "git_commands": metrics.git_commands,
             "peak_git_processes": metrics.peak_commands, "configured_limit": 2,
             "total_us": elapsed_us, "queue_inclusive_p99_us": p99(&distinct_times),
             "artificial_delay_per_command_ms": if cfg!(unix) { 100 } else { 0 },
             "execution_timeout_ms": 2000, "errors": 0
+        },
+        "distinct_worktree_diffs": {
+            "linked_worktrees": 100,
+            "git_commands": diff_metrics.git_commands - metrics.git_commands,
+            "peak_git_processes": diff_metrics.peak_commands,
+            "configured_limit": 2,
+            "elapsed_us": diff_elapsed_us,
+            "verified_unique_addition_counts": diff_additions.len()
         },
         "test_process_rss_kib": rss_kib(),
         "limitations": "Small local repositories; no Node baseline, production daemon RSS, large-repository scan, or slow-disk guarantee. RSS includes the Rust test runtime and fixtures, excludes Git child processes."

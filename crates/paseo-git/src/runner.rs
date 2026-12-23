@@ -11,7 +11,7 @@ use tokio::{
     sync::Semaphore,
 };
 
-use crate::{GitError, GitServiceOptions, Result};
+use crate::{DiffSummary, GitError, GitServiceOptions, Result, parse::DiffParser};
 
 #[derive(Default)]
 pub(crate) struct Counters {
@@ -45,6 +45,26 @@ impl Runner {
         operation: &'static str,
         args: Vec<OsString>,
     ) -> Result<Vec<u8>> {
+        self.run_captured(cwd, operation, args, Vec::new()).await
+    }
+
+    pub async fn diff(&self, cwd: &Path, args: Vec<OsString>) -> Result<DiffSummary> {
+        self.run_captured(
+            cwd,
+            "diff",
+            args,
+            DiffParser::new(crate::parse::MAX_DIFF_ENTRIES),
+        )
+        .await
+    }
+
+    async fn run_captured<C: Capture>(
+        &self,
+        cwd: &Path,
+        operation: &'static str,
+        args: Vec<OsString>,
+        capture: C,
+    ) -> Result<C::Output> {
         // The deadline starts after admission, so a burst of distinct worktrees can
         // wait its turn without creating watcher/subscription-style timeouts.
         let _permit = self
@@ -106,7 +126,7 @@ impl Runner {
         let limit = self.options.max_output_bytes;
         let result = tokio::time::timeout(self.options.command_timeout, async {
             let (stdout, stderr) = tokio::try_join!(
-                read_limited(stdout, limit, operation),
+                read_captured(stdout, limit, operation, capture),
                 read_limited(stderr, limit, operation),
             )?;
             // Reap only after both pipes close. Keeping Git's PID reserved until
@@ -119,7 +139,7 @@ impl Runner {
             Ok(Ok((stdout, stderr, status))) => {
                 group.0 = None;
                 if status.success() {
-                    Ok(stdout)
+                    stdout.finish()
                 } else {
                     Err(GitError::CommandFailed {
                         operation,
@@ -186,14 +206,101 @@ pub(crate) async fn read_limited(
     limit: usize,
     operation: &'static str,
 ) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    stream
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .await
-        .map_err(|e| io_error(operation, e))?;
-    if bytes.len() > limit {
-        return Err(GitError::OutputLimit { operation });
+    read_captured(stream, limit, operation, Vec::new()).await
+}
+
+trait Capture: Send {
+    type Output;
+    fn chunk(&mut self, bytes: &[u8]) -> Result<()>;
+    fn finish(self) -> Result<Self::Output>;
+}
+
+impl Capture for Vec<u8> {
+    type Output = Self;
+    fn chunk(&mut self, bytes: &[u8]) -> Result<()> {
+        // `read_to_end` doubles Vec capacity and can allocate past the limit even
+        // when the input is bounded. Request only the bytes actually admitted.
+        self.reserve_exact(bytes.len());
+        self.extend_from_slice(bytes);
+        Ok(())
     }
-    Ok(bytes)
+    fn finish(self) -> Result<Self> {
+        Ok(self)
+    }
+}
+
+impl Capture for DiffParser {
+    type Output = DiffSummary;
+    fn chunk(&mut self, bytes: &[u8]) -> Result<()> {
+        self.push(bytes)
+    }
+    fn finish(self) -> Result<DiffSummary> {
+        DiffParser::finish(self)
+    }
+}
+
+async fn read_captured<C: Capture>(
+    mut stream: impl AsyncRead + Unpin,
+    limit: usize,
+    operation: &'static str,
+    mut capture: C,
+) -> Result<C> {
+    let mut buffer = [0; 8192];
+    let mut seen = 0;
+    loop {
+        // Read at most one overflow byte, including when exactly at the limit.
+        // Saturation also makes the helper safe with usize::MAX in unit tests.
+        let available = (limit - seen).saturating_add(1).min(buffer.len());
+        let count = stream
+            .read(&mut buffer[..available])
+            .await
+            .map_err(|e| io_error(operation, e))?;
+        if count == 0 {
+            return Ok(capture);
+        }
+        if count > limit - seen {
+            return Err(GitError::OutputLimit { operation });
+        }
+        seen += count;
+        capture.chunk(&buffer[..count])?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn bounded_capture_checks_chunk_edges_without_consuming_past_probe_byte() {
+        for limit in [8191, 8192, 8193, 3 * 8192] {
+            let input = vec![b'x'; limit];
+            let captured = read_limited(input.as_slice(), limit, "test").await.unwrap();
+            assert_eq!(captured, input);
+
+            let input = vec![b'x'; limit + 2];
+            let mut remaining = input.as_slice();
+            assert!(matches!(
+                read_limited(&mut remaining, limit, "test").await,
+                Err(GitError::OutputLimit { operation: "test" })
+            ));
+            assert_eq!(remaining.len(), 1, "limit {limit}: only one probe byte");
+        }
+    }
+
+    #[tokio::test]
+    async fn bounded_capture_accepts_exact_budget_and_rejects_one_extra_byte() {
+        assert_eq!(
+            read_limited(&b"exact"[..], 5, "test").await.unwrap(),
+            b"exact"
+        );
+        assert!(matches!(
+            read_limited(&b"exact!"[..], 5, "test").await,
+            Err(GitError::OutputLimit { operation: "test" })
+        ));
+        assert_eq!(read_limited(&b""[..], 0, "test").await.unwrap(), b"");
+        assert!(matches!(
+            read_limited(&b"x"[..], 0, "test").await,
+            Err(GitError::OutputLimit { operation: "test" })
+        ));
+    }
 }

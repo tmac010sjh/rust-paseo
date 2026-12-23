@@ -493,8 +493,7 @@ impl Inner {
                     DiffTarget::Head => command.push("HEAD".into()),
                 }
                 command.push("--".into());
-                let output = self.runner.run(cwd, "diff", command).await?;
-                Ok(Value::Diff(Arc::new(parse::diff(&output)?)))
+                Ok(Value::Diff(Arc::new(self.runner.diff(cwd, command).await?)))
             }
         }
     }

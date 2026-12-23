@@ -60,9 +60,15 @@ pub(crate) struct Cache {
     shards: Vec<Shard>,
 }
 
+const MAX_SHARDS: usize = 64;
+
 impl Cache {
     pub fn new(capacity: usize) -> Self {
-        let count = capacity.min(16);
+        // A small fixed shard count makes unrelated worktrees contend on the
+        // same map mutex in the common 50+ worktree burst. Keep shard capacity
+        // proportional to the configured hard entry limit while spreading keys
+        // across more independent critical sections.
+        let count = capacity.min(MAX_SHARDS);
         Self {
             shards: (0..count)
                 .map(|i| Shard {
@@ -153,4 +159,77 @@ pub(crate) fn mutation_shard(path: &Path, shards: usize) -> usize {
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
     hash.finish() as usize % shards
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saturated_shard_preserves_flights_and_does_not_block_other_shards() {
+        let cache = Cache::new(128);
+        let mut collisions = Vec::new();
+        let mut other = None;
+        for index in 0..10_000 {
+            let key = Key {
+                cwd: PathBuf::from(format!("tree-{index}")),
+                operation: Operation::Status,
+            };
+            let mut hash = DefaultHasher::new();
+            key.hash(&mut hash);
+            if hash.finish() as usize % MAX_SHARDS == 0 {
+                collisions.push(key);
+            } else if other.is_none() {
+                other = Some(key);
+            }
+            if collisions.len() == 3 && other.is_some() {
+                break;
+            }
+        }
+        assert_eq!(collisions.len(), 3);
+        let Lookup::Start(sender, _receiver) = cache.lookup(collisions[0].clone()).unwrap() else {
+            panic!("first key must start");
+        };
+        assert!(matches!(
+            cache.lookup(collisions[1].clone()).unwrap(),
+            Lookup::Start(..)
+        ));
+        assert!(matches!(
+            cache.lookup(collisions[2].clone()),
+            Err(GitError::Overloaded)
+        ));
+        assert!(matches!(
+            cache.lookup(collisions[0].clone()).unwrap(),
+            Lookup::Wait(_)
+        ));
+        assert!(matches!(
+            cache.lookup(other.unwrap()).unwrap(),
+            Lookup::Start(..)
+        ));
+        sender.send_replace(Some(Completed {
+            result: Ok(Value::HeadBranch(None)),
+            expires: Instant::now() + std::time::Duration::from_secs(60),
+        }));
+        assert!(matches!(
+            cache.lookup(collisions[2].clone()).unwrap(),
+            Lookup::Start(..)
+        ));
+        assert!(matches!(
+            cache.lookup(collisions[1].clone()).unwrap(),
+            Lookup::Wait(_)
+        ));
+        assert_eq!(cache.len(), 3);
+    }
+
+    #[test]
+    fn cache_shards_scale_with_capacity_without_exceeding_entry_bound() {
+        let cache = Cache::new(512);
+        assert_eq!(cache.shards.len(), MAX_SHARDS);
+        assert_eq!(cache.shards.iter().map(|s| s.capacity).sum::<usize>(), 512);
+        assert!(cache.shards.iter().all(|s| s.capacity == 8));
+
+        let tiny = Cache::new(1);
+        assert_eq!(tiny.shards.len(), 1);
+        assert_eq!(tiny.shards[0].capacity, 1);
+    }
 }
