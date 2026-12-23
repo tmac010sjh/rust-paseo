@@ -735,6 +735,8 @@ fn images(paths: &[PathBuf]) -> Result<Value, CliError> {
     }).collect::<Result<Vec<_>,_>>().map(Value::Array)
 }
 
+const WAIT_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
+
 async fn wait(
     client: &mut Client,
     id: &str,
@@ -742,8 +744,36 @@ async fn wait(
 ) -> Result<Value, CliError> {
     // Long waits have a transport deadline as well as a server deadline. Use a large finite budget for no-limit runs.
     let deadline = deadline.unwrap_or(Duration::from_secs(31_536_000));
-    client.request(json!({"type":"wait_for_finish_request","agentId":id,"timeoutMs":deadline.as_millis() as u64}), deadline + Duration::from_secs(5)).await
+    client
+        .request_with_heartbeat(
+            json!({"type":"wait_for_finish_request","agentId":id,"timeoutMs":deadline.as_millis() as u64}),
+            deadline + Duration::from_secs(5),
+            WAIT_HEARTBEAT_INTERVAL,
+            &format!("workerId={id}"),
+        )
+        .await
 }
+
+fn wait_failure(response: &Value) -> Option<CliError> {
+    if response["status"] != "error" {
+        return None;
+    }
+    let message = response["error"]
+        .as_str()
+        .unwrap_or("Agent turn failed without a diagnostic");
+    Some(turn_error(message, "AGENT_TURN_FAILED"))
+}
+
+// Only the daemon's liveness marker overrides the caller's error contract.
+fn turn_error(message: &str, default_code: &str) -> CliError {
+    let code = if message.starts_with("WORKER_LIVENESS_TIMEOUT:") {
+        "WORKER_LIVENESS_TIMEOUT"
+    } else {
+        default_code
+    };
+    CliError::new(code, message)
+}
+
 pub fn send_wait_summary(id: &str, response: &Value) -> Value {
     let id = response["final"]["id"].as_str().unwrap_or(id);
     let (status, message) = match response["status"].as_str() {
@@ -876,6 +906,9 @@ async fn run(
             a.wait_timeout.as_deref().map(duration).transpose()?,
         )
         .await?;
+        if let Some(error) = wait_failure(&response) {
+            return Err(error);
+        }
         if response["final"].is_object() {
             snapshot = decode_agent(response["final"].clone())?;
         }
@@ -912,11 +945,12 @@ async fn structured_response(
             Some("permission") => {
                 Some("Agent is waiting for permission before producing structured output")
             }
-            Some("error") => Some(
-                result["error"]
+            Some("error") => {
+                let message = result["error"]
                     .as_str()
-                    .unwrap_or("Agent failed before producing structured output"),
-            ),
+                    .unwrap_or("Agent failed before producing structured output");
+                return Err(turn_error(message, "OUTPUT_SCHEMA_FAILED"));
+            }
             _ => {
                 return Err(CliError::new(
                     "PROTOCOL_ERROR",
@@ -1445,3 +1479,34 @@ mod tests {
 #[cfg(test)]
 #[path = "execute_tests.rs"]
 mod execute_tests;
+
+#[cfg(test)]
+mod worker_wait_tests {
+    use super::*;
+
+    #[test]
+    fn worker_liveness_failure_uses_a_stable_cli_code_and_keeps_context() {
+        let response = json!({
+            "status":"error",
+            "error":"WORKER_LIVENESS_TIMEOUT: provider idle timeout (workerId=worker-123, roundId=round-456, lastActivityAtUnixMs=1700000000123, waitingPhase=provider_event_stream, reason=provider_idle_timeout)"
+        });
+        let error = wait_failure(&response).expect("failed run must be a CLI error");
+        assert_eq!(error.code, "WORKER_LIVENESS_TIMEOUT");
+        assert!(error.message.contains("workerId=worker-123"));
+        assert!(error.message.contains("roundId=round-456"));
+        assert!(error.message.contains("waitingPhase=provider_event_stream"));
+    }
+
+    #[test]
+    fn other_failed_turns_keep_the_generic_stable_cli_code() {
+        let response = json!({"status":"error","error":"provider rejected the request"});
+        let error = wait_failure(&response).expect("failed run must be a CLI error");
+        assert_eq!(error.code, "AGENT_TURN_FAILED");
+        assert_eq!(error.message, "provider rejected the request");
+    }
+
+    #[test]
+    fn successful_wait_has_no_cli_failure() {
+        assert!(wait_failure(&json!({"status":"idle"})).is_none());
+    }
+}

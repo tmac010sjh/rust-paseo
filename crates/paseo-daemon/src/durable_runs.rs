@@ -114,34 +114,63 @@ impl State {
         manager: &AgentManager,
         id: &str,
         token: RunToken,
-        event: Value,
+        mut event: Value,
+        failure_log: Option<&crate::lifecycle::log_worker::LogHandle>,
     ) -> Result<()> {
         manager
             .validate_run(id, token)
             .await
             .map_err(manager_error)?;
-        self.running_children.clear();
-        let outcome = if event["type"] == "turn_failed" {
-            "error"
+        let failure = if event["type"] == "turn_failed" {
+            let provider = storage
+                .agents
+                .get(id)
+                .map(|record| record.provider.clone())
+                .unwrap_or_else(|| "unknown".into());
+            let diagnostic = crate::failure_diagnostics::FailureDiagnostic::from_terminal(
+                id,
+                &provider,
+                event["turnId"].as_str(),
+                &event,
+            );
+            event["error"] = json!(diagnostic.summary());
+            event["code"] = json!(diagnostic.code);
+            event["diagnostic"] =
+                json!(serde_json::to_string(&diagnostic).expect("failure diagnostic serializes"));
+            Some(diagnostic)
         } else {
-            "idle"
+            None
         };
-        let error_detail = (outcome == "error")
-            .then(|| event.get("error").and_then(Value::as_str))
-            .flatten()
-            .filter(|s| !s.trim().is_empty());
-        let persisted = status_with_error(
+        self.running_children.clear();
+        let outcome = if failure.is_some() { "error" } else { "idle" };
+        let persisted = status_with_failure(
             storage,
             id,
             outcome,
             false,
             self.owner.as_ref(),
-            error_detail,
+            failure.as_ref(),
         )
         .await;
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
+        if let Some(diagnostic) = &failure {
+            // A failure without a turn id must omit the field entirely; explicit
+            // JSON null is not accepted by the public timeline wire type.
+            let mut error_event = json!({
+                "type": "timeline",
+                "provider": diagnostic.provider,
+                "item": {"type": "error", "message": diagnostic.summary()},
+            });
+            if let Some(turn_id) = &diagnostic.turn_id {
+                error_event["turnId"] = json!(turn_id);
+            }
+            self.publish(storage, id, error_event, None).await?;
+            if let Some(log) = failure_log {
+                let _ = log.try_session_failure(diagnostic.clone());
+            }
+        }
         self.publish(storage, id, event, None).await?;
         Ok(())
     }
@@ -152,26 +181,21 @@ impl State {
         manager: &AgentManager,
         id: &str,
     ) -> Result<()> {
-        let state = manager.get(id).await.map_err(manager_error)?;
-        // Invalidate first, including when a disk failure makes acknowledgement
-        // impossible. All later output commands observe this fence.
-        manager.cancel(id).await.map_err(manager_error)?;
+        // Fence provider output and inspect its prior state under one agent lock.
+        // A settled failure has no active generation, so cancellation must not
+        // rewrite its durable error lifecycle.
+        let prior = manager.cancel_if_running(id).await.map_err(manager_error)?;
+        // The generation is fenced even if status persistence fails. Do not
+        // keep its writer exempt from the idle budget after that failure.
+        let canceled_turn = self.turn_id.take();
         self.running_children.clear();
-        if state.archived {
+        let Some(state) = prior else {
             return Ok(());
-        }
-        // Cancel fences provider output above, but a cancel that finds no running turn must not
-        // rewrite the settled lifecycle. Upstream `cancelAgentRunCommand` returns `not_running`
-        // and leaves the record untouched, so a settled `error` stays `error` and the archived
-        // snapshot keeps its failure instead of degrading to a silent `idle`. The pipeline stops
-        // every session before archiving, so writing `idle` here erased real failures.
-        if state.phase != AgentPhase::Running {
-            return Ok(());
-        }
+        };
         status(storage, id, "idle", false, self.owner.as_ref()).await?;
         let mut event =
             json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
-        if let Some(turn) = self.turn_id.take() {
+        if let Some(turn) = canceled_turn {
             event["turnId"] = json!(turn);
         }
         self.publish(storage, id, event, None).await?;
@@ -198,24 +222,20 @@ async fn status(
     user_message: bool,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
 ) -> Result<()> {
-    status_with_error(storage, id, status, user_message, owner, None).await
+    status_with_failure(storage, id, status, user_message, owner, None).await
 }
 
-async fn status_with_error(
+async fn status_with_failure(
     storage: &Storage,
     id: &str,
     status: &'static str,
     user_message: bool,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
-    error_detail: Option<&str>,
+    failure: Option<&crate::failure_diagnostics::FailureDiagnostic>,
 ) -> Result<()> {
     let timestamp = now();
     let owner = owner.cloned();
-    let error_msg = error_detail
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.chars().take(512).collect::<String>())
-        .unwrap_or_else(|| "Provider turn failed".into());
+    let failure = failure.cloned();
     storage
         .agents
         .update(id, move |record| {
@@ -227,8 +247,18 @@ async fn status_with_error(
                 let _ =
                     crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
             }
-            if status == "error" {
-                record.extra.insert("lastError".into(), json!(error_msg));
+            if let Some(failure) = &failure {
+                record
+                    .extra
+                    .insert("lastError".into(), json!(failure.summary()));
+                record.metadata.insert(
+                    crate::failure_diagnostics::METADATA_KEY.into(),
+                    json!(failure),
+                );
+            } else if status == "error" {
+                record
+                    .extra
+                    .insert("lastError".into(), json!("Provider turn failed"));
             }
             if let Some(owner) = &owner {
                 record
@@ -240,6 +270,9 @@ async fn status_with_error(
             }
             if user_message {
                 record.extra.remove("lastError");
+                record
+                    .metadata
+                    .remove(crate::failure_diagnostics::METADATA_KEY);
             }
             record.updated_at = timestamp.clone();
             if user_message {

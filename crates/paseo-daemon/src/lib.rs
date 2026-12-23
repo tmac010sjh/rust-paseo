@@ -24,11 +24,17 @@ mod discovery_query;
 pub mod dispatch;
 mod durable_queue;
 mod durable_timeline;
+mod failure_diagnostics;
+#[cfg(test)]
+mod failure_diagnostics_tests;
 pub mod git_execution;
 mod git_mutations;
 mod git_routes;
 mod hosts;
 pub mod manager;
+#[cfg(test)]
+mod manager_cancel_tests;
+pub mod mcp_gateway;
 pub mod pairing;
 mod password_management;
 mod persistent_directory;

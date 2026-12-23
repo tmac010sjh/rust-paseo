@@ -17,6 +17,7 @@ use crate::{
 };
 
 const MAX_TERMINALS: usize = 32;
+pub(crate) const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
 
 pub(crate) struct TerminalRecord {
     pub id: String,
@@ -47,7 +48,7 @@ impl TerminalRecord {
         if self.is_script {
             return Err(DispatchError::invalid("Service terminals are read-only"));
         }
-        if bytes.len() > 64 * 1024 {
+        if bytes.len() > MAX_TERMINAL_INPUT_BYTES {
             return Err(DispatchError::invalid("Terminal input exceeds chunk limit"));
         }
         let _input = self.input.lock().await;

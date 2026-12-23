@@ -1,7 +1,7 @@
 //! Per-terminal ANSI state. Parsing and snapshots run off Tokio workers.
 use crate::{
     dispatch::{DispatchError, Result},
-    terminal_model::TerminalModel,
+    terminal_model::{TerminalInputMode, TerminalModel},
     terminal_wrap::TerminalWrap,
 };
 use paseo_pty::{OutputChunk, Session, Subscription, TerminalSize};
@@ -59,6 +59,7 @@ impl Restore {
 }
 
 enum Command {
+    InputMode(oneshot::Sender<Result<TerminalInputMode>>),
     Attach(Restore, oneshot::Sender<Result<ScreenAttachment>>),
     Capture(Value, oneshot::Sender<Result<Value>>),
     Resize(TerminalSize, oneshot::Sender<Result<()>>),
@@ -82,6 +83,13 @@ impl TerminalScreen {
     pub async fn attach(&self, restore: Restore) -> Result<ScreenAttachment> {
         let (send, receive) = oneshot::channel();
         self.send(Command::Attach(restore, send)).await?;
+        receive
+            .await
+            .map_err(|_| DispatchError::internal("Terminal screen task stopped"))?
+    }
+    pub async fn input_mode(&self) -> Result<TerminalInputMode> {
+        let (send, receive) = oneshot::channel();
+        self.send(Command::InputMode(send)).await?;
         receive
             .await
             .map_err(|_| DispatchError::internal("Terminal screen task stopped"))?
@@ -139,6 +147,12 @@ async fn run(
             command = commands.recv() => {
                 let Some(command) = command else { break; };
                 match command {
+                    Command::InputMode(reply) => {
+                        let _ = reply.send(match failure {
+                            Some(message) => Err(DispatchError::conflict(message)),
+                            None => Ok(model.input_mode()),
+                        });
+                    }
                     Command::Attach(restore, reply) => {
                         if let Some(message) = failure {
                             let _ = reply.send(Err(DispatchError::conflict(message)));

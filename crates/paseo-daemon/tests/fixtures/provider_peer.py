@@ -36,6 +36,26 @@ def pi_reply(message, data):
     emit({"type": "response", "id": message["id"], "command": message["type"], "success": True, "data": data})
 
 
+def inject_failure(text, turn_id=None):
+    """Deterministic faults; dummy secrets must never reach daemon diagnostics."""
+    if text == "diagnostic:exit":
+        print("Authorization: Bearer fixture-credential-do-not-store", file=sys.stderr, flush=True)
+        os._exit(23)
+    if text == "diagnostic:protocol":
+        print('{"fixture-credential-do-not-store": invalid-json}', flush=True)
+        return True
+    if text == "diagnostic:rate-limit":
+        error = "HTTP 429 rate limit; Authorization: Bearer fixture-credential-do-not-store; token=fixture-cookie-do-not-store"
+        if provider == "pi":
+            emit({"type": "agent_end", "messages": [{"role": "assistant", "stopReason": "error", "errorMessage": error, "content": []}]})
+        elif provider == "claude":
+            emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": native, "errors": [error]})
+        elif provider == "codex":
+            emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn_id, "turn": {"id": turn_id, "status": "failed", "error": {"message": error}}}})
+        return True
+    return False
+
+
 def wait_gate(text):
     if text.startswith("wait-gate:"):
         gate = Path(text.split(":", 1)[1])
@@ -71,6 +91,8 @@ for line in sys.stdin:
                 if text == 'history':
                     text = previous
             pi_reply(message, {"agentInvoked": True})
+            if inject_failure(text):
+                continue
             if text.startswith("tool-output:"):
                 _, size, name, gate = text.split(":", 3)
                 size = int(size)
@@ -101,6 +123,15 @@ for line in sys.stdin:
             emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "ready" if text == "hang" else text}})
             if text == "hang":
                 descendant()
+            elif text == "active-long":
+                # Keep emitting real provider timeline activity for longer than
+                # the daemon's injected idle deadline; this is intentionally a
+                # process-level regression, not only a deadline-helper test.
+                for index in range(6):
+                    time.sleep(0.1)
+                    emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": f"active-{index}"}})
+                emit({"type": "agent_end", "willRetry": False, "messages": []})
+                emit({"type": "agent_settled"})
             else:
                 wait_gate(text)
                 emit({"type": "agent_end", "willRetry": False, "messages": []})
@@ -136,6 +167,12 @@ for line in sys.stdin:
             content = message["message"]["content"]
             text = content if isinstance(content, str) else content[0]["text"]
             log("prompt", text=text)
+            # A Claude turn is admitted by message_start, not the user write.
+            # Exercise runtime failures rather than first-turn startup rejection.
+            if text.startswith("diagnostic:"):
+                emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
+            if inject_failure(text):
+                continue
             if text == "provider-failure":
                 emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
                 emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": native, "uuid": f"r-{ordinal}", "errors": ["offline claude failure detail"]})
@@ -157,6 +194,17 @@ for line in sys.stdin:
                 emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "ready" if text == "hang" else text}}})
                 if text == "hang":
                     descendant()
+                elif text == "eof":
+                    # Exit after provider activity but before a terminal event;
+                    # the daemon must observe stdout EOF rather than idle out.
+                    sys.exit(0)
+                elif text == "active-long":
+                    # Exercise the real Claude event stream: activity must keep
+                    # extending the daemon deadline past the injected threshold.
+                    for index in range(6):
+                        time.sleep(0.1)
+                        emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": f"active-{index}"}}})
+                    emit({"type": "result", "subtype": "success", "is_error": False, "session_id": native, "uuid": f"r-{ordinal}", "result": text})
                 else:
                     wait_gate(text)
                     emit({"type": "result", "subtype": "success", "is_error": False, "session_id": native, "uuid": f"r-{ordinal}", "result": text})
@@ -178,6 +226,8 @@ for line in sys.stdin:
             text = message["params"]["input"][0]["text"]
             log("prompt", text=text)
             emit({"id": message["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
+            if inject_failure(text, turn):
+                continue
             if text == "provider-failure":
                 emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "failed", "error": {"message": "offline codex failure detail"}}}})
                 continue

@@ -1,0 +1,4 @@
+[{"id":"a000001-alpha","name":"上海发布","provider":"pi/edge","status":"running"},{"id":"b000002-beta","name":"文档校对","provider":"claude","status":"idle"},{"id":"c000003-charlie","name":"Build","provider":"codex","status":"error"},{"id":"d000004-delta","name":"北京发布","provider":"pi/edge","status":"idle"},{"id":"e000005-echo","name":"Migration","provider":"codex","status":"running"},{"id":"f000006-foxtrot","name":"Review","provider":"claude","status":"idle"},{"id":"g000007-golf","name":"归档","provider":"pi","status":"idle"}]
+{"localDaemon":"stopped","connectedDaemon":"not_probed"}
+{"ok":false,"checks":[{"name":"home","status":"error"},{"name":"daemon","status":"skipped"},{"name":"relay","status":"skipped"}]}
+{"ok":true,"checks":[{"name":"home","status":"ok"},{"name":"daemon","status":"skipped"},{"name":"relay","status":"skipped"}]}

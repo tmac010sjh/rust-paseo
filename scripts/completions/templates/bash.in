@@ -1,0 +1,40 @@
+@COMMON@
+_rust_paseo() {
+    local cur='' piece last='' trim='' head kind candidate i
+    local -a prior=() candidates=()
+    COMPREPLY=()
+    # Readline normally splits --key=value and host:port. Reassemble for
+    # parsing, then return only the suffix Readline will actually replace.
+    for ((i=1; i<=COMP_CWORD; i++)); do
+        piece=${COMP_WORDS[i]-}
+        if (( i > 1 )) && [[ $piece == [=:] || $last == [=:] ]]; then
+            cur+=$piece
+            if [[ $piece == [=:] ]]; then trim=$cur; fi
+        else
+            if (( i > 1 )); then prior+=("$cur"); fi
+            cur=$piece
+            trim=''
+        fi
+        last=$piece
+    done
+    _rust_paseo_resolve "${prior[@]}" || return 0
+    if [[ $kind == dir || $kind == file ]]; then
+        if [[ $kind == dir ]]; then kind=directory; fi
+        compopt -o filenames 2>/dev/null || :
+        # Remove only literal quoting, never expand or eval the command line.
+        cur=${cur#[\"\']}
+        cur=${cur//\\ / }
+        while IFS= read -r candidate; do
+            candidate=$head$candidate
+            COMPREPLY+=("${candidate#"$trim"}")
+        done < <(compgen -A "$kind" -- "$cur")
+    else
+        for candidate in "${candidates[@]}"; do
+            if [[ $candidate == "$cur"* ]]; then
+                candidate=$head$candidate
+                COMPREPLY+=("${candidate#"$trim"}")
+            fi
+        done
+    fi
+}
+complete -F _rust_paseo rust-paseo

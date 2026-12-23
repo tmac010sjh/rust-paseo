@@ -8,13 +8,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATOR = "merge-integration-main"
-TARGET = Path("/home/ubuntu/ws/project/rust-paseo/target/wt-merge-integration-main")
+TARGET = Path("/home/ubuntu/ws/project/rust-paseo/target/shared-dev")
 
 
 class IntegrationError(Exception):
@@ -165,19 +167,29 @@ def run_gate(report_path):
         raise IntegrationError("stage new files before running the gate so their contents are certified")
     if git("diff", "--name-only").stdout.strip():
         raise IntegrationError("stage tracked changes before running the gate so the index matches the tested tree")
-    TARGET.mkdir(parents=True, exist_ok=True)
     report_path = report_path.resolve()
     if not report_path.is_relative_to(ROOT / "target" / "integration"):
         raise IntegrationError("reports must stay inside this worktree's target/integration/")
+    workspace = ["--locked", "--workspace", "--config", "scripts/integration-cargo.toml"]
+    build = ["cargo", "test", *workspace, "--no-run"]
     commands = [
-        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts/tests", "-v"],
         ["cargo", "fmt", "--all", "--", "--check"],
-        ["cargo", "test", "--locked", "--workspace"],
-        ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        build,
+        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts/tests", "-v"],
+        ["cargo", "test", *workspace],
+        ["cargo", "clippy", *workspace, "--all-targets", "--", "-D", "warnings"],
         ["git", "diff", "--check", "HEAD"],
     ]
-    env = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=str(TARGET))
-    with (TARGET / "integration-gate.lock").open("w") as lock:
+    evidence = ROOT / "target/integration"
+    evidence.mkdir(parents=True, exist_ok=True)
+    with (evidence / "integration-gate.lock").open("w") as lock, \
+            tempfile.TemporaryDirectory(prefix="paseo-gate-") as home:
+        binary = Path(home) / "rust-paseo"
+        env = dict(os.environ, CARGO_INCREMENTAL="1", CARGO_TARGET_DIR=str(TARGET),
+                   RUST_PASEO_ISOLATE_HEAVY_WORKTREES="0", RUST_TEST_THREADS="1",
+                   HOME=home, PASEO_HOME=f"{home}/.paseo", PASEO_TEST_BINARY=str(binary))
+        env.setdefault("CARGO_HOME", str(Path.home() / ".cargo"))
+        env.setdefault("RUSTUP_HOME", str(Path.home() / ".rustup"))
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
@@ -186,7 +198,8 @@ def run_gate(report_path):
         before = fingerprint()
         report = {"started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   "head": staged["parents"][0], "candidate": staged, "target_dir": str(TARGET),
-                  "incremental": "0", "before_fingerprint": before, "checks": [], "passed": False}
+                  "incremental": env["CARGO_INCREMENTAL"], "before_fingerprint": before,
+                  "checks": [], "passed": False}
         report_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             for command in commands:
@@ -197,6 +210,14 @@ def run_gate(report_path):
                                          "duration_sec": round(time.monotonic() - started, 3)})
                 if result.returncode:
                     return result.returncode
+                if command == build:
+                    # Integration tests build CARGO_BIN_EXE_rust-paseo. Pin it now:
+                    # another queued worktree can replace debug/ during discovery.
+                    shutil.copy2(TARGET / "debug/rust-paseo", binary)
+                    if not os.access(binary, os.X_OK):
+                        raise IntegrationError("prebuilt rust-paseo is not executable")
+                    with binary.open("rb") as executable:
+                        report["cli_sha256"] = hashlib.file_digest(executable, "sha256").hexdigest()
             report["after_fingerprint"] = fingerprint()
             report["after_candidate"] = candidate()
             if report["after_fingerprint"] != before or report["after_candidate"] != staged:

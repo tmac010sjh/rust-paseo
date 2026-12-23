@@ -25,8 +25,10 @@ def reply(command, data):
 def attempt(error, retry):
     message = {
         'role': 'assistant', 'content': [], 'stopReason': 'error',
-        'provider': 'xc', 'model': 'gpt-6.1-sol', 'errorMessage': error,
+        'provider': 'xc', 'model': 'gpt-6.1-sol',
     }
+    if error is not None:
+        message['errorMessage'] = error
     emit({'type': 'message_start', 'message': {'role': 'assistant'}})
     emit({'type': 'message_end', 'message': message})
     emit({'type': 'agent_end', 'willRetry': retry, 'messages': [message]})
@@ -51,7 +53,13 @@ for line in sys.stdin:
                 if time.monotonic() >= deadline:
                     raise RuntimeError('test did not release retry barrier')
                 time.sleep(0.01)
-            attempt('xc API error (403): {"code":"non_agent_workload_not_allowed","type":"permission_error"}', False)
+            if command['message'].splitlines()[0] == 'exhausted-retry':
+                final_error = 'ed API error (429): {"code":"gift_api_limited","message":"The account\'s concurrent request limit has been reached.","type":"rate_limit_error"}'
+                emit({'type': 'auto_retry_end', 'success': False, 'finalError': final_error})
+                # Terminal assistant frames can omit the exhausted retry's diagnostic.
+                attempt(None, False)
+            else:
+                attempt('xc API error (403): {"code":"non_agent_workload_not_allowed","type":"permission_error"}', False)
         emit({'type': 'agent_settled'})
     else:
         reply(command, {})

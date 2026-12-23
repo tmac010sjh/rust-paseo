@@ -1,0 +1,11 @@
+#compdef rust-paseo
+@COMMON@
+local cur=$PREFIX head kind
+local -a candidates=()
+_rust_paseo_resolve "${(@)words[2,CURRENT-1]}" || return 1
+if [[ -n $head ]]; then compset -P "$head" || return 1; fi
+case $kind in
+    dir) _path_files -/ ;;
+    file) _path_files ;;
+    *) (( ${#candidates} )) && compadd -- "${candidates[@]}" ;;
+esac

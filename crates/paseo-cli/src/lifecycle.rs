@@ -299,6 +299,7 @@ pub async fn serve(
         ForegroundConfig {
             home: home.to_path_buf(),
             listen,
+            mcp_listen: None,
             unix_socket: None,
             providers: ProviderLaunchConfig {
                 supervisor_binary: Some(std::env::current_exe().map_err(|_| {

@@ -34,6 +34,10 @@ const PROVIDER_EVENT_BYTES: usize = paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES
 const CHILD_EVENT_BYTES: usize = PROVIDER_EVENT_BYTES;
 // Bounded re-fitting passes: each pass strictly shrinks the encoded event.
 const SHAPE_PASSES: usize = 4;
+// Keep short bursts warm, but never pin a history file (and spill arenas)
+// per agent for the lifetime of the daemon. This is not a run admission limit.
+const IDLE_WRITER_CACHE_SIZE: usize = 16;
+const IDLE_WRITER_TTL: Duration = Duration::from_secs(2);
 const COMMANDS: usize = 64;
 // 16 bounded 32 KiB events leave encoding/metadata headroom below the
 // storage batch's 1 MiB ceiling, even for escape-heavy payloads.
@@ -42,6 +46,7 @@ const LIVE_EVENTS: usize = 128;
 fn reader_capacity(cpus: usize) -> usize {
     cpus.saturating_mul(4).clamp(8, 64)
 }
+const TIMELINE_IDLE_UNLOAD: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 struct FrozenRow {
@@ -126,6 +131,54 @@ impl State {
         }
     }
 
+    async fn next_command(
+        &mut self,
+        commands: &mut mpsc::Receiver<Command>,
+        cache: &WriterCache,
+        pending: Option<Command>,
+    ) -> Option<Command> {
+        // Reads must not keep the write descriptors alive indefinitely. A failed
+        // commit invalidates both caches even during a turn or a queued burst.
+        let write_deadline = self.last_commit.map(|last| last + cache.max_age);
+        if (!self.loaded && self.manifest.is_some())
+            || (self.writer.is_some()
+                && write_deadline.is_none_or(|at| at <= tokio::time::Instant::now()))
+        {
+            self.unload();
+        }
+        if pending.is_some() {
+            return pending;
+        }
+        if !self.loaded || !commands.is_empty() {
+            return commands.recv().await;
+        }
+        if self.turn_id.is_some() {
+            // In-flight turns reuse the group-commit handle outside the idle
+            // budget, but still obey the original last-commit deadline.
+            let Some(deadline) = write_deadline else {
+                return commands.recv().await;
+            };
+            if let Ok(command) = tokio::time::timeout_at(deadline, commands.recv()).await {
+                return command;
+            }
+        } else {
+            // Snapshot + (JSONL writer + transaction lock). Borrow capacity
+            // only during the wait. Never queue a writer behind idle readers.
+            let cost = if self.writer.is_some() { 3 } else { 1 };
+            let mut ttl = IDLE_WRITER_TTL.min(cache.max_age);
+            if let Some(deadline) = write_deadline {
+                ttl = ttl.min(deadline.saturating_duration_since(tokio::time::Instant::now()));
+            }
+            if let Ok(_slot) = cache.budget.try_acquire_many(cost)
+                && let Ok(command) = tokio::time::timeout(ttl, commands.recv()).await
+            {
+                return command;
+            }
+        }
+        self.unload();
+        commands.recv().await
+    }
+
     fn retain(&mut self, row: TimelineRow) -> Result<()> {
         if row.seq == 0 || row.seq > crate::timeline::MAX_SAFE_SEQUENCE {
             return Err(DispatchError::internal("Invalid timeline sequence"));
@@ -145,6 +198,22 @@ impl State {
             self.bytes -= self.rows.pop_front().expect("retained row").encoded_len();
         }
         Ok(())
+    }
+
+    fn unload(&mut self) {
+        // Even an invalidated projection can still hold its previous manifest.
+        // The command sender is intentionally cached, so reaching this path is
+        // the only normal way to release the snapshot's pinned JSONL file.
+        self.writer = None;
+        self.last_commit = None;
+        self.control = Default::default();
+        self.manifest = None;
+        self.view = Arc::new(crate::timeline_projection::Projection::new(
+            "unknown".into(),
+        ));
+        self.rows.clear();
+        self.bytes = 0;
+        self.loaded = false;
     }
 
     async fn canonical_snapshot(&self, storage: &Storage, id: &str) -> Result<CanonicalSnapshot> {
@@ -313,12 +382,20 @@ struct Snapshot {
     retained_bytes: usize,
 }
 
+#[derive(Clone)]
+struct WriterCache {
+    budget: Arc<Semaphore>,
+    max_age: Duration,
+}
+
 pub(crate) struct DurableTimeline {
     storage: Storage,
     manager: Arc<AgentManager>,
     cells: ShardedIndex<String, mpsc::Sender<Command>>,
     readers: Arc<Semaphore>,
+    cache: WriterCache,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
     child_updates: broadcast::Sender<Arc<Value>>,
 }
 
@@ -348,10 +425,20 @@ impl DurableTimeline {
         Self::with_owner(storage, manager, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_owner(
         storage: Storage,
         manager: Arc<AgentManager>,
         owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+    ) -> Self {
+        Self::with_owner_and_log(storage, manager, owner, None)
+    }
+
+    pub(crate) fn with_owner_and_log(
+        storage: Storage,
+        manager: Arc<AgentManager>,
+        owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+        failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
     ) -> Self {
         Self {
             storage,
@@ -363,8 +450,24 @@ impl DurableTimeline {
                 reader_capacity(std::thread::available_parallelism().map_or(1, usize::from))
             })),
             owner,
+            failure_log,
             child_updates: broadcast::channel(LIVE_EVENTS).0,
+            cache: WriterCache {
+                budget: Arc::new(Semaphore::new(IDLE_WRITER_CACHE_SIZE)),
+                max_age: TIMELINE_IDLE_UNLOAD,
+            },
         }
+    }
+
+    #[cfg(test)]
+    fn with_idle_unload(
+        storage: Storage,
+        manager: Arc<AgentManager>,
+        idle_unload: Duration,
+    ) -> Self {
+        let mut timeline = Self::with_owner(storage, manager, None);
+        timeline.cache.max_age = idle_unload;
+        timeline
     }
 
     async fn cell(&self, id: &str) -> Result<mpsc::Sender<Command>> {
@@ -378,13 +481,16 @@ impl DurableTimeline {
                     .entry(id.to_owned())
                     .or_insert_with(|| {
                         let (tx, rx) = mpsc::channel(COMMANDS);
+                        let mut state = State::new(self.owner.clone());
+                        state.child_updates = Some(self.child_updates.clone());
                         tokio::spawn(run_writer(
                             self.storage.clone(),
                             self.manager.clone(),
                             id.to_owned(),
                             rx,
-                            self.owner.clone(),
-                            self.child_updates.clone(),
+                            state,
+                            self.failure_log.clone(),
+                            self.cache.clone(),
                         ));
                         tx
                     })
@@ -896,11 +1002,18 @@ impl DurableTimeline {
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
                     let mut page = Page::new(&direction, cursor_seq, limit, PAGE_BYTES);
+                    let mut selecting = true;
                     manifest
                         .scan(|row| {
-                            page.push(row).map(|_| ()).map_err(|_| {
-                                paseo_storage::StorageError::Invalid("canonical page invalid")
-                            })
+                            // Scan must still validate the pinned snapshot, but
+                            // a full after page cannot resume at a later small
+                            // row and advance its cursor past undelivered rows.
+                            if selecting {
+                                selecting = page.push(row).map_err(|_| {
+                                    paseo_storage::StorageError::Invalid("canonical page invalid")
+                                })?;
+                            }
+                            Ok(())
                         })
                         .map_err(crate::timeline_projection::error)?;
                     Ok::<_, DispatchError>(page.entries())
@@ -998,44 +1111,15 @@ async fn run_writer(
     manager: Arc<AgentManager>,
     id: String,
     mut commands: mpsc::Receiver<Command>,
-    owner: Option<crate::lifecycle::execution::ExecutionOwner>,
-    child_updates: broadcast::Sender<Arc<Value>>,
+    mut state: State,
+    failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
+    cache: WriterCache,
 ) {
-    let mut state = State::new(owner);
-    state.child_updates = Some(child_updates);
     let mut pending = None;
-    loop {
-        if state.writer.is_some()
-            && state
-                .last_commit
-                .is_none_or(|last| last.elapsed() >= std::time::Duration::from_secs(60))
-        {
-            state.writer = None;
-        }
-        let command = match pending.take() {
-            Some(command) => command,
-            None => {
-                let received = if state.writer.is_some() {
-                    let deadline = state.last_commit.expect("active writer commit")
-                        + std::time::Duration::from_secs(60);
-                    match tokio::time::timeout_at(deadline, commands.recv()).await {
-                        Ok(command) => command,
-                        Err(_) => {
-                            // Cells may outlive provider runs. Release idle write
-                            // descriptors instead of pinning every historical agent.
-                            state.writer = None;
-                            continue;
-                        }
-                    }
-                } else {
-                    commands.recv().await
-                };
-                let Some(command) = received else {
-                    break;
-                };
-                command
-            }
-        };
+    while let Some(command) = state
+        .next_command(&mut commands, &cache, pending.take())
+        .await
+    {
         // Raw reads remain available even when projection metadata exceeds its
         // independent budget. All other commands still require admitted state.
         let loaded = if matches!(
@@ -1170,7 +1254,7 @@ async fn run_writer(
             Command::Finish(token, event, tx) => {
                 let _ = tx.send(
                     state
-                        .finish_run(&storage, &manager, &id, token, event)
+                        .finish_run(&storage, &manager, &id, token, event, failure_log.as_ref())
                         .await,
                 );
             }
@@ -1257,8 +1341,7 @@ pub(crate) fn canonical(row: &TimelineRow) -> Result<Value> {
     });
     for field in ["turnId", "turnMetrics"] {
         if let Some(item) = row.entry.extra.get(field) {
-            // Node canonicalization treats an empty turnId as absent.
-            if field == "turnId" && item.as_str() == Some("") {
+            if field == "turnId" && (item.is_null() || item.as_str() == Some("")) {
                 continue;
             }
             value[field] = item.clone();
@@ -1298,8 +1381,8 @@ impl<'a> Page<'a> {
         }
         let entry = canonical(row)?;
         let size = serde_json::to_vec(&entry).expect("JSON row").len();
-        // A large prompt needs one page of its own, including on cold replay.
-        // Keep the usual sliding budget for surrounding rows.
+        // Large prompts and provider outputs need one page of their own,
+        // including on cold replay. Surrounding rows retain the sliding budget.
         if size > paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES {
             return Err(DispatchError::internal(
                 "Timeline row exceeds response budget",

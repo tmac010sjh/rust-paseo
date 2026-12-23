@@ -1,0 +1,12 @@
+# Only the integration gate uses this config. An explicit value (the incremental
+# default) gives the local members a distinct Cargo profile fingerprint in
+# shared-dev. `test` inherits `dev`; leave all third-party profiles untouched.
+[profile.dev.package]
+paseo-cli = { codegen-units = 256 }
+paseo-daemon = { codegen-units = 256 }
+paseo-git = { codegen-units = 256 }
+paseo-protocol = { codegen-units = 256 }
+paseo-providers = { codegen-units = 256 }
+paseo-pty = { codegen-units = 256 }
+paseo-relay = { codegen-units = 256 }
+paseo-storage = { codegen-units = 256 }

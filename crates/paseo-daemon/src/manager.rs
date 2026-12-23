@@ -197,14 +197,32 @@ impl AgentManager {
         })
     }
 
+    /// Atomically fence a running generation and return its pre-cancel snapshot.
+    /// A missing snapshot means there was no active turn to cancel, so callers
+    /// must leave the persisted settled lifecycle untouched.
+    pub async fn cancel_if_running(&self, id: &str) -> Result<Option<AgentSnapshot>, ManagerError> {
+        let cell = self.cell(id).await?;
+        let mut cell = cell.lock().await;
+        if cell.snapshot.archived || cell.snapshot.phase != AgentPhase::Running {
+            return Ok(None);
+        }
+        let running = cell.snapshot.clone();
+        self.mark_idle(&mut cell.snapshot);
+        Ok(Some(running))
+    }
+
+    fn mark_idle(&self, snapshot: &mut AgentSnapshot) {
+        snapshot.phase = AgentPhase::Idle;
+        snapshot.revision += 1;
+        let _ = self.phases.send(());
+    }
+
     /// This fences provider output only; process cancellation belongs to the adapter.
     pub async fn cancel(&self, id: &str) -> Result<AgentSnapshot, ManagerError> {
         let cell = self.cell(id).await?;
         let mut cell = cell.lock().await;
         if cell.snapshot.phase == AgentPhase::Running {
-            cell.snapshot.phase = AgentPhase::Idle;
-            cell.snapshot.revision += 1;
-            let _ = self.phases.send(());
+            self.mark_idle(&mut cell.snapshot);
         }
         Ok(cell.snapshot.clone())
     }
@@ -218,9 +236,7 @@ impl AgentManager {
         let cell = self.cell(id).await?;
         let mut cell = cell.lock().await;
         cell.check_run(token)?;
-        cell.snapshot.phase = AgentPhase::Idle;
-        cell.snapshot.revision += 1;
-        let _ = self.phases.send(());
+        self.mark_idle(&mut cell.snapshot);
         Ok(())
     }
 

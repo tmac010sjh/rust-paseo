@@ -20,6 +20,10 @@ use tokio::{
 };
 use tokio_tungstenite::{WebSocketStream, accept_async, client_async, tungstenite::Message};
 
+#[cfg(target_os = "linux")]
+#[path = "support/fd_pressure.rs"]
+mod fd_pressure;
+
 #[path = "support/frame_codecs.rs"]
 mod frame_codecs;
 
@@ -62,6 +66,24 @@ impl Fixture {
     ) -> Self {
         let home = TempDir::new().unwrap();
         let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+        Self::bind(
+            home,
+            dispatcher,
+            require_protected,
+            config,
+            limits,
+            admission,
+        )
+        .await
+    }
+    async fn bind(
+        home: TempDir,
+        dispatcher: Arc<SessionDispatcher>,
+        require_protected: bool,
+        config: SessionServerConfig,
+        limits: RelayLimits,
+        admission: Option<SessionAdmission>,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let daemon = KeyPair::generate();
         let relay = RelaySessionConfig {

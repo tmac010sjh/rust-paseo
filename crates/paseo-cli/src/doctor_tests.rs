@@ -81,6 +81,14 @@ fn a_regular_file_is_not_accepted_as_the_paseo_home_directory() {
     assert_eq!(check_home(&file).status, Status::Error);
 }
 
+#[cfg(unix)]
+#[test]
+fn disk_bytes_widens_before_multiplying_and_saturates() {
+    assert_eq!(disk_bytes(1_048_576_u32, 4096_u32), 1_u64 << 32);
+    assert_eq!(disk_bytes(u64::MAX, 4096_u64), u64::MAX);
+    assert_eq!(disk_bytes(-1_i64, 4096_u32), 0);
+}
+
 #[test]
 fn missing_home_disk_probe_uses_existing_ancestor_or_skips() {
     let temp = tempfile::tempdir().unwrap();

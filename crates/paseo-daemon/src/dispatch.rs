@@ -145,25 +145,6 @@ fn is_storage_backed_rpc(kind: &str) -> bool {
         && kind != "agent.timeline.set_subscription.request"
 }
 
-#[cfg(test)]
-mod storage_metrics_tests {
-    use super::is_storage_backed_rpc;
-
-    #[test]
-    fn storage_metric_excludes_control_only_requests() {
-        assert!(is_storage_backed_rpc("project.list.request"));
-        assert!(is_storage_backed_rpc("agent.queue.promote.request"));
-        assert!(!is_storage_backed_rpc("daemon.get_status.request"));
-        assert!(!is_storage_backed_rpc(
-            "session.events.set_subscription.request"
-        ));
-        assert!(!is_storage_backed_rpc(
-            "agent.timeline.set_subscription.request"
-        ));
-        assert!(!is_storage_backed_rpc("not-a-request"));
-    }
-}
-
 impl SessionDispatcher {
     #[cfg(test)]
     pub(crate) fn provider_runs(&self) -> ProviderRuns {
@@ -178,7 +159,7 @@ impl SessionDispatcher {
         home: impl AsRef<Path>,
         config: ProviderLaunchConfig,
     ) -> Result<Arc<Self>> {
-        Self::open_impl(home.as_ref(), config, false)
+        Self::open_impl(home.as_ref(), config, false, None)
             .await
             .map(|(dispatcher, _)| dispatcher)
     }
@@ -194,18 +175,39 @@ impl SessionDispatcher {
         let _ = self.providers.set_metrics(metrics);
     }
 
-    /// Only the foreground owner may recover and publish a new execution.
+    #[cfg(test)]
     pub(crate) async fn open_managed(
         home: &Path,
         config: ProviderLaunchConfig,
     ) -> Result<(Arc<Self>, u64)> {
-        Self::open_impl(home, config, true).await
+        Self::open_impl(home, config, true, None).await
+    }
+
+    /// Only the foreground owner may recover and publish a new execution.
+    pub(crate) async fn open_managed_with_log(
+        home: &Path,
+        config: ProviderLaunchConfig,
+        log: crate::lifecycle::log_worker::LogHandle,
+    ) -> Result<(Arc<Self>, u64)> {
+        Self::open_impl(home, config, true, Some(log)).await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn open_with_providers_and_log(
+        home: impl AsRef<Path>,
+        config: ProviderLaunchConfig,
+        log: crate::lifecycle::log_worker::LogHandle,
+    ) -> Result<Arc<Self>> {
+        Self::open_impl(home.as_ref(), config, false, Some(log))
+            .await
+            .map(|(dispatcher, _)| dispatcher)
     }
 
     async fn open_impl(
         home: &Path,
         config: ProviderLaunchConfig,
         managed: bool,
+        failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
     ) -> Result<(Arc<Self>, u64)> {
         let storage = Storage::open(home).await?;
         let (owner, recovered) = if managed {
@@ -225,11 +227,14 @@ impl SessionDispatcher {
             .await?
             .unwrap_or_else(|| json!({}));
         let manager = Arc::new(AgentManager::default());
-        let timeline = Arc::new(crate::durable_timeline::DurableTimeline::with_owner(
-            storage.clone(),
-            manager.clone(),
-            owner.clone(),
-        ));
+        let timeline = Arc::new(
+            crate::durable_timeline::DurableTimeline::with_owner_and_log(
+                storage.clone(),
+                manager.clone(),
+                owner.clone(),
+                failure_log,
+            ),
+        );
         for record in storage.agents.list_all() {
             // Restore committed target config before exposing snapshots or
             // starting any Provider. No first prompt is replayed during repair.
@@ -379,6 +384,29 @@ impl SessionDispatcher {
     pub fn storage(&self) -> &Storage {
         &self.directory.storage
     }
+
+    /// Return permission requests currently waiting on provider-owned agents.
+    /// This does not expose provider process details or credential material.
+    pub async fn pending_permissions(&self) -> Value {
+        let mut pending = Vec::new();
+        for record in self.storage().agents.list_all() {
+            if record.extra.get("internal") == Some(&Value::Bool(true)) {
+                continue;
+            }
+            let requests = self.providers.pending_permissions(&record.id).await;
+            if requests.is_empty() {
+                continue;
+            }
+            let Ok(status) = self.agent_status(&record).await else {
+                continue;
+            };
+            for request in requests {
+                pending.push(json!({"agentId":record.id,"status":status,"request":request}));
+            }
+        }
+        json!({"permissions":pending})
+    }
+
     pub fn manager(&self) -> &Arc<AgentManager> {
         &self.manager
     }
@@ -804,6 +832,13 @@ impl SessionDispatcher {
             }
             _ => unreachable!("validated terminal session request"),
         }
+    }
+
+    pub(crate) async fn terminal_for_input(
+        &self,
+        id: &str,
+    ) -> Result<Arc<crate::terminal_service::TerminalRecord>> {
+        self.terminals.get(id).await
     }
 
     async fn create_terminal(&self, request: &Value) -> Result<Value> {
@@ -1479,18 +1514,7 @@ impl SessionDispatcher {
         let env_map = validate_env(request.get("env"))?;
 
         let config = &request["config"];
-        let provider = text(config, "provider")?;
-        if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
-            return Err(DispatchError::invalid("Unsupported provider"));
-        }
-        let mode_id = match config.get("modeId") {
-            Some(Value::String(m)) => {
-                let _ = parse_permission_mode(m)?;
-                Some(m.clone())
-            }
-            Some(Value::Null) | None => None,
-            _ => return Err(DispatchError::invalid("Invalid modeId")),
-        };
+        let (provider, mode_id) = validate_creation_config(config)?;
 
         let mut workspace_id = request["workspaceId"].as_str().map(str::to_owned);
         let cwd = if let Some(worktree) = request.get("worktree")
@@ -1776,12 +1800,25 @@ impl SessionDispatcher {
         ))
     }
 
-    pub async fn agent_snapshot(&self, record: &AgentRecord) -> Result<Value> {
+    pub(crate) async fn agent_status(&self, record: &AgentRecord) -> Result<&'static str> {
         let state = self
             .manager
             .get(&record.id)
             .await
             .map_err(|_| DispatchError::not_found("Agent not found"))?;
+        Ok(if state.archived || record.last_status == "closed" {
+            "closed"
+        } else if state.phase == AgentPhase::Running {
+            "running"
+        } else if record.last_status == "error" {
+            "error"
+        } else {
+            "idle"
+        })
+    }
+
+    pub async fn agent_snapshot(&self, record: &AgentRecord) -> Result<Value> {
+        let status = self.agent_status(record).await?;
         let supports_persistence = matches!(
             record.provider.as_str(),
             "pi" | "claude" | "codex" | "antigravity" | "agy"
@@ -1791,7 +1828,7 @@ impl SessionDispatcher {
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
             "model":record.extra.get("model").unwrap_or(&Value::Null),
             "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
-            "status":if state.archived || record.last_status == "closed" {"closed"} else if state.phase == AgentPhase::Running {"running"} else if record.last_status == "error" {"error"} else {"idle"},
+            "status":status,
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":supports_persistence,
                 "supportsDynamicModes":true,"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
@@ -2550,41 +2587,34 @@ impl SessionDispatcher {
             .get(agent_id)
             .await
             .map_err(|_| DispatchError::not_found("Agent not found"))?;
-        if state.phase != AgentPhase::Running {
-            let final_snap = self.agent_snapshot(&record).await?;
-            let last_msg = self.last_assistant_message(agent_id).await;
-            return Ok(reply(
-                "wait_for_finish_response",
-                json!({
-                    "requestId": req_id,
-                    "status": "idle",
-                    "final": final_snap,
-                    "error": null,
-                    "lastMessage": last_msg,
-                }),
-            ));
-        }
-
+        // A fast failure can already be committed by the time a waiter
+        // subscribes. Resolve it from the final snapshot, not the pre-subscribe
+        // record or the manager's Idle phase (which also covers failed turns).
         let timeout_ms = request["timeoutMs"]
             .as_i64()
             .filter(|&ms| ms > 0)
             .map(|ms| std::time::Duration::from_millis(ms as u64));
         let wait_fut = async {
+            if state.phase != AgentPhase::Running {
+                return None;
+            }
             loop {
                 match live.recv().await {
                     Ok(frame) => {
                         let ev = &frame["payload"]["event"];
                         match ev["type"].as_str() {
-                            Some("permission_requested") => return ("permission", Value::Null),
+                            Some("permission_requested") => {
+                                return Some(("permission", Value::Null));
+                            }
                             Some("turn_completed" | "turn_canceled") => {
-                                return ("idle", Value::Null);
+                                return Some(("idle", Value::Null));
                             }
                             Some("turn_failed") => {
                                 let err = ev["error"]
                                     .as_str()
                                     .map(|s| json!(s))
                                     .unwrap_or_else(|| json!("Turn failed"));
-                                return ("error", err);
+                                return Some(("error", err));
                             }
                             _ => {}
                         }
@@ -2596,7 +2626,7 @@ impl SessionDispatcher {
                             .await
                             .is_empty()
                         {
-                            return ("permission", Value::Null);
+                            return Some(("permission", Value::Null));
                         }
                         if self
                             .manager
@@ -2604,20 +2634,18 @@ impl SessionDispatcher {
                             .await
                             .is_ok_and(|s| s.phase != AgentPhase::Running)
                         {
-                            return ("idle", Value::Null);
+                            return None;
                         }
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
-                        return ("idle", Value::Null);
-                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
                 }
             }
         };
 
-        let (status, error) = match timeout_ms {
+        let outcome = match timeout_ms {
             Some(dur) => match tokio::time::timeout(dur, wait_fut).await {
                 Ok(res) => res,
-                Err(_) => ("timeout", Value::Null),
+                Err(_) => Some(("timeout", Value::Null)),
             },
             None => wait_fut.await,
         };
@@ -2625,6 +2653,16 @@ impl SessionDispatcher {
             Some(rec) => self.agent_snapshot(&rec).await?,
             None => Value::Null,
         };
+        let (status, error) = outcome.unwrap_or_else(|| {
+            if final_snap["status"] == "error" {
+                (
+                    "error",
+                    json!(final_snap["lastError"].as_str().unwrap_or("Turn failed")),
+                )
+            } else {
+                ("idle", Value::Null)
+            }
+        });
         let last_msg = self.last_assistant_message(agent_id).await;
         Ok(reply(
             "wait_for_finish_response",
@@ -2935,6 +2973,24 @@ fn safe_id(id: &str) -> Result<()> {
     }
 }
 
+// Compound MCP creation must reject unsupported providers/modes before
+// allocating a workspace. Use the same checks as ordinary agent creation.
+pub(crate) fn validate_creation_config(config: &Value) -> Result<(&str, Option<String>)> {
+    let provider = text(config, "provider")?;
+    if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
+        return Err(DispatchError::invalid("Unsupported provider"));
+    }
+    let mode_id = match config.get("modeId") {
+        Some(Value::String(m)) => {
+            let _ = parse_permission_mode(m)?;
+            Some(m.clone())
+        }
+        Some(Value::Null) | None => None,
+        _ => return Err(DispatchError::invalid("Invalid modeId")),
+    };
+    Ok((provider, mode_id))
+}
+
 const INITIAL_PROMPT_BYTES: usize = MAX_MESSAGE_TEXT_BYTES;
 
 fn initial_prompt(request: &Value) -> Result<Option<&str>> {
@@ -2983,4 +3039,23 @@ fn validate_env(value: Option<&Value>) -> Result<Option<BTreeMap<String, String>
         }
     }
     Ok(Some(map))
+}
+
+#[cfg(test)]
+mod storage_metrics_tests {
+    use super::is_storage_backed_rpc;
+
+    #[test]
+    fn storage_metric_excludes_control_only_requests() {
+        assert!(is_storage_backed_rpc("project.list.request"));
+        assert!(is_storage_backed_rpc("agent.queue.promote.request"));
+        assert!(!is_storage_backed_rpc("daemon.get_status.request"));
+        assert!(!is_storage_backed_rpc(
+            "session.events.set_subscription.request"
+        ));
+        assert!(!is_storage_backed_rpc(
+            "agent.timeline.set_subscription.request"
+        ));
+        assert!(!is_storage_backed_rpc("not-a-request"));
+    }
 }

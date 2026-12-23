@@ -2,6 +2,9 @@
 //!
 //! The session dispatcher supplies initial status and validates business messages.
 
+mod accept;
+#[cfg(test)]
+mod accept_tests;
 pub(crate) mod framing;
 
 use self::framing::{Action, Framing};
@@ -32,7 +35,7 @@ use tokio::{
     net::{TcpListener, TcpStream, UnixListener, UnixStream},
     sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch},
     task::{JoinHandle, JoinSet},
-    time::timeout,
+    time::{sleep_until, timeout},
 };
 use tokio_tungstenite::{
     WebSocketStream,
@@ -778,14 +781,22 @@ async fn supervise(
     let mut shutdown = admission.shutdown.clone();
     let gate = &admission.gate;
     let mut connections = JoinSet::new();
-    // Independent probe so an accept error handler never aliases the select arm.
-    let mut stop_probe = shutdown.clone();
+    let mut tcp_backoff = accept::AcceptorBackoff::default();
+    let mut unix_backoff = accept::AcceptorBackoff::default();
     let result = loop {
+        let tcp_retry_at = tcp_backoff.retry_at();
+        let unix_retry_at = unix_backoff.retry_at();
         tokio::select! {
             _ = shutdown.changed() => break Ok(()),
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
-            accepted = accept_tcp(&tcp, gate) => match accepted {
+            accepted = async {
+                if let Some(deadline) = tcp_retry_at {
+                    sleep_until(deadline).await;
+                }
+                accept_tcp(&tcp, gate).await
+            } => match accepted {
                 Ok((stream, address)) => {
+                    tcp_backoff.on_success();
                     // Status and timeline updates often arrive as separate small
                     // frames; Nagle plus delayed ACKs otherwise adds ~40 ms.
                     if stream.set_nodelay(true).is_err() {
@@ -797,24 +808,22 @@ async fn supervise(
                 }
                 // A per-connection abort or a transient kernel condition must not
                 // end admission for every other client.
-                Err(error) if is_transient_accept_error(&error) => {
-                    if pause_after_accept_error(&error, &mut stop_probe).await {
-                        break Ok(());
-                    }
-                }
+                Err(error) if tcp_backoff.on_error(&error) => {}
                 Err(error) => break Err(error),
             },
-            accepted = accept_unix(unix.as_ref(), gate) => match accepted {
+            accepted = async {
+                if let Some(deadline) = unix_retry_at {
+                    sleep_until(deadline).await;
+                }
+                accept_unix(unix.as_ref(), gate).await
+            } => match accepted {
                 Ok((stream, _)) => {
+                    unix_backoff.on_success();
                     admission.spawn(&mut connections, stream, crate::connected_clients::PeerIdentity {
                         transport: "local_ipc", ip: None, user_agent: None,
                     });
                 }
-                Err(error) if is_transient_accept_error(&error) => {
-                    if pause_after_accept_error(&error, &mut stop_probe).await {
-                        break Ok(());
-                    }
-                }
+                Err(error) if unix_backoff.on_error(&error) => {}
                 Err(error) => break Err(error),
             },
         }
@@ -862,50 +871,6 @@ async fn accept_unix(
         biased;
         Some(error) = gate.fault() => Err(error),
         accepted = unix.accept() => accepted.map(|(stream, _)| (stream, ())),
-    }
-}
-
-/// A single aborted inbound connection, an interrupted syscall or a per-process
-/// file-descriptor ceiling surfaces as an `accept()` error. Treating those as
-/// fatal used to end admission for every other client while the process stayed
-/// alive, which only became visible later as an unexplained `shutdown_failed`.
-fn is_transient_accept_error(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::Interrupted
-            | io::ErrorKind::WouldBlock
-            | io::ErrorKind::TimedOut
-            | io::ErrorKind::PermissionDenied
-    ) || matches!(
-        error.raw_os_error(),
-        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM | libc::ECONNABORTED)
-    )
-}
-
-/// Back off before retrying so a persistent limit cannot spin a hot loop.
-/// Returns true when shutdown was requested while waiting; the caller must then
-/// exit as a clean stop instead of reporting a listener failure.
-async fn pause_after_accept_error(error: &io::Error, stopping: &mut watch::Receiver<bool>) -> bool {
-    // A descriptor or buffer ceiling needs a wider window than a single aborted
-    // peer, whose slot is released as soon as its connection task is reaped.
-    let delay = if matches!(
-        error.raw_os_error(),
-        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)
-    ) {
-        Duration::from_millis(250)
-    } else {
-        Duration::from_millis(20)
-    };
-    // Two independent receivers: the waiter owns the mutable borrow, while the
-    // sleep arm re-reads the shared value without aliasing it.
-    let mut waiter = stopping.clone();
-    let probe = stopping.clone();
-    tokio::select! {
-        biased;
-        _ = waiter.wait_for(|value| *value) => true,
-        _ = tokio::time::sleep(delay) => *probe.borrow(),
     }
 }
 
@@ -1305,10 +1270,12 @@ mod queue_budget_tests {
         let mut waiting = Box::pin(output.reserve());
         assert!(poll!(waiting.as_mut()).is_pending());
         drop(receiver);
-        assert!(tokio::time::timeout(Duration::from_secs(1), waiting)
-            .await
-            .expect("receiver drop did not wake realtime waiter")
-            .is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(1), waiting)
+                .await
+                .expect("receiver drop did not wake realtime waiter")
+                .is_err()
+        );
         assert_eq!(output.queued_bytes(), 0);
         assert_eq!(output.queued_stream_frames(), 0);
     }
@@ -1321,10 +1288,12 @@ mod queue_budget_tests {
         assert!(futures_util::poll!(waiting.as_mut()).is_pending());
         assert_eq!(output.queued_stream_frames(), 1);
         drop(receiver);
-        assert!(tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
-            .await
-            .expect("receiver drop did not wake channel-slot waiter")
-            .is_err());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
+                .await
+                .expect("receiver drop did not wake channel-slot waiter")
+                .is_err()
+        );
         assert_eq!(output.queued_bytes(), 0);
         assert_eq!(output.queued_stream_frames(), 0);
     }

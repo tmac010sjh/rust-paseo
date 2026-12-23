@@ -3,6 +3,8 @@ use crate::{dispatch::DispatchError, provider_runs::ProviderRuns};
 use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
 use serde::Serialize;
 
+pub(crate) const FD_LIMIT_HINT: &str = ": local file descriptor limit exhausted (EMFILE/ENFILE)";
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct StartupDiagnostic {
     pub correlation_id: String,
@@ -70,11 +72,14 @@ impl ProviderRuns {
             },
             failure,
         };
-        let message = format!(
+        let mut message = format!(
             "Provider startup failed [{}; correlation_id={}]",
             diagnostic.failure.category.as_str(),
             diagnostic.correlation_id
         );
+        if diagnostic.failure.category == StartupCategory::ResourceExhausted {
+            message.push_str(FD_LIMIT_HINT);
+        }
         if self
             .inner
             .startup_log

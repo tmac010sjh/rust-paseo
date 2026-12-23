@@ -37,6 +37,7 @@ pub enum StartupStage {
 #[serde(rename_all = "snake_case")]
 pub enum StartupCategory {
     SpawnFailed,
+    ResourceExhausted,
     Exited,
     Killed,
     Terminated,
@@ -50,6 +51,7 @@ impl StartupCategory {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SpawnFailed => "spawn_failed",
+            Self::ResourceExhausted => "resource_exhausted",
             Self::Exited => "exited",
             Self::Killed => "killed",
             Self::Terminated => "terminated",
@@ -101,12 +103,40 @@ impl StartupFailure {
         self
     }
 
+    pub(crate) fn is_fd_exhaustion(error: &std::io::Error) -> bool {
+        matches!(
+            error.raw_os_error(),
+            Some(libc::EMFILE) | Some(libc::ENFILE)
+        )
+    }
+
     pub fn spawn(error: &std::io::Error) -> Self {
         // ErrorKind/errno are useful even when an I/O error embeds a private path.
+        let mut cause = format!("{:?} (os error {:?})", error.kind(), error.raw_os_error());
+        let category = if Self::is_fd_exhaustion(error) {
+            // getrlimit needs no new FD and still works at EMFILE. Never include
+            // executable paths, arguments, environment or arbitrary OS text.
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            // SAFETY: limit points to a valid writable rlimit structure.
+            if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {
+                use std::fmt::Write;
+                let _ = write!(
+                    cause,
+                    "; fd_exhaustion nofile_soft={} nofile_hard={}",
+                    limit.rlim_cur, limit.rlim_max
+                );
+            }
+            StartupCategory::ResourceExhausted
+        } else {
+            StartupCategory::SpawnFailed
+        };
         Self {
-            category: StartupCategory::SpawnFailed,
+            category,
             stage: StartupStage::Spawn,
-            cause: format!("{:?} (os error {:?})", error.kind(), error.raw_os_error()),
+            cause,
             exit_code: None,
             stderr: String::new(),
             resource_context: None,
@@ -403,6 +433,36 @@ mod tests {
         let terminated = ExitStatus::from_raw(libc::SIGTERM);
         assert_eq!(exit_status_code(killed), Some(137));
         assert_eq!(exit_status_code(terminated), Some(143));
+    }
+
+    #[test]
+    fn file_descriptor_exhaustion_is_classified_consistently() {
+        for errno in [libc::EMFILE, libc::ENFILE] {
+            let error = std::io::Error::from_raw_os_error(errno);
+            assert!(StartupFailure::is_fd_exhaustion(&error));
+            let failure = StartupFailure::spawn(&error);
+            assert_eq!(failure.category, StartupCategory::ResourceExhausted);
+            assert_eq!(failure.stage, StartupStage::Spawn);
+            assert!(failure.cause.contains(&format!("Some({errno})")));
+
+            let capture = StderrCapture::default();
+            capture.append(format!("paseo-supervisor-exec-error:{errno}\n").as_bytes());
+            let supervised = capture.supervised_spawn_failure().unwrap();
+            assert_eq!(supervised.category, failure.category);
+            assert_eq!(supervised.stage, failure.stage);
+            assert_eq!(supervised.cause, failure.cause);
+
+            let converted = crate::ProviderError::from(error);
+            let crate::ProviderError::Startup(converted) = converted else {
+                panic!("descriptor exhaustion lost typed startup failure");
+            };
+            assert_eq!(converted.category, StartupCategory::ResourceExhausted);
+            assert_eq!(converted.stage, StartupStage::Preparation);
+        }
+        for errno in [libc::ENOENT, libc::ENOMEM] {
+            let failure = StartupFailure::spawn(&std::io::Error::from_raw_os_error(errno));
+            assert_eq!(failure.category, StartupCategory::SpawnFailed);
+        }
     }
 
     #[test]

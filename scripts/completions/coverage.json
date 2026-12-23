@@ -1,0 +1,987 @@
+{
+  "commands": {
+    "rust-paseo": {
+      "arguments": [],
+      "commands": [
+        "agent",
+        "archive",
+        "daemon",
+        "doctor",
+        "help",
+        "host",
+        "import",
+        "inspect",
+        "logs",
+        "ls",
+        "onboard",
+        "project",
+        "run",
+        "send",
+        "status",
+        "stop",
+        "workspace"
+      ],
+      "options": {},
+      "usage": "rust-paseo [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo agent": {
+      "arguments": [],
+      "commands": [
+        "archive",
+        "help",
+        "import",
+        "inspect",
+        "logs",
+        "ls",
+        "run",
+        "send",
+        "stop"
+      ],
+      "options": {},
+      "usage": "rust-paseo agent [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo agent archive": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--force": {
+          "kind": "flag"
+        }
+      },
+      "usage": "rust-paseo agent archive [OPTIONS] <ID>"
+    },
+    "rust-paseo agent import": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--provider": {
+          "kind": "value",
+          "value": "PROVIDER"
+        }
+      },
+      "usage": "rust-paseo agent import [OPTIONS] --provider <PROVIDER> <ID>"
+    },
+    "rust-paseo agent inspect": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo agent inspect [OPTIONS] <ID>"
+    },
+    "rust-paseo agent logs": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--filter": {
+          "kind": "value",
+          "value": "FILTER"
+        },
+        "--follow": {
+          "kind": "flag",
+          "short": "-f"
+        },
+        "--since": {
+          "kind": "value",
+          "value": "SINCE"
+        },
+        "--tail": {
+          "kind": "value",
+          "value": "TAIL"
+        }
+      },
+      "usage": "rust-paseo agent logs [OPTIONS] <ID>"
+    },
+    "rust-paseo agent ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--all": {
+          "kind": "flag",
+          "short": "-a"
+        },
+        "--background": {
+          "kind": "flag"
+        },
+        "--global": {
+          "kind": "flag",
+          "short": "-g"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--thinking": {
+          "kind": "value",
+          "value": "THINKING"
+        }
+      },
+      "usage": "rust-paseo agent ls [OPTIONS]"
+    },
+    "rust-paseo agent run": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "PROMPT"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--base": {
+          "kind": "value",
+          "value": "BASE"
+        },
+        "--branch": {
+          "kind": "value",
+          "value": "BRANCH"
+        },
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--env": {
+          "kind": "value",
+          "value": "ENV"
+        },
+        "--forge": {
+          "kind": "value",
+          "value": "FORGE"
+        },
+        "--image": {
+          "kind": "file",
+          "value": "IMAGE"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--mode": {
+          "kind": "value",
+          "value": "MODE"
+        },
+        "--model": {
+          "kind": "value",
+          "value": "MODEL"
+        },
+        "--new-branch": {
+          "kind": "value",
+          "value": "NEW_BRANCH"
+        },
+        "--new-workspace": {
+          "choices": [
+            "local",
+            "worktree"
+          ],
+          "kind": "enum",
+          "value": "NEW_WORKSPACE"
+        },
+        "--no-wait": {
+          "kind": "flag",
+          "short": "-d"
+        },
+        "--output-schema": {
+          "kind": "file",
+          "value": "OUTPUT_SCHEMA"
+        },
+        "--pr-number": {
+          "kind": "value",
+          "value": "PR_NUMBER"
+        },
+        "--provider": {
+          "kind": "value",
+          "value": "PROVIDER"
+        },
+        "--thinking": {
+          "kind": "value",
+          "value": "THINKING"
+        },
+        "--title": {
+          "kind": "value",
+          "value": "TITLE"
+        },
+        "--wait-timeout": {
+          "kind": "value",
+          "value": "WAIT_TIMEOUT"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        },
+        "--worktree": {
+          "kind": "value",
+          "value": "WORKTREE"
+        },
+        "--worktree-mode": {
+          "choices": [
+            "branch-off",
+            "checkout-branch",
+            "checkout-pr"
+          ],
+          "kind": "enum",
+          "value": "WORKTREE_MODE"
+        },
+        "--worktree-slug": {
+          "kind": "value",
+          "value": "WORKTREE_SLUG"
+        }
+      },
+      "usage": "rust-paseo agent run [OPTIONS] <PROMPT>"
+    },
+    "rust-paseo agent send": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        },
+        {
+          "kind": "value",
+          "optional": true,
+          "value": "PROMPT_ARGUMENT"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--behavior": {
+          "choices": [
+            "queue",
+            "steer",
+            "interrupt"
+          ],
+          "kind": "enum",
+          "value": "BEHAVIOR"
+        },
+        "--image": {
+          "kind": "file",
+          "value": "IMAGE"
+        },
+        "--no-wait": {
+          "kind": "flag"
+        },
+        "--prompt": {
+          "kind": "value",
+          "value": "PROMPT"
+        },
+        "--prompt-file": {
+          "kind": "file",
+          "value": "PROMPT_FILE"
+        }
+      },
+      "usage": "rust-paseo agent send [OPTIONS] <PROMPT_ARGUMENT|--prompt <PROMPT>|--prompt-file <PROMPT_FILE>> <ID>"
+    },
+    "rust-paseo agent stop": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": true,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--all": {
+          "kind": "flag"
+        },
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        }
+      },
+      "usage": "rust-paseo agent stop [OPTIONS] <ID|--all|--cwd <CWD>>"
+    },
+    "rust-paseo archive": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--force": {
+          "kind": "flag"
+        }
+      },
+      "usage": "rust-paseo archive [OPTIONS] <ID>"
+    },
+    "rust-paseo daemon": {
+      "arguments": [],
+      "commands": [
+        "help",
+        "restart",
+        "set-password",
+        "start",
+        "status",
+        "stop"
+      ],
+      "options": {},
+      "usage": "rust-paseo daemon [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo daemon restart": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--force": {
+          "kind": "flag"
+        },
+        "--kill-timeout": {
+          "kind": "value",
+          "value": "KILL_TIMEOUT"
+        },
+        "--listen": {
+          "kind": "value",
+          "value": "LISTEN"
+        },
+        "--timeout": {
+          "kind": "value",
+          "value": "TIMEOUT"
+        }
+      },
+      "usage": "rust-paseo daemon restart [OPTIONS]"
+    },
+    "rust-paseo daemon set-password": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--remove": {
+          "kind": "flag"
+        }
+      },
+      "usage": "rust-paseo daemon set-password [OPTIONS]"
+    },
+    "rust-paseo daemon start": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--foreground": {
+          "kind": "flag"
+        },
+        "--listen": {
+          "kind": "value",
+          "value": "LISTEN"
+        },
+        "--timeout": {
+          "kind": "value",
+          "value": "TIMEOUT"
+        }
+      },
+      "usage": "rust-paseo daemon start [OPTIONS]"
+    },
+    "rust-paseo daemon status": {
+      "arguments": [],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo daemon status [OPTIONS]"
+    },
+    "rust-paseo daemon stop": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--force": {
+          "kind": "flag"
+        },
+        "--keep-terminals": {
+          "kind": "flag"
+        },
+        "--kill-timeout": {
+          "kind": "value",
+          "value": "KILL_TIMEOUT"
+        },
+        "--timeout": {
+          "kind": "value",
+          "value": "TIMEOUT"
+        }
+      },
+      "usage": "rust-paseo daemon stop [OPTIONS]"
+    },
+    "rust-paseo doctor": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--offline": {
+          "kind": "flag"
+        }
+      },
+      "usage": "rust-paseo doctor [OPTIONS]"
+    },
+    "rust-paseo host": {
+      "arguments": [],
+      "commands": [
+        "add",
+        "disable",
+        "enable",
+        "help",
+        "inspect",
+        "ls",
+        "rm",
+        "update"
+      ],
+      "options": {},
+      "usage": "rust-paseo host [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo host add": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "CONNECTION"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--meta": {
+          "kind": "value",
+          "value": "META"
+        }
+      },
+      "usage": "rust-paseo host add [OPTIONS] <CONNECTION>"
+    },
+    "rust-paseo host disable": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo host disable [OPTIONS] <ID>"
+    },
+    "rust-paseo host enable": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo host enable [OPTIONS] <ID>"
+    },
+    "rust-paseo host inspect": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo host inspect [OPTIONS] <ID>"
+    },
+    "rust-paseo host ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo host ls [OPTIONS]"
+    },
+    "rust-paseo host rm": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo host rm [OPTIONS] <ID>"
+    },
+    "rust-paseo host update": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--connection": {
+          "kind": "value",
+          "value": "CONNECTION"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--meta": {
+          "kind": "value",
+          "value": "META"
+        },
+        "--remove-meta": {
+          "kind": "value",
+          "value": "REMOVE_META"
+        },
+        "--replace-identity": {
+          "kind": "flag"
+        }
+      },
+      "usage": "rust-paseo host update [OPTIONS] <ID>"
+    },
+    "rust-paseo import": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--provider": {
+          "kind": "value",
+          "value": "PROVIDER"
+        }
+      },
+      "usage": "rust-paseo import [OPTIONS] --provider <PROVIDER> <ID>"
+    },
+    "rust-paseo inspect": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo inspect [OPTIONS] <ID>"
+    },
+    "rust-paseo logs": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--filter": {
+          "kind": "value",
+          "value": "FILTER"
+        },
+        "--follow": {
+          "kind": "flag",
+          "short": "-f"
+        },
+        "--since": {
+          "kind": "value",
+          "value": "SINCE"
+        },
+        "--tail": {
+          "kind": "value",
+          "value": "TAIL"
+        }
+      },
+      "usage": "rust-paseo logs [OPTIONS] <ID>"
+    },
+    "rust-paseo ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--all": {
+          "kind": "flag",
+          "short": "-a"
+        },
+        "--background": {
+          "kind": "flag"
+        },
+        "--global": {
+          "kind": "flag",
+          "short": "-g"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--thinking": {
+          "kind": "value",
+          "value": "THINKING"
+        }
+      },
+      "usage": "rust-paseo ls [OPTIONS]"
+    },
+    "rust-paseo onboard": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--hostnames": {
+          "kind": "value",
+          "value": "HOSTNAMES"
+        },
+        "--listen": {
+          "kind": "value",
+          "value": "LISTEN"
+        },
+        "--no-mcp": {
+          "kind": "flag"
+        },
+        "--no-relay": {
+          "kind": "flag"
+        },
+        "--port": {
+          "kind": "value",
+          "value": "PORT"
+        },
+        "--relay": {
+          "kind": "flag"
+        },
+        "--timeout": {
+          "kind": "value",
+          "value": "TIMEOUT"
+        },
+        "--voice": {
+          "choices": [
+            "ask",
+            "enable",
+            "disable"
+          ],
+          "kind": "enum",
+          "value": "VOICE"
+        }
+      },
+      "usage": "rust-paseo onboard [OPTIONS]"
+    },
+    "rust-paseo project": {
+      "arguments": [],
+      "commands": [
+        "create",
+        "delete",
+        "help",
+        "ls"
+      ],
+      "options": {},
+      "usage": "rust-paseo project [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo project create": {
+      "arguments": [
+        {
+          "kind": "dir",
+          "optional": false,
+          "value": "PATH"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo project create [OPTIONS] <PATH>"
+    },
+    "rust-paseo project delete": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo project delete [OPTIONS] <ID>"
+    },
+    "rust-paseo project ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo project ls [OPTIONS]"
+    },
+    "rust-paseo run": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "PROMPT"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--base": {
+          "kind": "value",
+          "value": "BASE"
+        },
+        "--branch": {
+          "kind": "value",
+          "value": "BRANCH"
+        },
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--env": {
+          "kind": "value",
+          "value": "ENV"
+        },
+        "--forge": {
+          "kind": "value",
+          "value": "FORGE"
+        },
+        "--image": {
+          "kind": "file",
+          "value": "IMAGE"
+        },
+        "--label": {
+          "kind": "value",
+          "value": "LABEL"
+        },
+        "--mode": {
+          "kind": "value",
+          "value": "MODE"
+        },
+        "--model": {
+          "kind": "value",
+          "value": "MODEL"
+        },
+        "--new-branch": {
+          "kind": "value",
+          "value": "NEW_BRANCH"
+        },
+        "--new-workspace": {
+          "choices": [
+            "local",
+            "worktree"
+          ],
+          "kind": "enum",
+          "value": "NEW_WORKSPACE"
+        },
+        "--no-wait": {
+          "kind": "flag",
+          "short": "-d"
+        },
+        "--output-schema": {
+          "kind": "file",
+          "value": "OUTPUT_SCHEMA"
+        },
+        "--pr-number": {
+          "kind": "value",
+          "value": "PR_NUMBER"
+        },
+        "--provider": {
+          "kind": "value",
+          "value": "PROVIDER"
+        },
+        "--thinking": {
+          "kind": "value",
+          "value": "THINKING"
+        },
+        "--title": {
+          "kind": "value",
+          "value": "TITLE"
+        },
+        "--wait-timeout": {
+          "kind": "value",
+          "value": "WAIT_TIMEOUT"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        },
+        "--worktree": {
+          "kind": "value",
+          "value": "WORKTREE"
+        },
+        "--worktree-mode": {
+          "choices": [
+            "branch-off",
+            "checkout-branch",
+            "checkout-pr"
+          ],
+          "kind": "enum",
+          "value": "WORKTREE_MODE"
+        },
+        "--worktree-slug": {
+          "kind": "value",
+          "value": "WORKTREE_SLUG"
+        }
+      },
+      "usage": "rust-paseo run [OPTIONS] <PROMPT>"
+    },
+    "rust-paseo send": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        },
+        {
+          "kind": "value",
+          "optional": true,
+          "value": "PROMPT_ARGUMENT"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--behavior": {
+          "choices": [
+            "queue",
+            "steer",
+            "interrupt"
+          ],
+          "kind": "enum",
+          "value": "BEHAVIOR"
+        },
+        "--image": {
+          "kind": "file",
+          "value": "IMAGE"
+        },
+        "--no-wait": {
+          "kind": "flag"
+        },
+        "--prompt": {
+          "kind": "value",
+          "value": "PROMPT"
+        },
+        "--prompt-file": {
+          "kind": "file",
+          "value": "PROMPT_FILE"
+        }
+      },
+      "usage": "rust-paseo send [OPTIONS] <PROMPT_ARGUMENT|--prompt <PROMPT>|--prompt-file <PROMPT_FILE>> <ID>"
+    },
+    "rust-paseo status": {
+      "arguments": [],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo status [OPTIONS]"
+    },
+    "rust-paseo stop": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": true,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--all": {
+          "kind": "flag"
+        },
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        }
+      },
+      "usage": "rust-paseo stop [OPTIONS] <ID|--all|--cwd <CWD>>"
+    },
+    "rust-paseo workspace": {
+      "arguments": [],
+      "commands": [
+        "archive",
+        "help",
+        "ls"
+      ],
+      "options": {},
+      "usage": "rust-paseo workspace [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo workspace archive": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo workspace archive [OPTIONS] <ID>"
+    },
+    "rust-paseo workspace ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--background": {
+          "kind": "flag"
+        }
+      },
+      "usage": "rust-paseo workspace ls [OPTIONS]"
+    }
+  },
+  "global_options": {
+    "--format": {
+      "choices": [
+        "table",
+        "json",
+        "yaml"
+      ],
+      "kind": "enum",
+      "short": "-o",
+      "value": "FORMAT"
+    },
+    "--help": {
+      "kind": "flag",
+      "short": "-h"
+    },
+    "--home": {
+      "kind": "dir",
+      "value": "HOME"
+    },
+    "--host": {
+      "kind": "value",
+      "value": "HOST"
+    },
+    "--json": {
+      "kind": "flag"
+    },
+    "--no-color": {
+      "kind": "flag"
+    },
+    "--no-headers": {
+      "kind": "flag"
+    },
+    "--quiet": {
+      "kind": "flag",
+      "short": "-q"
+    },
+    "--version": {
+      "kind": "flag",
+      "short": "-v"
+    }
+  }
+}

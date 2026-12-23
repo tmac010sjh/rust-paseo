@@ -45,6 +45,23 @@ struct Fixture {
 
 impl Fixture {
     async fn new(handshake: &str) -> Self {
+        Self::new_with_idle_timeout(handshake, PROVIDER_TOOL_IDLE_TIMEOUT).await
+    }
+
+    async fn new_with_idle_timeout(handshake: &str, idle_timeout: Duration) -> Self {
+        Self::with_limits(
+            ProviderLaunchConfig::default().max_processes,
+            handshake,
+            idle_timeout,
+        )
+        .await
+    }
+
+    async fn with_limit(limit: usize, handshake: &str) -> Self {
+        Self::with_limits(limit, handshake, PROVIDER_TOOL_IDLE_TIMEOUT).await
+    }
+
+    async fn with_limits(limit: usize, handshake: &str, idle_timeout: Duration) -> Self {
         let home = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
         // Reuse the normal integration peer, adding faults only before the
@@ -56,8 +73,12 @@ impl Fixture {
             "        if kind == \"get_state\":",
             "        if kind == \"get_state\":\n            if os.environ.get('PI_PREPARE_FAULT'):\n                descendant()\n                if os.environ['PI_PREPARE_FAULT'] == 'reject':\n                    emit({'type':'response','id':message['id'],'success':False,'error':'private fault detail'})\n                    continue\n                if os.environ['PI_PREPARE_FAULT'] == 'identity':\n                    pi_reply(message, {})\n                    continue\n                while True:\n                    time.sleep(0.01)",
         ).replace(
-            "    if provider == \"pi\":",
-            "    if os.environ.get('SWITCH_TURN_FAULT') == provider and kind in ('prompt', 'user', 'turn/start'):\n        log('rejected_prompt')\n        sys.exit(2)\n    if provider == \"pi\":",
+            // Anchored to the stdin loop (not the `inject_failure` branch, which
+            // shares the same `if provider == "pi":` prefix). `str::replace`
+            // rewrites every match, so an unanchored pattern silently corrupts
+            // the fixture into invalid Python and every peer exits with code 1.
+            "    if provider == \"pi\":\n        if kind == \"get_state\":",
+            "    if os.environ.get('SWITCH_TURN_FAULT') == provider and kind in ('prompt', 'user', 'turn/start'):\n        log('rejected_prompt')\n        sys.exit(2)\n    if provider == \"pi\":\n        if kind == \"get_state\":",
         );
         for provider in ["pi", "claude", "codex"] {
             let binary = home.path().join(format!("{provider}-peer"));
@@ -70,6 +91,8 @@ impl Fixture {
             pi: home.path().join("pi-peer"),
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
+            max_processes: limit,
+            worker_idle_timeout: idle_timeout,
             startup_timeout: Duration::from_secs(5),
             shutdown_timeout: Duration::from_millis(100),
             env: [(
@@ -491,6 +514,11 @@ async fn pi_preparation_failures_and_cancellation_reap_processes_and_preserve_so
                 )
             };
             assert_startup_error(&error, "pi", category, stage);
+            assert!(
+                !error
+                    .message
+                    .contains(fixture.home.path().to_str().unwrap())
+            );
         }
         assert_eq!(fixture.logs("spawn").await.len(), 1);
         assert_eq!(fixture.logs("descendant").await.len(), 1);
@@ -671,6 +699,16 @@ async fn saturated_agent_start_waits_for_provider_capacity() {
                 .expect("test should occupy every provider slot"),
         );
     }
+    assert!(
+        fixture
+            .runs
+            .inner
+            .processes
+            .clone()
+            .try_acquire_owned()
+            .is_err(),
+        "negative control: immediate admission fails at saturation"
+    );
 
     let runs = fixture.runs.clone();
     let agent = fixture.agent.clone();
@@ -806,15 +844,313 @@ async fn archive_does_not_wait_forever_for_stopped_provider_driver() {
     fixture.dispatcher.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_provider_activity_keeps_a_longer_than_idle_deadline_round_alive() {
+    let fixture = Fixture::new_with_idle_timeout("", Duration::from_millis(400)).await;
+    let mut live = fixture
+        .runs
+        .inner
+        .timeline
+        .subscribe(&fixture.agent, None)
+        .await
+        .unwrap();
+    let started_at = tokio::time::Instant::now();
+    let started = fixture
+        .runs
+        .send(&json!({
+            "type":"send_agent_message_request",
+            "agentId":fixture.agent,
+            "messageId":"active-round",
+            "text":"active-long"
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(started, SendOutcome::Started { .. }));
+
+    let terminal = timeout(Duration::from_secs(8), async {
+        loop {
+            let frame = live.recv().await.unwrap();
+            let event = frame["payload"]["event"].clone();
+            if matches!(
+                event["type"].as_str(),
+                Some("turn_completed" | "turn_failed")
+            ) {
+                break event;
+            }
+        }
+    })
+    .await
+    .expect("active provider must settle while emitting activity");
+    assert_eq!(terminal["type"], "turn_completed", "{terminal}");
+    assert_ne!(terminal["code"], "WORKER_LIVENESS_TIMEOUT");
+    assert!(
+        started_at.elapsed() >= Duration::from_millis(450),
+        "the activity fixture must run beyond the injected idle threshold"
+    );
+
+    fixture.reaped().await;
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_provider_idle_timeout_reaps_resources_and_allows_a_followup_round() {
+    let fixture = Fixture::new_with_idle_timeout("", Duration::from_millis(80)).await;
+    let mut live = fixture
+        .runs
+        .inner
+        .timeline
+        .subscribe(&fixture.agent, None)
+        .await
+        .unwrap();
+    let started = fixture
+        .runs
+        .send(&json!({
+            "type":"send_agent_message_request",
+            "agentId":fixture.agent,
+            "messageId":"silent-round",
+            "text":"hang"
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(started, SendOutcome::Started { .. }));
+
+    timeout(Duration::from_secs(8), async {
+        loop {
+            let phase = fixture
+                .dispatcher
+                .manager()
+                .get(&fixture.agent)
+                .await
+                .unwrap()
+                .phase;
+            let finished = fixture
+                .runs
+                .inner
+                .active
+                .read(&fixture.agent, |active| {
+                    active.is_none_or(|run| run.task.is_finished())
+                })
+                .await;
+            if phase == AgentPhase::Idle && finished {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("idle provider run should settle within its injected deadline");
+
+    let timeout_event = timeout(Duration::from_secs(5), async {
+        loop {
+            let frame = live.recv().await.unwrap();
+            let event = &frame["payload"]["event"];
+            if event["type"] == "turn_failed" {
+                break event.clone();
+            }
+        }
+    })
+    .await
+    .expect("daemon must publish a terminal event after provider idle timeout");
+    assert_eq!(timeout_event["type"], "turn_failed");
+    assert_eq!(timeout_event["code"], "WORKER_LIVENESS_TIMEOUT");
+    let diagnostic: Value = serde_json::from_str(
+        timeout_event["diagnostic"]
+            .as_str()
+            .expect("timeout must include its schema-supported diagnostic payload"),
+    )
+    .expect("timeout diagnostic must be JSON");
+    assert_eq!(diagnostic["workerId"], fixture.agent, "{timeout_event}");
+    assert_eq!(diagnostic["roundId"], timeout_event["turnId"]);
+    assert!(diagnostic["lastActivityAtUnixMs"].as_u64().is_some());
+    assert_eq!(diagnostic["waitingPhase"], "provider_event_stream");
+    assert_eq!(diagnostic["reason"], "provider_idle_timeout");
+
+    fixture.reaped().await;
+    let recovered = fixture
+        .runs
+        .send(&json!({
+            "type":"send_agent_message_request",
+            "agentId":fixture.agent,
+            "messageId":"after-timeout",
+            "text":"round recovered"
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(recovered, SendOutcome::Started { .. }));
+    timeout(Duration::from_secs(8), async {
+        loop {
+            let phase = fixture
+                .dispatcher
+                .manager()
+                .get(&fixture.agent)
+                .await
+                .unwrap()
+                .phase;
+            let finished = fixture
+                .runs
+                .inner
+                .active
+                .read(&fixture.agent, |active| {
+                    active.is_none_or(|run| run.task.is_finished())
+                })
+                .await;
+            if phase == AgentPhase::Idle && finished {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the next provider round must finish after timeout cleanup");
+
+    let status = fixture
+        .dispatcher
+        .dispatch(json!({"type":"daemon.get_status.request","requestId":"after-idle-timeout"}))
+        .await;
+    assert_eq!(status["type"], "daemon.get_status.response", "{status}");
+    fixture.reaped().await;
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn provider_eof_wakes_worker_before_idle_deadline_and_allows_followup_round() {
+    let fixture = Fixture::new_with_idle_timeout("", Duration::from_secs(10)).await;
+    let mut live = fixture
+        .runs
+        .inner
+        .timeline
+        .subscribe(&fixture.agent, None)
+        .await
+        .unwrap();
+    let started_at = tokio::time::Instant::now();
+    let started = fixture
+        .runs
+        .send(&json!({
+            "type":"send_agent_message_request",
+            "agentId":fixture.agent,
+            "messageId":"eof-round",
+            "text":"eof"
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(started, SendOutcome::Started { .. }));
+
+    let failed = timeout(Duration::from_secs(5), async {
+        loop {
+            let frame = live.recv().await.unwrap();
+            let event = frame["payload"]["event"].clone();
+            if event["type"] == "turn_failed" {
+                break event;
+            }
+        }
+    })
+    .await
+    .expect("provider EOF must wake the worker event loop");
+    assert_eq!(
+        failed["code"], "PROVIDER_STREAM_CLOSED",
+        "EOF should retain the provider's distinct process failure: {failed}"
+    );
+    assert!(
+        started_at.elapsed() < Duration::from_secs(10),
+        "EOF must fail before the provider idle deadline"
+    );
+    timeout(Duration::from_secs(8), async {
+        loop {
+            let phase = fixture
+                .dispatcher
+                .manager()
+                .get(&fixture.agent)
+                .await
+                .unwrap()
+                .phase;
+            let finished = fixture
+                .runs
+                .inner
+                .active
+                .read(&fixture.agent, |active| {
+                    active.is_none_or(|run| run.task.is_finished())
+                })
+                .await;
+            if phase == AgentPhase::Idle && finished {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("EOF cleanup must settle the active worker before reuse");
+
+    assert_eq!(fixture.logs("spawn").await.len(), 1);
+    fixture.reaped().await;
+    let recovered = fixture
+        .runs
+        .send(&json!({
+            "type":"send_agent_message_request",
+            "agentId":fixture.agent,
+            "messageId":"after-eof",
+            "text":"round recovered"
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(recovered, SendOutcome::Started { .. }));
+    timeout(Duration::from_secs(8), async {
+        loop {
+            let phase = fixture
+                .dispatcher
+                .manager()
+                .get(&fixture.agent)
+                .await
+                .unwrap()
+                .phase;
+            let finished = fixture
+                .runs
+                .inner
+                .active
+                .read(&fixture.agent, |active| {
+                    active.is_none_or(|run| run.task.is_finished())
+                })
+                .await;
+            if phase == AgentPhase::Idle && finished {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the next worker round must run after EOF cleanup");
+    let terminal = timeout(Duration::from_secs(5), async {
+        loop {
+            let frame = live.recv().await.unwrap();
+            let event = frame["payload"]["event"].clone();
+            if matches!(
+                event["type"].as_str(),
+                Some("turn_completed" | "turn_failed")
+            ) {
+                break event;
+            }
+        }
+    })
+    .await
+    .expect("the follow-up round must publish a terminal event");
+    assert_eq!(terminal["type"], "turn_completed", "{terminal}");
+    assert_eq!(fixture.logs("spawn").await.len(), 2);
+    fixture.reaped().await;
+    fixture.dispatcher.shutdown().await;
+}
+
 #[tokio::test(start_paused = true)]
-async fn silent_provider_event_stream_fails_at_idle_deadline() {
+async fn silent_provider_event_stream_fails_with_structured_idle_diagnostics() {
     assert!(PROVIDER_TOOL_IDLE_TIMEOUT < Duration::from_secs(480));
-    let deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
+    // Keep this regression fast while preserving the production threshold's
+    // ordering guarantee against the outer 480-second watchdog.
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(20);
     let event = next_event_before_tool_deadline(
         std::future::pending::<Result<Option<Value>>>(),
         deadline,
         "pi",
-        "turn-silent",
+        "worker-123",
+        "round-456",
+        1_700_000_000_123,
     )
     .await
     .expect("an idle timeout is a terminal provider event")
@@ -822,43 +1158,110 @@ async fn silent_provider_event_stream_fails_at_idle_deadline() {
 
     assert_eq!(event["type"], "turn_failed");
     assert_eq!(event["provider"], "pi");
-    assert_eq!(event["turnId"], "turn-silent");
-    assert_eq!(
-        event["error"],
-        "Provider made no tool call before the idle deadline"
+    assert_eq!(event["turnId"], "round-456");
+    assert_eq!(event["code"], "WORKER_LIVENESS_TIMEOUT");
+    let diagnostic: Value =
+        serde_json::from_str(event["diagnostic"].as_str().expect("diagnostic payload"))
+            .expect("diagnostic JSON");
+    assert_eq!(diagnostic["reason"], "provider_idle_timeout");
+    assert_eq!(diagnostic["workerId"], "worker-123");
+    assert_eq!(diagnostic["roundId"], "round-456");
+    assert_eq!(diagnostic["lastActivityAtUnixMs"], 1_700_000_000_123_u64);
+    assert_eq!(diagnostic["waitingPhase"], "provider_event_stream");
+    assert!(
+        event["error"]
+            .as_str()
+            .unwrap()
+            .contains("WORKER_LIVENESS_TIMEOUT")
+    );
+    assert!(
+        event["error"]
+            .as_str()
+            .unwrap()
+            .contains("workerId=worker-123")
     );
 }
 
 #[test]
-fn any_non_terminal_provider_event_resets_the_tool_idle_deadline() {
+fn provider_timeline_activity_refreshes_idle_deadline() {
     let now = tokio::time::Instant::now();
     let initial_deadline = now + Duration::from_secs(10);
     let later = now + Duration::from_secs(3);
 
     let assistant_event = json!({
         "type":"timeline",
-        "item":{"type":"assistant_message","text":"still thinking"}
+        "item":{"type":"assistant_message","text":"still working"}
     });
-    let reset_from_assistant = tool_deadline_after_event(&assistant_event, later, initial_deadline);
-    assert_eq!(reset_from_assistant, later + PROVIDER_TOOL_IDLE_TIMEOUT);
-    assert!(reset_from_assistant > initial_deadline);
+    let refreshed = idle_deadline_after_event(
+        &assistant_event,
+        later,
+        initial_deadline,
+        PROVIDER_TOOL_IDLE_TIMEOUT,
+    );
+    assert_eq!(refreshed, later + PROVIDER_TOOL_IDLE_TIMEOUT);
+    assert!(refreshed > initial_deadline);
 
     let running_tool = json!({
         "type":"timeline",
         "item":{"type":"tool_call","status":"running"}
     });
-    let reset = tool_deadline_after_event(&running_tool, later, initial_deadline);
-    assert_eq!(reset, later + PROVIDER_TOOL_IDLE_TIMEOUT);
-    assert!(reset > initial_deadline);
+    assert_eq!(
+        idle_deadline_after_event(
+            &running_tool,
+            later,
+            initial_deadline,
+            PROVIDER_TOOL_IDLE_TIMEOUT,
+        ),
+        refreshed,
+        "tool progress is activity too"
+    );
 
     let completed_tool = json!({
         "type":"timeline",
         "item":{"type":"tool_call","status":"completed"}
     });
     assert_eq!(
-        tool_deadline_after_event(&completed_tool, reset, reset),
-        reset + PROVIDER_TOOL_IDLE_TIMEOUT,
-        "a completed tool event still proves the provider stream is alive"
+        idle_deadline_after_event(
+            &completed_tool,
+            refreshed,
+            refreshed,
+            PROVIDER_TOOL_IDLE_TIMEOUT,
+        ),
+        refreshed + PROVIDER_TOOL_IDLE_TIMEOUT,
+        "a delivered completion event is new provider activity"
+    );
+
+    for (kind, expected) in [
+        ("permission_requested", refreshed),
+        ("reasoning", refreshed),
+        ("assistant_message", refreshed),
+        ("heartbeat", initial_deadline),
+    ] {
+        assert_eq!(
+            idle_deadline_after_event(
+                &json!({"type":kind}),
+                later,
+                initial_deadline,
+                PROVIDER_TOOL_IDLE_TIMEOUT
+            ),
+            expected,
+            "{kind}"
+        );
+    }
+
+    let completed_event = json!({
+        "type":"turn_completed",
+        "turnId":"round-456"
+    });
+    assert_eq!(
+        idle_deadline_after_event(
+            &completed_event,
+            later + Duration::from_secs(1),
+            refreshed,
+            PROVIDER_TOOL_IDLE_TIMEOUT,
+        ),
+        refreshed,
+        "terminal/non-activity events must not move the last activity deadline"
     );
 }
 
@@ -901,7 +1304,9 @@ async fn streaming_provider_progress_renews_the_idle_deadline_until_the_turn_com
             async { Ok::<_, DispatchError>(rx.recv().await) },
             deadline,
             "pi",
+            "worker-streaming",
             "turn-streaming",
+            unix_time_millis(),
         )
         .await
         .expect("a live stream must end through its own terminal event")
@@ -913,7 +1318,12 @@ async fn streaming_provider_progress_renews_the_idle_deadline_until_the_turn_com
             terminal = Some(event);
             break;
         }
-        deadline = tool_deadline_after_event(&event, tokio::time::Instant::now(), deadline);
+        deadline = idle_deadline_after_event(
+            &event,
+            tokio::time::Instant::now(),
+            deadline,
+            PROVIDER_TOOL_IDLE_TIMEOUT,
+        );
     }
     producer.await.unwrap();
     let terminal = terminal.expect("the turn reaches a terminal event");
@@ -921,6 +1331,22 @@ async fn streaming_provider_progress_renews_the_idle_deadline_until_the_turn_com
         terminal["type"], "turn_completed",
         "streaming provider progress must not be failed as an idle no-tool-call run: {terminal}"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn periodic_provider_activity_keeps_a_long_turn_alive() {
+    let mut deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
+    let activity = json!({"type":"timeline","item":{"type":"assistant_message","text":"progress"}});
+    for _ in 0..3 {
+        tokio::time::advance(Duration::from_secs(400)).await;
+        let now = tokio::time::Instant::now();
+        deadline = idle_deadline_after_event(&activity, now, deadline, PROVIDER_TOOL_IDLE_TIMEOUT);
+        assert!(
+            deadline > now,
+            "fresh provider progress must extend liveness"
+        );
+    }
+    assert!(deadline > tokio::time::Instant::now());
 }
 
 /// The close deadline must stay under the 15s CLI watchdog even when a host
@@ -1018,4 +1444,149 @@ async fn bulk_shutdown_does_not_wait_forever_for_stopped_provider_driver() {
         cancelled.load(std::sync::atomic::Ordering::Acquire),
         "bulk shutdown must abort a driver that ignores the stop signal"
     );
+}
+
+/// A saturated provider budget backpressures the next send instead of rejecting
+/// it, and the permit ledger separates completed from cancelled slots.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn admission_ledger_backpressures_saturated_sends_and_accounts_permit_release() {
+    let fixture = Fixture::with_limit(1, "").await;
+    let initial = fixture.runs.admission_snapshot();
+    assert_eq!(initial["limit"], 1);
+    assert_eq!(initial["inflight"], 0);
+    assert_eq!(initial["queued"], 0);
+    assert_eq!(initial["total_admitted"], 0);
+    assert_eq!(initial["total_cancelled"], 0);
+
+    let mut first = fixture.runs.acquire_process().await.unwrap();
+    assert_eq!(fixture.runs.admission_snapshot()["inflight"], 1);
+
+    let runs = fixture.runs.clone();
+    let mut waiting = tokio::spawn(async move { runs.acquire_process().await });
+    timeout(Duration::from_secs(2), async {
+        while fixture.runs.admission_snapshot()["queued"] != 1 {
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the saturated send must be visible in the bounded admission queue");
+    assert!(
+        !waiting.is_finished(),
+        "a saturated process budget must apply backpressure, not reject the send"
+    );
+    let waiting_snapshot = fixture.runs.admission_snapshot();
+    assert_eq!(waiting_snapshot["inflight"], 1);
+    assert_eq!(waiting_snapshot["total_admitted"], 1);
+
+    // A completed run releases its slot without being accounted as cancelled.
+    first.complete();
+    drop(first);
+    let second = timeout(Duration::from_secs(2), &mut waiting)
+        .await
+        .expect("the waiting send did not resume after capacity was released")
+        .unwrap()
+        .unwrap();
+    let resumed = fixture.runs.admission_snapshot();
+    assert_eq!(resumed["inflight"], 1);
+    assert_eq!(resumed["queued"], 0);
+    assert_eq!(resumed["total_admitted"], 2);
+    assert_eq!(resumed["total_cancelled"], 0);
+
+    // Dropping a permit before completion accounts for a cancelled run.
+    drop(second);
+    let drained = fixture.runs.admission_snapshot();
+    assert_eq!(drained["inflight"], 0);
+    assert_eq!(drained["total_cancelled"], 1);
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn dropped_and_expired_waiters_release_queue_tickets_without_claiming_a_slot() {
+    let fixture = Fixture::with_limit(1, "").await;
+    let runs = &fixture.runs;
+    let mut owner = runs.acquire_process().await.unwrap();
+    tokio::time::pause();
+    {
+        let pending = runs.acquire_process();
+        tokio::pin!(pending);
+        assert!(timeout(Duration::from_secs(1), &mut pending).await.is_err());
+        assert_eq!(runs.admission_snapshot()["queued"], 1);
+    }
+    assert_eq!(runs.admission_snapshot()["queued"], 0);
+
+    let started = tokio::time::Instant::now();
+    let error = runs
+        .acquire_process()
+        .await
+        .err()
+        .expect("admission must time out");
+    assert!(started.elapsed() >= Duration::from_secs(30));
+    assert_eq!(error.code, "CONFLICT");
+    assert_eq!(error.message, "Provider admission deadline expired; retry");
+    let snapshot = runs.admission_snapshot();
+    assert_eq!(snapshot["queued"], 0);
+    assert_eq!(snapshot["inflight"], 1);
+    assert_eq!(snapshot["total_admitted"], 1);
+    assert_eq!(snapshot["total_cancelled"], 0);
+    tokio::time::resume();
+    owner.complete();
+    drop(owner);
+    assert_eq!(runs.inner.processes.available_permits(), 1);
+    fixture.dispatcher.shutdown().await;
+}
+
+/// The admission queue is bounded: once it is full a further send fails with a
+/// stable retryable conflict instead of growing latency and memory without limit.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn full_admission_queue_rejects_with_retryable_conflict_until_capacity_returns() {
+    let fixture = Fixture::with_limit(1, "").await;
+    let queue_limit = fixture.runs.admission_snapshot()["limit"]
+        .as_u64()
+        .expect("numeric limit") as usize;
+    let queue_limit = queue_limit.saturating_mul(8).max(32);
+    assert_eq!(queue_limit, 32);
+
+    let mut first = fixture.runs.acquire_process().await.unwrap();
+    let mut waiters = Vec::with_capacity(queue_limit);
+    for _ in 0..queue_limit {
+        let runs = fixture.runs.clone();
+        waiters.push(tokio::spawn(
+            async move { runs.acquire_process().await.is_ok() },
+        ));
+    }
+    timeout(Duration::from_secs(5), async {
+        while fixture.runs.admission_snapshot()["queued"] != queue_limit {
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("every queued send must be counted until the bound is reached");
+
+    let rejected = fixture
+        .runs
+        .acquire_process()
+        .await
+        .err()
+        .expect("a full admission queue must reject instead of growing without bound");
+    assert_eq!(rejected.code, "CONFLICT");
+    assert_eq!(rejected.message, "Provider admission queue is full; retry");
+
+    first.complete();
+    drop(first);
+    for waiter in waiters {
+        let admitted = timeout(Duration::from_secs(10), waiter)
+            .await
+            .expect("queued admissions must drain once capacity returns")
+            .unwrap();
+        assert!(
+            admitted,
+            "a queued send must not fail after capacity returns"
+        );
+    }
+    let drained = fixture.runs.admission_snapshot();
+    assert_eq!(drained["inflight"], 0);
+    assert_eq!(drained["queued"], 0);
+    assert_eq!(drained["total_admitted"], queue_limit + 1);
+    assert_eq!(drained["total_cancelled"], queue_limit);
+    fixture.dispatcher.shutdown().await;
 }

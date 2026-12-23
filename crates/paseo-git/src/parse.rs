@@ -395,8 +395,12 @@ mod tests {
 
     #[test]
     fn streaming_diff_handles_every_chunk_boundary_and_rename() {
-        let input =
-            "12\t3\t中文\tline\n.txt\0-\t-\timage.bin\00\t1\t\0old\t名\n\0new\n名\t\0".as_bytes();
+        let input = concat!(
+            "12\t3\t中文\tline\n.txt\0",
+            "-\t-\timage.bin\0",
+            "0\t1\t\0old\t名\n\0new\n名\t\0",
+        )
+        .as_bytes();
         let expected = diff(input, 3).unwrap();
         assert_eq!(
             (

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -175,12 +176,22 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(result["ready"], [])
 
 
+WORKSPACE = ["--locked", "--workspace", "--config", "scripts/integration-cargo.toml"]
+
+
 class GateTests(unittest.TestCase):
     def setUp(self):
+        # Discovery runs inside a real gate. Keep simulated commands and report
+        # markers out of its evidence stream; unittest still reports failures.
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.report = self.root / "target/integration/result.json"
+        self.binary = self.root / "build/debug/rust-paseo"
+        self.binary.parent.mkdir(parents=True)
+        self.binary.write_bytes(b"candidate")
+        self.binary.chmod(0o700)
         self.branch = "pi-dev/merge-integration-main"
         self.conflicts = ""
         self.untracked = ""
@@ -209,16 +220,58 @@ class GateTests(unittest.TestCase):
                   ("cat-file", "-t", "d" * 40): "blob"}[args]
         return subprocess.CompletedProcess(args, 0, output, "")
 
+    def test_profile_only_separates_workspace_packages(self):
+        root = Path(__file__).resolve().parents[2]
+        manifest = tomllib.loads((root / "Cargo.toml").read_text())
+        members = {tomllib.loads((root / member / "Cargo.toml").read_text())["package"]["name"]
+                   for member in manifest["workspace"]["members"]}
+        overrides = tomllib.loads((root / WORKSPACE[-1]).read_text())
+        self.assertEqual(overrides, {"profile": {"dev": {"package": {
+            name: {"codegen-units": 256} for name in members
+        }}}})
+
+    def test_failed_prebuild_does_not_run_discovery_with_a_stale_binary(self):
+        def execute(command, **kwargs):
+            return subprocess.CompletedProcess(command, 17 if "--no-run" in command else 0)
+
+        with patch.object(gate.subprocess, "run", side_effect=execute) as run:
+            self.assertEqual(gate.run_gate(self.report), 17)
+        self.assertFalse(any("discover" in c.args[0] for c in run.call_args_list))
+        self.assertNotIn("cli_sha256", json.loads(self.report.read_text()))
+
+    def test_discovery_uses_isolated_snapshot_of_prebuilt_cli(self):
+        snapshots = []
+
+        def execute(command, **kwargs):
+            env = kwargs["env"]
+            if "discover" in command:
+                binary = Path(env["PASEO_TEST_BINARY"])
+                self.assertEqual(binary.parent, Path(env["HOME"]))
+                self.assertEqual(Path(env["PASEO_HOME"]), binary.parent / ".paseo")
+                self.assertNotEqual(binary.parent, Path.home())
+                self.binary.write_bytes(b"next worktree")
+                self.assertEqual(binary.read_bytes(), b"candidate")
+                snapshots.append(binary)
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.object(gate.subprocess, "run", side_effect=execute):
+            self.assertEqual(gate.run_gate(self.report), 0)
+        self.assertEqual(len(snapshots), 1)
+        self.assertFalse(snapshots[0].exists())
+        report = json.loads(self.report.read_text())
+        self.assertEqual(report["cli_sha256"], hashlib.sha256(b"candidate").hexdigest())
+
     def test_failed_workspace_tests_stop_before_clippy_and_write_failed_report(self):
         def execute(command, **kwargs):
-            self.assertEqual(kwargs["env"]["CARGO_INCREMENTAL"], "0")
+            self.assertEqual(kwargs["env"]["CARGO_INCREMENTAL"], "1")
+            self.assertEqual(kwargs["env"]["RUST_PASEO_ISOLATE_HEAVY_WORKTREES"], "0")
             self.assertEqual(kwargs["env"]["CARGO_TARGET_DIR"], str(self.root / "build"))
-            return subprocess.CompletedProcess(command, 23 if command[:2] == ["cargo", "test"] else 0)
+            return subprocess.CompletedProcess(command, 23 if command == ["cargo", "test", *WORKSPACE] else 0)
         with patch.object(gate.subprocess, "run", side_effect=execute) as run:
             self.assertEqual(gate.run_gate(self.report), 23)
         report = json.loads(self.report.read_text())
         self.assertFalse(report["passed"])
-        self.assertEqual(report["checks"][-1]["command"], ["cargo", "test", "--locked", "--workspace"])
+        self.assertEqual(report["checks"][-1]["command"], ["cargo", "test", *WORKSPACE])
         self.assertFalse(any(c.args[0][:2] == ["cargo", "clippy"] for c in run.call_args_list))
 
     def test_success_requires_strict_clippy_and_stable_tree(self):
@@ -226,8 +279,11 @@ class GateTests(unittest.TestCase):
             self.assertEqual(gate.run_gate(self.report), 0)
         report = json.loads(self.report.read_text())
         self.assertTrue(report["passed"])
-        self.assertIn(["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"],
-                      [check["command"] for check in report["checks"]])
+        self.assertEqual([check["command"] for check in report["checks"] if "--workspace" in check["command"]], [
+            ["cargo", "test", *WORKSPACE, "--no-run"],
+            ["cargo", "test", *WORKSPACE],
+            ["cargo", "clippy", *WORKSPACE, "--all-targets", "--", "-D", "warnings"],
+        ])
         with patch.object(gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
                 patch.object(gate, "fingerprint", side_effect=["before", "after"]):
             with self.assertRaisesRegex(gate.IntegrationError, "changed during gate"):
@@ -254,7 +310,7 @@ class GateTests(unittest.TestCase):
                 self.merge_head.unlink(missing_ok=True)
 
             def execute(command, **kwargs):
-                if command[:2] == ["cargo", "test"]:
+                if command == ["cargo", "test", *WORKSPACE]:
                     if after:
                         self.merge_head.write_text(after + "\n")
                     else:

@@ -104,7 +104,7 @@ async fn probe(
     if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    let mut child = command.spawn()?;
+    let mut child = crate::process::spawn_with_emfile_recovery(&mut command)?;
     let group = ProcessGroup(child.id().expect("spawned catalog PID") as i32, false);
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");

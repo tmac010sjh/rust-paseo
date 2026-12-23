@@ -11,15 +11,71 @@ pub(crate) struct SavedCursors {
     pub alternate: Option<SavedCursor>,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TerminalInputMode {
+    pub application_cursor: bool,
+    pub kitty: bool,
+    pub win32: bool,
+}
+
+// Only modified Enter needs keyboard extensions. Observe the already parsed
+// CSI commands; don't retain PTY output or run another escape parser.
+#[derive(Default)]
+struct KeyboardModes {
+    kitty: bool,
+    win32: bool,
+    // One bit per saved enabled state, newest at bit 0. Excess pops disable.
+    stack: u32,
+}
+
+impl vt100::Callbacks for KeyboardModes {
+    fn unhandled_csi(
+        &mut self,
+        _: &mut vt100::Screen,
+        prefix: Option<u8>,
+        second: Option<u8>,
+        params: &[&[u16]],
+        action: char,
+    ) {
+        if second.is_some() {
+            return;
+        }
+        let first = params.first().and_then(|p| p.first()).copied();
+        match (prefix, action) {
+            (Some(b'?'), 'h' | 'l') if params.iter().any(|p| *p == [9001]) => {
+                self.win32 = action == 'h';
+            }
+            (Some(b'>'), 'u') => {
+                self.stack = (self.stack << 1) | u32::from(self.kitty);
+                self.kitty = first != Some(0);
+            }
+            (Some(b'='), 'u') => {
+                self.kitty = first.unwrap_or(0) != 0 && params.get(1).copied() != Some(&[0]);
+            }
+            (Some(b'<'), 'u') => {
+                let count = u32::from(first.unwrap_or(1).max(1));
+                self.kitty = self.stack.checked_shr(count - 1).unwrap_or(0) & 1 != 0;
+                self.stack = self.stack.checked_shr(count).unwrap_or(0);
+            }
+            _ => {}
+        }
+    }
+}
+
 pub(crate) struct TerminalModel {
-    terminal: vt100::Parser,
+    terminal: vt100::Parser<KeyboardModes>,
     cut: ParserCut,
 }
 
 impl TerminalModel {
     pub fn new(rows: NonZeroU16, cols: NonZeroU16, scrollback: usize) -> Self {
         Self {
-            terminal: vt100::Parser::new(rows, cols, scrollback),
+            terminal: vt100::Parser::new_with_callbacks(
+                rows,
+                cols,
+                scrollback,
+                KeyboardModes::default(),
+            ),
             cut: ParserCut::default(),
         }
     }
@@ -27,6 +83,15 @@ impl TerminalModel {
     pub fn process(&mut self, bytes: &[u8]) {
         self.terminal.process(bytes);
         self.cut.advance(bytes);
+    }
+
+    pub fn input_mode(&self) -> TerminalInputMode {
+        let keyboard = self.terminal.callbacks();
+        TerminalInputMode {
+            application_cursor: self.screen().application_cursor(),
+            kitty: keyboard.kitty,
+            win32: keyboard.win32,
+        }
     }
 
     pub fn saved_cursors(&self) -> SavedCursors {

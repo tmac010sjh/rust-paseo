@@ -16,6 +16,9 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[cfg(target_os = "linux")]
+#[path = "../../../tests/fixtures/provider_nofile.rs"]
+mod nofile;
 #[path = "support/pi_upstream_error.rs"]
 mod pi_upstream_error;
 #[path = "support/pr_checkout.rs"]
@@ -289,6 +292,98 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         "reachable"
     );
     f.server.shutdown().await.unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cli_run_reports_emfile_without_masking_it_as_a_timeout() {
+    if let Some(output) = nofile::reexec("cli_run_reports_emfile_without_masking_it_as_a_timeout") {
+        let records: Vec<Value> = String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let cli_id = records
+            .iter()
+            .find_map(|row| row["cli_emfile_correlation_id"].as_str())
+            .expect("CLI must expose its correlation ID");
+        assert!(
+            records
+                .iter()
+                .any(|row| row["event"] == "provider_startup_failed"
+                    && row["correlation_id"] == cli_id
+                    && row["category"] == "resource_exhausted"
+                    && row["stage"] == "spawn"
+                    && row["cause"]
+                        .as_str()
+                        .is_some_and(|cause| cause.contains("Some(24)"))),
+            "CLI and daemon journal must correlate the real spawn EMFILE: {records:?}"
+        );
+        return;
+    }
+
+    let low = nofile::Limit::lower(128);
+
+    let fixture = Fixture::new().await;
+    // Leave enough room for the client socket and request setup, but too few
+    // descriptors for Provider's stdio pipes. This is private to this re-execed
+    // integration-test process, never the shared test runner or host daemon.
+    let held = low.leave_free(9);
+
+    let started = Instant::now();
+    let output = fixture
+        .command(&[
+            "run",
+            "trigger a local descriptor exhaustion regression",
+            "--provider",
+            "pi",
+            "--model",
+            "offline-fixture",
+            "--no-wait",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !output.status.success(),
+        "CLI unexpectedly accepted the run"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "EMFILE must return before startup timeout"
+    );
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap_or_else(|_| {
+        panic!(
+            "CLI error was not JSON: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+    });
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(message.contains("resource_exhausted"), "{message}");
+    assert!(
+        message.contains("local file descriptor limit exhausted"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("timeout"),
+        "EMFILE was masked as timeout: {message}"
+    );
+    let correlation_id = message
+        .split("correlation_id=")
+        .nth(1)
+        .unwrap()
+        .split(']')
+        .next()
+        .unwrap();
+    assert_eq!(
+        uuid::Uuid::parse_str(correlation_id)
+            .unwrap()
+            .get_version_num(),
+        4
+    );
+    eprintln!("{}", json!({"cli_emfile_correlation_id":correlation_id}));
+    drop(held);
+    fixture.server.shutdown().await.unwrap();
+    drop(low);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

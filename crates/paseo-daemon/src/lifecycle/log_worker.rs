@@ -38,8 +38,8 @@ pub struct LogWorkerReport {
     pub repaired_tail_bytes: u64,
 }
 
-// Lifecycle events allocate nothing. Startup evidence is sanitized and bounded
-// before enqueueing; no arbitrary JSON, raw stderr, argv or environment.
+// Lifecycle records allocate nothing. Startup and session evidence contain only
+// bounded, sanitized fields; no arbitrary JSON, raw stderr, argv or environment.
 struct PendingRecord {
     time_ms: u64,
     level: LogLevel,
@@ -47,6 +47,7 @@ struct PendingRecord {
     startup: Option<Box<crate::provider_runs::startup::StartupDiagnostic>>,
     failure_stage: Option<&'static str>,
     failure_os_error: Option<i32>,
+    failure: Option<crate::failure_diagnostics::FailureDiagnostic>,
 }
 
 #[derive(Clone)]
@@ -97,6 +98,7 @@ impl LogHandle {
                 startup: None,
                 failure_stage,
                 failure_os_error,
+                failure: None,
             })
             .map_err(|error| {
                 self.metrics.add_log_dropped(1);
@@ -122,6 +124,33 @@ impl LogHandle {
                 startup: Some(Box::new(diagnostic)),
                 failure_stage: None,
                 failure_os_error: None,
+                failure: None,
+            })
+            .map_err(|error| {
+                self.metrics.add_log_dropped(1);
+                match error {
+                    mpsc::error::TrySendError::Full(_) => LogEnqueueError::Full,
+                    mpsc::error::TrySendError::Closed(_) => LogEnqueueError::Closed,
+                }
+            })
+    }
+
+    pub(crate) fn try_session_failure(
+        &self,
+        failure: crate::failure_diagnostics::FailureDiagnostic,
+    ) -> Result<(), LogEnqueueError> {
+        let time_ms = chrono::DateTime::parse_from_rfc3339(&failure.timestamp)
+            .map(|time| time.timestamp_millis().max(0) as u64)
+            .unwrap_or_default();
+        self.sender
+            .try_send(PendingRecord {
+                time_ms,
+                level: LogLevel::Error,
+                event: LifecycleEvent::SessionFailed,
+                startup: None,
+                failure_stage: None,
+                failure_os_error: None,
+                failure: Some(failure),
             })
             .map_err(|error| {
                 self.metrics.add_log_dropped(1);
@@ -307,6 +336,7 @@ fn write_pending(
     entry.startup = record.startup.as_deref();
     entry.failure_stage = record.failure_stage;
     entry.failure_os_error = record.failure_os_error;
+    entry.failure = record.failure.as_ref();
     writer.write_record(&entry)
 }
 

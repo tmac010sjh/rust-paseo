@@ -2,11 +2,13 @@
 """Real CLI + temporary systemd deployment regression. Never selects a live root.
 
 Run explicitly with --binary from an isolated release build; requires sudo -n
-for a uniquely named transient unit. No providers or external models are used.
+for a uniquely named transient unit. The separate session smoke uses only an
+isolated local Pi fixture, never an external model.
 """
 from __future__ import annotations
 
 import argparse
+import asyncio
 import concurrent.futures
 import errno
 import importlib.util
@@ -23,6 +25,10 @@ import tempfile
 import threading
 import time
 import uuid
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from benchlib.process import run_owned
+from benchlib.real import ProbeTarget
 
 SPEC = importlib.util.spec_from_file_location("release_deploy", Path(__file__).parents[1] / "release/deploy.py")
 deploy = importlib.util.module_from_spec(SPEC)
@@ -43,6 +49,38 @@ def package(root: Path, binary: Path, commit: str) -> tuple:
         member.mode, member.size = 0o644, len(build)
         tar.addfile(member, io.BytesIO(build))
     return archive, deploy.digest(archive), commit
+
+
+class OfflinePeer(ProbeTarget):
+    async def prepare(self):
+        # The temporary daemon must never resolve a host provider from PATH.
+        directory = self.root / "bin"
+        directory.mkdir(mode=0o700)
+        (directory / "python3").symlink_to(sys.executable)
+        fixture = Path(__file__).resolve().parents[2] / "crates/paseo-providers/tests/fixtures/fake_pi.py"
+        shutil.copyfile(fixture, directory / "pi")
+        (directory / "pi").chmod(0o700)
+        self.prompts = self.root / "prompts.jsonl"
+        self.env.update(PATH=str(directory), FAKE_PI_CASE="multi", FAKE_PROMPT_LOG=str(self.prompts))
+
+
+async def exercise_peer(binary: Path):
+    """Run against the repaired entry without adding a provider to the systemd unit."""
+    peer = OfflinePeer("rust", binary)
+    try:
+        await peer.start()
+        response = await peer.control.request({
+            "type": "send_agent_message_request", "agentId": peer.agent_id, "text": "hang",
+        }, timeout=10)
+        assert response.get("accepted") is True
+        stopped = await asyncio.wait_for(run_owned(
+            [str(binary), "--home", str(peer.home), "stop", peer.agent_id, "--json"],
+            peer.root, peer.env,
+        ), 15)
+        assert json.loads(stopped)["agentIds"] == [peer.agent_id]
+        assert [json.loads(line) for line in peer.prompts.read_text().splitlines()] == ["hang"]
+    finally:
+        await peer.stop()
 
 
 def exercise(binary: Path) -> dict:
@@ -115,6 +153,8 @@ def exercise(binary: Path) -> dict:
             service.wait_healthy(d.binary)
             report["repaired_daemon"] = properties()["ActiveState"] == "active"
             assert report["repaired_daemon"], "repaired daemon must be active"
+            asyncio.run(exercise_peer(d.binary))
+            report["isolated_offline_agent_stopped"] = True
             report["repaired_entry"] = {"current": deploy.file_state(d.current),
                                         "binary": deploy.snapshot(d.binary)}
             pid = properties()["MainPID"]

@@ -245,6 +245,52 @@ async fn large_provider_events_page_in_full_from_hot_and_cold_history() {
     }
 }
 
+#[tokio::test]
+async fn canonical_after_stops_at_first_nonfitting_row_even_on_cold_replay() {
+    async fn check_pages(timeline: &DurableTimeline) {
+        let epoch = timeline.subscribe(AGENT, None).await.unwrap().epoch.clone();
+        let mut cursor = json!({"epoch":epoch,"seq":0});
+        for expected in [&[1_u64][..], &[2, 3]] {
+            let page = timeline
+                .fetch(
+                    &json!({"agentId":AGENT,"projection":"canonical","direction":"after",
+                        "cursor":cursor,"limit":10}),
+                    json!({"provider":"pi"}),
+                )
+                .await
+                .unwrap();
+            let payload = &page["payload"];
+            let sequences: Vec<_> = payload["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["seqStart"].as_u64().unwrap())
+                .collect();
+            assert_eq!(sequences, expected);
+            cursor = payload["endCursor"].clone();
+            assert_eq!(cursor["seq"], *expected.last().unwrap());
+        }
+    }
+
+    let (home, timeline) = fixture().await;
+    // Two 24 KiB rows cannot share the 40 KiB page. The third row would
+    // fit next to the first, but its cursor would skip the second row.
+    let large = event(&"x".repeat(24 * 1024));
+    for row in [large.clone(), large.clone(), event("small")] {
+        timeline.publish(AGENT, row).await.unwrap();
+    }
+    check_pages(&timeline).await;
+    for _ in 0..=HISTORY_BYTES / (24 * 1024) {
+        timeline.publish(AGENT, large.clone()).await.unwrap();
+    }
+    check_pages(&timeline).await;
+    let reopened = DurableTimeline::new(
+        Storage::open(home.path()).await.unwrap(),
+        timeline.manager.clone(),
+    );
+    check_pages(&reopened).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pi_large_tool_output_completes_streams_persists_and_resumes() {
     let home = tempfile::tempdir().unwrap();
@@ -574,8 +620,8 @@ async fn oversized_structured_tool_error_is_truncated_and_admitted() {
 }
 
 /// Acceptance 3: `lastError` must carry the provider's real cause, even when the
-/// provider writes an oversized error string. It is shortened, never replaced by
-/// the generic `Provider turn failed` fallback.
+/// provider writes an oversized error string. Retain its exit code, not
+/// the provider's arbitrary text or a generic fallback.
 #[tokio::test]
 async fn oversized_turn_error_keeps_the_real_cause() {
     let (_home, timeline) = fixture().await;
@@ -603,9 +649,8 @@ async fn oversized_turn_error_keeps_the_real_cause() {
     assert_eq!(record.last_status, "error");
     let last_error = record.extra["lastError"].as_str().unwrap();
     assert_ne!(last_error, "Provider turn failed");
-    assert!(
-        cause.starts_with(last_error),
-        "the reported cause must be a prefix of the real one: {last_error}"
-    );
-    assert!(last_error.contains("pi exited 137"));
+    assert!(last_error.contains("PROVIDER_EXITED"));
+    assert!(last_error.contains("exit code 137"));
+    assert_eq!(record.metadata["paseo.lastFailure"]["exitCode"], 137);
+    assert!(!last_error.contains("while running read"));
 }

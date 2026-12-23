@@ -306,6 +306,15 @@ fn executable_accessible(_path: &Path) -> bool {
     true
 }
 
+#[cfg(unix)]
+fn disk_bytes(blocks: impl TryInto<u64>, fragment_size: impl Into<u64>) -> u64 {
+    // statvfs field widths vary across Unix targets; widen before multiplying.
+    blocks
+        .try_into()
+        .unwrap_or(0)
+        .saturating_mul(fragment_size.into())
+}
+
 fn check_disk(home: &Path) -> Check {
     let Some(path) = existing_parent(home) else {
         return Check::new(
@@ -327,8 +336,8 @@ fn check_disk(home: &Path) -> Check {
         }
         // SAFETY: successful statvfs initialized the output structure.
         let stats = unsafe { stats.assume_init() };
-        let available = (stats.f_bavail as u64).saturating_mul(stats.f_frsize as u64);
-        let total = (stats.f_blocks as u64).saturating_mul(stats.f_frsize as u64);
+        let available = disk_bytes(stats.f_bavail, stats.f_frsize);
+        let total = disk_bytes(stats.f_blocks, stats.f_frsize);
         let low = available < LOW_DISK_BYTES
             || (total > 0 && available.saturating_mul(100) < total.saturating_mul(5));
         let message = if low {

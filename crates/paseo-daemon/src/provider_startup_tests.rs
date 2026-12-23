@@ -99,6 +99,21 @@ impl Fixture {
         max_starting_processes: usize,
         startup_timeout: Duration,
     ) -> Self {
+        Self::with_timeouts(
+            max_processes,
+            max_starting_processes,
+            startup_timeout,
+            ProviderLaunchConfig::default().worker_idle_timeout,
+        )
+        .await
+    }
+
+    async fn with_timeouts(
+        max_processes: usize,
+        max_starting_processes: usize,
+        startup_timeout: Duration,
+        idle_timeout: Duration,
+    ) -> Self {
         let serial = STARTUP_TEST_LOCK
             .get_or_init(|| Arc::new(Mutex::new(())))
             .clone()
@@ -110,7 +125,7 @@ impl Fixture {
         // turn admission, while preserving normal provider protocol behavior.
         let peer = include_str!("../tests/fixtures/provider_peer.py")
             .replace("turn = None", &format!("{FAULT}\nturn = None"))
-            .replace("    if provider == \"pi\":", "    if fault.startswith('turn-') and kind in ('prompt', 'user', 'turn/start'):\n        startup_fault()\n    if provider == \"pi\":")
+            .replace("    if provider == \"pi\":\n        if kind == \"get_state\":", "    if fault.startswith('turn-') and kind in ('prompt', 'user', 'turn/start'):\n        startup_fault()\n    if provider == \"pi\":\n        if kind == \"get_state\":")
             .replace("        if kind == \"get_state\":", "        if kind == 'get_state' and fault == 'identity':\n            descendant()\n            os.write(2, b'error invalid native session state\\nAuthorization: Bearer CANARY_IDENTITY_SECRET\\n')\n            pi_reply(message, {})\n            continue\n        if kind == \"get_state\":");
         for provider in ["pi", "claude", "codex"] {
             executable(&home.path().join(format!("{provider}-peer")), &peer).await;
@@ -136,6 +151,7 @@ impl Fixture {
             supervisor_binary: option_env!("CARGO_BIN_EXE_paseo-daemon").map(Into::into),
             startup_timeout,
             shutdown_timeout: Duration::from_millis(100),
+            worker_idle_timeout: idle_timeout,
             env: [
                 (
                     "STARTUP_FAULT_FILE".into(),
@@ -164,6 +180,7 @@ impl Fixture {
         let config = ForegroundConfig {
             home: home.path().to_owned(),
             listen: "127.0.0.1:0".parse().unwrap(),
+            mcp_listen: None,
             unix_socket: None,
             providers,
             creations: Default::default(),
@@ -259,6 +276,27 @@ impl Fixture {
         }
         request
     }
+    async fn spawned_processes(&self, expected: usize) -> Vec<Value> {
+        timeout(Duration::from_secs(5), async {
+            loop {
+                let text = tokio::fs::read_to_string(self.home.path().join("peer.jsonl"))
+                    .await
+                    .unwrap_or_default();
+                let rows: Vec<Value> = text
+                    .lines()
+                    .filter_map(|line| serde_json::from_str(line).ok())
+                    .filter(|row: &Value| row["kind"] == "spawn")
+                    .collect();
+                if rows.len() >= expected {
+                    return rows;
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("concurrent provider workers must launch real child processes")
+    }
+
     async fn log_for(&self, correlation: &str) -> Value {
         timeout(Duration::from_secs(5), async {
             loop {
@@ -344,7 +382,7 @@ async fn check_failure(
         message.starts_with(&format!(
             "Provider startup failed [{category}; correlation_id="
         )),
-        "{response}"
+        "{provider}/{fault}: {response}"
     );
     let correlation = message
         .split("correlation_id=")
@@ -517,6 +555,195 @@ async fn exercise(fault: &str, category: &str) {
     }
     fixture.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn daemon_concurrent_workers_timeout_recover_and_keep_daemon_reachable() {
+    let mut fixture =
+        Fixture::with_timeouts(2, 2, Duration::from_secs(3), Duration::from_millis(350)).await;
+
+    let silent = fixture.create_request("pi", false);
+    let silent_agent = silent["agentId"].as_str().unwrap().to_owned();
+    assert_eq!(fixture.call(silent).await["type"], "agent.create.response");
+    let accepted = fixture
+        .call(json!({
+            "type":"send_agent_message_request",
+            "requestId":"silent-round",
+            "agentId":silent_agent,
+            "text":"hang"
+        }))
+        .await;
+    assert_eq!(accepted["payload"]["accepted"], true, "{accepted}");
+
+    let active = fixture.create_request("pi", false);
+    let active_agent = active["agentId"].as_str().unwrap().to_owned();
+    assert_eq!(fixture.call(active).await["type"], "agent.create.response");
+    let accepted = fixture
+        .call(json!({
+            "type":"send_agent_message_request",
+            "requestId":"active-round",
+            "agentId":active_agent,
+            "text":"active-long"
+        }))
+        .await;
+    assert_eq!(accepted["payload"]["accepted"], true, "{accepted}");
+
+    let spawns = fixture.spawned_processes(2).await;
+    assert_eq!(
+        spawns.len(),
+        2,
+        "the two workers must overlap as real processes"
+    );
+    for row in &spawns {
+        let pid = row["pid"].as_u64().unwrap();
+        assert!(
+            Path::new(&format!("/proc/{pid}")).exists(),
+            "worker child {pid} exited before concurrent liveness was checked"
+        );
+    }
+
+    let failed = fixture
+        .call(json!({
+            "type":"wait_for_finish_request",
+            "requestId":"wait-silent",
+            "agentId":silent_agent,
+            "timeoutMs":5000
+        }))
+        .await;
+    assert_eq!(failed["payload"]["status"], "error", "{failed}");
+    let error = failed["payload"]["error"].as_str().unwrap();
+    assert!(error.contains("WORKER_LIVENESS_TIMEOUT"), "{failed}");
+    assert!(
+        error.contains(&format!("workerId={silent_agent}")),
+        "{failed}"
+    );
+    assert!(error.contains("roundId="), "{failed}");
+    assert!(error.contains("lastActivityAtUnixMs="), "{failed}");
+    assert!(
+        error.contains("waitingPhase=provider_event_stream"),
+        "{failed}"
+    );
+    assert!(error.contains("reason=provider_idle_timeout"), "{failed}");
+    let settled = fixture.call(json!({
+        "type":"wait_for_finish_request", "requestId":"wait-settled", "agentId":silent_agent, "timeoutMs":5000
+    })).await;
+    assert_eq!(settled["payload"]["status"], "error", "{settled}");
+    assert_eq!(settled["payload"]["error"], error);
+    let snapshot = &settled["payload"]["final"];
+    assert_eq!(snapshot["lastError"], error);
+    let diagnostic = &snapshot["metadata"]["paseo.lastFailure"];
+    assert_eq!(diagnostic["code"], "WORKER_LIVENESS_TIMEOUT");
+    assert_eq!(diagnostic["workerId"], silent_agent);
+    assert_eq!(diagnostic["roundId"], diagnostic["turnId"]);
+
+    let active_result = fixture
+        .call(json!({
+            "type":"wait_for_finish_request",
+            "requestId":"wait-active",
+            "agentId":active_agent,
+            "timeoutMs":5000
+        }))
+        .await;
+    assert_eq!(
+        active_result["payload"]["status"], "idle",
+        "{active_result}"
+    );
+
+    let recovered = fixture
+        .call(json!({
+            "type":"send_agent_message_request",
+            "requestId":"round-after-timeout",
+            "agentId":silent_agent,
+            "text":"recovered"
+        }))
+        .await;
+    assert_eq!(recovered["payload"]["accepted"], true, "{recovered}");
+    let recovered_result = fixture
+        .call(json!({
+            "type":"wait_for_finish_request",
+            "requestId":"wait-recovered",
+            "agentId":silent_agent,
+            "timeoutMs":5000
+        }))
+        .await;
+    assert_eq!(
+        recovered_result["payload"]["status"], "idle",
+        "{recovered_result}"
+    );
+
+    let all_spawns = fixture.spawned_processes(3).await;
+    assert_eq!(
+        all_spawns.len(),
+        3,
+        "timeout recovery must launch a new child process"
+    );
+    fixture.reaped().await;
+    fixture.stop().await;
+}
+
+#[path = "../../../tests/fixtures/provider_nofile.rs"]
+mod nofile;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn startup_emfile_is_logged_and_a_later_launch_recovers() {
+    if nofile::reexec(
+        "provider_startup_tests::startup_emfile_is_logged_and_a_later_launch_recovers",
+    )
+    .is_some()
+    {
+        return;
+    }
+    let low = nofile::Limit::lower(128);
+    let mut fixture = Fixture::new().await;
+    let mut sends = Vec::new();
+    for i in 0..3 {
+        let create = fixture.create_request("pi", false);
+        let agent = create["agentId"].clone();
+        assert_eq!(fixture.call(create).await["type"], "agent.create.response");
+        sends.push(json!({"type":"send_agent_message_request","requestId":format!("send-{i}"),"agentId":agent,"text":"offline"}));
+    }
+    // Allow storage operations but not three stdio pipes.
+    let held = low.leave_free(5);
+    let started = std::time::Instant::now();
+    let failed = fixture.call(sends[0].clone()).await;
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "EMFILE became a startup timeout"
+    );
+    drop(held);
+    let cooled = fixture.call(sends[1].clone()).await;
+    for response in [failed, cooled] {
+        assert_eq!(
+            response["type"], "send_agent_message_response",
+            "{response}"
+        );
+        assert_eq!(response["payload"]["accepted"], false, "{response}");
+        let message = response["payload"]["error"].as_str().unwrap();
+        let id = message
+            .strip_prefix("Provider startup failed [resource_exhausted; correlation_id=")
+            .unwrap()
+            .strip_suffix("]: local file descriptor limit exhausted (EMFILE/ENFILE)")
+            .unwrap();
+        uuid::Uuid::parse_str(id).unwrap();
+        let log = fixture.log_for(id).await;
+        assert_eq!(log["event"], "provider_startup_failed");
+        assert_eq!(log["stage"], "spawn", "{log}");
+        assert_eq!(log["category"], "resource_exhausted");
+        let cause = log["cause"].as_str().unwrap();
+        assert!(
+            cause.contains("Some(24)")
+                && cause.contains("fd_exhaustion nofile_soft=")
+                && cause.contains("nofile_hard="),
+            "{log}"
+        );
+    }
+    assert!(!fixture.home.path().join("peer.jsonl").exists());
+    sleep(Duration::from_millis(1050)).await;
+    let recovered = fixture.call(sends[2].clone()).await;
+    assert_eq!(recovered["payload"]["accepted"], true, "{recovered}");
+    fixture.stop().await;
+    drop(low);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_missing_pi_identity_keeps_diagnostics_on_create_send_and_switch() {
     exercise("identity", "preparation").await;

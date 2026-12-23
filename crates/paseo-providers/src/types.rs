@@ -30,7 +30,13 @@ pub enum ProviderError {
 
 impl From<std::io::Error> for ProviderError {
     fn from(value: std::io::Error) -> Self {
-        Self::Io(value.to_string())
+        if crate::startup::StartupFailure::is_fd_exhaustion(&value) {
+            let mut failure = crate::startup::StartupFailure::spawn(&value);
+            failure.stage = crate::startup::StartupStage::Preparation;
+            Self::Startup(Box::new(failure))
+        } else {
+            Self::Io(value.to_string())
+        }
     }
 }
 

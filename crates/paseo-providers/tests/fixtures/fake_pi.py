@@ -119,6 +119,14 @@ def prompt(message):
 
 mode = sys.argv[sys.argv.index("--mode") + 1]
 session_path = Path(sys.argv[sys.argv.index("--session") + 1]) if "--session" in sys.argv else None
+if session_path:
+    # Real Pi writes this durable identity before the first turn. The daemon
+    # validates it before accepting a persisted provider handle.
+    session_path.parent.mkdir(parents=True, exist_ok=True)
+    if not session_path.exists() or session_path.stat().st_size == 0:
+        session_path.write_text(json.dumps({
+            "type": "session", "id": "fake-session", "cwd": os.getcwd(),
+        }) + "\n")
 
 
 def multi_prompt(command):

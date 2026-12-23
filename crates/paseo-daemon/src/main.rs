@@ -15,6 +15,7 @@ use paseo_daemon::{
 struct Args {
     home: PathBuf,
     listen: SocketAddr,
+    mcp_listen: Option<SocketAddr>,
     unix_socket: Option<PathBuf>,
     workers: usize,
     providers: ProviderLaunchConfig,
@@ -43,12 +44,17 @@ fn args() -> Result<Option<Args>, &'static str> {
             .ok_or("PASEO_PROVIDER_STARTUP_TIMEOUT_SECS must be 5..300")?;
         providers.startup_timeout = Duration::from_secs(secs);
     }
-    let (mut home, mut listen, mut unix_socket, mut workers) =
-        (None, "127.0.0.1:0".parse::<SocketAddr>().unwrap(), None, 4);
+    let (mut home, mut listen, mut mcp_listen, mut unix_socket, mut workers) = (
+        None,
+        "127.0.0.1:0".parse::<SocketAddr>().unwrap(),
+        None,
+        None,
+        4,
+    );
     while let Some(arg) = args.next() {
         if arg == "--help" || arg == "-h" {
             println!(
-                "paseo-daemon --home <absolute-path> [--listen 127.0.0.1:0] [--unix-socket <absolute-path>] [--worker-threads <positive>] [--pi-binary <path>] [--claude-binary <path>] [--codex-binary <path>]"
+                "paseo-daemon --home <absolute-path> [--listen 127.0.0.1:0] [--mcp-listen 127.0.0.1:<port>] [--unix-socket <absolute-path>] [--worker-threads <positive>] [--pi-binary <path>] [--claude-binary <path>] [--codex-binary <path>]"
             );
             return Ok(None);
         }
@@ -56,6 +62,13 @@ fn args() -> Result<Option<Args>, &'static str> {
         match arg.as_str() {
             "--home" => home = Some(PathBuf::from(value)),
             "--listen" => listen = value.parse().map_err(|_| "invalid listen address")?,
+            "--mcp-listen" => {
+                mcp_listen = Some(
+                    value
+                        .parse::<SocketAddr>()
+                        .map_err(|_| "invalid MCP listen address")?,
+                )
+            }
             "--unix-socket" => unix_socket = Some(PathBuf::from(value)),
             "--pi-binary" => providers.pi = value.into(),
             "--claude-binary" => providers.claude = value.into(),
@@ -74,9 +87,13 @@ fn args() -> Result<Option<Args>, &'static str> {
     if !listen.ip().is_loopback() {
         return Err("listen address must be loopback");
     }
+    if mcp_listen.is_some_and(|address| !address.ip().is_loopback()) {
+        return Err("MCP listen address must be loopback");
+    }
     Ok(Some(Args {
         home,
         listen,
+        mcp_listen,
         unix_socket,
         workers,
         providers,
@@ -126,6 +143,7 @@ async fn run(args: Args) -> Result<(), String> {
         ForegroundConfig {
             home: args.home,
             listen: args.listen,
+            mcp_listen: args.mcp_listen,
             unix_socket: args.unix_socket,
             providers: args.providers,
             creations: Default::default(),

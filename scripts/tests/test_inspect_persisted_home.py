@@ -3,6 +3,7 @@
 
 Run against either the incident binary or a branch build:
   python3 scripts/tests/test_inspect_persisted_home.py --binary /path/to/rust-paseo
+  PASEO_TEST_BINARY=/path/to/rust-paseo python3 -m unittest discover -s scripts/tests
 
 A missing-metadata result is expected, not a Rust recovery failure. See
   docs/prd/bug-20261216-ad063f-inspect.md
@@ -23,6 +24,15 @@ PEER = Path(__file__).resolve().parents[2] / "crates/paseo-cli/tests/fixtures/li
 
 
 class InspectPersistedHome(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        path = BINARY or os.environ.get("PASEO_TEST_BINARY")
+        if not path:
+            raise RuntimeError("provide --binary or set PASEO_TEST_BINARY to the prebuilt CLI")
+        cls.binary = Path(path).resolve(strict=True)
+        if not cls.binary.is_file() or not os.access(cls.binary, os.X_OK):
+            raise RuntimeError("inspect regression requires an executable CLI")
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="paseo-inspect-regression-")
         self.addCleanup(self.temporary.cleanup)
@@ -42,7 +52,7 @@ class InspectPersistedHome(unittest.TestCase):
 
     def command(self, *args):
         return subprocess.run(
-            [str(BINARY), "--home", str(self.home), *args],
+            [str(self.binary), "--home", str(self.home), *args],
             env=self.env,
             cwd=self.home,
             capture_output=True,

@@ -1,0 +1,26 @@
+# Example thresholds, not an installation. Use a bounded scrape job per pool.
+# No IDs, paths, endpoint addresses or label interpolation in alert payloads.
+groups:
+  - name: paseo-daemon
+    rules:
+      - alert: PaseoPersistentBacklog
+        expr: max by (job) (paseo_daemon_queue_depth) > 16
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Paseo work queue remains above 16 entries
+      - alert: PaseoRequestLatencyHigh
+        expr: >-
+          histogram_quantile(0.99, sum by (job, le)
+          (rate(paseo_daemon_request_duration_milliseconds_bucket[5m]))) > 50
+          and on (job) sum by (job) (rate(paseo_daemon_request_duration_milliseconds_count[5m])) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Paseo request p99 exceeds 50 ms with sustained traffic
+      - alert: PaseoResidentMemoryHigh
+        expr: max by (job) (paseo_daemon_process_rss_bytes) > 35 * 1024 * 1024
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Paseo resident memory exceeds 35 MiB

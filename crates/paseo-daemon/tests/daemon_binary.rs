@@ -112,6 +112,46 @@ async fn binary_uses_explicit_home_serves_tcp_and_unix_and_reaps_socket_on_sigte
 }
 
 #[tokio::test]
+async fn mcp_listener_preserves_provider_startup_validation() {
+    let home = tempfile::tempdir().unwrap();
+    for (slots, seconds, address, error) in [
+        ("0", "5", "127.0.0.1:0", "PASEO_MAX_PROVIDER_STARTUPS"),
+        (
+            "1",
+            "301",
+            "127.0.0.1:0",
+            "PASEO_PROVIDER_STARTUP_TIMEOUT_SECS",
+        ),
+        (
+            "256",
+            "300",
+            "0.0.0.0:0",
+            "MCP listen address must be loopback",
+        ),
+    ] {
+        let output = timeout(
+            Duration::from_secs(5),
+            Command::new(env!("CARGO_BIN_EXE_paseo-daemon"))
+                .env_clear()
+                .env("HOME", home.path())
+                .env("PASEO_MAX_PROVIDER_STARTUPS", slots)
+                .env("PASEO_PROVIDER_STARTUP_TIMEOUT_SECS", seconds)
+                .arg("--home")
+                .arg(home.path())
+                .args(["--mcp-listen", address])
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains(error));
+        assert!(home.path().read_dir().unwrap().next().is_none());
+    }
+}
+
+#[tokio::test]
 async fn binary_requires_explicit_home_and_loopback_and_positive_workers() {
     for args in [
         vec![],

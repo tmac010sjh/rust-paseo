@@ -11,6 +11,7 @@ use std::{
 use crate::{
     auth::{LocalCredential, SessionAdmission},
     dispatch::SessionDispatcher,
+    mcp_gateway::McpTcpServer,
     provider_runs::ProviderLaunchConfig,
     server::{RelaySessionConfig, SessionServer, SessionServerConfig},
 };
@@ -27,6 +28,7 @@ use super::{
 pub struct ForegroundConfig {
     pub home: PathBuf,
     pub listen: SocketAddr,
+    pub mcp_listen: Option<SocketAddr>,
     pub unix_socket: Option<PathBuf>,
     pub providers: ProviderLaunchConfig,
     pub creations: CreationCleanupConfig,
@@ -58,6 +60,9 @@ pub async fn run_foreground_with_ready(
 ) -> io::Result<()> {
     if !config.home.is_absolute()
         || !config.listen.ip().is_loopback()
+        || config
+            .mcp_listen
+            .is_some_and(|address| !address.ip().is_loopback())
         || config
             .unix_socket
             .as_ref()
@@ -142,19 +147,22 @@ async fn serve(
         return Ok(());
     }
     event(log, LogLevel::Info, LifecycleEvent::Recovering);
-    let dispatcher = match SessionDispatcher::open_managed(&config.home, config.providers).await {
-        Ok((dispatcher, recovered)) => {
-            metrics.add_recovered(recovered);
-            dispatcher
-        }
-        Err(_) => {
-            event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
-            return Err(ServeFailure::new(
-                "dispatcher_initialize",
-                io::Error::other("dispatcher initialization failed"),
-            ));
-        }
-    };
+    let dispatcher =
+        match SessionDispatcher::open_managed_with_log(&config.home, config.providers, log.clone())
+            .await
+        {
+            Ok((dispatcher, recovered)) => {
+                metrics.add_recovered(recovered);
+                dispatcher
+            }
+            Err(_) => {
+                event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
+                return Err(ServeFailure::new(
+                    "dispatcher_initialize",
+                    io::Error::other("dispatcher initialization failed"),
+                ));
+            }
+        };
     dispatcher.set_provider_log(log.clone());
     event(log, LogLevel::Info, LifecycleEvent::RecoveryComplete);
     let mut server_config = SessionServerConfig::default();
@@ -168,6 +176,29 @@ async fn serve(
             return Err(ServeFailure::new("local_server_bind", error));
         }
     };
+    let mut mcp_server = if let Some(address) = config.mcp_listen {
+        let credential = match LocalCredential::load(dispatcher.storage().home.path()).await {
+            Ok(credential) => credential,
+            Err(_) => {
+                let _ = server.shutdown().await;
+                dispatcher.shutdown().await;
+                return Err(ServeFailure::new(
+                    "mcp_credential_load",
+                    io::Error::other("MCP credential load failed"),
+                ));
+            }
+        };
+        match McpTcpServer::bind(address, dispatcher.clone(), credential).await {
+            Ok(server) => Some(server),
+            Err(error) => {
+                let _ = server.shutdown().await;
+                dispatcher.shutdown().await;
+                return Err(ServeFailure::new("mcp_listener_bind", error));
+            }
+        }
+    } else {
+        None
+    };
     let cleanup = match CreationCleanup::start(
         dispatcher.storage().creations.clone(),
         config.creations,
@@ -177,9 +208,11 @@ async fn serve(
         Ok(cleanup) => cleanup,
         Err(error) => {
             event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
-            // Dropping SessionServer would only notify a detached supervisor.
-            // Keep PID ownership until its listener/dispatcher cleanup is joined.
+            // Keep PID ownership until both listener supervisors have joined.
             let _ = server.shutdown().await;
+            if let Some(mcp_server) = mcp_server {
+                let _ = mcp_server.shutdown().await;
+            }
             return Err(ServeFailure::new("creation_cleanup_start", error));
         }
     };
@@ -224,6 +257,18 @@ async fn serve(
                     )),
                     Err(error) => Err(ServeFailure::new("session_server_exit", error)),
                 },
+                mcp_stopped = async {
+                    match mcp_server.as_mut() {
+                        Some(server) => server.wait().await,
+                        None => std::future::pending().await,
+                    }
+                } => match mcp_stopped {
+                    Ok(()) => Err(ServeFailure::new(
+                        "mcp_server_exit",
+                        io::Error::other("MCP server stopped unexpectedly"),
+                    )),
+                    Err(error) => Err(ServeFailure::new("mcp_server_exit", error)),
+                },
                 _ = stopping.changed() => Ok(()),
             }
         } else {
@@ -235,10 +280,21 @@ async fn serve(
     metrics.advance(Phase::Draining);
     event(log, LogLevel::Info, LifecycleEvent::ShutdownRequested);
     server.request_shutdown();
-    let (gc_result, stopped) = tokio::join!(cleanup.shutdown(), server.shutdown());
+    if let Some(mcp_server) = &mcp_server {
+        mcp_server.request_shutdown();
+    }
+    let mcp_shutdown = async {
+        match mcp_server {
+            Some(server) => server.shutdown().await,
+            None => Ok(()),
+        }
+    };
+    let (gc_result, stopped, mcp_stopped) =
+        tokio::join!(cleanup.shutdown(), server.shutdown(), mcp_shutdown);
     result
         .and(gc_result.map_err(|error| ServeFailure::new("creation_cleanup_shutdown", error)))
         .and(stopped.map_err(|error| ServeFailure::new("session_server_shutdown", error)))
+        .and(mcp_stopped.map_err(|error| ServeFailure::new("mcp_server_shutdown", error)))
 }
 
 async fn bind_server(

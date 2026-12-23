@@ -46,6 +46,7 @@ impl Fixture {
             max_starting_processes: limit.min(4),
             startup_timeout: Duration::from_secs(5),
             shutdown_timeout: Duration::from_millis(150),
+            worker_idle_timeout: Duration::from_secs(450),
             env: [(
                 "DAEMON_PEER_LOG".into(),
                 home.path()
@@ -524,6 +525,67 @@ async fn cancel_and_archive_reap_process_groups_and_permit_a_new_turn() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn provider_saturation_waits_for_capacity_instead_of_rejecting_send() {
+    let fixture = Fixture::new(1).await;
+    let busy = fixture.create("pi").await;
+    let waiting = fixture.create("claude").await;
+    accepted(
+        &fixture
+            .dispatcher
+            .dispatch(send(&busy, "occupy-only-slot", "hang"))
+            .await,
+    );
+    fixture.wait_logs("descendant", 1).await;
+    fixture.wait_for_first_hang_reply(&busy).await;
+
+    let dispatcher = fixture.dispatcher.clone();
+    let waiting_agent = waiting.clone();
+    let mut waiting_send = tokio::spawn(async move {
+        dispatcher
+            .dispatch(send(
+                &waiting_agent,
+                "wait-for-slot",
+                "offline echo after capacity",
+            ))
+            .await
+    });
+    sleep(Duration::from_millis(50)).await;
+    assert!(
+        !waiting_send.is_finished(),
+        "a saturated process limit must apply backpressure, not reject a valid send"
+    );
+    assert!(
+        fixture
+            .dispatcher
+            .storage()
+            .timelines
+            .tail(&waiting, 10)
+            .await
+            .unwrap()
+            .rows
+            .is_empty(),
+        "the waiting send must not be durably admitted before it owns a process slot"
+    );
+
+    let canceled = fixture
+        .dispatcher
+        .dispatch(json!({"type":"cancel_agent_request","requestId":"release-slot","agentId":busy}))
+        .await;
+    assert_eq!(canceled["type"], "cancel_agent_response", "{canceled}");
+    assert_eq!(canceled["payload"]["agent"]["status"], "idle");
+    let response = timeout(Duration::from_secs(5), &mut waiting_send)
+        .await
+        .expect("waiting send did not resume after process capacity was released")
+        .unwrap();
+    accepted(&response);
+    fixture.wait_idle(&waiting).await;
+    assert_eq!(fixture.logs("spawn").await.len(), 2);
+    reaped(fixture.logs("spawn").await).await;
+    reaped(fixture.logs("descendant").await).await;
+    fixture.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn disconnected_sessions_keep_runs_alive_but_server_shutdown_reaps_all_owned_children() {
     let fixture = Fixture::new(2).await;
     let server = fixture.server().await;
@@ -625,31 +687,54 @@ async fn failed_startup_is_error_and_its_uncertain_durable_admission_never_reexe
     assert_eq!(failed["payload"]["accepted"], false);
     let failed_record = fixture.dispatcher.storage().agents.get(&agent).unwrap();
     assert_eq!(failed_record.last_status, "error");
-    let last_error = failed_record.extra["lastError"].as_str().unwrap();
-    assert!(
-        last_error.starts_with("Provider startup failed [spawn_failed; correlation_id="),
-        "unexpected startup failure message: {last_error}"
-    );
     let startup_error = failed["payload"]["error"].as_str().unwrap();
-    assert_eq!(startup_error, last_error);
+    assert_eq!(failed_record.extra["lastError"], startup_error);
     let correlation_id = startup_error
         .strip_prefix("Provider startup failed [spawn_failed; correlation_id=")
         .and_then(|message| message.strip_suffix(']'))
-        .expect("startup failure should include a safe category and correlation id");
-    assert!(uuid::Uuid::parse_str(correlation_id).is_ok());
-    assert_eq!(fixture.logs("spawn").await.len(), 0);
+        .expect("safe startup category and correlation ID");
+    uuid::Uuid::parse_str(correlation_id).unwrap();
     assert_eq!(
-        fixture
-            .dispatcher
-            .storage()
-            .timelines
-            .tail(&agent, 10)
-            .await
-            .unwrap()
-            .rows
-            .len(),
-        1
+        failed_record.metadata["paseo.lastFailure"]["code"],
+        "PROVIDER_STARTUP_FAILED"
     );
+    assert_eq!(
+        failed_record.metadata["paseo.lastFailure"]["agentId"],
+        agent
+    );
+    assert!(
+        failed_record.metadata["paseo.lastFailure"]["timestamp"]
+            .as_str()
+            .unwrap()
+            .contains('T')
+    );
+    assert_eq!(fixture.logs("spawn").await.len(), 0);
+    let rows = fixture
+        .dispatcher
+        .storage()
+        .timelines
+        .tail(&agent, 10)
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].entry.item["type"], "user_message");
+    assert_eq!(rows[1].entry.item["type"], "error");
+    assert!(
+        rows[1].entry.item["message"]
+            .as_str()
+            .unwrap()
+            .contains("correlation_id=")
+    );
+    for diagnostic in [
+        &failed,
+        &failed_record.metadata["paseo.lastFailure"],
+        &rows[1].entry.item,
+    ] {
+        let rendered = diagnostic.to_string();
+        assert!(!rendered.contains("pi-missing"));
+        assert!(!rendered.contains(fixture.home.path().to_str().unwrap()));
+    }
     tokio::fs::copy(fixture.home.path().join("pi-peer"), &fixture.config.pi)
         .await
         .unwrap();

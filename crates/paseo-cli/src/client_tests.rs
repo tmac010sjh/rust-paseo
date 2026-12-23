@@ -5,6 +5,88 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 
+fn error(code: &str) -> CliError {
+    CliError::new(code, "fixture")
+}
+
+#[test]
+fn restart_window_failures_are_retried_even_without_evidence_yet() {
+    // A published endpoint whose listener is already closed looks exactly like
+    // this: the record exists, the connect is refused.
+    assert!(retryable_local(&error("DAEMON_UNREACHABLE"), false));
+    assert!(retryable_local(&error("DAEMON_RECOVERING"), false));
+}
+
+#[test]
+fn a_missing_record_is_only_retried_after_observing_a_daemon() {
+    // Home that never had a daemon: fail immediately with DAEMON_NOT_RUNNING.
+    assert!(!retryable_local(&error("DAEMON_NOT_RUNNING"), false));
+    // Ownership lock held or endpoint seen earlier in this window: keep waiting.
+    assert!(retryable_local(&error("DAEMON_NOT_RUNNING"), true));
+}
+
+#[test]
+fn decisive_errors_are_never_retried() {
+    for code in [
+        "DAEMON_INVALID_INSTANCE",
+        "DAEMON_INSTANCE_READ_FAILED",
+        "AUTH_REQUIRED",
+        "AUTH_FAILED",
+        "TRANSPORT_UNSUPPORTED",
+        "PROTOCOL_ERROR",
+    ] {
+        assert!(!retryable_local(&error(code), true), "{code} must be final");
+    }
+}
+
+#[test]
+fn ownership_lock_counts_as_daemon_evidence_but_a_clean_home_does_not() {
+    let home = tempfile::tempdir().unwrap();
+    assert!(
+        !local_daemon_evidence(home.path()),
+        "a clean home proves nothing is starting"
+    );
+
+    // A replacement daemon takes the sidecar lock before publishing paseo.pid.
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(home.path().join("paseo.pid.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    assert!(local_daemon_evidence(home.path()));
+}
+
+#[test]
+fn published_endpoints_are_evidence_and_dead_unready_records_are_not() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("paseo.pid"),
+        json!({"pid":1,"startedAt":"2026-12-17T10:46:15.554Z","hostname":"fixture","uid":1001,"listen":"127.0.0.1:9"}).to_string(),
+    )
+    .unwrap();
+    assert!(local_daemon_evidence(home.path()));
+
+    // No endpoint, no boot identity, no ticks: a stale record, not a starting daemon.
+    std::fs::write(
+        home.path().join("paseo.pid"),
+        json!({"pid":4_194_303,"startedAt":"2026-12-17T10:46:15.554Z","hostname":"fixture","uid":1001,"listen":null}).to_string(),
+    )
+    .unwrap();
+    assert!(!local_daemon_evidence(home.path()));
+}
+
+#[test]
+fn unreadable_metadata_is_not_evidence() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("paseo.pid"), b"{not json").unwrap();
+    // The connect path still surfaces DAEMON_INVALID_INSTANCE; evidence sampling
+    // must not turn that into a five second retry loop.
+    assert!(!local_daemon_evidence(home.path()));
+}
+
 async fn connected_peer() -> (Client, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

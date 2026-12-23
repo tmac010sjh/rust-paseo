@@ -2,7 +2,11 @@
 use std::{
     os::unix::process::CommandExt,
     process::{ExitStatus, Stdio},
-    time::Duration,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use serde_json::Value;
@@ -14,6 +18,42 @@ use tokio::{
 };
 
 use crate::{PiLaunch, ProviderError, ProviderLimits};
+
+// EMFILE applies to the whole daemon, not to a particular provider. The
+// healthy path is a single atomic load; never hold a lock across fork/exec.
+static RETRY_AT_MS: AtomicU64 = AtomicU64::new(0);
+const PROBING: u64 = u64::MAX;
+const BACKOFF_MS: u64 = 1_000;
+
+fn elapsed_ms() -> u64 {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+pub(crate) fn spawn_with_emfile_recovery(command: &mut Command) -> std::io::Result<Child> {
+    let deadline = RETRY_AT_MS.load(Ordering::Acquire);
+    if deadline != 0
+        && (elapsed_ms() < deadline
+            || RETRY_AT_MS
+                .compare_exchange(deadline, PROBING, Ordering::AcqRel, Ordering::Acquire)
+                .is_err())
+    {
+        return Err(std::io::Error::from_raw_os_error(libc::EMFILE));
+    }
+    // Never replay the caller's launch. Only one subsequent request may probe
+    // after cooldown, and a late failure of an in-flight spawn wins over reset.
+    let result = command.spawn();
+    if result
+        .as_ref()
+        .err()
+        .is_some_and(|e| e.raw_os_error() == Some(libc::EMFILE))
+    {
+        RETRY_AT_MS.store(elapsed_ms() + BACKOFF_MS, Ordering::Release);
+    } else if deadline != 0 {
+        let _ = RETRY_AT_MS.compare_exchange(PROBING, 0, Ordering::AcqRel, Ordering::Acquire);
+    }
+    result
+}
 
 struct ProcessGroup {
     pgid: Option<i32>,
@@ -106,7 +146,7 @@ impl PiProcess {
             .stderr(Stdio::piped())
             .kill_on_drop(launch.supervisor.is_none());
         command.as_std_mut().process_group(0);
-        let mut child = command.spawn().map_err(|error| {
+        let mut child = spawn_with_emfile_recovery(&mut command).map_err(|error| {
             ProviderError::Startup(Box::new(crate::startup::StartupFailure::spawn(&error)))
         })?;
         let group = ProcessGroup {
@@ -279,10 +319,213 @@ impl Drop for PiProcess {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../../tests/fixtures/provider_nofile.rs"]
+mod nofile;
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tokio::{io::BufReader, process::Command, time::timeout};
+
+    // Lower NOFILE only in a fresh test process: lib tests run concurrently and
+    // must never change the parent test runner's resource limit.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn low_nofile_provider_lifecycles_recover_without_fd_growth() {
+        if nofile::reexec(
+            "process::tests::low_nofile_provider_lifecycles_recover_without_fd_growth",
+        )
+        .is_some()
+        {
+            return;
+        }
+        let _low = nofile::Limit::lower(96);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let home = tempfile::tempdir().unwrap();
+                let limits = ProviderLimits::default();
+                let launch = |script: &str| PiLaunch {
+                    executable: "/bin/sh".into(),
+                    args: vec!["-c".into(), script.into()],
+                    cwd: home.path().into(),
+                    env: Default::default(),
+                    supervisor: None,
+                };
+                let count = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+                // Warm Tokio's child signal machinery before measuring.
+                let mut warm = PiProcess::spawn(&launch("exit 0"), &limits).unwrap();
+                warm.shutdown(false, Duration::from_millis(20)).await;
+                drop(warm);
+                let baseline = count();
+                for _ in 0..32 {
+                    let mut processes = Vec::new();
+                    for _ in 0..8 {
+                        processes.push(PiProcess::spawn(&launch("exit 0"), &limits).unwrap());
+                    }
+                    for mut process in processes {
+                        process.shutdown(false, Duration::from_millis(20)).await;
+                    }
+                    let missing = PiLaunch {
+                        executable: home.path().join("missing"),
+                        ..launch("")
+                    };
+                    assert!(PiProcess::spawn(&missing, &limits).is_err());
+                    let mut stalled = PiProcess::spawn(&launch("exec sleep 10"), &limits).unwrap();
+                    assert!(matches!(
+                        stalled
+                            .request("state", "get_state", Duration::from_millis(2))
+                            .await,
+                        Err(ProviderError::Timeout)
+                    ));
+                    stalled.shutdown(false, Duration::from_millis(20)).await;
+                    drop(stalled);
+                    tokio::task::yield_now().await;
+                    assert_eq!(
+                        count(),
+                        baseline,
+                        "provider pipes accumulated after cleanup"
+                    );
+                }
+                let mut held = Vec::new();
+                loop {
+                    match std::fs::File::open("/dev/null") {
+                        Ok(file) => held.push(file),
+                        Err(error) => {
+                            assert_eq!(error.raw_os_error(), Some(libc::EMFILE));
+                            break;
+                        }
+                    }
+                }
+                for _ in 0..3 {
+                    let error = match PiProcess::spawn(&launch("exit 0"), &limits) {
+                        Ok(_) => panic!("spawn succeeded with exhausted descriptors"),
+                        Err(error) => error,
+                    };
+                    let ProviderError::Startup(failure) = error else {
+                        panic!("{error:?}")
+                    };
+                    assert_eq!(
+                        failure.category,
+                        crate::startup::StartupCategory::ResourceExhausted
+                    );
+                    assert_eq!(failure.stage, crate::startup::StartupStage::Spawn);
+                    assert!(failure.cause.contains("Some(24)"), "{failure}");
+                    assert!(
+                        failure.cause.contains("nofile_soft=96 nofile_hard="),
+                        "{failure}"
+                    );
+                }
+                drop(held);
+                assert_eq!(
+                    count(),
+                    baseline,
+                    "partial pipe creation leaked descriptors"
+                );
+                assert!(matches!(
+                    PiProcess::spawn(&launch("exit 0"), &limits),
+                    Err(ProviderError::Startup(ref failure)) if failure.cause.contains("Some(24)")
+                ));
+                tokio::time::sleep(Duration::from_millis(BACKOFF_MS + 50)).await;
+                let mut recovered = PiProcess::spawn(&launch("exit 0"), &limits).unwrap();
+                recovered.shutdown(false, Duration::from_millis(20)).await;
+                drop(recovered);
+                tokio::task::yield_now().await;
+                assert_eq!(count(), baseline, "failed spawns leaked file descriptors");
+            });
+    }
+
+    // NOFILE is process-wide: run this regression in a private test executable.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn fd_lifecycle_and_emfile_are_isolated() {
+        if nofile::reexec("process::tests::fd_lifecycle_and_emfile_are_isolated").is_some() {
+            return;
+        }
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let home = tempfile::tempdir().unwrap();
+            let launch = PiLaunch {
+                executable: "/bin/cat".into(),
+                args: vec![],
+                cwd: home.path().to_owned(),
+                env: [("HOME".into(), home.path().to_string_lossy().into_owned())].into(),
+                supervisor: None,
+            };
+            let limits = ProviderLimits::default();
+            let count = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+            let mut warm = PiProcess::spawn(&launch, &limits).unwrap();
+            warm.shutdown(false, Duration::from_millis(100)).await;
+            drop(warm);
+            let baseline = count();
+            const FANOUT: usize = 8;
+            for batch in 0..12 {
+                let mut tasks = tokio::task::JoinSet::new();
+                let ready = std::sync::Arc::new(tokio::sync::Barrier::new(FANOUT));
+                for worker in 0..FANOUT {
+                    let launch = launch.clone();
+                    let limits = limits.clone();
+                    let ready = ready.clone();
+                    tasks.spawn(async move {
+                        let mut process = PiProcess::spawn(&launch, &limits).unwrap();
+                        // Keep every pipe open until all peers have echoed their own frame.
+                        let frame = serde_json::json!({"batch": batch, "worker": worker});
+                        process.send(&frame).await.unwrap();
+                        assert_eq!(process.next().await.unwrap(), Some(frame));
+                        ready.wait().await;
+                        process.shutdown(false, Duration::from_millis(100)).await;
+                    });
+                }
+                timeout(Duration::from_secs(10), async {
+                    while let Some(result) = tasks.join_next().await {
+                        result.unwrap();
+                    }
+                })
+                .await
+                .expect("concurrent provider round trips or shutdown stalled");
+                let mut missing = launch.clone();
+                missing.executable = home.path().join("missing");
+                assert!(PiProcess::spawn(&missing, &limits).is_err());
+                assert_eq!(count(), baseline, "provider FD grew after shutdown/failure");
+            }
+            let low = nofile::Limit::lower(64);
+            // Allow one pipe, but not all three. A failed spawn must also drop
+            // the descriptors it managed to allocate before hitting EMFILE.
+            let held = low.leave_free(3);
+            let pressured = count();
+            let start = std::time::Instant::now();
+            // The first partial pipe setup hits EMFILE. Further calls during
+            // cooldown must also fail promptly and leave the FD count unchanged.
+            for _ in 0..20 {
+                let Err(ProviderError::Startup(failure)) = PiProcess::spawn(&launch, &limits)
+                else {
+                    panic!("expected typed EMFILE failure");
+                };
+                assert_eq!(
+                    failure.category,
+                    crate::startup::StartupCategory::ResourceExhausted
+                );
+                assert_eq!(failure.stage, crate::startup::StartupStage::Spawn);
+                assert!(failure.cause.contains("Some(24)"));
+                assert_eq!(count(), pressured, "partial pipe leaked after EMFILE");
+            }
+            assert!(start.elapsed() < Duration::from_secs(2));
+            drop(held);
+            assert_eq!(count(), baseline);
+            tokio::time::sleep(Duration::from_millis(BACKOFF_MS + 50)).await;
+            let mut recovered = PiProcess::spawn(&launch, &limits).unwrap();
+            recovered.shutdown(false, Duration::from_millis(100)).await;
+            drop(recovered);
+            assert_eq!(count(), baseline);
+        });
+    }
 
     #[tokio::test]
     async fn shutdown_does_not_wait_forever_for_an_unresponsive_supervisor() {

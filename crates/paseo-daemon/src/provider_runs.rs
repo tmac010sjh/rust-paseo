@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -51,8 +51,8 @@ const ACTIVE_RUN_CLOSE_OVERHEAD: Duration = Duration::from_secs(3);
 /// A host that raises `shutdown_timeout` must not be able to push provider
 /// teardown past the caller's budget, so the derived deadline is clamped here.
 const MAX_ACTIVE_RUN_CLOSE: Duration = Duration::from_secs(10);
-/// The run must fail before the outer worker's 480s no-tool watchdog fires,
-/// leaving time for provider teardown and slot release to complete cleanly.
+/// A genuinely silent provider run must fail before the outer worker's 480s
+/// no-log watchdog fires, leaving room to publish diagnostics and reap it.
 const PROVIDER_TOOL_IDLE_TIMEOUT: Duration = Duration::from_secs(450);
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 pub(crate) const MAX_MESSAGE_TEXT_BYTES: usize = 1024 * 1024;
@@ -320,6 +320,8 @@ pub struct ProviderLaunchConfig {
     pub max_starting_processes: usize,
     pub startup_timeout: Duration,
     pub shutdown_timeout: Duration,
+    /// Maximum time without provider timeline activity before the daemon fails a worker turn.
+    pub worker_idle_timeout: Duration,
 }
 
 impl Default for ProviderLaunchConfig {
@@ -341,6 +343,7 @@ impl Default for ProviderLaunchConfig {
             // under heavy host CPU load. Tunable via PASEO_PROVIDER_STARTUP_TIMEOUT_SECS (5..=300).
             startup_timeout: Duration::from_secs(45),
             shutdown_timeout: Duration::from_secs(5),
+            worker_idle_timeout: PROVIDER_TOOL_IDLE_TIMEOUT,
         }
     }
 }
@@ -371,6 +374,43 @@ impl Drop for ActiveRun {
     }
 }
 
+struct AdmissionLedger {
+    limit: usize,
+    queued: AtomicUsize,
+    inflight: AtomicUsize,
+    total_admitted: AtomicUsize,
+    total_cancelled: AtomicUsize,
+}
+
+struct QueueTicket(Arc<AdmissionLedger>);
+
+impl Drop for QueueTicket {
+    fn drop(&mut self) {
+        self.0.queued.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+struct ProcessPermit {
+    _permit: OwnedSemaphorePermit,
+    ledger: Arc<AdmissionLedger>,
+    completed: bool,
+}
+
+impl ProcessPermit {
+    fn complete(&mut self) {
+        self.completed = true;
+    }
+}
+
+impl Drop for ProcessPermit {
+    fn drop(&mut self) {
+        self.ledger.inflight.fetch_sub(1, Ordering::AcqRel);
+        if !self.completed {
+            self.ledger.total_cancelled.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
 struct ProviderRunsInner {
     storage: Storage,
     timeline: Arc<DurableTimeline>,
@@ -378,6 +418,7 @@ struct ProviderRunsInner {
     config: ProviderLaunchConfig,
     supervisor: Option<paseo_providers::ProcessSupervisor>,
     processes: Arc<Semaphore>,
+    admission: Arc<AdmissionLedger>,
     startup_processes: Arc<Semaphore>,
     active: ShardedIndex<String, ActiveRun>,
     pub(crate) queues: Arc<DurableQueue>,
@@ -404,6 +445,7 @@ impl ProviderRuns {
             || config.max_starting_processes > 256
             || config.startup_timeout.is_zero()
             || config.shutdown_timeout.is_zero()
+            || config.worker_idle_timeout.is_zero()
         {
             return Err(DispatchError::invalid("Invalid provider process limits"));
         }
@@ -422,6 +464,13 @@ impl ProviderRuns {
                 timeline,
                 agent_locks,
                 processes: Arc::new(Semaphore::new(config.max_processes)),
+                admission: Arc::new(AdmissionLedger {
+                    limit: config.max_processes,
+                    queued: AtomicUsize::new(0),
+                    inflight: AtomicUsize::new(0),
+                    total_admitted: AtomicUsize::new(0),
+                    total_cancelled: AtomicUsize::new(0),
+                }),
                 startup_processes: Arc::new(Semaphore::new(
                     config.max_starting_processes.min(config.max_processes),
                 )),
@@ -472,13 +521,58 @@ impl ProviderRuns {
         )
     }
 
-    async fn acquire_process(&self) -> Result<OwnedSemaphorePermit> {
+    async fn acquire_process(&self) -> Result<ProcessPermit> {
+        // A finite queue prevents arbitrary request fan-out from becoming an
+        // unbounded memory/latency sink. Semaphore waiters are FIFO; agent locks
+        // serialize submissions for each individual agent.
+        let queue_limit = self.inner.admission.limit.saturating_mul(8).max(32);
         self.inner
-            .processes
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| DispatchError::conflict("Provider process limit reached"))
+            .admission
+            .queued
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |queued| {
+                (queued < queue_limit).then_some(queued + 1)
+            })
+            .map_err(|_| DispatchError::conflict("Provider admission queue is full; retry"))?;
+        let queued = QueueTicket(self.inner.admission.clone());
+        let result = timeout(
+            Duration::from_secs(30),
+            self.inner.processes.clone().acquire_owned(),
+        )
+        .await;
+        drop(queued);
+        let permit = match result {
+            Ok(Ok(permit)) => permit,
+            Ok(Err(_)) => {
+                return Err(DispatchError::conflict("Provider process admission closed"));
+            }
+            Err(_) => {
+                return Err(DispatchError::conflict(
+                    "Provider admission deadline expired; retry",
+                ));
+            }
+        };
+        self.inner.admission.inflight.fetch_add(1, Ordering::AcqRel);
+        self.inner
+            .admission
+            .total_admitted
+            .fetch_add(1, Ordering::Relaxed);
+        Ok(ProcessPermit {
+            _permit: permit,
+            ledger: self.inner.admission.clone(),
+            completed: false,
+        })
+    }
+
+    /// Admission counters are exposed for deterministic unit/integration assertions.
+    #[cfg(test)]
+    fn admission_snapshot(&self) -> Value {
+        json!({
+            "inflight": self.inner.admission.inflight.load(Ordering::Acquire),
+            "queued": self.inner.admission.queued.load(Ordering::Acquire),
+            "limit": self.inner.admission.limit,
+            "total_admitted": self.inner.admission.total_admitted.load(Ordering::Acquire),
+            "total_cancelled": self.inner.admission.total_cancelled.load(Ordering::Acquire),
+        })
     }
 
     async fn acquire_startup(&self, provider: &str) -> Result<OwnedSemaphorePermit> {
@@ -808,7 +902,7 @@ impl ProviderRuns {
         provider: RunningProvider,
         token: RunToken,
         turn_id: String,
-        permit: OwnedSemaphorePermit,
+        permit: ProcessPermit,
     ) {
         let id = &record.id;
         let (stop, stopped) = watch::channel(false);
@@ -1663,7 +1757,7 @@ struct Run {
     stopped: watch::Receiver<bool>,
     pending_permissions: Arc<Mutex<BTreeMap<String, Value>>>,
     metrics: Option<Arc<crate::lifecycle::metrics::RuntimeMetrics>>,
-    _permit: OwnedSemaphorePermit,
+    _permit: ProcessPermit,
 }
 
 async fn handle_permission_reply(
@@ -1716,48 +1810,67 @@ async fn handle_permission_reply(
     let _ = cmd.ack.send(Ok(()));
 }
 
-fn tool_deadline_after_event(
+fn provider_event_is_activity(event: &Value) -> bool {
+    matches!(
+        event["type"].as_str(),
+        Some("timeline" | "permission_requested" | "assistant_message" | "reasoning")
+    )
+}
+
+fn idle_deadline_after_event(
     event: &Value,
     now: tokio::time::Instant,
     deadline: tokio::time::Instant,
+    idle_timeout: Duration,
 ) -> tokio::time::Instant {
-    // Any provider event proves that the stream is alive. In particular, Pi
-    // may emit reasoning/assistant chunks for longer than the idle interval
-    // before it starts a tool call. Only a genuinely silent stream should
-    // trip this watchdog; terminal events are handled before this function.
-    if !matches!(
-        event["type"].as_str(),
-        Some("turn_completed" | "turn_failed" | "turn_canceled")
-    ) {
-        now + PROVIDER_TOOL_IDLE_TIMEOUT
+    if provider_event_is_activity(event) {
+        now + idle_timeout
     } else {
         deadline
     }
+}
+
+fn unix_time_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 async fn next_event_before_tool_deadline<F>(
     future: F,
     deadline: tokio::time::Instant,
     provider: &str,
+    worker_id: &str,
     turn_id: &str,
+    last_activity_at_unix_ms: u64,
 ) -> Result<Option<Value>>
 where
     F: std::future::Future<Output = Result<Option<Value>>>,
 {
     match tokio::time::timeout_at(deadline, future).await {
         Ok(result) => result,
-        Err(_) => Ok(Some(json!({
-            "type":"turn_failed",
-            "provider":provider,
-            "turnId":turn_id,
-            "error":"Provider made no tool call before the idle deadline",
-        }))),
+        Err(_) => {
+            let diagnostic = crate::failure_diagnostics::WorkerIdle::new(
+                worker_id,
+                turn_id,
+                last_activity_at_unix_ms,
+            );
+            Ok(Some(json!({
+                "type":"turn_failed",
+                "provider":provider,
+                "turnId":turn_id,
+                "code":"WORKER_LIVENESS_TIMEOUT",
+                "diagnostic":serde_json::to_string(&diagnostic).expect("worker diagnostic serializes"),
+                "error":diagnostic.summary(),
+            })))
+        }
     }
 }
 
 async fn drive(
     mut provider: RunningProvider,
-    run: Run,
+    mut run: Run,
     mut perm_rx: mpsc::Receiver<PermissionReplyCmd>,
 ) {
     let _provider_process = run
@@ -1766,7 +1879,9 @@ async fn drive(
         .map(|metrics| metrics.provider_process());
     let mut stopped = run.stopped.clone();
     let mut first_event_started = Some(std::time::Instant::now());
-    let mut tool_deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
+    let idle_timeout = run.runs.inner.config.worker_idle_timeout;
+    let mut tool_deadline = tokio::time::Instant::now() + idle_timeout;
+    let mut last_activity_at_unix_ms = unix_time_millis();
     let mut terminal = json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":"Provider stopped before completing the turn"});
     loop {
         if *stopped.borrow() {
@@ -1782,7 +1897,9 @@ async fn drive(
                 next_event(&mut provider, &run),
                 tool_deadline,
                 &run.provider_name,
+                &run.agent_id,
                 &run.turn_id,
+                last_activity_at_unix_ms,
             ) => match event {
                 Ok(Some(event)) => event,
                 Ok(None) => break,
@@ -1805,8 +1922,16 @@ async fn drive(
             terminal = event;
             break;
         }
-        tool_deadline =
-            tool_deadline_after_event(&event, tokio::time::Instant::now(), tool_deadline);
+        let next_deadline = idle_deadline_after_event(
+            &event,
+            tokio::time::Instant::now(),
+            tool_deadline,
+            idle_timeout,
+        );
+        if next_deadline != tool_deadline {
+            tool_deadline = next_deadline;
+            last_activity_at_unix_ms = unix_time_millis();
+        }
         // Observe before the timeline commit so the latency excludes storage
         // time and is visible to anyone who has already seen the committed row.
         if (event["type"] == "assistant_message"
@@ -1840,6 +1965,9 @@ async fn drive(
         }
     }
     let was_stopped = *stopped.borrow();
+    if !was_stopped {
+        run._permit.complete();
+    }
     // Token validation in the writer drops this completion after cancel/archive,
     // even when the process had a buffered terminal event before it was killed.
     let _ = run

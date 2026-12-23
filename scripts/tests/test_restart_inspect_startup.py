@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """PRD bug-20261216-65d8b1: inspect real IDs throughout normal startup.
 
-Run with --binary /absolute/path/to/rust-paseo. Uses disposable homes, an
-explicit offline Pi peer and random loopback ports; no model or production IO.
+Run with --binary /absolute/path/to/rust-paseo or set PASEO_TEST_BINARY for
+discovery. Uses disposable homes, an explicit offline Pi peer and random
+loopback ports; no model or production IO.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,8 +19,12 @@ class RestartInspectStartup(unittest.TestCase):
     binary: Path | None = None
 
     def setUp(self):
-        if self.binary is None:
-            self.skipTest("select an isolated test binary with --binary")
+        path = self.binary or os.environ.get("PASEO_TEST_BINARY")
+        if not path:
+            raise RuntimeError("provide --binary or set PASEO_TEST_BINARY to the prebuilt CLI")
+        self.binary = Path(path).resolve(strict=True)
+        if not self.binary.is_file() or not os.access(self.binary, os.X_OK):
+            raise RuntimeError("restart regression requires an executable CLI")
 
     def test_acknowledged_agents_never_become_not_found_during_startup(self):
         with tempfile.TemporaryDirectory(prefix="paseo-inspect-startup-") as directory:

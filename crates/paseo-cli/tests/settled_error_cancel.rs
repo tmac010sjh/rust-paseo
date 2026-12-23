@@ -125,6 +125,10 @@ fn settled_provider_error_survives_cli_stop_archive_and_daemon_restart() {
     }
     let failed = fixture.record(id);
     assert_eq!(failed["lastStatus"], "error");
+    assert_eq!(
+        failed["metadata"]["paseo.lastFailure"]["code"],
+        "PROVIDER_QUOTA_EXHAUSTED"
+    );
     assert!(
         failed["lastError"]
             .as_str()
@@ -159,6 +163,11 @@ fn settled_provider_error_survives_cli_stop_archive_and_daemon_restart() {
     let recovered = fixture.invoke(&["inspect", id, "--json"]);
     assert_eq!(recovered["Status"], "closed");
     assert_eq!(recovered["Archived"], true);
+    assert_eq!(recovered["LastError"], failed["lastError"]);
+    assert_eq!(
+        recovered["LastFailure"],
+        failed["metadata"]["paseo.lastFailure"]
+    );
     assert_eq!(
         fixture.invoke(&["logs", id, "--tail", "200", "--json"]),
         history

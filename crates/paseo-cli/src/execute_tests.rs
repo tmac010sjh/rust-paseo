@@ -2130,6 +2130,16 @@ async fn structured_response_handles_status_retry_timeline_and_exhaustion() {
             "Agent is waiting for permission before producing structured output",
         ),
         (
+            json!({"status":"error","error":"WORKER_LIVENESS_TIMEOUT: workerId=w1"}),
+            "WORKER_LIVENESS_TIMEOUT",
+            "WORKER_LIVENESS_TIMEOUT: workerId=w1",
+        ),
+        (
+            json!({"status":"error","error":"WORKER_LIVENESS_TIMEOUT_OTHER: not idle"}),
+            "OUTPUT_SCHEMA_FAILED",
+            "WORKER_LIVENESS_TIMEOUT_OTHER: not idle",
+        ),
+        (
             json!({"status":"error","error":"oops"}),
             "OUTPUT_SCHEMA_FAILED",
             "oops",

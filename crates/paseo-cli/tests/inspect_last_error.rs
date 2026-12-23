@@ -140,11 +140,19 @@ fn inspect_reports_persisted_provider_error_before_and_after_archival() {
     assert_eq!(inspected["LastError"], persisted, "{inspected}");
     let reported = inspected["LastError"].as_str().unwrap();
     assert!(reported.contains("gift_api_limited"), "{inspected}");
-    assert!(reported.contains("stopReason=error"), "{inspected}");
-    assert!(
-        reported.contains("model=ed/deepseek-v4.1-flash-1214"),
-        "{inspected}"
+    assert_eq!(inspected["LastFailure"]["code"], "PROVIDER_RATE_LIMITED");
+    assert_eq!(
+        inspected["LastFailure"],
+        stored["metadata"]["paseo.lastFailure"]
     );
+    for raw in [
+        "stopReason=",
+        "deepseek-v4.1-flash-1214",
+        "account's concurrent request limit",
+    ] {
+        assert!(!reported.contains(raw));
+        assert!(!inspected["LastFailure"].to_string().contains(raw));
+    }
 
     // Auto-archival (the incident's "已自动归档" step) must keep the cause readable.
     assert_eq!(
@@ -155,4 +163,5 @@ fn inspect_reports_persisted_provider_error_before_and_after_archival() {
     assert_eq!(archived["Status"], "closed", "{archived}");
     assert_eq!(archived["Archived"], true, "{archived}");
     assert_eq!(archived["LastError"], persisted, "{archived}");
+    assert_eq!(archived["LastFailure"], inspected["LastFailure"]);
 }

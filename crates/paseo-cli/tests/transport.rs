@@ -1,7 +1,12 @@
 //! Adversarial transport peers exercise correlation, no retry after uncertain
 //! mutation, bounded waits and credentials without involving any host services.
 use futures_util::{SinkExt, StreamExt};
-use paseo_cli::{client::Client, target::DaemonTarget};
+use paseo_cli::{
+    args::{Command, GlobalArgs, ListArgs},
+    client::Client,
+    execute,
+    target::DaemonTarget,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -18,6 +23,60 @@ async fn peer() -> (TcpListener, DaemonTarget) {
         },
     )
 }
+#[tokio::test]
+async fn local_global_ls_waits_for_daemon_to_return_after_restart() {
+    let home = tempfile::tempdir().unwrap();
+    let reservation = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = reservation.local_addr().unwrap();
+    drop(reservation);
+    std::fs::write(
+        home.path().join("paseo.pid"),
+        json!({"pid":1,"listen":address.to_string()}).to_string(),
+    )
+    .unwrap();
+
+    let server = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let listener = TcpListener::bind(address).await.unwrap();
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut ws = accept_async(stream).await.unwrap();
+        let _hello = ws.next().await.unwrap().unwrap();
+        ws.send(Message::text(
+            json!({"type":"session","message":{"type":"status","payload":{"status":"server_info","version":"0.21.0"}}}).to_string(),
+        ))
+        .await
+        .unwrap();
+        let request: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(request["message"]["type"], "fetch_agents_request");
+        assert_eq!(request["message"]["scope"], Value::Null);
+        ws.send(Message::text(
+            json!({"type":"session","message":{"type":"fetch_agents_response","payload":{"requestId":request["message"]["requestId"],"entries":[],"pageInfo":{"hasMore":false}}}}).to_string(),
+        ))
+        .await
+        .unwrap();
+    });
+
+    let result = execute::execute(
+        Command::Ls(ListArgs {
+            global: true,
+            ..ListArgs::default()
+        }),
+        GlobalArgs {
+            json: true,
+            ..GlobalArgs::default()
+        },
+        DaemonTarget::Local {
+            home: home.path().to_path_buf(),
+        },
+        home.path(),
+        home.path(),
+    )
+    .await;
+    assert!(result.is_ok(), "local paseo ls -g failed: {result:?}");
+    server.await.unwrap();
+}
+
 #[tokio::test]
 async fn interleaved_frames_are_correlated_and_wait_errors_remain_outcome_data() {
     let home = tempfile::tempdir().unwrap();
@@ -133,7 +192,13 @@ async fn daemon_error_objects_are_not_rendered_as_success() {
 
 #[tokio::test]
 async fn structured_run_falls_back_to_timeline_and_stops_on_permission_or_provider_error() {
-    for outcome in ["fallback", "permission", "error"] {
+    const IDLE_ERROR: &str = "WORKER_LIVENESS_TIMEOUT: workerId=w1, roundId=r1";
+    for (outcome, diagnostic) in [
+        ("fallback", None),
+        ("permission", None),
+        ("error", Some("offline provider failure")),
+        ("error", Some(IDLE_ERROR)),
+    ] {
         let home = tempfile::tempdir().unwrap();
         let (listener, target) = peer().await;
         let DaemonTarget::Endpoint { address } = target else {
@@ -184,7 +249,7 @@ async fn structured_run_falls_back_to_timeline_and_stops_on_permission_or_provid
                     }
                     "wait_for_finish_request" => (
                         "wait_for_finish_response",
-                        json!({"status":if outcome == "fallback" { "idle" } else { outcome },"lastMessage":null,"error":if outcome == "error" { json!("offline provider failure") } else { Value::Null }}),
+                        json!({"status":if outcome == "fallback" { "idle" } else { outcome },"lastMessage":null,"error":diagnostic}),
                     ),
                     "fetch_agent_timeline_request" => {
                         assert_eq!(request["limit"], 200);
@@ -242,9 +307,14 @@ async fn structured_run_falls_back_to_timeline_and_stops_on_permission_or_provid
             assert!(!output.status.success());
             assert!(output.stdout.is_empty());
             let error: Value = serde_json::from_slice(&output.stderr).unwrap();
-            assert_eq!(error["error"]["code"], "OUTPUT_SCHEMA_FAILED");
-            if outcome == "error" {
-                assert_eq!(error["error"]["message"], "offline provider failure");
+            let expected_code = if diagnostic == Some(IDLE_ERROR) {
+                "WORKER_LIVENESS_TIMEOUT"
+            } else {
+                "OUTPUT_SCHEMA_FAILED"
+            };
+            assert_eq!(error["error"]["code"], expected_code);
+            if let Some(message) = diagnostic {
+                assert_eq!(error["error"]["message"], message);
             }
         }
     }

@@ -31,7 +31,8 @@ impl Fixture {
         let config = ProviderLaunchConfig {
             claude: binary,
             max_processes: 1,
-            startup_timeout: Duration::from_secs(3),
+            // This peer starts a real Python interpreter on a shared build host.
+            startup_timeout: Duration::from_secs(10),
             shutdown_timeout: Duration::from_millis(100),
             ..ProviderLaunchConfig::default()
         };
@@ -131,13 +132,13 @@ impl Fixture {
         );
     }
     async fn settled(&self, dispatcher: &crate::dispatch::SessionDispatcher, agent: &str) {
-        timeout(Duration::from_secs(3), async {
+        timeout(Duration::from_secs(15), async {
             while dispatcher.storage().agents.get(agent).unwrap().last_status == "running" {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
-        .unwrap();
+        .unwrap_or_else(|_| panic!("agent {agent} never settled out of running"));
         assert_eq!(
             dispatcher.storage().agents.get(agent).unwrap().last_status,
             "idle"

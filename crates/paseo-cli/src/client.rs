@@ -574,6 +574,49 @@ impl Client {
         })?
     }
 
+    pub async fn request_with_heartbeat(
+        &mut self,
+        request: Value,
+        deadline: Duration,
+        heartbeat: Duration,
+        context: &str,
+    ) -> Result<Value, CliError> {
+        self.request_with_heartbeat_callback(request, deadline, heartbeat, || {
+            use std::io::Write as _;
+            let _ = writeln!(
+                std::io::stderr().lock(),
+                "paseo: still waiting ({context}, waitingPhase=wait_for_finish)"
+            );
+        })
+        .await
+    }
+
+    async fn request_with_heartbeat_callback<F>(
+        &mut self,
+        request: Value,
+        deadline: Duration,
+        heartbeat: Duration,
+        mut on_heartbeat: F,
+    ) -> Result<Value, CliError>
+    where
+        F: FnMut(),
+    {
+        if heartbeat.is_zero() {
+            return self.request(request, deadline).await;
+        }
+        let mut pending = Box::pin(self.request(request, deadline));
+        let mut ticker =
+            tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                biased;
+                result = &mut pending => return result,
+                _ = ticker.tick() => on_heartbeat(),
+            }
+        }
+    }
+
     pub async fn event(&mut self) -> Result<Value, CliError> {
         if let Some(event) = self.events.pop_front() {
             return Ok(event);
@@ -687,6 +730,65 @@ mod startup_tests {
         }
         let client = result.expect("local connection should wait for daemon readiness");
         assert_eq!(client.info["status"], "server_info");
+    }
+
+    #[tokio::test]
+    async fn request_with_heartbeat_ticks_until_the_daemon_reply_arrives() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = accept_async(stream).await.unwrap();
+            let _hello = socket.next().await.unwrap().unwrap();
+            socket
+                .send(Message::text(
+                    json!({
+                        "type":"session",
+                        "message":{"type":"status","payload":{"status":"server_info"}}
+                    })
+                    .to_string(),
+                ))
+                .await
+                .unwrap();
+            let request = socket.next().await.unwrap().unwrap();
+            let request: Value = serde_json::from_str(request.to_text().unwrap()).unwrap();
+            let request_id = request["message"]["requestId"].clone();
+            sleep(Duration::from_millis(40)).await;
+            socket
+                .send(Message::text(
+                    json!({
+                        "type":"session",
+                        "message":{
+                            "type":"wait_for_finish_response",
+                            "payload":{"requestId":request_id,"status":"idle","final":null,"error":null,"lastMessage":null}
+                        }
+                    })
+                    .to_string(),
+                ))
+                .await
+                .unwrap();
+        });
+        let home = tempfile::tempdir().unwrap();
+        let target = DaemonTarget::Endpoint {
+            address: address.to_string(),
+        };
+        let mut client = Client::connect(&target, home.path()).await.unwrap();
+        let heartbeat_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let observed = heartbeat_count.clone();
+        let response = client
+            .request_with_heartbeat_callback(
+                json!({"type":"wait_for_finish_request","agentId":"worker-123","timeoutMs":1000}),
+                Duration::from_secs(1),
+                Duration::from_millis(5),
+                move || {
+                    observed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(response["status"], "idle");
+        assert!(heartbeat_count.load(std::sync::atomic::Ordering::Relaxed) >= 2);
+        server.await.unwrap();
     }
 
     #[tokio::test]

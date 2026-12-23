@@ -245,7 +245,7 @@ pub async fn spawn_session(
     if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    let child = process.spawn()?;
+    let child = crate::process::spawn_with_emfile_recovery(&mut process)?;
     // Construct ownership before spawning the task: cancelling an unpolled actor
     // must still notify the guardian rather than leave it alive under this daemon.
     let group = ProcessGroup(
@@ -589,6 +589,9 @@ async fn run_actor(
             .as_ref()
             .map(|p| p.reply.timeout_context())
             .unwrap_or("native control");
+        // EOF is an observation on the pipe, not a property of an error
+        // message. In particular, nonzero exits include their code in it.
+        let mut stdout_eof = false;
         let actions: Result<Vec<Action>> = tokio::select! {
             biased;
             changed = control.changed() => {
@@ -674,7 +677,21 @@ async fn run_actor(
                     Some(Input::Error(e)) => Err(ProviderError::Protocol(e)),
                     // Both protocols keep stdout open for the entire session. A successful
                     // exit code does not make an unsolicited EOF a clean session close.
-                    Some(Input::Eof) | None => Err(ProviderError::Protocol("provider stdout closed unexpectedly".into())),
+                    Some(Input::Eof) | None => {
+                        stdout_eof = true;
+                        // EOF and wait readiness can arrive in either order. Observe
+                        // the real exit before cleanup signals can replace its code.
+                        if status.is_none()
+                            && let Ok(Ok(exited)) = timeout(Duration::from_millis(200), child.wait()).await
+                        {
+                            status = Some(exited);
+                        }
+                        let message = match status.and_then(|s| s.code()).filter(|code| *code != 0) {
+                            Some(code) => format!("provider process exited with code {code}"),
+                            None => "provider stdout closed unexpectedly".into(),
+                        };
+                        Err(ProviderError::Protocol(message))
+                    },
                 }
             }
             command = commands.recv(), if !native_pending && state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
@@ -703,15 +720,7 @@ async fn run_actor(
                     crate::startup::StartupStage::Handshake
                 };
                 let mut failure = crate::startup::StartupFailure::codec(&e, stage);
-                let exited_before_pipe_close = matches!(&e, ProviderError::Protocol(message) if message == "provider stdout closed unexpectedly");
-                if exited_before_pipe_close
-                    && status.is_none()
-                    && let Ok(Ok(observed)) =
-                        timeout(Duration::from_millis(200), child.wait()).await
-                {
-                    status = Some(observed);
-                }
-                if exited_before_pipe_close
+                if stdout_eof
                     || (status.is_some()
                         && matches!(&e, ProviderError::Timeout("process stdout drain")))
                 {
@@ -855,7 +864,7 @@ async fn run_actor(
         startup_failure
     };
     startup_failure = startup_failure.map(|failure| {
-        if failure.category == crate::startup::StartupCategory::SpawnFailed {
+        if failure.stage == crate::startup::StartupStage::Spawn {
             failure
         } else {
             failure.with_evidence(code, stderr_tail.snapshot())

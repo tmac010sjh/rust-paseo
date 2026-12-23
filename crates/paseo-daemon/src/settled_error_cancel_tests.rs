@@ -80,7 +80,12 @@ async fn stop_of_a_settled_error_session_keeps_the_error_and_archival_preserves_
     )
     .await;
     assert_eq!(errored["agent"]["status"], "error", "{errored}");
-    assert_eq!(errored["agent"]["lastError"], json!(FAILURE), "{errored}");
+    let summary = format!("[PROVIDER_QUOTA_EXHAUSTED] {FAILURE}");
+    assert_eq!(errored["agent"]["lastError"], summary, "{errored}");
+    assert_eq!(
+        errored["agent"]["metadata"]["paseo.lastFailure"]["code"],
+        "PROVIDER_QUOTA_EXHAUSTED"
+    );
 
     // The pipeline stops the failing session before archiving it. Repeated stop
     // requests must not mutate any settled field or publish a false cancellation.
@@ -124,7 +129,7 @@ async fn stop_of_a_settled_error_session_keeps_the_error_and_archival_preserves_
     assert_eq!(closed["agent"]["archivedAt"], json!(archived_at));
     let record = dispatcher.storage().agents.get(AGENT).unwrap();
     assert_eq!(record.last_status, "error");
-    assert_eq!(record.extra["lastError"], json!(FAILURE));
+    assert_eq!(record.extra["lastError"], summary);
 
     // Reopen the actual storage before using the public resume path; both the
     // archived lifecycle and failure detail must survive daemon recovery.
@@ -146,7 +151,7 @@ async fn stop_of_a_settled_error_session_keeps_the_error_and_archival_preserves_
     )
     .await;
     assert_eq!(resumed["agent"]["status"], "error", "{resumed}");
-    assert_eq!(resumed["agent"]["lastError"], json!(FAILURE), "{resumed}");
+    assert_eq!(resumed["agent"]["lastError"], summary, "{resumed}");
     assert_eq!(resumed["agent"]["archivedAt"], Value::Null);
     dispatcher.shutdown().await;
 }

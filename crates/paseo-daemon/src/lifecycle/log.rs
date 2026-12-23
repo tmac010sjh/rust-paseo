@@ -56,6 +56,7 @@ pub enum LifecycleEvent {
     Stopped,
     GcComplete,
     GcFailed,
+    SessionFailed,
 }
 
 impl LifecycleEvent {
@@ -71,6 +72,7 @@ impl LifecycleEvent {
             Self::Stopped => "Daemon stopped",
             Self::GcComplete => "Creations garbage collection completed",
             Self::GcFailed => "Creations garbage collection failed",
+            Self::SessionFailed => "Provider session failed",
         }
     }
 }
@@ -89,6 +91,8 @@ pub struct LogRecord<'a> {
     pub failure_stage: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_os_error: Option<i32>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(crate) failure: Option<&'a crate::failure_diagnostics::FailureDiagnostic>,
 }
 
 impl<'a> LogRecord<'a> {
@@ -102,6 +106,7 @@ impl<'a> LogRecord<'a> {
             startup: None,
             failure_stage: None,
             failure_os_error: None,
+            failure: None,
         }
     }
 

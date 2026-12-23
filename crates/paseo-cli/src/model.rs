@@ -40,6 +40,8 @@ pub struct AgentSnapshot {
     pub pending_permissions: Vec<Value>,
     #[serde(default)]
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub metadata: Map<String, Value>,
 }
 
 fn normalized_model(model: Option<&str>) -> Option<&str> {
@@ -125,6 +127,9 @@ pub fn inspect_summary(agent: &AgentSnapshot) -> Value {
     // without adding a meaningless null to healthy agents.
     if let Some(error) = agent.last_error.as_deref().filter(|s| !s.trim().is_empty()) {
         summary["LastError"] = json!(error);
+    }
+    if let Some(failure) = agent.metadata.get("paseo.lastFailure") {
+        summary["LastFailure"] = failure.clone();
     }
     summary
 }

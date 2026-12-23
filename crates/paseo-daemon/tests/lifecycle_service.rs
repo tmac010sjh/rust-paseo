@@ -16,6 +16,7 @@ fn config(home: &std::path::Path) -> ForegroundConfig {
     ForegroundConfig {
         home: home.to_owned(),
         listen: "127.0.0.1:0".parse().unwrap(),
+        mcp_listen: None,
         unix_socket: None,
         providers: ProviderLaunchConfig::default(),
         creations: Default::default(),
@@ -54,6 +55,98 @@ async fn ready_atomically_advertises_only_the_bound_unix_socket() {
         .unwrap();
     assert!(!socket.exists());
     assert!(read_pid_lock(home.path()).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn lifecycle_starts_authenticated_mcp_listener_and_joins_it_on_shutdown() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+
+    let home = tempfile::tempdir().unwrap();
+    let probe = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let mcp_address = probe.local_addr().unwrap();
+    drop(probe);
+    let mut config = config(home.path());
+    config.mcp_listen = Some(mcp_address);
+    let stopping = ShutdownCoordinator::default();
+    let shutdown = stopping.clone();
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(run_foreground_with_ready(config, shutdown, move |info| {
+        ready_tx
+            .send(info.clone())
+            .map_err(|_| std::io::Error::other("ready receiver dropped"))
+    }));
+    timeout(Duration::from_secs(5), ready_rx)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let token = tokio::fs::read_to_string(home.path().join("local-credential"))
+        .await
+        .unwrap();
+    let mut stream = timeout(
+        Duration::from_secs(5),
+        tokio::net::TcpStream::connect(mcp_address),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let auth = serde_json::json!({
+        "jsonrpc":"2.0", "id":"auth", "method":"paseo/authenticate",
+        "params":{"token":token.trim()}
+    });
+    let mut frame = serde_json::to_vec(&auth).unwrap();
+    frame.push(b'\n');
+    stream.write_all(&frame).await.unwrap();
+    let mut stream = tokio::io::BufReader::new(stream);
+    let mut line = String::new();
+    timeout(Duration::from_secs(5), stream.read_line(&mut line))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()["result"]["authorized"],
+        true
+    );
+
+    for message in [
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"lifecycle-test","version":"1"}}}),
+        serde_json::json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}),
+    ] {
+        let mut frame = serde_json::to_vec(&message).unwrap();
+        frame.push(b'\n');
+        stream.get_mut().write_all(&frame).await.unwrap();
+    }
+    line.clear();
+    timeout(Duration::from_secs(5), stream.read_line(&mut line))
+        .await
+        .unwrap()
+        .unwrap();
+    let response: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(response["result"]["protocolVersion"], "2025-06-18");
+    line.clear();
+    timeout(Duration::from_secs(5), stream.read_line(&mut line))
+        .await
+        .unwrap()
+        .unwrap();
+    let response: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert!(
+        response["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "list_agents")
+    );
+    drop(stream);
+
+    stopping.request(ShutdownReason::Sigterm);
+    timeout(Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(read_pid_lock(home.path()).unwrap().is_none());
+    assert!(tokio::net::TcpStream::connect(mcp_address).await.is_err());
 }
 
 #[tokio::test]

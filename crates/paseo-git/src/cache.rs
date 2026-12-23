@@ -177,7 +177,7 @@ mod tests {
             };
             let mut hash = DefaultHasher::new();
             key.hash(&mut hash);
-            if hash.finish() as usize % MAX_SHARDS == 0 {
+            if (hash.finish() as usize).is_multiple_of(MAX_SHARDS) {
                 collisions.push(key);
             } else if other.is_none() {
                 other = Some(key);

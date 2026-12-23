@@ -6,6 +6,102 @@ use crate::dispatch::SessionDispatcher;
 use std::time::Duration;
 use tokio::time::timeout;
 
+async fn begin_active_turn(timeline: &DurableTimeline) -> RunToken {
+    let user = json!({
+        "type":"timeline", "provider":"pi", "turnId":"active",
+        "item":{"type":"user_message","text":"offline"}
+    });
+    timeline
+        .begin_run(AGENT, user, "first".into())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn failed_active_append_drops_invalidated_pins_before_reload() {
+    let (home, timeline) = fixture().await;
+    let token = begin_active_turn(&timeline).await;
+    let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    let view = Arc::downgrade(&snapshot.view);
+    drop(snapshot);
+    assert!(view.upgrade().is_some(), "active writer should stay warm");
+
+    let path = home.path().join("timelines").join(format!("{AGENT}.jsonl"));
+    let saved = path.with_extension("saved");
+    std::fs::rename(&path, &saved).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let result = timeline.publish_run(AGENT, token, event("fail")).await;
+    assert!(result.is_err());
+    // No new command or successful disk read should be needed to release it.
+    assert!(view.upgrade().is_none());
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(&saved, &path).unwrap();
+    let next = timeline
+        .publish_run(AGENT, token, event("retry"))
+        .await
+        .unwrap();
+    assert_eq!(next["payload"]["seq"], 2);
+    timeline.cancel_run(AGENT).await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_cancel_persistence_does_not_keep_a_writer_active() {
+    let (home, timeline) = fixture().await;
+    let _full = timeline
+        .cache
+        .budget
+        .try_acquire_many(IDLE_WRITER_CACHE_SIZE as u32)
+        .unwrap();
+    begin_active_turn(&timeline).await;
+    let active = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    let record = timeline.storage.agents.get(AGENT).unwrap();
+    let path = home
+        .path()
+        .join("agents")
+        .join(paseo_storage::AgentRecord::project_directory(&record.cwd))
+        .join(format!("{AGENT}.json"));
+    // Replace only the temporary registry target, after successful admission.
+    std::fs::rename(&path, path.with_extension("saved")).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(timeline.cancel_run(AGENT).await.is_err());
+    let idle = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert!(!Arc::ptr_eq(&active.view, &idle.view));
+    assert_eq!(active.head, idle.head);
+}
+
+#[tokio::test]
+async fn full_idle_cache_evicts_writer_pins_but_preserves_reader_and_live_cursor() {
+    let (_home, timeline) = fixture().await;
+    let _full = timeline
+        .cache
+        .budget
+        .try_acquire_many(IDLE_WRITER_CACHE_SIZE as u32)
+        .unwrap();
+    let mut live = timeline.subscribe(AGENT, None).await.unwrap();
+    timeline.publish(AGENT, event("first")).await.unwrap();
+    let old = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    let reloaded = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert!(!Arc::ptr_eq(&old.view, &reloaded.view));
+    assert_eq!(live.epoch, reloaded.epoch);
+    timeline.publish(AGENT, event("second")).await.unwrap();
+    for seq in 1..=2 {
+        let wire = timeout(Duration::from_secs(2), live.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(wire["payload"]["epoch"], live.epoch);
+        assert_eq!(wire["payload"]["seq"], seq);
+    }
+    let mut seqs = Vec::new();
+    old.manifest
+        .scan(|row| {
+            seqs.push(row.seq);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(seqs, [1]);
+}
+
 #[tokio::test]
 async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() {
     let (_home, timeline) = fixture().await;
@@ -55,6 +151,120 @@ pub(super) async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
 }
 pub(super) fn event(text: &str) -> Value {
     json!({"type":"timeline","provider":"pi","item":{"type":"assistant_message","text":text}})
+}
+
+fn open_timeline_fds(root: &std::path::Path) -> (usize, usize) {
+    let directory = root.join("timelines");
+    let mut files = 0;
+    let mut locks = 0;
+    for entry in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
+        if let Ok(path) = std::fs::read_link(entry.path())
+            && path.starts_with(&directory)
+        {
+            if path.extension().is_some_and(|ext| ext == "jsonl") {
+                files += 1;
+            } else if path.extension().is_some_and(|ext| ext == "lock") {
+                locks += 1;
+            }
+        }
+    }
+    (files, locks)
+}
+
+async fn wait_for_timeline_fds(root: &std::path::Path, readers: usize) {
+    timeout(Duration::from_secs(3), async {
+        while open_timeline_fds(root) != (readers, 0) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "expected {readers} reader FDs and no locks, got {:?}",
+            open_timeline_fds(root)
+        )
+    });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn idle_timeline_writers_release_pinned_file_descriptors_and_reload_history() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let timeline = Arc::new(DurableTimeline::with_idle_unload(
+        dispatcher.storage().clone(),
+        dispatcher.manager().clone(),
+        Duration::from_millis(100),
+    ));
+    let mut ids = Vec::new();
+    for index in 0..24 {
+        let id = Uuid::new_v4().to_string();
+        let response = dispatcher
+            .dispatch(json!({
+                "type":"agent.create.request", "requestId":format!("fd-create-{index}"),
+                "agentId":id, "config":{"provider":"pi", "cwd":cwd.path()}
+            }))
+            .await;
+        assert_eq!(response["type"], "agent.create.response", "{response}");
+        ids.push(id);
+    }
+
+    let ids = Arc::new(ids);
+    let mut starts = tokio::task::JoinSet::new();
+    for index in 0..ids.len() {
+        let ids = ids.clone();
+        let timeline = timeline.clone();
+        starts.spawn(async move {
+            timeline
+                .publish(&ids[index], event("before idle"))
+                .await
+                .unwrap();
+            timeline.request(&ids[index], Command::Snapshot).await
+        });
+    }
+    // Retain immutable reader snapshots while the batch settles. A slow CI
+    // machine may already idle-unload an earlier writer, but these readers must
+    // still pin exactly one source FD per timeline until dropped.
+    let mut snapshots = Vec::new();
+    while let Some(result) = starts.join_next().await {
+        snapshots.push(result.unwrap().unwrap());
+    }
+    // Group commit pins a separate write file and transaction lock. Wait
+    // for those to close before counting the independent snapshot pins.
+    wait_for_timeline_fds(home.path(), ids.len()).await;
+    for snapshot in &snapshots {
+        let mut seqs = Vec::new();
+        snapshot
+            .manifest
+            .scan(|row| {
+                seqs.push(row.seq);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(seqs, [1]);
+    }
+    drop(snapshots);
+    wait_for_timeline_fds(home.path(), 0).await;
+
+    // A cache loaded only for reading has no TimelineWriter or last commit.
+    // It still must age out without needing another command or a shutdown.
+    let snapshot = timeline.request(&ids[0], Command::Snapshot).await.unwrap();
+    assert_eq!(snapshot.head, 1);
+    assert_eq!(open_timeline_fds(home.path()), (1, 0));
+    drop(snapshot);
+    wait_for_timeline_fds(home.path(), 0).await;
+
+    timeline
+        .publish(&ids[0], event("after reload"))
+        .await
+        .unwrap();
+    let rows = timeline.storage.timelines.tail(&ids[0], 2).await.unwrap();
+    assert_eq!(
+        rows.rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(rows.rows[0].entry.item["text"], "before idle");
+    assert_eq!(rows.rows[1].entry.item["text"], "after reload");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -326,6 +536,23 @@ async fn durable_run_fence_rejects_old_output_completion_and_resume_after_cancel
             .unwrap_err()
             .code,
         "STALE_RUN"
+    );
+    let before_stale_failure = timeline.storage.agents.get(AGENT).unwrap();
+    assert_eq!(
+        timeline
+            .finish_run(
+                AGENT,
+                old,
+                json!({"type":"turn_failed","provider":"pi","error":"stale provider failure"}),
+            )
+            .await
+            .unwrap_err()
+            .code,
+        "STALE_RUN"
+    );
+    assert_eq!(
+        timeline.storage.agents.get(AGENT).unwrap(),
+        before_stale_failure
     );
     assert_eq!(
         timeline
@@ -716,4 +943,44 @@ async fn publish_run_accepts_large_tool_outputs_and_rejects_oversized_without_fa
             .expect("large tool_call row must pass Page::push");
     }
     assert!(!page.entries().is_empty());
+}
+
+#[tokio::test]
+async fn failed_turn_without_turn_id_persists_a_readable_diagnostic_row() {
+    let (home, timeline) = fixture().await;
+    let user = json!({"type":"timeline","provider":"pi","item":{"type":"user_message","text":"no turn id","clientMessageId":"no-turn-id"}});
+    let token = timeline
+        .begin_run(AGENT, user, "no-turn-id".into())
+        .await
+        .unwrap();
+    timeline
+        .finish_run(
+            AGENT,
+            token,
+            json!({"type":"turn_failed","provider":"pi","error":"Provider process exited before completing the turn"}),
+        )
+        .await
+        .unwrap();
+    let tail = timeline.storage.timelines.tail(AGENT, 10).await.unwrap();
+    let row = tail
+        .rows
+        .iter()
+        .find(|row| row.entry.item["type"] == "error")
+        .expect("diagnostic row persisted");
+    assert!(
+        row.entry.item["message"]
+            .as_str()
+            .unwrap()
+            .contains("PROVIDER_EXITED")
+    );
+    assert!(!row.entry.extra.contains_key("turnId"));
+    let reopened = Storage::open(home.path()).await.unwrap();
+    let replay = reopened.timelines.tail(AGENT, 10).await.unwrap();
+    assert_eq!(replay.rows.len(), tail.rows.len());
+    assert!(
+        replay
+            .rows
+            .iter()
+            .any(|row| row.entry.item["type"] == "error")
+    );
 }
