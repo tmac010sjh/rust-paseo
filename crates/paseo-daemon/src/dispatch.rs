@@ -133,6 +133,37 @@ pub struct SessionDispatcher {
         std::sync::OnceLock<Option<crate::dispatch::pairing_rpc::PairingRuntime>>,
 }
 
+fn is_storage_backed_rpc(kind: &str) -> bool {
+    kind.ends_with(".request")
+        && (kind.starts_with("project.")
+            || kind.starts_with("workspace.")
+            || kind.starts_with("agent.")
+            || kind.starts_with("checkout.")
+            || kind.starts_with("terminal.")
+            || kind.starts_with("hosts.")
+            || kind == "daemon.auth.password.set.request")
+        && kind != "agent.timeline.set_subscription.request"
+}
+
+#[cfg(test)]
+mod storage_metrics_tests {
+    use super::is_storage_backed_rpc;
+
+    #[test]
+    fn storage_metric_excludes_control_only_requests() {
+        assert!(is_storage_backed_rpc("project.list.request"));
+        assert!(is_storage_backed_rpc("agent.queue.promote.request"));
+        assert!(!is_storage_backed_rpc("daemon.get_status.request"));
+        assert!(!is_storage_backed_rpc(
+            "session.events.set_subscription.request"
+        ));
+        assert!(!is_storage_backed_rpc(
+            "agent.timeline.set_subscription.request"
+        ));
+        assert!(!is_storage_backed_rpc("not-a-request"));
+    }
+}
+
 impl SessionDispatcher {
     #[cfg(test)]
     pub(crate) fn provider_runs(&self) -> ProviderRuns {
@@ -154,6 +185,13 @@ impl SessionDispatcher {
 
     pub(crate) fn set_provider_log(&self, log: crate::lifecycle::log_worker::LogHandle) {
         let _ = self.providers.inner_log(log);
+    }
+
+    pub(crate) fn set_runtime_metrics(
+        &self,
+        metrics: Arc<crate::lifecycle::metrics::RuntimeMetrics>,
+    ) {
+        let _ = self.providers.set_metrics(metrics);
     }
 
     /// Only the foreground owner may recover and publish a new execution.
@@ -435,6 +473,12 @@ impl SessionDispatcher {
         request: Value,
         context: &Arc<crate::session_context::SessionContext>,
     ) -> Option<Value> {
+        if request["type"].as_str().is_some_and(is_storage_backed_rpc) {
+            // Count storage-backed logical RPCs, not filesystem syscalls; storage
+            // may satisfy a request from an in-memory index. Pure subscriptions,
+            // status probes and other control-only RPCs are deliberately excluded.
+            self.providers.record_storage_operation();
+        }
         self.dispatch_inner(request, Some(context), Some(self.clone()))
             .await
     }

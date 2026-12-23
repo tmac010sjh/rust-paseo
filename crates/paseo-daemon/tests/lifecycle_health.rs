@@ -5,7 +5,9 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use paseo_daemon::{
     auth::LocalCredential,
+    dispatch::SessionDispatcher,
     lifecycle::metrics::{Phase, RuntimeMetrics},
+    server::{SessionServer, SessionServerConfig},
     transport::{LocalServer, LocalTransportConfig},
 };
 use serde_json::{Value, json};
@@ -55,6 +57,135 @@ async fn request(address: SocketAddr, headers: &str, fragmented: bool) -> (u16, 
     assert!(head.contains("Cache-Control: no-store"));
     assert!(head.contains("Content-Type: application/json"));
     (status, serde_json::from_str(body).unwrap())
+}
+
+#[tokio::test]
+async fn metrics_and_diagnostics_are_bearer_protected_and_use_bounded_snapshots() {
+    let metrics = Arc::new(RuntimeMetrics::default());
+    assert!(metrics.advance(Phase::Recovering));
+    assert!(metrics.advance(Phase::Ready));
+    metrics.observe_request(Duration::from_millis(7));
+    metrics.observe_request(Duration::from_millis(11));
+    metrics.observe_stream_first_byte(Duration::from_millis(29));
+    metrics.set_queue_depth(4);
+    metrics.add_storage_operations(12);
+    let server = server(metrics).await;
+    let address = server.local_addr();
+
+    async fn raw(address: SocketAddr, path: &str, auth_header: &str) -> (u16, String, String) {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n{auth_header}\r\n");
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        timeout(Duration::from_secs(3), stream.read_to_end(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        let response = String::from_utf8(response).unwrap();
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        let status = head
+            .split_ascii_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        let content_type = head
+            .lines()
+            .find_map(|line| line.strip_prefix("Content-Type: "))
+            .unwrap_or("")
+            .to_owned();
+        (status, content_type, body.to_owned())
+    }
+
+    let authorization = format!("Authorization: Bearer {TOKEN}\r\n");
+    for path in ["/metrics", "/diagnostics"] {
+        for headers in [
+            String::new(),
+            "Authorization: Bearer invalid\r\n".to_owned(),
+            format!("{authorization}{authorization}"),
+        ] {
+            let (status, _, body) = raw(address, path, &headers).await;
+            assert_eq!(status, 401);
+            assert_eq!(body, r#"{"error":"unauthorized"}"#);
+            assert!(!body.contains(TOKEN));
+        }
+    }
+    let (status, content_type, text) = raw(address, "/metrics", &authorization).await;
+    assert_eq!(status, 200);
+    assert!(content_type.starts_with("text/plain; version=0.0.4"));
+    assert!(text.contains("paseo_daemon_queue_depth 4\n"));
+    assert!(text.contains("paseo_daemon_storage_operations_total 12\n"));
+    assert!(text.contains("paseo_daemon_request_duration_milliseconds_count 2\n"));
+    let (status, content_type, body) = raw(address, "/diagnostics", &authorization).await;
+    assert_eq!(status, 200);
+    assert_eq!(content_type, "application/json");
+    let diagnostics: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(diagnostics["runtime"]["queueDepth"], 4);
+    assert_eq!(diagnostics["runtime"]["requests"]["count"], 2);
+    assert_eq!(diagnostics["runtime"]["streamFirstByte"]["count"], 1);
+    assert!(diagnostics["process"]["rssBytes"].as_u64().is_some());
+    assert!(
+        diagnostics["process"]["openFileDescriptors"]
+            .as_u64()
+            .is_some()
+    );
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn authenticated_session_rpc_updates_request_and_storage_metrics_end_to_end() {
+    let home = tempfile::tempdir().unwrap();
+    let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+    let metrics = Arc::new(RuntimeMetrics::default());
+    let server = SessionServer::bind_with_metrics(
+        SessionServerConfig::default(),
+        dispatcher,
+        LocalCredential::from_token(TOKEN).unwrap(),
+        Some(metrics.clone()),
+    )
+    .await
+    .unwrap();
+    let address = server.local_addr();
+    let stream = TcpStream::connect(address).await.unwrap();
+    let (mut socket, _) = client_async(format!("ws://{address}/ws"), stream)
+        .await
+        .unwrap();
+    socket
+        .send(Message::text(
+            json!({"type":"hello", "clientId":"metrics-e2e", "clientType":"cli", "protocolVersion":1, "auth":{"kind":"localCredential","token":TOKEN}}).to_string(),
+        ))
+        .await
+        .unwrap();
+    socket
+        .send(Message::text(
+            json!({"type":"session", "message":{"type":"project.list.request", "requestId":"metrics-projects"}}).to_string(),
+        ))
+        .await
+        .unwrap();
+    let mut received = None;
+    while let Some(frame) = timeout(Duration::from_secs(5), socket.next())
+        .await
+        .unwrap()
+    {
+        let frame = frame.unwrap();
+        let value: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        if value["message"]["type"] == "project.list.response" {
+            received = Some(value);
+            break;
+        }
+    }
+    let response = received.expect("session request should complete over WebSocket");
+    assert_eq!(
+        response["message"]["payload"]["requestId"],
+        "metrics-projects"
+    );
+    let snapshot = metrics.diagnostics_response().1;
+    assert_eq!(snapshot.health.active_sessions, 1);
+    assert_eq!(snapshot.runtime.requests.count, 1);
+    assert_eq!(snapshot.runtime.storage_operations, 1);
+    drop(socket);
+    server.shutdown().await.unwrap();
+    assert_eq!(metrics.health_response().1.active_sessions, 0);
 }
 
 #[tokio::test]

@@ -93,7 +93,8 @@ where
         }
         bytes.extend_from_slice(&chunk[..count]);
     };
-    if request.uri().path() == "/health" {
+    let path = request.uri().path();
+    if matches!(path, "/health" | "/metrics" | "/diagnostics") {
         let mut authorization = request.headers().get_all(AUTHORIZATION).iter();
         let authorized = authorization
             .next()
@@ -101,25 +102,45 @@ where
             .and_then(|value| value.strip_prefix("Bearer "))
             .is_some_and(|token| credential.is_some_and(|credential| credential.matches(token)))
             && authorization.next().is_none();
-        let (status, body) = if !authorized {
+        let (status, content_type, body) = if !authorized {
             (
                 StatusCode::UNAUTHORIZED,
+                "application/json",
                 "{\"error\":\"unauthorized\"}".to_owned(),
             )
         } else if let Some(metrics) = metrics {
-            let (status, snapshot) = metrics.health_response();
-            (
-                StatusCode::from_u16(status).ok()?,
-                serde_json::to_string(&snapshot).ok()?,
-            )
+            match path {
+                "/metrics" => (
+                    StatusCode::OK,
+                    "text/plain; version=0.0.4; charset=utf-8",
+                    metrics.prometheus_text(),
+                ),
+                "/diagnostics" => {
+                    let (status, snapshot) = metrics.diagnostics_response();
+                    (
+                        StatusCode::from_u16(status).ok()?,
+                        "application/json",
+                        serde_json::to_string(&snapshot).ok()?,
+                    )
+                }
+                _ => {
+                    let (status, snapshot) = metrics.health_response();
+                    (
+                        StatusCode::from_u16(status).ok()?,
+                        "application/json",
+                        serde_json::to_string(&snapshot).ok()?,
+                    )
+                }
+            }
         } else {
             (
                 StatusCode::SERVICE_UNAVAILABLE,
+                "application/json",
                 "{\"error\":\"health unavailable\"}".to_owned(),
             )
         };
         let response = format!(
-            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(response.as_bytes()).await.ok()?;

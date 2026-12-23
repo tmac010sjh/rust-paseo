@@ -383,6 +383,7 @@ struct ProviderRunsInner {
     pub(crate) queues: Arc<DurableQueue>,
     shutting_down: AtomicBool,
     startup_log: std::sync::OnceLock<crate::lifecycle::log_worker::LogHandle>,
+    metrics: std::sync::OnceLock<Arc<crate::lifecycle::metrics::RuntimeMetrics>>,
 }
 
 #[derive(Clone)]
@@ -429,6 +430,7 @@ impl ProviderRuns {
                 active: ShardedIndex::new(32),
                 shutting_down: AtomicBool::new(false),
                 startup_log: std::sync::OnceLock::new(),
+                metrics: std::sync::OnceLock::new(),
             }),
         })
     }
@@ -438,6 +440,19 @@ impl ProviderRuns {
         log: crate::lifecycle::log_worker::LogHandle,
     ) -> std::result::Result<(), crate::lifecycle::log_worker::LogHandle> {
         self.inner.startup_log.set(log)
+    }
+
+    pub(crate) fn set_metrics(
+        &self,
+        metrics: Arc<crate::lifecycle::metrics::RuntimeMetrics>,
+    ) -> std::result::Result<(), Arc<crate::lifecycle::metrics::RuntimeMetrics>> {
+        self.inner.metrics.set(metrics)
+    }
+
+    pub(crate) fn record_storage_operation(&self) {
+        if let Some(metrics) = self.inner.metrics.get() {
+            metrics.add_storage_operations(1);
+        }
     }
 
     /// Trusted settings and the same process budget used by running agents.
@@ -802,6 +817,7 @@ impl ProviderRuns {
         let agent_id = id.to_owned();
         let provider_name = record.provider.clone();
         let run_pending = pending_permissions.clone();
+        let metrics = self.inner.metrics.get().cloned();
         let task = tokio::spawn(async move {
             drive(
                 provider,
@@ -814,6 +830,7 @@ impl ProviderRuns {
                     token,
                     stopped,
                     pending_permissions: run_pending,
+                    metrics,
                     _permit: permit,
                 },
                 perm_rx,
@@ -1634,6 +1651,7 @@ struct Run {
     token: RunToken,
     stopped: watch::Receiver<bool>,
     pending_permissions: Arc<Mutex<BTreeMap<String, Value>>>,
+    metrics: Option<Arc<crate::lifecycle::metrics::RuntimeMetrics>>,
     _permit: OwnedSemaphorePermit,
 }
 
@@ -1731,7 +1749,12 @@ async fn drive(
     run: Run,
     mut perm_rx: mpsc::Receiver<PermissionReplyCmd>,
 ) {
+    let _provider_process = run
+        .metrics
+        .as_ref()
+        .map(|metrics| metrics.provider_process());
     let mut stopped = run.stopped.clone();
+    let mut first_event_started = Some(std::time::Instant::now());
     let mut tool_deadline = tokio::time::Instant::now() + PROVIDER_TOOL_IDLE_TIMEOUT;
     let mut terminal = json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":"Provider stopped before completing the turn"});
     loop {
@@ -1773,6 +1796,15 @@ async fn drive(
         }
         tool_deadline =
             tool_deadline_after_event(&event, tokio::time::Instant::now(), tool_deadline);
+        // Observe before the timeline commit so the latency excludes storage
+        // time and is visible to anyone who has already seen the committed row.
+        if (event["type"] == "assistant_message"
+            || (event["type"] == "timeline" && event["item"]["type"] == "assistant_message"))
+            && let Some(started) = first_event_started.take()
+            && let Some(metrics) = &run.metrics
+        {
+            metrics.observe_stream_first_byte(started.elapsed());
+        }
         if let Err(error) = run
             .timeline
             .publish_run(&run.agent_id, run.token, event)

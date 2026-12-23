@@ -4,6 +4,7 @@ use futures_util::{SinkExt, StreamExt};
 use paseo_daemon::{
     auth::LocalCredential,
     dispatch::SessionDispatcher,
+    lifecycle::metrics::RuntimeMetrics,
     provider_runs::ProviderLaunchConfig,
     server::{SessionServer, SessionServerConfig},
 };
@@ -272,6 +273,57 @@ async fn restored_unsupported_provider_options_are_held_without_sending_source_p
         serde_json::from_slice(&tokio::fs::read(queue_path).await.unwrap()).unwrap();
     assert_eq!(persisted["items"][0]["provider_switch"]["provider"], "pi");
     assert_eq!(persisted["items"][1]["held"], true);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn provider_first_assistant_message_updates_stream_latency_and_process_metrics() {
+    let fixture = Fixture::new(1).await;
+    let metrics = Arc::new(RuntimeMetrics::default());
+    let server = SessionServer::bind_with_metrics(
+        SessionServerConfig::default(),
+        fixture.dispatcher.clone(),
+        LocalCredential::from_token(TOKEN).unwrap(),
+        Some(metrics.clone()),
+    )
+    .await
+    .unwrap();
+
+    let agent = fixture.create("pi").await;
+    let mut control = connect(server.local_addr()).await;
+    accepted(&call(&mut control, send(&agent, "metric-first", "hang")).await);
+    fixture.wait_for_first_hang_reply(&agent).await;
+
+    let snapshot = metrics.diagnostics_response().1;
+    assert_eq!(snapshot.runtime.stream_first_byte.count, 1);
+    assert_eq!(snapshot.runtime.active_provider_processes, 1);
+    assert_eq!(snapshot.runtime.requests.count, 1);
+
+    let canceled = fixture
+        .dispatcher
+        .dispatch(
+            json!({"type":"cancel_agent_request","requestId":"cancel-metric","agentId":agent}),
+        )
+        .await;
+    assert_eq!(canceled["type"], "cancel_agent_response", "{canceled}");
+    fixture.wait_idle(&agent).await;
+    timeout(Duration::from_secs(5), async {
+        loop {
+            if metrics
+                .diagnostics_response()
+                .1
+                .runtime
+                .active_provider_processes
+                == 0
+            {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("provider-process activity guard should be released after cancellation");
+    drop(control);
+    server.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

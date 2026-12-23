@@ -172,6 +172,9 @@ impl SessionServer {
         if let Some(store) = admission.password_store() {
             dispatcher.bind_password_store(store.clone())?;
         }
+        if let Some(metrics) = &metrics {
+            dispatcher.set_runtime_metrics(metrics.clone());
+        }
         let (ingress, admitted) = RequestIngress::channel(NonZeroUsize::new(256).unwrap());
         let mut transport = LocalServer::bind_with_ingress(
             config.transport.clone(),
@@ -431,23 +434,41 @@ async fn serve_session(
         dispatcher.clone(),
         context.clone(),
         Duration::from_secs(2),
+        metrics.clone(),
     ));
     ordered_requests.spawn(serve_ordered_requests(
         diff_receiver,
         dispatcher.clone(),
         context.clone(),
         Duration::from_secs(30),
+        metrics.clone(),
     ));
     ordered_requests.spawn(serve_ordered_requests(
         events_receiver,
         dispatcher.clone(),
         context.clone(),
         Duration::from_secs(2),
+        metrics.clone(),
     ));
     // One in-flight binary operation preserves Input/Resize order for this
     // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
     let mut binary_requests = JoinSet::new();
+    let mut previous_queue_depth = 0u64;
     loop {
+        if let Some(metrics) = &metrics {
+            let queued = requests
+                .len()
+                .saturating_add(terminal_input.max_capacity() - terminal_input.capacity())
+                .saturating_add(diff_input.max_capacity() - diff_input.capacity())
+                .saturating_add(events_input.max_capacity() - events_input.capacity())
+                .saturating_add(binary_requests.len()) as u64;
+            if queued > previous_queue_depth {
+                metrics.add_queue_depth(queued - previous_queue_depth);
+            } else if queued < previous_queue_depth {
+                metrics.remove_queue_depth(previous_queue_depth - queued);
+            }
+            previous_queue_depth = queued;
+        }
         if revoked.borrow().is_some() {
             break;
         }
@@ -502,7 +523,15 @@ async fn serve_session(
                     } else {
                         let dispatcher = dispatcher.clone();
                         let context = context.clone();
-                        requests.spawn(async move { dispatcher.dispatch_session(request, &context).await });
+                        let metrics = metrics.clone();
+                        requests.spawn(async move {
+                            let started = std::time::Instant::now();
+                            let response = dispatcher.dispatch_session(request, &context).await;
+                            if let Some(metrics) = metrics {
+                                metrics.observe_request(started.elapsed());
+                            }
+                            response
+                        });
                     }
                 }
                 None => break,
@@ -511,6 +540,9 @@ async fn serve_session(
     }
     // Disconnect does not cancel an accepted multi-step mutation. The owning
     // server gives all session tasks a bounded grace period during shutdown.
+    if let Some(metrics) = &metrics {
+        metrics.remove_queue_depth(previous_queue_depth);
+    }
     context.shutdown();
     drop(terminal_input);
     drop(diff_input);
@@ -556,9 +588,15 @@ async fn serve_ordered_requests(
     dispatcher: Arc<SessionDispatcher>,
     context: Arc<crate::session_context::SessionContext>,
     deadline: Duration,
+    metrics: Option<Arc<RuntimeMetrics>>,
 ) {
     while let Some(request) = inbound.recv().await {
-        match timeout(deadline, dispatcher.dispatch_session(request, &context)).await {
+        let started = std::time::Instant::now();
+        let result = timeout(deadline, dispatcher.dispatch_session(request, &context)).await;
+        if let Some(metrics) = &metrics {
+            metrics.observe_request(started.elapsed());
+        }
+        match result {
             Ok(Some(response)) => {
                 if context.outbound.try_send(response).is_err() {
                     context.stopping.send_replace(true);
