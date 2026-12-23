@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -35,6 +36,35 @@ class Accounting(unittest.TestCase):
         self.assertEqual(result['excluded_nonproduction_lines'], [3])
         with self.assertRaisesRegex(Invalid, 'lost production'):
             file_counts(mask, parse_show(header + '    2|      1|fn unused() {}', source)[path])
+
+    def test_partly_folded_matches_real_llvm_branch_summary(self):
+        with workspace() as tmp:
+            tools = Tools()
+            source = tmp / 'main.rs'
+            source.write_text('fn main(){let x = std::env::args().len(); '
+                              'if true || x==1 {} if false && x>0 {} }\n')
+            exe = tmp / 'sample'
+            run(tools.rustc, '--crate-name', 'sample', source, *FLAGS, '-o', exe,
+                cwd=tmp, env=dict(os.environ, RUSTC_BOOTSTRAP='sample'), strict=True)
+            run(exe, cwd=tmp, env={'LLVM_PROFILE_FILE': str(tmp / PROFILE_PATTERN)}, strict=True)
+            profile = tmp / 'run.profdata'
+            tools.merge(list(tmp.glob('*.profraw')), profile)
+            for option, hits in [('--empty-profile', 0), (f'--instr-profile={profile}', 2)]:
+                data = json.loads(run(tools.cov, 'export', option, exe, strict=True))
+                summary = data['data'][0]['files'][0]['summary']['branches']
+                self.assertEqual((summary['covered'], summary['count']), (hits, 2))
+                text = run(tools.cov, 'show', '--show-branches=count', '--show-instantiations=false',
+                           '--use-color=false', option, exe, strict=True)
+                view = parse_show(f'{source}:\n{text}', tmp)[source]
+                if not hits:
+                    mask = view
+                result = file_counts(mask, view)
+                self.assertEqual(result['c1'], counts(hits, 2))
+                self.assertEqual(result['folded_outcomes'], [[1, 46, 'false'], [1, 65, 'true']])
+                self.assertEqual(len(result['folded_branches']), 2)
+                self.assertEqual(len(result['missing_outcomes']), 2 - hits)
+            with self.assertRaisesRegex(Invalid, 'branch counts unavailable'):
+                parse_show(f'{source}:\n  |  Branch (1:46): [True: 0, unknown]', tmp)
 
     def test_llvm_relative_fixture_only_in_test_view(self):
         with workspace() as tmp:

@@ -46,11 +46,12 @@ def parse_show(text, source, fixtures=()):
             if match[3] == 'Folded - Ignored':
                 current.folded.add(location)
                 continue
-            sides = re.fullmatch(r'True: (\S+), False: (\S+)', match[3])
-            require(sides, 'branch counts unavailable')
+            sides = re.fullmatch(r'(?:True: (\S+)|Folded), (?:False: (\S+)|Folded)', match[3])
+            require(sides and any(sides.groups()), 'branch counts unavailable')
             for side, value in zip(('true', 'false'), sides.groups()):
-                key = (*location, side)
-                current.outcomes[key] = hit(value) or current.outcomes.get(key, False)
+                if value is not None:
+                    key = (*location, side)
+                    current.outcomes[key] = hit(value) or current.outcomes.get(key, False)
         else:
             require(not row.strip(' -'), 'unexpected LLVM show format')
     # LLVM matches the raw src/../../../tests/... name but shows the resolved
@@ -105,11 +106,16 @@ def file_counts(prod, measured):
     # executable. An entirely folded branch never enters the denominator.
     outcomes = {key: value for key, value in measured.outcomes.items() if key[:2] in locations}
     absent = [list(key) for key in sorted(outcomes) if not outcomes[key]]
-    folded = locations - {key[:2] for key in outcomes}
+    active = {key[:2] for key in outcomes}
+    folded = locations - active
+    # A branch can have exactly one real outcome. Only mark the opposite
+    # side folded if no instantiation supplied its counter.
+    partial = [[line, col, side] for line, col in sorted(active) for side in ('true', 'false')
+               if (line, col, side) not in outcomes]
     return {'c0': counts(len(prod.lines) - len(missing), len(prod.lines)),
             'c1': counts(len(outcomes) - len(absent), len(outcomes)),
             'missing_lines': missing, 'missing_outcomes': absent,
-            'folded_branches': sorted(folded),
+            'folded_branches': sorted(folded), 'folded_outcomes': partial,
             'excluded_nonproduction_lines': sorted(measured.lines.keys() - prod.lines.keys())}
 
 

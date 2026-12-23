@@ -19,6 +19,7 @@
 - `3ed4d670` 实测 PTY 与 SDK 两包检查通过。考虑到长基线中多个包的集成测试可执行文件和增量目录会累积，占用下一包所需磁盘空间，每包导出与校验完成后仅回收本次私有 target 内的已测 harness 和增量中间产物，保留依赖库供本轮复用；不得触碰共享缓存。记录该包已回收的 harness 文件大小。
 - `8bf77d6f` 全量通过前五包，在 providers 导出时拒绝了意外的范围外文件。独立 Rust/LLVM 复现表明 `#[path = "../../../tests/fixtures/…"]` 会先按未规范化的 `src/` 前缀被选中，再以仓库夹具的真实路径展示。providers 与 daemon 都以此方式引用 `provider_nofile.rs`。仅在合并测试视图中允许由测试 dep-info 确认、位于仓库 `tests/fixtures/` 且不属于生产输入的文件，报告单列排除清单，不计入任一分母。生产视图、其他范围外路径及重复文件仍须拒绝。
 - `c889a478` 完成前六包与 providers 夹具核对，在 daemon 的 bin 单测壳因没有 raw profile 退出。真实 rustc 复现：无 `#[test]` 的 `main.rs` 在 `--test` 下被 libtest 替换入口，ELF 有 `__llvm_covmap` 但没有计数器或 profile 数据段。仅当已构建同名生产 bin、该壳实际执行成功且 0 passed / 0 ignored、`readelf` 证实有映射而无计数器及数据段时，单列 `counterless_bin_harness`，不为它伪造 profile。其他目标仍必须有新鲜数据，包内必须有真实测试，且独立生产 bin 的 `main.rs` 必须有实际命中。优先采集 daemon 和 CLI 以尽早验证这两条链路，范围和门槛不变。
+- `4dbbe08b` 已跑完 daemon 58 个目标，在导出时遇到未支持的分支格式。用真实 LLVM 对 `true || x` 和 `false && x` 复现：分别显示 `[True: n, Folded]` 与 `[Folded, False: n]`。原生 `export` 的 branches 汇总对每个位置只计仍有计数器的一侧；因此按方向排除折叠侧、保留另一侧（含未命中 0），分母不强制为偶数。单列仅折叠一侧的坐标和方向；两侧全部折叠、重复实例和未知格式沿用原约束。以实际 LLVM 零命中和运行后汇总作回归对照。
 
 ## 验收
 
