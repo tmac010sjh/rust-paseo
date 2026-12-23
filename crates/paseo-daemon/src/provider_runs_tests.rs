@@ -28,11 +28,11 @@ async fn default_provider_admission_allows_high_concurrency_and_enforces_cap() {
     drop(running.into_iter().next());
     assert!(processes.try_acquire_owned().is_ok());
 }
-#[path = "provider_switch_runs_tests.rs"]
-mod switch_tests;
 #[cfg(target_os = "linux")]
 #[path = "async_lifetime_tests.rs"]
 mod async_lifetime;
+#[path = "provider_switch_runs_tests.rs"]
+mod switch_tests;
 use super::*;
 use crate::{dispatch::SessionDispatcher, manager::AgentPhase};
 use tempfile::TempDir;
