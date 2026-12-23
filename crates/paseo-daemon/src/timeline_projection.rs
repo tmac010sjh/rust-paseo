@@ -6,6 +6,8 @@ pub(crate) fn error(error: paseo_storage::StorageError) -> crate::dispatch::Disp
         paseo_storage::StorageError::Invalid(message) => {
             crate::dispatch::DispatchError::internal(message)
         }
-        _ => crate::dispatch::DispatchError::internal("Timeline reduction failed"),
+        error => {
+            crate::dispatch::DispatchError::storage_failure(error, "Timeline reduction failed")
+        }
     }
 }

@@ -171,6 +171,13 @@ for line in sys.stdin:
     command = json.loads(line)
     kind = command["type"]
     if kind == "get_state":
+        if case == "stubborn_handshake":
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            child = subprocess.Popen([sys.executable, "-c",
+                "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)"])
+            Path(os.environ["FAKE_CHILD_PID"]).write_text(str(child.pid))
+            while True:
+                time.sleep(0.01)
         if case == "hang_handshake":
             continue
         if case == "bad_handshake":

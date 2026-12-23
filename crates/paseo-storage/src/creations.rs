@@ -365,7 +365,7 @@ impl CreationLease {
             let mut temp = tempfile::Builder::new()
                 .prefix(".paseo-claim-")
                 .suffix(".tmp")
-                .tempfile_in(&inner.directory)?;
+                .make_in(&inner.directory, crate::atomic::create_private_file)?;
             temp.write_all(identity.as_bytes())?;
             temp.as_file().sync_all()?;
             match temp.persist_noclobber(&path) {

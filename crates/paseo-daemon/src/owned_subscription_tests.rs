@@ -33,7 +33,10 @@ async fn independent_timeline_subscriptions_release_fence_and_source_isolation()
         .unwrap();
     let created = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","config":{"provider":"pi","cwd":home.path()}})).await;
     let agent = created["payload"]["agent"]["id"].as_str().unwrap();
-    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let timeline = DurableTimeline::new(
+        dispatcher.storage().snapshot(),
+        dispatcher.manager().clone(),
+    );
     let (out, mut rx) = SessionOutput::channel(16);
     let context = SessionContext::with_ownership(out, false, true);
     let (other, _other_rx) = SessionOutput::channel(16);

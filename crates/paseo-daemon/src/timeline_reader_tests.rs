@@ -20,7 +20,10 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
             .await;
         assert_eq!(created["type"], "agent.create.response", "{created}");
     }
-    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let timeline = DurableTimeline::new(
+        dispatcher.storage().snapshot(),
+        dispatcher.manager().clone(),
+    );
     timeline.publish(AGENT, event(1)).await.unwrap();
     (home, timeline)
 }

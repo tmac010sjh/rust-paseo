@@ -32,15 +32,22 @@ def reject_request(kind, message):
             sys.exit(0)
         if fault == 'turn_killed':
             os.kill(os.getpid(), signal.SIGKILL)
-        if fault not in ('turn_reject', 'turn_reject_exit'):
+        if fault not in ('turn_reject', 'turn_reject_exit', 'turn_rate', 'turn_network'):
             return False
-    elif kind not in ('get_state', 'initialize', 'control_request') or fault != 'handshake_reject':
+    elif (kind not in ('get_state', 'initialize', 'control_request')
+          or fault not in ('handshake_reject', 'handshake_rate', 'handshake_network')):
         return False
     private = 'prompt-secret token=credential-secret'
+    rate = fault.endswith('_rate')
+    # Codex carries the status only in the numeric RPC error code.
+    if rate and provider != 'codex':
+        private = 'HTTP 429 ' + private
+    if fault.endswith('_network'):
+        private = 'ECONNREFUSED ' + private
     if provider == 'pi':
         emit({'type': 'response', 'id': message['id'], 'success': False, 'error': private})
     elif provider == 'codex':
-        emit({'id': message['id'], 'error': {'code': -32000, 'message': private}})
+        emit({'id': message['id'], 'error': {'code': 429 if rate else -32000, 'message': private}})
     elif kind == 'user':
         emit({'type': 'result', 'subtype': 'error_during_execution', 'is_error': True,
               'uuid': 'rejected', 'session_id': native, 'errors': [private]})

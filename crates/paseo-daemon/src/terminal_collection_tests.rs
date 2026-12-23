@@ -13,7 +13,7 @@ fn json(frame: SessionFrame) -> Value {
 async fn fixture() -> (tempfile::TempDir, Arc<TerminalService>, Storage, String) {
     let home = tempfile::tempdir().unwrap();
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
-    let storage = dispatcher.storage().clone();
+    let storage = dispatcher.storage().snapshot();
     let service = TerminalService::new(home.path());
     let guard = ResourceLocks::default().lock("workspace".into()).await;
     let terminal = service

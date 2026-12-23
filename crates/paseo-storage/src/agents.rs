@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeMap, hash_map::Entry},
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use serde::{Deserialize, Serialize};
@@ -165,6 +165,8 @@ pub struct LoadIssue {
 struct IndexedAgent {
     record: Arc<AgentRecord>,
     paths: Vec<PathBuf>,
+    // Allocate a watch channel only when a live resource needs this incarnation.
+    lifetime: Arc<OnceLock<tokio::sync::watch::Sender<()>>>,
 }
 
 struct Inner {
@@ -174,6 +176,8 @@ struct Inner {
     issues: Vec<LoadIssue>,
     changes: tokio::sync::watch::Sender<()>,
 }
+
+type AgentLifetime = (Arc<AgentRecord>, Option<tokio::sync::watch::Receiver<()>>);
 
 #[derive(Clone)]
 pub struct AgentStorage {
@@ -203,6 +207,7 @@ impl AgentStorage {
                             slot.insert(Arc::new(IndexedAgent {
                                 record: Arc::new(record),
                                 paths: vec![path],
+                                lifetime: Arc::default(),
                             }));
                         }
                         Entry::Occupied(mut slot) => {
@@ -245,6 +250,19 @@ impl AgentStorage {
 
     pub fn get(&self, id: &str) -> Option<Arc<AgentRecord>> {
         self.inner.records.get(id).map(|entry| entry.record.clone())
+    }
+
+    /// Closes on archive or removal, never on ordinary status/metadata changes.
+    /// No other agent is woken up. Archived records have no active lifetime.
+    pub fn subscribe_active(&self, id: &str) -> Option<AgentLifetime> {
+        let entry = self.inner.records.get(id)?;
+        let lifetime = entry.record.archived_at.is_none().then(|| {
+            entry
+                .lifetime
+                .get_or_init(|| tokio::sync::watch::channel(()).0)
+                .subscribe()
+        });
+        Some((entry.record.clone(), lifetime))
     }
 
     pub fn list_all(&self) -> Vec<Arc<AgentRecord>> {
@@ -348,6 +366,11 @@ fn commit(inner: &Inner, record: AgentRecord) -> Result<()> {
     // Publish the durable snapshot even if deleting an obsolete duplicate fails.
     // Retain failed paths so remove() can still clean them on a future attempt.
     let mut paths = vec![path.clone()];
+    let lifetime = previous
+        .as_ref()
+        .filter(|old| old.record.archived_at.is_none() && record.archived_at.is_none())
+        .map(|old| old.lifetime.clone())
+        .unwrap_or_default();
     if let Some(previous) = previous {
         for old in &previous.paths {
             if old != &path && remove_optional(old).is_err() {
@@ -360,6 +383,7 @@ fn commit(inner: &Inner, record: AgentRecord) -> Result<()> {
         IndexedAgent {
             record: Arc::new(record),
             paths,
+            lifetime,
         },
     );
     let _ = inner.changes.send(());

@@ -1400,6 +1400,19 @@ impl ProviderRuns {
         )
         .await;
         let elapsed = first_turn.elapsed();
+        // Never keep a timed-out process group alive behind a durable identity
+        // write. The watch still owns the final observations after the join.
+        let failure =
+            match accepted.unwrap_or(Err(paseo_providers::CodecError::Timeout("first turn"))) {
+                Ok(()) => None,
+                Err(error) => {
+                    let fallback = paseo_providers::startup::StartupFailure::codec(
+                        &error,
+                        paseo_providers::startup::StartupStage::FirstTurn,
+                    );
+                    Some(startup::codec_failure(&mut prepared.handle, fallback, elapsed).await)
+                }
+            };
         // Claude may describe its native identity after Ready but before the
         // first prompt is accepted or rejected. Preserve that real handle even
         // when the target cannot start, without consuming or losing its events.
@@ -1430,17 +1443,7 @@ impl ProviderRuns {
             let _ = prepared.handle.close().await;
             return Err(error);
         }
-        if !matches!(accepted, Ok(Ok(()))) {
-            let error = match accepted {
-                Err(_) => paseo_providers::CodecError::Timeout("first turn"),
-                Ok(Err(error)) => error,
-                _ => unreachable!(),
-            };
-            let fallback = paseo_providers::startup::StartupFailure::codec(
-                &error,
-                paseo_providers::startup::StartupStage::FirstTurn,
-            );
-            let failure = startup::codec_failure(&mut prepared.handle, fallback, elapsed).await;
+        if let Some(failure) = failure {
             return Err(self.startup_error(&record.provider, failure));
         }
         Ok(RunningProvider::Codec(prepared.handle))
@@ -1690,7 +1693,15 @@ impl ProviderRuns {
         // process cleanup instead of leaving a detached startup task behind.
         let mut persistence = None;
         let handshake = Instant::now();
-        let ready = timeout(self.inner.config.startup_timeout, async {
+        // The codec rejects Ready after its handshake deadline. Do not race
+        // its timeout with Close while it reaps the group and publishes failure.
+        let report_budget = self
+            .inner
+            .config
+            .startup_timeout
+            .saturating_add(self.inner.config.shutdown_timeout)
+            .saturating_add(Duration::from_millis(250));
+        let ready = timeout(report_budget, async {
             loop {
                 match handle.events.recv().await {
                     Some(CodecEvent::Ready) => return Ok(()),
@@ -1712,7 +1723,7 @@ impl ProviderRuns {
                     "handshake deadline exceeded",
                 ),
                 Ok(Err(message)) => StartupFailure::new(
-                    StartupCategory::Protocol,
+                    StartupCategory::rejection(&message),
                     StartupStage::Handshake,
                     &message,
                 ),

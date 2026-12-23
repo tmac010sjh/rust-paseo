@@ -65,6 +65,84 @@ impl Harness {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_persistent_pi_handshake_timeouts_reap_and_recover() {
+    // Match the daemon's production setup: reap adopted descendants from each
+    // provider process group so a disappearing /proc entry proves no zombie.
+    assert_eq!(
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+        0,
+        "enable test-process subreaping",
+    );
+    use paseo_providers::{ProviderError, startup::StartupCategory};
+    for round in 0..4 {
+        let mut starts = tokio::task::JoinSet::new();
+        for _ in 0..4 {
+            starts.spawn(async {
+                let mut h = Harness::with_request_timeout(
+                    "stubborn_handshake",
+                    8,
+                    Duration::from_millis(800),
+                );
+                h.config.env.insert(
+                    "FAKE_CHILD_PID".into(),
+                    h.root.join("child.pid").to_string_lossy().into_owned(),
+                );
+                let result = timeout(
+                    Duration::from_secs(5),
+                    h.provider.open_session(h.config.clone()),
+                )
+                .await
+                .expect("Pi handshake and cleanup must remain bounded");
+                let error = match result {
+                    Err(ProviderError::Startup(failure)) => failure,
+                    Err(error) => panic!("expected structured startup failure: {error}"),
+                    Ok(mut session) => {
+                        let _ = session.close().await;
+                        panic!("silent Pi handshake unexpectedly succeeded");
+                    }
+                };
+                assert_eq!(error.category, StartupCategory::Timeout);
+                assert_eq!(error.exit_code, Some(137));
+                let parent = h.records("spawns.jsonl")[0]["pid"].as_u64().unwrap() as u32;
+                let child: u32 = fs::read_to_string(h.root.join("child.pid"))
+                    .expect("stubborn descendant started")
+                    .parse()
+                    .unwrap();
+                // Disappearance, not merely a zombie state, proves both were reaped
+                // before the startup failure was returned to the caller.
+                for pid in [parent, child] {
+                    assert!(
+                        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+                        "Pi process {pid} was not reaped before the error response"
+                    );
+                }
+            });
+        }
+        while let Some(result) = starts.join_next().await {
+            result.expect("concurrent persistent Pi timeout");
+        }
+        let h = Harness::new("stream", 8);
+        let mut session = timeout(
+            Duration::from_secs(5),
+            h.provider.open_session(h.config.clone()),
+        )
+        .await
+        .expect("healthy Pi handshake remains responsive")
+        .unwrap();
+        assert_eq!(
+            session.runtime_info().session_id.as_deref(),
+            Some("fake-session")
+        );
+        session.close().await.unwrap();
+        let status = fs::read_to_string("/proc/self/status").unwrap();
+        eprintln!(
+            "persistent Pi timeout stress round={round} rss={:?}",
+            status.lines().find(|line| line.starts_with("VmRSS:"))
+        );
+    }
+}
+
 async fn collect(turn: &mut PiTurn) -> Vec<ProviderEvent> {
     collect_with_timeout(turn, Duration::from_secs(5)).await
 }

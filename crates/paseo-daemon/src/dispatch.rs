@@ -71,6 +71,17 @@ impl DispatchError {
             startup: None,
         }
     }
+    pub(crate) fn storage_failure(error: StorageError, fallback: &'static str) -> Self {
+        if matches!(error, StorageError::Io(ref io) if matches!(io.raw_os_error(), Some(libc::ENFILE | libc::EMFILE)))
+        {
+            Self::coded(
+                "LOCAL_RESOURCE_EXHAUSTED",
+                "Local file descriptor resources exhausted during persistent storage operation",
+            )
+        } else {
+            Self::internal(fallback)
+        }
+    }
     pub(crate) fn coded(
         code: &'static str,
         message: impl Into<std::borrow::Cow<'static, str>>,
@@ -98,7 +109,7 @@ impl From<StorageError> for DispatchError {
             }
             StorageError::Invalid(_) => Self::invalid("Invalid persisted resource"),
             // Never expose stored JSON, credentials, subprocess diagnostics or paths.
-            _ => Self::internal("Persistent storage operation failed"),
+            error => Self::storage_failure(error, "Persistent storage operation failed"),
         }
     }
 }
@@ -109,10 +120,16 @@ mod attention_routes;
 pub(crate) mod pairing_rpc;
 #[path = "provider_children.rs"]
 mod provider_children;
+#[path = "workspace_labels.rs"]
+mod workspace_labels;
+#[path = "workspace_registry.rs"]
+mod workspace_registry;
+pub use workspace_registry::{DirectoryStorage, WorkspaceRegistry};
 
 /// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
+    labels: workspace_labels::Labels,
     git_execution: crate::git_execution::GitExecution,
     checkout_pipeline: crate::checkout_pipeline::CheckoutPipeline,
     hosts: HostStore,
@@ -212,6 +229,7 @@ impl SessionDispatcher {
         managed: bool,
         failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
     ) -> Result<(Arc<Self>, u64)> {
+        let labels = workspace_labels::Labels::open(home).await?;
         let storage = Storage::open(home).await?;
         let (owner, recovered) = if managed {
             let (owner, count) = crate::lifecycle::execution::begin(&storage).await?;
@@ -308,9 +326,10 @@ impl SessionDispatcher {
         let scripts =
             crate::workspace_scripts::Scripts::load(storage.home.path(), terminals.clone()).await?;
         let git_execution = crate::git_execution::GitExecution::new(git.clone());
+        let directory = PersistentDirectory::new(storage.clone(), git);
         let checkout_pipeline = crate::checkout_pipeline::CheckoutPipeline::new(
             git_execution.clone(),
-            storage.workspaces.clone(),
+            directory.storage.workspaces.clone(),
         );
         let hosts = HostStore::open(storage.home.path().to_path_buf(), server_id.clone()).await?;
         let started_at = now();
@@ -321,7 +340,8 @@ impl SessionDispatcher {
                 git_execution,
                 checkout_pipeline,
                 hosts,
-                directory: PersistentDirectory::new(storage, git),
+                directory,
+                labels,
                 terminals,
                 scripts,
                 manager,
@@ -384,7 +404,7 @@ impl SessionDispatcher {
         );
     }
 
-    pub fn storage(&self) -> &Storage {
+    pub fn storage(&self) -> &DirectoryStorage {
         &self.directory.storage
     }
 
@@ -436,7 +456,7 @@ impl SessionDispatcher {
             "features": {"providerSwitching":true, "daemonPasswordManagement":self.password_store.get().is_some_and(|store| store.persistent()), "agentMessageQueue":true, "nonAgentMessageQueue":true, "connectedClients":true, "workspaceArchiveList":true, "archivedAgentsFilter":true, "ownedSubscriptions":OWNED_SUBSCRIPTIONS, "relayProtectedSecurity":relay_protected_security, "directorySync":false, "terminalCollection":true, "workspaceTerminals":true, "terminal-restore-modes":true, "terminal-size-ownership":true, "creationLifecycle":true, "workspaceMultiplicity":true,
                 "binaryChunkingV1":true, "frameCodecs":[paseo_protocol::frame_transport::DEFLATE_RAW],
                 "providersSnapshot":true, "providersSnapshotCwd":true,
-                "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
+                "workspaceLabels":true, "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "projectList":true, "projectRemove":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }})
@@ -821,7 +841,11 @@ impl SessionDispatcher {
             "subscribe_terminals_request" => {
                 context
                     .terminal_collections
-                    .subscribe(self.terminals.clone(), self.storage().clone(), request)
+                    .subscribe(
+                        self.terminals.clone(),
+                        self.storage().workspaces.clone(),
+                        request,
+                    )
                     .await?;
                 Ok(None)
             }
@@ -869,7 +893,8 @@ impl SessionDispatcher {
     }
 
     async fn list_terminals(&self, request: &Value) -> Result<Value> {
-        crate::terminal_collections::list(&self.terminals, self.storage(), request).await
+        crate::terminal_collections::list(&self.terminals, &self.storage().snapshot(), request)
+            .await
     }
 
     async fn route(&self, request: &Value) -> Result<Value> {
@@ -939,7 +964,13 @@ impl SessionDispatcher {
                     json!({"requestId":id,"projects":projects}),
                 ))
             }
-            "workspace.label.list.request" => Ok(Self::labels_snapshot(request)),
+            "workspace.label.list.request" => Ok(self.labels.list(request)),
+            "workspace.label.assignment.set.request"
+            | "workspace.label.update.request"
+            | "workspace.label.delete.request"
+            | "workspace.label.delete.inspect.request" => {
+                self.labels.route(&self.storage().workspaces, request).await
+            }
             "open_project_request" => {
                 let payload = match self.directory.open_project(text(request, "cwd")?).await {
                     Ok(workspace) => json!({"requestId":id,"workspace":workspace,"error":null}),
@@ -1028,7 +1059,8 @@ impl SessionDispatcher {
                 ))
             }
             "workspace.archive.list.request" => {
-                let mut payload = crate::directory_v021::list_archived(self.storage(), request);
+                let mut payload =
+                    crate::directory_v021::list_archived(&self.storage().snapshot(), request);
                 payload["requestId"] = json!(id);
                 Ok(reply("workspace.archive.list.response", payload))
             }
@@ -1744,6 +1776,7 @@ impl SessionDispatcher {
             .get(id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
         if let Some(timestamp) = &record.archived_at {
+            self.timeline.retire(id).await;
             return Ok(timestamp.clone());
         }
         self.providers.cancel(id).await?;
@@ -1768,6 +1801,7 @@ impl SessionDispatcher {
             .archive(id)
             .await
             .map_err(|_| DispatchError::internal("Agent archival failed"))?;
+        self.timeline.retire(id).await;
         Ok(timestamp.to_owned())
     }
 
@@ -2720,12 +2754,11 @@ impl SessionDispatcher {
         Ok(activity)
     }
 
-    pub(crate) fn labels_snapshot(request: &Value) -> Value {
-        reply(
-            "workspace.label.list.response",
-            json!({"requestId":request["requestId"],"labels":[],
-            "sync":{"mode":"snapshot","generation":"empty-labels-v1","headSeq":0,"removals":[]}}),
-        )
+    pub(crate) fn subscribe_labels(
+        &self,
+        request: &Value,
+    ) -> (Value, tokio::sync::broadcast::Receiver<Arc<Value>>) {
+        self.labels.subscribe(request)
     }
 
     pub(crate) fn directory_page(
@@ -3062,6 +3095,10 @@ fn validate_env(value: Option<&Value>) -> Result<Option<BTreeMap<String, String>
     }
     Ok(Some(map))
 }
+
+#[cfg(test)]
+#[path = "dispatch_error_tests.rs"]
+mod dispatch_error_tests;
 
 #[cfg(test)]
 mod storage_metrics_tests {

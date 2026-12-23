@@ -45,6 +45,7 @@ pub struct TailPage {
 pub struct TimelineStore {
     pub(super) directory: PathBuf,
     pub(super) archives: Arc<crate::timeline_archive::ArchiveCache>,
+    pub(super) readers: Arc<crate::timeline_retirement::HotReaders>,
     pub(super) archive_cursor: Arc<std::sync::Mutex<Option<fs::ReadDir>>>,
     pub(super) locks: Arc<KeyedLocks>,
     pub(super) writers: Arc<KeyedLocks<Option<crate::timeline_writer::WriterFiles>>>,
@@ -55,6 +56,7 @@ impl TimelineStore {
         Self {
             directory: directory.as_ref().to_path_buf(),
             archives: Arc::default(),
+            readers: Arc::default(),
             archive_cursor: Arc::default(),
             locks: Arc::new(KeyedLocks::default()),
             writers: Arc::new(KeyedLocks::default()),

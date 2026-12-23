@@ -14,8 +14,14 @@ use tokio::{
 };
 use tokio_tungstenite::{
     WebSocketStream, client_async_with_config,
-    tungstenite::{Message, protocol::WebSocketConfig},
+    tungstenite::{Error as WebSocketError, Message, protocol::WebSocketConfig},
 };
+
+#[path = "client_discovery.rs"]
+mod discovery;
+#[cfg(test)]
+#[path = "client_discovery_tests.rs"]
+mod discovery_regressions;
 
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
@@ -47,6 +53,8 @@ pub struct Client {
     counter: u64,
     events: VecDeque<Value>,
     pub retain_events: bool,
+    // A peer's rpc_error can have the same code as a local transport error.
+    pub(crate) request_interrupted: bool,
 }
 
 pub fn read_instance(home: &Path) -> Result<Option<Value>, CliError> {
@@ -302,7 +310,23 @@ impl Client {
         prefer_local: bool,
         allow_tcp_fallback: bool,
     ) -> Result<Self, ConnectFailure> {
-        let (address, preferred_unix) = endpoint(target).await?;
+        Self::open(target, auth_home, prefer_local, allow_tcp_fallback, None).await
+    }
+
+    async fn open(
+        target: &DaemonTarget,
+        auth_home: &Path,
+        prefer_local: bool,
+        allow_tcp_fallback: bool,
+        selection: Option<&discovery::Selection<'_>>,
+    ) -> Result<Self, ConnectFailure> {
+        let (address, preferred_unix) = match selection {
+            Some(selected) => (
+                selected.address.clone(),
+                published_unix_path(&selected.instance),
+            ),
+            None => endpoint(target).await?,
+        };
         // Only a failed raw Unix connect may fall back. Once a peer accepts,
         // handshake/authentication errors must never cause retries or replay.
         let preferred_stream = if let Some(path) = preferred_unix {
@@ -391,6 +415,7 @@ impl Client {
                     {
                         CliError::new("DAEMON_BUSY", "Local daemon cannot accept another session")
                     }
+                    other if selection.is_some() => websocket_error(other, connection_error),
                     _ => connection_error(),
                 },
                 retryable: !preferred_unix_connected,
@@ -401,6 +426,7 @@ impl Client {
             counter: 0,
             events: VecDeque::new(),
             retain_events: false,
+            request_interrupted: false,
         };
         let mut hello = json!({"type":"hello","clientId":format!("rust-cli-{}",std::process::id()),"clientType":"cli","protocolVersion":1,
             "capabilities":{"selective_agent_timeline":true,"owned_subscriptions":true}});
@@ -436,16 +462,30 @@ impl Client {
                 }
             }
         }
-        client.send(hello).await.map_err(|error| ConnectFailure {
+        let failed = |error| ConnectFailure {
             error,
             retryable: !preferred_unix_connected,
-        })?;
+        };
+        if let Some(selected) = selection {
+            selected.ensure_current().map_err(failed)?;
+        }
+        client.send(hello).await.map_err(failed)?;
         loop {
-            let mut frame = client.receive().await.map_err(|error| ConnectFailure {
-                error,
-                retryable: !preferred_unix_connected,
-            })?;
+            let mut frame = match client.receive().await {
+                Ok(frame) => frame,
+                Err(error) => {
+                    if let Some(selected) = selection
+                        && matches!(error.code.as_str(), "AUTH_REQUIRED" | "AUTH_FAILED")
+                    {
+                        selected.ensure_current().map_err(failed)?;
+                    }
+                    return Err(failed(error));
+                }
+            };
             if frame["type"] == "status" && frame["payload"]["status"] == "server_info" {
+                if let Some(selected) = selection {
+                    selected.verify_server(&frame["payload"]).map_err(failed)?;
+                }
                 client.info = frame["payload"].take();
                 return Ok(client);
             }
@@ -456,7 +496,7 @@ impl Client {
         self.socket
             .send(Message::text(value.to_string()))
             .await
-            .map_err(|_| connection_error())
+            .map_err(|error| websocket_error(error, connection_lost))
     }
 
     async fn receive(&mut self) -> Result<Value, CliError> {
@@ -492,14 +532,11 @@ impl Client {
                     .socket
                     .send(Message::Pong(data))
                     .await
-                    .map_err(|_| connection_error())?,
+                    .map_err(|error| websocket_error(error, connection_lost))?,
                 Some(Ok(Message::Pong(_))) => {}
-                _ => {
-                    return Err(CliError::new(
-                        "DAEMON_CONNECTION_LOST",
-                        "Daemon connection closed; mutation outcome may be unknown",
-                    ));
-                }
+                Some(Err(error)) => return Err(websocket_error(error, connection_lost)),
+                Some(Ok(Message::Close(_))) | None => return Err(connection_lost()),
+                _ => return Err(CliError::new("PROTOCOL_ERROR", "Unexpected daemon frame")),
             }
         }
     }
@@ -509,6 +546,7 @@ impl Client {
         mut request: Value,
         deadline: Duration,
     ) -> Result<Value, CliError> {
+        self.request_interrupted = false;
         self.counter += 1;
         let id = format!("cli-{}-{}", std::process::id(), self.counter);
         request["requestId"] = json!(id);
@@ -522,10 +560,14 @@ impl Client {
             },
         )?;
         let result = timeout(deadline, async {
-            self.send(json!({"type":"session","message":request}))
-                .await?;
+            if let Err(error) = self.send(json!({"type":"session","message":request})).await {
+                self.request_interrupted = error.code == "DAEMON_CONNECTION_LOST";
+                return Err(error);
+            }
             loop {
-                let mut response = self.receive().await?;
+                let mut response = self.receive().await.inspect_err(|error| {
+                    self.request_interrupted = error.code == "DAEMON_CONNECTION_LOST";
+                })?;
                 if response["payload"]["requestId"] == id {
                     let payload = response["payload"].take();
                     // A completed wait carries its outcome (including a provider
@@ -567,6 +609,7 @@ impl Client {
         })
         .await;
         result.map_err(|_| {
+            self.request_interrupted = true;
             CliError::new(
                 "DAEMON_REQUEST_TIMEOUT",
                 "Daemon request timed out; mutation outcome may be unknown",
@@ -631,6 +674,28 @@ fn connect_timeout_error() -> CliError {
 #[cfg(test)]
 #[path = "client_tests.rs"]
 mod tests;
+
+// After upgrade the peer may already have received a request. Preserve
+// that distinction even if the transport never sent a WebSocket close.
+fn websocket_error(error: WebSocketError, disconnected: fn() -> CliError) -> CliError {
+    match error {
+        WebSocketError::Io(_)
+        | WebSocketError::ConnectionClosed
+        | WebSocketError::AlreadyClosed
+        | WebSocketError::Protocol(
+            tokio_tungstenite::tungstenite::error::ProtocolError::ResetWithoutClosingHandshake
+            | tokio_tungstenite::tungstenite::error::ProtocolError::HandshakeIncomplete,
+        ) => disconnected(),
+        _ => CliError::new("PROTOCOL_ERROR", "Invalid daemon WebSocket response"),
+    }
+}
+
+fn connection_lost() -> CliError {
+    CliError::new(
+        "DAEMON_CONNECTION_LOST",
+        "Daemon connection closed; mutation outcome may be unknown",
+    )
+}
 
 fn connection_error() -> CliError {
     CliError::new(

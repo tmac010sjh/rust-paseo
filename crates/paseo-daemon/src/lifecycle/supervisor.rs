@@ -140,7 +140,10 @@ fn publish(home: &Path, record: &Registration) -> io::Result<PathBuf> {
 
 fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
-        Ok(()) => File::open(path.parent().ok_or_else(invalid)?)?.sync_all(),
+        // Unlink before reporting exit, but do not hold the reaped leader's
+        // status behind a journal commit. Recovery fences removals before
+        // changing execution owner, even when no registrations remain.
+        Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
@@ -499,7 +502,10 @@ pub(crate) fn recover(home: &Path, owner: &ExecutionOwner) -> io::Result<()> {
         }
         remove(&path)?;
     }
-    Ok(())
+    // Under PidLock, execution::begin cannot replace the old journal until
+    // this succeeds. A crash before the fence can restore a stale registration
+    // only under its original owner; the identity checks above handle replay.
+    File::open(directory)?.sync_all()
 }
 
 #[cfg(test)]

@@ -310,6 +310,8 @@ pub trait Codec: Send + 'static {
 pub enum ProviderError {
     Io(std::io::Error),
     Protocol(String),
+    /// Admission failed before TurnStarted. Never carry the upstream message here.
+    TurnRejected(crate::startup::StartupCategory),
     Unsupported(String),
     Closed,
     Timeout(&'static str),
@@ -320,6 +322,7 @@ impl fmt::Display for ProviderError {
         match self {
             Self::Io(e) => write!(f, "{e}"),
             Self::Protocol(s) => write!(f, "protocol: {s}"),
+            Self::TurnRejected(_) => f.write_str("protocol: provider rejected turn admission"),
             Self::Unsupported(s) => write!(f, "unsupported provider: {s}"),
             Self::Closed => write!(f, "session closed"),
             Self::Timeout(s) => write!(f, "{s} deadline exceeded"),

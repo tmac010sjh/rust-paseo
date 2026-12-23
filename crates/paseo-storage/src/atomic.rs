@@ -5,6 +5,18 @@ use tempfile::Builder;
 
 use crate::Result;
 
+/// `tempfile_in` wraps open errors with a path, hiding raw EMFILE/ENFILE.
+/// Let Builder handle naming and cleanup, but return the OS open error intact.
+pub(crate) fn create_private_file(path: &Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.read(true).write(true).create_new(true).open(path)
+}
+
 /// Write in the destination directory, sync, and atomically replace by rename.
 /// New files are private (0600 on Unix); RAII removes temporaries on any failure.
 /// Synchronous: callers on an async executor must use a blocking worker.
@@ -23,7 +35,7 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut temporary = Builder::new()
         .prefix(".paseo-")
         .suffix(".tmp")
-        .tempfile_in(parent)?;
+        .make_in(parent, create_private_file)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

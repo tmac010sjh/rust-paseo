@@ -63,10 +63,12 @@ fn check_reaped(home: &Path, expected: usize) {
 
 fn category(fault: &str) -> &'static str {
     match fault {
-        "spawn" | "permission" => "spawn_failed",
+        "spawn" | "interpreter" | "permission" => "spawn_failed",
         "handshake_exit" | "turn_exit" | "turn_clean_exit" | "clean_exit" | "signal" => "exited",
         "turn_killed" => "killed",
         "handshake_timeout" => "timeout",
+        "handshake_rate" | "turn_rate" => "rate_limit",
+        "handshake_network" | "turn_network" => "network",
         "handshake_reject" | "turn_reject" | "turn_reject_exit" | "protocol" => "protocol",
         _ => unreachable!(),
     }
@@ -93,6 +95,15 @@ async fn exercise(
     fs::write(home.join("fault"), fault).unwrap();
     match fault {
         "spawn" => fs::rename(&binary, binary.with_extension("saved")).unwrap(),
+        "interpreter" => {
+            fs::rename(&binary, binary.with_extension("saved")).unwrap();
+            fs::write(
+                &binary,
+                format!("#!{}/missing-interpreter\n", home.display()),
+            )
+            .unwrap();
+            fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        }
         "permission" => fs::set_permissions(&binary, fs::Permissions::from_mode(0o600)).unwrap(),
         _ => {}
     }
@@ -135,7 +146,7 @@ async fn exercise(
         .await,
     );
     let key = history["items"][0]["messageId"].as_str().unwrap();
-    if fault == "spawn" {
+    if matches!(fault, "spawn" | "interpreter") {
         fs::rename(binary.with_extension("saved"), &binary).unwrap();
     }
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
@@ -281,12 +292,14 @@ async fn scenario(provider: &str, fault: &str, supervised: bool) {
     ] {
         assert!(row.get(field).is_none(), "client identifier in startup log");
     }
-    if matches!(fault, "spawn" | "permission") {
+    if category(fault) == "spawn_failed" {
         assert_eq!(row["stage"], "spawn");
-        let expected = if fault == "spawn" {
-            "NotFound (os error Some(2))"
-        } else {
+        // The guardian's own failure status is not a provider exit code.
+        assert!(row["exit_code"].is_null());
+        let expected = if fault == "permission" {
             "PermissionDenied (os error Some(13))"
+        } else {
+            "NotFound (os error Some(2))"
         };
         assert_eq!(row["cause"], expected);
     } else {
@@ -324,6 +337,29 @@ async fn cli_send_startup_diagnostics_survive_guardian_and_direct_launch() {
             ] {
                 scenario(provider, fault, supervised).await;
             }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_distinguishes_upstream_refusals_before_admission() {
+    for provider in ["pi", "claude", "codex"] {
+        for fault in [
+            "handshake_rate",
+            "turn_rate",
+            "handshake_network",
+            "turn_network",
+        ] {
+            scenario(provider, fault, true).await;
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn executable_with_missing_interpreter_preserves_spawn_errno() {
+    for provider in ["pi", "codex"] {
+        for supervised in [false, true] {
+            scenario(provider, "interpreter", supervised).await;
         }
     }
 }

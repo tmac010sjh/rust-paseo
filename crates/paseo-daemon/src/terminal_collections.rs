@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::{sync::watch, task::JoinHandle};
 
 use crate::{
-    dispatch::{DispatchError, Result, reply},
+    dispatch::{DispatchError, Result, WorkspaceRegistry, reply},
     persistent_directory::PersistentDirectory,
     terminal_service::TerminalService,
     transport::SessionOutput,
@@ -40,12 +40,11 @@ impl Query {
     async fn snapshot(
         &self,
         service: &TerminalService,
-        storage: &Storage,
+        workspaces: &paseo_storage::JsonRegistry,
         collection: bool,
         request_id: Option<&Value>,
     ) -> Result<Value> {
-        let roots: Vec<_> = storage
-            .workspaces
+        let roots: Vec<_> = workspaces
             .list_active()
             .iter()
             .filter_map(|workspace| workspace["cwd"].as_str().map(PathBuf::from))
@@ -129,7 +128,12 @@ pub(crate) async fn list(
 ) -> Result<Value> {
     Query::parse(request, false)
         .await?
-        .snapshot(service, storage, false, request.get("requestId"))
+        .snapshot(
+            service,
+            &storage.workspaces,
+            false,
+            request.get("requestId"),
+        )
         .await
 }
 
@@ -173,9 +177,10 @@ impl TerminalCollections {
     pub async fn subscribe(
         self: &Arc<Self>,
         service: Arc<TerminalService>,
-        storage: Storage,
+        workspaces: impl Into<WorkspaceRegistry>,
         request: &Value,
     ) -> Result<()> {
+        let workspaces = workspaces.into();
         let _serial = self.serial.lock().await;
         let query = Query::parse(request, true).await?;
         let owner = uuid::Uuid::new_v4();
@@ -204,7 +209,12 @@ impl TerminalCollections {
         // Invalidation lag is safe to coalesce because each delivery is a full list.
         let mut receiver = service.subscribe_changes();
         let snapshot = tag(query
-            .snapshot(&service, &storage, true, request.get("requestId"))
+            .snapshot(
+                &service,
+                &workspaces.current(),
+                true,
+                request.get("requestId"),
+            )
             .await?);
         let mut previous = snapshot.clone();
         previous["payload"]
@@ -231,16 +241,15 @@ impl TerminalCollections {
                     Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
-                let snapshot =
-                    query
-                        .snapshot(&service, &storage, true, None)
-                        .await
-                        .map(|mut snapshot| {
-                            if owned {
-                                snapshot["payload"]["subscriptionId"] = json!(owner.to_string());
-                            }
-                            snapshot
-                        });
+                let snapshot = query
+                    .snapshot(&service, &workspaces.current(), true, None)
+                    .await
+                    .map(|mut snapshot| {
+                        if owned {
+                            snapshot["payload"]["subscriptionId"] = json!(owner.to_string());
+                        }
+                        snapshot
+                    });
                 let Some(collections) = weak.upgrade() else {
                     break;
                 };

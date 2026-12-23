@@ -20,14 +20,12 @@ use uuid::Uuid;
 pub(super) struct Owner {
     family: String,
     generation: Uuid,
-    task: Option<JoinHandle<()>>,
+    task: JoinHandle<()>,
 }
 
 impl Drop for Owner {
     fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
+        self.task.abort();
     }
 }
 
@@ -114,25 +112,33 @@ impl SessionContext {
             .filter(|id| !self.owned && !id.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(|| format!("sub_{}", generation.simple()));
-        let mut observer = None;
+        let delivery = Delivery {
+            context: Arc::downgrade(self),
+            id: id.clone(),
+            generation,
+        };
+        let observer: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
         let mut response = if family == "workspace.label.list.request" {
-            SessionDispatcher::labels_snapshot(request)
+            let (page, changes) = dispatcher.subscribe_labels(request);
+            observer = Box::pin(delivery.labels(changes));
+            page
         } else {
             // Subscribe before the first read. Commits racing the bootstrap will
             // wake the producer even if they happen before the ACK is queued.
             let changes = Changes::new(&dispatcher);
             let (rows, empty) = dispatcher.directory_rows(request).await?;
             let workspaces = family == "fetch_workspaces_request";
-            observer = Some(Observer {
-                changes,
-                dispatcher,
-                context: Arc::downgrade(self),
-                id: id.clone(),
-                generation,
-                request: request.clone(),
-                workspaces,
-                previous: index(&rows, workspaces),
-            });
+            observer = Box::pin(
+                Observer {
+                    changes,
+                    dispatcher,
+                    delivery,
+                    request: request.clone(),
+                    workspaces,
+                    previous: index(&rows, workspaces),
+                }
+                .run(),
+            );
             SessionDispatcher::directory_page(request, rows, empty)?
         };
         response["payload"]["subscriptionId"] = json!(id);
@@ -159,18 +165,22 @@ impl SessionContext {
             Owner {
                 family: family.to_owned(),
                 generation,
-                task: observer.map(|observer| tokio::spawn(observer.run())),
+                task: tokio::spawn(observer),
             },
         );
         Ok(())
     }
 }
 
-struct Observer {
-    dispatcher: Arc<SessionDispatcher>,
+struct Delivery {
     context: Weak<SessionContext>,
     id: String,
     generation: Uuid,
+}
+
+struct Observer {
+    dispatcher: Arc<SessionDispatcher>,
+    delivery: Delivery,
     request: Value,
     workspaces: bool,
     previous: Index,
@@ -181,9 +191,7 @@ impl Observer {
     async fn run(mut self) {
         while self.changes.changed().await {
             if self.refresh().await.is_err() {
-                if let Some(context) = self.context.upgrade() {
-                    context.stopping.send_replace(true);
-                }
+                self.delivery.stop();
                 break;
             }
         }
@@ -239,21 +247,53 @@ impl Observer {
         Ok(())
     }
 
-    fn publish(&self, mut payload: Value) -> Result<()> {
-        let Some(context) = self.context.upgrade() else {
-            return Ok(());
-        };
-        if context.owned {
-            payload["subscriptionId"] = json!(self.id);
-        }
-        let mut message = reply(
+    fn publish(&self, payload: Value) -> Result<()> {
+        self.delivery.publish(
             if self.workspaces {
                 "workspace_update"
             } else {
                 "agent_update"
             },
             payload,
-        );
+        )
+    }
+}
+
+impl Delivery {
+    fn stop(&self) {
+        if let Some(context) = self.context.upgrade() {
+            context.stopping.send_replace(true);
+        }
+    }
+
+    async fn labels(self, mut changes: broadcast::Receiver<Arc<Value>>) {
+        loop {
+            match changes.recv().await {
+                Ok(change) => {
+                    if self
+                        .publish("workspace.label.update", (*change).clone())
+                        .is_ok()
+                    {
+                        continue;
+                    }
+                }
+                Err(broadcast::error::RecvError::Closed) => return,
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+            }
+            // A missed catalog sequence is not a replaceable snapshot.
+            self.stop();
+            return;
+        }
+    }
+
+    fn publish(&self, kind: &str, mut payload: Value) -> Result<()> {
+        let Some(context) = self.context.upgrade() else {
+            return Ok(());
+        };
+        if context.owned {
+            payload["subscriptionId"] = json!(self.id);
+        }
+        let mut message = reply(kind, payload);
         context.filter_workspace_status(&mut message);
         let message = validated(message)?;
         // Release/replacement and the nonblocking enqueue share a single fence.

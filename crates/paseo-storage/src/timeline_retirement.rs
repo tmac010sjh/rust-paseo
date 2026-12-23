@@ -127,7 +127,26 @@ impl Read for ColdCursor<'_> {
     }
 }
 
+pub(super) type HotReaders = crate::index::ShardedIndex<std::sync::Weak<File>>;
+
 impl TimelineSnapshot {
+    // Only coalesce read-only descriptors *after* validating the newly
+    // opened source and its own byte boundary. Prefix uses positional I/O.
+    // The caller holds the store's per-agent mutex, never an index guard.
+    pub(super) fn share_hot(&mut self, readers: &HotReaders) -> Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        if let Some(file) = self.file.as_mut() {
+            let metadata = file.metadata()?;
+            let key = format!("{}:{}", metadata.dev(), metadata.ino());
+            if let Some(shared) = readers.get(&key).and_then(|entry| entry.upgrade()) {
+                *file = shared;
+            } else {
+                readers.insert_weak(key, file);
+            }
+        }
+        Ok(())
+    }
+
     pub fn open(path: &std::path::Path) -> Result<Self> {
         let Some(_lock) = crate::timeline_control::read_lock(path)? else {
             let control = TimelineControl::default();
@@ -300,9 +319,12 @@ impl TimelineStore {
         component(agent_id)?;
         let guard = self.locks.get(agent_id).lock_owned().await;
         let path = self.directory.join(format!("{agent_id}.jsonl"));
+        let readers = self.readers.clone();
         blocking(move || {
             let _guard = guard;
-            TimelineSnapshot::open(&path)
+            let mut snapshot = TimelineSnapshot::open(&path)?;
+            snapshot.share_hot(&readers)?;
+            Ok(snapshot)
         })
         .await
     }

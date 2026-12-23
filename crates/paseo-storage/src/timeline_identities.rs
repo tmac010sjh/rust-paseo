@@ -210,7 +210,7 @@ pub(super) fn prepare(
     }
     let mut temporary = tempfile::Builder::new()
         .prefix(".paseo-identities-")
-        .tempfile_in(parent)?;
+        .make_in(parent, crate::atomic::create_private_file)?;
     temporary.write_all(&bytes)?;
     temporary.as_file().sync_all()?;
     #[cfg(test)]

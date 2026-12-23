@@ -1,9 +1,9 @@
 #[path = "support/mod.rs"]
 mod support;
 use paseo_providers::{contract::*, spawn_session};
-use std::{fs, time::Duration};
+use std::{fs, path::Path, time::Duration};
 use support::*;
-use tokio::time::{Instant, timeout};
+use tokio::time::{Instant, sleep, timeout};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handshake_and_framing_failures_reap_children_and_clear_pending() {
@@ -35,6 +35,16 @@ async fn handshake_and_framing_failures_reap_children_and_clear_pending() {
                 "{provider:?}/{scenario}: {report:?}"
             );
             assert!(report.error.is_some(), "{report:?}");
+            if scenario == "silent" {
+                assert_eq!(
+                    report
+                        .startup_failure
+                        .as_ref()
+                        .and_then(|failure| failure.exit_code),
+                    Some(143),
+                    "SIGTERM must be retained as shell-style diagnostic exit 143: {report:?}"
+                );
+            }
             if let Ok(pid) = fs::read_to_string(peer.file("pid")) {
                 let pid: i32 = pid.parse().unwrap();
                 assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "child {pid} survived");
@@ -247,6 +257,189 @@ async fn unexpected_eof_and_exit_fail_idle_or_live_sessions_without_losing_tail_
             }
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelled_close_wait_keeps_ownership_until_stubborn_process_group_is_reaped() {
+    let mut peer = Peer::new(ProviderKind::Codex, "silent_descendant");
+    // Interpreter startup can be delayed under concurrent Cargo/test load. Keep
+    // enough handshake budget for the fixture to publish its PID markers before
+    // deliberately exercising timeout cleanup.
+    peer.spec.handshake_timeout = Duration::from_secs(3);
+    let mut session = peer.spawn().await;
+    let parent: i32 = marker(&peer, "pid").await.parse().unwrap();
+    let descendant: i32 = marker(&peer, "descendant").await.parse().unwrap();
+    // The actor reaches its real handshake timeout and starts escalation. Cancel
+    // the first close waiter during that cleanup, then prove the same actor can
+    // still be joined and owns the stubborn descendant through SIGKILL/reaping.
+    marker(&peer, "term").await;
+    // Poll exactly once, then cancel the waiter. Do not guess where the actor
+    // is in its TERM-to-KILL grace period from interpreter startup time.
+    tokio::select! {
+        biased;
+        result = session.close() => panic!("cleanup finished before cancellation: {result:?}"),
+        _ = std::future::ready(()) => {}
+    }
+    let report = timeout(Duration::from_secs(3), session.close())
+        .await
+        .expect("second close must join the original cleanup")
+        .expect("actor cleanup must complete");
+    assert_eq!(report.pending_count, 0);
+    assert!(
+        report.error.is_some(),
+        "handshake timeout must be preserved: {report:?}"
+    );
+    assert_eq!(
+        report
+            .startup_failure
+            .as_ref()
+            .map(|failure| failure.category),
+        Some(paseo_providers::startup::StartupCategory::Timeout),
+        "{report:?}"
+    );
+    assert_eq!(
+        report
+            .startup_failure
+            .as_ref()
+            .and_then(|failure| failure.exit_code),
+        Some(137),
+        "SIGKILL must be retained as shell-style diagnostic exit 137: {report:?}"
+    );
+    stopped(parent as u32).await;
+    stopped(descendant as u32).await;
+    reaped(parent as u32).await;
+    reaped(descendant as u32).await;
+    assert!(!running(parent as u32), "provider parent survived cleanup");
+    assert!(
+        !running(descendant as u32),
+        "provider descendant survived cleanup"
+    );
+}
+
+fn running(pid: u32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .is_some_and(|stat| {
+            !matches!(
+                stat.rsplit_once(") ").unwrap().1.chars().next().unwrap(),
+                'Z' | 'X'
+            )
+        })
+}
+
+async fn reaped(pid: u32) {
+    timeout(Duration::from_secs(3), async {
+        while Path::new(&format!("/proc/{pid}")).exists() {
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("provider process {pid} was not reaped"));
+}
+
+async fn stopped(pid: u32) {
+    timeout(Duration::from_secs(4), async {
+        while running(pid) {
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("provider process {pid} remained alive"));
+}
+
+async fn marker(peer: &Peer, name: &str) -> String {
+    timeout(
+        peer.spec.handshake_timeout + Duration::from_secs(2),
+        async {
+            loop {
+                if let Ok(value) = fs::read_to_string(peer.file(name))
+                    && !value.trim().is_empty()
+                {
+                    return value;
+                }
+                sleep(Duration::from_millis(2)).await;
+            }
+        },
+    )
+    .await
+    .unwrap_or_else(|_| panic!("provider fixture did not publish {name} marker"))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_handshake_timeouts_reap_process_groups_and_allow_new_start() {
+    // Repeat in one runtime/process so leaked tasks, process groups, or request
+    // state accumulate instead of being hidden by restarting the test binary.
+    for round in 0..8 {
+        concurrent_timeout_round().await;
+        // Observational only: other tests share this process and allocator, so
+        // a global RSS assertion would misattribute unrelated allocations.
+        let status = fs::read_to_string("/proc/self/status").unwrap();
+        let rss = status.lines().find(|line| line.starts_with("VmRSS:"));
+        eprintln!("handshake cleanup stress round={round} rss={rss:?}");
+    }
+}
+
+async fn concurrent_timeout_round() {
+    let peers: Vec<_> = (0..4)
+        .map(|_| {
+            let mut peer = Peer::new(ProviderKind::Codex, "silent_descendant");
+            peer.spec.handshake_timeout = Duration::from_secs(3);
+            peer
+        })
+        .collect();
+    let mut sessions = Vec::with_capacity(peers.len());
+    for peer in &peers {
+        sessions.push(peer.spawn().await);
+    }
+    let mut pids = Vec::with_capacity(peers.len());
+    for peer in &peers {
+        let parent: u32 = marker(peer, "pid").await.parse().unwrap();
+        let descendant: u32 = marker(peer, "descendant").await.parse().unwrap();
+        pids.push((parent, descendant));
+    }
+
+    let mut cleanup = tokio::task::JoinSet::new();
+    for mut session in sessions {
+        cleanup.spawn(async move {
+            assert!(matches!(
+                session.events.recv().await,
+                Some(ProviderEvent::SessionFailed { .. })
+            ));
+            session.close().await
+        });
+    }
+    loop {
+        let Some(result) = timeout(Duration::from_secs(6), cleanup.join_next())
+            .await
+            .expect("parallel provider cleanup must remain responsive")
+        else {
+            break;
+        };
+        let report = result.unwrap().unwrap();
+        assert_eq!(
+            report
+                .startup_failure
+                .as_ref()
+                .map(|failure| failure.category),
+            Some(paseo_providers::startup::StartupCategory::Timeout),
+            "{report:?}"
+        );
+    }
+    for (parent, descendant) in pids {
+        stopped(parent).await;
+        stopped(descendant).await;
+        reaped(parent).await;
+        reaped(descendant).await;
+    }
+
+    let healthy = Peer::new(ProviderKind::Codex, "normal");
+    let mut session = healthy.spawn().await;
+    ready(&mut session).await;
+    let report = timeout(Duration::from_secs(2), session.close())
+        .await
+        .expect("subsequent provider start must remain responsive")
+        .unwrap();
+    assert!(report.error.is_none(), "{report:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

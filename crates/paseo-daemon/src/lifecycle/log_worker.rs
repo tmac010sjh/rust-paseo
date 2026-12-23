@@ -384,6 +384,9 @@ mod tests {
                 assert_eq!(row["category"], "timeout");
                 assert_eq!(row["stage"], "handshake");
                 assert_eq!(row["elapsed_ms"], 1234);
+                assert_eq!(row["active_provider_processes"], 4);
+                assert_eq!(row["provider_process_limit"], 64);
+                assert_eq!(row["termination"], "timeout_cancellation");
                 assert!(row["stderr"].as_str().unwrap().contains("module not found"));
             }
             return;
@@ -409,6 +412,9 @@ mod tests {
                 .try_startup(StartupDiagnostic {
                     correlation_id: id.to_string(),
                     provider: "pi",
+                    active_provider_processes: 4,
+                    provider_process_limit: 64,
+                    termination: "timeout_cancellation",
                     failure: StartupFailure::new(
                         StartupCategory::Timeout,
                         StartupStage::Handshake,

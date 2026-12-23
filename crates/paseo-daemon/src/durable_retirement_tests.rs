@@ -9,7 +9,10 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
         .unwrap();
     let response=dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":AGENT,"config":{"provider":"pi","cwd":home.path()}})).await;
     assert_eq!(response["type"], "agent.create.response", "{response}");
-    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let timeline = DurableTimeline::new(
+        dispatcher.storage().snapshot(),
+        dispatcher.manager().clone(),
+    );
     (home, timeline)
 }
 fn user(id: &str) -> Value {

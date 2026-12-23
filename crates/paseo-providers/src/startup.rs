@@ -74,11 +74,68 @@ pub enum StartupCategory {
     Terminated,
     Timeout,
     Protocol,
+    RateLimit,
+    Network,
     Io,
     Stopped,
     Preparation,
 }
 impl StartupCategory {
+    /// Classify only a negative protocol reply, never stderr or a decoder error.
+    /// Keep scanning bounded and check both word boundaries (including a byte
+    /// just outside the window), so a larger status number is not a 429.
+    pub fn rejection(message: &str) -> Self {
+        let prefix = message[..message.floor_char_boundary(2048)].to_ascii_lowercase();
+        let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
+        let has = |marker: &str| {
+            prefix.match_indices(marker).any(|(index, _)| {
+                (index == 0 || !word(&prefix.as_bytes()[index - 1]))
+                    && !message
+                        .as_bytes()
+                        .get(index + marker.len())
+                        .is_some_and(word)
+            })
+        };
+        if [
+            "http 429",
+            "rpc error 429",
+            "status 429",
+            "status: 429",
+            "status code 429",
+            "too many requests",
+            "rate_limit",
+            "rate_limit_exceeded",
+            "rate limit",
+            "rate limited",
+        ]
+        .into_iter()
+        .any(has)
+        {
+            Self::RateLimit
+        } else if [
+            "econnrefused",
+            "econnreset",
+            "enotfound",
+            "enetunreach",
+            "ehostunreach",
+            "connection refused",
+            "connection reset",
+            "network unreachable",
+            "network error",
+            "dns resolution",
+            "dns lookup",
+            "failed to fetch",
+            "fetch failed",
+        ]
+        .into_iter()
+        .any(has)
+        {
+            Self::Network
+        } else {
+            Self::Protocol
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SpawnFailed => "spawn_failed",
@@ -88,6 +145,8 @@ impl StartupCategory {
             Self::Terminated => "terminated",
             Self::Timeout => "timeout",
             Self::Protocol => "protocol",
+            Self::RateLimit => "rate_limit",
+            Self::Network => "network",
             Self::Io => "io",
             Self::Stopped => "stopped",
             Self::Preparation => "preparation",
@@ -183,6 +242,11 @@ impl StartupFailure {
             E::Io(_) => StartupCategory::Io,
             E::TaskStopped => StartupCategory::Stopped,
             E::Config(_) => StartupCategory::Preparation,
+            E::Rpc(message)
+                if matches!(stage, StartupStage::Handshake | StartupStage::FirstTurn) =>
+            {
+                StartupCategory::rejection(message)
+            }
             _ => StartupCategory::Protocol,
         };
         Self::new(category, stage, &error.to_string())
@@ -216,6 +280,7 @@ impl StartupFailure {
             E::Timeout(_) => StartupCategory::Timeout,
             E::Io(_) => StartupCategory::Io,
             E::Closed => StartupCategory::Exited,
+            E::TurnRejected(category) => *category,
             _ => StartupCategory::Protocol,
         };
         Self::new(category, stage, &error.to_string())
@@ -467,6 +532,39 @@ impl StderrCapture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_explicit_upstream_replies_classify_startup_refusals() {
+        use StartupCategory::{Network, Protocol, RateLimit};
+        for (message, expected) in [
+            ("HTTP 429: token=CANARY", RateLimit),
+            ("Codex turn/start RPC error 429: CANARY", RateLimit),
+            ("rate_limit_exceeded", RateLimit),
+            ("Too Many Requests", RateLimit),
+            ("connect ECONNREFUSED token=CANARY", Network),
+            ("DNS lookup failed", Network),
+            ("request 429", Protocol),
+            ("HTTP 4290", Protocol),
+            ("nonHTTP 429", Protocol),
+            ("not_econnrefused", Protocol),
+            ("connection", Protocol),
+        ] {
+            let failure = StartupFailure::pi(
+                &crate::ProviderError::Rpc(message.into()),
+                StartupStage::Handshake,
+            );
+            assert_eq!(failure.category, expected, "{message}");
+            assert!(!failure.cause.contains("CANARY"));
+        }
+        let failure = StartupFailure::codec(
+            &crate::CodecError::Protocol("invalid frame: HTTP 429".into()),
+            StartupStage::Handshake,
+        )
+        .with_evidence(Some(143), "connection refused".into());
+        assert_eq!(failure.category, Protocol);
+        let split = format!("{} HTTP 4290", " ".repeat(2039));
+        assert_eq!(StartupCategory::rejection(&split), Protocol);
+    }
+
     #[test]
     fn signalled_children_use_shell_compatible_exit_codes() {
         let killed = ExitStatus::from_raw(libc::SIGKILL);

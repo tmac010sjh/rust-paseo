@@ -10,7 +10,10 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline, RunToken) {
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
     let created=dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":PARENT,"config":{"provider":"claude","cwd":home.path()}})).await;
     assert_eq!(created["payload"]["error"], Value::Null);
-    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let timeline = DurableTimeline::new(
+        dispatcher.storage().snapshot(),
+        dispatcher.manager().clone(),
+    );
     let token=timeline.begin_run(PARENT,json!({"type":"timeline","provider":"claude","turnId":"turn","item":{"type":"user_message","messageId":"target","text":"offline"}}),"input".into()).await.unwrap();
     (home, timeline, token)
 }

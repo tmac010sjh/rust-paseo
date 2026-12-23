@@ -79,10 +79,10 @@ impl State {
         if self.writer.is_none() {
             match storage.timelines.writer(id) {
                 Ok(writer) => self.writer = Some(writer),
-                Err(_) => {
+                Err(error) => {
                     return errors(
                         count,
-                        DispatchError::internal("Timeline persistence failed"),
+                        DispatchError::storage_failure(error, "Timeline persistence failed"),
                     );
                 }
             }
@@ -95,13 +95,19 @@ impl State {
             .await;
         let (rows, manifest) = match committed {
             Ok(committed) if committed.1.head == candidate.head() => committed,
-            _ => {
+            failed => {
                 self.loaded = false;
+                let error = match failed {
+                    Err(error) => {
+                        DispatchError::storage_failure(error, "Timeline persistence failed")
+                    }
+                    Ok(_) => DispatchError::internal("Timeline persistence failed"),
+                };
                 return prepared
                     .into_iter()
                     .map(|result| match result {
                         Err(error) => Err(error),
-                        Ok(_) => Err(DispatchError::internal("Timeline persistence failed")),
+                        Ok(_) => Err(DispatchError::coded(error.code, error.message.clone())),
                     })
                     .collect();
             }

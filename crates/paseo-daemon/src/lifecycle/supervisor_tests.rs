@@ -63,6 +63,28 @@ async fn matching_identity_uses_pidfd_and_cleanup_is_idempotent() {
 }
 
 #[tokio::test]
+async fn replayed_unlink_is_retired_before_execution_owner_changes() {
+    let home = tempfile::tempdir().unwrap();
+    let storage = Storage::open(home.path()).await.unwrap();
+    let (old, _) = super::super::execution::begin(&storage).await.unwrap();
+    let mut guardian = child();
+    let record = registration(&old, guardian.0.id());
+    let path = publish(home.path(), &record).unwrap();
+    guardian.0.kill().unwrap();
+    guardian.0.wait().unwrap();
+    remove(&path).unwrap();
+    assert!(!path.exists());
+
+    // Model a power loss after unlink but before the directory sync: a
+    // previously published registration is visible with the old journal.
+    let replayed = publish(home.path(), &record).unwrap();
+    let (next, _) = super::super::execution::begin(&storage).await.unwrap();
+    assert_ne!(old.execution_id, next.execution_id);
+    assert!(!replayed.exists());
+    recover(home.path(), &next).unwrap();
+}
+
+#[tokio::test]
 async fn foreign_execution_corrupt_and_symlink_registration_fail_closed() {
     let home = tempfile::tempdir().unwrap();
     let storage = Storage::open(home.path()).await.unwrap();

@@ -275,6 +275,8 @@ fn startup_summary(raw: &str) -> Option<String> {
             | "terminated"
             | "timeout"
             | "protocol"
+            | "rate_limit"
+            | "network"
             | "io"
             | "stopped"
             | "preparation"
@@ -406,7 +408,7 @@ mod tests {
             FailureDiagnostic::from_terminal("agent", "pi", Some("turn"), &json!({"error":safe}));
         assert_eq!(failure.code, FailureCode::ProviderStartupFailed);
         assert_eq!(failure.summary(), safe);
-        for category in ["killed", "terminated"] {
+        for category in ["killed", "terminated", "rate_limit", "network"] {
             let signal = safe.replace("timeout", category);
             assert_eq!(startup_summary(&signal).as_deref(), Some(signal.as_str()));
         }

@@ -70,9 +70,9 @@ async fn reopen(fixture: &mut Fixture) {
             .await
             .unwrap();
     fixture.runs = ProviderRuns::new(
-        fixture.dispatcher.storage().clone(),
+        fixture.dispatcher.storage().snapshot(),
         Arc::new(DurableTimeline::new(
-            fixture.dispatcher.storage().clone(),
+            fixture.dispatcher.storage().snapshot(),
             fixture.dispatcher.manager().clone(),
         )),
         Arc::new(ResourceLocks::default()),

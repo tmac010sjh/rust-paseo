@@ -13,13 +13,13 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use crate::{
-    dispatch::{DispatchError, Result, now, text},
+    dispatch::{DirectoryStorage, DispatchError, Result, now, text},
     resource_locks::ResourceLocks,
 };
 
 #[derive(Clone)]
 pub(crate) struct PersistentDirectory {
-    pub storage: Storage,
+    pub storage: Arc<DirectoryStorage>,
     pub(crate) git: GitService,
     locks: Arc<ResourceLocks>,
 }
@@ -27,7 +27,7 @@ pub(crate) struct PersistentDirectory {
 impl PersistentDirectory {
     pub fn new(storage: Storage, git: GitService) -> Self {
         Self {
-            storage,
+            storage: Arc::new(DirectoryStorage::new(storage)),
             git,
             locks: Arc::new(ResourceLocks::default()),
         }
@@ -384,7 +384,7 @@ impl PersistentDirectory {
         }
     }
 
-    async fn refresh_open_project(&self, previous: &Value, mut ws: Value) -> Result<Value> {
+    async fn refresh_open_project(&self, previous: &Value, ws: Value) -> Result<Value> {
         let project = self.project(text(&ws, "projectId")?)?;
         let kind = if ws["kind"] == "directory" {
             "non_git"
@@ -402,8 +402,31 @@ impl PersistentDirectory {
                 .await?;
         }
         if ws != *previous {
-            ws["updatedAt"] = json!(now());
-            self.storage.workspaces.upsert(ws.clone()).await?;
+            // Placement was prepared before entering the workspace file queue.
+            // Patch the current row so a racing label commit cannot be undone.
+            let id = text(&ws, "workspaceId")?.to_owned();
+            let current = self
+                .storage
+                .workspaces
+                .update(&id, move |current| {
+                    for field in [
+                        "archivedAt",
+                        "kind",
+                        "branch",
+                        "mainRepoRoot",
+                        "worktreeRoot",
+                        "isPaseoOwnedWorktree",
+                    ] {
+                        if let Some(value) = ws.get(field) {
+                            current[field] = value.clone();
+                        }
+                    }
+                    current["updatedAt"] = json!(now());
+                    Ok(())
+                })
+                .await?
+                .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+            return self.opened_descriptor(&current);
         }
         self.opened_descriptor(&ws)
     }

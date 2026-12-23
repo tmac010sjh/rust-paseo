@@ -173,10 +173,8 @@ impl SessionHandle {
                 let admission = started.borrow_and_update();
                 match &admission.turn {
                     Some(TurnAdmission::Started(id)) if id == turn_id => return Ok(()),
-                    Some(TurnAdmission::Rejected(id)) if id == turn_id => {
-                        return Err(ProviderError::Protocol(
-                            "provider rejected turn admission".into(),
-                        ));
+                    Some(TurnAdmission::Rejected(id, category)) if id == turn_id => {
+                        return Err(ProviderError::TurnRejected(*category));
                     }
                     _ => {}
                 }
@@ -376,7 +374,7 @@ async fn read_frames(
 #[derive(Clone)]
 enum TurnAdmission {
     Started(String),
-    Rejected(String),
+    Rejected(String, crate::startup::StartupCategory),
 }
 
 #[derive(Default, Clone)]
@@ -549,7 +547,7 @@ impl Actions {
                     // emitted during process cleanup must keep their exit/timeout cause.
                     if let ProviderEvent::TurnFinished {
                         turn_id,
-                        outcome: TurnOutcome::Failed { .. },
+                        outcome: TurnOutcome::Failed { message },
                     } = &event
                         && self.active.contains(turn_id)
                     {
@@ -557,7 +555,10 @@ impl Actions {
                             if matches!(&state.turn, Some(TurnAdmission::Started(id)) if id == turn_id) {
                                 return false;
                             }
-                            state.turn = Some(TurnAdmission::Rejected(turn_id.clone()));
+                            state.turn = Some(TurnAdmission::Rejected(
+                                turn_id.clone(),
+                                crate::startup::StartupCategory::rejection(message),
+                            ));
                             true
                         });
                     }
@@ -845,6 +846,7 @@ async fn run_actor(
     }
     if let Some(task) = state.history_task.take() {
         task.abort();
+        let _ = task.await;
     }
     commands.close();
     native.close();
@@ -860,6 +862,7 @@ async fn run_actor(
         .is_err()
     {
         writer.abort();
+        let _ = writer.await;
     }
     // Always terminate the whole group, including descendants retaining stdout/stderr.
     group.signal(libc::SIGTERM);
@@ -884,12 +887,14 @@ async fn run_actor(
         .await
         .or(status);
     reader.abort();
+    let _ = reader.await;
     let mut stderr_task = stderr_task;
     if timeout(Duration::from_millis(100), &mut stderr_task)
         .await
         .is_err()
     {
         stderr_task.abort();
+        let _ = stderr_task.await;
     }
     let code = status.and_then(crate::startup::exit_status_code);
     // Preserve the originating protocol/deadline error over the expected kill signal.
@@ -933,7 +938,7 @@ async fn run_actor(
     // Process cleanup completes even when the consumer has stopped. Preserve bounded tail
     // events in a separate delivery task so close() never waits for the event receiver.
     let pending_count = codec.pending_count();
-    if !state.outbox.is_empty() {
+    if !state.outbox.is_empty() && !events.is_closed() {
         let delivery_budget = spec.shutdown_timeout;
         tokio::spawn(async move {
             let _ = timeout(delivery_budget, async move {

@@ -9,6 +9,9 @@ pub(crate) const FD_LIMIT_HINT: &str = ": local file descriptor limit exhausted 
 pub(crate) struct StartupDiagnostic {
     pub correlation_id: String,
     pub provider: &'static str,
+    pub active_provider_processes: usize,
+    pub provider_process_limit: usize,
+    pub termination: &'static str,
     #[serde(flatten)]
     pub failure: StartupFailure,
 }
@@ -37,12 +40,18 @@ pub(super) async fn codec_failure(
     mut fallback: StartupFailure,
     elapsed: std::time::Duration,
 ) -> StartupFailure {
+    // Startup failed; there will be no driver to drain a final event batch.
+    // Keep the watch (submission identity) and the actor's exit report.
+    handle.events.close();
     if let Ok(report) = handle.close().await {
         // An explicit first-turn rejection was observed before close. A later
         // EOF is cleanup evidence, not the reason admission failed. Handshake
         // errors can still be generic wrappers around a real spawn or exit.
         let rejected = fallback.stage == StartupStage::FirstTurn
-            && fallback.category == StartupCategory::Protocol;
+            && matches!(
+                fallback.category,
+                StartupCategory::Protocol | StartupCategory::RateLimit | StartupCategory::Network
+            );
         if !rejected && let Some(failure) = report.startup_failure {
             return failure.with_elapsed(elapsed);
         }
@@ -65,14 +74,19 @@ impl ProviderRuns {
             _ => "",
         };
         failure.resource_context = Some(format!(
-            "process_limit={}; startup_limit={}; startup_timeout_s={}{cleanup}",
+            "process_limit={}; startup_limit={}; startup_timeout_s={}; startup_timeout_ms={}{cleanup}",
             self.inner.config.max_processes,
             self.inner
                 .config
                 .max_starting_processes
                 .min(self.inner.config.max_processes),
-            self.inner.config.startup_timeout.as_secs()
+            self.inner.config.startup_timeout.as_secs(),
+            self.inner.config.startup_timeout.as_millis()
         ));
+        // A reserved process permit can include startup or cleanup, not just a live PID.
+        let provider_process_limit = self.inner.config.max_processes;
+        let active_provider_processes =
+            provider_process_limit.saturating_sub(self.inner.processes.available_permits());
         let diagnostic = StartupDiagnostic {
             correlation_id: uuid::Uuid::new_v4().to_string(),
             provider: match provider {
@@ -82,6 +96,9 @@ impl ProviderRuns {
                 "antigravity" => "antigravity",
                 _ => "unknown",
             },
+            active_provider_processes,
+            provider_process_limit,
+            termination: termination_label(failure.category, failure.exit_code),
             failure,
         };
         let mut message = format!(
@@ -124,5 +141,37 @@ impl ProviderRuns {
                 &error.message,
             ),
         )
+    }
+}
+
+fn termination_label(category: StartupCategory, exit_code: Option<i32>) -> &'static str {
+    match (category, exit_code) {
+        (_, Some(143)) => "sigterm_exit_143",
+        (_, Some(137)) => "sigkill_or_oom_exit_137",
+        (StartupCategory::Timeout, _) => "timeout_cancellation",
+        (_, Some(_)) => "process_exit",
+        (_, None) => "not_observed",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::termination_label;
+    use paseo_providers::startup::StartupCategory;
+
+    #[test]
+    fn timeout_diagnostics_distinguish_cancellation_sigterm_and_sigkill() {
+        assert_eq!(
+            termination_label(StartupCategory::Timeout, None),
+            "timeout_cancellation"
+        );
+        assert_eq!(
+            termination_label(StartupCategory::Timeout, Some(143)),
+            "sigterm_exit_143"
+        );
+        assert_eq!(
+            termination_label(StartupCategory::Timeout, Some(137)),
+            "sigkill_or_oom_exit_137"
+        );
     }
 }

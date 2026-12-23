@@ -399,7 +399,10 @@ async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     assert_eq!(response["type"], "agent.create.response", "{response}");
     (
         home,
-        DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone()),
+        DurableTimeline::new(
+            dispatcher.storage().snapshot(),
+            dispatcher.manager().clone(),
+        ),
     )
 }
 fn subscribe(ids: Value) -> Value {

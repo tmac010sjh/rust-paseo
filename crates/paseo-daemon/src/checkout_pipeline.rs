@@ -1,7 +1,9 @@
 //! Demand-owned canonical-worktree facts and a conditional directory sink.
 //! Status publication never waits for the registry's disk queue.
-use crate::git_execution::GitExecution;
-use paseo_storage::{BranchPatch, BranchPatchFence, JsonRegistry};
+use crate::{dispatch::WorkspaceRegistry, git_execution::GitExecution};
+#[cfg(test)]
+use paseo_storage::JsonRegistry;
+use paseo_storage::{BranchPatch, BranchPatchFence};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -17,7 +19,7 @@ const POLL: Duration = Duration::from_millis(500);
 pub struct CheckoutPipeline(Arc<Inner>);
 struct Inner {
     execution: GitExecution,
-    registry: JsonRegistry,
+    registry: WorkspaceRegistry,
     state: Mutex<State>,
     jobs: Arc<Semaphore>,
     wake: Notify,
@@ -80,10 +82,10 @@ impl Drop for CheckoutObservation {
 }
 
 impl CheckoutPipeline {
-    pub fn new(execution: GitExecution, registry: JsonRegistry) -> Self {
+    pub fn new(execution: GitExecution, registry: impl Into<WorkspaceRegistry>) -> Self {
         let pipeline = Self(Arc::new(Inner {
             execution,
-            registry,
+            registry: registry.into(),
             state: Mutex::new(State::default()),
             jobs: Arc::new(Semaphore::new(TARGET_LIMIT)),
             wake: Notify::new(),

@@ -67,7 +67,10 @@ async fn seed() -> (tempfile::TempDir, tempfile::TempDir, Storage) {
 }
 async fn writer(home: &Path) -> (Arc<SessionDispatcher>, DurableTimeline) {
     let dispatcher = SessionDispatcher::open(home).await.unwrap();
-    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let timeline = DurableTimeline::new(
+        dispatcher.storage().snapshot(),
+        dispatcher.manager().clone(),
+    );
     (dispatcher, timeline)
 }
 async fn switch(timeline: &DurableTimeline, command: SwitchCommand) -> Result<Value> {

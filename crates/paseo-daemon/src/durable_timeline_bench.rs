@@ -13,7 +13,7 @@ async fn timeline_mixed_load_benchmark() {
     let response = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":id,"config":{"provider":"pi","cwd":home.path()}})).await;
     assert_eq!(response["type"], "agent.create.response");
     let timeline = Arc::new(DurableTimeline::new(
-        dispatcher.storage().clone(),
+        dispatcher.storage().snapshot(),
         dispatcher.manager().clone(),
     ));
     timeline.publish(id, event(0, 0)).await.unwrap();

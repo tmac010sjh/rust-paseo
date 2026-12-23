@@ -122,7 +122,13 @@ async fn interleaved_frames_are_correlated_and_wait_errors_remain_outcome_data()
 
 #[tokio::test]
 async fn lost_mutation_is_not_retried_and_missing_response_has_a_deadline() {
-    for close in [true, false] {
+    #[derive(Clone, Copy)]
+    enum End {
+        Close,
+        Disconnect,
+        Timeout,
+    }
+    for end in [End::Close, End::Disconnect, End::Timeout] {
         let home = tempfile::tempdir().unwrap();
         let (listener, target) = peer().await;
         let server = tokio::spawn(async move {
@@ -131,10 +137,10 @@ async fn lost_mutation_is_not_retried_and_missing_response_has_a_deadline() {
             ws.next().await.unwrap().unwrap();
             ws.send(Message::text(json!({"type":"session","message":{"type":"status","payload":{"status":"server_info"}}}).to_string())).await.unwrap();
             ws.next().await.unwrap().unwrap();
-            if close {
-                ws.close(None).await.unwrap();
-            } else {
-                tokio::time::sleep(Duration::from_millis(100)).await;
+            match end {
+                End::Close => ws.close(None).await.unwrap(),
+                End::Disconnect => drop(ws),
+                End::Timeout => tokio::time::sleep(Duration::from_millis(100)).await,
             }
             assert!(
                 tokio::time::timeout(Duration::from_millis(20), listener.accept())
@@ -153,10 +159,9 @@ async fn lost_mutation_is_not_retried_and_missing_response_has_a_deadline() {
             .unwrap_err();
         assert_eq!(
             error.code,
-            if close {
-                "DAEMON_CONNECTION_LOST"
-            } else {
-                "DAEMON_REQUEST_TIMEOUT"
+            match end {
+                End::Close | End::Disconnect => "DAEMON_CONNECTION_LOST",
+                End::Timeout => "DAEMON_REQUEST_TIMEOUT",
             }
         );
         assert!(error.message.contains("outcome may be unknown"));

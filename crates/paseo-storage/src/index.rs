@@ -77,6 +77,20 @@ impl<T> ShardedIndex<T> {
     }
 }
 
+impl<T> ShardedIndex<Weak<T>> {
+    /// Caller serializes creation for a given key. Prune dead entries locally,
+    /// without holding any shard guard across file access.
+    pub fn insert_weak(&self, key: String, value: &Arc<T>) {
+        let mut shard = self.shards[self.shard(&key)]
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        if shard.len() >= 64 {
+            shard.retain(|_, item| item.strong_count() > 0);
+        }
+        shard.insert(key, Arc::new(Arc::downgrade(value)));
+    }
+}
+
 /// Weak entries are reclaimed; a daemon processing many short-lived IDs does not
 /// retain one mutex per historical request. The same live key always gets one lock.
 #[derive(Default)]

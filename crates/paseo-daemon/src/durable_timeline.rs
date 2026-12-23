@@ -8,7 +8,7 @@ use std::{
 
 use paseo_storage::{Storage, TimelineEntry, TimelineRow};
 use serde_json::{Value, json};
-use tokio::sync::{Semaphore, broadcast, mpsc, oneshot};
+use tokio::sync::{Semaphore, broadcast, mpsc, oneshot, watch};
 use uuid::Uuid;
 
 use crate::{
@@ -202,7 +202,7 @@ impl State {
 
     fn unload(&mut self) {
         // Even an invalidated projection can still hold its previous manifest.
-        // The command sender is intentionally cached, so reaching this path is
+        // The active sender is intentionally cached, so reaching this path is
         // the only normal way to release the snapshot's pinned JSONL file.
         self.writer = None;
         self.last_commit = None;
@@ -388,10 +388,18 @@ struct WriterCache {
     max_age: Duration,
 }
 
+// Only active agents pin their writer. A draining generation stays visible
+// until the writer has handled all admitted commands and dropped its files.
+struct WriterSlot {
+    pin: Option<mpsc::Sender<Command>>,
+    lifetime: Option<watch::Receiver<()>>,
+    stopped: watch::Receiver<()>,
+}
+
 pub(crate) struct DurableTimeline {
     storage: Storage,
     manager: Arc<AgentManager>,
-    cells: ShardedIndex<String, mpsc::Sender<Command>>,
+    cells: Arc<ShardedIndex<String, WriterSlot>>,
     readers: Arc<Semaphore>,
     cache: WriterCache,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
@@ -443,7 +451,7 @@ impl DurableTimeline {
         Self {
             storage,
             manager,
-            cells: ShardedIndex::new(32),
+            cells: Arc::new(ShardedIndex::new(32)),
             readers: Arc::new(Semaphore::new(if cfg!(test) {
                 2
             } else {
@@ -470,33 +478,115 @@ impl DurableTimeline {
         timeline
     }
 
-    async fn cell(&self, id: &str) -> Result<mpsc::Sender<Command>> {
-        if self.storage.agents.get(id).is_none() {
-            return Err(DispatchError::not_found("Agent not found"));
-        }
-        Ok(self
+    pub(crate) async fn retire(&self, id: &str) {
+        let stopped = self
             .cells
             .write(&id.to_owned(), |shard| {
-                shard
-                    .entry(id.to_owned())
-                    .or_insert_with(|| {
-                        let (tx, rx) = mpsc::channel(COMMANDS);
-                        let mut state = State::new(self.owner.clone());
-                        state.child_updates = Some(self.child_updates.clone());
-                        tokio::spawn(run_writer(
-                            self.storage.clone(),
-                            self.manager.clone(),
-                            id.to_owned(),
-                            rx,
-                            state,
-                            self.failure_log.clone(),
-                            self.cache.clone(),
-                        ));
-                        tx
-                    })
-                    .clone()
+                let slot = shard.get_mut(id)?;
+                slot.lifetime.as_ref()?;
+                slot.pin.take();
+                Some(slot.stopped.clone())
             })
-            .await)
+            .await;
+        if let Some(mut stopped) = stopped {
+            let _ = stopped.changed().await;
+        }
+    }
+
+    async fn cell(&self, id: &str) -> Result<mpsc::Sender<Command>> {
+        let id = id.to_owned();
+        loop {
+            let access = self
+                .cells
+                .write(&id, |shard| {
+                    let (record, active) = self
+                        .storage
+                        .agents
+                        .subscribe_active(&id)
+                        .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+                    if let Some(slot) = shard.get_mut(&id)
+                        && slot.stopped.has_changed().is_ok()
+                    {
+                        if record.archived_at.is_none()
+                            && slot
+                                .lifetime
+                                .as_ref()
+                                .zip(active.as_ref())
+                                .is_some_and(|(old, new)| old.same_channel(new))
+                            && let Some(sender) = &slot.pin
+                        {
+                            return Ok::<_, DispatchError>(Ok(sender.clone()));
+                        }
+                        // Never let a new reader re-pin a draining writer. Archived
+                        // reads are one-shot, with a stable epoch across requests.
+                        slot.pin.take();
+                        return Ok(Err(slot.stopped.clone()));
+                    }
+
+                    let (tx, rx) = mpsc::channel(COMMANDS);
+                    let mut state = State::new(self.owner.clone());
+                    if let Some(archived_at) = &record.archived_at {
+                        state.epoch = paseo_storage::request_fingerprint(&json!([
+                            id,
+                            record.created_at,
+                            archived_at
+                        ]));
+                    }
+                    state.child_updates = Some(self.child_updates.clone());
+                    let (done, stopped) = watch::channel(());
+                    shard.insert(
+                        id.clone(),
+                        WriterSlot {
+                            pin: active.as_ref().map(|_| tx.clone()),
+                            lifetime: active.clone(),
+                            stopped,
+                        },
+                    );
+                    let writer = run_writer(
+                        self.storage.clone(),
+                        self.manager.clone(),
+                        id.clone(),
+                        rx,
+                        state,
+                        self.failure_log.clone(),
+                        self.cache.clone(),
+                    );
+                    let cells = Arc::downgrade(&self.cells);
+                    let key = id.clone();
+                    tokio::spawn(async move {
+                        tokio::pin!(writer);
+                        if let Some(mut active) = active {
+                            tokio::select! {
+                                () = &mut writer => (),
+                                _ = active.changed() => {
+                                    if let Some(cells) = cells.upgrade() {
+                                        cells.write(&key, |shard| {
+                                            if let Some(slot) = shard.get_mut(&key) {
+                                                slot.pin.take();
+                                            }
+                                        }).await;
+                                    }
+                                    writer.await;
+                                }
+                            }
+                        } else {
+                            writer.await;
+                        }
+                        if let Some(cells) = cells.upgrade() {
+                            cells.write(&key, |shard| shard.remove(&key)).await;
+                        }
+                        drop(done);
+                    });
+                    Ok(Ok(tx))
+                })
+                .await?;
+            match access {
+                Ok(sender) => return Ok(sender),
+                Err(mut stopped) => {
+                    let _ = stopped.changed().await;
+                }
+            }
+        }
     }
 
     async fn request<T>(

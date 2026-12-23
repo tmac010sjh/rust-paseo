@@ -6,6 +6,10 @@ use crate::dispatch::SessionDispatcher;
 use std::time::Duration;
 use tokio::time::timeout;
 
+#[cfg(target_os = "linux")]
+#[path = "timeline_fd_tests.rs"]
+mod fd_tests;
+
 async fn begin_active_turn(timeline: &DurableTimeline) -> RunToken {
     let user = json!({
         "type":"timeline", "provider":"pi", "turnId":"active",
@@ -146,7 +150,10 @@ pub(super) async fn fixture() -> (tempfile::TempDir, DurableTimeline) {
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
     let response = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","agentId":AGENT,"config":{"provider":"pi","cwd":cwd.path()}})).await;
     assert_eq!(response["type"], "agent.create.response", "{response}");
-    let timeline = DurableTimeline::new(dispatcher.storage().clone(), dispatcher.manager().clone());
+    let timeline = DurableTimeline::new(
+        dispatcher.storage().snapshot(),
+        dispatcher.manager().clone(),
+    );
     (home, timeline)
 }
 pub(super) fn event(text: &str) -> Value {
@@ -192,7 +199,7 @@ async fn idle_timeline_writers_release_pinned_file_descriptors_and_reload_histor
     let cwd = tempfile::tempdir().unwrap();
     let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
     let timeline = Arc::new(DurableTimeline::with_idle_unload(
-        dispatcher.storage().clone(),
+        dispatcher.storage().snapshot(),
         dispatcher.manager().clone(),
         Duration::from_millis(100),
     ));

@@ -979,6 +979,17 @@ async fn startup_admission_deadline_reports_queue_pressure() {
         let row = fixture.log_for(correlation).await;
         assert_eq!(row["provider"], "pi");
         assert_eq!(row["category"], "timeout");
+        let context = row["resource_context"].as_str().unwrap();
+        assert!(context.split("; ").any(|v| v == "startup_timeout_s=0"));
+        assert!(context.split("; ").any(|v| v == "startup_timeout_ms=150"));
+        assert_eq!(row["provider_process_limit"], 4);
+        assert!((1..=4).contains(&row["active_provider_processes"].as_u64().unwrap()));
+        let termination = match row["exit_code"].as_i64() {
+            Some(143) => "sigterm_exit_143",
+            Some(137) => "sigkill_or_oom_exit_137",
+            _ => "timeout_cancellation",
+        };
+        assert_eq!(row["termination"], termination);
         assert!(
             (140..5_000).contains(&row["elapsed_ms"].as_u64().unwrap()),
             "{row}"
@@ -987,12 +998,7 @@ async fn startup_admission_deadline_reports_queue_pressure() {
         if row["stage"] == "startup_queue" {
             queued += 1;
             assert_eq!(row["cause"], "provider startup queue admission timed out");
-            assert!(
-                row["resource_context"]
-                    .as_str()
-                    .unwrap()
-                    .contains("startup_limit=1")
-            );
+            assert!(context.contains("startup_limit=1"));
         } else {
             assert_eq!(row["stage"], "handshake", "{row}");
         }
@@ -1162,6 +1168,81 @@ async fn startup_first_turn_exit_is_correlated_and_reaped() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_first_turn_timeout_keeps_stderr_and_recovers() {
     exercise("turn-timeout", "timeout").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_turn_timeout_reaps_claude_before_blocked_prompt_confirmation() {
+    let mut fixture = Fixture::with_limits(1, 1, Duration::from_secs(2)).await;
+    let home = fixture.home.path().to_owned();
+    tokio::fs::write(home.join("fault"), "turn-timeout")
+        .await
+        .unwrap();
+    let request = fixture.create_request("claude", true);
+    let agent = request["agentId"].as_str().unwrap().to_owned();
+    let lock_path = home.join(format!("timelines/{agent}.txn.lock"));
+    let hold_confirmation = async {
+        // The fixture forks only after receiving the first native user frame.
+        let pids = timeout(Duration::from_secs(5), async {
+            loop {
+                let log = tokio::fs::read_to_string(home.join("peer.jsonl"))
+                    .await
+                    .unwrap_or_default();
+                let pids: Vec<_> = log
+                    .lines()
+                    .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                    .filter(|row| matches!(row["kind"].as_str(), Some("spawn" | "descendant")))
+                    .map(|row| row["pid"].as_u64().unwrap())
+                    .collect();
+                if pids.len() == 2 {
+                    break pids;
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Claude did not receive the prompt");
+        let lock = std::fs::File::open(lock_path).unwrap();
+        lock.try_lock()
+            .expect("prompt transaction must not have started yet");
+        timeout(Duration::from_secs(5), async {
+            while pids
+                .iter()
+                .any(|pid| Path::new(&format!("/proc/{pid}")).exists())
+            {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("provider cleanup blocked on the prompt identity transaction");
+        lock
+    };
+    let response = {
+        let call = fixture.call(request);
+        tokio::pin!(call);
+        let lock = tokio::select! {
+            _ = &mut call => panic!("startup completed before observing cleanup"),
+            lock = hold_confirmation => lock,
+        };
+        assert!(
+            timeout(Duration::from_millis(100), &mut call)
+                .await
+                .is_err()
+        );
+        drop(lock);
+        call.await
+    };
+    check_failure(&fixture, &response, "claude", "timeout", "turn-timeout").await;
+    tokio::fs::write(home.join("fault"), "normal")
+        .await
+        .unwrap();
+    let retry = fixture
+        .call(
+            json!({"type":"send_agent_message_request","requestId":"after-stall",
+        "agentId":agent,"text":"offline recovery"}),
+        )
+        .await;
+    assert_eq!(retry["payload"]["accepted"], true, "{retry}");
+    fixture.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

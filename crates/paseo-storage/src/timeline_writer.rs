@@ -27,6 +27,7 @@ mod tests;
 pub struct TimelineWriter {
     path: PathBuf,
     archives: Arc<crate::timeline_archive::ArchiveCache>,
+    readers: Arc<crate::timeline_retirement::HotReaders>,
     local: Arc<Mutex<()>>,
     files: Arc<Mutex<Option<WriterFiles>>>,
 }
@@ -103,6 +104,7 @@ impl TimelineStore {
         Ok(TimelineWriter {
             path: self.directory.join(format!("{agent_id}.jsonl")),
             archives: self.archives.clone(),
+            readers: self.readers.clone(),
             local: self.locks.get(agent_id),
             files: self.writers.get(agent_id),
         })
@@ -155,6 +157,7 @@ impl TimelineWriter {
         let local = self.local.clone().lock_owned().await;
         let mut files = self.files.clone().lock_owned().await;
         let path = self.path.clone();
+        let readers = self.readers.clone();
         let archives = self.archives.clone();
         blocking(move || {
             let _local = local;
@@ -174,6 +177,7 @@ impl TimelineWriter {
             let result = files.append(
                 &path,
                 &archives,
+                &readers,
                 entries,
                 expected_head,
                 expected_generation,
@@ -189,11 +193,31 @@ impl TimelineWriter {
     }
 }
 
+fn encode_batch(head: u64, entries: Vec<TimelineEntry>) -> Result<(Vec<TimelineRow>, Vec<u8>)> {
+    let batch_len = entries.len();
+    let mut rows = Vec::with_capacity(batch_len);
+    let mut bytes = Vec::new();
+    for (offset, entry) in entries.into_iter().enumerate() {
+        let seq = head
+            .checked_add(offset as u64 + 1)
+            .filter(|seq| *seq <= 9_007_199_254_740_991)
+            .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
+        let row = TimelineRow { seq, entry };
+        bytes.extend_from_slice(&row_bytes(&row)?);
+        if bytes.len() > BATCH_BYTES && batch_len > 1 {
+            return Err(StorageError::Invalid("timeline batch exceeds 1 MiB"));
+        }
+        rows.push(row);
+    }
+    Ok((rows, bytes))
+}
+
 impl WriterFiles {
     fn append(
         &mut self,
         path: &Path,
         archives: &crate::timeline_archive::ArchiveCache,
+        readers: &crate::timeline_retirement::HotReaders,
         entries: Vec<TimelineEntry>,
         expected_head: Option<u64>,
         expected_generation: Option<u64>,
@@ -203,6 +227,8 @@ impl WriterFiles {
         crate::timeline_archive::trim::recover(path)?;
         let control = Stamp::at(&path.with_extension("control.json"))?;
         let source = Stamp::at(path)?;
+        let mut entries = entries;
+        let mut encoded = None;
         if !self.cached.as_ref().is_some_and(|cached| {
             Some(&cached.source) == source.as_ref()
                 && cached.control == control
@@ -238,14 +264,21 @@ impl WriterFiles {
             // recover may acquire the history lock itself for marker redo, so
             // it must precede acquiring our persistent history descriptor lock.
             let control = crate::timeline_control::recover(path)?;
+            // Preflight an absent source before creating a JSONL directory
+            // entry. Never unlink after a potentially ambiguous write.
+            if source.is_none() && !path.try_exists()? {
+                let head = crate::timeline_retirement::logical_head(&control, 0)?;
+                encoded = Some(encode_batch(head, std::mem::take(&mut entries))?);
+            }
             let file = open_history(path)?;
             let _history = Exclusive::lock(&file)?;
-            let snapshot = crate::timeline_retirement::build_snapshot(
+            let mut snapshot = crate::timeline_retirement::build_snapshot(
                 path,
                 control,
                 Some(File::open(path)?),
                 archive,
             )?;
+            snapshot.share_hot(readers)?;
             let index = crate::timeline_index::ensure(path, &file)?.0;
             let source = Stamp::of(&file.metadata()?);
             let control = Stamp::at(&path.with_extension("control.json"))?;
@@ -287,21 +320,15 @@ impl WriterFiles {
         {
             return Err(StorageError::Invalid("timeline head changed before append"));
         }
-        let batch_len = entries.len();
-        let mut rows = Vec::with_capacity(batch_len);
-        let mut bytes = Vec::new();
-        for (offset, entry) in entries.into_iter().enumerate() {
-            let seq = head
-                .checked_add(offset as u64 + 1)
-                .filter(|seq| *seq <= 9_007_199_254_740_991)
-                .ok_or(StorageError::Invalid("timeline sequence overflow"))?;
-            let row = TimelineRow { seq, entry };
-            bytes.extend_from_slice(&row_bytes(&row)?);
-            if bytes.len() > BATCH_BYTES && batch_len > 1 {
-                return Err(StorageError::Invalid("timeline batch exceeds 1 MiB"));
+        let (rows, bytes) = match encoded {
+            Some((rows, bytes)) if rows[0].seq - 1 == head => (rows, bytes),
+            Some(_) => {
+                return Err(StorageError::Invalid(
+                    "timeline changed before first append",
+                ));
             }
-            rows.push(row);
-        }
+            None => encode_batch(head, entries)?,
+        };
         let complete_len = cached.snapshot.complete_len;
         let mut file = &cached.file;
         if cached.source.len != complete_len {

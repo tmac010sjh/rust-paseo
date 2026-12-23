@@ -417,7 +417,11 @@ pub async fn execute(
         Command::Run(a) => a.output_schema.as_deref().map(Schema::load).transpose()?,
         _ => None,
     };
-    let mut client = Client::connect(&target, auth_home).await?;
+    let mut client = if matches!(&command, Command::Inspect(_)) {
+        Client::connect_inspect(&target, auth_home).await?
+    } else {
+        Client::connect(&target, auth_home).await?
+    };
     match command {
         Command::Ls(a) => {
             let mut request = model::list_fetch_options(&a)?;
@@ -454,8 +458,24 @@ pub async fn execute(
             )
         }
         Command::Inspect(a) => {
-            let agent = agent(&mut client, &a.id).await?;
-            data_output(model::inspect_summary(&agent), vec![agent.id], &[], &global)
+            // Inspect is read-only, so it is safe to reconnect and replay once if
+            // a daemon restart races the initial handshake or the inspect RPC.
+            let snapshot = match agent(&mut client, &a.id).await {
+                Err(_)
+                    if matches!(target, DaemonTarget::Local { .. })
+                        && client.request_interrupted =>
+                {
+                    client = Client::connect_inspect(&target, auth_home).await?;
+                    agent(&mut client, &a.id).await?
+                }
+                result => result?,
+            };
+            data_output(
+                model::inspect_summary(&snapshot),
+                vec![snapshot.id],
+                &[],
+                &global,
+            )
         }
         Command::Run(a) => run(&mut client, &a, schema.as_ref(), &global).await,
         Command::Send(a) => {

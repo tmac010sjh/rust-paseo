@@ -74,7 +74,15 @@ with open("argv.json", "w") as log:
 with open("pid", "w") as log:
     log.write(str(os.getpid()))
 
-if SCENARIO == "silent":
+if SCENARIO == "silent_descendant":
+    child = subprocess.Popen([sys.executable, "-c", "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)"])
+    with open("descendant", "w") as log:
+        log.write(str(child.pid))
+    def ignore_term(_signal, _frame):
+        with open("term", "w") as marker:
+            marker.write("cleanup started")
+    signal.signal(signal.SIGTERM, ignore_term)
+if SCENARIO in ("silent", "silent_descendant"):
     wait()
 if SCENARIO == "malformed":
     os.write(1, b"not JSON\n")

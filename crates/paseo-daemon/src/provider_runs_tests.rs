@@ -129,11 +129,11 @@ impl Fixture {
             .await;
         assert_eq!(created["type"], "agent.create.response", "{created}");
         let timeline = Arc::new(DurableTimeline::new(
-            dispatcher.storage().clone(),
+            dispatcher.storage().snapshot(),
             dispatcher.manager().clone(),
         ));
         let runs = ProviderRuns::new(
-            dispatcher.storage().clone(),
+            dispatcher.storage().snapshot(),
             timeline,
             Arc::new(ResourceLocks::default()),
             config,
@@ -1373,9 +1373,9 @@ async fn active_run_close_deadline_is_clamped_below_the_cli_budget() {
     let mut slow = fixture.runs.inner.config.clone();
     slow.shutdown_timeout = Duration::from_secs(600);
     let slow_runs = ProviderRuns::new(
-        fixture.dispatcher.storage().clone(),
+        fixture.dispatcher.storage().snapshot(),
         Arc::new(DurableTimeline::new(
-            fixture.dispatcher.storage().clone(),
+            fixture.dispatcher.storage().snapshot(),
             fixture.dispatcher.manager().clone(),
         )),
         Arc::new(ResourceLocks::default()),

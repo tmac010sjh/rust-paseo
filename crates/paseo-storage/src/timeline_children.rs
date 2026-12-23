@@ -422,7 +422,7 @@ pub(super) fn prepare(
     }
     let mut temp = tempfile::Builder::new()
         .prefix(".paseo-children-")
-        .tempfile_in(parent_dir)?;
+        .make_in(parent_dir, crate::atomic::create_private_file)?;
     temp.write_all(&bytes)?;
     temp.as_file().sync_all()?;
     #[cfg(test)]

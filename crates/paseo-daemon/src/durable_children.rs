@@ -22,9 +22,9 @@ impl DurableTimeline {
 
     /// Only loaded writers' current process observations contribute; disk does not imply activity.
     pub(crate) async fn child_activity(&self) -> Result<Vec<Value>> {
-        let writers = self.cells.collect(Clone::clone).await;
+        let writers = self.cells.collect(|slot| slot.pin.clone()).await;
         let mut activity = Vec::new();
-        for writer in writers {
+        for writer in writers.into_iter().flatten() {
             let (tx, rx) = oneshot::channel();
             writer
                 .send(Command::ChildActivity(tx))
