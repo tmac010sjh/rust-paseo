@@ -1,6 +1,6 @@
 //! Ownership regressions use real domain producers and the same release fence as RPC.
 use super::*;
-use crate::transport::SessionFrame;
+use crate::transport::{SessionFrame, SessionOutputReceiver};
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -13,7 +13,7 @@ fn value(frame: SessionFrame) -> Value {
         SessionFrame::Binary(_) => panic!("expected JSON or timeline"),
     }
 }
-async fn recv(rx: &mut tokio::sync::mpsc::Receiver<SessionFrame>) -> Value {
+async fn recv(rx: &mut SessionOutputReceiver) -> Value {
     value(
         timeout(Duration::from_secs(5), rx.recv())
             .await

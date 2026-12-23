@@ -183,9 +183,9 @@ async fn failed_restore_keeps_old_stream_and_slot_wrap_unsubscribe_shutdown_fenc
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn paced_replay_unsubscribe_releases_blocked_reservation_and_fences_old_owner() {
     let (_home, service, terminal) = fixture().await;
-    let (output, mut rx) = SessionOutput::channel(4);
+    let (output, mut rx) = SessionOutput::channel(8);
     let stop = watch::channel(false).0;
-    let streams = TerminalStreams::new(output, stop.clone(), true);
+    let streams = TerminalStreams::new(output.clone(), stop.clone(), true);
     streams
         .subscribe(&service, &request(&terminal.id))
         .await
@@ -196,6 +196,13 @@ async fn paced_replay_unsubscribe_releases_blocked_reservation_and_fences_old_ow
         .as_str()
         .unwrap()
         .to_owned();
+    // Keep four control frames queued (the ACK was already read) so the replay
+    // fills exactly its four realtime lane slots and then waits for the lane.
+    // This checks cancellation while backpressured without letting streaming
+    // consume the control lane or tripping the overload close.
+    for _ in 0..4 {
+        output.try_send(json!({"type":"control"})).unwrap();
+    }
     // Deliberately leave the synthetic replay out of the registration's task:
     // unsubscribe cannot abort it, so the ownership check must release its
     // pending permit and prevent a late frame after the new acknowledgement.
@@ -208,7 +215,7 @@ async fn paced_replay_unsubscribe_releases_blocked_reservation_and_fences_old_ow
     let replay_task =
         tokio::spawn(async move { task_streams.replay(slot, &task_owner, replay).await });
     timeout(Duration::from_secs(5), async {
-        while rx.len() < 4 {
+        while rx.len() < 8 {
             tokio::task::yield_now().await;
         }
     })

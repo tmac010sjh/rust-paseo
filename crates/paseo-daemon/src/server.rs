@@ -484,6 +484,7 @@ async fn serve_session(
             _ = stopping.changed() => break,
             _ = stream_stopping.changed() => break,
             _ = session.outbound.closed() => break,
+            _ = session.outbound.wait_overloaded() => break,
             Some(_) = ordered_requests.join_next() => break,
             Some(result) = binary_requests.join_next(), if !binary_requests.is_empty() => {
                 if !matches!(result, Ok(Ok(Ok(())))) { break; }

@@ -178,10 +178,10 @@ async fn shutdown_cancels_a_queued_encode_and_drops_partial_inbound_state() {
         .await
         .unwrap()
         .unwrap();
-    let capacity = session.outbound.0.capacity();
+    let capacity = session.outbound.capacity();
     session.outbound.try_send_binary(vec![1; 8192]).unwrap();
     timeout(WAIT, async {
-        while session.outbound.0.capacity() != capacity {
+        while session.outbound.capacity() != capacity {
             tokio::task::yield_now().await;
         }
     })

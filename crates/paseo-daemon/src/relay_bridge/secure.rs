@@ -169,6 +169,7 @@ impl RelayDataHandler for SecureRelayHandler {
         let (binary, binary_inbound) = mpsc::channel(self.config.channel_capacity.get());
         let (outbound, mut responses) = SessionOutput::channel(self.config.channel_capacity.get());
         let (revocation, mut revoked) = tokio::sync::watch::channel(None);
+        let mut overloaded = responses.overload_signal();
         if self
             .sessions
             .try_send(LocalSession {
@@ -198,6 +199,15 @@ impl RelayDataHandler for SecureRelayHandler {
             tokio::select! {
                 biased;
                 changed = revoked.changed() => if changed.is_err() { break; },
+                true = crate::transport::overload_latched(&mut overloaded) => {
+                    let _ = channel
+                        .close(
+                            crate::transport::OVERLOAD_CLOSE_CODE,
+                            crate::transport::OVERLOAD_CLOSE_REASON,
+                        )
+                        .await;
+                    return;
+                }
                 _ = requests.closed() => break,
                 response = responses.recv() => {
                     let Some(response) = response else { break; };
@@ -208,7 +218,7 @@ impl RelayDataHandler for SecureRelayHandler {
                     }
                     let Ok(frames) = framing.encode(response).await else { break; };
                     for frame in frames {
-                        if revoked.has_changed().unwrap_or(true) || requests.is_closed() { break; }
+                        if revoked.has_changed().unwrap_or(true) || requests.is_closed() || *overloaded.borrow() { break; }
                         let kind = match frame {
                             AppFrame::Text(_) => FrameKind::Text,
                             AppFrame::Binary(_) => FrameKind::Binary,
@@ -216,11 +226,30 @@ impl RelayDataHandler for SecureRelayHandler {
                         if channel.endpoint().outbound_wire_byte_length_for(kind, frame.as_bytes().len()) > self.max_wire_bytes as u64 {
                             break 'connection;
                         }
-                        let sent = match frame {
-                            AppFrame::Text(text) => channel.send_text(&text).await,
-                            AppFrame::Binary(bytes) => channel.send(&Frame::binary(bytes)).await,
+                        let send = async {
+                            match frame {
+                                AppFrame::Text(text) => channel.send_text(&text).await,
+                                AppFrame::Binary(bytes) => channel.send(&Frame::binary(bytes)).await,
+                            }
                         };
-                        if sent.is_err() { break 'connection; }
+                        let sent = tokio::select! {
+                            biased;
+                            true = crate::transport::overload_latched(&mut overloaded) => None,
+                            sent = send => Some(sent),
+                        };
+                        match sent {
+                            None => {
+                                let _ = channel
+                                    .close(
+                                        crate::transport::OVERLOAD_CLOSE_CODE,
+                                        crate::transport::OVERLOAD_CLOSE_REASON,
+                                    )
+                                    .await;
+                                return;
+                            }
+                            Some(Ok(_)) => {}
+                            Some(Err(_)) => break 'connection,
+                        }
                     }
                 }
                 frame = channel.receive() => {

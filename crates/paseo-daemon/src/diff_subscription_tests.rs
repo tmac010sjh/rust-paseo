@@ -1,5 +1,5 @@
 use super::*;
-use crate::transport::SessionFrame;
+use crate::transport::{SessionFrame, SessionOutputReceiver};
 use paseo_git::GitService;
 use serde_json::json;
 use std::{os::unix::fs::PermissionsExt, path::Path};
@@ -31,7 +31,7 @@ async fn service() -> GitService {
 fn request(root: &Path) -> Value {
     json!({"type":"subscribe_checkout_diff_request","requestId":"initial","subscriptionId":"slot","cwd":root,"compare":{"mode":"uncommitted"}})
 }
-async fn receive(rx: &mut tokio::sync::mpsc::Receiver<SessionFrame>) -> Value {
+async fn receive(rx: &mut SessionOutputReceiver) -> Value {
     match timeout(WAIT, rx.recv()).await.unwrap().unwrap() {
         SessionFrame::Json(value) => value,
         SessionFrame::Binary(_) | SessionFrame::Stream(_) => panic!("diff updates are JSON"),

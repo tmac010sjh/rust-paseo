@@ -30,7 +30,7 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream, UnixListener, UnixStream},
-    sync::{Semaphore, mpsc, watch},
+    sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch},
     task::{JoinHandle, JoinSet},
     time::timeout,
 };
@@ -70,6 +70,14 @@ impl Default for LocalTransportConfig {
     }
 }
 
+/// Maximum estimated resident payload bytes in one session's outbound queue.
+/// The channel frame count and streaming lane reserve impose independent limits.
+pub(crate) const SESSION_QUEUE_BYTE_BUDGET: usize = 4 * 1024 * 1024;
+/// Reserve one maximum-sized projected response for request/control traffic.
+pub(crate) const SESSION_QUEUE_CONTROL_BYTE_RESERVE: usize =
+    paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES;
+const SESSION_QUEUE_CONTROL_FRAME_RESERVE: usize = 4;
+
 /// Ordered application output. JSON and binary frames share one bounded FIFO.
 #[derive(Debug)]
 pub enum SessionFrame {
@@ -78,49 +86,390 @@ pub enum SessionFrame {
     Binary(Vec<u8>),
 }
 
-#[derive(Clone)]
-pub struct SessionOutput(mpsc::Sender<SessionFrame>);
-
-impl SessionOutput {
-    pub(crate) fn channel(capacity: usize) -> (Self, mpsc::Receiver<SessionFrame>) {
-        let (sender, receiver) = mpsc::channel(capacity);
-        (Self(sender), receiver)
+impl SessionFrame {
+    fn estimated_bytes(&self) -> usize {
+        match self {
+            Self::Json(value) => json_encoded_size(value),
+            Self::Stream(stream) => stream
+                .capsule
+                .encoded_len(&stream.subscription)
+                .unwrap_or(usize::MAX),
+            Self::Binary(bytes) => bytes.len(),
+        }
     }
 
+    fn is_realtime_stream(&self) -> bool {
+        match self {
+            Self::Stream(_) | Self::Binary(_) => true,
+            Self::Json(value) => value["type"].as_str().is_some_and(|kind| {
+                // Request acknowledgements are control traffic even when a
+                // protocol namespace otherwise looks like a live event stream.
+                if kind.ends_with(".response") || kind.ends_with("_response") {
+                    return false;
+                }
+                kind == "agent_stream"
+                    || kind == "agent.timeline.replacement"
+                    || kind.ends_with("_update")
+                    || kind.ends_with(".update")
+                    || kind.starts_with("session.events.")
+            }),
+        }
+    }
+}
+
+/// A frame and its one-time accounting charge travel together through the
+/// channel. This avoids serializing JSON merely to release the queue budget.
+struct QueuedSessionFrame {
+    frame: SessionFrame,
+    _charge: QueueCharge,
+}
+
+/// The sole owner of an admitted frame's quota. Dropping a dequeued or
+/// discarded frame releases exactly the reservation it acquired: its bytes
+/// and, for realtime frames, one realtime lane slot.
+struct QueueCharge {
+    queued_bytes: Arc<std::sync::atomic::AtomicUsize>,
+    bytes: usize,
+    _stream_slot: Option<OwnedSemaphorePermit>,
+}
+
+impl QueueCharge {
+    /// Reserve `bytes` against `limit`; the charge then owns their release.
+    fn reserve(
+        queued_bytes: &Arc<std::sync::atomic::AtomicUsize>,
+        bytes: usize,
+        limit: usize,
+    ) -> Option<Self> {
+        reserve_queue_bytes(queued_bytes, bytes, limit).then(|| Self {
+            queued_bytes: queued_bytes.clone(),
+            bytes,
+            _stream_slot: None,
+        })
+    }
+}
+
+impl Drop for QueueCharge {
+    fn drop(&mut self) {
+        self.queued_bytes
+            .fetch_sub(self.bytes, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+fn byte_limit(realtime_stream: bool) -> usize {
+    if realtime_stream {
+        SESSION_QUEUE_BYTE_BUDGET - SESSION_QUEUE_CONTROL_BYTE_RESERVE
+    } else {
+        SESSION_QUEUE_BYTE_BUDGET
+    }
+}
+
+#[derive(Clone)]
+pub struct SessionOutput {
+    sender: mpsc::Sender<QueuedSessionFrame>,
+    queued_bytes: Arc<std::sync::atomic::AtomicUsize>,
+    /// Realtime frames may hold at most these channel slots; the rest stay
+    /// available to request responses and control acknowledgements.
+    stream_lane: Arc<Semaphore>,
+    #[cfg(test)]
+    stream_frame_limit: usize,
+    overloaded: watch::Sender<bool>,
+}
+
+/// Receiver paired with `SessionOutput`; dequeuing drops the quota charge
+/// before encoding or socket I/O, so slow writes cannot retain queue permits.
+pub(crate) struct SessionOutputReceiver {
+    receiver: mpsc::Receiver<QueuedSessionFrame>,
+    overloaded: watch::Receiver<bool>,
+}
+
+/// WebSocket close code sent when realtime output can no longer be admitted
+/// without a gap. RFC 6455 1013 ("Try Again Later") tells the client to
+/// reconnect and resynchronize from a fresh snapshot.
+pub(crate) const OVERLOAD_CLOSE_CODE: u16 = 1013;
+pub(crate) const OVERLOAD_CLOSE_REASON: &str = "Outbound queue overloaded";
+const WRITE_TIMEOUT_CLOSE_REASON: &str = "Outbound write timed out";
+
+impl SessionOutputReceiver {
+    /// Independent view of the latched overload flag. The socket writer selects
+    /// on it alongside `recv`, so it must not borrow the receiver itself.
+    pub(crate) fn overload_signal(&self) -> watch::Receiver<bool> {
+        self.overloaded.clone()
+    }
+
+    pub async fn recv(&mut self) -> Option<SessionFrame> {
+        let queued = self.receiver.recv().await?;
+        let QueuedSessionFrame { frame, _charge } = queued;
+        drop(_charge);
+        Some(frame)
+    }
+
+    #[cfg(test)]
+    pub fn try_recv(&mut self) -> Result<SessionFrame, mpsc::error::TryRecvError> {
+        let queued = self.receiver.try_recv()?;
+        let QueuedSessionFrame { frame, _charge } = queued;
+        drop(_charge);
+        Ok(frame)
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.receiver.len()
+    }
+}
+
+/// A paced producer's admission: one channel slot plus one realtime lane slot.
+/// Holding both before `send` lets a replay wait for a slow reader instead of
+/// overflowing the realtime lane and tearing the connection down.
+pub(crate) struct SessionOutputPermit {
+    permit: mpsc::OwnedPermit<QueuedSessionFrame>,
+    stream_slot: Option<OwnedSemaphorePermit>,
+    queued_bytes: Arc<std::sync::atomic::AtomicUsize>,
+    overloaded: watch::Sender<bool>,
+}
+
+impl SessionOutputPermit {
+    pub(crate) fn send(self, frame: SessionFrame) -> bool {
+        let realtime_stream = frame.is_realtime_stream();
+        let Some(mut charge) = QueueCharge::reserve(
+            &self.queued_bytes,
+            frame.estimated_bytes(),
+            byte_limit(realtime_stream),
+        ) else {
+            if realtime_stream {
+                self.overloaded.send_replace(true);
+            }
+            return false;
+        };
+        if realtime_stream {
+            // Producers that skipped the lane wait must not exceed it here.
+            let Some(slot) = self.stream_slot else {
+                self.overloaded.send_replace(true);
+                return false;
+            };
+            charge._stream_slot = Some(slot);
+        }
+        self.permit.send(QueuedSessionFrame {
+            frame,
+            _charge: charge,
+        });
+        true
+    }
+}
+
+/// Count exact JSON wire bytes without allocating a temporary serialized copy.
+fn json_encoded_size(value: &Value) -> usize {
+    struct Counter(usize);
+    impl std::io::Write for Counter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self
+                .0
+                .checked_add(bytes.len())
+                .ok_or_else(|| std::io::Error::other("encoded size overflow"))?;
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut counter = Counter(0);
+    serde_json::to_writer(&mut counter, value).map_or(usize::MAX, |_| counter.0)
+}
+
+fn reserve_queue_bytes(
+    queued: &std::sync::atomic::AtomicUsize,
+    bytes: usize,
+    limit: usize,
+) -> bool {
+    use std::sync::atomic::Ordering;
+    if bytes > limit {
+        return false;
+    }
+    let mut current = queued.load(Ordering::Relaxed);
+    loop {
+        let Some(next) = current.checked_add(bytes) else {
+            return false;
+        };
+        if next > limit {
+            return false;
+        }
+        match queued.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Relaxed) {
+            Ok(_) => return true,
+            Err(observed) => current = observed,
+        }
+    }
+}
+
+impl SessionOutput {
+    pub(crate) fn channel(capacity: usize) -> (Self, SessionOutputReceiver) {
+        let (sender, receiver) = mpsc::channel(capacity);
+        let (overloaded, overload_signal) = watch::channel(false);
+        let stream_frame_limit = capacity
+            .saturating_sub(SESSION_QUEUE_CONTROL_FRAME_RESERVE.min(capacity.saturating_sub(1)));
+        (
+            Self {
+                sender,
+                queued_bytes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                stream_lane: Arc::new(Semaphore::new(stream_frame_limit)),
+                #[cfg(test)]
+                stream_frame_limit,
+                overloaded,
+            },
+            SessionOutputReceiver {
+                receiver,
+                overloaded: overload_signal,
+            },
+        )
+    }
+
+    /// Wait for queue space like `mpsc::Sender::send`: realtime frames first
+    /// wait for their lane, so a waiting producer cannot starve control
+    /// output. Only the byte budget, which no dequeue wakes, fails fast.
     pub async fn send(&self, message: Value) -> Result<(), mpsc::error::SendError<SessionFrame>> {
-        self.0.send(SessionFrame::Json(message)).await
+        let frame = SessionFrame::Json(message);
+        let permit = match self.reserve_lane(frame.is_realtime_stream()).await {
+            Ok(permit) => permit,
+            Err(_) => return Err(mpsc::error::SendError(frame)),
+        };
+        let realtime_stream = frame.is_realtime_stream();
+        let Some(mut charge) = QueueCharge::reserve(
+            &self.queued_bytes,
+            frame.estimated_bytes(),
+            byte_limit(realtime_stream),
+        ) else {
+            if realtime_stream {
+                self.overloaded.send_replace(true);
+            }
+            return Err(mpsc::error::SendError(frame));
+        };
+        charge._stream_slot = permit.stream_slot;
+        permit.permit.send(QueuedSessionFrame {
+            frame,
+            _charge: charge,
+        });
+        Ok(())
     }
 
     pub fn try_send(&self, message: Value) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
-        self.0.try_send(SessionFrame::Json(message))
+        self.try_send_frame(SessionFrame::Json(message))
     }
 
     pub fn try_send_prepared(
         &self,
         stream: crate::stream_capsule::PreparedStream,
     ) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
-        self.0.try_send(SessionFrame::Stream(stream))
+        self.try_send_frame(SessionFrame::Stream(stream))
     }
 
     pub(crate) fn try_send_binary(
         &self,
         bytes: Vec<u8>,
     ) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
-        self.0.try_send(SessionFrame::Binary(bytes))
+        self.try_send_frame(SessionFrame::Binary(bytes))
     }
 
-    pub(crate) async fn reserve(
+    fn try_send_frame(
         &self,
-    ) -> Result<mpsc::OwnedPermit<SessionFrame>, mpsc::error::SendError<()>> {
-        self.0.clone().reserve_owned().await
+        frame: SessionFrame,
+    ) -> Result<(), mpsc::error::TrySendError<SessionFrame>> {
+        let realtime_stream = frame.is_realtime_stream();
+        let Some(mut charge) = QueueCharge::reserve(
+            &self.queued_bytes,
+            frame.estimated_bytes(),
+            byte_limit(realtime_stream),
+        ) else {
+            if realtime_stream {
+                self.overloaded.send_replace(true);
+            }
+            return Err(mpsc::error::TrySendError::Full(frame));
+        };
+        if realtime_stream {
+            let Ok(slot) = self.stream_lane.clone().try_acquire_owned() else {
+                self.overloaded.send_replace(true);
+                return Err(mpsc::error::TrySendError::Full(frame));
+            };
+            charge._stream_slot = Some(slot);
+        }
+        // On failure the returned item, and with it the charge, is dropped here.
+        self.sender
+            .try_send(QueuedSessionFrame {
+                frame,
+                _charge: charge,
+            })
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(QueuedSessionFrame { frame, .. }) => {
+                    if realtime_stream {
+                        self.overloaded.send_replace(true);
+                    }
+                    mpsc::error::TrySendError::Full(frame)
+                }
+                mpsc::error::TrySendError::Closed(QueuedSessionFrame { frame, .. }) => {
+                    mpsc::error::TrySendError::Closed(frame)
+                }
+            })
+    }
+
+    /// Wait for a realtime lane slot, then a channel slot. Both are released if
+    /// the caller drops the future or the permit, and the lane slot is freed by
+    /// dequeue or discard of the frame, so a stalled receiver paces the caller.
+    pub(crate) async fn reserve(&self) -> Result<SessionOutputPermit, mpsc::error::SendError<()>> {
+        self.reserve_lane(true).await
+    }
+
+    async fn reserve_lane(
+        &self,
+        realtime_stream: bool,
+    ) -> Result<SessionOutputPermit, mpsc::error::SendError<()>> {
+        let stream_slot = if realtime_stream {
+            Some(tokio::select! {
+                slot = self.stream_lane.clone().acquire_owned() => {
+                    slot.map_err(|_| mpsc::error::SendError(()))?
+                }
+                _ = self.sender.closed() => return Err(mpsc::error::SendError(())),
+            })
+        } else {
+            None
+        };
+        Ok(SessionOutputPermit {
+            permit: self.sender.clone().reserve_owned().await?,
+            stream_slot,
+            queued_bytes: self.queued_bytes.clone(),
+            overloaded: self.overloaded.clone(),
+        })
     }
 
     pub async fn closed(&self) {
-        self.0.closed().await;
+        self.sender.closed().await;
+    }
+
+    /// Wait until realtime output cannot be admitted without losing continuity.
+    /// The flag is latched so overloads occurring before this future is polled
+    /// still force the session actor to close and allow the client to resync.
+    pub(crate) async fn wait_overloaded(&self) {
+        let mut overloaded = self.overloaded.subscribe();
+        if *overloaded.borrow() {
+            return;
+        }
+        let _ = overloaded.changed().await;
     }
 
     pub fn is_closed(&self) -> bool {
-        self.0.is_closed()
+        self.sender.is_closed()
+    }
+
+    #[cfg(test)]
+    fn queued_bytes(&self) -> usize {
+        self.queued_bytes.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    fn queued_stream_frames(&self) -> usize {
+        self.stream_frame_limit - self.stream_lane.available_permits()
+    }
+
+    #[cfg(test)]
+    fn capacity(&self) -> usize {
+        self.sender.capacity()
     }
 }
 
@@ -590,6 +939,7 @@ async fn connection<S>(
     let (binary_tx, binary_inbound) = mpsc::channel(config.channel_capacity.get());
     let (outbound, mut response_rx) = SessionOutput::channel(config.channel_capacity.get());
     let (revocation, mut revoked) = watch::channel(None);
+    let mut overloaded = response_rx.overload_signal();
     if sessions
         .try_send(LocalSession {
             peer,
@@ -615,18 +965,43 @@ async fn connection<S>(
             biased;
             changed = revoked.changed() => if changed.is_err() { break; },
             _ = shutdown.changed() => break,
+            // Ahead of `request_tx.closed()`: the session actor also stops on
+            // overload, and the client must see why instead of a bare close.
+            true = overload_latched(&mut overloaded) => {
+                close_overloaded(&mut socket, OVERLOAD_CLOSE_REASON, config.write_timeout).await;
+                return;
+            }
             _ = request_tx.closed() => break,
             message = response_rx.recv() => {
                 let Some(message) = message else { break; };
                 let Ok(frames) = framing.encode(message).await else { break; };
                 for frame in frames {
-                    if revoked.has_changed().unwrap_or(true) || request_tx.is_closed() { break; }
+                    if revoked.has_changed().unwrap_or(true) || request_tx.is_closed() || *overloaded.borrow() { break; }
                     let message = match frame {
                         Frame::Text(text) => Message::text(text),
                         Frame::Binary(bytes) => Message::Binary(bytes.into()),
                     };
-                    if !matches!(timeout(config.write_timeout, socket.send(message)).await, Ok(Ok(()))) {
-                        break 'connection;
+                    // A peer that stopped reading parks this write while its
+                    // queue overflows; the overload must still win so the close
+                    // reason reaches the client once it drains.
+                    let sent = tokio::select! {
+                        biased;
+                        true = overload_latched(&mut overloaded) => None,
+                        sent = timeout(config.write_timeout, socket.send(message)) => Some(sent),
+                    };
+                    match sent {
+                        None => {
+                            close_overloaded(&mut socket, OVERLOAD_CLOSE_REASON, config.write_timeout).await;
+                            return;
+                        }
+                        Some(Ok(Ok(()))) => {}
+                        // Same slow-consumer condition seen from the socket side:
+                        // the peer still owns an open connection, so say why.
+                        Some(Err(_)) => {
+                            close_overloaded(&mut socket, WRITE_TIMEOUT_CLOSE_REASON, config.write_timeout).await;
+                            return;
+                        }
+                        Some(Ok(Err(_))) => break 'connection,
                     }
                 }
             },
@@ -666,6 +1041,30 @@ async fn connection<S>(
     let _ = timeout(config.write_timeout, socket.close(None)).await;
 }
 
+/// Resolves only once realtime output has overflowed. A dropped sender means the
+/// session ended normally, which other select arms report.
+pub(crate) async fn overload_latched(signal: &mut watch::Receiver<bool>) -> bool {
+    signal.wait_for(|overloaded| *overloaded).await.is_ok()
+}
+
+async fn close_overloaded<S>(
+    socket: &mut WebSocketStream<S>,
+    reason: &'static str,
+    deadline: Duration,
+) where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    use tokio_tungstenite::tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+    let _ = timeout(
+        deadline,
+        socket.close(Some(CloseFrame {
+            code: CloseCode::from(OVERLOAD_CLOSE_CODE),
+            reason: reason.into(),
+        })),
+    )
+    .await;
+}
+
 async fn close_auth<S>(socket: &mut WebSocketStream<S>, reason: &'static str, deadline: Duration)
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -679,4 +1078,271 @@ where
         })),
     )
     .await;
+}
+
+#[cfg(test)]
+mod queue_budget_tests {
+    use super::{
+        SESSION_QUEUE_BYTE_BUDGET, SESSION_QUEUE_CONTROL_BYTE_RESERVE, SessionFrame, SessionOutput,
+    };
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn one_slow_session_does_not_block_one_hundred_streaming_sessions() {
+        const CLIENTS: usize = 101;
+        let mut sessions = (0..CLIENTS)
+            .map(|_| SessionOutput::channel(16))
+            .collect::<Vec<_>>();
+        let (slow, mut slow_rx) = sessions.remove(0);
+
+        // One hundred flowing clients make progress concurrently while the
+        // first consumer is deliberately paused with sizeable frames in its queue.
+        let mut healthy = tokio::task::JoinSet::new();
+        for (output, mut receiver) in sessions {
+            healthy.spawn(async move {
+                for sequence in 0..8 {
+                    output
+                        .try_send(json!({"type":"agent_stream", "sequence":sequence}))
+                        .unwrap();
+                    assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+                }
+                assert_eq!(output.queued_bytes(), 0);
+            });
+        }
+        while let Some(result) = healthy.join_next().await {
+            result.unwrap();
+        }
+
+        let payload = "x".repeat(512 * 1024);
+        let mut admitted = 0;
+        while slow
+            .try_send(json!({"type":"agent_stream", "payload":payload}))
+            .is_ok()
+        {
+            admitted += 1;
+        }
+        assert!(
+            admitted > 0 && admitted < 16,
+            "byte budget must bound the slow queue before its frame limit"
+        );
+        assert!(slow.queued_bytes() <= SESSION_QUEUE_BYTE_BUDGET);
+        let bytes_before = slow.queued_bytes();
+        assert!(bytes_before <= SESSION_QUEUE_BYTE_BUDGET - SESSION_QUEUE_CONTROL_BYTE_RESERVE);
+        assert!(bytes_before > SESSION_QUEUE_BYTE_BUDGET / 4);
+
+        // Dequeue releases the exact frame charge; healthy queues above were
+        // unaffected and the stalled queue never exceeds its per-session cap.
+        assert!(matches!(slow_rx.recv().await, Some(SessionFrame::Json(_))));
+        assert!(slow.queued_bytes() < bytes_before);
+        slow.try_send(json!({"type":"agent_stream", "payload":payload}))
+            .unwrap();
+        assert!(
+            slow.queued_bytes() <= SESSION_QUEUE_BYTE_BUDGET - SESSION_QUEUE_CONTROL_BYTE_RESERVE
+        );
+
+        // A control response still enters after realtime data reaches its lane
+        // limit. The unified FIFO keeps its order, and the frame reservation
+        // prevents the realtime stream from consuming every channel slot.
+        let (qos, mut qos_rx) = SessionOutput::channel(4);
+        let payload = "d".repeat(1024 * 1024);
+        qos.try_send(json!({"type":"agent_stream", "payload":payload}))
+            .unwrap();
+        assert!(
+            qos.try_send(json!({"type":"agent_stream", "payload":"d".repeat(1024 * 1024)}))
+                .is_err()
+        );
+        qos.wait_overloaded().await;
+        qos.try_send(
+            json!({"type":"fetch_agent_timeline_response", "payload":"c".repeat(1024 * 1024)}),
+        )
+        .expect("control response can use its reserved lane");
+        assert_eq!(qos_rx.len(), 2);
+        for _ in 0..2 {
+            assert!(matches!(qos_rx.recv().await, Some(SessionFrame::Json(_))));
+        }
+        assert_eq!(qos.queued_bytes(), 0);
+        assert_eq!(qos.queued_stream_frames(), 0);
+    }
+
+    #[tokio::test]
+    async fn response_suffixes_use_control_admission_in_all_send_paths() {
+        let (output, mut receiver) = SessionOutput::channel(2);
+        output
+            .try_send(json!({"type":"agent_stream", "payload":"live"}))
+            .unwrap();
+        output
+            .try_send(json!({"type":"session.events.subscription.response"}))
+            .expect("response suffix must not consume the full realtime lane");
+        assert_eq!(output.queued_stream_frames(), 1);
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert_eq!(output.queued_stream_frames(), 0);
+
+        // Awaiting send must bypass a saturated realtime lane and use its
+        // reserved control slot instead of waiting for a stream dequeue.
+        output
+            .try_send(json!({"type":"agent_stream", "payload":"live"}))
+            .unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_millis(100),
+            output.send(json!({"type":"session.events.subscription_response"})),
+        )
+        .await
+        .expect("control send waited on the realtime lane")
+        .unwrap();
+        assert_eq!(output.queued_stream_frames(), 1);
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert_eq!(output.queued_bytes(), 0);
+        assert_eq!(output.queued_stream_frames(), 0);
+
+        // A pre-reserved realtime permit can carry a response without
+        // transferring its realtime slot into the queued response's charge.
+        let permit = output.reserve().await.unwrap();
+        assert!(permit.send(SessionFrame::Json(json!({
+            "type":"session.events.subscription.response"
+        }))));
+        assert_eq!(output.queued_stream_frames(), 0);
+        output
+            .try_send(json!({"type":"agent_stream", "payload":"after-response"}))
+            .expect("response incorrectly retained a realtime lane slot");
+        assert_eq!(output.queued_stream_frames(), 1);
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert_eq!(output.queued_bytes(), 0);
+        assert_eq!(output.queued_stream_frames(), 0);
+    }
+
+    #[tokio::test]
+    async fn cancelled_waiters_and_receiver_drop_release_exactly_owned_quota() {
+        use futures_util::poll;
+        use std::time::Duration;
+
+        let (output, mut receiver) = SessionOutput::channel(1);
+        output.try_send(json!({"type":"ack"})).unwrap();
+        let charged_bytes = output.queued_bytes();
+        {
+            let mut waiting = Box::pin(output.send(json!({"type":"ack"})));
+            assert!(poll!(waiting.as_mut()).is_pending());
+            assert_eq!(output.queued_bytes(), charged_bytes);
+        }
+        assert_eq!(output.queued_bytes(), charged_bytes);
+        assert_eq!(output.queued_stream_frames(), 0);
+
+        // reserve has acquired a realtime permit but cannot yet acquire the
+        // channel slot occupied by the control frame. Cancellation must return
+        // that permit without releasing the control frame's byte charge.
+        {
+            let mut waiting = Box::pin(output.reserve());
+            assert!(poll!(waiting.as_mut()).is_pending());
+            assert_eq!(output.queued_stream_frames(), 1);
+            assert_eq!(output.queued_bytes(), charged_bytes);
+        }
+        assert_eq!(output.queued_stream_frames(), 0);
+        assert_eq!(output.queued_bytes(), charged_bytes);
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert_eq!(output.queued_bytes(), 0);
+
+        output
+            .try_send(json!({"type":"agent_stream", "payload":"queued"}))
+            .unwrap();
+        let stream_bytes = output.queued_bytes();
+        // This time both reserve and send are parked before acquiring the
+        // realtime permit, not merely waiting to be scheduled by Tokio.
+        {
+            let mut waiting = Box::pin(output.reserve());
+            assert!(poll!(waiting.as_mut()).is_pending());
+        }
+        {
+            let mut waiting = Box::pin(output.send(json!({"type":"agent_stream"})));
+            assert!(poll!(waiting.as_mut()).is_pending());
+        }
+        assert_eq!(output.queued_stream_frames(), 1);
+        assert_eq!(output.queued_bytes(), stream_bytes);
+
+        let mut waiting = Box::pin(output.reserve());
+        assert!(poll!(waiting.as_mut()).is_pending());
+        drop(receiver);
+        assert!(tokio::time::timeout(Duration::from_secs(1), waiting)
+            .await
+            .expect("receiver drop did not wake realtime waiter")
+            .is_err());
+        assert_eq!(output.queued_bytes(), 0);
+        assert_eq!(output.queued_stream_frames(), 0);
+    }
+
+    #[tokio::test]
+    async fn receiver_drop_wakes_waiter_already_holding_realtime_permit() {
+        let (output, receiver) = SessionOutput::channel(1);
+        output.try_send(json!({"type":"ack"})).unwrap();
+        let mut waiting = Box::pin(output.reserve());
+        assert!(futures_util::poll!(waiting.as_mut()).is_pending());
+        assert_eq!(output.queued_stream_frames(), 1);
+        drop(receiver);
+        assert!(tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
+            .await
+            .expect("receiver drop did not wake channel-slot waiter")
+            .is_err());
+        assert_eq!(output.queued_bytes(), 0);
+        assert_eq!(output.queued_stream_frames(), 0);
+    }
+
+    #[tokio::test]
+    async fn quota_is_released_when_receiver_is_dropped_or_queue_send_fails() {
+        let (output, receiver) = SessionOutput::channel(1);
+        output
+            .try_send(json!({"type":"agent_stream", "payload":"queued"}))
+            .unwrap();
+        assert!(output.queued_bytes() > 0);
+        assert_eq!(output.queued_stream_frames(), 1);
+
+        // The second realtime frame is refused by the frame quota. The failed
+        // reservation must be rolled back while the first charge stays owned.
+        assert!(
+            output
+                .try_send(json!({"type":"agent_stream", "payload":"rejected"}))
+                .is_err()
+        );
+        let charged = output.queued_bytes();
+        assert_eq!(output.queued_stream_frames(), 1);
+        drop(receiver);
+        assert_eq!(output.queued_bytes(), 0);
+        assert_eq!(output.queued_stream_frames(), 0);
+        assert!(matches!(
+            output.try_send(json!({"type":"agent_stream", "payload":"closed"})),
+            Err(tokio::sync::mpsc::error::TrySendError::Closed(_))
+        ));
+        assert_eq!(output.queued_bytes(), 0);
+        assert!(charged > 0);
+
+        // Control output can fill the actual bounded channel. A failed channel
+        // send must drop its just-created RAII charge without touching queued items.
+        let (controls, _control_rx) = SessionOutput::channel(2);
+        controls.try_send(json!({"type":"ack"})).unwrap();
+        controls.try_send(json!({"type":"ack"})).unwrap();
+        let full_bytes = controls.queued_bytes();
+        assert!(controls.try_send(json!({"type":"ack"})).is_err());
+        assert_eq!(controls.queued_bytes(), full_bytes);
+    }
+
+    #[tokio::test]
+    async fn canceled_reserved_output_does_not_charge_quota() {
+        let (output, mut receiver) = SessionOutput::channel(2);
+        let permit = output.reserve().await.unwrap();
+        drop(permit);
+        assert_eq!(output.queued_bytes(), 0);
+        assert_eq!(output.queued_stream_frames(), 0);
+
+        output
+            .reserve()
+            .await
+            .unwrap()
+            .send(SessionFrame::Json(json!({"type":"agent_stream"})));
+        assert_eq!(
+            output.queued_bytes(),
+            json!({"type":"agent_stream"}).to_string().len()
+        );
+        assert!(matches!(receiver.recv().await, Some(SessionFrame::Json(_))));
+        assert_eq!(output.queued_bytes(), 0);
+    }
 }

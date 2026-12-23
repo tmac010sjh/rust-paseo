@@ -209,7 +209,10 @@ impl TerminalStreams {
             }
             // Reservation waits outside the registration lock. Replacement and
             // publication remain atomic; aborting this task releases its permit.
-            permit.send(SessionFrame::Binary(frame));
+            if !permit.send(SessionFrame::Binary(frame)) {
+                self.stopping.send_replace(true);
+                return false;
+            }
         }
         true
     }
