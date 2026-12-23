@@ -32,6 +32,15 @@ impl Default for GitMutations {
     }
 }
 impl GitMutations {
+    pub(crate) async fn lock_repository(
+        &self,
+        common_dir: &std::path::Path,
+    ) -> tokio::sync::OwnedMutexGuard<()> {
+        self.queues
+            .lock(common_dir.to_string_lossy().into_owned())
+            .await
+    }
+
     fn admit(&self) -> std::result::Result<OwnedSemaphorePermit, MutationError> {
         let closed = self.closed.lock().unwrap();
         if *closed {
@@ -144,8 +153,7 @@ async fn mutate(
     let repo = git.probe(cwd).await?;
     let _queue = execution
         .mutations()
-        .queues
-        .lock(repo.common_dir.to_string_lossy().into_owned())
+        .lock_repository(&repo.common_dir)
         .await;
     let _execution = execution.permit().await;
     // Worktree membership is a repository-wide fact. Do not rely on a possibly
@@ -177,13 +185,15 @@ async fn invalidate(
     execution: &GitExecution,
     roots: &[PathBuf],
 ) -> std::result::Result<(), MutationError> {
-    execution.invalidate_diffs(roots);
     let mut result = Ok(());
     for root in roots {
         if let Err(error) = execution.service().invalidate(root).await {
             result = Err(error.into());
         }
     }
+    // Readers capturing the new epoch must not join a pre-mutation status
+    // flight. Fence and wake them only after evicting every linked tree.
+    execution.invalidate_diffs(roots);
     result
 }
 

@@ -224,7 +224,12 @@ impl CheckoutPipeline {
                 .probe(&cwd)
                 .await
                 .ok()
-                .map(|repo| repo.root.to_string_lossy().into_owned())
+                .map(|repo| {
+                    (
+                        repo.root.to_string_lossy().into_owned(),
+                        repo.common_dir.clone(),
+                    )
+                })
         };
         let mut state = self.0.state.lock().unwrap();
         let current_discovery = state.discovering.remove(&cwd) == Some(id);
@@ -238,7 +243,9 @@ impl CheckoutPipeline {
         let Some(target) = state.targets.get_mut(&cwd) else {
             return;
         };
-        let Some(root) = root else { return };
+        let Some((root, common_dir)) = root else {
+            return;
+        };
         *target = Some(root.clone());
         if state.roots.contains_key(&root) {
             // A newly discovered alias can replay an existing canonical fact.
@@ -275,6 +282,14 @@ impl CheckoutPipeline {
                     json!({"type":"checkout_status_request", "requestId":"pump", "cwd":root});
                 if let Ok(response) = crate::git_routes::route(&inner.execution, &request).await {
                     let payload = response["payload"].clone();
+                    // A rename can expose intermediate refs. Serialize only
+                    // publication with writes, after releasing the Git permit.
+                    // A write that won the queue invalidates this sample's fence.
+                    let _queue = inner
+                        .execution
+                        .mutations()
+                        .lock_repository(&common_dir)
+                        .await;
                     let mut state = inner.state.lock().unwrap();
                     let Some(current) = state.roots.get_mut(&root).filter(|r| r.id == id) else {
                         break;

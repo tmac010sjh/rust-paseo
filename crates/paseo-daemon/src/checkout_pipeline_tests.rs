@@ -161,6 +161,78 @@ async fn idle_demand_alias_sharing_archive_and_reentry_retire_facts_and_reads() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn status_sampled_during_rename_cannot_be_the_first_checkout_fact() {
+    let (home, registry, repo) = setup().await;
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "base",
+        ],
+    )
+    .await;
+    // Hold an admitted rename while the real status command samples main. A
+    // write can take several ref transactions, none of which is a publish fence.
+    let program = home.path().join("git-barrier");
+    let entered = home.path().join("entered");
+    let sampled = home.path().join("sampled");
+    let release = home.path().join("release");
+    let script = format!(
+        r#"#!/usr/bin/python3
+import os, pathlib, subprocess, sys, time
+args = sys.argv[1:]
+if 'branch' in args and '-m' in args:
+    pathlib.Path({entered:?}).touch()
+    deadline = time.monotonic() + 8
+    while not pathlib.Path({release:?}).exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+if 'status' in args:
+    subprocess.run(['/usr/bin/git', *args], check=True)
+    pathlib.Path({sampled:?}).touch()
+else:
+    os.execv('/usr/bin/git', ['git', *args])
+"#
+    );
+    tokio::fs::write(&program, script).await.unwrap();
+    tokio::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700))
+        .await
+        .unwrap();
+    let execution = GitExecution::with_program(service(Some(program.clone())).await, program);
+    let pipeline = CheckoutPipeline::new(execution.clone(), registry.clone());
+    let mut changes = pipeline.subscribe();
+    let request = json!({"type":"checkout.rename_branch.request", "cwd":repo,
+        "requestId":"rename", "branch":"owned"});
+    let rename =
+        tokio::spawn(async move { crate::git_mutations::route(&execution, &request).await });
+    until(|| entered.exists()).await;
+    let _demand = pipeline.observe();
+    until(|| sampled.exists()).await;
+    let early = timeout(Duration::from_millis(300), changes.recv()).await;
+    let before = registry.get("a").unwrap()["branch"].clone();
+    tokio::fs::write(&release, "go").await.unwrap();
+    let response = rename.await.unwrap().unwrap();
+    assert_eq!(response["payload"]["success"], true, "{response}");
+    assert!(
+        early.is_err(),
+        "an in-flight rename published a checkout fact"
+    );
+    assert_eq!(before, "old");
+    until(|| pipeline.latest(repo.to_str().unwrap()).is_some()).await;
+    assert_eq!(
+        pipeline.latest(repo.to_str().unwrap()).unwrap()["currentBranch"],
+        "owned"
+    );
+    until(|| registry.get("a").unwrap()["branch"] == "owned").await;
+    pipeline.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mutation_epoch_fences_captured_read_before_async_notification_and_new_fact_recovers() {
     let (home, registry, repo) = setup().await;
     let program = home.path().join("git-wrapper");
