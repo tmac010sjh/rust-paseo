@@ -61,6 +61,9 @@ def sdk_fixture(env, directory):
 
     def isolated_daemon(exe, test_env):
         os.link(exe, fixture / 'daemon')
+        # sdk/rust/tests/daemon.rs checks $HOME/daemon/paseo.pid and the
+        # temporary credential at that exact location, not $HOME/paseo.
+        test_env['PASEO_HOME'] = str(Path(test_env['HOME']) / 'daemon')
         return {'passed': module.run_real(fixture, test_env), 'ignored': 0}
 
     return isolated_daemon

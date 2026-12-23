@@ -4,6 +4,7 @@ import json
 import os
 
 from common import FLAGS, HERE, Tools, counts, require, run, workspace
+from measure import parse_show
 
 SOURCE = HERE / 'probe.rs'
 CASES = {'choice': 'if/else', 'matching': 'match', 'question': '?', 'binding': 'if let',
@@ -18,12 +19,24 @@ def outcomes(tools, exe, profiles, label):
     require(len(data) == len(data[0]['files']) == 1, 'wrong probe scope')
     file = data[0]['files'][0]
     require(file['filename'] == str(SOURCE), 'stale probe source')
+    # A single-file `show` omits the filename. Bind it only after the
+    # independent export above has verified the sole exact source path.
+    view = run(tools.cov, 'show', '--show-branches=count', '--show-instantiations=false',
+               '--use-color=false', exe, f'--instr-profile={merged}', strict=True)
+    parsed = parse_show(f'{SOURCE}:\n{view}', HERE)[SOURCE]
+    summary = file['summary']
+    for metric, hits in [('lines', parsed.lines), ('branches', parsed.outcomes)]:
+        require((sum(hits.values()), len(hits)) == (summary[metric]['covered'], summary[metric]['count']),
+                f'probe {metric} mismatch between show and export')
     lines = SOURCE.read_text().splitlines()
     result = {}
     for fn, label in CASES.items():
         line, = [n for n, text in enumerate(lines, 1) if f'fn {fn}(' in text]
         sides = [v for b in file['branches'] if b[0] == line for v in b[4:6]]
-        result[label] = counts(sum(n > 0 for n in sides), len(sides))
+        hits = [v for (n, _, _), v in parsed.outcomes.items() if n == line]
+        result[label] = counts(sum(hits), len(hits))
+        require(result[label] == counts(sum(n > 0 for n in sides), len(sides)),
+                'probe outcome mismatch at ' + label)
     require(sum(c['total'] for c in result.values()) == file['summary']['branches']['count'],
             'unaccounted or folded probe branch')
     return result
