@@ -147,6 +147,12 @@ pub enum Command {
         listen: std::net::SocketAddr,
     },
     Status,
+    /// Run local and daemon diagnostics without modifying state
+    Doctor {
+        /// Skip all daemon and relay network checks
+        #[arg(long)]
+        offline: bool,
+    },
     /// Configure a local daemon and pair a Paseo client
     Onboard(OnboardArgs),
     Host {

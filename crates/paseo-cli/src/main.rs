@@ -27,14 +27,20 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let format = cli.global.effective_format();
     match execute(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(healthy) => {
+            if healthy {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
         Err(error) => {
             eprintln!("{}", render_error(&error, format));
             ExitCode::FAILURE
         }
     }
 }
-fn execute(cli: Cli) -> Result<(), CliError> {
+fn execute(cli: Cli) -> Result<bool, CliError> {
     let command = cli.command.normalized();
     paseo_cli::execute::validate(&command)?;
     let cwd = std::env::current_dir()
@@ -86,9 +92,19 @@ fn execute(cli: Cli) -> Result<(), CliError> {
         let DaemonTarget::Local { home } = target else {
             unreachable!()
         };
-        return runtime.block_on(paseo_cli::lifecycle::serve(&home, listen, None));
+        runtime.block_on(paseo_cli::lifecycle::serve(&home, listen, None))?;
+        return Ok(true);
+    }
+    if let Command::Doctor { offline } = &command {
+        return runtime.block_on(paseo_cli::doctor::execute(
+            &target,
+            &auth_home,
+            &cli.global,
+            *offline,
+        ));
     }
     runtime.block_on(paseo_cli::execute::execute(
         command, cli.global, target, &auth_home, &user_home,
-    ))
+    ))?;
+    Ok(true)
 }

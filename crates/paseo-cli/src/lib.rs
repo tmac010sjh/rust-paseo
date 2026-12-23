@@ -3,6 +3,7 @@
 pub mod activity;
 pub mod args;
 pub mod client;
+pub mod doctor;
 pub mod execute;
 pub mod lifecycle;
 pub mod model;
