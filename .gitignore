@@ -104,6 +104,7 @@ scripts/release/
 !scripts/release/
 scripts/release/*
 !scripts/release/pipeline.py
+!scripts/release/deploy.py
 scripts/tests/test_main_release.py
 scripts/tests/test_auto_promote_main.py
 scripts/tests/test_verify_workspace.py

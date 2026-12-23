@@ -12,6 +12,7 @@ on:
       - ".github/scripts/generate_release_notes.py"
       - ".github/scripts/resolve_release_version.py"
       - "scripts/release/pipeline.py"
+      - "scripts/release/deploy.py"
     tags:
       - "v*"
   workflow_dispatch:
@@ -41,6 +42,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check release pipeline imports before compiling
+        run: python3 scripts/release/pipeline.py --help > /dev/null
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
