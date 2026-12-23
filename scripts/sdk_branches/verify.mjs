@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Supervise the SDK separately: a blocked Git or SDK event loop must not defeat cleanup.
+import assert from 'node:assert/strict';
+import { fork, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { summarize } from './report.mjs';
+
+const source = '/home/ubuntu/ws/project/rust-paseo/target/shared-dev/debug/rust-paseo';
+const pinDir = fileURLToPath(new URL('../artifact_pin/', import.meta.url));
+// exec preserves the pid and process group. The private pin lives under our temporary HOME.
+const execPinned = `
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from pin import pinned_cli
+with pinned_cli(sys.argv[2], parent=Path.cwd()) as cli:
+    Path('cli.sha256').write_text(cli.sha256)
+    os.execv(cli.path, [str(cli.path), *sys.argv[3:]])
+`;
+
+function supervise(child) {
+  const closed = new Promise(resolve => {
+    child.once('error', () => resolve(false));
+    child.once('close', code => resolve(code === 0));
+  });
+  function signal(name) {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    try { process.kill(-child.pid, name); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  return {
+    child, closed,
+    async stop() {
+      signal('SIGTERM');
+      const force = setTimeout(() => signal('SIGKILL'), 2000);
+      try { return await closed; } finally { clearTimeout(force); }
+    },
+  };
+}
+
+async function ready(child, home) {
+  let text = '';
+  for await (const chunk of child.stdout.setEncoding('utf8')) {
+    text += chunk;
+    assert.ok(text.length < 16384);
+    if (!text.trimEnd().endsWith('}')) continue;
+    const info = JSON.parse(text);
+    assert.equal(info.action, 'started');
+    assert.equal(info.pid, child.pid);
+    assert.equal(info.home, home);
+    const port = Number(/^127\.0\.0\.1:([1-9]\d{0,4})$/.exec(info.listen)?.[1]);
+    assert.ok(port > 0 && port <= 65535 && port !== 6767);
+    return info.listen;
+  }
+  throw new Error('no startup record');
+}
+
+const results = [];
+let phase = 'arguments', sha256, failure, summary;
+async function verify() {
+  assert.deepEqual(process.argv.slice(2), [source]);
+  const root = mkdtempSync('/tmp/rp-9x-branches-');
+  const home = join(root, 'daemon');
+  const options = { cwd: root, detached: true, env: {
+    PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', HOME: root, PASEO_HOME: home, TMPDIR: root,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0',
+    GIT_ALLOW_PROTOCOL: '', GIT_CEILING_DIRECTORIES: root,
+    XDG_CONFIG_HOME: join(root, 'config'), XDG_CACHE_HOME: join(root, 'cache'),
+    XDG_DATA_HOME: join(root, 'data'), XDG_STATE_HOME: join(root, 'state'),
+  } };
+  const interrupted = Promise.withResolvers();
+  const abort = () => interrupted.reject(new Error('interrupted'));
+  const timeout = () => { phase += '.timeout'; abort(); };
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  for (const signal of signals) process.on(signal, abort);
+  let daemon, sdk, timer;
+  try {
+    phase = 'pin-and-start';
+    mkdirSync(home, { mode: 0o700 });
+    timer = setTimeout(timeout, 15000);
+    daemon = supervise(spawn('/usr/bin/python3', ['-IB', '-c', execPinned, pinDir, source,
+      '--home', home, 'daemon', 'start', '--foreground', '--listen', '127.0.0.1:0', '--json'],
+    { ...options, stdio: ['ignore', 'pipe', 'ignore'] }));
+    const endpoint = await Promise.race([ready(daemon.child, home), interrupted.promise]);
+    clearTimeout(timer);
+    sha256 = readFileSync(join(root, 'cli.sha256'), 'utf8');
+    assert.match(sha256, /^[0-9a-f]{64}$/);
+
+    phase = 'sdk';
+    timer = setTimeout(timeout, 65000);
+    sdk = supervise(fork(new URL('./scenario.mjs', import.meta.url), [endpoint], {
+      ...options, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    }));
+    sdk.child.on('message', message => {
+      if (message.row) results.push(message.row);
+      if (message.failure) failure = message.failure;
+      if (message.complete) summary = message;
+    });
+    const ok = await Promise.race([sdk.closed, interrupted.promise,
+      daemon.closed.then(() => { throw new Error('early exit'); })]);
+    assert.ok(ok && !failure && summary?.reconnected);
+    assert.equal(summary.requests, results.length);
+    assert.equal(new Set(results.map(row => row.requestId)).size, results.length);
+    phase = 'shutdown';
+  } finally {
+    clearTimeout(timer);
+    const cleanup = () => rmSync(root, { recursive: true, force: true });
+    const hardStop = setTimeout(() => { try { cleanup(); } finally { process.exit(1); } }, 5000);
+    try {
+      const [, clean] = await Promise.all([sdk?.stop(), daemon?.stop()]);
+      if (phase === 'shutdown') assert.ok(clean);
+    } finally {
+      clearTimeout(hardStop);
+      cleanup();
+      for (const signal of signals) process.off(signal, abort);
+    }
+  }
+}
+
+try { await verify(); } catch { failure ??= { phase }; }
+const report = summarize(results, !failure);
+console.log(JSON.stringify({ cli_sha256: sha256, sdk: summary?.sdk, reconnected: summary?.reconnected ?? false,
+  requestMs: summary?.requestMs, settleMs: summary?.settleMs, failure, ...report }));
+if (report.verdict === 'failed') process.exitCode = 1;
