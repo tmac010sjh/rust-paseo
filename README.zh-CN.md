@@ -234,7 +234,7 @@ rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
 ## 持续集成与自动发布
 
 - **CI 门禁（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）**：每次推送 `main` 或提交 PR 自动运行 `cargo fmt --check`、严格 `cargo clippy --workspace --all-targets -- -D warnings`、工作区单元测试与核心 CLI/Daemon 集成测试。
-- **高频自动发布（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：每次向 `main` 推送代码变更、推送 `v*` 标签或手动触发，自动并行构建 `linux-x86_64` 与 `linux-aarch64` 原生发行包（内含 `rust-paseo`、`BUILD.txt`、`LICENSE`、`NOTICE` 及 `SHA256SUMS`）。
+- **[候选构建与验证](.github/workflows/candidate-release.yml)**：GitHub 托管的标准 Linux Runner 先生成 x86_64 和 aarch64 候选包。两个架构分别下载原包，必须通过全量回归、业务冒烟和正式压测。任一检查缺失或失败，撤下本次候选，不改变 Latest。只有检查全部通过且发布开关已开启，才会将同一份包发布为正式版。
 
 ---
 

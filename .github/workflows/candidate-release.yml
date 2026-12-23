@@ -1,0 +1,167 @@
+name: Release candidates
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'sdk/rust/**'
+      - 'vendor/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/candidate-release.yml'
+      - '.github/scripts/**'
+      - 'scripts/release/**'
+      - 'scripts/qualification/**'
+      - 'scripts/product_cases/**'
+      - 'scripts/benchlib/**'
+      - 'scripts/bench_high_concurrency.py'
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  BATCH: candidate-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    name: Build candidate (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: &platforms
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.arch }}-unknown-linux-gnu
+      - name: Build and package exactly once
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/candidate.py --help >/dev/null
+          target="$ARCH-unknown-linux-gnu"
+          cargo build --locked --release -p paseo-cli --bin rust-paseo --target "$target"
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          install -m 0755 "target/$target/release/rust-paseo" "$stage/rust-paseo"
+          cp LICENSE NOTICE "$stage/"
+          printf 'Source commit: %s\nTarget: %s\nRef: %s\n' "$GITHUB_SHA" "$target" "$GITHUB_REF_NAME" > "$stage/BUILD.txt"
+          mkdir -p dist
+          tar -C "$stage" -czf "dist/rust-paseo-linux-$ARCH.tar.gz" rust-paseo BUILD.txt LICENSE NOTICE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BATCH }}-package-${{ matrix.arch }}
+          path: dist/rust-paseo-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  qualify:
+    name: Download and qualify (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: *platforms
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.BATCH }}-package-${{ matrix.arch }}
+          path: dist
+          digest-mismatch: error
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Validate downloaded package, full regression, smoke and load
+        run: python3 -B .github/scripts/candidate.py --verify ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BATCH }}-checks-${{ matrix.arch }}
+          path: checks-${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 1
+
+  admit:
+    needs: [build, qualify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with: &download-batch
+          pattern: ${{ env.BATCH }}-*
+          merge-multiple: true
+          path: dist
+          digest-mismatch: error
+      - run: python3 -B .github/scripts/candidate.py --admit
+
+  publish:
+    needs: [build, qualify, admit]
+    if: success() && vars.RUST_PASEO_PUBLISH == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: rust-paseo-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with: *download-batch
+      - name: Recheck exact assets and both sets of results
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/candidate.py --admit
+          cd dist
+          sha256sum --strict -c SHA256SUMS
+      - name: Publish verified bytes without rebuilding or replacing a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-candidate.sh
+
+  withdraw:
+    needs: [build, qualify, admit, publish]
+    if: always() && (needs.admit.result != 'success' || needs.publish.result == 'failure' || needs.publish.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Withdraw this attempt's temporary files only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          ids=$(gh api --paginate "$api/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith(env.BATCH + "-")) | .id')
+          for id in $ids; do
+            gh api -X DELETE "$api/artifacts/$id" --silent
+            echo "Removed candidate artifact $id"
+          done

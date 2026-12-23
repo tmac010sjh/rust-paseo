@@ -262,7 +262,7 @@ rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
 ## Continuous Integration & Releases
 
 - **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Runs `cargo fmt --check`, strict `cargo clippy --workspace --all-targets -- -D warnings`, workspace unit tests, and core CLI/Daemon integration tests on every push and pull request.
-- **Automated Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml))**: Builds native `linux-x86_64` and `linux-aarch64` release archives (`rust-paseo`, `BUILD.txt`, `LICENSE`, `NOTICE`, `SHA256SUMS`) automatically on pushes to `main`, `v*` tags, or manual dispatch.
+- **[Release candidates](.github/workflows/candidate-release.yml)**: Standard GitHub-hosted Linux runners build x86_64 and aarch64 archives. Native runners download those exact archives for full regression, smoke and load tests. Missing or failed checks withdraw the candidate without changing Latest. Publication requires all checks and an enabled release switch; packages are never rebuilt for promotion.
 
 ---
 
