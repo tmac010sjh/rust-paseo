@@ -7,12 +7,14 @@
 
 mod cache;
 mod change_request;
+mod managed;
 mod parse;
 mod runner;
 mod stash;
 mod stash_save;
 mod types;
 
+pub use managed::ManagedWorktree;
 pub use stash::StashEntry;
 pub use types::*;
 pub const GIT_MODULE: &str = "paseo-git";
