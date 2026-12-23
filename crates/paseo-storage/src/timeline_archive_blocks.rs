@@ -233,7 +233,7 @@ impl DurableArchive {
 
         let mut blocks = Vec::with_capacity(count);
         let (mut previous_seq, mut previous_rows, mut previous_end) = (first_seq - 1, 0, 0);
-        for record in records.chunks_exact(DIRECTORY_RECORD) {
+        for record in records.as_chunks::<DIRECTORY_RECORD>().0 {
             let last_seq = u64::from_le_bytes(record[..8].try_into().unwrap());
             let rows = u64::from_le_bytes(record[8..16].try_into().unwrap());
             let end = u64::from_le_bytes(record[16..24].try_into().unwrap());
