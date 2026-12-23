@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use crate::{
-    Branch, DiffEntry, DiffSummary, GitError, Result, Status, StatusEntry, StatusKind, Worktree,
+    Branch, BranchRef, DiffEntry, DiffSummary, GitError, Result, Status, StatusEntry, StatusKind,
+    Worktree,
 };
 
 fn invalid(operation: &'static str, message: &str) -> GitError {
@@ -103,6 +104,32 @@ pub(crate) fn branches(bytes: &[u8]) -> Result<Vec<Branch>> {
         });
     }
     Ok(branches)
+}
+
+pub(crate) fn branch_refs(bytes: &[u8]) -> Result<Vec<BranchRef>> {
+    let malformed = || invalid("branch refs", "invalid suggestion record");
+    text("branch refs", bytes)?
+        .lines()
+        .map(|line| {
+            let (reference, rest) = line.split_once('\0').ok_or_else(malformed)?;
+            let (date, head) = rest.split_once('\0').ok_or_else(malformed)?;
+            if head.is_empty()
+                || head.contains('\0')
+                || !(reference.starts_with("refs/heads/") || reference.starts_with("refs/remotes/"))
+            {
+                return Err(malformed());
+            }
+            Ok(BranchRef {
+                reference: reference.into(),
+                committer_date: if date.is_empty() {
+                    0
+                } else {
+                    date.parse().map_err(|_| malformed())?
+                },
+                head: head.into(),
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn worktrees(bytes: &[u8]) -> Result<Vec<Worktree>> {

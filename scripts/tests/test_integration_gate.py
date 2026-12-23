@@ -261,6 +261,20 @@ class GateTests(unittest.TestCase):
         report = json.loads(self.report.read_text())
         self.assertEqual(report["cli_sha256"], hashlib.sha256(b"candidate").hexdigest())
 
+    def test_only_workspace_run_keeps_the_shared_target_slot(self):
+        phases = []
+
+        def execute(command, **kwargs):
+            phases.append((command, kwargs["env"]["RUST_PASEO_SPLIT_TEST"]))
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.dict(gate.os.environ, RUST_PASEO_SPLIT_TEST="1"), \
+                patch.object(gate.subprocess, "run", side_effect=execute):
+            self.assertEqual(gate.run_gate(self.report), 0)
+            self.assertEqual(gate.os.environ["RUST_PASEO_SPLIT_TEST"], "1")
+        self.assertEqual([cmd for cmd, split in phases if split != "1"], [["cargo", "test", *WORKSPACE]])
+        self.assertIn((["cargo", "test", *WORKSPACE], "0"), phases)
+
     def test_failed_workspace_tests_stop_before_clippy_and_write_failed_report(self):
         def execute(command, **kwargs):
             self.assertEqual(kwargs["env"]["CARGO_INCREMENTAL"], "1")

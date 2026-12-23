@@ -171,12 +171,13 @@ def run_gate(report_path):
     if not report_path.is_relative_to(ROOT / "target" / "integration"):
         raise IntegrationError("reports must stay inside this worktree's target/integration/")
     workspace = ["--locked", "--workspace", "--config", "scripts/integration-cargo.toml"]
-    build = ["cargo", "test", *workspace, "--no-run"]
+    tests = ["cargo", "test", *workspace]
+    build = [*tests, "--no-run"]
     commands = [
         ["cargo", "fmt", "--all", "--", "--check"],
         build,
         [sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts/tests", "-v"],
-        ["cargo", "test", *workspace],
+        tests,
         ["cargo", "clippy", *workspace, "--all-targets", "--", "-D", "warnings"],
         ["git", "diff", "--check", "HEAD"],
     ]
@@ -205,7 +206,10 @@ def run_gate(report_path):
             for command in commands:
                 print("+ " + " ".join(command), flush=True)
                 started = time.monotonic()
-                result = subprocess.run(command, cwd=ROOT, env=env, check=False)
+                # CARGO_BIN_EXE_* points at unhashed shared-dev/debug binaries.
+                # Keep the queue's target slot until Cargo has run the last test.
+                phase_env = dict(env, RUST_PASEO_SPLIT_TEST="0") if command == tests else env
+                result = subprocess.run(command, cwd=ROOT, env=phase_env, check=False)
                 report["checks"].append({"command": command, "returncode": result.returncode,
                                          "duration_sec": round(time.monotonic() - started, 3)})
                 if result.returncode:

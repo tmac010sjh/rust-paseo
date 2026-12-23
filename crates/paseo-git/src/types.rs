@@ -103,6 +103,14 @@ pub struct Branch {
     pub upstream: Option<String>,
 }
 
+/// One fully qualified head or remote-tracking ref, before suggestion folding.
+#[derive(Debug)]
+pub struct BranchRef {
+    pub reference: String,
+    pub head: String,
+    pub committer_date: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Worktree {

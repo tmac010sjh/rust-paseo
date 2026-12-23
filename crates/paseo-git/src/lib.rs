@@ -103,6 +103,23 @@ impl GitService {
         }
     }
 
+    /// Fresh suggestion snapshot: local heads plus origin (or all remotes).
+    /// Unlike `branches`, an external update from a sibling tree must be visible
+    /// to the very next request, even if an earlier Git process is still exiting.
+    pub async fn branch_refs(
+        &self,
+        cwd: impl AsRef<Path>,
+        all_remotes: bool,
+    ) -> Result<Arc<Vec<BranchRef>>> {
+        match self
+            .read(cwd.as_ref(), Operation::BranchRefs { all_remotes })
+            .await?
+        {
+            Value::BranchRefs(v) => Ok(v),
+            _ => unreachable!(),
+        }
+    }
+
     pub async fn list_worktrees(&self, cwd: impl AsRef<Path>) -> Result<Arc<Vec<Worktree>>> {
         match self.read(cwd.as_ref(), Operation::Worktrees).await? {
             Value::Worktrees(v) => Ok(v),
@@ -265,7 +282,14 @@ impl GitService {
                 let inner = self.inner.clone();
                 // The supervisor always publishes a terminal value, even on a
                 // worker panic. Dropping the initiating future cannot strand peers.
-                let worker = tokio::spawn(async move { inner.execute(key).await });
+                let flight =
+                    matches!(key.operation, Operation::BranchRefs { .. }).then(|| sender.clone());
+                let worker = tokio::spawn(async move {
+                    if let Some(flight) = flight {
+                        inner.cache.seal_branch_read(&key, &flight);
+                    }
+                    inner.execute(key).await
+                });
                 let options = self.inner.runner.options.clone();
                 tokio::spawn(async move {
                     let result = worker.await.unwrap_or(Err(GitError::WorkerStopped));
@@ -467,6 +491,29 @@ impl Inner {
                     )
                     .await?;
                 Ok(Value::Branches(Arc::new(parse::branches(&output)?)))
+            }
+            Operation::BranchRefs { all_remotes } => {
+                let remotes = if all_remotes {
+                    "refs/remotes/"
+                } else {
+                    "refs/remotes/origin/"
+                };
+                let output = self
+                    .runner
+                    .run(
+                        cwd,
+                        "branch refs",
+                        args(&[
+                            "--no-lazy-fetch",
+                            "for-each-ref",
+                            "--sort=-committerdate",
+                            "--format=%(refname)%00%(committerdate:unix)%00%(objectname)",
+                            "refs/heads/",
+                            remotes,
+                        ]),
+                    )
+                    .await?;
+                Ok(Value::BranchRefs(Arc::new(parse::branch_refs(&output)?)))
             }
             Operation::Worktrees => {
                 Ok(Value::Worktrees(Arc::new(self.fresh_worktrees(cwd).await?)))

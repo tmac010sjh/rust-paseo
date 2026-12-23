@@ -8,7 +8,9 @@ use std::{
 
 use tokio::sync::watch;
 
-use crate::{Branch, DiffSummary, DiffTarget, GitError, Repository, Result, Status, Worktree};
+use crate::{
+    Branch, BranchRef, DiffSummary, DiffTarget, GitError, Repository, Result, Status, Worktree,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Operation {
@@ -19,6 +21,7 @@ pub(crate) enum Operation {
     Worktrees,
     Status,
     Diff(DiffTarget),
+    BranchRefs { all_remotes: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +36,7 @@ pub(crate) enum Value {
     Repository(Arc<Repository>),
     HeadBranch(Option<String>),
     Branches(Arc<Vec<Branch>>),
+    BranchRefs(Arc<Vec<BranchRef>>),
     Worktrees(Arc<Vec<Worktree>>),
     Status(Arc<Status>),
     Diff(Arc<DiffSummary>),
@@ -143,10 +147,30 @@ impl Cache {
         self.admit(key, Some(meta.into()))
     }
 
-    fn admit(&self, key: Key, identity: Option<Identity>) -> Result<Lookup> {
+    fn shard(&self, key: &Key) -> &Shard {
         let mut hash = DefaultHasher::new();
         key.hash(&mut hash);
-        let shard = &self.shards[hash.finish() as usize % self.shards.len()];
+        &self.shards[hash.finish() as usize % self.shards.len()]
+    }
+
+    // End admission before Git can observe refs. Readers already subscribed still
+    // receive this result; a replacement flight after invalidation is independent.
+    pub fn seal_branch_read(&self, key: &Key, sender: &Sender) {
+        let mut map = self
+            .shard(key)
+            .entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if map
+            .get(key)
+            .is_some_and(|entry| entry.sender.same_channel(sender))
+        {
+            map.remove(key);
+        }
+    }
+
+    fn admit(&self, key: Key, identity: Option<Identity>) -> Result<Lookup> {
+        let shard = self.shard(&key);
         let mut map = shard.entries.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         // Keep identity out of the shard key: a replacement takes the same slot

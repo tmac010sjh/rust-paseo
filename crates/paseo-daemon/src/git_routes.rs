@@ -1,9 +1,12 @@
 //! Read-only Git routes use the shared bounded service and its Singleflight cache.
 mod checkout_commits;
 
-use paseo_git::GitError;
+use std::collections::HashMap;
+
+use paseo_git::{BranchRef, GitError, GitService};
 use serde_json::{Value, json};
 
+use crate::discovery_query::trim;
 use crate::dispatch::{DispatchError, Result, reply, text};
 use crate::git_execution::{DiffError, DiffSpec, GitExecution};
 
@@ -155,25 +158,120 @@ async fn route_read(execution: &GitExecution, request: &Value) -> Result<Value> 
                 json!({"requestId":id,"cwd":cwd,"worktrees":worktrees,"error":null}),
             ))
         }
-        "branch_suggestions_request" => {
-            let branches = git.branches(cwd).await.map_err(map_error)?;
-            let query = request["query"].as_str().unwrap_or("").to_lowercase();
-            let limit = request["limit"].as_u64().unwrap_or(20).min(200) as usize;
-            let branches: Vec<_> = branches
-                .iter()
-                .filter(|branch| branch.name.to_lowercase().contains(&query))
-                .take(limit)
-                .map(|branch| branch.name.clone())
-                .collect();
-            Ok(reply(
-                "branch_suggestions_response",
-                json!({"requestId":id,"branches":branches,"error":null}),
-            ))
-        }
+        "branch_suggestions_request" => Ok(branch_suggestions(git, cwd, id, request).await),
         _ => Err(DispatchError::unsupported(
             "Git request is not integrated yet",
         )),
     }
+}
+
+async fn branch_suggestions(git: &GitService, cwd: &str, id: &str, request: &Value) -> Value {
+    let exact = request["refMode"] == "exact";
+    let limit = request["limit"].as_u64().unwrap_or(50).clamp(1, 200) as usize;
+    let query = trim(request["query"].as_str().unwrap_or_default()).to_lowercase();
+    let result = match git.branch_refs(cwd, exact).await {
+        // Keep collation of large ref sets off the async executor. The outer
+        // GitExecution permit bounds these workers as well as the Git reads.
+        Ok(refs) => tokio::task::spawn_blocking(move || rank_branches(&refs, &query, exact, limit))
+            .await
+            .map_err(|_| GitError::WorkerStopped),
+        Err(error) => Err(error),
+    };
+    let (details, error) = match result {
+        Ok(details) => (details, None),
+        Err(error) => (Vec::new(), Some(map_error(error).message)),
+    };
+    let branches: Vec<_> = details.iter().map(|branch| &branch["name"]).collect();
+    reply(
+        "branch_suggestions_response",
+        json!({
+            "requestId":id, "branches":branches, "branchDetails":details, "error":error
+        }),
+    )
+}
+
+fn short_branch_name(raw: &str) -> Option<&str> {
+    let name = trim(raw);
+    let name = name
+        .strip_prefix("refs/heads/")
+        .or_else(|| name.strip_prefix("refs/remotes/"))
+        .unwrap_or(name);
+    let name = name.strip_prefix("origin/").unwrap_or(name);
+    (!matches!(name, "" | "HEAD" | "origin")).then_some(name)
+}
+
+#[derive(Default)]
+struct BranchMatch<'a> {
+    prefix: bool,
+    date: u64,
+    local: Option<&'a str>,
+    remote: Option<&'a str>,
+}
+
+fn rank_branches(refs: &[BranchRef], raw: &str, exact: bool, limit: usize) -> Vec<Value> {
+    // In v0.21 "exact" means full ref names, not equality with the query.
+    let query = if exact {
+        raw
+    } else {
+        short_branch_name(raw).unwrap_or(raw)
+    };
+    let mut matches: HashMap<_, BranchMatch<'_>> = HashMap::new();
+    for branch in refs {
+        let reference = branch.reference.as_str();
+        let name = if exact {
+            if reference.ends_with("/HEAD") {
+                continue;
+            }
+            reference
+        } else if let Some(name) = short_branch_name(reference) {
+            name
+        } else {
+            continue;
+        };
+        let Some(position) = name.to_lowercase().find(query) else {
+            continue;
+        };
+        let entry = matches.entry(name).or_default();
+        entry.prefix = !exact && position == 0;
+        entry.date = entry.date.max(branch.committer_date);
+        if reference.starts_with("refs/heads/") {
+            entry.local = Some(&branch.head);
+        } else {
+            entry.remote = Some(&branch.head);
+        }
+    }
+    let collator = icu_collator::Collator::try_new(Default::default(), Default::default())
+        .expect("compiled ICU collation data");
+    let mut ranked: Vec<_> = matches.into_iter().collect();
+    let compare = |(an, a): &(&str, BranchMatch), (bn, b): &(&str, BranchMatch)| {
+        b.prefix
+            .cmp(&a.prefix)
+            .then_with(|| b.date.cmp(&a.date))
+            .then_with(|| collator.compare(an, bn))
+            .then_with(|| an.cmp(bn))
+    };
+    if ranked.len() > limit {
+        ranked.select_nth_unstable_by(limit, compare);
+        ranked.truncate(limit);
+    }
+    ranked.sort_unstable_by(compare);
+    ranked
+        .into_iter()
+        .map(|(name, branch)| {
+            let mut detail = json!({
+                "name": name,
+                "committerDate": branch.date,
+                "hasLocal": branch.local.is_some(),
+                "hasRemote": branch.remote.is_some(),
+            });
+            // Optional counts: identical tips need no per-branch rev-list.
+            if branch.local.is_some() && branch.local == branch.remote {
+                detail["localAhead"] = json!(0);
+                detail["localBehind"] = json!(0);
+            }
+            detail
+        })
+        .collect()
 }
 
 fn map_error(error: GitError) -> DispatchError {
