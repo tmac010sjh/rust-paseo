@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from build import artifact_path
+from build import artifact_path, release_harnesses
 from common import Invalid, ROOT, Tools, counts, workspace
 from measure import file_counts, parse_show
 from probe import probe
@@ -48,6 +48,22 @@ class Accounting(unittest.TestCase):
                 artifact_path(obj, base, 2_000_000_000)
             with self.assertRaises(Invalid):
                 artifact_path(obj, base / 'other', 0)
+
+    def test_retire_only_run_private_harnesses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / 'cargo/debug/incremental'
+            cache.mkdir(parents=True)
+            harness = root / 'cargo/test'
+            other = root / 'other'
+            for path in (harness, other, cache / 'obj'):
+                path.write_bytes(b'test')
+            with self.assertRaisesRegex(Invalid, 'scope'):
+                release_harnesses({'first': harness, 'second': other}, root)
+            self.assertTrue(harness.is_file())
+            self.assertEqual(release_harnesses({'first': harness}, root), 4)
+            self.assertFalse(harness.exists() or cache.exists())
+            self.assertEqual(other.read_bytes(), b'test')
 
     def test_real_probe_and_llvm_rejects_bad_data(self):
         with workspace() as tmp:

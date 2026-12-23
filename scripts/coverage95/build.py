@@ -90,6 +90,25 @@ def artifact_path(path, target, start):
     return p
 
 
+def release_harnesses(tests, tmp):
+    """Only retire this run's already-exported harnesses, never a shared target."""
+    target = tmp / 'cargo'
+    paths = list(tests.values())
+    require(target.resolve() == target and len(set(paths)) == len(paths) and
+            all(p.resolve() == p and p.is_relative_to(target) and p.is_file() for p in paths),
+            'invalid harness cleanup scope')
+    size = sum(p.stat().st_size for p in paths)
+    for path in paths:
+        path.unlink()
+    # The next package uses a different workspace wrapper fingerprint; it
+    # cannot benefit from this package's incremental codegen units.
+    incremental = target / 'debug/incremental'
+    if incremental.is_dir():
+        require(incremental.resolve() == incremental, 'external incremental cache')
+        shutil.rmtree(incremental)
+    return size
+
+
 def build(package, directory, env):
     name = package['name']
     manifest = Path(package['manifest_path'])

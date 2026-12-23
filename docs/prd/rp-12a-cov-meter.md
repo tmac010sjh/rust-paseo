@@ -16,6 +16,7 @@
 - `1525843f` 全量运行在 `paseo-storage` 的文件大小限制测试中出现截断的 raw profile，必须拒绝损坏输入，不得丢弃失败文件重算。`81c486d1` 改用 LLVM 连续 counters（`-runtime-counter-relocation` + `%c`）后 storage 分片通过。分支探针也要在相同模式下验证；清空环境的子进程也要使用本次独有的连续 profile 路径。
 - 全量运行可能跨越多轮队列等待。按构建、测试目标、导出记录可定位的进度并定时报告当前阶段，禁止打印任意测试输出；中断仍为 `ok: false`，不从残缺结果续算。保留真实 SDK 守护进程测试及生产 bin 入口命中证据。
 - `023d26bc` 双包分片暴露 SDK 夹具目录差异：`sdk/rust/tests/daemon.rs` 从 `$HOME/daemon` 查验临时 PID 和凭据，通用 runner 却设为 `$HOME/paseo`。按 SDK 自有 `verify.py` 的约定仅将该夹具的 `PASEO_HOME` 对齐到 `$HOME/daemon`，不得跳过此套件。探针同时比对正式解析器和 LLVM 导出，避免只验证编译器而遗漏计数器解析失效。
+- `3ed4d670` 实测 PTY 与 SDK 两包检查通过。考虑到长基线中多个包的集成测试可执行文件和增量目录会累积，占用下一包所需磁盘空间，每包导出与校验完成后仅回收本次私有 target 内的已测 harness 和增量中间产物，保留依赖库供本轮复用；不得触碰共享缓存。记录该包已回收的 harness 文件大小。
 
 ## 验收
 

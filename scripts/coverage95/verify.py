@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 
-from build import build, cargo_env, inventory, queue
+from build import build, cargo_env, inventory, queue, release_harnesses
 from common import (FLAGS, PACKAGES, SDK, Invalid, Tools, gate, require, run,
                     workspace, write_json)
 from execute import sdk_fixture, test_package
@@ -90,6 +90,7 @@ def verify(args, tmp, report, path):
         print(name, short(result, 'c0'), short(result, 'c1'), flush=True)
         require(revision() == sha, 'source revision changed')
         shutil.rmtree(directory)
+        result['retired_harness_bytes'] = release_harnesses(artifacts.tests, tmp)
     report['stage'] = 'gate'
     gate(selected, report['packages'], limits)
     report.update(ok=True, stage='complete')
