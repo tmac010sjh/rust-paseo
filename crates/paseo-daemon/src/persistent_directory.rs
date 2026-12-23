@@ -205,26 +205,84 @@ impl PersistentDirectory {
         self.create_directory_workspace(&req).await
     }
 
-    async fn create_directory_workspace(&self, request: &Value) -> Result<Value> {
-        let this = self.clone();
-        let request = request.clone();
-        tokio::spawn(async move { this.create_directory_workspace_inner(&request).await })
-            .await
-            .map_err(|_| DispatchError::internal("Workspace allocation worker stopped"))?
+    pub async fn open_project(&self, cwd: &str) -> Result<Value> {
+        let expanded;
+        let cwd = if (cwd == "~" || cwd.starts_with("~/"))
+            && let Some(home) = std::env::home_dir()
+        {
+            expanded = format!("{}{}", home.display(), &cwd[1..]);
+            &expanded
+        } else {
+            cwd
+        };
+        // Only validation failures are directory_not_found. A missing project FK
+        // or a failed commit must not be reported as a missing directory.
+        let cwd = Self::canonical_directory(cwd).await.map_err(|_| {
+            DispatchError::coded("directory_not_found", format!("Directory not found: {cwd}"))
+        })?;
+        self.provision_directory(cwd, None).await
     }
 
-    async fn create_directory_workspace_inner(&self, request: &Value) -> Result<Value> {
+    async fn create_directory_workspace(&self, request: &Value) -> Result<Value> {
         let cwd = Self::canonical_directory(text(&request["source"], "path")?).await?;
-        let (_, is_git, branch, main_repo) = self.placement(&cwd).await?;
+        self.provision_directory(cwd, Some(request.clone())).await
+    }
+
+    async fn provision_directory(&self, cwd: PathBuf, creation: Option<Value>) -> Result<Value> {
+        let this = self.clone();
+        tokio::spawn(async move {
+            this.provision_directory_inner(&cwd, creation.as_ref())
+                .await
+        })
+        .await
+        .map_err(|_| DispatchError::internal("Workspace allocation worker stopped"))?
+    }
+
+    // v0.21 path discovery is public-only and deterministic, unlike an explicit
+    // workspace.create. A removed project must not be revived by an old workspace.
+    fn public_workspace(&self, root: &str) -> Option<Arc<Value>> {
+        self.storage
+            .workspaces
+            .list_all()
+            .into_iter()
+            .filter(|ws| ws["cwd"] == root && ws["background"] != true)
+            .min_by(|a, b| {
+                let key = |ws: &Value| {
+                    (
+                        !ws["archivedAt"].is_null(),
+                        crate::discovery_page::timestamp(&ws["createdAt"]),
+                    )
+                };
+                key(a)
+                    .cmp(&key(b))
+                    .then_with(|| a["workspaceId"].as_str().cmp(&b["workspaceId"].as_str()))
+            })
+            .filter(|ws| {
+                ws["archivedAt"].is_null()
+                    || self.project(ws["projectId"].as_str().unwrap_or("")).is_ok()
+            })
+    }
+
+    async fn provision_directory_inner(
+        &self,
+        cwd: &Path,
+        creation: Option<&Value>,
+    ) -> Result<Value> {
+        let request = creation.unwrap_or(&Value::Null);
+        let (repo_root, is_git, branch, main_repo) = self.placement(cwd).await?;
         let root = cwd.to_string_lossy().into_owned();
         // Legacy implicit requests may already have a workspace whose project
         // root predates exact-directory identity. Reuse that FK without migration.
-        let existing = self
-            .storage
-            .workspaces
-            .list_active()
-            .into_iter()
-            .find(|ws| ws["cwd"] == root);
+        let lookup = || match creation {
+            None => self.public_workspace(&root),
+            Some(_) => self
+                .storage
+                .workspaces
+                .list_active()
+                .into_iter()
+                .find(|ws| ws["cwd"] == root),
+        };
+        let existing = lookup();
         let requested_project = request["source"]["projectId"].as_str();
         let project_id =
             requested_project.or_else(|| existing.as_ref().and_then(|ws| ws["projectId"].as_str()));
@@ -243,14 +301,39 @@ impl PersistentDirectory {
                 "Directory belongs to a different project",
             ));
         }
+        let kind = if main_repo.is_some() {
+            "worktree"
+        } else if is_git {
+            "local_checkout"
+        } else {
+            "directory"
+        };
+        let checkout_root = if creation.is_none() && main_repo.is_none() {
+            &repo_root
+        } else {
+            &root
+        };
+        let worktree_root = if is_git {
+            json!(checkout_root)
+        } else {
+            Value::Null
+        };
         // Re-read after the queue: a concurrent create or archive may have won.
-        if let Some(existing) = self
-            .storage
-            .workspaces
-            .list_active()
-            .into_iter()
-            .find(|ws| ws["cwd"] == root)
-        {
+        if let Some(existing) = lookup() {
+            if creation.is_none() {
+                // Reconcile placement without renaming the workspace or creating
+                // new event traffic for an unchanged open.
+                let mut ws = (*existing).clone();
+                ws["archivedAt"] = Value::Null;
+                ws["kind"] = json!(kind);
+                ws["branch"] = json!(branch);
+                ws["mainRepoRoot"] = json!(main_repo);
+                ws["worktreeRoot"] = worktree_root;
+                if main_repo.is_none() {
+                    ws["isPaseoOwnedWorktree"] = json!(false);
+                }
+                return self.refresh_open_project(&existing, ws).await;
+            }
             if requested_project.is_some_and(|id| existing["projectId"] != id) {
                 return Err(DispatchError::conflict(
                     "Directory already belongs to a different project",
@@ -283,10 +366,10 @@ impl PersistentDirectory {
         let timestamp = now();
         let ws = json!({
             "workspaceId": id, "projectId": project["projectId"], "cwd": cwd,
-            "kind": if main_repo.is_some() { "worktree" } else if is_git { "local_checkout" } else { "directory" },
+            "kind": kind,
             "displayName": branch.as_deref().unwrap_or_else(|| display_name(&cwd)),
             "title": request.get("title").cloned().unwrap_or(Value::Null),
-            "branch": branch, "worktreeRoot": if is_git { json!(cwd) } else { Value::Null },
+            "branch": branch, "worktreeRoot": worktree_root,
             "baseBranch": null, "isPaseoOwnedWorktree": false, "mainRepoRoot": main_repo,
             "createdAt": timestamp, "updatedAt": timestamp, "archivedAt": null, "pinnedAt": null,
             "labels": [], "metadata": request.get("metadata").cloned().unwrap_or(json!({})),
@@ -294,7 +377,68 @@ impl PersistentDirectory {
             "background": request.get("background").cloned().unwrap_or(json!(false)),
         });
         self.storage.workspaces.upsert(ws.clone()).await?;
-        self.workspace_descriptor(&ws)
+        if creation.is_none() {
+            self.opened_descriptor(&ws)
+        } else {
+            self.workspace_descriptor(&ws)
+        }
+    }
+
+    async fn refresh_open_project(&self, previous: &Value, mut ws: Value) -> Result<Value> {
+        let project = self.project(text(&ws, "projectId")?)?;
+        let kind = if ws["kind"] == "directory" {
+            "non_git"
+        } else {
+            "git"
+        };
+        if project["rootPath"] == ws["cwd"] && project["kind"] != kind {
+            self.storage
+                .projects
+                .update(text(&project, "projectId")?, move |p| {
+                    p["kind"] = json!(kind);
+                    p["updatedAt"] = json!(now());
+                    Ok(())
+                })
+                .await?;
+        }
+        if ws != *previous {
+            ws["updatedAt"] = json!(now());
+            self.storage.workspaces.upsert(ws.clone()).await?;
+        }
+        self.opened_descriptor(&ws)
+    }
+
+    // Open returns a record projection, not the activity-enriched subscription row.
+    fn opened_descriptor(&self, ws: &Value) -> Result<Value> {
+        let mut descriptor = self.workspace_descriptor(ws)?;
+        for key in ["activityAt", "setupStatus", "diffStat"] {
+            descriptor[key] = Value::Null;
+        }
+        for key in ["branch", "baseBranch", "updatedAt", "parentWorkspaceId"] {
+            if let Some(value) = ws.get(key) {
+                descriptor[key] = value.clone();
+            }
+        }
+        let fields = descriptor.as_object_mut().expect("workspace descriptor");
+        fields.remove("internal");
+        if ws["labels"].as_array().is_none_or(Vec::is_empty) {
+            fields.remove("labels");
+        }
+        if let Some(name) = descriptor["projectCustomName"].as_str() {
+            descriptor["projectDisplayName"] = json!(name);
+        }
+        let owned = ws["isPaseoOwnedWorktree"] == true && ws["mainRepoRoot"].is_string();
+        if owned {
+            descriptor["worktreeSlug"] = json!(display_name(text(ws, "worktreeRoot")?));
+        }
+        descriptor["project"] = json!({
+            "projectKey": ws["projectId"], "projectName": descriptor["projectDisplayName"],
+            "workspaceName": descriptor["name"],
+            "checkout": {"cwd": ws["cwd"], "isGit": ws["kind"] != "directory",
+                "currentBranch": ws["branch"], "remoteUrl": null, "worktreeRoot": ws["worktreeRoot"],
+                "isPaseoOwnedWorktree": owned, "mainRepoRoot": ws["mainRepoRoot"]}
+        });
+        Ok(descriptor)
     }
 
     pub(crate) fn validate_worktree_request(request: &Value) -> Result<()> {

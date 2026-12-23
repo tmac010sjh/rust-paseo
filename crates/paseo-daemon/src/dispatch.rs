@@ -134,6 +134,9 @@ pub struct SessionDispatcher {
 }
 
 fn is_storage_backed_rpc(kind: &str) -> bool {
+    if kind == "open_project_request" {
+        return true;
+    }
     kind.ends_with(".request")
         && (kind.starts_with("project.")
             || kind.starts_with("workspace.")
@@ -937,6 +940,20 @@ impl SessionDispatcher {
                 ))
             }
             "workspace.label.list.request" => Ok(Self::labels_snapshot(request)),
+            "open_project_request" => {
+                let payload = match self.directory.open_project(text(request, "cwd")?).await {
+                    Ok(workspace) => json!({"requestId":id,"workspace":workspace,"error":null}),
+                    Err(error) => {
+                        let mut payload =
+                            json!({"requestId":id,"workspace":null,"error":error.message});
+                        if error.code == "directory_not_found" {
+                            payload["errorCode"] = json!(error.code);
+                        }
+                        payload
+                    }
+                };
+                Ok(reply("open_project_response", payload))
+            }
             "project.add.request" => {
                 let result = self.directory.add_project(text(request, "cwd")?).await;
                 let (project, error, code) = match result {
