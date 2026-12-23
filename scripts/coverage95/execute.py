@@ -1,0 +1,100 @@
+"""Run the exact Cargo artifacts off-slot and merge each package's raw counters."""
+
+import importlib.util
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+
+from build import compile_json
+from common import ROOT, disk, require
+
+
+def isolated_env(home, bindir):
+    return {'HOME': str(home), 'PASEO_HOME': str(home / 'paseo'), 'TMPDIR': str(home),
+            'PATH': f'{bindir}:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'GIT_CONFIG_NOSYSTEM': '1',
+            'GIT_CEILING_DIRECTORIES': str(home), 'PYTHONDONTWRITEBYTECODE': '1',
+            'CARGO_NET_OFFLINE': 'true'}
+
+
+def suite(name, exe, env, seconds=360):
+    with subprocess.Popen([exe, '--test-threads=1', '--format=pretty'], cwd=env['HOME'], env=env,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          start_new_session=True) as proc:
+        try:
+            out, _ = proc.communicate(timeout=seconds)
+        except BaseException:
+            os.killpg(proc.pid, signal.SIGKILL)
+            raise
+    # Never log assertion text: it can contain temporary credentials or fixture content.
+    match = re.findall(rb'^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored; '
+                       rb'0 measured; 0 filtered out;', out, re.M)
+    failures = re.findall(rb'^test ([a-zA-Z0-9_:]+) \.\.\. FAILED$', out, re.M)
+    locations = re.findall(rb'panicked at [^\n]*?([a-z_0-9]+\.rs:\d+:\d+)', out)
+    require(proc.returncode == 0 and len(match) == 1 and not failures,
+            f'{name} failed ({proc.returncode}); tests={failures[:5]}, locations={locations[:5]}')
+    passed, ignored = map(int, match[0])
+    require(passed or not name.startswith('test:'), f'{name} empty integration suite')
+    return {'passed': passed, 'ignored': ignored}
+
+
+def sdk_fixture(env, directory):
+    """Use the SDK's own isolated daemon lifecycle and its required-test checks."""
+    fixture = directory / 'fixture'
+    fixture.mkdir()
+    for name, args in [('status', ['--manifest-path', ROOT / 'sdk/rust/Cargo.toml', '--example', 'status']),
+                       ('paseo-daemon', ['-p', 'paseo-daemon', '--bin', 'paseo-daemon'])]:
+        built = compile_json(env, 'build', *args)
+        exe, = [a['executable'] for a in built if a['target']['name'] == name and a['executable']]
+        require(Path(exe).resolve().is_relative_to(env['CARGO_TARGET_DIR']), 'external fixture')
+        os.link(exe, fixture / name)
+    spec = importlib.util.spec_from_file_location('sdk_verify', ROOT / 'sdk/rust/verify.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def isolated_daemon(exe, test_env):
+        os.link(exe, fixture / 'daemon')
+        return {'passed': module.run_real(fixture, test_env), 'ignored': 0}
+
+    return isolated_daemon
+
+
+def test_package(tools, build, directory, sdk_runner=None):
+    raw = directory / 'raw'
+    require(not list(raw.iterdir()), 'pre-existing profile data')
+    bindir = directory / 'bin'
+    bindir.mkdir()
+    node = shutil.which('node')
+    if node:
+        (bindir / 'node').symlink_to(node)
+    results, batches = {}, []
+    for name, exe in sorted(build.tests.items()):
+        disk(directory, 1)
+        start = time.time_ns()
+        with tempfile.TemporaryDirectory(prefix='home-') as tmp:
+            env = isolated_env(Path(tmp), bindir)
+            env['LLVM_PROFILE_FILE'] = str(raw / '%p-%m.profraw')
+            if sdk_runner and name == 'test:daemon':
+                result = sdk_runner(exe, env)
+            else:
+                result = suite(name, exe, env)
+        profiles = sorted(raw.glob('*.profraw'))
+        require(profiles and all(p.stat().st_mtime_ns >= start for p in profiles),
+                f'{name}: stale or missing raw profile')
+        merged = directory / f'part-{len(batches)}.profdata'
+        tools.merge(profiles, merged)
+        batches.append(merged)
+        results[name] = dict(result, raw_profiles=len(profiles))
+        for p in profiles:
+            p.unlink()
+    require(sum(t['passed'] for t in results.values()) > 0, 'no tests passed')
+    require(not list(raw.iterdir()), 'unconsumed or late profile data')
+    profile = directory / 'package.profdata'
+    tools.merge(batches, profile)
+    for part in batches:
+        part.unlink()
+    return results, profile

@@ -1,0 +1,145 @@
+"""Cross-check Cargo's package and target inventory against fresh build artifacts."""
+
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import time
+
+from common import HERE, ROOT, ROOT_PACKAGES, SDK, Invalid, disk, require, run
+
+
+@dataclass
+class Build:
+    library: Path
+    programs: dict
+    tests: dict
+    fixture_bins: dict
+    source: Path
+    manifest: Path
+    command: list
+
+
+def cargo_env(tmp, tools):
+    env = dict(os.environ)
+    require(not any(env.get(k) == '1' for k in ('RUST_PASEO_QUEUE_ACTIVE', 'RUST_PASEO_QUEUE_BYPASS')),
+            'start coverage outside any cargo compile slot')
+    for k in ('RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER', 'RUSTC_BOOTSTRAP', 'RUSTFLAGS',
+              'CARGO_ENCODED_RUSTFLAGS', 'CARGO_BUILD_BUILD_DIR', 'LLVM_PROFILE_FILE'):
+        env.pop(k, None)
+    env.update(CARGO_TARGET_DIR=str(tmp / 'cargo'), CARGO_INCREMENTAL='1', CARGO_BUILD_JOBS='3',
+               CARGO_PROFILE_TEST_DEBUG='0', CARGO_PROFILE_DEV_DEBUG='0',
+               RUSTC=str(tools.rustc), PYTHONDONTWRITEBYTECODE='1', CARGO_NET_OFFLINE='true')
+    return env
+
+
+def queue():
+    common = Path(run('git', 'rev-parse', '--path-format=absolute', '--git-common-dir'))
+    path = common.parent / 'scripts/cargo-queued'
+    if not path.is_file():
+        path = Path(shutil.which('cargo') or '')
+        require(path.parent.name == 'build-queue', 'queued cargo is required')
+    return path
+
+
+def inventory(env):
+    result = {}
+    for root, names in ((ROOT, ROOT_PACKAGES), (ROOT / 'sdk/rust', (SDK,))):
+        data = json.loads(run(queue(), 'metadata', '--locked', '--offline', '--no-deps',
+                              '--format-version=1', '--manifest-path', root / 'Cargo.toml', env=env))
+        require(Path(data['workspace_root']) == root, 'wrong workspace')
+        members = set(data['workspace_members'])
+        require(members == {p['id'] for p in data['packages']}, 'incomplete metadata')
+        found = set()
+        for p in data['packages']:
+            name = p['name']
+            manifest = Path(p['manifest_path'])
+            if name == 'vt100' and manifest == ROOT / 'vendor/vt100/Cargo.toml':
+                continue  # Local path dependency auto-enrolled by Cargo, not a Paseo crate.
+            package = root if name == SDK else root / 'crates' / name
+            require(name in names and name not in result and manifest == package / 'Cargo.toml',
+                    'unexpected or duplicate workspace member: ' + name)
+            found.add(name)
+            result[name] = p
+        require(found == set(names), 'missing package in ' + str(root.relative_to(ROOT)))
+    return result
+
+
+def compile_json(env, *args):
+    cmd = [queue(), *args, '--offline', '--locked', '--target-dir', env['CARGO_TARGET_DIR'],
+           '--message-format=json-render-diagnostics']
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=2400)
+    messages = [json.loads(line) for line in proc.stdout.splitlines()]
+    if proc.returncode:
+        # Keep error identifiers and locations, never arbitrary build script output.
+        errors = re.findall(r'(?:error\[E\d+\]|[\w/-]+\.rs:\d+:\d+|error: failed to download `[\w .-]+`)',
+                            proc.stderr)
+        raise Invalid(f'queued cargo {args[0]} exited {proc.returncode}: {errors[:6]}')
+    require(messages and messages[-1] == {'reason': 'build-finished', 'success': True},
+            'missing cargo build completion')
+    return [m for m in messages if m['reason'] == 'compiler-artifact']
+
+
+def artifact_path(path, target, start):
+    p = Path(path)
+    require(p.resolve().is_relative_to(target) and p.is_file() and p.stat().st_size
+            and p.stat().st_mtime_ns >= start, f'empty, old or external artifact: {p.name}')
+    return p
+
+
+def build(package, directory, env):
+    name = package['name']
+    manifest = Path(package['manifest_path'])
+    source = manifest.parent / 'src'
+    disk(directory, 10 if name in (SDK, 'paseo-daemon', 'paseo-cli') else 3)
+    # A different wrapper path per package also gives Cargo a separate fingerprint
+    # for each workspace build. Registry crates stay reusable inside this run.
+    wrapper = directory / 'rustc-cov'
+    wrapper.symlink_to(HERE / 'instrument.py')
+    raw = directory / 'raw'
+    raw.mkdir()
+    fallback = json.dumps(str(raw / '%p-%m.profraw'))
+    run('cc', '-x', 'c', '-c', '-o', directory / 'filename.o', '-',
+        stdin=f'const char cov_output[] = {fallback};\n', strict=True)
+    env = dict(env, RUSTC_WORKSPACE_WRAPPER=str(wrapper), COVERAGE_PACKAGE=name,
+               COVERAGE_DIR=str(directory))
+    expected = set()
+    for t in package['targets']:
+        kind, = t['kind']
+        src = Path(t['src_path'])
+        if kind == 'example' and not t['test']:
+            continue
+        require(kind in ('lib', 'bin', 'test'), 'unknown target type ' + kind)
+        if kind in ('lib', 'bin'):
+            require(src.is_relative_to(source) or (name == 'paseo-relay' and
+                    src == manifest.parent / 'tests/support/interop.rs'), 'unknown non-src target')
+            expected.add((kind, t['name'], False, src))
+        if t['test']:
+            expected.add((kind, t['name'], True, src))
+    # --tests includes library/bin harnesses plus each integration test. Cargo
+    # builds the non-test lib and the binaries referenced by integrations too.
+    cmd = ['test', '--no-run', '--tests', '-p', name, '--manifest-path', str(manifest)]
+    start = time.time_ns()
+    target = Path(env['CARGO_TARGET_DIR'])
+    libs, programs, tests, fixture_bins = [], {}, {}, {}
+    for a in compile_json(env, *cmd):
+        if a['package_id'] != package['id']:
+            continue
+        t = a['target']
+        kind, = t['kind']
+        src = Path(t['src_path'])
+        key = (kind, t['name'], a['profile']['test'], src)
+        require(not a['fresh'] and key in expected, 'old, repeated or unexpected target ' + str(key[:3]))
+        expected.remove(key)
+        if a['profile']['test']:
+            tests[kind + ':' + t['name']] = artifact_path(a['executable'], target, start)
+        elif kind == 'bin':
+            dest = programs if src.is_relative_to(source) else fixture_bins
+            dest[t['name']] = artifact_path(a['executable'], target, start)
+        else:
+            libs.extend(artifact_path(f, target, start) for f in a['filenames'] if f.endswith('.rlib'))
+    require(not expected and len(libs) == 1 and tests, f'{name} missing targets: {sorted(expected)}')
+    return Build(libs[0], programs, tests, fixture_bins, source, manifest, cmd)
