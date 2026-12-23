@@ -9,8 +9,10 @@ mod cache;
 mod change_request;
 mod parse;
 mod runner;
+mod stash;
 mod types;
 
+pub use stash::StashEntry;
 pub use types::*;
 pub const GIT_MODULE: &str = "paseo-git";
 
