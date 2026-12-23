@@ -80,7 +80,7 @@ def test_package(tools, build, directory, sdk_runner=None):
         start = time.time_ns()
         with tempfile.TemporaryDirectory(prefix='home-') as tmp:
             env = isolated_env(Path(tmp), bindir)
-            env['LLVM_PROFILE_FILE'] = str(raw / '%p-%m.profraw')
+            env['LLVM_PROFILE_FILE'] = str(raw / '%c%p-%m.profraw')
             if sdk_runner and name == 'test:daemon':
                 result = sdk_runner(exe, env)
             else:

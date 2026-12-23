@@ -15,6 +15,11 @@ if env.get('CARGO_PKG_NAME') == env['COVERAGE_PACKAGE'] and '--crate-name' in ar
     # Permit the single unstable instrumentation option for this rustc child only.
     env['RUSTC_BOOTSTRAP'] = name
     args.extend(FLAGS)
+    # Continuous counters are required for tests that deliberately lower
+    # RLIMIT_FSIZE in a disposable child.  Runtime counter relocation lets
+    # LLVM mmap the profile before that test changes its own limit, keeping
+    # the child's real production hit without accepting a truncated profraw.
+    args.append('-Cllvm-args=-runtime-counter-relocation')
     args.append('-Ccodegen-units=16')
     kind = 'test' if '--test' in args else args[args.index('--crate-type') + 1]
     if kind in ('lib', 'bin', 'test'):
