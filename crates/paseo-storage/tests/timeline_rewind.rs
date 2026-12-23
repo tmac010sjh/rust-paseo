@@ -450,12 +450,28 @@ async fn oversized_prompt_index_and_source_row_fail_without_an_open_rewind_or_hi
     ));
     assert!(store.control(AGENT).await.unwrap().rewind.is_none());
     assert_eq!(std::fs::read(&path).unwrap(), before);
-    // Long unfinished rows hit the bound even without a trailing newline;
-    // normal short unfinished suffixes remain uncommitted and can be ignored.
-    std::fs::write(&path, vec![b'x'; 4 * 1024 * 1024 + 2]).unwrap();
+    // A long unfinished row hits the bound even without a trailing newline.
+    // History repair (PRD §3.1.1) moves the whole uncertain suffix into a
+    // quarantine file before the rewind transaction, so no target remains and
+    // no rewind opens, while the original bytes survive intact.
+    let long_row = vec![b'x'; 4 * 1024 * 1024 + 2];
+    std::fs::write(&path, &long_row).unwrap();
     assert!(matches!(
         store.begin_rewind(AGENT, "long-row", "m-1").await,
-        Err(StorageError::Invalid("timeline row exceeds 4 MiB"))
+        Err(StorageError::TimelineRewindTarget)
     ));
     assert!(store.control(AGENT).await.unwrap().rewind.is_none());
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+    let quarantined: Vec<_> = std::fs::read_dir(home.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains(".jsonl.corrupt.")
+        })
+        .collect();
+    assert_eq!(quarantined.len(), 1);
+    assert_eq!(std::fs::read(&quarantined[0]).unwrap(), long_row);
 }

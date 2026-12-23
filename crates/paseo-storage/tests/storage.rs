@@ -185,8 +185,12 @@ async fn legacy_and_nested_agents_load_once_deduplicate_and_move() {
     let mut newer = old.clone();
     newer.updated_at = "2026-12-08T01:00:00.000Z".into();
     newer.extra.insert("title".into(), json!("new snapshot"));
+    let mut tied = newer.clone();
+    tied.extra.insert("title".into(), json!("earlier path"));
     write_json_atomic(&agents.join("legacy.json"), &old).unwrap();
+    write_json_atomic(&agents.join("other/legacy.json"), &tied).unwrap();
     write_json_atomic(&agents.join("tmp-project/legacy.json"), &newer).unwrap();
+    write_json_atomic(&agents.join("zzz/legacy.json"), &old).unwrap();
     write_file_atomic(&agents.join("tmp-project/corrupt.json"), b"not json").unwrap();
     let store = AgentStorage::open(&agents).await.unwrap();
     assert_eq!(store.load_issues().len(), 1);
@@ -202,8 +206,18 @@ async fn legacy_and_nested_agents_load_once_deduplicate_and_move() {
     fs::rename(dir.path().join("hidden-agents"), &agents).unwrap();
     newer.cwd = "/tmp/other-project".into();
     store.upsert(newer.clone()).await.unwrap();
-    assert!(!agents.join("legacy.json").exists());
-    assert!(!agents.join("tmp-project/legacy.json").exists());
+    for path in [
+        "legacy.json",
+        "other/legacy.json",
+        "tmp-project/legacy.json",
+        "zzz/legacy.json",
+    ] {
+        assert!(!agents.join(path).exists(), "stale duplicate: {path}");
+    }
+    assert_eq!(
+        fs::read(agents.join("tmp-project/corrupt.json")).unwrap(),
+        b"not json"
+    );
     let persisted: AgentRecord =
         serde_json::from_slice(&fs::read(agents.join("tmp-other-project/legacy.json")).unwrap())
             .unwrap();

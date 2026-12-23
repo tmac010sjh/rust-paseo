@@ -26,6 +26,7 @@ mod tests;
 #[derive(Clone)]
 pub struct TimelineWriter {
     path: PathBuf,
+    archives: Arc<crate::timeline_archive::ArchiveCache>,
     local: Arc<Mutex<()>>,
     files: Arc<Mutex<Option<WriterFiles>>>,
 }
@@ -44,6 +45,7 @@ pub(super) struct WriterFiles {
 struct Cached {
     file: File,
     snapshot: TimelineSnapshot,
+    index: crate::timeline_index::TimelineIndex,
     source: Stamp,
     control: Option<Stamp>,
 }
@@ -60,7 +62,7 @@ struct Stamp {
 }
 
 impl Stamp {
-    fn of(metadata: Metadata) -> Self {
+    fn of(metadata: &Metadata) -> Self {
         use std::os::unix::fs::MetadataExt;
         Self {
             dev: metadata.dev(),
@@ -72,8 +74,8 @@ impl Stamp {
     }
 
     fn at(path: &Path) -> Result<Option<Self>> {
-        match fs::metadata(path) {
-            Ok(metadata) => Ok(Some(Self::of(metadata))),
+        match fs::symlink_metadata(path) {
+            Ok(metadata) => Ok(Some(Self::of(&metadata))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
@@ -100,6 +102,7 @@ impl TimelineStore {
         component(agent_id)?;
         Ok(TimelineWriter {
             path: self.directory.join(format!("{agent_id}.jsonl")),
+            archives: self.archives.clone(),
             local: self.locks.get(agent_id),
             files: self.writers.get(agent_id),
         })
@@ -152,6 +155,7 @@ impl TimelineWriter {
         let local = self.local.clone().lock_owned().await;
         let mut files = self.files.clone().lock_owned().await;
         let path = self.path.clone();
+        let archives = self.archives.clone();
         blocking(move || {
             let _local = local;
             if files.is_none() {
@@ -167,7 +171,13 @@ impl TimelineWriter {
                 });
             }
             let files = files.as_mut().expect("initialized writer");
-            let result = files.append(&path, entries, expected_head, expected_generation);
+            let result = files.append(
+                &path,
+                &archives,
+                entries,
+                expected_head,
+                expected_generation,
+            );
             if result.is_err() {
                 // Includes failed writes, failed sync and post-commit metadata
                 // errors. Never reuse a speculative head or byte boundary.
@@ -183,23 +193,61 @@ impl WriterFiles {
     fn append(
         &mut self,
         path: &Path,
+        archives: &crate::timeline_archive::ArchiveCache,
         entries: Vec<TimelineEntry>,
         expected_head: Option<u64>,
         expected_generation: Option<u64>,
     ) -> Result<(Vec<TimelineRow>, TimelineSnapshot)> {
         let _transaction = Exclusive::lock(&self.transaction)?;
+        // An interrupted prepare can leave *all* cached stamps unchanged.
+        crate::timeline_archive::trim::recover(path)?;
         let control = Stamp::at(&path.with_extension("control.json"))?;
         let source = Stamp::at(path)?;
         if !self.cached.as_ref().is_some_and(|cached| {
-            Some(&cached.source) == source.as_ref() && cached.control == control
+            Some(&cached.source) == source.as_ref()
+                && cached.control == control
+                && cached
+                    .snapshot
+                    .archive
+                    .as_ref()
+                    .is_none_or(|a| a.sources_unchanged())
         }) {
+            // Repair under txn.lock before redo or the writer snapshots history.
+            // Ordinary tail reads stay suffix-only and never walk old history.
+            let (floor, archive) = crate::timeline_archive::append_base(path, archives)?;
+            let conditional = expected_head.is_some() || expected_generation.is_some();
+            let preflight = |physical| {
+                if physical < floor {
+                    return Err(StorageError::Invalid(
+                        "timeline head below archive before append",
+                    ));
+                }
+                if !conditional {
+                    return Ok(());
+                }
+                crate::timeline_control::preflight_append(
+                    path,
+                    physical,
+                    expected_head,
+                    expected_generation,
+                )
+            };
+            let check =
+                (conditional || floor != 0).then_some(&preflight as &dyn Fn(u64) -> Result<()>);
+            crate::timeline::recover_history_checked(path, check)?;
             // recover may acquire the history lock itself for marker redo, so
             // it must precede acquiring our persistent history descriptor lock.
             let control = crate::timeline_control::recover(path)?;
             let file = open_history(path)?;
             let _history = Exclusive::lock(&file)?;
-            let snapshot = crate::timeline_retirement::snapshot_locked(path, control)?;
-            let source = Stamp::of(file.metadata()?);
+            let snapshot = crate::timeline_retirement::build_snapshot(
+                path,
+                control,
+                Some(File::open(path)?),
+                archive,
+            )?;
+            let index = crate::timeline_index::ensure(path, &file)?.0;
+            let source = Stamp::of(&file.metadata()?);
             let control = Stamp::at(&path.with_extension("control.json"))?;
             // Keep the first JSONL directory entry durable as well as its data.
             File::open(path.parent().expect("timeline directory"))?.sync_all()?;
@@ -207,6 +255,7 @@ impl WriterFiles {
             self.cached = Some(Cached {
                 file,
                 snapshot,
+                index,
                 source,
                 control,
             });
@@ -219,7 +268,8 @@ impl WriterFiles {
         let _history = Exclusive::lock(&cached.file)?;
         // Independent legacy users obey txn.lock; fail closed if a writer that
         // only uses the history flock changed bytes while we acquired it.
-        if Stamp::of(cached.file.metadata()?) != cached.source {
+        let before = cached.file.metadata()?;
+        if Stamp::of(&before) != cached.source {
             return Err(StorageError::Invalid(
                 "timeline source changed before append",
             ));
@@ -260,14 +310,26 @@ impl WriterFiles {
             file.write_all(&bytes[..count.min(bytes.len())])?;
             return Err(std::io::Error::other("injected partial/ambiguous batch write").into());
         }
+        let previous_len = cached.source.len;
         file.write_all(&bytes)?;
         file.sync_data()?;
+        crate::timeline::mark_history_verified(path, &cached.file)?;
+        cached.index = crate::timeline_index::update_known_append(
+            path,
+            &cached.file,
+            &cached.index,
+            previous_len,
+        )?;
         #[cfg(test)]
         {
             self.syncs += 1;
         }
-        cached.source = Stamp::of(file.metadata()?);
+        let after = file.metadata()?;
+        cached.source = Stamp::of(&after);
         cached.snapshot.complete_len += bytes.len() as u64;
+        if previous_len == complete_len && after.len() == cached.snapshot.complete_len {
+            archives.note_append(path, &before, &after);
+        }
         cached.snapshot.head = rows.last().expect("nonempty batch").seq;
         Ok((rows, cached.snapshot.clone()))
     }

@@ -282,6 +282,42 @@ async fn ttl_respects_terminal_abandoned_inflight_future_and_corrupt_files() {
 }
 
 #[tokio::test]
+async fn ttl_expires_at_the_inclusive_mtime_boundary_but_keeps_younger_receipt() {
+    let dir = tempdir().unwrap();
+    let store = CreationStore::new(dir.path());
+    let now = SystemTime::now();
+    let ttl = Duration::from_secs(3_600);
+    for (key, modified) in [
+        ("at-boundary", now - ttl),
+        ("still-young", now - (ttl - Duration::from_secs(5))),
+    ] {
+        let id = creation_identity("agent", key);
+        let path = dir.path().join(format!("{id}.json"));
+        write_json_atomic(&path, &legacy_record("completed")).unwrap();
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+    }
+    let report = store
+        .cleanup_at(
+            TtlPolicy {
+                completed_ttl: ttl,
+                abandoned_ttl: Duration::from_secs(7 * 24 * 3600),
+                orphan_claim_ttl: Duration::from_secs(7 * 24 * 3600),
+                scan_budget: 10,
+            },
+            now,
+        )
+        .await
+        .unwrap();
+    assert!(report.cycle_complete);
+    assert_eq!(report.removed_receipts, 1);
+    assert!(store.read("agent", "at-boundary").await.unwrap().is_none());
+    assert!(store.read("agent", "still-young").await.unwrap().is_some());
+}
+
+#[tokio::test]
 async fn old_claims_stay_while_owner_receipt_exists_and_orphan_leases_are_reaped() {
     let dir = tempdir().unwrap();
     let store = CreationStore::new(dir.path());

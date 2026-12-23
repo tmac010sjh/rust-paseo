@@ -281,6 +281,156 @@ async fn external_append_partial_suffix_rewrite_and_rename_invalidate_cached_sou
 }
 
 #[tokio::test]
+async fn crash_half_row_without_newline_is_preserved_and_truncated_on_next_append() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let first = row_bytes(&TimelineRow {
+        seq: 1,
+        entry: entry("first"),
+    })
+    .unwrap();
+    let timeline = home.path().join("agent.jsonl");
+    let partial = b"{\"seq\":2,\"entry\":";
+    let mut bytes = first.clone();
+    bytes.extend_from_slice(partial);
+    fs::write(&timeline, &bytes).unwrap();
+
+    assert_eq!(store.tail("agent", 20).await.unwrap().rows.len(), 1);
+    assert_eq!(fs::read(&timeline).unwrap(), bytes);
+    let appended = store.append("agent", entry("recovered")).await.unwrap();
+    assert_eq!(appended.seq, 2);
+    assert_eq!(store.tail("agent", 20).await.unwrap().rows.len(), 2);
+
+    let quarantine = fs::read_dir(home.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains(".corrupt.")
+        })
+        .expect("crash suffix must be preserved separately");
+    assert_eq!(fs::read(quarantine).unwrap(), partial);
+}
+
+#[tokio::test]
+async fn damaged_jsonl_suffix_is_quarantined_before_recovery_and_append() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    store.append("agent", entry("first")).await.unwrap();
+    let timeline = home.path().join("agent.jsonl");
+    let valid = row_bytes(&TimelineRow {
+        seq: 1,
+        entry: entry("first"),
+    })
+    .unwrap();
+    let later = row_bytes(&TimelineRow {
+        seq: 3,
+        entry: entry("later"),
+    })
+    .unwrap();
+    let mut damaged = valid.clone();
+    damaged.extend_from_slice(b"{\"seq\":2, definitely-not-json}\n");
+    damaged.extend_from_slice(&later);
+    fs::write(&timeline, &damaged).unwrap();
+
+    // Recovery runs before mutation, while ordinary tail reads retain their
+    // bounded suffix-only behavior and do not scan or rewrite old history.
+    assert!(store.tail("agent", 20).await.is_err());
+    assert_eq!(fs::read(&timeline).unwrap(), damaged);
+    assert_eq!(store.append("agent", entry("next")).await.unwrap().seq, 2);
+    let page = store.tail("agent", 20).await.unwrap();
+    assert_eq!(
+        page.rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(
+        fs::read(&timeline).unwrap().len(),
+        valid.len()
+            + row_bytes(&TimelineRow {
+                seq: 2,
+                entry: entry("next")
+            })
+            .unwrap()
+            .len()
+    );
+    let quarantine = fs::read_dir(home.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains(".corrupt.")
+        })
+        .expect("damaged suffix must be preserved separately");
+    let quarantined = fs::read(&quarantine).unwrap();
+    assert_eq!(quarantined, &damaged[valid.len()..]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&quarantine).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    // Repeated reads are idempotent and a normal append continues the valid
+    // head rather than replaying the quarantined suffix.
+    assert_eq!(store.tail("agent", 20).await.unwrap().rows.len(), 2);
+    assert_eq!(store.append("agent", entry("next")).await.unwrap().seq, 3);
+    assert_eq!(store.tail("agent", 20).await.unwrap().rows.len(), 3);
+}
+
+#[tokio::test]
+async fn oversized_timeline_line_is_quarantined_without_unbounded_recovery_buffering() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let valid = row_bytes(&TimelineRow {
+        seq: 1,
+        entry: entry("first"),
+    })
+    .unwrap();
+    let timeline = home.path().join("agent.jsonl");
+    let mut bytes = valid.clone();
+    bytes.extend(std::iter::repeat_n(b'x', 4 * 1024 * 1024 + 64));
+    fs::write(&timeline, &bytes).unwrap();
+
+    assert!(store.tail("agent", 10).await.is_err());
+    assert_eq!(fs::read(&timeline).unwrap(), bytes);
+    assert_eq!(store.append("agent", entry("next")).await.unwrap().seq, 2);
+    let page = store.tail("agent", 10).await.unwrap();
+    assert_eq!(
+        page.rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(
+        fs::read(&timeline).unwrap().len(),
+        valid.len()
+            + row_bytes(&TimelineRow {
+                seq: 2,
+                entry: entry("next")
+            })
+            .unwrap()
+            .len()
+    );
+    let quarantined = fs::read_dir(home.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains(".corrupt.")
+        })
+        .expect("oversized row must be preserved separately");
+    assert_eq!(
+        fs::metadata(quarantined).unwrap().len(),
+        (4 * 1024 * 1024 + 64) as u64
+    );
+}
+
+#[tokio::test]
 async fn control_generation_and_logical_retirement_head_invalidate_hot_writer() {
     let home = tempfile::tempdir().unwrap();
     let store = TimelineStore::new(home.path());
@@ -391,6 +541,61 @@ async fn independent_active_handles_serialize_against_another_process() {
         page.rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
         (1..=65).collect::<Vec<_>>()
     );
+}
+
+#[tokio::test]
+async fn compact_archive_publishes_durable_cold_prefix_without_renumbering_hot_history() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    for text in ["first", "second", "third"] {
+        store.append("agent", entry(text)).await.unwrap();
+    }
+
+    std::fs::write(
+        home.path().join("agent.archive.atomic-fault"),
+        "before-rename",
+    )
+    .unwrap();
+    assert!(store.compact_archive("agent", 2).await.is_err());
+    assert_eq!(store.tail("agent", 10).await.unwrap().rows.len(), 3);
+    std::fs::remove_file(home.path().join("agent.archive.atomic-fault")).unwrap();
+
+    let report = store.compact_archive("agent", 2).await.unwrap();
+    assert_eq!((report.first_seq, report.last_seq, report.rows), (1, 2, 2));
+    let archive = std::fs::read_to_string(&report.archive_path).unwrap();
+    assert_eq!(archive.lines().count(), 2);
+    assert!(archive.contains("first") && archive.contains("second"));
+    assert!(!archive.contains("third"));
+    assert!(home.path().join("agent.archive.json").is_file());
+    assert_eq!(
+        store.read_archive_range("agent", 2, 1).await.unwrap()[0].seq,
+        2
+    );
+    assert_eq!(store.read_archive_range("agent", 3, 1).await.unwrap(), []);
+
+    let repeated = store.compact_archive("agent", 2).await.unwrap();
+    assert_eq!(repeated, report);
+    let fault = home.path().join("agent.archive.atomic-fault");
+    for phase in ["before-temp", "before-rename", "after-rename"] {
+        std::fs::write(&fault, phase).unwrap();
+        assert!(store.compact_archive("agent", 3).await.is_err());
+        std::fs::remove_file(&fault).unwrap();
+        let reopened = TimelineStore::new(home.path());
+        let cold = reopened.read_archive_range("agent", 1, 10).await.unwrap();
+        assert_eq!(cold.len(), if phase == "after-rename" { 3 } else { 2 });
+        let merged = reopened.read_range("agent", 1, 10).await.unwrap();
+        assert_eq!(merged.len(), 3);
+        assert!(merged.starts_with(&cold));
+    }
+
+    let appended = store.append("agent", entry("fourth")).await.unwrap();
+    assert_eq!(appended.seq, 4);
+    let page = store.tail("agent", 10).await.unwrap();
+    assert_eq!(
+        page.rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
+        [1, 2, 3, 4]
+    );
+    assert_eq!(store.read_range("agent", 1, 10).await.unwrap(), page.rows);
 }
 
 #[test]

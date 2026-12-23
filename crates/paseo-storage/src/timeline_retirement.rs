@@ -1,12 +1,14 @@
 //! Ordered union of source rows and durable control retirements. A snapshot pins
-//! the control manifest, source inode, and complete byte boundary together.
+//! the control manifest, archive and hot inodes, and byte boundaries together.
 use crate::{
-    Result, StorageError, TimelineControl, TimelineRow, TimelineStore, timeline_reduce::Projection,
+    Result, StorageError, TimelineControl, TimelineRow, TimelineStore, blocking, component,
+    timeline_archive::PinnedArchive, timeline_reduce::Projection,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     fs::File,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufReader, Read},
     sync::Arc,
 };
 
@@ -23,25 +25,41 @@ pub struct TimelineRetirement {
 pub struct TimelineSnapshot {
     pub control: TimelineControl,
     pub head: u64,
+    /// Complete bytes in the hot file only; also the writer append position.
     pub complete_len: u64,
     pub children: Arc<crate::TimelineChildren>,
     pub(super) identities: Arc<crate::timeline_identities::Identities>,
     file: Option<Arc<File>>,
+    pub(super) archive: Option<Arc<PinnedArchive>>,
 }
 
-struct Prefix {
-    file: Arc<File>,
+struct Prefix<'a> {
+    file: Option<&'a File>,
+    packed: Option<crate::timeline_archive::PackedReader<'a>>,
     offset: u64,
     end: u64,
+    integrity: Option<(Sha256, [u8; 32])>,
 }
-impl Read for Prefix {
+impl Read for Prefix<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         use std::os::unix::fs::FileExt;
-        let size = bytes.len().min((self.end - self.offset) as usize);
+        let Some(file) = self.file else {
+            return Ok(0);
+        };
+        let remaining = self.end.checked_sub(self.offset).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid timeline snapshot boundary",
+            )
+        })?;
+        let size = remaining.min(bytes.len() as u64) as usize;
         if size == 0 {
             return Ok(0);
         }
-        let read = self.file.read_at(&mut bytes[..size], self.offset)?;
+        let read = match &mut self.packed {
+            Some(reader) => reader.read(&mut bytes[..size])?,
+            None => file.read_at(&mut bytes[..size], self.offset)?,
+        };
         if read == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
@@ -49,14 +67,93 @@ impl Read for Prefix {
             ));
         }
         self.offset += read as u64;
+        // Hash the exact bytes delivered to this scan. Checking a timestamp or
+        // reopening the path cannot detect an edit restored during the scan.
+        if let Some((hasher, expected)) = &mut self.integrity {
+            hasher.update(&bytes[..read]);
+            if self.offset == self.end {
+                let complete = match &self.packed {
+                    Some(reader) => reader.complete()?,
+                    None => file.metadata()?.len() == self.end,
+                };
+                if !complete || hasher.finalize_reset()[..] != *expected {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "pinned timeline archive changed",
+                    ));
+                }
+            }
+        }
         Ok(read)
     }
 }
+/// A short read (including the last buffer from one segment) is not EOF
+/// for the logical cold stream. Each scan owns its own offsets and hashers.
+struct ColdCursor<'a> {
+    remaining: std::slice::Iter<'a, crate::timeline_archive::PinnedSegment>,
+    current: Option<Prefix<'a>>,
+}
+
+pub(super) fn cold_reader(segments: &[crate::timeline_archive::PinnedSegment]) -> impl Read + '_ {
+    ColdCursor {
+        remaining: segments.iter(),
+        current: None,
+    }
+}
+
+impl Read for ColdCursor<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        loop {
+            if let Some(prefix) = &mut self.current {
+                let count = prefix.read(buf)?;
+                if count != 0 {
+                    return Ok(count);
+                }
+            }
+            let Some(segment) = self.remaining.next() else {
+                return Ok(0);
+            };
+            self.current = Some(Prefix {
+                file: Some(&segment.file),
+                packed: segment.packed_reader()?,
+                offset: 0,
+                end: segment.bytes,
+                integrity: Some((Sha256::new(), segment.digest)),
+            });
+        }
+    }
+}
+
 impl TimelineSnapshot {
     pub fn open(path: &std::path::Path) -> Result<Self> {
-        let _lock = crate::timeline_control::transaction_lock(path, false)?;
-        let control = crate::timeline_control::recover(path)?;
-        snapshot_locked(path, control)
+        let Some(_lock) = crate::timeline_control::read_lock(path)? else {
+            let control = TimelineControl::default();
+            let parent = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or(StorageError::Invalid("invalid timeline path"))?;
+            return Ok(Self {
+                children: crate::timeline_children::load(path, &control, parent)?,
+                control,
+                identities: Arc::default(),
+                head: 0,
+                complete_len: 0,
+                file: None,
+                archive: None,
+            });
+        };
+        let pinned = crate::timeline_archive::pin(path)?;
+        let detached = pinned
+            .as_ref()
+            .is_some_and(|(archive, _)| archive.read_only());
+        let control = crate::timeline_control::read_locked(path, detached)?;
+        match pinned {
+            Some((archive, hot)) => build_snapshot(path, control, hot, Some(Arc::new(archive))),
+            None => snapshot_locked(path, control),
+        }
     }
     /// Strict seq merge: source gaps are valid only with a retirement witness.
     pub fn replay(&self, provider: String) -> Result<Projection> {
@@ -84,7 +181,16 @@ impl TimelineSnapshot {
         &self,
         mut consume: impl FnMut(&TimelineRow, &TimelineRow) -> Result<()>,
     ) -> Result<()> {
-        let Some(file) = &self.file else {
+        self.scan_source(|raw, row, _| consume(raw, row))
+    }
+
+    /// Deliver the exact physical line alongside both projections. Maintenance
+    /// must never reserialize overlayed rows or normalize original line endings.
+    pub(super) fn scan_source(
+        &self,
+        mut consume: impl FnMut(&TimelineRow, &TimelineRow, &[u8]) -> Result<()>,
+    ) -> Result<()> {
+        if self.file.is_none() && self.archive.is_none() {
             if self.head != 0
                 || !self.identities.bindings.is_empty()
                 || !self.identities.overlays.is_empty()
@@ -92,7 +198,7 @@ impl TimelineSnapshot {
                 return Err(StorageError::Invalid("retirement source frontier missing"));
             }
             return Ok(());
-        };
+        }
         let mut logical = 0;
         let mut confirmed = 0;
         let mut overlaid = 0;
@@ -101,24 +207,31 @@ impl TimelineSnapshot {
             crate::timeline_prompts::BatchValidator::new(&self.identities.bindings)?;
         let mut source = 0;
         let mut retirements = self.control.retirements.iter().peekable();
-        let mut reader = BufReader::new(Prefix {
-            file: file.clone(),
-            offset: 0,
+        // One stream keeps retirement witnesses, prompt batches and identity
+        // overlays continuous across the seam. No cursor is shared by clones.
+        let cold = cold_reader(
+            self.archive
+                .as_ref()
+                .map_or(&[][..], |a| a.segments.as_slice()),
+        );
+        let hot = Prefix {
+            file: self.file.as_deref(),
+            packed: None,
+            offset: self
+                .archive
+                .as_ref()
+                .map_or(0, |archive| archive.hot_offset),
             end: self.complete_len,
-        });
-        loop {
-            let mut line = Vec::new();
-            let n = reader
-                .by_ref()
-                .take(4 * 1024 * 1024 + 2)
-                .read_until(b'\n', &mut line)?;
-            if n == 0 {
-                break;
-            }
-            if n > 4 * 1024 * 1024 + 1 || line.last() != Some(&b'\n') {
+            integrity: None,
+        };
+        let mut reader = BufReader::new(cold.chain(hot));
+        let mut line = Vec::new();
+        while let Some(complete) = crate::timeline::read_history_line(&mut reader, &mut line)? {
+            if !complete {
                 return Err(StorageError::Invalid("invalid snapshot source record"));
             }
-            let raw: TimelineRow = serde_json::from_slice(&line)?;
+            let raw: TimelineRow = serde_json::from_slice(&line)
+                .map_err(|_| StorageError::Invalid("invalid snapshot source row"))?;
             let mut row = if self.identities.bindings.contains_key(&raw.seq)
                 || self.identities.overlays.contains_key(&raw.seq)
             {
@@ -162,7 +275,7 @@ impl TimelineSnapshot {
             }
             logical = row.seq;
             source = row.seq;
-            consume(&raw, &row)?;
+            consume(&raw, &row, &line)?;
         }
         for event in retirements {
             if event.seq != logical + 1 || event.applied_after_seq != source {
@@ -184,8 +297,12 @@ impl TimelineSnapshot {
 
 impl TimelineStore {
     pub async fn snapshot(&self, agent_id: &str) -> Result<TimelineSnapshot> {
-        self.control_operation(agent_id, |path, control| {
-            snapshot_locked(path, control.head)
+        component(agent_id)?;
+        let guard = self.locks.get(agent_id).lock_owned().await;
+        let path = self.directory.join(format!("{agent_id}.jsonl"));
+        blocking(move || {
+            let _guard = guard;
+            TimelineSnapshot::open(&path)
         })
         .await
     }
@@ -264,36 +381,71 @@ pub(super) fn snapshot_locked(
     path: &std::path::Path,
     control: TimelineControl,
 ) -> Result<TimelineSnapshot> {
+    // Control operations must replay across the seam after a cut. Ordinary
+    // writers with a full hot file never need to validate the whole archive.
+    if crate::timeline_archive::trim::active(path)?.is_some() {
+        let (archive, hot) = crate::timeline_archive::pin(path)?
+            .ok_or(StorageError::Invalid("missing trimmed timeline archive"))?;
+        return build_snapshot(path, control, hot, Some(Arc::new(archive)));
+    }
+    let file = match File::open(path) {
+        Ok(file) => Some(file),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    build_snapshot(path, control, file, None)
+}
+
+pub(super) fn build_snapshot(
+    path: &std::path::Path,
+    control: TimelineControl,
+    mut file: Option<File>,
+    archive: Option<Arc<PinnedArchive>>,
+) -> Result<TimelineSnapshot> {
     let identities = crate::timeline_identities::load(path, &control)?;
     let parent = path
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or(StorageError::Invalid("invalid timeline path"))?;
     let children = crate::timeline_children::load(path, &control, parent)?;
-    let mut file = match File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            return Ok(TimelineSnapshot {
-                head: control.retirements.last().map_or(0, |r| r.seq),
-                control,
-                complete_len: 0,
-                identities,
-                children,
-                file: None,
-            });
-        }
-        Err(e) => return Err(e.into()),
+    let tail = match &mut file {
+        Some(file) => crate::timeline::read_tail(file, 1)?,
+        None => crate::TailPage::default(),
     };
-    let tail = crate::timeline::read_tail(&mut file, 1)?;
-    let physical = tail.rows.last().map_or(0, |row| row.seq);
-    let head = logical_head(&control, physical)?;
+    let physical = tail
+        .rows
+        .last()
+        .map_or_else(|| archive.as_ref().map_or(0, |p| p.last_seq), |row| row.seq);
+    let head = if file.is_none() && archive.is_none() {
+        control.retirements.last().map_or(0, |r| r.seq)
+    } else {
+        logical_head(&control, physical)?
+    };
+    // A valid prefix is not a snapshot of a later control generation if the
+    // provider marker or rewind target lives in a lost suffix.
+    if archive.is_some()
+        && (control.active_segment_start_seq > physical
+            || control
+                .rewind
+                .as_ref()
+                .is_some_and(|intent| intent.target_seq > physical)
+            || control
+                .claude_rewind_redo
+                .as_ref()
+                .is_some_and(|redo| redo.source_head != head))
+    {
+        return Err(StorageError::Invalid(
+            "timeline control beyond archived history",
+        ));
+    }
     Ok(TimelineSnapshot {
         control,
         head,
         complete_len: tail.complete_len,
         identities,
         children,
-        file: Some(Arc::new(file)),
+        file: file.map(Arc::new),
+        archive,
     })
 }
 

@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, hash_map::Entry},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -161,6 +161,7 @@ pub struct LoadIssue {
     pub reason: &'static str,
 }
 
+#[derive(Clone)]
 struct IndexedAgent {
     record: Arc<AgentRecord>,
     paths: Vec<PathBuf>,
@@ -183,7 +184,7 @@ impl AgentStorage {
     pub async fn open(directory: impl AsRef<Path>) -> Result<Self> {
         let directory = directory.as_ref().to_path_buf();
         blocking(move || {
-            let records = ShardedIndex::<IndexedAgent>::default();
+            let mut records = ShardedIndex::<IndexedAgent>::default();
             let mut paths = Vec::new();
             scan_level(&directory, true, &mut paths)?;
             paths.sort();
@@ -197,25 +198,23 @@ impl AgentStorage {
                         Ok(record)
                     });
                 match record {
-                    Ok(record) => {
-                        let old = records.get(&record.id);
-                        let mut paths = old
-                            .as_ref()
-                            .map_or_else(Vec::new, |entry| entry.paths.clone());
-                        paths.push(path);
-                        // Duplicate legacy files cannot resurrect an older snapshot.
-                        let chosen = old
-                            .as_ref()
-                            .filter(|entry| entry.record.updated_at > record.updated_at)
-                            .map_or_else(|| Arc::new(record.clone()), |entry| entry.record.clone());
-                        records.insert(
-                            record.id.clone(),
-                            IndexedAgent {
-                                record: chosen,
-                                paths,
-                            },
-                        );
-                    }
+                    Ok(record) => match records.entry(record.id.clone()) {
+                        Entry::Vacant(slot) => {
+                            slot.insert(Arc::new(IndexedAgent {
+                                record: Arc::new(record),
+                                paths: vec![path],
+                            }));
+                        }
+                        Entry::Occupied(mut slot) => {
+                            // No published readers yet: grow the path list in place.
+                            // Sorted path order breaks ties, not older snapshots.
+                            let agent = Arc::make_mut(slot.get_mut());
+                            agent.paths.push(path);
+                            if record.updated_at >= agent.record.updated_at {
+                                agent.record = Arc::new(record);
+                            }
+                        }
+                    },
                     Err(_) => issues.push(LoadIssue {
                         path,
                         reason: "unreadable or invalid agent record",

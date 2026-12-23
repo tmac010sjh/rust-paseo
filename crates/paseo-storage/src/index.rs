@@ -1,5 +1,8 @@
 use std::{
-    collections::{HashMap, hash_map::RandomState},
+    collections::{
+        HashMap,
+        hash_map::{Entry, RandomState},
+    },
     hash::BuildHasher,
     sync::{Arc, RwLock, Weak},
 };
@@ -26,6 +29,15 @@ impl<T> Default for ShardedIndex<T> {
 impl<T> ShardedIndex<T> {
     fn shard(&self, key: &str) -> usize {
         self.hasher.hash_one(key) as usize % SHARDS
+    }
+
+    /// Exclusive access during initial load; no shard lock or second lookup.
+    pub fn entry(&mut self, key: String) -> Entry<'_, String, Arc<T>> {
+        let shard = self.shard(&key);
+        self.shards[shard]
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(key)
     }
 
     pub fn get(&self, key: &str) -> Option<Arc<T>> {

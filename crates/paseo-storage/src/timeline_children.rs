@@ -449,7 +449,7 @@ pub(super) fn prepare(
 impl TimelineStore {
     pub async fn children_snapshot(&self, parent: &str) -> Result<Arc<TimelineChildren>> {
         let id = parent.to_owned();
-        self.control_operation(parent, move |path, control| load(path, &control.head, &id))
+        self.read_control(parent, move |path, control| load(path, &control, &id))
             .await
     }
     pub async fn apply_child(

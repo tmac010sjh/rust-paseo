@@ -354,18 +354,25 @@ mod faults {
         let file_lock = crate::timeline_control::transaction_lock(&path, true).unwrap();
         let keyed = store.locks.get("agent");
         let caller = store.clone();
+        let (admitted, wait) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(async move {
-            caller
-                .commit_claude_rewind("agent", "intent", 2, generation, input)
-                .await
-        });
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            while keyed.try_lock().is_ok() {
-                tokio::task::yield_now().await;
+            let commit = caller.commit_claude_rewind("agent", "intent", 2, generation, input);
+            tokio::pin!(commit);
+            // Poll once with the keyed mutex uncontended. The file lock keeps
+            // the submitted blocking job pending. A concurrent try_lock loop
+            // can instead catch a permit handoff before the job is spawned.
+            tokio::select! {
+                biased;
+                result = &mut commit => panic!("commit finished with txn.lock held: {result:?}"),
+                _ = std::future::ready(()) => admitted.send(()).unwrap(),
             }
-        })
-        .await
-        .unwrap();
+            commit.await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(2), wait)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(keyed.try_lock().is_err());
         task.abort();
         assert!(task.await.unwrap_err().is_cancelled());
         drop(file_lock);

@@ -11,11 +11,13 @@ mod home;
 mod index;
 mod registry;
 mod timeline;
+mod timeline_archive;
 mod timeline_children;
 mod timeline_claude_rewind;
 pub mod timeline_content;
 mod timeline_control;
 mod timeline_identities;
+mod timeline_index;
 mod timeline_payload;
 mod timeline_prompts;
 pub mod timeline_reduce;
@@ -35,11 +37,16 @@ pub use registry::{
     BranchPatch, BranchPatchFence, BranchPatchResult, JsonRegistry, RegistryChange, RegistryCommit,
 };
 pub use timeline::{TailPage, TimelineEntry, TimelineRow, TimelineStore};
+pub use timeline_archive::{
+    ArchiveCleanupReport, ArchiveTtlPolicy, TimelineArchiveBlocks, TimelineArchiveChain,
+    TimelineArchiveReport,
+};
 pub use timeline_children::{TimelineChildren, TimelineChildrenRef};
 pub use timeline_control::{
     ProviderSwitchInput, ProviderSwitchIntent, ProviderSwitchPhase, TimelineControl,
     TimelineRewindIntent,
 };
+pub use timeline_index::TimelineIndexStats;
 
 pub use timeline_claude_rewind::{
     TimelineClaudeRewindInput, TimelineClaudeRewindRedo, TimelineClaudeSession,

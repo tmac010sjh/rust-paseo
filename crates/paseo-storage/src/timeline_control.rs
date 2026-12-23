@@ -97,23 +97,27 @@ struct MarkerRedo {
     #[serde(default)]
     generation: u64,
     offset: u64,
+    /// Missing on legacy full-file offsets. Never reinterpret one after a cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trim_token: Option<String>,
     row: TimelineRow,
 }
 
 /// A stable sidecar inode serializes independent store instances as well as
 /// ordinary appends. Never lock the control inode itself: atomic rename replaces it.
 pub(super) fn transaction_lock(path: &Path, create: bool) -> Result<Option<File>> {
-    let path = path.with_extension("txn.lock");
+    let lock = path.with_extension("txn.lock");
     let file = if create {
-        open_history(&path)?
+        open_history(&lock)?
     } else {
-        match File::open(&path) {
+        match File::open(&lock) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         }
     };
     FileExt::lock_exclusive(&file)?;
+    crate::timeline_archive::trim::recover(path)?;
     Ok(Some(file))
 }
 
@@ -196,6 +200,16 @@ fn load(path: &Path) -> Result<ControlFile> {
     {
         return Err(StorageError::Invalid("orphaned timeline marker redo"));
     }
+    if let Some(redo) = &control.marker_redo {
+        let cut = crate::timeline_archive::trim::active(path)?;
+        if redo.trim_token.as_ref() != cut.as_ref().map(|r| &r.token)
+            || cut.is_some_and(|r| !r.covers_offset(redo.offset))
+        {
+            return Err(StorageError::Invalid(
+                "timeline marker redo has a different hot base",
+            ));
+        }
+    }
     if let Some(reference) = &control.head.children {
         crate::timeline_children::validate_reference(reference)?;
         if reference.generation > control.head.generation {
@@ -273,11 +287,45 @@ fn marker_matches(entry: &TimelineEntry, intent: &ProviderSwitchIntent) -> bool 
             == Some(intent.input.to_provider.as_str())
 }
 
+/// Compare against the valid physical prefix (and any already committed redo)
+/// before crash repair mutates bytes. The stable transaction lock is held.
+pub(super) fn preflight_append(
+    path: &Path,
+    physical: u64,
+    expected_head: Option<u64>,
+    expected_generation: Option<u64>,
+) -> Result<()> {
+    let control = load(path)?;
+    let physical = physical.max(control.marker_redo.as_ref().map_or(0, |redo| redo.row.seq));
+    let head = crate::timeline_retirement::logical_head(&control.head, physical)?;
+    if expected_head.is_some_and(|expected| expected != head)
+        || expected_generation.is_some_and(|expected| expected != control.head.generation)
+    {
+        return Err(StorageError::Invalid("timeline head changed before append"));
+    }
+    Ok(())
+}
+
 /// Caller holds this TimelineStore's per-agent lock. Recovery never rewrites
 /// complete mismatching history; a partial suffix alone may be discarded.
 pub(super) fn recover(path: &Path) -> Result<TimelineControl> {
     let control = load(path)?;
     apply_redo(path, &control)?;
+    Ok(control.head)
+}
+
+/// Validate the marker's offset domain before repairing the trimmed source.
+pub(super) fn validate_trim_control(path: &Path) -> Result<()> {
+    load(path).map(|_| ())
+}
+
+/// A detached view has no proof of the marker's original byte offset.
+/// A detached snapshot cannot safely apply (or silently ignore) that redo.
+pub(super) fn read_detached(path: &Path) -> Result<TimelineControl> {
+    let control = load(path)?;
+    if control.marker_redo.is_some() {
+        return Err(StorageError::Invalid("detached timeline has marker redo"));
+    }
     Ok(control.head)
 }
 
@@ -290,6 +338,8 @@ fn apply_redo(path: &Path, control: &ControlFile) -> Result<()> {
             "timeline marker redo generation mismatch",
         ));
     }
+    // Tail can also enter redo without first verifying the archived prefix.
+    crate::timeline_archive::require_writable(path)?;
     let bytes = row_bytes(&redo.row)?;
     let mut file = open_history(path)?;
     FileExt::lock_exclusive(&file)?;
@@ -331,6 +381,42 @@ fn apply_redo(path: &Path, control: &ControlFile) -> Result<()> {
     Ok(())
 }
 
+/// A detached view can read the current metadata generation, but cannot
+/// apply redo or repair the only remaining suffix. Caller holds txn.lock.
+pub(super) fn read_locked(path: &Path, detached: bool) -> Result<TimelineControl> {
+    if detached {
+        return read_detached(path);
+    }
+    crate::timeline::recover_history(path)?;
+    recover(path)
+}
+
+pub(super) fn read_lock(path: &Path) -> Result<Option<File>> {
+    if let Some(lock) = transaction_lock(path, false)? {
+        return Ok(Some(lock));
+    }
+    // Only first access to an imported timeline needs to create the lock.
+    // Inspect directory entries, not symlink targets: a dangling manifest
+    // must not silently turn into an absent archive.
+    for source in [
+        path.to_path_buf(),
+        path.with_extension("archive.json"),
+        path.with_extension("trim.json"),
+        path.with_extension("trim.wal"),
+        path.with_extension("control.json"),
+        path.with_extension("prompts.json"),
+    ] {
+        match source.symlink_metadata() {
+            Ok(_) => return transaction_lock(path, true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    // Callers must return an empty view now, not reopen an unlocked path
+    // racing another store's first append, archive publication or redo.
+    Ok(None)
+}
+
 impl TimelineStore {
     pub(super) async fn control_operation<T, F>(&self, agent_id: &str, operation: F) -> Result<T>
     where
@@ -343,6 +429,8 @@ impl TimelineStore {
         blocking(move || {
             let _guard = guard;
             let _transaction = transaction_lock(&path, true)?;
+            crate::timeline_archive::require_writable(&path)?;
+            crate::timeline::recover_history(&path)?;
             let control = load(&path)?;
             apply_redo(&path, &control)?;
             operation(&path, control)
@@ -351,13 +439,25 @@ impl TimelineStore {
     }
 
     pub async fn control(&self, agent_id: &str) -> Result<TimelineControl> {
+        self.read_control(agent_id, |_, control| Ok(control)).await
+    }
+
+    pub(super) async fn read_control<T, F>(&self, agent_id: &str, operation: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Path, TimelineControl) -> Result<T> + Send + 'static,
+    {
         component(agent_id)?;
         let guard = self.locks.get(agent_id).lock_owned().await;
         let path = self.directory.join(format!("{agent_id}.jsonl"));
         blocking(move || {
             let _guard = guard;
-            let _transaction = transaction_lock(&path, false)?;
-            recover(&path)
+            let Some(_transaction) = read_lock(&path)? else {
+                return operation(&path, TimelineControl::default());
+            };
+            let detached = crate::timeline_archive::pin(&path)?
+                .is_some_and(|(archive, _)| archive.read_only());
+            operation(&path, read_locked(&path, detached)?)
         })
         .await
     }
@@ -440,6 +540,7 @@ impl TimelineStore {
             control.marker_redo = Some(MarkerRedo {
                 generation: 0,
                 offset: tail.complete_len,
+                trim_token: crate::timeline_archive::trim::active(path)?.map(|cut| cut.token),
                 row: row.clone(),
             });
             // This is the only commit point. No row/head/fanout changes precede it.
@@ -507,6 +608,102 @@ mod generation_fault_tests {
                 "context":{"includedItems":0,"truncated":false,"charCount":0,"budgetChars":18000}}),
             extra: BTreeMap::from([("provider".into(), json!("codex"))]),
         }
+    }
+
+    #[tokio::test]
+    async fn trim_marker_redo_reopens_once_and_rejects_old_offsets_before_repair() {
+        use std::{fs, io::Write};
+        let home = tempfile::tempdir().unwrap();
+        let store = TimelineStore::new(home.path());
+        let path = home.path().join("agent.jsonl");
+        let control = path.with_extension("control.json");
+        let fault = path.with_extension("control.atomic-fault");
+        fs::write(
+            &path,
+            concat!(
+                "{\"seq\":1,\"timestamp\":\"a\",\"item\":null}\n",
+                "{\"seq\":2,\"timestamp\":\"b\",\"item\":null}\n"
+            ),
+        )
+        .unwrap();
+        let full_len = fs::metadata(&path).unwrap().len();
+        store.compact_archive("agent", 1).await.unwrap();
+        store
+            .begin_provider_switch("agent", "busy", input())
+            .await
+            .unwrap();
+        assert!(store.trim_archive_prefix("agent", 1).await.is_err());
+        store
+            .abandon_provider_switch("agent", "busy")
+            .await
+            .unwrap();
+        store.trim_archive_prefix("agent", 1).await.unwrap();
+        let suffix = fs::read(&path).unwrap();
+        store
+            .begin_provider_switch("agent", "switch", input())
+            .await
+            .unwrap();
+        fs::write(&fault, "after-rename").unwrap();
+        assert!(
+            store
+                .commit_provider_switch("agent", "switch", marker(), None)
+                .await
+                .is_err()
+        );
+        fs::remove_file(fault).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), suffix);
+        let committed = fs::read(&control).unwrap();
+        let mut stale: Value = serde_json::from_slice(&committed).unwrap();
+        assert_eq!(stale["markerRedo"]["offset"], suffix.len());
+        assert!(
+            stale["markerRedo"]
+                .as_object_mut()
+                .unwrap()
+                .remove("trimToken")
+                .is_some()
+        );
+        stale["markerRedo"]["offset"] = json!(full_len);
+        fs::write(&control, serde_json::to_vec(&stale).unwrap()).unwrap();
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(b"{")
+            .unwrap();
+        let torn = fs::read(&path).unwrap();
+        let store = TimelineStore::new(home.path());
+        assert!(store.snapshot("agent").await.is_err());
+        assert!(store.append("agent", marker()).await.is_err());
+        assert!(store.read_range("agent", 1, 4).await.is_err());
+        assert!(store.tail("agent", 1).await.is_err());
+        assert_eq!(fs::read(&path).unwrap(), torn);
+
+        fs::write(&control, committed).unwrap();
+        assert!(store.append_if_head("agent", marker(), 2).await.is_err());
+        assert_eq!(fs::read(&path).unwrap(), torn);
+        let store = TimelineStore::new(home.path());
+        assert_eq!(
+            store
+                .append_if_head("agent", marker(), 3)
+                .await
+                .unwrap()
+                .seq,
+            4
+        );
+        let once = fs::read(&path).unwrap();
+        let row = store
+            .commit_provider_switch("agent", "switch", marker(), None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.seq, 3);
+        assert_eq!(store.tail("agent", 8).await.unwrap().rows.len(), 4);
+        assert_eq!(fs::read(&path).unwrap(), once);
+        store
+            .complete_provider_switch("agent", "switch")
+            .await
+            .unwrap();
+        assert_eq!(store.snapshot("agent").await.unwrap().head, 4);
     }
 
     #[tokio::test]
