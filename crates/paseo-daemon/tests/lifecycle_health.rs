@@ -274,6 +274,53 @@ async fn health_never_upgrades_and_preserves_normal_websocket_admission_and_coun
 }
 
 #[tokio::test]
+async fn full_session_limit_still_serves_authenticated_health_but_rejects_upgrades() {
+    let metrics = Arc::new(RuntimeMetrics::default());
+    assert!(metrics.advance(Phase::Recovering));
+    assert!(metrics.advance(Phase::Ready));
+    let mut server = LocalServer::bind_with_metrics(
+        LocalTransportConfig {
+            max_connections: 1.try_into().unwrap(),
+            ..Default::default()
+        },
+        LocalCredential::from_token(TOKEN).unwrap(),
+        Some(metrics.clone()),
+    )
+    .await
+    .unwrap();
+    let address = server.local_addr();
+    let url = format!("ws://{address}/ws");
+    let (mut held, _) = client_async(&url, TcpStream::connect(address).await.unwrap())
+        .await
+        .unwrap();
+    held.send(Message::text(
+        json!({"type":"hello", "clientId":"busy", "clientType":"cli", "protocolVersion":1, "auth":{"kind":"localCredential","token":TOKEN}}).to_string(),
+    ))
+    .await
+    .unwrap();
+    let session = timeout(Duration::from_secs(3), server.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    let auth = format!("Authorization: Bearer {TOKEN}\r\n");
+    for _ in 0..3 {
+        let (status, body) = request(address, &auth, true).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["phase"], "ready");
+    }
+    assert_eq!(request(address, "", false).await.0, 401);
+    let rejected = client_async(&url, TcpStream::connect(address).await.unwrap()).await;
+    assert!(
+        matches!(rejected, Err(tokio_tungstenite::tungstenite::Error::Http(response)) if response.status() == 503)
+    );
+    assert!(metrics.advance(Phase::Draining));
+    assert_eq!(request(address, &auth, false).await.0, 503);
+    drop(session);
+    server.shutdown().await.unwrap();
+    assert_eq!(metrics.health_response().1.active_connections, 0);
+}
+
+#[tokio::test]
 async fn websocket_header_and_pipelined_masked_hello_preserve_all_prefetched_bytes() {
     let metrics = Arc::new(RuntimeMetrics::default());
     let mut server = server(metrics.clone()).await;

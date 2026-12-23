@@ -68,7 +68,7 @@ fn select_protocol(request: &Request, has_password: bool) -> Result<Option<&str>
 /// A bounded pre-read also preserves pipelined WS frames after the HTTP header.
 pub(crate) async fn accept<S>(
     mut stream: S,
-    config: WebSocketConfig,
+    upgrade: Option<WebSocketConfig>,
     credential: Option<&LocalCredential>,
     has_password: bool,
     metrics: Option<&Arc<RuntimeMetrics>>,
@@ -147,6 +147,12 @@ where
         stream.shutdown().await.ok()?;
         return None;
     }
+    // Reserve slots never upgrade, even if a session ends during the pre-read.
+    let Some(config) = upgrade else {
+        stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.ok()?;
+        stream.shutdown().await.ok()?;
+        return None;
+    };
     // This validates Connection/Upgrade/version/key exactly as the original
     // tungstenite accept path did, before any session or hello is admitted.
     let mut response = create_response(&request).ok()?;

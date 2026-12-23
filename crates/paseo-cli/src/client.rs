@@ -138,7 +138,11 @@ fn live_unready_owner(instance: &Value) -> bool {
 fn retryable_local(error: &CliError, observed_evidence: bool) -> bool {
     matches!(
         error.code.as_str(),
-        "DAEMON_RECOVERING" | "DAEMON_UNREACHABLE" | "DAEMON_CONNECTION_LOST"
+        "DAEMON_RECOVERING"
+            | "DAEMON_UNREACHABLE"
+            | "DAEMON_CONNECTION_LOST"
+            | "DAEMON_CONNECTION_REFUSED"
+            | "DAEMON_BUSY"
     ) || (observed_evidence && error.code == "DAEMON_NOT_RUNNING")
 }
 
@@ -223,12 +227,13 @@ impl Client {
         prefer_local: bool,
     ) -> Result<Self, CliError> {
         const CONNECT_WINDOW: Duration = Duration::from_secs(5);
-        const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(1);
+        const FIRST_ATTEMPT: Duration = Duration::from_secs(1);
         const RETRY_INTERVAL: Duration = Duration::from_millis(100);
         let retry_local = matches!(target, DaemonTarget::Local { .. });
         let mut observed_local_daemon = false;
         let deadline = Instant::now() + CONNECT_WINDOW;
         let mut last_retryable = None;
+        let mut retry_on_stall = retry_local;
         // A home that publishes a Unix socket has an authoritative local
         // endpoint: a retry must never fall back to the legacy TCP listener,
         // otherwise a dropped accepted peer silently redirects the retry.
@@ -248,21 +253,21 @@ impl Client {
             if remaining.is_zero() {
                 return Err(last_retryable.unwrap_or_else(connect_timeout_error));
             }
+            // Retry one stalled local hello early, but don't keep cancelling
+            // a responsive peer that consistently takes more than a second.
+            let budget = if retry_on_stall {
+                FIRST_ATTEMPT.min(remaining)
+            } else {
+                remaining
+            };
             match timeout(
-                remaining,
-                timeout(
-                    if retry_local {
-                        ATTEMPT_TIMEOUT.min(remaining)
-                    } else {
-                        remaining
-                    },
-                    Self::connect_inner(target, auth_home, prefer_local, allow_tcp_fallback),
-                ),
+                budget,
+                Self::connect_inner(target, auth_home, prefer_local, allow_tcp_fallback),
             )
             .await
             {
-                Ok(Ok(Ok(client))) => return Ok(client),
-                Ok(Ok(Err(failure))) => {
+                Ok(Ok(client)) => return Ok(client),
+                Ok(Err(failure)) => {
                     if retry_local && let DaemonTarget::Local { home } = target {
                         observed_local_daemon |= local_daemon_evidence(home);
                     }
@@ -273,27 +278,21 @@ impl Client {
                         return Err(failure.error);
                     }
                     last_retryable = Some(failure.error);
-                    allow_tcp_fallback = !published_unix;
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() {
-                        return Err(last_retryable.unwrap_or_else(connect_timeout_error));
-                    }
-                    tokio::time::sleep(RETRY_INTERVAL.min(remaining)).await;
                 }
-                Ok(Err(_)) => {
-                    if !retry_local || !observed_local_daemon {
-                        return Err(connect_timeout_error());
-                    }
-                    last_retryable = Some(connection_error());
-                    allow_tcp_fallback = !published_unix;
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() {
-                        return Err(last_retryable.unwrap_or_else(connect_timeout_error));
-                    }
-                    tokio::time::sleep(RETRY_INTERVAL.min(remaining)).await;
+                // A final, shortened retry can expire before a consistently
+                // busy listener replies. Prefer its last completed response.
+                Err(_) if budget < FIRST_ATTEMPT => {
+                    return Err(last_retryable.unwrap_or_else(connect_timeout_error));
                 }
-                Err(_) => return Err(last_retryable.unwrap_or_else(connect_timeout_error)),
+                Err(_) if retry_on_stall && observed_local_daemon => {
+                    retry_on_stall = false;
+                    last_retryable = Some(connect_timeout_error());
+                }
+                Err(_) => return Err(connect_timeout_error()),
             }
+            allow_tcp_fallback = !published_unix;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            sleep(RETRY_INTERVAL.min(remaining)).await;
         }
     }
 
@@ -362,9 +361,18 @@ impl Client {
                 .trim_start_matches('[')
                 .trim_end_matches(']');
             let port = uri.port_u16().unwrap_or(80);
-            let tcp = TcpStream::connect((host, port))
-                .await
-                .map_err(|_| connection_error())?;
+            let tcp = TcpStream::connect((host, port)).await.map_err(|error| {
+                if matches!(target, DaemonTarget::Local { .. })
+                    && error.kind() == std::io::ErrorKind::ConnectionRefused
+                {
+                    CliError::new(
+                        "DAEMON_CONNECTION_REFUSED",
+                        "Local daemon refused the connection",
+                    )
+                } else {
+                    connection_error()
+                }
+            })?;
             tcp.set_nodelay(true).map_err(|_| connection_error())?;
             (url, Box::new(tcp))
         };
@@ -375,8 +383,16 @@ impl Client {
             .max_frame_size(Some(16 * 1024 * 1024));
         let (socket, _) = client_async_with_config(url, stream, Some(config))
             .await
-            .map_err(|_| ConnectFailure {
-                error: connection_error(),
+            .map_err(|error| ConnectFailure {
+                error: match error {
+                    tokio_tungstenite::tungstenite::Error::Http(response)
+                        if matches!(target, DaemonTarget::Local { .. })
+                            && response.status() == 503 =>
+                    {
+                        CliError::new("DAEMON_BUSY", "Local daemon cannot accept another session")
+                    }
+                    _ => connection_error(),
+                },
                 retryable: !preferred_unix_connected,
             })?;
         let mut client = Self {

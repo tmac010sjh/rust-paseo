@@ -640,7 +640,9 @@ impl LocalServer {
         let (session_tx, sessions) = mpsc::channel(config.pending_sessions.get());
         let (shutdown, stop) = watch::channel(false);
         let admission = AdmissionState {
-            config,
+            permits: Arc::new(Semaphore::new(config.max_connections.get())),
+            health_reserve: Arc::new(Semaphore::new(4)),
+            config: Arc::new(config),
             credential: Arc::new(ConnectionAdmission {
                 policy,
                 ingress,
@@ -709,7 +711,9 @@ impl Drop for LocalServer {
 }
 
 struct AdmissionState {
-    config: LocalTransportConfig,
+    permits: Arc<Semaphore>,
+    health_reserve: Arc<Semaphore>,
+    config: Arc<LocalTransportConfig>,
     credential: Arc<ConnectionAdmission>,
     sessions: mpsc::Sender<LocalSession>,
     shutdown: watch::Receiver<bool>,
@@ -718,40 +722,78 @@ struct AdmissionState {
     gate: AcceptGate,
 }
 
+impl AdmissionState {
+    fn spawn<S>(
+        &self,
+        connections: &mut JoinSet<()>,
+        stream: S,
+        peer: crate::connected_clients::PeerIdentity,
+    ) where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        if let Ok(permit) = self.permits.clone().try_acquire_owned() {
+            let session = connection(
+                stream,
+                self.config.clone(),
+                self.credential.clone(),
+                self.sessions.clone(),
+                self.shutdown.clone(),
+                self.metrics.clone(),
+                peer,
+            );
+            connections.spawn(async move {
+                let _permit = permit;
+                session.await;
+            });
+        } else if let (Some(metrics), Some(credential)) =
+            (&self.metrics, &self.credential.health_credential)
+            && let Ok(permit) = self.health_reserve.clone().try_acquire_owned()
+        {
+            // Long-lived sessions must not starve health checks. The reserve
+            // handles one bounded HTTP header only, never a WebSocket or hello.
+            let metrics = metrics.clone();
+            let credential = credential.clone();
+            let budget = self.config.handshake_timeout.min(Duration::from_secs(1));
+            connections.spawn(async move {
+                let _permit = permit;
+                let _connection = metrics.connection();
+                let http = crate::transport_http::accept(
+                    stream,
+                    None,
+                    Some(&credential),
+                    false,
+                    Some(&metrics),
+                );
+                let _ = timeout(budget, http).await;
+            });
+        }
+    }
+}
+
 async fn supervise(
     tcp: TcpListener,
     unix: Option<UnixListener>,
     admission: AdmissionState,
 ) -> io::Result<()> {
-    let AdmissionState {
-        config,
-        credential,
-        sessions,
-        mut shutdown,
-        socket_identity,
-        metrics,
-        gate,
-    } = admission;
-    let permits = Arc::new(Semaphore::new(config.max_connections.get()));
+    let mut shutdown = admission.shutdown.clone();
+    let gate = &admission.gate;
     let mut connections = JoinSet::new();
-    let config = Arc::new(config);
     // Independent probe so an accept error handler never aliases the select arm.
     let mut stop_probe = shutdown.clone();
     let result = loop {
         tokio::select! {
             _ = shutdown.changed() => break Ok(()),
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
-            accepted = accept_tcp(&tcp, &gate) => match accepted {
+            accepted = accept_tcp(&tcp, gate) => match accepted {
                 Ok((stream, address)) => {
                     // Status and timeline updates often arrive as separate small
                     // frames; Nagle plus delayed ACKs otherwise adds ~40 ms.
                     if stream.set_nodelay(true).is_err() {
                         continue;
                     }
-                    if let Ok(permit) = permits.clone().try_acquire_owned() {
-                        let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics, crate::connected_clients::PeerIdentity {transport:"local",ip:Some(address.ip()),user_agent:None}).await; });
-                    }
+                    admission.spawn(&mut connections, stream, crate::connected_clients::PeerIdentity {
+                        transport: "local", ip: Some(address.ip()), user_agent: None,
+                    });
                 }
                 // A per-connection abort or a transient kernel condition must not
                 // end admission for every other client.
@@ -762,12 +804,11 @@ async fn supervise(
                 }
                 Err(error) => break Err(error),
             },
-            accepted = accept_unix(unix.as_ref(), &gate) => match accepted {
+            accepted = accept_unix(unix.as_ref(), gate) => match accepted {
                 Ok((stream, _)) => {
-                    if let Ok(permit) = permits.clone().try_acquire_owned() {
-                        let (config, credential, sessions, shutdown, metrics) = (config.clone(), credential.clone(), sessions.clone(), shutdown.clone(), metrics.clone());
-                        connections.spawn(async move { let _permit = permit; connection(stream, config, credential, sessions, shutdown, metrics, crate::connected_clients::PeerIdentity {transport:"local_ipc",ip:None,user_agent:None}).await; });
-                    }
+                    admission.spawn(&mut connections, stream, crate::connected_clients::PeerIdentity {
+                        transport: "local_ipc", ip: None, user_agent: None,
+                    });
                 }
                 Err(error) if is_transient_accept_error(&error) => {
                     if pause_after_accept_error(&error, &mut stop_probe).await {
@@ -783,7 +824,8 @@ async fn supervise(
     connections.abort_all();
     while connections.join_next().await.is_some() {}
     drop((tcp, unix));
-    if let (Some(path), Some(identity)) = (&config.unix_socket, socket_identity) {
+    if let (Some(path), Some(identity)) = (&admission.config.unix_socket, admission.socket_identity)
+    {
         use std::os::unix::fs::MetadataExt;
         match tokio::fs::symlink_metadata(path).await {
             Ok(metadata) if (metadata.dev(), metadata.ino()) == identity => {
@@ -887,7 +929,7 @@ async fn connection<S>(
     let handshake = async {
         let (mut socket, user_agent) = crate::transport_http::accept(
             stream,
-            ws_config,
+            Some(ws_config),
             credential.health_credential.as_ref(),
             credential.policy.has_password(),
             metrics.as_ref(),

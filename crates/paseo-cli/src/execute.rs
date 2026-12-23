@@ -980,6 +980,45 @@ async fn structured_response(
     unreachable!("bounded structured response loop returns on its final attempt")
 }
 
+/// A hello can succeed even if the request dispatcher has stopped serving.
+/// Only legacy peers without the status RPC are ready on hello alone.
+async fn probe_status(
+    target: &DaemonTarget,
+    auth_home: &Path,
+) -> Result<(Value, Option<Value>), CliError> {
+    let mut client = Client::connect(target, auth_home).await?;
+    if client.info["features"]["daemonStatusRpc"] != true {
+        return Ok((client.info, None));
+    }
+    let local = matches!(target, DaemonTarget::Local { .. });
+    let budget = if local {
+        Duration::from_secs(5)
+    } else {
+        RPC_TIMEOUT
+    };
+    let details = client
+        .request(json!({"type":"daemon.get_status.request"}), budget)
+        .await
+        .map_err(|error| {
+            if !local {
+                return error;
+            }
+            // A peer can supply arbitrary RPC error text and codes. Never echo
+            // them into a local health report or suggest retrying a mutation.
+            match error.code.as_str() {
+                "DAEMON_REQUEST_TIMEOUT" => {
+                    CliError::new("DAEMON_REQUEST_TIMEOUT", "Daemon status request timed out")
+                }
+                "DAEMON_CONNECTION_LOST" => CliError::new(
+                    "DAEMON_CONNECTION_LOST",
+                    "Daemon closed the connection during the status request",
+                ),
+                _ => CliError::new("DAEMON_STATUS_FAILED", "Daemon status request failed"),
+            }
+        })?;
+    Ok((client.info, Some(details)))
+}
+
 async fn status(
     target: &DaemonTarget,
     auth_home: &Path,
@@ -995,18 +1034,15 @@ async fn status(
         DaemonTarget::Endpoint { address } => json!({"host":address}),
     };
     if matches!(target, DaemonTarget::Endpoint { .. }) || data["localDaemon"] == "not_ready" {
-        match Client::connect(target, auth_home).await {
-            Ok(mut client) => {
+        match probe_status(target, auth_home).await {
+            Ok((info, details)) => {
                 data["connectedDaemon"] = json!("reachable");
                 if matches!(target, DaemonTarget::Local { .. }) {
                     data["localDaemon"] = json!("running");
                 }
-                data["serverId"] = client.info["serverId"].clone();
-                data["daemonVersion"] = client.info["version"].clone();
-                if client.info["features"]["daemonStatusRpc"] == true {
-                    let details = client
-                        .request(json!({"type":"daemon.get_status.request"}), RPC_TIMEOUT)
-                        .await?;
+                data["serverId"] = info["serverId"].clone();
+                data["daemonVersion"] = info["version"].clone();
+                if let Some(details) = details {
                     for (output, input) in [
                         ("daemonVersion", "version"),
                         ("workerPid", "pid"),
@@ -1033,6 +1069,7 @@ async fn status(
                     "AUTH_REQUIRED" => "auth_required",
                     _ => "unreachable",
                 });
+                data["reasonCode"] = json!(error.code);
                 data["note"] = json!(error.message);
             }
             Err(error) => return Err(error),
