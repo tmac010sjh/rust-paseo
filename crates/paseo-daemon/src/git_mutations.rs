@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::{
-    dispatch::{Result, reply, text},
+    dispatch::{DispatchError, Result, reply, text},
     git_execution::{DiffError, GitExecution},
     resource_locks::ResourceLocks,
 };
@@ -99,51 +99,68 @@ impl From<DiffError> for MutationError {
     }
 }
 
+enum Mutation {
+    Refresh,
+    Rename(String),
+    StashSave(Option<String>),
+}
+
 pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<Value> {
     let cwd = text(request, "cwd")?;
     let id = text(request, "requestId")?;
-    let rename = request["type"] == "checkout.rename_branch.request";
-    let branch = if rename {
-        Some(text(request, "branch")?)
-    } else {
-        None
+    let (response, operation) = match text(request, "type")? {
+        "checkout.refresh.request" => ("checkout.refresh.response", Mutation::Refresh),
+        "checkout.rename_branch.request" => (
+            "checkout.rename_branch.response",
+            Mutation::Rename(text(request, "branch")?.to_owned()),
+        ),
+        "stash_save_request" => (
+            "stash_save_response",
+            Mutation::StashSave(request["branch"].as_str().map(str::to_owned)),
+        ),
+        _ => return Err(DispatchError::unsupported("Unknown Git mutation")),
     };
-    let validation = branch.map_or(Ok(()), validate_slug);
-    let result = match validation.and_then(|()| execution.mutations().admit()) {
-        Err(error) => Err(error),
-        Ok(owner) => {
-            let execution = execution.clone();
-            let cwd = cwd.to_owned();
-            let branch = branch.map(str::to_owned);
-            tokio::spawn(async move {
-                let _owner = owner;
-                mutate(&execution, &cwd, branch.as_deref()).await
-            })
-            .await
-            .unwrap_or(Err(MutationError::Failed))
-        }
-    };
+    let rename = matches!(operation, Mutation::Rename(_));
+    let stash = matches!(operation, Mutation::StashSave(_));
+    let result = run(execution, cwd, operation).await;
     let mut payload = json!({"requestId":id,"cwd":cwd,"success":result.is_ok(),"error":null});
     if rename {
         payload["currentBranch"] = result.as_ref().ok().and_then(|b| b.as_deref()).into();
     }
     if let Err(error) = result {
         payload["error"] = error.payload();
+        // v0.21 runs stash directly: even a non-repository is a command
+        // failure, not the checkout-specific NotGitRepoError.
+        if stash {
+            payload["error"]["code"] = "UNKNOWN".into();
+        }
     }
-    Ok(reply(
-        if rename {
-            "checkout.rename_branch.response"
-        } else {
-            "checkout.refresh.response"
-        },
-        payload,
-    ))
+    Ok(reply(response, payload))
+}
+
+async fn run(
+    execution: &GitExecution,
+    cwd: &str,
+    operation: Mutation,
+) -> std::result::Result<Option<String>, MutationError> {
+    if let Mutation::Rename(branch) = &operation {
+        validate_slug(branch)?;
+    }
+    let owner = execution.mutations().admit()?;
+    let execution = execution.clone();
+    let cwd = cwd.to_owned();
+    tokio::spawn(async move {
+        let _owner = owner;
+        mutate(&execution, &cwd, operation).await
+    })
+    .await
+    .unwrap_or(Err(MutationError::Failed))
 }
 
 async fn mutate(
     execution: &GitExecution,
     cwd: &str,
-    branch: Option<&str>,
+    operation: Mutation,
 ) -> std::result::Result<Option<String>, MutationError> {
     let git = execution.service();
     // A manual refresh or write must recover immediately after `git init` or
@@ -156,6 +173,14 @@ async fn mutate(
         .lock_repository(&repo.common_dir)
         .await;
     let _execution = execution.permit().await;
+    if let Mutation::StashSave(branch) = operation {
+        // stash_save already fences GitService reads across linked trees.
+        // Only this tree's diff changes; evict it even on partial failure.
+        let result = git.stash_save(&repo.root, branch.as_deref()).await;
+        execution.invalidate_diffs(std::slice::from_ref(&repo.root));
+        result?;
+        return Ok(None);
+    }
     // Worktree membership is a repository-wide fact. Do not rely on a possibly
     // old worktrees list when choosing which linked-tree caches to invalidate.
     git.invalidate(&repo.root).await?;
@@ -168,8 +193,8 @@ async fn mutate(
     if !roots.contains(&repo.root) {
         roots.push(repo.root.clone());
     }
-    if let Some(branch) = branch {
-        let result = rename(execution, &repo, branch).await;
+    if let Mutation::Rename(branch) = operation {
+        let result = rename(execution, &repo, &branch).await;
         // Includes failure: Git may have completed one step before a later
         // failure/timeout. A disconnected caller cannot skip this fence.
         invalidate(execution, &roots).await?;

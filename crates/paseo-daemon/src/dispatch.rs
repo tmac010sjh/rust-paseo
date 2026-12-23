@@ -1180,7 +1180,9 @@ impl SessionDispatcher {
                     json!({"requestId":id,"terminalId":terminal_id,"success":success}),
                 ))
             }
-            "checkout.rename_branch.request" | "checkout.refresh.request" => {
+            "checkout.rename_branch.request"
+            | "checkout.refresh.request"
+            | "stash_save_request" => {
                 crate::git_mutations::route(&self.git_execution, request).await
             }
             "checkout_status_request" => {
@@ -1194,6 +1196,7 @@ impl SessionDispatcher {
                 }
             }
             "checkout.worktrees.list.request"
+            | "stash_list_request"
             | "branch_suggestions_request"
             | "checkout.diff.get.request"
             | "subscribe_checkout_diff_request"

@@ -92,6 +92,35 @@ async fn route_read(execution: &GitExecution, request: &Value) -> Result<Value> 
     let id = text(request, "requestId")?;
     match text(request, "type")? {
         "checkout.commits.list.request" => Ok(checkout_commits::list(execution, cwd, id).await),
+        "stash_list_request" => {
+            let mut response = reply(
+                "stash_list_response",
+                json!({"requestId":id,"cwd":cwd,"entries":[],"error":null}),
+            );
+            match git.list_stashes(cwd, request["paseoOnly"].as_bool()).await {
+                Ok(entries) => {
+                    // A managed subject is also serialized as a branch label.
+                    // Even bounded Git output can exceed the session budget.
+                    let entries = json!(entries);
+                    if crate::timeline::encoded_size(
+                        &entries,
+                        crate::transport::SESSION_QUEUE_CONTROL_BYTE_RESERVE,
+                    )
+                    .is_ok()
+                    {
+                        response["payload"]["entries"] = entries;
+                    } else {
+                        response["payload"]["error"] =
+                            json!({"code":"UNKNOWN","message":"Stash list too large"});
+                    }
+                }
+                Err(error) => {
+                    response["payload"]["error"] =
+                        json!({"code":"UNKNOWN","message":map_error(error).message});
+                }
+            }
+            Ok(response)
+        }
         "checkout_status_request" => {
             let mut payload = json!({"requestId":id,"cwd":cwd,"error":null,
                 "isGit":false,"isPaseoOwnedWorktree":false,"repoRoot":null,
