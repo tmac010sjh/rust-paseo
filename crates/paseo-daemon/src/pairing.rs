@@ -18,6 +18,11 @@ const QR_MARGIN: usize = 4;
 const QR_SGR_START: &str = "\u{1b}[47m\u{1b}[30m";
 const QR_SGR_END: &str = "\u{1b}[0m";
 
+/// Deliberately omit config contents, storage paths and identity material.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("Pairing unavailable")]
+pub struct PairingError;
+
 /// Persisted fragments that decide whether a pairing offer exists at all.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PairingConfig {
@@ -32,11 +37,11 @@ pub struct PairingConfig {
 
 /// Parse only the public pairing fields. Invalid documents are reported as such
 /// instead of being silently repaired, and the document never enters a message.
-pub fn parse_config(document: &Value) -> Result<PairingConfig, ()> {
+pub fn parse_config(document: &Value) -> Result<PairingConfig, PairingError> {
     if !document.is_object() {
-        return Err(());
+        return Err(PairingError);
     }
-    let defaults = RelayConfig::default().resolve().map_err(|_| ())?;
+    let defaults = RelayConfig::default().resolve().map_err(|_| PairingError)?;
     let relay = document
         .get("daemon")
         .and_then(|daemon| daemon.get("relay"));
@@ -50,21 +55,21 @@ pub fn parse_config(document: &Value) -> Result<PairingConfig, ()> {
         app_base_url: DEFAULT_APP_BASE_URL.into(),
     };
     if let Some(app) = document.get("app") {
-        let app = app.as_object().ok_or(())?;
+        let app = app.as_object().ok_or(PairingError)?;
         if let Some(base) = app.get("baseUrl") {
             config.app_base_url = base
                 .as_str()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .ok_or(())?
+                .ok_or(PairingError)?
                 .to_owned();
         }
     }
     // A present legacy relay object defaults enabled, matching the daemon core.
     if let Some(relay) = relay {
-        let relay = relay.as_object().ok_or(())?;
+        let relay = relay.as_object().ok_or(PairingError)?;
         config.relay_enabled = match relay.get("enabled") {
-            Some(value) => value.as_bool().ok_or(())?,
+            Some(value) => value.as_bool().ok_or(PairingError)?,
             None => true,
         };
         if let Some(value) = relay.get("endpoint") {
@@ -74,13 +79,13 @@ pub fn parse_config(document: &Value) -> Result<PairingConfig, ()> {
             config.relay_public_endpoint = nonempty(value)?;
         }
         if let Some(value) = relay.get("useTls") {
-            config.relay_use_tls = value.as_bool().ok_or(())?;
+            config.relay_use_tls = value.as_bool().ok_or(PairingError)?;
         }
         if let Some(value) = relay.get("publicUseTls") {
-            config.relay_public_use_tls = value.as_bool().ok_or(())?;
+            config.relay_public_use_tls = value.as_bool().ok_or(PairingError)?;
         }
         if let Some(value) = relay.get("requireProtectedSecurity") {
-            config.require_protected_security = value.as_bool().ok_or(())?;
+            config.require_protected_security = value.as_bool().ok_or(PairingError)?;
         }
     }
     if !config.relay_enabled {
@@ -88,20 +93,20 @@ pub fn parse_config(document: &Value) -> Result<PairingConfig, ()> {
     }
     // Validate the dial target exactly like the bridge does, so an offer can
     // never advertise an endpoint the daemon itself would reject.
-    RelayConfig::from_config_json(&serde_json::to_vec(document).map_err(|_| ())?)
-        .map_err(|_| ())?
+    RelayConfig::from_config_json(&serde_json::to_vec(document).map_err(|_| PairingError)?)
+        .map_err(|_| PairingError)?
         .resolve()
-        .map_err(|_| ())?;
+        .map_err(|_| PairingError)?;
     Ok(config)
 }
 
-fn nonempty(value: &Value) -> Result<String, ()> {
+fn nonempty(value: &Value) -> Result<String, PairingError> {
     value
         .as_str()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
-        .ok_or(())
+        .ok_or(PairingError)
 }
 
 /// Ordered v2 offer exactly as the upstream `createConnectionOfferV2` builds it.
@@ -131,12 +136,12 @@ pub fn connection_offer(
 }
 
 /// `{baseUrl}/#offer={base64url(offer)}` with one trailing slash trimmed.
-pub fn encode_offer_url(offer: &Value, app_base_url: &str) -> Result<String, ()> {
-    let json = serde_json::to_vec(offer).map_err(|_| ())?;
+pub fn encode_offer_url(offer: &Value, app_base_url: &str) -> Result<String, PairingError> {
+    let json = serde_json::to_vec(offer).map_err(|_| PairingError)?;
     let encoded = URL_SAFE_NO_PAD.encode(json);
     let base = app_base_url.trim().trim_end_matches('/');
     if base.is_empty() {
-        return Err(());
+        return Err(PairingError);
     }
     Ok(format!("{base}/#offer={encoded}"))
 }
@@ -163,7 +168,7 @@ pub fn pairing_offer(
     server_id: &str,
     daemon_public_key_b64: &str,
     config: &PairingConfig,
-) -> Result<Value, ()> {
+) -> Result<Value, PairingError> {
     if !config.relay_enabled {
         return Ok(offer_payload(request_id, false, None, None));
     }
@@ -586,14 +591,14 @@ fn qr_mask(symbol: &[Vec<bool>]) -> Option<(usize, usize)> {
 
 fn qr_mask_inverts(mask: usize, x: usize, y: usize) -> bool {
     match mask {
-        0 => (x + y) % 2 == 0,
-        1 => y % 2 == 0,
-        2 => x % 3 == 0,
-        3 => (x + y) % 3 == 0,
-        4 => (x / 3 + y / 2) % 2 == 0,
+        0 => (x + y).is_multiple_of(2),
+        1 => y.is_multiple_of(2),
+        2 => x.is_multiple_of(3),
+        3 => (x + y).is_multiple_of(3),
+        4 => (x / 3 + y / 2).is_multiple_of(2),
         5 => (x * y) % 2 + (x * y) % 3 == 0,
-        6 => ((x * y) % 2 + (x * y) % 3) % 2 == 0,
-        7 => ((x + y) % 2 + (x * y) % 3) % 2 == 0,
+        6 => ((x * y) % 2 + (x * y) % 3).is_multiple_of(2),
+        7 => ((x + y) % 2 + (x * y) % 3).is_multiple_of(2),
         _ => false,
     }
 }
@@ -625,8 +630,13 @@ fn qr_read_field(data: &[u8], offset: &mut usize, count: usize) -> Option<u32> {
 
 /// Read only the daemon's public identity files. A missing keypair is generated
 /// through the storage lease so a first `onboard` and the daemon agree.
-pub async fn load_identity(home: &paseo_storage::HomeStorage) -> Result<(String, String), ()> {
-    let server_id = home.get_or_create_server_id().await.map_err(|_| ())?;
+pub async fn load_identity(
+    home: &paseo_storage::HomeStorage,
+) -> Result<(String, String), PairingError> {
+    let server_id = home
+        .get_or_create_server_id()
+        .await
+        .map_err(|_| PairingError)?;
     let keypair = home
         .get_or_create_daemon_keypair(|| {
             let pair = paseo_relay::KeyPair::generate();
@@ -637,12 +647,12 @@ pub async fn load_identity(home: &paseo_storage::HomeStorage) -> Result<(String,
                 .map_err(|_| paseo_storage::StorageError::Invalid("invalid daemon keypair"))
         })
         .await
-        .map_err(|_| ())?;
+        .map_err(|_| PairingError)?;
     Ok((server_id, keypair.public_key_b64))
 }
 
 /// Convenience for callers that already hold a home path.
-pub async fn load_identity_at(home: &Path) -> Result<(String, String), ()> {
+pub async fn load_identity_at(home: &Path) -> Result<(String, String), PairingError> {
     load_identity(&paseo_storage::HomeStorage::new(home)).await
 }
 

@@ -33,14 +33,15 @@ impl StartupDiagnostic {
 pub(super) async fn codec_failure(
     handle: &mut paseo_providers::SessionHandle,
     mut fallback: StartupFailure,
+    elapsed: std::time::Duration,
 ) -> StartupFailure {
     if let Ok(report) = handle.close().await {
         if let Some(failure) = report.startup_failure {
-            return failure;
+            return failure.with_elapsed(elapsed);
         }
         fallback = fallback.with_evidence(report.code, report.stderr);
     }
-    fallback
+    fallback.with_elapsed(elapsed)
 }
 
 impl ProviderRuns {

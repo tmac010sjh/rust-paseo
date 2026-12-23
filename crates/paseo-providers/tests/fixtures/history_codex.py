@@ -44,6 +44,10 @@ for line in sys.stdin:
     elif method == 'initialized':
         pass
     elif method in ('thread/start', 'thread/resume'):
+        if scenario == 'delayed_resume':
+            # Queue a second send during the handshake, then gate only history.
+            time.sleep(0.5)
+            scenario = 'controlled_read'
         thread = params.get('threadId', 'source')
         assert thread in ('source', 'forked')
         emit(frame, {'thread': {'id': thread}})

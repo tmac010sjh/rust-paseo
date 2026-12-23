@@ -29,7 +29,18 @@ for line in sys.stdin:
     cmd=json.loads(line)
     if cmd['type']=='get_state':
         header=json.loads(file.read_text().splitlines()[0])
+        hold = file.stem == os.environ.get('HOLD_REWIND_AGENT')
+        if hold:
+            import fcntl, time
+            txn = (log.parent / 'timelines' / (file.stem + '.txn.lock')).open()
+            fcntl.flock(txn, fcntl.LOCK_EX)
         emit({'type':'response','id':cmd['id'],'success':True,'data':{'sessionId':header['id']}})
+        if hold:
+            (log.parent / 'locked').touch()
+            deadline = time.monotonic() + 10
+            while not (log.parent / 'release').exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            txn.close()
     elif cmd['type']=='prompt':
         record({'kind':'prompt','message':cmd['message']})
         entry=str(uuid.uuid4())
@@ -140,6 +151,72 @@ async fn idle(dispatcher: &SessionDispatcher) {
         dispatcher.storage().agents.get(AGENT).unwrap().last_status,
         "idle"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pi_ready_waiting_for_rewind_does_not_block_another_send() {
+    let mut f = Fixture::new();
+    f.config.max_processes = 32;
+    f.config.max_starting_processes = 1;
+    f.config
+        .env
+        .insert("HOLD_REWIND_AGENT".into(), AGENT.into());
+    f.seed().await;
+    let dispatcher = f.open().await;
+    let other = uuid::Uuid::new_v4().to_string();
+    let created = dispatcher
+        .dispatch(json!({"type":"agent.create.request","requestId":"other",
+        "agentId":other,"config":{"provider":"pi","cwd":f.home.path()}}))
+        .await;
+    assert_eq!(created["type"], "agent.create.response");
+    let header = json!({"type":"session","version":3,"id":uuid::Uuid::new_v4().to_string(),"cwd":f.home.path()});
+    fs::write(
+        crate::pi_sessions::default_file(f.home.path(), &other),
+        format!("{header}\n"),
+    )
+    .unwrap();
+    let runs = dispatcher.provider_runs();
+    let (_, processes, startups, _) = runs.catalog_launch();
+    let recovery = request("recovery");
+    let (resumed, independent) = timeout(Duration::from_secs(8), async {
+        tokio::join!(runs.send(&recovery), async {
+            // The first peer locks its timeline after preflight, just before
+            // get_state replies. Only the post-ready control read can block.
+            while !f.home.path().join("locked").exists() {
+                sleep(Duration::from_millis(5)).await;
+            }
+            let sent = runs
+                .send(&json!({"agentId":other,"text":"independent"}))
+                .await;
+            fs::write(f.home.path().join("release"), b"ready").unwrap();
+            sent
+        })
+    })
+    .await
+    .unwrap();
+    dispatcher.shutdown().await;
+    f.reaped();
+    independent.expect("Pi startup permit retained across rewind");
+    resumed.unwrap();
+    let prompts: Vec<_> = f
+        .logs()
+        .into_iter()
+        .filter(|r| r["kind"] == "prompt")
+        .map(|r| r["message"].clone())
+        .collect();
+    assert_eq!(prompts, ["independent", "same text"]);
+    assert!(
+        dispatcher
+            .storage()
+            .timelines
+            .control(AGENT)
+            .await
+            .unwrap()
+            .rewind
+            .is_none()
+    );
+    assert_eq!(startups.available_permits(), 1);
+    assert_eq!(processes.available_permits(), 32);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

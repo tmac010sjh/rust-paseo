@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use tokio::{
     sync::{Mutex, OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch},
     task::JoinHandle,
-    time::timeout,
+    time::{Instant, timeout},
 };
 
 use crate::{
@@ -482,7 +482,8 @@ impl ProviderRuns {
     }
 
     async fn acquire_startup(&self, provider: &str) -> Result<OwnedSemaphorePermit> {
-        match tokio::time::timeout(
+        let queued = Instant::now();
+        match timeout(
             self.inner.config.startup_timeout,
             self.inner.startup_processes.clone().acquire_owned(),
         )
@@ -494,9 +495,10 @@ impl ProviderRuns {
                 provider,
                 paseo_providers::startup::StartupFailure::new(
                     paseo_providers::startup::StartupCategory::Timeout,
-                    paseo_providers::startup::StartupStage::Spawn,
+                    paseo_providers::startup::StartupStage::StartupQueue,
                     "provider startup queue admission timed out",
-                ),
+                )
+                .with_elapsed(queued.elapsed()),
             )),
         }
     }
@@ -1200,28 +1202,27 @@ impl ProviderRuns {
                 let _ = prepared.session.close().await;
                 return Err(error);
             }
-            let mut turn = match prepared.session.send(text).await {
+            let first_turn = Instant::now();
+            let accepted = async {
+                let mut turn = prepared.session.send(text).await?;
+                timeout(self.inner.config.startup_timeout, turn.wait_started())
+                    .await
+                    .map_err(|_| paseo_providers::ProviderError::Timeout)??;
+                Ok(turn)
+            }
+            .await;
+            let turn = match accepted {
                 Ok(turn) => turn,
                 Err(error) => {
+                    let elapsed = first_turn.elapsed();
                     let _ = prepared.session.close().await;
-                    return Err(self.startup_error(
-                        &record.provider,
-                        prepared.session.startup_failure(&error),
-                    ));
+                    let failure = prepared
+                        .session
+                        .startup_failure(&error)
+                        .with_elapsed(elapsed);
+                    return Err(self.startup_error(&record.provider, failure));
                 }
             };
-            let accepted = timeout(self.inner.config.startup_timeout, turn.wait_started()).await;
-            if !matches!(accepted, Ok(Ok(()))) {
-                let error = match accepted {
-                    Err(_) => paseo_providers::ProviderError::Timeout,
-                    Ok(Err(error)) => error,
-                    _ => unreachable!(),
-                };
-                let _ = prepared.session.close().await;
-                return Err(
-                    self.startup_error(&record.provider, prepared.session.startup_failure(&error))
-                );
-            }
             return Ok(RunningProvider::Pi {
                 session: Box::new(prepared.session),
                 prompt_identity: turn.prompt_identity(),
@@ -1242,6 +1243,7 @@ impl ProviderRuns {
             let _ = prepared.handle.close().await;
             return Err(error);
         }
+        let first_turn = Instant::now();
         if let Err(error) = prepared
             .handle
             .send(Command::Send {
@@ -1254,7 +1256,8 @@ impl ProviderRuns {
                 &error,
                 paseo_providers::startup::StartupStage::FirstTurn,
             );
-            let failure = startup::codec_failure(&mut prepared.handle, fallback).await;
+            let failure =
+                startup::codec_failure(&mut prepared.handle, fallback, first_turn.elapsed()).await;
             return Err(self.startup_error(&record.provider, failure));
         }
         let accepted = timeout(
@@ -1262,6 +1265,7 @@ impl ProviderRuns {
             prepared.handle.wait_turn_started(turn_id),
         )
         .await;
+        let elapsed = first_turn.elapsed();
         // Claude may describe its native identity after Ready but before the
         // first prompt is accepted or rejected. Preserve that real handle even
         // when the target cannot start, without consuming or losing its events.
@@ -1302,7 +1306,7 @@ impl ProviderRuns {
                 &error,
                 paseo_providers::startup::StartupStage::FirstTurn,
             );
-            let failure = startup::codec_failure(&mut prepared.handle, fallback).await;
+            let failure = startup::codec_failure(&mut prepared.handle, fallback, elapsed).await;
             return Err(self.startup_error(&record.provider, failure));
         }
         Ok(RunningProvider::Codec(prepared.handle))
@@ -1401,7 +1405,7 @@ impl ProviderRuns {
             .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
         // Bound concurrent cold-starts only across local process spawn + RPC handshake;
         // never hold a startup slot across upstream network waits in send_prepared().
-        let _startup_permit = self.acquire_startup(&record.provider).await?;
+        let startup_permit = self.acquire_startup(&record.provider).await?;
         let mut session = provider.open_session(config).await.map_err(|error| {
             self.startup_error(
                 &record.provider,
@@ -1411,6 +1415,9 @@ impl ProviderRuns {
                 ),
             )
         })?;
+        // get_state is complete. File sync and rewind reconciliation can each
+        // block independently; only the long-lived process permit belongs there.
+        drop(startup_permit);
         use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
         let preparation_failure = |cause: &str| {
             StartupFailure::new(
@@ -1534,7 +1541,7 @@ impl ProviderRuns {
         crate::durable_timeline::configure_claude_fresh(record, &mut spec).await?;
         // Bound concurrent cold-starts only across local process spawn + handshake;
         // never hold a startup slot while waiting for upstream LLM responses.
-        let _startup_permit = self.acquire_startup(&record.provider).await?;
+        let startup_permit = self.acquire_startup(&record.provider).await?;
         let mut handle = ProviderRegistry::new().spawn(spec).await.map_err(|error| {
             self.startup_error(
                 &record.provider,
@@ -1548,6 +1555,7 @@ impl ProviderRuns {
         // Keep ownership of the handle outside timeout so every failure joins
         // process cleanup instead of leaving a detached startup task behind.
         let mut persistence = None;
+        let handshake = Instant::now();
         let ready = timeout(self.inner.config.startup_timeout, async {
             loop {
                 match handle.events.recv().await {
@@ -1576,9 +1584,12 @@ impl ProviderRuns {
                 ),
                 _ => unreachable!(),
             };
-            let failure = startup::codec_failure(&mut handle, fallback).await;
+            let failure = startup::codec_failure(&mut handle, fallback, handshake.elapsed()).await;
             return Err(self.startup_error(&record.provider, failure));
         }
+        // Ready ends the cold start. A pending history read has its own
+        // deadline and must not starve unrelated sends of startup capacity.
+        drop(startup_permit);
         if matches!(kind, ProviderKind::Codex | ProviderKind::Claude)
             && record.extra.contains_key("providerResume")
             && let Err(error) = self.inner.timeline.settle_rewind(&record.id, &handle).await

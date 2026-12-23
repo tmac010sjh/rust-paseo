@@ -353,6 +353,7 @@ mod tests {
                 assert_eq!(row["provider"], "pi");
                 assert_eq!(row["category"], "timeout");
                 assert_eq!(row["stage"], "handshake");
+                assert_eq!(row["elapsed_ms"], 1234);
                 assert!(row["stderr"].as_str().unwrap().contains("module not found"));
             }
             return;
@@ -383,6 +384,7 @@ mod tests {
                         StartupStage::Handshake,
                         "handshake timeout /CANARY_PRIVATE/path",
                     )
+                    .with_elapsed(std::time::Duration::from_millis(1234))
                     .with_evidence(
                         None,
                         sanitize(

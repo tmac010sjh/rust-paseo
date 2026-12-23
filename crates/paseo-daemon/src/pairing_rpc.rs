@@ -1,6 +1,9 @@
 use crate::{
     dispatch::{DispatchError, Result, SessionDispatcher},
-    pairing::{DEFAULT_APP_BASE_URL, PairingConfig, offer_payload, pairing_offer, parse_config},
+    pairing::{
+        DEFAULT_APP_BASE_URL, PairingConfig, PairingError, offer_payload, pairing_offer,
+        parse_config,
+    },
     relay_bridge::ResolvedRelayConfig,
 };
 use serde_json::{Value, json};
@@ -100,7 +103,7 @@ impl SessionDispatcher {
 
 fn load_pairing_config(
     home: &paseo_storage::HomeStorage,
-) -> std::result::Result<PairingConfig, ()> {
+) -> std::result::Result<PairingConfig, PairingError> {
     let path = home.path().join("config.json");
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -109,9 +112,9 @@ fn load_pairing_config(
             // `parse_config` rejects every non-object document.
             return parse_config(&json!({}));
         }
-        Err(_) => return Err(()),
+        Err(_) => return Err(PairingError),
     };
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    let document: Value = serde_json::from_slice(bytes).map_err(|_| ())?;
+    let document: Value = serde_json::from_slice(bytes).map_err(|_| PairingError)?;
     parse_config(&document)
 }

@@ -783,11 +783,9 @@ async fn run_actor(
         }
     }
     group.signal(libc::SIGKILL);
-    reap_group(
-        group.0,
-        spec.shutdown_timeout.min(Duration::from_millis(200)),
-    )
-    .await;
+    status = reap_group(&mut child, group.0, Duration::from_millis(350))
+        .await
+        .or(status);
     reader.abort();
     let mut stderr_task = stderr_task;
     if timeout(Duration::from_millis(100), &mut stderr_task)
@@ -873,20 +871,111 @@ async fn run_actor(
     }
 }
 
-pub(crate) async fn reap_group(pgid: i32, budget: Duration) {
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn late_leader_exit_survives_group_reaping_after_wait_timeout() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let home = tempfile::tempdir().unwrap();
+    let mut child = ProcessCommand::new("sleep")
+        .arg("30")
+        .env("HOME", home.path())
+        .current_dir(home.path())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let pgid = child.id().unwrap() as i32;
+    assert!(
+        timeout(Duration::from_millis(10), child.wait())
+            .await
+            .is_err()
+    );
+    child.start_kill().unwrap();
+    let status = reap_group(&mut child, pgid, Duration::from_secs(1))
+        .await
+        .unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    assert_eq!(
+        child
+            .try_wait()
+            .expect("group sweep stole the leader's status"),
+        Some(status)
+    );
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[tokio::test]
+async fn group_reaping_waits_for_a_late_adopted_descendant_after_short_grace() {
+    // Mirror the daemon's subreaper and own just this temporary process group.
+    assert_eq!(
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+        0
+    );
+    let home = tempfile::tempdir().unwrap();
+    let mut leader = ProcessCommand::new("sh")
+        .args(["-c", "sleep 30 &"])
+        .env("HOME", home.path())
+        .current_dir(home.path())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let group = ProcessGroup(leader.id().unwrap() as i32, false);
+    assert!(leader.wait().await.unwrap().success());
+    // Make the adopted child waitable only after the fixture's 100ms grace.
+    // Do not rely on a busy machine to delay kernel exit notification.
+    let (_, ()) = tokio::join!(biased;
+        reap_group(&mut leader, group.0, Duration::from_millis(100)),
+        async {
+            tokio::time::sleep(Duration::from_millis(175)).await;
+            group.signal(libc::SIGKILL);
+        }
+    );
+    let remaining = unsafe { libc::waitpid(-group.0, std::ptr::null_mut(), libc::WNOHANG) };
+    let error = std::io::Error::last_os_error();
+    if remaining == 0 {
+        // A red run must still clean up the child it just killed.
+        let _ = reap_group(&mut leader, group.0, Duration::from_secs(1)).await;
+    }
+    assert_eq!(remaining, -1, "sweep abandoned an adopted child");
+    assert_eq!(error.raw_os_error(), Some(libc::ECHILD));
+}
+
+pub(crate) async fn reap_group(
+    child: &mut tokio::process::Child,
+    pgid: i32,
+    budget: Duration,
+) -> Option<ExitStatus> {
+    // waitpid(-pgid) includes the leader. Collect its status via Tokio first,
+    // including when the initial wait timed out. An earlier wait is cached.
+    let leader = match timeout(budget, child.wait()).await {
+        Ok(Ok(status)) => status,
+        _ => child.try_wait().ok().flatten()?,
+    };
     #[cfg(unix)]
     {
-        let deadline = Instant::now() + budget;
+        // After escalation, adopted children can still be exiting. The TERM
+        // grace is not a bound on when the kernel makes them waitable. Allow
+        // a separate bounded sweep; ECHILD ends it immediately in steady state.
+        let deadline = Instant::now() + Duration::from_secs(1);
         loop {
             let mut status = 0;
             let result = unsafe { libc::waitpid(-pgid, &mut status, libc::WNOHANG) };
             if result > 0 {
                 continue;
             }
-            if result < 0 || Instant::now() >= deadline {
+            if Instant::now() >= deadline {
+                break;
+            }
+            if result < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
                 break;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
+    Some(leader)
 }

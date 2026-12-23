@@ -161,7 +161,7 @@ async fn probe(
         let _ = timeout(Duration::from_secs(1), child.wait()).await;
     }
     group.signal(libc::SIGKILL);
-    reap_group(group.0, grace).await;
+    let _ = reap_group(&mut child, group.0, grace).await;
     result
 }
 

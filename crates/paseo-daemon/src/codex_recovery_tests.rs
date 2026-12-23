@@ -260,6 +260,47 @@ async fn resumed_codex_known_cut_skips_history_and_is_not_repeated_after_restart
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ready_provider_waiting_for_history_does_not_block_another_send() {
+    let mut f = Fixture::new();
+    f.config.max_processes = 32;
+    f.config.max_starting_processes = 1;
+    f.peer("delayed_resume", &["native-a"]);
+    f.seed(true).await;
+    let dispatcher = f.open().await;
+    let runs = dispatcher.provider_runs();
+    let (_, processes, startups, _) = runs.catalog_launch();
+    let recovery = request(AGENT, "recovery");
+    let (recovered, independent) = timeout(Duration::from_secs(8), async {
+        tokio::join!(runs.send(&recovery), async {
+            while !f.home.path().join("pid").exists() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            // The first peer must finish its handshake, but not its thread/read,
+            // before the second peer can start. Only the latter can open the gate.
+            let sent = runs.send(&request(OTHER, "independent")).await;
+            assert!(f.home.path().join("history-stalled").exists());
+            std::fs::write(f.home.path().join("release-history"), b"ready").unwrap();
+            sent
+        })
+    })
+    .await
+    .unwrap();
+    independent.expect("independent send blocked behind post-ready history");
+    recovered.unwrap();
+    dispatcher.shutdown().await;
+    assert_eq!(startups.available_permits(), 1);
+    assert_eq!(processes.available_permits(), 32);
+    assert_eq!(
+        f.wire()
+            .iter()
+            .filter(|m| m["method"] == "turn/start")
+            .count(),
+        2
+    );
+    f.reaped();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn resumed_codex_history_deadline_reaps_process_preserves_intent_and_releases_capacity() {
     let mut f = Fixture::new();
     // The first call still exercises the deadline, while later successful

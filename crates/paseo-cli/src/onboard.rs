@@ -124,13 +124,13 @@ fn config_path(home: &Path) -> Result<Value, CliError> {
             ));
         }
     }
-    if value["daemon"]["listen"].is_string() == false && !value["daemon"]["listen"].is_null() {
+    if !value["daemon"]["listen"].is_string() && !value["daemon"]["listen"].is_null() {
         return Err(err(
             "ONBOARD_CONFIG_INVALID",
             "Selected home's listen address is invalid",
         ));
     }
-    if value["app"]["baseUrl"].is_string() == false && !value["app"]["baseUrl"].is_null() {
+    if !value["app"]["baseUrl"].is_string() && !value["app"]["baseUrl"].is_null() {
         return Err(err(
             "ONBOARD_CONFIG_INVALID",
             "Selected home's application URL is invalid",
@@ -140,7 +140,7 @@ fn config_path(home: &Path) -> Result<Value, CliError> {
         if value["features"]
             .get(section)
             .is_some_and(|entry| !entry.is_object())
-            || (value["features"][section]["enabled"].is_boolean() == false
+            || (!value["features"][section]["enabled"].is_boolean()
                 && !value["features"][section]["enabled"].is_null())
         {
             return Err(err(
@@ -317,18 +317,18 @@ pub async fn execute(
             }
             json!(values)
         };
-        if let Some(values) = hostnames.as_array() {
-            if values.iter().any(|host| {
+        if let Some(values) = hostnames.as_array()
+            && values.iter().any(|host| {
                 host.as_str().is_none_or(|host| {
                     let dns = host.strip_prefix('.').unwrap_or(host);
                     !valid_hostname(dns)
                 })
-            }) {
-                return Err(err(
-                    "ONBOARD_INVALID_HOSTNAME",
-                    "Allowed hostnames must be valid DNS hostnames",
-                ));
-            }
+            })
+        {
+            return Err(err(
+                "ONBOARD_INVALID_HOSTNAME",
+                "Allowed hostnames must be valid DNS hostnames",
+            ));
         }
         config["daemon"]["hostnames"] = hostnames;
     }

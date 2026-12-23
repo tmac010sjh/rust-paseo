@@ -356,6 +356,10 @@ async fn check_failure(
     assert_eq!(row["event"], "provider_startup_failed");
     assert_eq!(row["provider"], provider);
     assert_eq!(row["category"], category, "{row}");
+    if category == "timeout" {
+        let elapsed = row["elapsed_ms"].as_u64().expect("startup duration");
+        assert!((900..5_000).contains(&elapsed), "1s stage deadline: {row}");
+    }
     assert_eq!(
         row["stage"],
         if fault == "spawn" {
@@ -573,6 +577,52 @@ async fn concurrent_provider_startups_are_bounded_and_complete_under_pressure() 
     fixture.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_sends_can_fill_32_process_slots_through_four_cold_start_slots() {
+    let mut fixture = Fixture::with_limits(32, 4, Duration::from_secs(10)).await;
+    let gate = fixture.home.path().join("finish");
+    let creates: Vec<_> = (0..32)
+        .map(|_| fixture.create_request("pi", false))
+        .collect();
+    let sends = creates
+        .iter()
+        .map(|create| {
+            json!({
+                "type":"send_agent_message_request", "requestId":uuid::Uuid::new_v4().to_string(),
+                "agentId":create["agentId"], "text":format!("wait-gate:{}", gate.display())
+            })
+        })
+        .collect();
+    for response in fixture.concurrent_calls(creates).await {
+        assert_eq!(response["type"], "agent.create.response", "{response}");
+    }
+    // Peers acknowledge the prompt but cannot complete until the gate opens.
+    // This checks actual overlap, not just 32 successful serial launches.
+    for response in fixture.concurrent_calls(sends).await {
+        assert_eq!(response["payload"]["accepted"], true, "{response}");
+    }
+    let log = tokio::fs::read_to_string(fixture.home.path().join("peer.jsonl"))
+        .await
+        .unwrap();
+    let pids: std::collections::HashSet<_> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["kind"] == "spawn")
+        .map(|row| row["pid"].as_u64().unwrap())
+        .collect();
+    assert_eq!(pids.len(), 32);
+    assert!(
+        pids.iter()
+            .all(|pid| Path::new(&format!("/proc/{pid}")).exists())
+    );
+    tokio::fs::write(gate, b"done").await.unwrap();
+    fixture.stop().await;
+    assert!(
+        pids.iter()
+            .all(|pid| !Path::new(&format!("/proc/{pid}")).exists())
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_admission_deadline_reports_queue_pressure() {
     let mut fixture = Fixture::with_limits(4, 1, Duration::from_millis(150)).await;
@@ -589,14 +639,37 @@ async fn startup_admission_deadline_reports_queue_pressure() {
             .iter()
             .all(|response| response["type"] == "rpc_error")
     );
-    let log = tokio::fs::read_to_string(fixture.home.path().join("daemon.log"))
-        .await
-        .unwrap();
-    assert!(
-        log.contains("provider startup queue admission timed out"),
-        "{log}"
-    );
-    assert!(log.contains("startup_limit=1"), "{log}");
+    let mut queued = 0;
+    for response in responses {
+        let correlation = response["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("Provider startup failed [timeout; correlation_id=")
+            .unwrap()
+            .strip_suffix(']')
+            .unwrap();
+        let row = fixture.log_for(correlation).await;
+        assert_eq!(row["provider"], "pi");
+        assert_eq!(row["category"], "timeout");
+        assert!(
+            (140..5_000).contains(&row["elapsed_ms"].as_u64().unwrap()),
+            "{row}"
+        );
+        assert!(!row.to_string().contains("CANARY"));
+        if row["stage"] == "startup_queue" {
+            queued += 1;
+            assert_eq!(row["cause"], "provider startup queue admission timed out");
+            assert!(
+                row["resource_context"]
+                    .as_str()
+                    .unwrap()
+                    .contains("startup_limit=1")
+            );
+        } else {
+            assert_eq!(row["stage"], "handshake", "{row}");
+        }
+    }
+    assert!(queued > 0, "expected timeout before spawn");
     fixture.reaped().await;
     fixture.stop().await;
 }

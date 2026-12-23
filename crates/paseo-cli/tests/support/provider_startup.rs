@@ -53,6 +53,53 @@ async fn cli_provider_startup_error_keeps_correlation_and_retry_can_create_sessi
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cli_send_timeout_then_delayed_admission_recovers_on_same_agent() {
+    let peer = include_str!("../../../paseo-daemon/tests/fixtures/provider_peer.py").replacen(
+        "            text = message[\"message\"]",
+        r#"            text = message["message"]
+            if text == 'CANARY_STALL':
+                os.write(2, b'Authorization: Bearer CANARY_PRIVATE\n')
+                time.sleep(60)
+            if text == 'retry':
+                time.sleep(0.15)"#,
+        1,
+    );
+    let fixture = Fixture::with_pi_peer(peer.as_bytes()).await;
+    let created = fixture.invoke(&["run", "seed", "--provider", "pi", "--no-wait", "--json"]);
+    let agent = created["agentId"].as_str().unwrap();
+    fixture.idle(agent).await;
+    let path = fixture.cwd.path().join("prompt.txt");
+    let args = [
+        "send",
+        agent,
+        "--prompt-file",
+        path.to_str().unwrap(),
+        "--no-wait",
+        "--json",
+    ];
+    std::fs::write(&path, "CANARY_STALL").unwrap();
+    let started = Instant::now();
+    let error = failure(
+        fixture.command(&args).output().unwrap(),
+        "DAEMON_REQUEST_FAILED",
+    );
+    assert!(started.elapsed() < Duration::from_secs(12));
+    let id = error["error"]["message"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("Provider startup failed [timeout; correlation_id=")
+        .unwrap()
+        .strip_suffix(']')
+        .unwrap();
+    uuid::Uuid::parse_str(id).unwrap();
+    assert!(!error.to_string().contains("CANARY"));
+    std::fs::write(&path, "retry").unwrap();
+    assert_eq!(fixture.invoke(&args)["status"], "sent");
+    fixture.idle(agent).await;
+    fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cli_pi_first_turn_failure_keeps_correlation_and_retry_can_create_session() {
     let base = include_str!("../../../paseo-daemon/tests/fixtures/provider_peer.py");
     let marker = "        elif kind == \"prompt\":";

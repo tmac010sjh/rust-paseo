@@ -26,6 +26,7 @@ pub(crate) fn exit_status_code(status: ExitStatus) -> Option<i32> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartupStage {
+    StartupQueue,
     Spawn,
     Handshake,
     FirstTurn,
@@ -72,6 +73,9 @@ pub struct StartupFailure {
     pub stderr: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_context: Option<String>,
+    /// Monotonic time spent waiting for the failing startup phase.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
 }
 impl StartupFailure {
     pub fn new(category: StartupCategory, stage: StartupStage, cause: &str) -> Self {
@@ -82,7 +86,12 @@ impl StartupFailure {
             exit_code: None,
             stderr: String::new(),
             resource_context: None,
+            elapsed_ms: None,
         }
+    }
+    pub fn with_elapsed(mut self, elapsed: std::time::Duration) -> Self {
+        self.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+        self
     }
     pub fn with_evidence(mut self, code: Option<i32>, stderr: String) -> Self {
         self.exit_code = code.or(self.exit_code);
@@ -101,6 +110,7 @@ impl StartupFailure {
             exit_code: None,
             stderr: String::new(),
             resource_context: None,
+            elapsed_ms: None,
         }
     }
     pub fn pi(error: &crate::ProviderError, stage: StartupStage) -> Self {

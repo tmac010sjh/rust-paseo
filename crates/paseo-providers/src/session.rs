@@ -177,6 +177,7 @@ impl PiSession {
         let task = tokio::spawn(async move {
             let _extension = extension;
             let mut process = process;
+            let handshake = Instant::now();
             let state = tokio::select! {
                 biased;
                 _ = stop_signal(&mut stopped) => Err(ProviderError::TaskStopped),
@@ -199,9 +200,11 @@ impl PiSession {
                     }
                 }
                 Err(error) => {
+                    let elapsed = handshake.elapsed();
                     process.shutdown(false, limits.shutdown_grace).await;
-                    let failure =
-                        process.startup_failure(&error, crate::startup::StartupStage::Handshake);
+                    let failure = process
+                        .startup_failure(&error, crate::startup::StartupStage::Handshake)
+                        .with_elapsed(elapsed);
                     let _ = ready.send(Err(ProviderError::Startup(Box::new(failure))));
                     return Err(ProviderError::TaskStopped);
                 }
