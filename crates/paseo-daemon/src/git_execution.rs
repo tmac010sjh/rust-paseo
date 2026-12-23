@@ -20,6 +20,8 @@ use tokio::{
     sync::{OwnedSemaphorePermit, Semaphore, watch},
 };
 
+mod commit_rename;
+
 const CAPACITY: usize = 4;
 const MAX_FLIGHTS: usize = 64;
 const MAX_RAW_BYTES: usize = 1024 * 1024;
@@ -74,6 +76,7 @@ struct Inner {
     git: GitService,
     permits: Arc<Semaphore>,
     flights: Mutex<HashMap<(String, DiffSpec), Flight>>,
+    renames: commit_rename::RenameCache,
     active: AtomicUsize,
     peak: AtomicUsize,
     loads: AtomicUsize,
@@ -98,6 +101,7 @@ impl GitExecution {
             git,
             permits: Arc::new(Semaphore::new(CAPACITY)),
             flights: Mutex::new(HashMap::new()),
+            renames: commit_rename::RenameCache::default(),
             active: AtomicUsize::new(0),
             peak: AtomicUsize::new(0),
             loads: AtomicUsize::new(0),
@@ -197,6 +201,14 @@ impl GitExecution {
                 let execution = self.clone();
                 let cwd = cwd.clone();
                 self.0.loads.fetch_add(1, Ordering::Relaxed);
+                // A branch or abbreviated ID can resolve differently on the next
+                // read. Share its pending worker but not its completed response.
+                let ttl = match &spec {
+                    DiffSpec::CommitFile { sha, .. } if !commit_rename::is_full_oid(sha) => {
+                        Duration::ZERO
+                    }
+                    _ => Duration::from_millis(250),
+                };
                 // Neither the initiating caller nor a waiting peer owns the
                 // subprocess future: cancelling either cannot free its permit.
                 let worker = tokio::spawn(async move {
@@ -208,8 +220,7 @@ impl GitExecution {
                 });
                 tokio::spawn(async move {
                     let outcome = worker.await.unwrap_or(Err(DiffError::Failed));
-                    sender
-                        .send_replace(Some((Instant::now() + Duration::from_millis(250), outcome)));
+                    sender.send_replace(Some((Instant::now() + ttl, outcome)));
                 });
                 receiver
             }
@@ -279,18 +290,7 @@ impl GitExecution {
                 }
             }
             DiffSpec::CommitFile { sha, path } => {
-                let sha = self.revision(root, sha).await?;
-                args = vec![
-                    "show".into(),
-                    "--format=".into(),
-                    "--root".into(),
-                    "--first-parent".into(),
-                    sha,
-                ];
-                args.extend(patch_options());
-                args.extend(["--".into(), format!(":(literal){path}")]);
-                let patch = self.command(root, &args, false).await?;
-                return parse_patch(&patch);
+                return self.commit_file_diff(root, sha, path).await;
             }
         }
         args.extend(patch_options());
@@ -527,12 +527,15 @@ fn validate_path(path: &str) -> std::result::Result<(), DiffError> {
     }
 }
 fn patch_options() -> Vec<String> {
+    patch_options_with("--no-renames")
+}
+fn patch_options_with(rename_mode: &str) -> Vec<String> {
     [
         "--patch",
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
-        "--no-renames",
+        rename_mode,
         "--src-prefix=a/",
         "--dst-prefix=b/",
         "--unified=3",
@@ -602,6 +605,11 @@ fn patch_path(section: &[u8]) -> std::result::Result<String, DiffError> {
         .split(|b| *b == b'\n')
         .take_while(|l| !l.starts_with(b"@@ "))
         .collect();
+    // Pure renames have no ---/+++ headers and the two diff paths differ.
+    // Git's rename metadata is unprefixed, including for quoted destinations.
+    if let Some(to) = lines.iter().find_map(|l| l.strip_prefix(b"rename to ")) {
+        return String::from_utf8(unquote(to)?).map_err(|_| DiffError::Invalid);
+    }
     for prefix in [b"+++ ".as_slice(), b"--- ".as_slice()] {
         if let Some(line) = lines.iter().find_map(|l| l.strip_prefix(prefix)) {
             let path = unquote(line.strip_suffix(b"\t").unwrap_or(line))?;
@@ -645,6 +653,10 @@ fn patch_path(section: &[u8]) -> std::result::Result<String, DiffError> {
 }
 
 fn parse_patch(bytes: &[u8]) -> std::result::Result<Vec<Value>, DiffError> {
+    parse_patch_for(bytes, None)
+}
+
+fn parse_patch_for(bytes: &[u8], requested: Option<&str>) -> Result<Vec<Value>, DiffError> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
@@ -659,6 +671,10 @@ fn parse_patch(bytes: &[u8]) -> std::result::Result<Vec<Value>, DiffError> {
     for span in starts.windows(2) {
         let section = &bytes[span[0]..span[1]];
         let path = patch_path(section)?;
+        // A literal source can also match a new directory at its former path.
+        if requested.is_some_and(|target| target != path) {
+            continue;
+        }
         let mut file = json!({"path":path,"isNew":false,"isDeleted":false,"additions":0,"deletions":0,"hunks":[],"status":"ok"});
         let header = section
             .split(|b| *b == b'\n')
