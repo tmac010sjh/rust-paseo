@@ -18,6 +18,7 @@
 - `023d26bc` 双包分片暴露 SDK 夹具目录差异：`sdk/rust/tests/daemon.rs` 从 `$HOME/daemon` 查验临时 PID 和凭据，通用 runner 却设为 `$HOME/paseo`。按 SDK 自有 `verify.py` 的约定仅将该夹具的 `PASEO_HOME` 对齐到 `$HOME/daemon`，不得跳过此套件。探针同时比对正式解析器和 LLVM 导出，避免只验证编译器而遗漏计数器解析失效。
 - `3ed4d670` 实测 PTY 与 SDK 两包检查通过。考虑到长基线中多个包的集成测试可执行文件和增量目录会累积，占用下一包所需磁盘空间，每包导出与校验完成后仅回收本次私有 target 内的已测 harness 和增量中间产物，保留依赖库供本轮复用；不得触碰共享缓存。记录该包已回收的 harness 文件大小。
 - `8bf77d6f` 全量通过前五包，在 providers 导出时拒绝了意外的范围外文件。独立 Rust/LLVM 复现表明 `#[path = "../../../tests/fixtures/…"]` 会先按未规范化的 `src/` 前缀被选中，再以仓库夹具的真实路径展示。providers 与 daemon 都以此方式引用 `provider_nofile.rs`。仅在合并测试视图中允许由测试 dep-info 确认、位于仓库 `tests/fixtures/` 且不属于生产输入的文件，报告单列排除清单，不计入任一分母。生产视图、其他范围外路径及重复文件仍须拒绝。
+- `c889a478` 完成前六包与 providers 夹具核对，在 daemon 的 bin 单测壳因没有 raw profile 退出。真实 rustc 复现：无 `#[test]` 的 `main.rs` 在 `--test` 下被 libtest 替换入口，ELF 有 `__llvm_covmap` 但没有计数器或 profile 数据段。仅当已构建同名生产 bin、该壳实际执行成功且 0 passed / 0 ignored、`readelf` 证实有映射而无计数器及数据段时，单列 `counterless_bin_harness`，不为它伪造 profile。其他目标仍必须有新鲜数据，包内必须有真实测试，且独立生产 bin 的 `main.rs` 必须有实际命中。优先采集 daemon 和 CLI 以尽早验证这两条链路，范围和门槛不变。
 
 ## 验收
 

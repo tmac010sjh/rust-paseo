@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from build import compile_json
-from common import PROFILE_PATTERN, ROOT, disk, require
+from common import PROFILE_PATTERN, ROOT, disk, require, run
 
 
 def isolated_env(home, bindir):
@@ -43,6 +43,17 @@ def suite(name, exe, env, seconds=360):
     manual_only = name == 'test:timeline_scale' and ignored > 0
     require(passed or manual_only or not name.startswith('test:'), f'{name} empty integration suite')
     return {'passed': passed, 'ignored': ignored}
+
+
+def counterless_bin(name, exe, result, programs):
+    # libtest replaces main. A bin with no unit tests can retain LLVM maps
+    # without any live counters. Its real executable is checked separately.
+    if (not name.startswith('bin:') or name[4:] not in programs or
+            result != {'passed': 0, 'ignored': 0}):
+        return False
+    sections = run('readelf', '-SW', exe, strict=True).split()
+    return ('__llvm_covmap' in sections and '__llvm_prf_cnts' not in sections and
+            '__llvm_prf_data' not in sections)
 
 
 def sdk_fixture(env, directory):
@@ -92,6 +103,9 @@ def test_package(tools, build, directory, progress, sdk_runner=None):
             else:
                 result = suite(name, exe, env)
         profiles = sorted(raw.glob('*.profraw'))
+        if not profiles and counterless_bin(name, exe, result, build.programs):
+            results[name] = dict(result, raw_profiles=0, counterless_bin_harness=True)
+            continue
         require(profiles and all(p.stat().st_mtime_ns >= start for p in profiles),
                 f'{name}: stale or missing raw profile')
         merged = directory / f'part-{len(batches)}.profdata'

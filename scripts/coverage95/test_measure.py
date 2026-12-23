@@ -4,7 +4,8 @@ import tempfile
 import unittest
 
 from build import artifact_path, release_harnesses
-from common import FLAGS, Invalid, ROOT, Tools, counts, run, workspace
+from common import FLAGS, PROFILE_PATTERN, Invalid, ROOT, Tools, counts, run, workspace
+from execute import counterless_bin, isolated_env, suite
 from measure import file_counts, parse_show, show
 from probe import probe
 from verify import options
@@ -59,6 +60,29 @@ class Accounting(unittest.TestCase):
                 parse_show(f'{fixture}:\n{fixture}:', src, {fixture})
             with self.assertRaisesRegex(Invalid, 'empty LLVM export'):
                 parse_show(f'{fixture}:', src, {fixture})
+
+    def test_empty_bin_libtest_must_have_maps_but_no_counters(self):
+        with workspace() as tmp:
+            tools = Tools()
+            source = tmp / 'main.rs'
+            source.write_text('fn main() { if std::env::args().len() > 1 { println!("ok"); } }\n')
+            binary, harness = tmp / 'sample', tmp / 'unit'
+            for exe, args in [(binary, []), (harness, ['--test'])]:
+                run(tools.rustc, '--crate-name', 'sample', source, *args, *FLAGS, '-o', exe,
+                    cwd=tmp, env=dict(os.environ, RUSTC_BOOTSTRAP='sample'), strict=True)
+            env = isolated_env(tmp, tmp)
+            env['LLVM_PROFILE_FILE'] = str(tmp / PROFILE_PATTERN)
+            result = suite('bin:sample', harness, env)
+            self.assertFalse(list(tmp.glob('*.profraw')))
+            bins = {'sample': binary}
+            self.assertTrue(counterless_bin('bin:sample', harness, result, bins))
+            self.assertFalse(counterless_bin('lib:sample', harness, result, bins))
+            self.assertFalse(counterless_bin('bin:missing', harness, result, bins))
+            self.assertFalse(counterless_bin('bin:sample', harness, dict(result, passed=1), bins))
+            self.assertFalse(counterless_bin('bin:sample', harness, dict(result, ignored=1), bins))
+            self.assertFalse(counterless_bin('bin:sample', binary, result, bins))
+            run(binary, 'arg', cwd=tmp, env=env, strict=True)
+            tools.merge(list(tmp.glob('*.profraw')), tmp / 'real.profdata')
 
     def test_reject_empty_stale_or_external_objects(self):
         with tempfile.TemporaryDirectory() as tmp:
