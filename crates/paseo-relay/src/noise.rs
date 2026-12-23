@@ -93,6 +93,15 @@ pub struct SymmetricState {
     hash: [u8; 32],
     split: bool,
 }
+
+impl Drop for SymmetricState {
+    fn drop(&mut self) {
+        // The transcript hash is not needed after the handshake object leaves
+        // scope. Clear it even after a successful split; failure paths call
+        // `clear` earlier, but Drop is the final defense against stale copies.
+        self.hash.zeroize();
+    }
+}
 impl SymmetricState {
     pub fn new(protocol_name: &str) -> Self {
         let mut hash = [0; 32];
@@ -132,6 +141,12 @@ impl SymmetricState {
     }
     pub fn handshake_hash(&self) -> [u8; 32] {
         self.hash
+    }
+    fn clear(&mut self) {
+        self.cipher.clear();
+        self.chaining_key.zeroize();
+        self.hash.zeroize();
+        self.split = true;
     }
     pub fn encrypt_and_hash(&mut self, plaintext: &[u8]) -> Result<Vec<u8>> {
         self.active()?;
@@ -248,7 +263,7 @@ impl HandshakeState {
         }
         let result = self.write_inner(payload);
         if result.is_err() {
-            self.failed = true;
+            self.poison();
         }
         result
     }
@@ -265,9 +280,17 @@ impl HandshakeState {
         self.check_turn(false)?;
         let result = self.read_inner(message);
         if result.is_err() {
-            self.failed = true;
+            self.poison();
         }
         result
+    }
+    fn poison(&mut self) {
+        self.failed = true;
+        self.symmetric.clear();
+        self.local_static = None;
+        self.ephemeral = None;
+        self.remote_static = None;
+        self.remote_ephemeral = None;
     }
     fn read_inner(&mut self, message: &[u8]) -> Result<Vec<u8>> {
         if message.len() > NOISE_MAX_MESSAGE_BYTES {
@@ -330,6 +353,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn failed_read_clears_handshake_secrets_and_poisoned_state() {
+        let mut initiator = HandshakeState::initiator(
+            KeyPair::from_secret([1; 32]).public_key,
+            b"paseo-relay-e2ee/1",
+            Some(KeyPair::from_secret([2; 32])),
+        );
+        let mut responder = HandshakeState::responder(
+            KeyPair::from_secret([1; 32]),
+            b"paseo-relay-e2ee/1",
+            Some(KeyPair::from_secret([3; 32])),
+        );
+        let mut message = initiator.write_message(&[1, 1]).unwrap();
+        message[49] ^= 1;
+        assert!(responder.read_message(&message).is_err());
+        assert!(responder.failed);
+        assert!(responder.symmetric.split);
+        assert!(!responder.symmetric.cipher.has_key());
+        assert_eq!(responder.symmetric.cipher.nonce(), u64::MAX);
+        assert!(
+            responder
+                .symmetric
+                .chaining_key
+                .iter()
+                .all(|byte| *byte == 0)
+        );
+        assert_eq!(responder.symmetric.hash, [0; 32]);
+        assert!(responder.local_static.is_none());
+        assert!(responder.ephemeral.is_none());
+        assert!(responder.remote_ephemeral.is_none());
+        assert!(responder.read_message(&message).is_err());
+    }
+
+    #[test]
+    fn failed_write_clears_partially_derived_handshake_secrets() {
+        let mut initiator = HandshakeState::initiator(
+            [0; 32],
+            b"paseo-relay-e2ee/1",
+            Some(KeyPair::from_secret([2; 32])),
+        );
+        assert!(initiator.write_message(&[1, 1]).is_err());
+        assert!(initiator.failed);
+        assert!(!initiator.symmetric.cipher.has_key());
+        assert_eq!(initiator.symmetric.chaining_key.as_ref(), &[0; 32]);
+        assert!(initiator.ephemeral.is_none());
+    }
+
+    #[test]
     fn symmetric_authentication_failure_preserves_transcript_and_split_clears_secrets() {
         let mut sender = SymmetricState::new(NOISE_NK_PROTOCOL_NAME);
         let mut receiver = SymmetricState::new(NOISE_NK_PROTOCOL_NAME);
@@ -354,6 +424,36 @@ mod tests {
         assert!(sender.encrypt_and_hash(b"reuse").is_err());
         let transport = s1.encrypt_with_ad(&[], b"transport").unwrap();
         assert_eq!(r1.decrypt_with_ad(&[], &transport).unwrap(), b"transport");
+    }
+
+    #[test]
+    fn symmetric_rekey_resets_nonce_but_rejects_previous_key_records() {
+        let mut sender = SymmetricState::new(NOISE_NK_PROTOCOL_NAME);
+        let mut receiver = SymmetricState::new(NOISE_NK_PROTOCOL_NAME);
+        sender.mix_key(&[1; 32]).unwrap();
+        receiver.mix_key(&[1; 32]).unwrap();
+
+        let old_key_record = sender.encrypt_and_hash(b"before rotation").unwrap();
+        assert_eq!(
+            receiver.decrypt_and_hash(&old_key_record).unwrap(),
+            b"before rotation"
+        );
+        assert_eq!(sender.cipher.nonce(), 1);
+        assert_eq!(receiver.cipher.nonce(), 1);
+
+        sender.mix_key(&[2; 32]).unwrap();
+        receiver.mix_key(&[2; 32]).unwrap();
+        assert_eq!(sender.cipher.nonce(), 0);
+        assert_eq!(receiver.cipher.nonce(), 0);
+        assert!(receiver.decrypt_and_hash(&old_key_record).is_err());
+        assert_eq!(receiver.cipher.nonce(), 0);
+
+        let new_key_record = sender.encrypt_and_hash(b"after rotation").unwrap();
+        assert_eq!(
+            receiver.decrypt_and_hash(&new_key_record).unwrap(),
+            b"after rotation"
+        );
+        assert_eq!(sender.handshake_hash(), receiver.handshake_hash());
     }
 
     #[test]

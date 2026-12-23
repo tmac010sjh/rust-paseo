@@ -109,6 +109,20 @@ fn cipher_authentication_nonce_replay_and_exhaustion() {
     assert!(!send.has_key());
 }
 
+#[test]
+fn protected_record_exhaustion_mid_record_cannot_reuse_nonce() {
+    let mut sender = cipher(u64::MAX - 1);
+    let frame = vec![b'x'; MAX_CHUNK_DATA_BYTES + 1];
+
+    // The first chunk consumes the final usable nonce. The second chunk cannot
+    // wrap the counter, and the partially built record is never returned.
+    assert!(encode_protected_record(FrameKind::Binary, &frame, &mut sender).is_err());
+    assert_eq!(sender.nonce(), u64::MAX);
+    assert!(sender.has_key());
+    assert!(sender.encrypt_with_ad(&[], b"retry").is_err());
+    assert_eq!(sender.nonce(), u64::MAX);
+}
+
 fn handshake() -> (HandshakeState, HandshakeState) {
     let static_key = KeyPair::from_secret([1; 32]);
     let initiator = HandshakeState::initiator(
@@ -302,6 +316,8 @@ fn record_rejects_authenticated_framing_attacks() {
         assert!(decode_protected_record(&record[..end], &mut cipher(0)).is_err());
     }
     let mut receiver = cipher(0);
-    decode_protected_record(&record, &mut receiver).unwrap();
+    assert!(decode_protected_record(&record, &mut receiver).is_ok());
     assert!(decode_protected_record(&record, &mut receiver).is_err());
+    assert!(!receiver.has_key());
+    assert_eq!(receiver.nonce(), u64::MAX);
 }

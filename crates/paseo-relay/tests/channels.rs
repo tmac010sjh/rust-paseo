@@ -125,6 +125,83 @@ fn record_failures_close_with_role_specific_code() {
 }
 
 #[test]
+fn wire_corruption_and_out_of_order_records_permanently_close_channel() {
+    for damaged in [
+        WireFrame::Text("%%%not-base64%%%".into()),
+        WireFrame::Text("AAAA".into()),
+    ] {
+        let (_, mut daemon, _, _) = protected_pair(true);
+        assert!(daemon.receive(&damaged).is_err());
+        assert!(!daemon.is_open());
+        assert!(daemon.receive(&damaged).is_err());
+    }
+
+    let (mut client, mut daemon, _, _) = protected_pair(true);
+    let mut tampered = client.encode(&Frame::text("authenticated")).unwrap();
+    let WireFrame::Binary(bytes) = &mut tampered else {
+        panic!("protected endpoint should use binary wire");
+    };
+    *bytes.last_mut().unwrap() ^= 0x80; // authenticated ciphertext/MAC corruption
+    assert!(daemon.receive(&tampered).is_err());
+    assert!(!daemon.is_open());
+
+    let (mut client, mut daemon, _, _) = protected_pair(true);
+    let earlier = client.encode(&Frame::text("first nonce")).unwrap();
+    let later = client.encode(&Frame::text("second nonce")).unwrap();
+    assert!(daemon.receive(&later).is_err());
+    assert!(!daemon.is_open());
+    assert!(daemon.receive(&earlier).is_err());
+}
+
+#[test]
+fn replayed_accepted_record_closes_channel_in_both_directions() {
+    // Legacy XSalsa20 boxes use random nonces and, like upstream
+    // secure-channel.js, carry no replay protection; Protected minimum mode
+    // refuses that downgrade. Noise records must reject replays outright.
+    {
+        let (mut client, mut daemon, _, _) = protected_pair(true);
+
+        let to_daemon = client.encode(&Frame::text("once")).unwrap();
+        let next_to_daemon = client.encode(&Frame::text("after replay")).unwrap();
+        assert_eq!(
+            daemon.receive(&to_daemon).unwrap(),
+            ChannelEvent::Frame(Frame::text("once"))
+        );
+        assert!(daemon.receive(&to_daemon).is_err());
+        assert!(!daemon.is_open());
+        // The failed replay poisons the channel; the next genuine record is
+        // not delivered either.
+        assert!(daemon.receive(&next_to_daemon).is_err());
+
+        let (mut client, mut daemon, _, _) = protected_pair(true);
+        let to_client = daemon.encode(&Frame::text("reply")).unwrap();
+        assert_eq!(
+            client.receive(&to_client).unwrap(),
+            ChannelEvent::Frame(Frame::text("reply"))
+        );
+        assert!(client.receive(&to_client).is_err());
+        assert!(!client.is_open());
+    }
+}
+
+#[test]
+fn reconnect_uses_fresh_noise_keys_and_rejects_old_session_records() {
+    let (mut old_client, _old_daemon, _, _) = protected_pair(true);
+    let old_record = old_client
+        .encode(&Frame::text("from old connection"))
+        .unwrap();
+
+    let (mut new_client, mut new_daemon, _, _) = protected_pair(true);
+    let fresh = new_client.encode(&Frame::text("new connection")).unwrap();
+    assert_eq!(
+        new_daemon.receive(&fresh).unwrap(),
+        ChannelEvent::Frame(Frame::text("new connection"))
+    );
+    assert!(new_daemon.receive(&old_record).is_err());
+    assert!(!new_daemon.is_open());
+}
+
+#[test]
 fn plaintext_and_invalid_utf8_are_fatal() {
     let key = KeyPair::from_secret([9; 32]);
     for plain in ["{}", "{broken", r#"{"type":"app"}"#] {

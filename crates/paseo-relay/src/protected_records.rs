@@ -88,9 +88,19 @@ pub fn encode_protected_record(
     Ok(out)
 }
 
-/// No partial frame is returned. The caller MUST discard both keys on any error,
-/// since authenticated earlier chunks may have advanced the receive counter.
+/// Decode one complete wire record. Any framing or authentication failure
+/// poisons the receive state before returning, so a caller cannot accidentally
+/// continue after consuming only a prefix of a record. The caller MUST still
+/// close the channel and discard the send state as well.
 pub fn decode_protected_record(record: &[u8], receiver: &mut CipherState) -> Result<Frame> {
+    let result = decode_protected_record_inner(record, receiver);
+    if result.is_err() {
+        receiver.clear();
+    }
+    result
+}
+
+fn decode_protected_record_inner(record: &[u8], receiver: &mut CipherState) -> Result<Frame> {
     if !receiver.has_key() {
         return Err(Error::Protocol("protected record requires a transport key"));
     }
