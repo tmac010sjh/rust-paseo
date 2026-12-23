@@ -120,6 +120,10 @@ def summarize(tools, build, directory, profile):
         require(lib_objects, 'no production objects')
         objects = lib_objects + list(build.programs.values())
         mask = show(tools, objects, build.source)
+        for name, binary in build.programs.items():
+            binary_map = show(tools, [binary], build.source, profile)
+            entry = binary_map.get(build.source / 'main.rs')
+            require(entry and any(entry.lines.values()), f'no production binary hits: {name}')
         measured = show(tools, objects + list(build.tests.values()) + list(build.fixture_bins.values()),
                         build.source, profile)
     require(mask.keys() <= production and measured.keys() <= production | test_only,

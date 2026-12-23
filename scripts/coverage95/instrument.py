@@ -19,7 +19,8 @@ if env.get('CARGO_PKG_NAME') == env['COVERAGE_PACKAGE'] and '--crate-name' in ar
     kind = 'test' if '--test' in args else args[args.index('--crate-type') + 1]
     if kind in ('lib', 'bin', 'test'):
         out = Path(args[args.index('--out-dir') + 1])
-        suffix, = [arg.split('=', 1)[1] for arg in args if arg.startswith('extra-filename=')]
+        # Cargo may omit the hash suffix on a named production binary.
+        suffix = next((arg.split('=', 1)[1] for arg in args if arg.startswith('extra-filename=')), '')
         marker = Path(env['COVERAGE_DIR']) / f'{name}{suffix}.{kind}.dep'
         with marker.open('x') as f:
             f.write(str(out / f'{name}{suffix}.d'))

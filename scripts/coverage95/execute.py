@@ -38,7 +38,10 @@ def suite(name, exe, env, seconds=360):
     require(proc.returncode == 0 and len(match) == 1 and not failures,
             f'{name} failed ({proc.returncode}); tests={failures[:5]}, locations={locations[:5]}')
     passed, ignored = map(int, match[0])
-    require(passed or not name.startswith('test:'), f'{name} empty integration suite')
+    # This explicit disk benchmark has only #[ignore] tests. Its harness must
+    # still exist and run; like normal cargo test, do not opt into 1M-row I/O.
+    manual_only = name == 'test:timeline_scale' and ignored > 0
+    require(passed or manual_only or not name.startswith('test:'), f'{name} empty integration suite')
     return {'passed': passed, 'ignored': ignored}
 
 

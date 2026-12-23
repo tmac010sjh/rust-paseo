@@ -75,8 +75,8 @@ def compile_json(env, *args):
     messages = [json.loads(line) for line in proc.stdout.splitlines()]
     if proc.returncode:
         # Keep error identifiers and locations, never arbitrary build script output.
-        errors = re.findall(r'(?:error\[E\d+\]|[\w/-]+\.rs:\d+:\d+|error: failed to download `[\w .-]+`)',
-                            proc.stderr)
+        errors = re.findall(r'(?:error\[E\d+\]|[\w/-]+\.rs:\d+:\d+|error: failed to download `[\w .-]+`'
+                            r'|\w+Error: [\w ,()]+|could not compile `[\w-]+`[^\n]{0,60})', proc.stderr)
         raise Invalid(f'queued cargo {args[0]} exited {proc.returncode}: {errors[:6]}')
     require(messages and messages[-1] == {'reason': 'build-finished', 'success': True},
             'missing cargo build completion')
