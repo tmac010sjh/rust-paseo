@@ -1025,6 +1025,51 @@ async fn startup_sigterm_is_not_reported_as_a_handshake_timeout() {
     fixture.stop().await;
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_startup_failures_keep_each_providers_exit_and_stderr_separate() {
+    let mut fixture = Fixture::with_limits(3, 3, Duration::from_secs(5)).await;
+    let cases = [
+        ("pi", 41, "permission denied"),
+        ("claude", 42, "connection refused"),
+        ("codex", 43, "module not found"),
+    ];
+    let mut requests = Vec::new();
+    for (provider, code, hint) in cases {
+        let path = fixture.home.path().join(format!("{provider}-peer"));
+        let peer = tokio::fs::read_to_string(&path).await.unwrap();
+        let fault = format!("os.write(2, b'{hint}\\n')\nsys.exit({code})");
+        executable(&path, &peer.replace("turn = None", &fault)).await;
+        let mut request = fixture.create_request(provider, true);
+        request["requestId"] = json!(format!("CANARY_REQUEST_{provider}"));
+        requests.push(request);
+    }
+    let responses = fixture.concurrent_calls(requests).await;
+    assert_eq!(responses.len(), cases.len());
+    let mut ids = std::collections::HashSet::new();
+    for (provider, code, hint) in cases {
+        let request = format!("CANARY_REQUEST_{provider}");
+        let response = responses
+            .iter()
+            .find(|r| r["payload"]["requestId"] == request)
+            .unwrap();
+        let id = response["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("Provider startup failed [exited; correlation_id=")
+            .unwrap()
+            .strip_suffix(']')
+            .unwrap();
+        assert!(ids.insert(uuid::Uuid::parse_str(id).unwrap()));
+        let row = fixture.log_for(id).await;
+        assert_eq!(row["provider"], provider);
+        assert_eq!(row["exit_code"], code);
+        assert_eq!(row["stderr"], hint);
+        assert!(!row.to_string().contains("CANARY_REQUEST_"));
+    }
+    fixture.reaped().await;
+    fixture.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn repeated_concurrent_signal_failures_release_startup_slots_and_reap_children() {
     let mut fixture = Fixture::with_limits(4, 2, Duration::from_secs(3)).await;
     tokio::fs::write(

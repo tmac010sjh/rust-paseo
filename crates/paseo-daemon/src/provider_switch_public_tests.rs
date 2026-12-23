@@ -124,7 +124,20 @@ async fn public_pre_marker_failure_preserves_source_and_post_marker_failure_retu
             "{rejected}"
         );
         assert!(!rejected.to_string().contains("private fault detail"));
+        let message = rejected["payload"]["error"].as_str().unwrap();
+        let correlation = message
+            .strip_prefix("Provider startup failed [exited; correlation_id=")
+            .and_then(|s| s.strip_suffix(']'))
+            .unwrap();
+        uuid::Uuid::parse_str(correlation).unwrap();
+        assert_eq!(rejected["payload"]["agent"]["lastError"], message);
         let history = rows(&fixture).await;
+        let failure = history
+            .iter()
+            .rev()
+            .find(|row| row.entry.item["type"] == "error")
+            .unwrap();
+        assert_eq!(failure.entry.item["message"], message);
         response(&fixture.dispatcher.dispatch(input).await, true);
         assert_eq!(rows(&fixture).await, history);
         fixture.dispatcher.shutdown().await;

@@ -300,11 +300,25 @@ impl ProviderRuns {
         {
             Ok(provider) => provider,
             Err(error) => {
-                self.inner.timeline.finish_run(id, token, json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":"Provider first turn failed"})).await?;
-                return Err(DispatchError::coded(
-                    "PROVIDER_SWITCH_START_FAILED",
-                    error.message,
-                ));
+                // Keep the same safe correlation as the response. The marker is
+                // already committed, so dispatch must still return the target.
+                let summary = if error.startup.is_some() {
+                    error.message.as_ref()
+                } else {
+                    "Provider first turn failed"
+                };
+                self.inner
+                    .timeline
+                    .finish_run(
+                        id,
+                        token,
+                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":summary}),
+                    )
+                    .await?;
+                return Err(DispatchError {
+                    code: "PROVIDER_SWITCH_START_FAILED",
+                    ..error
+                });
             }
         };
         self.activate(&record, provider, token, turn_id, permit)

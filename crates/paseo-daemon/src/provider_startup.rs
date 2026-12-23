@@ -38,7 +38,12 @@ pub(super) async fn codec_failure(
     elapsed: std::time::Duration,
 ) -> StartupFailure {
     if let Ok(report) = handle.close().await {
-        if let Some(failure) = report.startup_failure {
+        // An explicit first-turn rejection was observed before close. A later
+        // EOF is cleanup evidence, not the reason admission failed. Handshake
+        // errors can still be generic wrappers around a real spawn or exit.
+        let rejected = fallback.stage == StartupStage::FirstTurn
+            && fallback.category == StartupCategory::Protocol;
+        if !rejected && let Some(failure) = report.startup_failure {
             return failure.with_elapsed(elapsed);
         }
         fallback = fallback.with_evidence(report.code, report.stderr);

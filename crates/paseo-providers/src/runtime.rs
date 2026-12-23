@@ -169,8 +169,17 @@ impl SessionHandle {
     pub async fn wait_turn_started(&self, turn_id: &str) -> Result<()> {
         let mut started = self.turn_started.clone();
         loop {
-            if started.borrow_and_update().turn_id.as_deref() == Some(turn_id) {
-                return Ok(());
+            {
+                let admission = started.borrow_and_update();
+                match &admission.turn {
+                    Some(TurnAdmission::Started(id)) if id == turn_id => return Ok(()),
+                    Some(TurnAdmission::Rejected(id)) if id == turn_id => {
+                        return Err(ProviderError::Protocol(
+                            "provider rejected turn admission".into(),
+                        ));
+                    }
+                    _ => {}
+                }
             }
             started.changed().await.map_err(|_| ProviderError::Closed)?;
         }
@@ -362,9 +371,15 @@ async fn read_frames(
     }
 }
 
+#[derive(Clone)]
+enum TurnAdmission {
+    Started(String),
+    Rejected(String),
+}
+
 #[derive(Default, Clone)]
 struct NativeAdmission {
-    turn_id: Option<String>,
+    turn: Option<TurnAdmission>,
     persistence: Option<ResumeHandle>,
     prompt: Option<(String, String)>,
 }
@@ -508,7 +523,7 @@ impl Actions {
                         ));
                     }
                     self.turn_started
-                        .send_modify(|state| state.turn_id = Some(turn_id));
+                        .send_modify(|state| state.turn = Some(TurnAdmission::Started(turn_id)));
                 }
                 // Claude can identify its session in an earlier frame than
                 // the initialize reply. Do not publish it on a failed open.
@@ -527,7 +542,25 @@ impl Actions {
                     }
                     self.emit(ProviderEvent::Ready);
                 }
-                Action::Emit(event) => self.emit(event),
+                Action::Emit(event) => {
+                    // Only a codec response can reject admission. Synthetic failures
+                    // emitted during process cleanup must keep their exit/timeout cause.
+                    if let ProviderEvent::TurnFinished {
+                        turn_id,
+                        outcome: TurnOutcome::Failed { .. },
+                    } = &event
+                        && self.active.contains(turn_id)
+                    {
+                        self.turn_started.send_if_modified(|state| {
+                            if matches!(&state.turn, Some(TurnAdmission::Started(id)) if id == turn_id) {
+                                return false;
+                            }
+                            state.turn = Some(TurnAdmission::Rejected(turn_id.clone()));
+                            true
+                        });
+                    }
+                    self.emit(event);
+                }
                 Action::Close => self.close = true,
             }
         }
