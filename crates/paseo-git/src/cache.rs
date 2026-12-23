@@ -50,6 +50,7 @@ pub(crate) enum Lookup {
     Ready(Result<Value>),
     Wait(Receiver),
     Start(Sender, Receiver),
+    Missing(Sender, GitError),
 }
 
 // Directory modification times change during ordinary edits and Git writes.
@@ -82,7 +83,8 @@ impl From<std::fs::Metadata> for Identity {
 }
 
 struct Entry {
-    identity: Identity,
+    // None identifies an absent input directory, never a repository result.
+    identity: Option<Identity>,
     sender: Sender,
 }
 
@@ -118,18 +120,30 @@ impl Cache {
         // at the canonical root, shared by every alias and subdirectory. Do both
         // before joining a flight and never hold a shard lock across filesystem IO.
         let meta = if key.operation == Operation::Resolve {
-            tokio::fs::metadata(&key.cwd)
-                .await
-                .map_err(|e| crate::runner::io_error("resolve working directory", e))?
+            match tokio::fs::metadata(&key.cwd).await {
+                Ok(meta) => meta,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    // Publish this observation. A second lookup of the filesystem
+                    // could put a newly created tree under the absent identity.
+                    return Ok(match self.admit(key, None)? {
+                        Lookup::Start(sender, _) => Lookup::Missing(
+                            sender,
+                            crate::runner::io_error("resolve working directory", e),
+                        ),
+                        lookup => lookup,
+                    });
+                }
+                Err(e) => return Err(crate::runner::io_error("resolve working directory", e)),
+            }
         } else {
             tokio::fs::metadata(key.cwd.join(".git"))
                 .await
                 .map_err(|e| crate::runner::io_error("identify working tree", e))?
         };
-        self.admit(key, meta.into())
+        self.admit(key, Some(meta.into()))
     }
 
-    fn admit(&self, key: Key, identity: Identity) -> Result<Lookup> {
+    fn admit(&self, key: Key, identity: Option<Identity>) -> Result<Lookup> {
         let mut hash = DefaultHasher::new();
         key.hash(&mut hash);
         let shard = &self.shards[hash.finish() as usize % self.shards.len()];
@@ -232,7 +246,7 @@ mod tests {
     fn saturated_shard_preserves_flights_and_does_not_block_other_shards() {
         let cache = Cache::new(128);
         let identity = std::env::temp_dir().metadata().unwrap().into();
-        let lookup = |key| cache.admit(key, identity);
+        let lookup = |key| cache.admit(key, Some(identity));
         let mut collisions = Vec::new();
         let mut other = None;
         for index in 0..10_000 {

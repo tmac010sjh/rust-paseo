@@ -242,6 +242,18 @@ impl GitService {
                 }
                 receiver
             }
+            Lookup::Missing(sender, error) => {
+                let runner = &self.inner.runner;
+                runner
+                    .counters
+                    .path_resolutions
+                    .fetch_add(1, Ordering::Relaxed);
+                sender.send_replace(Some(Completed {
+                    result: Err(error.clone()),
+                    expires: Instant::now() + runner.options.error_ttl,
+                }));
+                return Err(error);
+            }
             Lookup::Start(sender, receiver) => {
                 if count {
                     self.inner

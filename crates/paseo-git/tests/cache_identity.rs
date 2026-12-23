@@ -180,6 +180,27 @@ async fn check_views(service: &GitService, path: &Path, label: &str, hot: bool) 
 }
 
 #[tokio::test]
+async fn missing_slot_shares_one_error_until_external_worktree_add() {
+    let repo = Repo::new();
+    let slot = repo.destination("reused slot");
+    let service = GitService::new(options()).unwrap();
+    let error = service.probe(&slot).await.unwrap_err();
+    assert_eq!(service.status(&slot).await.unwrap_err(), error);
+    let missing = service.metrics();
+    assert_eq!(missing.path_resolutions, 1);
+    assert_eq!(missing.git_commands, 0);
+    assert_eq!(missing.path_cache_entries, 1);
+
+    assert_eq!(linked(&repo), slot);
+    assert_eq!(
+        service.current_branch(&slot).await.unwrap().as_deref(),
+        Some("topic")
+    );
+    assert_eq!(service.metrics().path_resolutions, 2);
+    assert_eq!(service.metrics().path_cache_entries, 1);
+}
+
+#[tokio::test]
 async fn first_read_before_notification_sees_independent_repo_on_same_branch() {
     let repo = Repo::new();
     let slot = linked(&repo);
