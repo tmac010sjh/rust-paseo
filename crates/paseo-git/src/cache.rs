@@ -3,7 +3,7 @@ use std::{
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Instant, SystemTime},
 };
 
 use tokio::sync::watch;
@@ -52,8 +52,42 @@ pub(crate) enum Lookup {
     Start(Sender, Receiver),
 }
 
+// Directory modification times change during ordinary edits and Git writes.
+// A gitfile (e.g. a linked tree's .git pointer) can be retargeted in place.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Identity {
+    #[cfg(unix)]
+    file_id: (u64, u64),
+    kind: std::fs::FileType,
+    created: Option<SystemTime>,
+    modified: Option<SystemTime>,
+}
+
+impl From<std::fs::Metadata> for Identity {
+    fn from(meta: std::fs::Metadata) -> Self {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Self {
+            #[cfg(unix)]
+            file_id: (meta.dev(), meta.ino()),
+            kind: meta.file_type(),
+            created: meta.created().ok(),
+            modified: if meta.is_file() {
+                meta.modified().ok()
+            } else {
+                None
+            },
+        }
+    }
+}
+
+struct Entry {
+    identity: Identity,
+    sender: Sender,
+}
+
 struct Shard {
-    entries: Mutex<HashMap<Key, Sender>>,
+    entries: Mutex<HashMap<Key, Entry>>,
     capacity: usize,
 }
 pub(crate) struct Cache {
@@ -79,13 +113,32 @@ impl Cache {
         }
     }
 
-    pub fn lookup(&self, key: Key) -> Result<Lookup> {
+    pub async fn lookup(&self, key: Key) -> Result<Lookup> {
+        // Follow aliases for resolution, but validate results against the marker
+        // at the canonical root, shared by every alias and subdirectory. Do both
+        // before joining a flight and never hold a shard lock across filesystem IO.
+        let meta = if key.operation == Operation::Resolve {
+            tokio::fs::metadata(&key.cwd)
+                .await
+                .map_err(|e| crate::runner::io_error("resolve working directory", e))?
+        } else {
+            tokio::fs::metadata(key.cwd.join(".git"))
+                .await
+                .map_err(|e| crate::runner::io_error("identify working tree", e))?
+        };
+        self.admit(key, meta.into())
+    }
+
+    fn admit(&self, key: Key, identity: Identity) -> Result<Lookup> {
         let mut hash = DefaultHasher::new();
         key.hash(&mut hash);
         let shard = &self.shards[hash.finish() as usize % self.shards.len()];
         let mut map = shard.entries.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        if let Some(sender) = map.get(&key) {
+        // Keep identity out of the shard key: a replacement takes the same slot
+        // even at capacity. The old worker can publish only to its detached sender.
+        if let Some(entry) = map.get(&key).filter(|e| e.identity == identity) {
+            let sender = &entry.sender;
             let state = sender.borrow();
             match state.as_ref() {
                 Some(completed) if now < completed.expires => {
@@ -101,8 +154,12 @@ impl Cache {
             // storm. Ready entries (expired first) can always be replaced.
             let victim = map
                 .iter()
-                .filter_map(|(key, sender)| {
-                    sender.borrow().as_ref().map(|v| (key.clone(), v.expires))
+                .filter_map(|(key, entry)| {
+                    entry
+                        .sender
+                        .borrow()
+                        .as_ref()
+                        .map(|v| (key.clone(), v.expires))
                 })
                 .min_by_key(|(_, expires)| *expires)
                 .map(|(key, _)| key);
@@ -113,7 +170,13 @@ impl Cache {
             }
         }
         let (sender, receiver) = watch::channel(None);
-        map.insert(key, sender.clone());
+        map.insert(
+            key,
+            Entry {
+                identity,
+                sender: sender.clone(),
+            },
+        );
         Ok(Lookup::Start(sender, receiver))
     }
 
@@ -168,6 +231,8 @@ mod tests {
     #[test]
     fn saturated_shard_preserves_flights_and_does_not_block_other_shards() {
         let cache = Cache::new(128);
+        let identity = std::env::temp_dir().metadata().unwrap().into();
+        let lookup = |key| cache.admit(key, identity);
         let mut collisions = Vec::new();
         let mut other = None;
         for index in 0..10_000 {
@@ -187,35 +252,32 @@ mod tests {
             }
         }
         assert_eq!(collisions.len(), 3);
-        let Lookup::Start(sender, _receiver) = cache.lookup(collisions[0].clone()).unwrap() else {
+        let Lookup::Start(sender, _receiver) = lookup(collisions[0].clone()).unwrap() else {
             panic!("first key must start");
         };
         assert!(matches!(
-            cache.lookup(collisions[1].clone()).unwrap(),
+            lookup(collisions[1].clone()).unwrap(),
             Lookup::Start(..)
         ));
         assert!(matches!(
-            cache.lookup(collisions[2].clone()),
+            lookup(collisions[2].clone()),
             Err(GitError::Overloaded)
         ));
         assert!(matches!(
-            cache.lookup(collisions[0].clone()).unwrap(),
+            lookup(collisions[0].clone()).unwrap(),
             Lookup::Wait(_)
         ));
-        assert!(matches!(
-            cache.lookup(other.unwrap()).unwrap(),
-            Lookup::Start(..)
-        ));
+        assert!(matches!(lookup(other.unwrap()).unwrap(), Lookup::Start(..)));
         sender.send_replace(Some(Completed {
             result: Ok(Value::HeadBranch(None)),
             expires: Instant::now() + std::time::Duration::from_secs(60),
         }));
         assert!(matches!(
-            cache.lookup(collisions[2].clone()).unwrap(),
+            lookup(collisions[2].clone()).unwrap(),
             Lookup::Start(..)
         ));
         assert!(matches!(
-            cache.lookup(collisions[1].clone()).unwrap(),
+            lookup(collisions[1].clone()).unwrap(),
             Lookup::Wait(_)
         ));
         assert_eq!(cache.len(), 3);

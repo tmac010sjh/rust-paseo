@@ -220,7 +220,7 @@ impl GitService {
     }
 
     async fn cached(&self, key: Key, cache: &Cache, count: bool) -> Result<Value> {
-        let receiver = match cache.lookup(key.clone())? {
+        let receiver = match cache.lookup(key.clone()).await? {
             Lookup::Ready(result) => {
                 if count {
                     self.inner
