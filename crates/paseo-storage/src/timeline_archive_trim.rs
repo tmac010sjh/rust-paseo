@@ -232,10 +232,10 @@ fn trim(path: &Path, through: u64) -> Result<u64> {
     if metadata_stamp(&meta) != metadata_stamp(&fs::symlink_metadata(path)?) {
         return Err(INVALID);
     }
-    temp.persist(path).map_err(|e| e.error)?;
+    storage_io!("trim.rename", temp.persist(path).map_err(|e| e.error))?;
     #[cfg(test)]
     super::segments_tests::checkpoint(directory, "trim-renamed");
-    File::open(directory)?.sync_all()?;
+    storage_io!("trim.dir", File::open(directory)?.sync_all())?;
     Ok(root.bytes)
 }
 
@@ -262,9 +262,9 @@ fn prepare_suffix(
             break;
         }
         hash.update(&buffer[..count]);
-        temp.write_all(&buffer[..count])?;
+        storage_write!("suffix.write", temp, &buffer[..count])?;
     }
-    temp.as_file().sync_all()?;
+    storage_io!("suffix.sync", temp.as_file().sync_all())?;
     let suffix = temp.as_file().metadata()?;
     if suffix.len() != meta.len() - skip || metadata_stamp(meta) != history_stamp(hot)? {
         return Err(INVALID);

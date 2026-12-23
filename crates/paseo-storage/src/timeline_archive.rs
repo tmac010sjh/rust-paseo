@@ -188,7 +188,7 @@ impl TimelineStore {
                 return Ok(chain);
             }
             let bytes = chain.encode()?;
-            File::open(&directory)?.sync_all()?;
+            storage_io!("archive.dir", File::open(&directory)?.sync_all())?;
             #[cfg(test)]
             segments_tests::checkpoint(&directory, "synced");
             crate::write_file_atomic(&path.with_extension("archive.json"), &bytes)?;

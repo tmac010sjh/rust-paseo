@@ -392,11 +392,11 @@ impl Plan {
         // A failed post-rename directory sync can leave a visible but not yet
         // durable new root. Never unlink any rollback generation before this.
         let dir = File::open(directory)?;
-        dir.sync_all()?;
+        storage_io!("cleanup.protect", dir.sync_all())?;
         for entry in self.obsolete {
             match try_lock(&entry.path, Some(&entry.version), report) {
                 Ok(Some(_guard)) => {
-                    if fs::remove_file(&entry.path).is_err() {
+                    if storage_io!("cleanup.unlink", fs::remove_file(&entry.path)).is_err() {
                         report.errors += 1;
                         continue;
                     }
@@ -413,7 +413,7 @@ impl Plan {
                 Err(_) => report.errors += 1,
             }
         }
-        dir.sync_all()?;
+        storage_io!("cleanup.sync", dir.sync_all())?;
         Ok(())
     }
 }

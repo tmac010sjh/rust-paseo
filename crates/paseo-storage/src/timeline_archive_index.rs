@@ -141,9 +141,9 @@ impl Builder {
         let mut temp = tempfile::Builder::new()
             .prefix(".archive-index-")
             .tempfile_in(directory)?;
-        temp.write_all(&bytes)?;
-        temp.as_file().sync_all()?;
-        match temp.persist_noclobber(&dest) {
+        storage_write!("cold_index.write", temp, &bytes)?;
+        storage_io!("cold_index.sync", temp.as_file().sync_all())?;
+        match storage_publish!("cold_index.rename", temp, &dest) {
             Ok(_) => {}
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
                 let mut stored = Vec::new();

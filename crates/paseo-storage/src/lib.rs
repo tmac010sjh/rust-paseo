@@ -4,6 +4,50 @@
 //! runs on Tokio's blocking pool. Reads use sharded memory indexes after open;
 //! external edits become visible on reopen. No API defaults to `~/.paseo`.
 
+// Only the unit-test executable has fault points. In a regular build these
+// expand to the original operations, with no path checks or runtime switches.
+#[cfg(test)]
+mod io_recovery;
+
+macro_rules! storage_io {
+    ($site:expr, $operation:expr) => {{
+        #[cfg(test)]
+        {
+            $crate::io_recovery::operation($site, || $operation)
+        }
+        #[cfg(not(test))]
+        {
+            $operation
+        }
+    }};
+}
+
+macro_rules! storage_publish {
+    ($site:expr, $temp:expr, $path:expr) => {{
+        #[cfg(test)]
+        {
+            $crate::io_recovery::publish($site, $temp, $path)
+        }
+        #[cfg(not(test))]
+        {
+            $temp.persist_noclobber($path)
+        }
+    }};
+}
+
+macro_rules! storage_write {
+    ($site:expr, $writer:expr, $bytes:expr) => {{
+        #[cfg(test)]
+        {
+            $crate::io_recovery::writer($site, &mut $writer).write_all($bytes)
+        }
+        #[cfg(not(test))]
+        {
+            $writer.write_all($bytes)
+        }
+    }};
+}
+
 mod agents;
 mod atomic;
 mod creations;

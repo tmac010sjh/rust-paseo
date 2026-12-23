@@ -118,7 +118,7 @@ impl<'a> Encoder<'a> {
         header[12..16].copy_from_slice(&(payload.len() as u32).to_le_bytes());
         header[16..].copy_from_slice(&Sha256::digest(raw));
         self.file.write_all(&header)?;
-        self.file.write_all(payload)?;
+        storage_write!("packed.frame", self.file, payload)?;
         let offset = self.blocks.last().map_or(0, |b| b.end);
         self.blocks.push(Block {
             last_seq: self.last,
@@ -181,7 +181,7 @@ pub(super) fn encode_durable(
     directory.extend_from_slice(&report.bytes.to_le_bytes());
     directory.extend_from_slice(&raw_digest);
     directory.extend_from_slice(&(blocks.len() as u64).to_le_bytes());
-    output.write_all(&directory)?;
+    storage_write!("packed.directory", *output, &directory)?;
     output.flush()?;
 
     Ok((report, format!("{:x}", Sha256::digest(&directory))))

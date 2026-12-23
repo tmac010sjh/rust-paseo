@@ -173,7 +173,7 @@ fn advance(path: &Path, writer: &Publisher<'_>, through: u64) -> Result<Chain> {
     }
     // Make both the new segment names and the private suffix durable before
     // allowing a committed hot inode to depend on them.
-    File::open(dir)?.sync_all()?;
+    storage_io!("advance.prepare", File::open(dir)?.sync_all())?;
     write_file_atomic(&path.with_extension("trim.wal"), &bytes)?;
     #[cfg(test)]
     checkpoint(dir, "advance-prepared");
@@ -182,7 +182,7 @@ fn advance(path: &Path, writer: &Publisher<'_>, through: u64) -> Result<Chain> {
     {
         return Err(INVALID);
     }
-    let _replacement = temp.persist(path).map_err(|e| e.error)?;
+    let _replacement = storage_io!("advance.rename", temp.persist(path).map_err(|e| e.error))?;
     #[cfg(test)]
     checkpoint(dir, "advance-renamed");
     journal.transition.publish(path)?;
@@ -197,7 +197,7 @@ impl Transition {
 
     fn publish(&self, path: &Path) -> Result<()> {
         let directory = path.parent().ok_or(INVALID)?;
-        File::open(directory)?.sync_all()?;
+        storage_io!("advance.dir", File::open(directory)?.sync_all())?;
         write_file_atomic(
             &path.with_extension("archive.json"),
             self.manifest.as_bytes(),
@@ -233,8 +233,12 @@ impl Transition {
 }
 
 fn clear(path: &Path) -> Result<()> {
-    fs::remove_file(path.with_extension("trim.wal"))?;
-    File::open(path.parent().ok_or(INVALID)?)?.sync_all()?;
+    storage_io!(
+        "wal.clear",
+        fs::remove_file(path.with_extension("trim.wal"))
+    )?;
+    let directory = path.parent().ok_or(INVALID)?;
+    storage_io!("wal.dir_clear", File::open(directory)?.sync_all())?;
     Ok(())
 }
 

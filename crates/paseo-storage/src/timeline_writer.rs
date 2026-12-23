@@ -250,7 +250,10 @@ impl WriterFiles {
             let source = Stamp::of(&file.metadata()?);
             let control = Stamp::at(&path.with_extension("control.json"))?;
             // Keep the first JSONL directory entry durable as well as its data.
-            File::open(path.parent().expect("timeline directory"))?.sync_all()?;
+            storage_io!(
+                "append.dir",
+                File::open(path.parent().expect("timeline directory"))?.sync_all()
+            )?;
             drop(_history);
             self.cached = Some(Cached {
                 file,
@@ -311,8 +314,8 @@ impl WriterFiles {
             return Err(std::io::Error::other("injected partial/ambiguous batch write").into());
         }
         let previous_len = cached.source.len;
-        file.write_all(&bytes)?;
-        file.sync_data()?;
+        storage_write!("append.write", file, &bytes)?;
+        storage_io!("append.sync", file.sync_data())?;
         crate::timeline::mark_history_verified(path, &cached.file)?;
         cached.index = crate::timeline_index::update_known_append(
             path,

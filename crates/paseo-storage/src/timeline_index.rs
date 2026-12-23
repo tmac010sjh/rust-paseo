@@ -441,21 +441,21 @@ fn append_batches(
     // Keep the already validated prefix in place. Only the open batch and the
     // newly appended batches are rewritten; a million-row append does not turn
     // each hot update into a full sidecar rewrite.
-    file.set_len(prefix as u64)?;
+    storage_io!("index.truncate", file.set_len(prefix as u64))?;
     file.seek(SeekFrom::Start(prefix as u64))?;
     let mut record = Vec::with_capacity(RECORD_BYTES);
     for batch in added {
         record.clear();
         encode_batch(&mut record, batch);
-        file.write_all(&record)?;
+        storage_write!("index.record", file, &record)?;
     }
     // Publish the source stamp last. If interrupted before this write, the old
     // stamp will mismatch the source and the next opener safely rebuilds.
     file.seek(SeekFrom::Start(0))?;
-    file.write_all(&encode_header(stamp))?;
-    file.sync_data()?;
+    storage_write!("index.header", file, &encode_header(stamp))?;
+    storage_io!("index.sync", file.sync_data())?;
     if let Some(parent) = file_path.parent() {
-        File::open(parent)?.sync_all()?;
+        storage_io!("index.dir", File::open(parent)?.sync_all())?;
     }
     Ok(())
 }

@@ -31,19 +31,24 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
             .as_file()
             .set_permissions(fs::Permissions::from_mode(0o600))?;
     }
-    temporary.write_all(bytes)?;
-    temporary.as_file().sync_all()?;
+    #[cfg(test)]
+    let site = |op| crate::io_recovery::atomic_site(path, op);
+    storage_write!(site("write"), temporary, bytes)?;
+    storage_io!(site("sync"), temporary.as_file().sync_all())?;
     #[cfg(test)]
     if fault == "before-rename" {
         return Err(std::io::Error::other("injected pre-rename failure").into());
     }
-    temporary.persist(path).map_err(|error| error.error)?;
+    storage_io!(
+        site("rename"),
+        temporary.persist(path).map_err(|error| error.error)
+    )?;
     #[cfg(test)]
     if fault == "after-rename" {
         return Err(std::io::Error::other("injected post-rename failure").into());
     }
     #[cfg(unix)]
-    fs::File::open(parent)?.sync_all()?;
+    storage_io!(site("dir"), fs::File::open(parent)?.sync_all())?;
     Ok(())
 }
 

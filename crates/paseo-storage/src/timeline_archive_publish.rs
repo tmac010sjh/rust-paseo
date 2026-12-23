@@ -212,13 +212,13 @@ impl Publisher<'_> {
     }
 
     fn persist(&self, temp: tempfile::NamedTempFile, report: &Report) -> Result<File> {
-        temp.as_file().sync_all()?;
+        storage_io!("segment.sync", temp.as_file().sync_all())?;
         #[cfg(test)]
         self.counters.cold_written.fetch_add(
             temp.as_file().metadata()?.len(),
             std::sync::atomic::Ordering::Relaxed,
         );
-        let cold = match temp.persist_noclobber(&report.archive_path) {
+        let cold = match storage_publish!("segment.rename", temp, &report.archive_path) {
             Ok(file) => file,
             Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
                 let file = open_regular_nofollow(&report.archive_path)?;
@@ -240,7 +240,10 @@ impl Publisher<'_> {
                 .tempfile_in(self.directory)?;
             let mut index = index::Builder::default();
             let mut report = {
-                let mut out = BufWriter::new(temp.as_file_mut());
+                let file = temp.as_file_mut();
+                #[cfg(test)]
+                let file = crate::io_recovery::writer("segment.write", file);
+                let mut out = BufWriter::new(file);
                 let (report, _) = scan_prefix(
                     self.directory,
                     self.id,
