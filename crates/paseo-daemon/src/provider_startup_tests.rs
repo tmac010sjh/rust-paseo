@@ -11,7 +11,7 @@ use crate::{
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::{
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt},
     path::Path,
     sync::{Arc, OnceLock},
     time::Duration,
@@ -44,7 +44,13 @@ def startup_pressure():
     marker = os.environ['STARTUP_STRESS_FILE']
     if not Path(marker).exists():
         return
-    import fcntl
+    import fcntl, resource
+    if sys.platform.startswith('linux'):
+        # Limit the offline peer, not the daemon/test runner or the host.
+        # Every peer shares one allowed CPU and has its own 64 MiB address cap.
+        os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+        cap = 64 * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
     state_path = Path(marker + '.state')
     with state_path.open('a+') as state:
         fcntl.flock(state, fcntl.LOCK_EX)
@@ -77,9 +83,11 @@ def startup_pressure():
         state.flush()
         fcntl.flock(state, fcntl.LOCK_UN)
 fault = Path(os.environ['STARTUP_FAULT_FILE']).read_text()
+peer_started = time.monotonic_ns()
+log('startup_stdio', pipes=[os.fstat(fd).st_ino for fd in (0, 1, 2)])
+startup_pressure()
 if fault in ('exit', 'timeout', 'protocol') or fault.startswith('signal-'):
     startup_fault()
-startup_pressure()
 "#;
 struct Fixture {
     home: tempfile::TempDir,
@@ -125,6 +133,10 @@ impl Fixture {
         // turn admission, while preserving normal provider protocol behavior.
         let peer = include_str!("../tests/fixtures/provider_peer.py")
             .replace("turn = None", &format!("{FAULT}\nturn = None"))
+            .replace(
+                "log(\"prompt\", text=text,",
+                "log('prompt', peer=os.getpid(), startup_ns=time.monotonic_ns()-peer_started, text=text,",
+            )
             .replace("    if provider == \"pi\":\n        if kind == \"get_state\":", "    if fault.startswith('turn-') and kind in ('prompt', 'user', 'turn/start'):\n        startup_fault()\n    if provider == \"pi\":\n        if kind == \"get_state\":")
             .replace("        if kind == \"get_state\":", "        if kind == 'get_state' and fault == 'identity':\n            descendant()\n            os.write(2, b'error invalid native session state\\nAuthorization: Bearer CANARY_IDENTITY_SECRET\\n')\n            pi_reply(message, {})\n            continue\n        if kind == \"get_state\":");
         for provider in ["pi", "claude", "codex"] {
@@ -316,7 +328,46 @@ impl Fixture {
         .await
         .expect("startup error must reach daemon.log with matching ID")
     }
+    // Successful create acknowledges the first turn, not its completion.
+    // drive() closes and reaps the peer before publishing idle.
+    async fn wait_idle(&mut self, agents: &[Value]) {
+        timeout(Duration::from_secs(8), async {
+            for agent in agents {
+                loop {
+                    let response = self
+                        .call(json!({
+                            "type": "fetch_agent_request",
+                            "requestId": uuid::Uuid::new_v4().to_string(),
+                            "agentId": agent,
+                        }))
+                        .await;
+                    if response["payload"]["agent"]["status"] == "idle" {
+                        break;
+                    }
+                    sleep(Duration::from_millis(10)).await;
+                }
+            }
+        })
+        .await
+        .expect("providers did not finish their first turn");
+    }
+
     async fn reaped(&self) {
+        let guardians = self.home.path().join("daemon-processes");
+        if guardians.try_exists().unwrap() {
+            assert!(
+                std::fs::read_dir(guardians).unwrap().next().is_none(),
+                "stale guardian registration after provider cleanup"
+            );
+        }
+        // The foreground daemon shares this process with unrelated tests.
+        // Check only the pipe inodes recorded by this fixture's own peers.
+        let open_pipes = std::fs::read_dir("/proc/self/fd")
+            .unwrap()
+            .filter_map(|fd| std::fs::metadata(fd.unwrap().path()).ok())
+            .filter(|meta| meta.file_type().is_fifo())
+            .map(|meta| meta.ino())
+            .collect::<std::collections::HashSet<_>>();
         let log = tokio::fs::read_to_string(self.home.path().join("peer.jsonl"))
             .await
             .unwrap_or_default();
@@ -324,10 +375,25 @@ impl Fixture {
             .lines()
             .map(|s| serde_json::from_str::<Value>(s).unwrap())
         {
+            if row["kind"] == "startup_stdio" {
+                for pipe in row["pipes"].as_array().unwrap() {
+                    assert!(
+                        !open_pipes.contains(&pipe.as_u64().unwrap()),
+                        "provider pipe {pipe} still open after cleanup"
+                    );
+                }
+            }
             if let Some(pid) = row["pid"].as_u64() {
                 assert!(
                     !Path::new(&format!("/proc/{pid}")).exists(),
-                    "process {pid} not reaped before response"
+                    "{} {} process {pid} not reaped before response: {}",
+                    row["provider"],
+                    row["kind"],
+                    std::fs::read_to_string(format!("/proc/{pid}/status"))
+                        .unwrap_or_default()
+                        .lines()
+                        .find(|line| line.starts_with("State:"))
+                        .unwrap_or("state unavailable")
                 );
             }
         }
@@ -424,6 +490,20 @@ async fn check_failure(
         // Both direct spawn and guardian exec failure retain OS evidence.
         assert!(row["cause"].as_str().unwrap().contains("NotFound"), "{row}");
         assert!(row["cause"].as_str().unwrap().contains("Some(2)"), "{row}");
+    }
+    let context = row["resource_context"].as_str().unwrap();
+    let cleanup_signal = match (category, row["exit_code"].as_i64()) {
+        ("timeout", Some(137)) => Some("SIGKILL"),
+        ("timeout", Some(143)) => Some("SIGTERM"),
+        _ => None,
+    };
+    if let Some(signal) = cleanup_signal {
+        assert!(
+            context.contains(&format!("exit_during_cleanup={signal}")),
+            "{row}"
+        );
+    } else {
+        assert!(!context.contains("exit_during_cleanup="), "{row}");
     }
     if let Some(signal) = fault.strip_prefix("signal-") {
         let signal: i32 = signal.parse().unwrap();
@@ -540,13 +620,7 @@ async fn exercise(fault: &str, category: &str) {
             response["type"], "agent.create.response",
             "normal recovery: {response}"
         );
-        timeout(Duration::from_secs(8), async {
-            loop {
-                let response = fixture.call(json!({"type":"fetch_agent_request","requestId":"idle-check","agentId":agent})).await;
-                if response["payload"]["agent"]["status"] == "idle" { break; }
-                sleep(Duration::from_millis(10)).await;
-            }
-        }).await.unwrap();
+        fixture.wait_idle(std::slice::from_ref(&agent)).await;
         // Close the completed run before checking all recorded PIDs.
         fixture
             .call(json!({"type":"cancel_agent_request","requestId":"stop","agentId":agent}))
@@ -762,7 +836,9 @@ async fn startup_protocol_failure_is_not_masked_by_cleanup_exit() {
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn concurrent_provider_startups_are_bounded_and_complete_under_pressure() {
-    let mut fixture = Fixture::with_limits(8, 2, Duration::from_secs(3)).await;
+    // Four waves share one end-to-end budget (the CLI's minimum setting).
+    let batch_deadline = Duration::from_secs(5);
+    let mut fixture = Fixture::with_limits(8, 2, batch_deadline).await;
     tokio::fs::write(
         fixture.home.path().join("startup-stress-enabled"),
         "enabled",
@@ -772,6 +848,10 @@ async fn concurrent_provider_startups_are_bounded_and_complete_under_pressure() 
     let requests = (0..8)
         .map(|_| fixture.create_request("pi", true))
         .collect::<Vec<_>>();
+    let agents = requests
+        .iter()
+        .map(|request| request["agentId"].clone())
+        .collect::<Vec<_>>();
     let started = std::time::Instant::now();
     let responses = fixture.concurrent_calls(requests).await;
     assert!(
@@ -779,11 +859,30 @@ async fn concurrent_provider_startups_are_bounded_and_complete_under_pressure() 
             .iter()
             .all(|response| response["type"] == "agent.create.response")
     );
+    let elapsed = started.elapsed();
     assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "startup took {:?}",
-        started.elapsed()
+        elapsed < batch_deadline,
+        "eight queued creates took {elapsed:?}"
     );
+    // The first prompt proves get_state completed. Measure each peer separately
+    // from before the constrained work, not from the start of the first wave.
+    let log = tokio::fs::read_to_string(fixture.home.path().join("peer.jsonl"))
+        .await
+        .unwrap();
+    let mut peers = std::collections::HashSet::new();
+    for line in log.lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        if row["kind"] == "prompt" {
+            let pid = row["peer"].as_u64().unwrap();
+            assert!(peers.insert(pid), "duplicate prompt for peer {pid}");
+            let startup = Duration::from_nanos(row["startup_ns"].as_u64().unwrap());
+            assert!(
+                startup < Duration::from_secs(3),
+                "peer {pid} took {startup:?}"
+            );
+        }
+    }
+    assert_eq!(peers.len(), 8);
     let state = tokio::fs::read_to_string(fixture.home.path().join("startup-stress-enabled.state"))
         .await
         .unwrap();
@@ -801,6 +900,8 @@ async fn concurrent_provider_startups_are_bounded_and_complete_under_pressure() 
         peak.parse::<usize>().unwrap() >= 2,
         "stress did not overlap startups: {state}"
     );
+    fixture.wait_idle(&agents).await;
+    fixture.reaped().await;
     fixture.stop().await;
 }
 
@@ -923,6 +1024,88 @@ async fn startup_sigterm_is_not_reported_as_a_handshake_timeout() {
     check_failure(&fixture, &response, "pi", "terminated", "signal-15").await;
     fixture.stop().await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn repeated_concurrent_signal_failures_release_startup_slots_and_reap_children() {
+    let mut fixture = Fixture::with_limits(4, 2, Duration::from_secs(3)).await;
+    tokio::fs::write(
+        fixture.home.path().join("startup-stress-enabled"),
+        "enabled",
+    )
+    .await
+    .unwrap();
+
+    // Repeated overlapping SIGKILL/SIGTERM batches must release both process
+    // and startup permits and reap every guardian/descendant before recovery.
+    let mut correlations = std::collections::HashSet::new();
+    for (batch, (fault, category, exit_code, signal_name)) in [
+        ("signal-9", "killed", 137, "sigkill"),
+        ("signal-15", "terminated", 143, "sigterm"),
+        ("signal-9", "killed", 137, "sigkill"),
+        ("signal-15", "terminated", 143, "sigterm"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        tokio::fs::write(fixture.home.path().join("fault"), fault)
+            .await
+            .unwrap();
+        let requests = (0..4)
+            .map(|_| fixture.create_request("pi", true))
+            .collect::<Vec<_>>();
+        let responses = fixture.concurrent_calls(requests).await;
+        assert_eq!(responses.len(), 4, "batch {batch}");
+        for response in responses {
+            assert_eq!(response["type"], "rpc_error", "{response}");
+            let message = response["payload"]["error"].as_str().unwrap();
+            assert!(
+                message.starts_with(&format!(
+                    "Provider startup failed [{category}; correlation_id="
+                )),
+                "batch {batch}: {response}"
+            );
+            let correlation = message
+                .split("correlation_id=")
+                .nth(1)
+                .unwrap()
+                .trim_end_matches(']')
+                .to_owned();
+            assert!(correlations.insert(correlation.clone()), "duplicate ID");
+            let row = fixture.log_for(&correlation).await;
+            assert_eq!(row["category"], category, "{row}");
+            assert_eq!(row["exit_code"], exit_code, "{row}");
+            assert!(
+                row["cause"].as_str().unwrap().contains(signal_name),
+                "{row}"
+            );
+            assert!(
+                row["resource_context"]
+                    .as_str()
+                    .unwrap()
+                    .contains("startup_limit=2"),
+                "{row}"
+            );
+            assert!(
+                row["resource_context"]
+                    .as_str()
+                    .unwrap()
+                    .contains("process_limit=4"),
+                "{row}"
+            );
+        }
+        fixture.reaped().await;
+    }
+
+    tokio::fs::write(fixture.home.path().join("fault"), "normal")
+        .await
+        .unwrap();
+    let request = fixture.create_request("pi", true);
+    let agent = request["agentId"].clone();
+    assert_eq!(fixture.call(request).await["type"], "agent.create.response");
+    fixture.wait_idle(&[agent]).await;
+    fixture.reaped().await;
+    fixture.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_timeout_reaps_descendants_and_allows_recovery() {
     exercise("timeout", "timeout").await;

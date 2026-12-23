@@ -18,7 +18,12 @@ use crate::{
     ProviderLimits, RuntimeInfo, SessionConfig, SessionExit, TurnStatus, process::PiProcess,
 };
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "startup_verdict_tests.rs"]
+pub(crate) mod verdict;
+
 type Reply = oneshot::Sender<Result<Value, ProviderError>>;
+type Initialized = oneshot::Receiver<Result<(), ProviderError>>;
 
 enum Command {
     Send {
@@ -150,6 +155,19 @@ impl PiSession {
         config: SessionConfig,
         limits: ProviderLimits,
     ) -> Result<Self, ProviderError> {
+        let (mut session, initialized) = Self::start_open(executable, config, limits)?;
+        if let Err(error) = initialized.await.unwrap_or(Err(ProviderError::TaskStopped)) {
+            let _ = session.close().await;
+            return Err(error);
+        }
+        Ok(session)
+    }
+
+    fn start_open(
+        executable: PathBuf,
+        config: SessionConfig,
+        limits: ProviderLimits,
+    ) -> Result<(Self, Initialized), ProviderError> {
         if config.mode != PiMode::Rpc {
             return Err(ProviderError::Config(
                 "persistent sessions require RPC mode".into(),
@@ -173,6 +191,7 @@ impl PiSession {
         // The actor owns the process before the first await. Dropping/canceling
         // open sends stop through the temporary owner below and still joins
         // bounded teardown, including adopted descendants during a handshake.
+        let deadline = Instant::now() + limits.request_timeout;
         let actor_config = config.clone();
         let task = tokio::spawn(async move {
             let _extension = extension;
@@ -181,11 +200,16 @@ impl PiSession {
             let state = tokio::select! {
                 biased;
                 _ = stop_signal(&mut stopped) => Err(ProviderError::TaskStopped),
-                result = process.request("open-state", "get_state", limits.request_timeout) => result,
-            };
+                result = process.request_until("open-state", "get_state", deadline) => result,
+            }
+            .and_then(|state| {
+                let info = RuntimeInfo::from_state(&state);
+                process.check_open(deadline, || *stopped.borrow() || ready.is_closed())?;
+                Ok(info)
+            });
             match state {
-                Ok(state) => {
-                    info_tx.send_replace(RuntimeInfo::from_state(&state));
+                Ok(info) => {
+                    info_tx.send_replace(info);
                     if ready.send(Ok(())).is_ok() {
                         return run(
                             process,
@@ -201,6 +225,7 @@ impl PiSession {
                 }
                 Err(error) => {
                     let elapsed = handshake.elapsed();
+                    let error = process.before_shutdown(error);
                     process.shutdown(false, limits.shutdown_grace).await;
                     let failure = process
                         .startup_failure(&error, crate::startup::StartupStage::Handshake)
@@ -212,7 +237,7 @@ impl PiSession {
             process.shutdown(false, limits.shutdown_grace).await;
             Err(ProviderError::TaskStopped)
         });
-        let mut session = Self {
+        let session = Self {
             control: PiSessionControl {
                 commands,
                 stop,
@@ -224,11 +249,7 @@ impl PiSession {
             config,
             diagnostics,
         };
-        if let Err(error) = initialized.await.unwrap_or(Err(ProviderError::TaskStopped)) {
-            let _ = session.close().await;
-            return Err(error);
-        }
-        Ok(session)
+        Ok((session, initialized))
     }
 
     /// Available after close joins cleanup; contains only sanitized evidence.
@@ -732,10 +753,7 @@ async fn run(
     if failure.is_some() {
         exit_status = TurnStatus::Failed;
     }
-    let error = failure
-        .as_ref()
-        .unwrap_or(&ProviderError::TaskStopped)
-        .clone();
+    let error = process.before_shutdown(failure.unwrap_or(ProviderError::TaskStopped));
     for request in pending.into_values() {
         let _ = request.reply.send(Err(error.clone()));
     }

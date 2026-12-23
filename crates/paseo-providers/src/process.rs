@@ -6,7 +6,7 @@ use std::{
         OnceLock,
         atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant as StdInstant},
 };
 
 use serde_json::Value;
@@ -14,7 +14,7 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
     task::JoinHandle,
-    time::timeout,
+    time::{Instant, timeout, timeout_at},
 };
 
 use crate::{PiLaunch, ProviderError, ProviderLimits};
@@ -26,8 +26,8 @@ const PROBING: u64 = u64::MAX;
 const BACKOFF_MS: u64 = 1_000;
 
 fn elapsed_ms() -> u64 {
-    static EPOCH: OnceLock<Instant> = OnceLock::new();
-    EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64
+    static EPOCH: OnceLock<StdInstant> = OnceLock::new();
+    EPOCH.get_or_init(StdInstant::now).elapsed().as_millis() as u64
 }
 
 pub(crate) fn spawn_with_emfile_recovery(command: &mut Command) -> std::io::Result<Child> {
@@ -233,7 +233,33 @@ impl PiProcess {
         kind: &str,
         deadline: Duration,
     ) -> Result<Value, ProviderError> {
-        timeout(deadline, async {
+        self.request_until(id, kind, Instant::now() + deadline)
+            .await
+    }
+
+    /// One-shot requests may legitimately consume a final response from an
+    /// exited peer. Persistent opens, however, must still have a live owner.
+    pub fn check_open(
+        &mut self,
+        deadline: Instant,
+        cancelled: impl FnOnce() -> bool,
+    ) -> Result<(), ProviderError> {
+        use crate::startup::{HandshakeVerdict, handshake_verdict};
+        match handshake_verdict(&mut self.child, &mut self.exit, deadline, cancelled)? {
+            HandshakeVerdict::Publish => Ok(()),
+            HandshakeVerdict::Exited => Err(ProviderError::EarlyExit(self.exit_code())),
+            HandshakeVerdict::Cancelled => Err(ProviderError::TaskStopped),
+            HandshakeVerdict::TimedOut => Err(ProviderError::Timeout),
+        }
+    }
+
+    pub async fn request_until(
+        &mut self,
+        id: &str,
+        kind: &str,
+        deadline: Instant,
+    ) -> Result<Value, ProviderError> {
+        timeout_at(deadline, async {
             self.send(&serde_json::json!({"id":id, "type":kind}))
                 .await?;
             while let Some(frame) = self.next().await? {
@@ -250,12 +276,22 @@ impl PiProcess {
                 }
                 return Ok(frame.get("data").cloned().unwrap_or(Value::Null));
             }
-            Err(ProviderError::EarlyExit(
-                self.exit.and_then(crate::startup::exit_status_code),
-            ))
+            Err(ProviderError::EarlyExit(self.exit_code()))
         })
         .await
-        .map_err(|_| ProviderError::Timeout)?
+        .map_err(|_| self.before_shutdown(ProviderError::Timeout))?
+    }
+
+    pub fn before_shutdown(&mut self, error: ProviderError) -> ProviderError {
+        // A deadline can interrupt next() while draining an inherited pipe,
+        // or win the race with child.wait(). Never wait beyond the deadline.
+        if matches!(error, ProviderError::Timeout | ProviderError::TaskStopped) {
+            self.exit = self.exit.or_else(|| self.child.try_wait().ok().flatten());
+            if self.exit.is_some() {
+                return ProviderError::EarlyExit(self.exit_code());
+            }
+        }
+        error
     }
 
     pub async fn shutdown(&mut self, abort: bool, grace: Duration) -> Option<i32> {
@@ -575,6 +611,76 @@ sys.exit(17)
         .await
         .expect("canceled peer was not reaped");
         assert_eq!(code, Some(17), "peer could not flush its final output");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn pi_handshake_deadline_during_stdout_drain_preserves_signal() {
+        use crate::startup::{StartupCategory, StartupStage};
+        let home = tempfile::tempdir().unwrap();
+        for (signal, category) in [
+            (9, StartupCategory::Killed),
+            (15, StartupCategory::Terminated),
+        ] {
+            let launch = PiLaunch {
+                executable: "/bin/sh".into(),
+                args: vec![
+                    "-c".into(),
+                    format!("echo '{{}}'; read -r req; kill -{signal} $$").into(),
+                ],
+                cwd: home.path().into(),
+                env: Default::default(),
+                supervisor: None,
+            };
+            let mut process = PiProcess::spawn(&launch, &ProviderLimits::default()).unwrap();
+            // Synchronize before the short deadline. Retain a writer just like a
+            // descendant that inherited stdout but did not die with the leader.
+            process.next().await.unwrap().unwrap();
+            let held = std::fs::OpenOptions::new()
+                .write(true)
+                .open(format!("/proc/{}/fd/1", process.pid()))
+                .unwrap();
+            let error = process
+                .request("open", "get_state", Duration::from_millis(120))
+                .await
+                .unwrap_err();
+            drop(held);
+            process.shutdown(false, Duration::from_millis(200)).await;
+            let failure = process.startup_failure(&error, StartupStage::Handshake);
+            assert_eq!(failure.category, category, "{failure:?}");
+            assert_eq!(failure.exit_code, Some(128 + signal));
+        }
+    }
+
+    #[tokio::test]
+    async fn codec_handshake_deadline_during_stdout_drain_preserves_signal() {
+        let home = tempfile::tempdir().unwrap();
+        let mut spec = crate::SessionSpec::new(crate::ProviderKind::Codex, "/bin/sh", home.path());
+        // The leader dies before the handshake timer. Its child ignores TERM
+        // and keeps stdout open longer than that timer, but not the group KILL.
+        spec.args = vec![
+            "-c".into(),
+            "trap '' TERM; sleep 10 & trap - TERM; read -r req; kill -9 $$".into(),
+        ];
+        spec.handshake_timeout = Duration::from_millis(500);
+        spec.shutdown_timeout = Duration::from_secs(2);
+        let mut session = crate::ProviderRegistry::new().spawn(spec).await.unwrap();
+        let event = timeout(Duration::from_secs(4), session.events.recv())
+            .await
+            .unwrap();
+        assert!(
+            matches!(event, Some(crate::CodecEvent::SessionFailed { .. })),
+            "{event:?}"
+        );
+        let report = session.close().await.unwrap();
+        let failure = report.startup_failure.unwrap();
+        assert_eq!(
+            failure.category,
+            crate::startup::StartupCategory::Killed,
+            "{failure:?}"
+        );
+        assert_eq!(failure.exit_code, Some(137));
+        assert_eq!(report.pending_count, 0);
     }
 
     #[tokio::test]

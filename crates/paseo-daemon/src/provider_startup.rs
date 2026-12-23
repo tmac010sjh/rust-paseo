@@ -52,8 +52,15 @@ impl ProviderRuns {
         provider: &str,
         mut failure: StartupFailure,
     ) -> DispatchError {
+        // A death observed before shutdown already has its own category.
+        // A later signal must not be mistaken for the cause of a timeout.
+        let cleanup = match (failure.category, failure.exit_code) {
+            (StartupCategory::Timeout, Some(137)) => "; exit_during_cleanup=SIGKILL",
+            (StartupCategory::Timeout, Some(143)) => "; exit_during_cleanup=SIGTERM",
+            _ => "",
+        };
         failure.resource_context = Some(format!(
-            "process_limit={}; startup_limit={}; startup_timeout_s={}",
+            "process_limit={}; startup_limit={}; startup_timeout_s={}{cleanup}",
             self.inner.config.max_processes,
             self.inner
                 .config

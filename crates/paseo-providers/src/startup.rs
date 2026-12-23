@@ -16,6 +16,37 @@ pub const STDERR_LOG_BYTES: usize = 2048;
 /// Guardian stderr control record: its payload is an errno, never raw error text.
 pub const SUPERVISED_EXEC_ERROR_PREFIX: &str = "paseo-supervisor-exec-error:";
 
+pub(crate) enum HandshakeVerdict {
+    Publish,
+    Exited,
+    Cancelled,
+    TimedOut,
+}
+
+/// A buffered success frame is not proof of a live persistent peer. Only the
+/// actor may consume its child's status. Keep it for diagnostics and cleanup.
+pub(crate) fn handshake_verdict(
+    child: &mut tokio::process::Child,
+    status: &mut Option<ExitStatus>,
+    deadline: tokio::time::Instant,
+    cancelled: impl FnOnce() -> bool,
+) -> std::io::Result<HandshakeVerdict> {
+    #[cfg(all(test, target_os = "linux"))]
+    crate::session::verdict::after_parse();
+    if status.is_none() {
+        *status = child.try_wait()?;
+    }
+    Ok(if status.is_some() {
+        HandshakeVerdict::Exited
+    } else if cancelled() {
+        HandshakeVerdict::Cancelled
+    } else if tokio::time::Instant::now() >= deadline {
+        HandshakeVerdict::TimedOut
+    } else {
+        HandshakeVerdict::Publish
+    })
+}
+
 /// Report shell-compatible signal exit values for both guardians and direct children.
 pub(crate) fn exit_status_code(status: ExitStatus) -> Option<i32> {
     status
@@ -148,25 +179,34 @@ impl StartupFailure {
         let category = match error {
             E::Startup(failure) => return *failure.clone(),
             E::Timeout => StartupCategory::Timeout,
-            E::EarlyExit(Some(137)) => StartupCategory::Killed,
-            E::EarlyExit(Some(143)) => StartupCategory::Terminated,
-            E::EarlyExit(_) => StartupCategory::Exited,
+            E::EarlyExit(code) => return Self::exited(*code, stage),
             E::Io(_) => StartupCategory::Io,
             E::TaskStopped => StartupCategory::Stopped,
             E::Config(_) => StartupCategory::Preparation,
             _ => StartupCategory::Protocol,
         };
-        let cause = match error {
-            E::EarlyExit(Some(137)) => {
-                "provider process killed by SIGKILL; possible resource pressure".to_owned()
-            }
-            E::EarlyExit(Some(143)) => "provider process terminated by SIGTERM".to_owned(),
-            _ => error.to_string(),
+        Self::new(category, stage, &error.to_string())
+    }
+
+    /// Only for a leader observed to exit before teardown starts. Signals
+    /// collected during teardown are evidence, not the original failure.
+    pub(crate) fn exited(code: Option<i32>, stage: StartupStage) -> Self {
+        let (category, cause) = match code {
+            Some(137) => (
+                StartupCategory::Killed,
+                "provider process killed by SIGKILL; possible resource pressure",
+            ),
+            Some(143) => (
+                StartupCategory::Terminated,
+                "provider process terminated by SIGTERM",
+            ),
+            _ => (
+                StartupCategory::Exited,
+                "provider process exited before completing response",
+            ),
         };
-        let mut failure = Self::new(category, stage, &cause);
-        if let E::EarlyExit(code) = error {
-            failure.exit_code = *code;
-        }
+        let mut failure = Self::new(category, stage, cause);
+        failure.exit_code = code;
         failure
     }
     pub fn codec(error: &crate::CodecError, stage: StartupStage) -> Self {

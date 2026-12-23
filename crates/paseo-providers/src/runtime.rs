@@ -252,7 +252,11 @@ pub async fn spawn_session(
         child.id().expect("spawned child PID") as i32,
         spec.supervisor.is_some(),
     );
-    let process = SpawnedProcess { child, group };
+    let process = SpawnedProcess {
+        child,
+        group,
+        handshake: Instant::now() + spec.handshake_timeout,
+    };
     let (commands, command_rx) = mpsc::channel(spec.queue_capacity);
     let (native, native_rx) = mpsc::channel(1);
     let (events_tx, events) = mpsc::channel(spec.queue_capacity);
@@ -367,6 +371,7 @@ struct NativeAdmission {
 
 struct Actions {
     outbox: VecDeque<ProviderEvent>,
+    startup_handles: Vec<ResumeHandle>,
     writes: VecDeque<Vec<u8>>,
     active: HashSet<String>,
     finished: VecDeque<String>,
@@ -409,7 +414,13 @@ impl Actions {
         let bound = spec.queue_capacity;
         let max_frame_bytes = spec.max_frame_bytes;
         // A codec cannot use one input frame to grow the bounded runtime without limit.
-        if self.outbox.len().saturating_add(actions.len()) > bound * 4 + 16 {
+        if self
+            .outbox
+            .len()
+            .saturating_add(self.startup_handles.len())
+            .saturating_add(actions.len())
+            > bound * 4 + 16
+        {
             return Err(ProviderError::Backpressure("codec actions"));
         }
         for action in actions {
@@ -499,6 +510,23 @@ impl Actions {
                     self.turn_started
                         .send_modify(|state| state.turn_id = Some(turn_id));
                 }
+                // Claude can identify its session in an earlier frame than
+                // the initialize reply. Do not publish it on a failed open.
+                Action::Emit(ProviderEvent::PersistenceUpdated(handle)) if !self.ready => {
+                    if self.startup_handles.len() >= bound {
+                        return Err(ProviderError::Backpressure("handshake persistence"));
+                    }
+                    self.startup_handles.push(handle);
+                }
+                Action::Emit(ProviderEvent::Ready) => {
+                    if self.ready {
+                        continue;
+                    }
+                    for handle in std::mem::take(&mut self.startup_handles) {
+                        self.emit(ProviderEvent::PersistenceUpdated(handle));
+                    }
+                    self.emit(ProviderEvent::Ready);
+                }
                 Action::Emit(event) => self.emit(event),
                 Action::Close => self.close = true,
             }
@@ -511,6 +539,7 @@ impl Actions {
 struct SpawnedProcess {
     child: tokio::process::Child,
     group: ProcessGroup,
+    handshake: Instant,
 }
 
 async fn run_actor(
@@ -524,7 +553,11 @@ async fn run_actor(
 ) -> ExitReport {
     let (mut commands, mut native) = input;
     let (events, turn_started) = output;
-    let SpawnedProcess { mut child, group } = process;
+    let SpawnedProcess {
+        mut child,
+        group,
+        handshake,
+    } = process;
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
@@ -556,6 +589,7 @@ async fn run_actor(
     let reader = tokio::spawn(read_frames(stdout, input_tx, spec.max_frame_bytes));
     let mut state = Actions {
         outbox: VecDeque::new(),
+        startup_handles: Vec::new(),
         writes: VecDeque::new(),
         active: HashSet::new(),
         finished: VecDeque::new(),
@@ -568,14 +602,8 @@ async fn run_actor(
     };
     let mut native_id = 0;
     let mut startup_failure = None;
-    let mut error = state.apply(initial, &spec).err().map(|e| {
-        startup_failure = Some(crate::startup::StartupFailure::codec(
-            &e,
-            crate::startup::StartupStage::Handshake,
-        ));
-        e.to_string()
-    });
-    let handshake = Instant::now() + spec.handshake_timeout;
+    let mut error = None;
+    let mut initial = Some(initial);
     let mut status: Option<ExitStatus> = None;
     let mut exit_deadline = None;
     let mut interrupt = 0;
@@ -592,8 +620,10 @@ async fn run_actor(
         // EOF is an observation on the pipe, not a property of an error
         // message. In particular, nonzero exits include their code in it.
         let mut stdout_eof = false;
-        let actions: Result<Vec<Action>> = tokio::select! {
+        let mut actions: Result<Vec<Action>> = tokio::select! {
             biased;
+            // Initial local readiness uses the same publication check as RPC replies.
+            () = std::future::ready(()), if initial.is_some() => Ok(initial.take().expect("guarded start")),
             changed = control.changed() => {
                 if changed.is_err() { break; }
                 let signal = *control.borrow_and_update();
@@ -711,6 +741,28 @@ async fn run_actor(
                 match io_error { Some(message) => Err(ProviderError::Protocol(message)), None => Ok(vec![]) }
             }
         };
+        // Check before applying the entire Ready batch, including Codex's
+        // persistence prefix. Applying it updates the watch as well as the FIFO.
+        if !state.ready
+            && let Ok(batch) = &actions
+            && batch
+                .iter()
+                .any(|action| matches!(action, Action::Emit(ProviderEvent::Ready)))
+        {
+            use crate::startup::{HandshakeVerdict, handshake_verdict};
+            match handshake_verdict(&mut child, &mut status, handshake, || {
+                control.borrow().close || events.is_closed()
+            }) {
+                Ok(HandshakeVerdict::Publish) => {}
+                // The pre-shutdown snapshot below preserves a known exit and
+                // leaves an explicit close to the caller's original diagnosis.
+                Ok(HandshakeVerdict::Exited | HandshakeVerdict::Cancelled) => break,
+                Ok(HandshakeVerdict::TimedOut) => {
+                    actions = Err(ProviderError::Timeout("handshake"))
+                }
+                Err(e) => actions = Err(e.into()),
+            }
+        }
         match actions.and_then(|actions| state.apply(actions, &spec)) {
             Ok(()) => {}
             Err(e) => {
@@ -724,27 +776,10 @@ async fn run_actor(
                     || (status.is_some()
                         && matches!(&e, ProviderError::Timeout("process stdout drain")))
                 {
-                    // A leader that already exited is classified from its observed
-                    // status, never from SIGTERM/SIGKILL used by cleanup below.
-                    let code = status.and_then(crate::startup::exit_status_code);
-                    let signal = match code {
-                        Some(137) => Some((
-                            crate::startup::StartupCategory::Killed,
-                            "provider process killed by SIGKILL; possible resource pressure",
-                        )),
-                        Some(143) => Some((
-                            crate::startup::StartupCategory::Terminated,
-                            "provider process terminated by SIGTERM",
-                        )),
-                        _ => None,
-                    };
-                    if let Some((category, cause)) = signal {
-                        failure.category = category;
-                        failure.cause = crate::startup::sanitize(cause, 512);
-                    } else {
-                        failure.category = crate::startup::StartupCategory::Exited;
-                        failure.cause = "provider process exited before stdout closed".into();
-                    }
+                    failure = crate::startup::StartupFailure::exited(
+                        status.and_then(crate::startup::exit_status_code),
+                        stage,
+                    );
                 }
                 startup_failure = Some(failure);
                 error = Some(e.to_string());
@@ -753,6 +788,24 @@ async fn run_actor(
         if state.active.is_empty() {
             interrupt_deadline = None;
             turn_idle_deadline = None;
+        }
+    }
+    // The handshake timer or the caller's close can win while a descendant
+    // holds stdout open. Snapshot the leader before closing stdin or sending
+    // cleanup signals; never replace a protocol failure with a cleanup exit.
+    if !state.ready
+        && startup_failure
+            .as_ref()
+            .is_none_or(|failure| failure.category == crate::startup::StartupCategory::Timeout)
+    {
+        status = status.or_else(|| child.try_wait().ok().flatten());
+        if let Some(observed) = status {
+            let failure = crate::startup::StartupFailure::exited(
+                crate::startup::exit_status_code(observed),
+                crate::startup::StartupStage::Handshake,
+            );
+            error = Some(failure.to_string());
+            startup_failure = Some(failure);
         }
     }
     if let Some(task) = state.history_task.take() {
