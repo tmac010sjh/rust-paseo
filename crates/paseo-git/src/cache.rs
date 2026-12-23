@@ -1,8 +1,9 @@
 use std::{
     collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
+    io::{self, Read},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::{Instant, SystemTime},
 };
 
@@ -53,8 +54,202 @@ pub(crate) type Receiver = watch::Receiver<Option<Completed>>;
 pub(crate) enum Lookup {
     Ready(Result<Value>),
     Wait(Receiver),
-    Start(Sender, Receiver),
+    Start(Sender, Receiver, Option<WorktreeCheck>),
     Missing(Sender, GitError),
+}
+
+pub(crate) struct WorktreeCheck {
+    trees: Arc<Vec<Worktree>>,
+    expires: Instant,
+}
+
+// A single rendezvous slot per shard, not a second result cache. The receiver
+// stays at its initial version: only an unpublished, live scan may be joined.
+struct RegistryScan {
+    trees: Weak<Vec<Worktree>>,
+    result: watch::Receiver<bool>,
+}
+
+impl WorktreeCheck {
+    pub async fn validate(self, cache: &Cache) -> Option<Completed> {
+        // Cap the number of local file checks even with a large output budget.
+        const MAX_LINKS: usize = 256;
+        let (main, linked) = self.trees.split_first()?;
+        if linked.len() > MAX_LINKS || main.bare {
+            return None;
+        }
+        // Different querying roots can have identical lists. Share only the
+        // filesystem scan; keep each root's flight, Arc and expiry independent.
+        let mut publish = None;
+        let mut peer = None;
+        if !linked.is_empty() {
+            let shard = &cache.shards[mutation_shard(&main.path, cache.shards.len())];
+            let mut slot = shard.scan.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(scan) = slot.as_ref()
+                && let Ok(false) = scan.result.has_changed()
+                && let Some(trees) = scan.trees.upgrade()
+            {
+                peer = Some((trees, scan.result.clone()));
+            } else {
+                let (sender, result) = watch::channel(false);
+                *slot = Some(RegistryScan {
+                    trees: Arc::downgrade(&self.trees),
+                    result,
+                });
+                publish = Some(sender);
+            }
+        }
+        // Compare outside the lock. On a collision or a different snapshot,
+        // validate independently rather than relying on an unrelated verdict.
+        let unchanged = if let Some((trees, mut result)) = peer
+            && trees == self.trees
+        {
+            result.changed().await.ok()?;
+            *result.borrow()
+        } else {
+            let trees = self.trees.clone();
+            tokio::task::spawn_blocking(move || {
+                let valid = Self::check_files(&trees).is_some();
+                if let Some(sender) = publish {
+                    sender.send_replace(valid);
+                }
+                valid
+            })
+            .await
+            .ok()?
+        };
+        (unchanged && Instant::now() < self.expires).then_some(Completed {
+            result: Ok(Value::Worktrees(self.trees)),
+            expires: self.expires,
+        })
+    }
+
+    // Only prove an unchanged ordinary files-backend registry; let Git handle
+    // other layouts and ambiguous states.
+    fn check_files(trees: &[Worktree]) -> Option<()> {
+        let (main, linked) = trees.split_first()?;
+        let common = main.path.join(".git");
+        let mut packed = HashMap::new();
+        check_head(&common, &common, main, &mut packed)?;
+        let mut expected: HashMap<_, _> = linked
+            .iter()
+            .map(|tree| (tree.path.join(".git"), tree))
+            .collect();
+        if expected.len() != linked.len() {
+            return None;
+        }
+        match std::fs::read_dir(common.join("worktrees")) {
+            Ok(entries) => {
+                // Every entry must consume a different cached row. A move edits
+                // gitdir without necessarily renaming the registration itself.
+                for entry in entries {
+                    let entry = entry.ok()?;
+                    if !entry.file_type().ok()?.is_dir() {
+                        return None;
+                    }
+                    let admin = entry.path();
+                    let marker =
+                        crate::parse::path("worktrees", &admin_line(&admin.join("gitdir")).ok()?)
+                            .ok()?;
+                    let tree = expected.remove(&marker)?;
+                    if !marker.is_file() || admin.join("locked").try_exists().ok()? {
+                        return None;
+                    }
+                    check_head(&common, &admin, tree, &mut packed)?;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        if !expected.is_empty() {
+            return None;
+        }
+        if !packed.is_empty() {
+            check_packed_heads(&common, packed)?;
+        }
+        Some(())
+    }
+}
+
+fn check_head<'a>(
+    common: &Path,
+    admin: &Path,
+    tree: &'a Worktree,
+    packed: &mut HashMap<&'a [u8], &'a [u8]>,
+) -> Option<()> {
+    if tree.locked.is_some() || tree.prunable.is_some() {
+        return None;
+    }
+    let head = admin_line(&admin.join("HEAD")).ok()?;
+    let oid = tree.head.as_ref()?.as_bytes();
+    if tree.detached {
+        return (head == oid).then_some(());
+    }
+    let branch = tree.branch.as_ref()?;
+    if head.strip_prefix(b"ref: ")? != branch.as_bytes()
+        || !branch.starts_with("refs/heads/")
+        || !Path::new(branch)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return None;
+    }
+    // A loose ref overrides an older packed value, even after automatic gc.
+    match admin_line(&common.join(branch)) {
+        Ok(value) => (value == oid).then_some(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => packed
+            .insert(branch.as_bytes(), oid)
+            .is_none()
+            .then_some(()),
+        Err(_) => None,
+    }
+}
+
+// Read a small packed-refs file only once per list, not once per missing ref.
+// An oversized file or an unrecognized record falls back to Git.
+fn check_packed_heads(common: &Path, mut expected: HashMap<&[u8], &[u8]>) -> Option<()> {
+    let bytes = admin_file(&common.join("packed-refs"), 64 * 1024).ok()?;
+    let mut previous = &[][..];
+    for line in bytes.strip_suffix(b"\n")?.split(|&b| b == b'\n') {
+        if line.starts_with(b"# pack-refs with:") || line.starts_with(b"^") {
+            continue;
+        }
+        let mut fields = line.splitn(2, |&b| b == b' ');
+        let oid = fields.next()?;
+        let name = fields.next()?;
+        if name <= previous || expected.remove(name).is_some_and(|want| want != oid) {
+            return None;
+        }
+        previous = name;
+    }
+    expected.is_empty().then_some(())
+}
+
+fn admin_line(path: &Path) -> io::Result<Vec<u8>> {
+    let mut bytes = admin_file(path, 4096)?;
+    if bytes.pop() != Some(b'\n') {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
+}
+
+fn admin_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = Vec::new();
+    if file.take(limit + 1).read_to_end(&mut bytes)? > limit as usize {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
 }
 
 // Directory modification times change during ordinary edits and Git writes.
@@ -94,6 +289,7 @@ struct Entry {
 
 struct Shard {
     entries: Mutex<HashMap<Key, Entry>>,
+    scan: Mutex<Option<RegistryScan>>,
     capacity: usize,
 }
 pub(crate) struct Cache {
@@ -113,6 +309,7 @@ impl Cache {
             shards: (0..count)
                 .map(|i| Shard {
                     entries: Mutex::new(HashMap::new()),
+                    scan: Mutex::new(None),
                     capacity: capacity / count + usize::from(i < capacity % count),
                 })
                 .collect(),
@@ -130,7 +327,7 @@ impl Cache {
                     // Publish this observation. A second lookup of the filesystem
                     // could put a newly created tree under the absent identity.
                     return Ok(match self.admit(key, None)? {
-                        Lookup::Start(sender, _) => Lookup::Missing(
+                        Lookup::Start(sender, _, _) => Lookup::Missing(
                             sender,
                             crate::runner::io_error("resolve working directory", e),
                         ),
@@ -175,12 +372,22 @@ impl Cache {
         let now = Instant::now();
         // Keep identity out of the shard key: a replacement takes the same slot
         // even at capacity. The old worker can publish only to its detached sender.
+        let mut check = None;
         if let Some(entry) = map.get(&key).filter(|e| e.identity == identity) {
             let sender = &entry.sender;
             let state = sender.borrow();
             match state.as_ref() {
                 Some(completed) if now < completed.expires => {
-                    return Ok(Lookup::Ready(completed.result.clone()));
+                    // External changes to siblings need not touch this root's .git.
+                    // Reserve one flight for both validation and any Git reload.
+                    if let Ok(Value::Worktrees(trees)) = &completed.result {
+                        check = Some(WorktreeCheck {
+                            trees: trees.clone(),
+                            expires: completed.expires,
+                        });
+                    } else {
+                        return Ok(Lookup::Ready(completed.result.clone()));
+                    }
                 }
                 None => return Ok(Lookup::Wait(sender.subscribe())),
                 _ => {}
@@ -215,7 +422,7 @@ impl Cache {
                 sender: sender.clone(),
             },
         );
-        Ok(Lookup::Start(sender, receiver))
+        Ok(Lookup::Start(sender, receiver, check))
     }
 
     pub fn invalidate(&self, roots: &[PathBuf]) {
@@ -290,7 +497,7 @@ mod tests {
             }
         }
         assert_eq!(collisions.len(), 3);
-        let Lookup::Start(sender, _receiver) = lookup(collisions[0].clone()).unwrap() else {
+        let Lookup::Start(sender, _receiver, _) = lookup(collisions[0].clone()).unwrap() else {
             panic!("first key must start");
         };
         assert!(matches!(

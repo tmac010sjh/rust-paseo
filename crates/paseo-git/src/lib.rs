@@ -122,6 +122,8 @@ impl GitService {
         }
     }
 
+    /// Validate cached registrations and HEADs, including changes made through
+    /// another tree. Concurrent callers at the same root share that check.
     pub async fn list_worktrees(&self, cwd: impl AsRef<Path>) -> Result<Arc<Vec<Worktree>>> {
         match self.read(cwd.as_ref(), Operation::Worktrees).await? {
             Value::Worktrees(v) => Ok(v),
@@ -273,27 +275,31 @@ impl GitService {
                 }));
                 return Err(error);
             }
-            Lookup::Start(sender, receiver) => {
-                if count {
-                    self.inner
-                        .runner
-                        .counters
-                        .loads
-                        .fetch_add(1, Ordering::Relaxed);
-                }
+            Lookup::Start(sender, receiver, check) => {
                 let inner = self.inner.clone();
-                // The supervisor always publishes a terminal value, even on a
-                // worker panic. Dropping the initiating future cannot strand peers.
-                let flight =
-                    matches!(key.operation, Operation::BranchRefs { .. }).then(|| sender.clone());
-                let worker = tokio::spawn(async move {
-                    if let Some(flight) = flight {
-                        inner.cache.seal_branch_read(&key, &flight);
-                    }
-                    inner.execute(key).await
-                });
-                let options = self.inner.runner.options.clone();
+                // The supervisor owns both validation and reload. Dropping the
+                // initiating future cannot strand peers or cancel their read.
                 tokio::spawn(async move {
+                    let counters = &inner.runner.counters;
+                    if let Some(check) = check
+                        && let Some(done) = check.validate(&inner.cache).await
+                    {
+                        counters.hits.fetch_add(1, Ordering::Relaxed);
+                        sender.send_replace(Some(done));
+                        return;
+                    }
+                    if count {
+                        counters.loads.fetch_add(1, Ordering::Relaxed);
+                    }
+                    let options = inner.runner.options.clone();
+                    let flight = matches!(key.operation, Operation::BranchRefs { .. })
+                        .then(|| sender.clone());
+                    let worker = tokio::spawn(async move {
+                        if let Some(flight) = flight {
+                            inner.cache.seal_branch_read(&key, &flight);
+                        }
+                        inner.execute(key).await
+                    });
                     let result = worker.await.unwrap_or(Err(GitError::WorkerStopped));
                     let ttl = if result.is_ok() {
                         options.cache_ttl
