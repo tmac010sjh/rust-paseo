@@ -9,6 +9,7 @@ mod atomic;
 mod creations;
 mod home;
 mod index;
+mod project_name;
 mod registry;
 mod timeline;
 mod timeline_archive;
