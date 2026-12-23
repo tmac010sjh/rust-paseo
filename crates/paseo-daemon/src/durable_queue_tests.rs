@@ -17,6 +17,93 @@ fn turn(id: &str) -> QueuedTurn {
         session_mode: None,
     }
 }
+#[test]
+fn async_lifetime_abandoned_queue_commit() {
+    use std::time::Duration;
+    eprintln!("seed=13 order=claim>drop-writer-reply>unblock-disk>observe");
+    let home = tempfile::tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        tokio::time::timeout(Duration::from_secs(8), async {
+            let queue = DurableQueue::new(home.path().into());
+            queue.enqueue("a", turn("queued")).await.unwrap();
+            queue.sync("a", &Value::Null).await.unwrap();
+            let mut changes = queue.subscribe("a").await.unwrap();
+            let cell = queue.cell("a").await.unwrap();
+            let other = queue.cell("b").await.unwrap();
+            // Occupy only this runtime's sole blocking worker. A cached read
+            // of b remains possible while a owns its cell through disk I/O.
+            let (ready, wait) = tokio::sync::oneshot::channel();
+            let (release, blocked) = std::sync::mpsc::channel();
+            let disk = tokio::task::spawn_blocking(move || {
+                ready.send(()).unwrap();
+                blocked.recv_timeout(Duration::from_secs(6)).unwrap();
+            });
+            wait.await.unwrap();
+            tokio::select! {
+                biased;
+                _ = queue.claim_batch("a", None) => panic!("disk barrier bypassed"),
+                _ = std::future::ready(()) => {}
+            }
+            assert!(cell.try_lock().is_err(), "detached writer lost the cell");
+            assert!(other.try_lock().is_ok());
+            assert!(queue.list("b").await.unwrap().is_empty());
+            assert!(matches!(
+                changes.try_recv(),
+                Err(broadcast::error::TryRecvError::Empty)
+            ));
+            release.send(()).unwrap();
+            disk.await.unwrap();
+            let event = changes.recv().await.unwrap();
+            let state = &event["event"]["upserts"][0]["value"]["state"];
+            assert_eq!(state, "dispatching");
+            let reopened = DurableQueue::new(home.path().into());
+            for q in [&queue, &reopened] {
+                let saved = q.list("a").await.unwrap();
+                assert_eq!(saved.len(), 1);
+                assert!(saved[0].dispatching);
+                assert_eq!(saved[0].id, "queued");
+            }
+            assert!(matches!(
+                changes.try_recv(),
+                Err(broadcast::error::TryRecvError::Empty)
+            ));
+            eprintln!(
+                "queue state={} seq={}",
+                state.as_str().unwrap(),
+                event["seq"]
+            );
+        })
+        .await
+        .expect("queue commit deadlocked");
+    });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn async_lifetime_queue_sequence_exhaustion() {
+    eprintln!("seed=9 order=reopen>enqueue>reject");
+    let home = tempfile::tempdir().unwrap();
+    let queue = DurableQueue::new(home.path().into());
+    let path = queue.path("agent");
+    let bytes = serde_json::to_vec(&json!({"next_seq":u64::MAX,"items":[]})).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    let mut changes = queue.subscribe("agent").await.unwrap();
+    let error = queue.enqueue("agent", turn("overflow")).await.unwrap_err();
+    assert_eq!(error.code, "INTERNAL_ERROR");
+    eprintln!("reject code={}", error.code);
+    assert!(queue.list("agent").await.unwrap().is_empty());
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+    assert!(matches!(
+        changes.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    ));
+}
+
 #[tokio::test]
 async fn released_node_delivery_switch_mode_and_command_groups_survive_restart() {
     let fixture: Value = serde_json::from_str(include_str!(

@@ -207,11 +207,13 @@ impl SessionHandle {
             .send_modify(|v| v.interrupt = v.interrupt.wrapping_add(1));
         Ok(())
     }
+    /// Request shutdown and collect the report once. Dropping an unfinished
+    /// wait leaves the shutdown request in force and allows another waiter.
     pub async fn close(&mut self) -> Result<ExitReport> {
         self.control.send_modify(|v| v.close = true);
-        let task = self.task.take().ok_or(ProviderError::Closed)?;
-        task.await
-            .map_err(|e| ProviderError::Protocol(format!("actor join: {e}")))
+        let result = self.task.as_mut().ok_or(ProviderError::Closed)?.await;
+        self.task = None;
+        result.map_err(|e| ProviderError::Protocol(format!("actor join: {e}")))
     }
 }
 impl Drop for SessionHandle {

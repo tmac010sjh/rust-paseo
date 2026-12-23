@@ -18,6 +18,50 @@ async fn manager_with_agent() -> AgentManager {
     manager
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn async_lifetime_simultaneous_cancel_finish() {
+    use crate::manager::ManagerError;
+    use std::{sync::Arc, time::Duration};
+    use tokio::sync::Barrier;
+    eprintln!("seed=12 order=barrier(cancel,finish)>replace>stale");
+    tokio::time::timeout(Duration::from_secs(6), async {
+        let manager = Arc::new(manager_with_agent().await);
+        let mut canceled = 0;
+        for round in 0..16 {
+            let token = manager.begin_run(AGENT).await.unwrap();
+            let gate = Arc::new(Barrier::new(2));
+            let cancel = {
+                let (manager, gate) = (manager.clone(), gate.clone());
+                tokio::spawn(async move {
+                    gate.wait().await;
+                    manager.cancel_if_running(AGENT).await.unwrap()
+                })
+            };
+            gate.wait().await;
+            let finish = manager.finish_run(AGENT, token).await;
+            if let Some(prior) = cancel.await.unwrap() {
+                assert_eq!(prior.phase, AgentPhase::Running);
+                assert_eq!(finish, Err(ManagerError::StaleRun));
+                canceled += 1;
+            } else {
+                finish.unwrap();
+            }
+            let settled = manager.get(AGENT).await.unwrap();
+            assert_eq!(settled.phase, AgentPhase::Idle);
+            assert_eq!(settled.revision, 4 * round + 2);
+            let next = manager.begin_run(AGENT).await.unwrap();
+            assert_eq!(
+                manager.finish_run(AGENT, token).await,
+                Err(ManagerError::StaleRun)
+            );
+            manager.finish_run(AGENT, next).await.unwrap();
+        }
+        eprintln!("wins cancel={canceled} finish={}", 16 - canceled);
+    })
+    .await
+    .expect("manager barrier deadlock");
+}
+
 #[tokio::test]
 async fn concurrent_cancel_has_one_winner_and_returns_the_pre_cancel_snapshot() {
     let manager = manager_with_agent().await;

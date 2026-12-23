@@ -172,8 +172,10 @@ impl PiProcess {
         })
     }
 
-    pub fn pid(&self) -> u32 {
-        self.child.id().expect("live child")
+    pub fn pid(&self) -> Result<u32, ProviderError> {
+        self.child
+            .id()
+            .ok_or_else(|| ProviderError::EarlyExit(self.exit_code()))
     }
 
     pub async fn send(&mut self, frame: &Value) -> Result<(), ProviderError> {
@@ -638,7 +640,7 @@ sys.exit(17)
             process.next().await.unwrap().unwrap();
             let held = std::fs::OpenOptions::new()
                 .write(true)
-                .open(format!("/proc/{}/fd/1", process.pid()))
+                .open(format!("/proc/{}/fd/1", process.pid().unwrap()))
                 .unwrap();
             let error = process
                 .request("open", "get_state", Duration::from_millis(120))

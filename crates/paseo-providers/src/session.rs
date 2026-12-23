@@ -22,6 +22,10 @@ use crate::{
 #[path = "startup_verdict_tests.rs"]
 pub(crate) mod verdict;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "async_lifetime_tests.rs"]
+mod async_lifetime;
+
 type Reply = oneshot::Sender<Result<Value, ProviderError>>;
 type Initialized = oneshot::Receiver<Result<(), ProviderError>>;
 
@@ -186,7 +190,7 @@ impl PiSession {
         let (commands, rx) = mpsc::channel(limits.event_capacity);
         let (stop, mut stopped) = watch::channel(false);
         let (ready, initialized) = oneshot::channel();
-        let pid = process.pid();
+        let pid = process.pid()?;
         let attachment_dir = config.home.join(".paseo/paseo-attachments");
         // The actor owns the process before the first await. Dropping/canceling
         // open sends stop through the temporary owner below and still joins
@@ -637,7 +641,17 @@ async fn run(
                     }
                     Command::Send { message, reply } => {
                         if active.is_some() { let _ = reply.send(Err(ProviderError::Rpc("Pi session already has an active turn".into()))); continue; }
-                        let turn_id = format!("pi-{}-{sequence}", process.pid());
+                        // next() may already have reaped the leader while draining
+                        // inherited stdout when this select branch wins.
+                        let pid = match process.pid() {
+                            Ok(pid) => pid,
+                            Err(error) => {
+                                let _ = reply.send(Err(error.clone()));
+                                failure = Some(error);
+                                break;
+                            }
+                        };
+                        let turn_id = format!("pi-{pid}-{sequence}");
                         let (tx, rx) = mpsc::channel(limits.event_capacity);
                         let (terminal, terminal_rx) = oneshot::channel();
                         let (prompt_identity, prompt_identity_rx) = watch::channel(None);

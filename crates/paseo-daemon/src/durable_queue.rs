@@ -278,7 +278,10 @@ impl DurableQueue {
             return Err(DispatchError::conflict("Queue ID already exists"));
         }
         turn.seq = next.next_seq;
-        next.next_seq += 1;
+        next.next_seq = next
+            .next_seq
+            .checked_add(1)
+            .ok_or_else(|| DispatchError::internal("Queue sequence exhausted"))?;
         next.items.push_back(turn);
         self.commit(id, cell, next).await
     }

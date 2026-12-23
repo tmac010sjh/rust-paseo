@@ -59,7 +59,7 @@ impl AgentProvider for PiProvider {
     async fn start_session(&self, config: SessionConfig) -> Result<ProviderSession, ProviderError> {
         let launch = PiLaunch::build(self.executable.clone(), &config)?;
         let process = PiProcess::spawn(&launch, &self.limits)?;
-        let pid = process.pid();
+        let pid = process.pid()?;
         let (tx, rx) = mpsc::channel(self.limits.event_capacity);
         let (cancel, canceled) = watch::channel(false);
         let (info_tx, info) = watch::channel(RuntimeInfo::default());

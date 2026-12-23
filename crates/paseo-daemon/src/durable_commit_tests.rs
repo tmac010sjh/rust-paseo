@@ -86,7 +86,7 @@ async fn queued_cancel_fences_batches_without_losing_accepted_or_misrouting_vali
         .ok()
         .unwrap();
     let (tx, canceled) = oneshot::channel();
-    sender.try_send(Command::Cancel(tx)).ok().unwrap();
+    sender.try_send(Command::Cancel(None, tx)).ok().unwrap();
     let mut after = Vec::new();
     for (run, text) in [
         (Some(token), "stale-1"),

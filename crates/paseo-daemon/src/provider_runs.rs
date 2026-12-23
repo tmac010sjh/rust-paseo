@@ -348,6 +348,27 @@ impl Default for ProviderLaunchConfig {
     }
 }
 
+// Begin is owned by the durable writer even if its reply is dropped. Arm
+// before submitting it; transfer responsibility only at driver registration.
+struct PendingLaunch {
+    turn_id: String,
+    agent_id: String,
+    timeline: Option<Arc<DurableTimeline>>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Drop for PendingLaunch {
+    fn drop(&mut self) {
+        if let Some(timeline) = self.timeline.take() {
+            let id = std::mem::take(&mut self.agent_id);
+            let turn = std::mem::take(&mut self.turn_id);
+            self.runtime.spawn(async move {
+                let _ = timeline.cancel_if_turn(&id, Some(turn)).await;
+            });
+        }
+    }
+}
+
 struct ActiveRun {
     id: String,
     token: RunToken,
@@ -809,7 +830,7 @@ impl ProviderRuns {
         } else {
             None
         };
-        let (token, turn_id, provider_prompt) = match self.admit_batch(&record, batch).await {
+        let (token, launch, provider_prompt) = match self.admit_batch(&record, batch).await {
             Ok(admitted) => admitted,
             Err(error) => {
                 if let Some(prepared) = recovered {
@@ -824,7 +845,7 @@ impl ProviderRuns {
                 Some(prepared) => prepared,
                 None => self.prepare(&record).await?,
             };
-            self.send_prepared(&record, prepared, &provider_prompt, &turn_id, token)
+            self.send_prepared(&record, prepared, &provider_prompt, &launch.turn_id, token)
                 .await
         }
         .await;
@@ -838,22 +859,21 @@ impl ProviderRuns {
                     .finish_run(
                         id,
                         token,
-                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":error.message}),
+                        json!({"type":"turn_failed","provider":record.provider,"turnId":launch.turn_id,"error":error.message}),
                     )
                     .await;
                 return Err(error);
             }
         };
-        self.activate(&record, provider, token, turn_id, permit)
-            .await;
-        Ok(())
+        self.activate(&record, provider, token, launch, permit)
+            .await
     }
 
     async fn admit_batch(
         &self,
         record: &AgentRecord,
         batch: &[QueuedTurn],
-    ) -> Result<(RunToken, String, String)> {
+    ) -> Result<(RunToken, PendingLaunch, String)> {
         let id = &record.id;
         let turn_id = uuid::Uuid::new_v4().to_string();
         let mut events = Vec::with_capacity(batch.len());
@@ -871,6 +891,12 @@ impl ProviderRuns {
                 turn.fingerprint.clone(),
             ));
         }
+        let launch = PendingLaunch {
+            turn_id,
+            agent_id: id.clone(),
+            timeline: Some(self.inner.timeline.clone()),
+            runtime: tokio::runtime::Handle::current(),
+        };
         let token = if events.len() == 1 {
             let (event, fingerprint) = events.pop().unwrap();
             self.inner
@@ -893,7 +919,7 @@ impl ProviderRuns {
                 .collect::<Vec<_>>()
                 .join("\n\n")
         };
-        Ok((token, turn_id, format_provider_prompt(&text, &images)))
+        Ok((token, launch, format_provider_prompt(&text, &images)))
     }
 
     async fn activate(
@@ -901,43 +927,41 @@ impl ProviderRuns {
         record: &AgentRecord,
         provider: RunningProvider,
         token: RunToken,
-        turn_id: String,
+        mut launch: PendingLaunch,
         permit: ProcessPermit,
-    ) {
+    ) -> Result<()> {
         let id = &record.id;
-        let (stop, stopped) = watch::channel(false);
-        let (perm_tx, perm_rx) = mpsc::channel(MAX_PENDING_PERMISSIONS);
-        let pending_permissions = Arc::new(Mutex::new(BTreeMap::new()));
-        let runs = self.clone();
-        let timeline = self.inner.timeline.clone();
-        let agent_id = id.to_owned();
-        let provider_name = record.provider.clone();
-        let run_pending = pending_permissions.clone();
-        let metrics = self.inner.metrics.get().cloned();
-        let task = tokio::spawn(async move {
-            drive(
-                provider,
-                Run {
-                    runs,
-                    timeline,
-                    agent_id,
-                    provider_name,
-                    turn_id,
-                    token,
-                    stopped,
-                    pending_permissions: run_pending,
-                    metrics,
-                    _permit: permit,
-                },
-                perm_rx,
-            )
-            .await;
-        });
-        self.inner
+        let rejected = self
+            .inner
             .active
-            .write(&id.to_owned(), |map| {
+            .write(id, |map| {
+                // Shutdown sets the flag before reading this shard. The scan
+                // either takes ownership of this run, or registration rejects it.
+                if self.inner.shutting_down.load(Ordering::Acquire) {
+                    return Some((provider, permit));
+                }
+                let (stop, stopped) = watch::channel(false);
+                let (perm_tx, perm_rx) = mpsc::channel(MAX_PENDING_PERMISSIONS);
+                let pending_permissions = Arc::new(Mutex::new(BTreeMap::new()));
+                // No cancellation point between spawning and publishing ownership.
+                let task = tokio::spawn(drive(
+                    provider,
+                    Run {
+                        runs: self.clone(),
+                        timeline: self.inner.timeline.clone(),
+                        agent_id: id.clone(),
+                        provider_name: record.provider.clone(),
+                        turn_id: launch.turn_id.clone(),
+                        token,
+                        stopped,
+                        pending_permissions: pending_permissions.clone(),
+                        metrics: self.inner.metrics.get().cloned(),
+                        _permit: permit,
+                    },
+                    perm_rx,
+                ));
                 map.insert(
-                    id.to_owned(),
+                    id.clone(),
                     ActiveRun {
                         id: id.to_owned(),
                         token,
@@ -948,8 +972,24 @@ impl ProviderRuns {
                         task,
                     },
                 );
+                launch.timeline = None;
+                None
             })
             .await;
+        if let Some((mut provider, _permit)) = rejected {
+            // Close the actual process even if the writer is busy. Keep the
+            // launch guard armed until the exact admitted turn is settled.
+            let (canceled, ()) = tokio::join!(
+                self.inner
+                    .timeline
+                    .cancel_if_turn(id, Some(launch.turn_id.clone())),
+                provider.close()
+            );
+            canceled?;
+            launch.timeline = None;
+            return Err(DispatchError::conflict("Provider process admission closed"));
+        }
+        Ok(())
     }
 
     fn drain_next_queued(
@@ -1747,6 +1787,21 @@ enum RunningProvider {
     Codec(SessionHandle),
 }
 
+impl RunningProvider {
+    async fn close(&mut self) {
+        match self {
+            Self::Pi { session, .. } => {
+                let pgid = session.pid() as i32;
+                let _ = session.close().await;
+                reap_pi_group(pgid).await;
+            }
+            Self::Codec(session) => {
+                let _ = session.close().await;
+            }
+        }
+    }
+}
+
 struct Run {
     runs: ProviderRuns,
     timeline: Arc<DurableTimeline>,
@@ -1954,16 +2009,7 @@ async fn drive(
         }
     }
     run.pending_permissions.lock().await.clear();
-    match &mut provider {
-        RunningProvider::Pi { session, .. } => {
-            let pgid = session.pid() as i32;
-            let _ = session.close().await;
-            reap_pi_group(pgid).await;
-        }
-        RunningProvider::Codec(session) => {
-            let _ = session.close().await;
-        }
-    }
+    provider.close().await;
     let was_stopped = *stopped.borrow();
     if !was_stopped {
         run._permit.complete();

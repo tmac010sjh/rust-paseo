@@ -283,7 +283,7 @@ impl ProviderRuns {
             .get(id)
             .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
         let admission = self.admit_batch(&record, std::slice::from_ref(turn)).await;
-        let (token, turn_id, prompt) = match admission {
+        let (token, launch, prompt) = match admission {
             Ok(admitted) => admitted,
             Err(error) => {
                 prepared.close().await;
@@ -295,7 +295,7 @@ impl ProviderRuns {
         };
         let prompt = provider_handoff::render(&handoff, &prompt);
         let provider = match self
-            .send_prepared(&record, prepared, &prompt, &turn_id, token)
+            .send_prepared(&record, prepared, &prompt, &launch.turn_id, token)
             .await
         {
             Ok(provider) => provider,
@@ -312,7 +312,7 @@ impl ProviderRuns {
                     .finish_run(
                         id,
                         token,
-                        json!({"type":"turn_failed","provider":record.provider,"turnId":turn_id,"error":summary}),
+                        json!({"type":"turn_failed","provider":record.provider,"turnId":launch.turn_id,"error":summary}),
                     )
                     .await?;
                 return Err(DispatchError {
@@ -321,9 +321,8 @@ impl ProviderRuns {
                 });
             }
         };
-        self.activate(&record, provider, token, turn_id, permit)
-            .await;
-        Ok(())
+        self.activate(&record, provider, token, launch, permit)
+            .await
     }
 
     pub(super) async fn run_queued_switch(&self, id: &str, turn: &QueuedTurn) -> Result<()> {

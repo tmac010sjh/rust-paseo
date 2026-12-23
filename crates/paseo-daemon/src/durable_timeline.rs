@@ -66,7 +66,7 @@ enum Command {
     Receipt(String, String, oneshot::Sender<Result<bool>>),
     Begin(Vec<(Value, String)>, oneshot::Sender<Result<RunToken>>),
     Finish(RunToken, Value, oneshot::Sender<Result<()>>),
-    Cancel(oneshot::Sender<Result<()>>),
+    Cancel(Option<String>, oneshot::Sender<Result<()>>),
     Attention(
         crate::agent_attention::Mutation,
         oneshot::Sender<Result<bool>>,
@@ -826,11 +826,15 @@ impl DurableTimeline {
     }
 
     pub(crate) async fn cancel_run(&self, id: &str) -> Result<()> {
+        self.cancel_if_turn(id, None).await
+    }
+
+    pub(crate) async fn cancel_if_turn(&self, id: &str, expected: Option<String>) -> Result<()> {
         // Control admission waits for space; it never fails just because output
         // commands occupy the bounded queue. No lock is held on a Tokio worker.
         let cell = self.cell(id).await?;
         let (tx, rx) = oneshot::channel();
-        cell.send(Command::Cancel(tx))
+        cell.send(Command::Cancel(expected, tx))
             .await
             .map_err(|_| DispatchError::internal("Agent event writer stopped"))?;
         rx.await
@@ -1150,7 +1154,7 @@ async fn run_writer(
                 Command::Begin(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Finish(_, _, tx) | Command::Resume(_, _, tx) | Command::Cancel(tx) => {
+                Command::Finish(_, _, tx) | Command::Resume(_, _, tx) | Command::Cancel(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Subscribe(_, tx) => {
@@ -1258,8 +1262,15 @@ async fn run_writer(
                         .await,
                 );
             }
-            Command::Cancel(tx) => {
-                let _ = tx.send(state.cancel_run(&storage, &manager, &id).await);
+            Command::Cancel(expected, tx) => {
+                // Compare inside the writer, not before enqueue: a delayed
+                // abandoned launch must never cancel its replacement.
+                let result = if expected.is_some() && state.turn_id != expected {
+                    Ok(())
+                } else {
+                    state.cancel_run(&storage, &manager, &id).await
+                };
+                let _ = tx.send(result);
             }
             Command::Resume(token, handle, tx) => {
                 let result = async {
