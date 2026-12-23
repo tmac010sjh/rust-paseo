@@ -15,6 +15,8 @@ use std::{
 mod agent_identity;
 #[path = "lifecycle/listener_health.rs"]
 mod listener_health;
+#[path = "lifecycle/pi_supervision.rs"]
+mod pi_supervision;
 
 struct Fixture {
     home: tempfile::TempDir,

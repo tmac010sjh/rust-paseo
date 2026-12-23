@@ -240,13 +240,28 @@ fn supervise(
         }
     };
     let leader = child.id() as i32;
-    let result = reap_tree(leader, &parent_fd, &signals);
+    // Only the provider owns the inherited protocol pipes after spawn. Keeping
+    // the guardian's stdout writer alive would hide provider EOF from the daemon;
+    // keeping stdin's reader alive would similarly hide a broken input stream.
+    let result = detach_standard_streams().and_then(|()| reap_tree(leader, &parent_fd, &signals));
     // On an I/O failure still clean/reap the private tree before allowing exit.
     if result.is_err() {
         cleanup_tree();
     }
     remove(&registration)?;
     result
+}
+
+fn detach_standard_streams() -> io::Result<()> {
+    let null = File::options().read(true).write(true).open("/dev/null")?;
+    for fd in [libc::STDIN_FILENO, libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+        // The provider has already inherited its own copies. Retain valid standard
+        // descriptors in the guardian without retaining any provider pipe ends.
+        if unsafe { libc::dup2(null.as_raw_fd(), fd) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
 }
 
 fn signal_children(signal: i32) -> io::Result<()> {
