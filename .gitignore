@@ -96,8 +96,12 @@ docs/ROADMAP.md
 scripts/pi_parallel_rust_paseo.json
 scripts/run_parallel_web.py
 scripts/cargo_queue.py
+scripts/cargo_daily.py
 scripts/cargo-queued
 scripts/tests/test_cargo_queue.py
+scripts/tests/test_cargo_scheduler.py
+scripts/tests/test_cargo_daily.py
+scripts/tests/test_workspace_single_pass.py
 scripts/live_fixture.mjs
 scripts/verify_rp_4d_evidence.py
 scripts/release/

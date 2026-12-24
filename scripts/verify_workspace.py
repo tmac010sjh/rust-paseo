@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the supervisor's workspace gate in the caller's worktree (parallel PRD §16)."""
+"""Run the supervisor's workspace gate in the caller's worktree (parallel PRD §§16, 29)."""
 
 import os
 import signal
@@ -10,10 +10,63 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 
-BUILD_SECONDS = 2400
+BUILD_SECONDS = int(os.environ.get('VERIFY_BUILD_SECONDS', '2400'))
 # The queued Cargo wrapper's wall time includes shared-queue wait as well as tests.
 TEST_SECONDS = int(os.environ.get('VERIFY_TEST_SECONDS', '2400'))
-COMMAND = ['cargo', 'test', '--locked', '--workspace', '-j', '1']
+
+
+class PhaseTimeout(BaseException):
+    """Interrupt a blocking build/test without being swallowed by an OSError handler."""
+
+
+def run_single_pass(base_cmd, env):
+    # cargo_queue lives only on the managed host. Import from the script directory,
+    # not the worktree under verification.
+    if __package__:
+        from .cargo_queue import run_queued_cargo
+    else:
+        from cargo_queue import run_queued_cargo
+
+    phase = 'build'
+    start = time.monotonic()
+    results = []
+
+    def deadline(_signum, _frame):
+        raise PhaseTimeout
+
+    def report(code, timed_out=False):
+        elapsed = time.monotonic() - start
+        results.append(f'{phase} elapsed={elapsed:.2f}s exit={code}' + (' timeout' if timed_out else ''))
+        print('[verify] ' + ' | '.join(results), flush=True)
+
+    def begin_tests():
+        nonlocal phase, start
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        report(0)
+        phase = 'test'
+        start = time.monotonic()
+        print(f'[verify] test limit={TEST_SECONDS}s (doctests + compiled tests)', flush=True)
+        signal.setitimer(signal.ITIMER_REAL, TEST_SECONDS)
+
+    if min(BUILD_SECONDS, TEST_SECONDS) <= 0:
+        raise SystemExit('Verification timeouts must be positive')
+    prev_alarm = signal.signal(signal.SIGALRM, deadline)
+    try:
+        print(f'[verify] build limit={BUILD_SECONDS}s {" ".join(base_cmd)} --no-run', flush=True)
+        signal.setitimer(signal.ITIMER_REAL, BUILD_SECONDS)
+        code = run_queued_cargo(base_cmd[1:], env=env, on_tests=begin_tests)
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        if code == 0 and phase != 'test':
+            code = 101
+        code = code if code >= 0 else 128 - code
+        report(code)
+        return code
+    except PhaseTimeout:
+        report(124, timed_out=True)
+        return 124
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, prev_alarm)
 
 
 @contextmanager
@@ -60,6 +113,10 @@ def main():
         # host's Cargo shim implements the shared compile queue.
         env.setdefault('CARGO_QUEUE_PRIORITY', 'verify')
         env.update(HOME=home, PASEO_HOME=f'{home}/.paseo', CARGO_INCREMENTAL=incremental, RUST_TEST_THREADS='1')
+        split = env.get('RUST_PASEO_SPLIT_TEST', '1').strip().lower() not in ('0', 'false', 'no')
+        if split and Path(__file__).with_name('cargo_queue.py').is_file():
+            return run_single_pass(base_cmd, env)
+        # Portable checkout without the local queue, or an explicit split opt-out.
         for name, seconds, command in phases:
             print(f'[verify] {name} limit={seconds}s {" ".join(command)}', flush=True)
             start = time.monotonic()
