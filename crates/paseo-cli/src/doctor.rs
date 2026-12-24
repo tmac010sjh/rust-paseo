@@ -168,14 +168,6 @@ fn check_home(home: &Path) -> Check {
         )
         .with_details(json!({"path":home,"readable":readable,"writable":writable}));
     }
-    if unsafe_permissions {
-        return Check::new(
-            "home",
-            Status::Warning,
-            "Paseo home is writable by its group or other users; review its permissions.",
-        )
-        .with_details(json!({"path":home}));
-    }
     for name in ["config.json", "daemon-keypair.json"] {
         let file = home.join(name);
         let metadata = match std::fs::symlink_metadata(&file) {
@@ -206,6 +198,14 @@ fn check_home(home: &Path) -> Check {
             )
             .with_details(json!({"path":home,"file":name}));
         }
+    }
+    if unsafe_permissions {
+        return Check::new(
+            "home",
+            Status::Warning,
+            "Paseo home is writable by its group or other users; review its permissions.",
+        )
+        .with_details(json!({"path":home}));
     }
     Check::new(
         "home",
