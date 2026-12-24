@@ -1,6 +1,16 @@
 use serde_json::Value;
 use std::{path::Path, process::Command};
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
+
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+
+fn secure_tempdir() -> TempDir {
+    let dir = tempdir().unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    dir
+}
 
 fn run(home: &Path, args: &[&str]) -> std::process::Output {
     let user_home = tempdir().unwrap();
@@ -17,7 +27,7 @@ fn run(home: &Path, args: &[&str]) -> std::process::Output {
 
 #[test]
 fn offline_doctor_emits_one_json_report_and_skips_network_checks() {
-    let home = tempdir().unwrap();
+    let home = secure_tempdir();
     let output = run(home.path(), &["doctor", "--offline", "--json"]);
     assert!(
         output.status.success(),
@@ -50,7 +60,7 @@ fn offline_doctor_emits_one_json_report_and_skips_network_checks() {
 
 #[test]
 fn malformed_home_configuration_fails_without_echoing_secret_contents() {
-    let home = tempdir().unwrap();
+    let home = secure_tempdir();
     std::fs::write(
         home.path().join("config.json"),
         r#"{"apiToken":"doctor-secret-marker","broken""#,
@@ -75,7 +85,7 @@ fn malformed_home_configuration_fails_without_echoing_secret_contents() {
 
 #[test]
 fn offline_doctor_human_output_lists_checks_without_json_wrapping() {
-    let home = tempdir().unwrap();
+    let home = secure_tempdir();
     let output = run(home.path(), &["doctor", "--offline"]);
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
@@ -207,7 +217,7 @@ async fn online_doctor_checks_protocol_and_relay_using_an_isolated_loopback_peer
 
 #[test]
 fn online_probe_of_unstarted_temporary_home_is_a_warning_not_a_cli_error() {
-    let home = tempdir().unwrap();
+    let home = secure_tempdir();
     let output = run(home.path(), &["doctor", "--json"]);
     assert!(
         output.status.success(),

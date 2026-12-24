@@ -43,4 +43,4 @@
 
 实现已接入 CLI 并覆盖合同中的 home、进程记录、磁盘、Provider、daemon/status RPC 与 relay 检查。PID 记录要求 UID、boot ID 和进程启动 ticks 后才判断存活；远端错误只输出固定分类；Daemon 版本只接受纯数字 `major.minor.patch`；Relay 结果只输出两个布尔字段。daemon 未运行或无 status RPC 时是 warning/skipped 而非命令自身失败；Provider 不存在是 warning。
 
-本轮修复了核心配置校验被权限 warning 提前返回遮蔽的回归，并以 `doctor_tests.rs` 中损坏 JSON 和非对象 JSON 用例覆盖。生产 home、6767、真实 Provider 和网络服务均不参与测试。
+本轮修复了核心配置校验被权限 warning 提前返回遮蔽的回归，并以 `doctor_tests.rs` 中损坏 JSON 和非对象 JSON 用例覆盖。集成测试的临时 home 显式设为 `0700`，避免宿主 `umask=0002` 让测试 fixture 自身触发真实权限 warning。生产 home、6767、真实 Provider 和网络服务均不参与测试。
