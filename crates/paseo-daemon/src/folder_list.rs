@@ -3,6 +3,7 @@ use std::{
     fs::Metadata,
     io,
     path::{Component, Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -47,6 +48,19 @@ pub enum EntryKind {
 
 fn too_large() -> DispatchError {
     DispatchError::coded("RESULT_TOO_LARGE", "Directory listing is too large")
+}
+
+fn node_mtime_millis(time: SystemTime) -> i64 {
+    let millis = match time.duration_since(UNIX_EPOCH) {
+        Ok(duration) => {
+            duration.as_secs() as f64 * 1000.0 + duration.subsec_nanos() as f64 / 1_000_000.0
+        }
+        Err(error) => {
+            let duration = error.duration();
+            -(duration.as_secs() as f64 * 1000.0 + duration.subsec_nanos() as f64 / 1_000_000.0)
+        }
+    };
+    (millis + 0.5).floor() as i64
 }
 
 fn denied(message: &'static str) -> DispatchError {
@@ -125,7 +139,9 @@ impl Scope<'_> {
             Err(e) if matches!(e.code, "NOT_FOUND" | "ACCESS_DENIED") => return Ok(None),
             Err(e) => return Err(e),
         };
-        let modified = DateTime::<Utc>::from(metadata.modified().map_err(io_error)?);
+        let modified = node_mtime_millis(metadata.modified().map_err(io_error)?);
+        let modified = DateTime::<Utc>::from_timestamp_millis(modified)
+            .ok_or_else(|| DispatchError::internal("Directory listing failed"))?;
         Ok(Some(Entry {
             path: if directory == "." {
                 name.clone()
@@ -249,6 +265,100 @@ mod tests {
     fn write(path: &Path, text: &str) {
         fs::write(path, text).unwrap();
         stamp(path, FIXED);
+    }
+
+    fn stamp_nanos(path: &Path, seconds: u64, nanos: u32) {
+        let time = UNIX_EPOCH + std::time::Duration::new(seconds, nanos);
+        fs::File::open(path).unwrap().set_modified(time).unwrap();
+    }
+
+    #[tokio::test]
+    async fn modified_at_matches_node_float_rounding_and_sort_order() {
+        let home = tempdir().unwrap();
+        let root = home.path();
+        let cases = [
+            (
+                "whole",
+                (0, 0),
+                (0, 125_000_000),
+                vec![
+                    ("b", "2023-11-14T22:13:20.125Z"),
+                    ("a", "2023-11-14T22:13:20.000Z"),
+                ],
+            ),
+            (
+                "split",
+                (0, 250_000),
+                (0, 750_000),
+                vec![
+                    ("b", "2023-11-14T22:13:20.001Z"),
+                    ("a", "2023-11-14T22:13:20.000Z"),
+                ],
+            ),
+            (
+                "tie",
+                (0, 750_000),
+                (0, 1_250_000),
+                vec![
+                    ("a", "2023-11-14T22:13:20.001Z"),
+                    ("b", "2023-11-14T22:13:20.001Z"),
+                ],
+            ),
+            (
+                "adjacent",
+                (0, 499_877),
+                (0, 499_878),
+                vec![
+                    ("b", "2023-11-14T22:13:20.001Z"),
+                    ("a", "2023-11-14T22:13:20.000Z"),
+                ],
+            ),
+            (
+                "carry",
+                (0, 999_250_000),
+                (0, 999_750_000),
+                vec![
+                    ("b", "2023-11-14T22:13:21.000Z"),
+                    ("a", "2023-11-14T22:13:20.999Z"),
+                ],
+            ),
+        ];
+        for (directory, (a_seconds, a_nanos), (b_seconds, b_nanos), expected) in cases {
+            let dir = root.join(directory);
+            fs::create_dir(&dir).unwrap();
+            for name in ["a", "b"] {
+                fs::write(dir.join(name), "").unwrap();
+            }
+            stamp_nanos(&dir.join("a"), 1_700_000_000 + a_seconds, a_nanos);
+            stamp_nanos(&dir.join("b"), 1_700_000_000 + b_seconds, b_nanos);
+
+            let listing = list(root, directory).await.unwrap();
+            let actual: Vec<_> = listing["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    (
+                        entry["name"].as_str().unwrap(),
+                        entry["modifiedAt"].as_str().unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(actual, expected, "mtime boundary: {directory}");
+        }
+
+        let negative = root.join("negative");
+        fs::create_dir(&negative).unwrap();
+        fs::write(negative.join("half"), "").unwrap();
+        fs::File::open(negative.join("half"))
+            .unwrap()
+            .set_modified(UNIX_EPOCH - std::time::Duration::from_nanos(500_000))
+            .unwrap();
+        let listing = list(root, "negative").await.unwrap();
+        assert_eq!(
+            listing["entries"][0]["modifiedAt"],
+            "1970-01-01T00:00:00.000Z"
+        );
     }
 
     const ORACLE: &str = "PASEO_FOLDER_LIST_ORACLE";
