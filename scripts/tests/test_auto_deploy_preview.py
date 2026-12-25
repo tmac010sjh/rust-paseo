@@ -1,23 +1,38 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import io
 import json
 import os
 import struct
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import sys
 
-RELEASE_DIR = Path(__file__).resolve().parents[1] / "release"
-if str(RELEASE_DIR) not in sys.path:
-    sys.path.insert(0, str(RELEASE_DIR))
+def _preview_script(root: Path) -> Path:
+    # This host-only helper is gitignored and absent from linked worktrees.
+    relative = Path("scripts/release/auto_deploy_preview.py")
+    local = root / relative
+    if local.is_file() or not (root / ".git").is_file():
+        return local
+    common = Path(subprocess.check_output(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        cwd=root, text=True,
+    ).rstrip("\n"))
+    return common.parent / relative if common.name == ".git" else local
 
-import auto_deploy_preview as adp  # noqa: E402
+
+SCRIPT = _preview_script(Path(__file__).resolve().parents[2])
+SPEC = importlib.util.spec_from_file_location("auto_deploy_preview", SCRIPT)
+adp = importlib.util.module_from_spec(SPEC)
+with patch.object(sys, "dont_write_bytecode", True):
+    SPEC.loader.exec_module(adp)
 
 
 def _make_fake_elf_bytes(machine: int = 183) -> bytes:
@@ -87,9 +102,13 @@ class AutoDeployPreviewTests(unittest.TestCase):
             lock_file=lock_file,
             spool_dir=spool_dir,
             status_json=status_json,
+            control_pw_file=root / "unused-control-password",
+            control_port=0,
             min_interval_sec=0,
             arch="aarch64",
         )
+        # Fail closed if an unexpected branch tries to reach host services.
+        self.enterContext(patch.object(deployer, "_run", side_effect=AssertionError("host command")))
         return root, opt_root, old_dir, preview_home, status_json, spool_dir, deployer
 
     def test_clear_preview_refuses_node_paseo_and_preserves_identity(self):

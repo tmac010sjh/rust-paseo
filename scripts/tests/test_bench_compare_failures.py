@@ -20,7 +20,9 @@ from benchlib.target import FixtureTarget
 class CompareFailureTests(unittest.IsolatedAsyncioTestCase):
     async def run_case(self, failure):
         targets, calls, checkpoints = [], [], []
-        config = replace(BenchConfig.quick(), duration=0.08, warmup=0,
+        # Give the healthy TCP fixture several 20 Hz ticks even if spawning
+        # the CLI briefly stalls the event loop. Keep all integrity checks.
+        config = replace(BenchConfig.quick(), duration=0.4, warmup=0,
                          idle_seconds=0.03, connections=1, agents=1,
                          cold_runs=1, short_rate=1, timeout=0.5)
 
@@ -108,7 +110,7 @@ class CompareFailureTests(unittest.IsolatedAsyncioTestCase):
                                 self.assertIn('first_event_timeout', evidence['error_codes'])
                         else:
                             self.assertNotIn('error', row)
-                            self.assertTrue(row['self_test_passed'])
+                            self.assertTrue(row['self_test_passed'], row['acceptance']['checks'])
                     # The original exception is checkpointed before another target starts.
                     first = checkpoints[0]
                     self.assertFalse(first['complete'])
