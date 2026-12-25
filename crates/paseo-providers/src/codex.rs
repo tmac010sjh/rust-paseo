@@ -510,7 +510,8 @@ impl CodexCodec {
                 let item = &params["item"];
                 match item["type"].as_str().unwrap_or("") {
                     "agentMessage" => {
-                        let (Some(id), Some(text)) = (nonempty(item.get("id")), item["text"].as_str())
+                        let (Some(id), Some(text)) =
+                            (nonempty(item.get("id")), item["text"].as_str())
                         else {
                             return Ok(self.fail("Codex completed message missing ID/text"));
                         };
@@ -526,7 +527,8 @@ impl CodexCodec {
                             if previous.starts_with(text) {
                                 return Ok(vec![]);
                             }
-                            return Ok(self.fail("Codex completed message conflicts with streamed content"));
+                            return Ok(self
+                                .fail("Codex completed message conflicts with streamed content"));
                         };
                         let suffix = suffix.to_owned();
                         turn.bytes = turn.bytes.saturating_add(suffix.len());

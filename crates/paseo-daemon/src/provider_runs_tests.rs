@@ -1605,7 +1605,11 @@ async fn warm_codex_process_is_reused_across_turns_and_evicted_on_cancel() {
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     let codex_bin = home.path().join("codex-peer");
-    std::fs::write(&codex_bin, include_bytes!("../tests/fixtures/provider_peer.py")).unwrap();
+    std::fs::write(
+        &codex_bin,
+        include_bytes!("../tests/fixtures/provider_peer.py"),
+    )
+    .unwrap();
     std::fs::set_permissions(&codex_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
     let peer_log = home.path().join("peer.jsonl");
     let config = ProviderLaunchConfig {

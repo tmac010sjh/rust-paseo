@@ -1582,7 +1582,10 @@ impl ProviderRuns {
             tokio::time::sleep(WARM_CODEX_IDLE_TTL).await;
             let expired = {
                 let mut map = runs.inner.warm_codex.lock().await;
-                if map.get(&agent_key).is_some_and(|s| s.generation == generation) {
+                if map
+                    .get(&agent_key)
+                    .is_some_and(|s| s.generation == generation)
+                {
                     map.remove(&agent_key)
                 } else {
                     None

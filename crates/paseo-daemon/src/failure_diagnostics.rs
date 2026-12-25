@@ -193,7 +193,10 @@ impl FailureDiagnostic {
             }
             FailureCode::ProviderRateLimited => match &sanitized {
                 Some(detail) => format!("Provider rate limited (HTTP 429): {detail}"),
-                None => "Provider rejected the request because of an upstream rate limit (HTTP 429)".into(),
+                None => {
+                    "Provider rejected the request because of an upstream rate limit (HTTP 429)"
+                        .into()
+                }
             },
             FailureCode::ProviderPermissionDenied => match &sanitized {
                 Some(detail) => format!("Provider denied the request (HTTP 403): {detail}"),
@@ -201,13 +204,19 @@ impl FailureDiagnostic {
             },
             FailureCode::ProviderQuotaExhausted => match &sanitized {
                 Some(detail) => format!("Provider quota or balance exhausted: {detail}"),
-                None => "Provider rejected the request because of insufficient quota or balance".into(),
+                None => {
+                    "Provider rejected the request because of insufficient quota or balance".into()
+                }
             },
-            FailureCode::ProviderExited => "Provider process exited before completing the turn".into(),
+            FailureCode::ProviderExited => {
+                "Provider process exited before completing the turn".into()
+            }
             FailureCode::ProviderProtocolError => {
                 "Provider emitted an invalid or unsupported protocol frame".into()
             }
-            FailureCode::WorkerLivenessTimeout => "Worker timed out waiting for provider activity".into(),
+            FailureCode::WorkerLivenessTimeout => {
+                "Worker timed out waiting for provider activity".into()
+            }
             FailureCode::ProviderTimeout => match &sanitized {
                 Some(detail) => format!("Provider request timed out: {detail}"),
                 None => "Provider request timed out".into(),
@@ -223,7 +232,9 @@ impl FailureDiagnostic {
             FailureCode::ProviderStreamClosed => {
                 "Provider stream closed before completing the turn".into()
             }
-            FailureCode::ProviderEventCommitFailed => "Provider event could not be committed".into(),
+            FailureCode::ProviderEventCommitFailed => {
+                "Provider event could not be committed".into()
+            }
             FailureCode::ProviderPermissionOverflow => {
                 "Provider pending permission queue exceeded its limit".into()
             }
@@ -436,7 +447,9 @@ fn redact_url_query(tok: &str) -> Option<String> {
 }
 
 fn is_api_key_like(tok: &str) -> bool {
-    let prefixes = ["sk-", "pk-", "rk-", "ghp_", "gho_", "ghu_", "xoxb-", "xoxp-", "AIza"];
+    let prefixes = [
+        "sk-", "pk-", "rk-", "ghp_", "gho_", "ghu_", "xoxb-", "xoxp-", "AIza",
+    ];
     prefixes
         .iter()
         .any(|p| tok.starts_with(p) && tok.len() >= p.len() + 8)
@@ -692,7 +705,10 @@ mod tests {
             assert!(!serialized.contains("secret-bearer-val"), "{serialized}");
             assert!(!serialized.contains("sk-1234567890abcdef"), "{serialized}");
             assert!(!serialized.contains("Authorization:"), "{serialized}");
-            assert!(!serialized.contains("429 rate limit secret"), "{serialized}");
+            assert!(
+                !serialized.contains("429 rate limit secret"),
+                "{serialized}"
+            );
         }
 
         let turn_failed = FailureDiagnostic::from_terminal(
@@ -702,8 +718,16 @@ mod tests {
             &json!({"error": "upstream 502 bad gateway: response_incomplete"}),
         );
         assert_eq!(turn_failed.code, FailureCode::ProviderTurnFailed);
-        assert!(turn_failed.message.contains("upstream 502 bad gateway: response_incomplete"));
-        assert!(!turn_failed.message.contains("untrusted error text was omitted"));
+        assert!(
+            turn_failed
+                .message
+                .contains("upstream 502 bad gateway: response_incomplete")
+        );
+        assert!(
+            !turn_failed
+                .message
+                .contains("untrusted error text was omitted")
+        );
 
         let idle_timeout = FailureDiagnostic::from_terminal(
             "agent",
@@ -712,6 +736,10 @@ mod tests {
             &json!({"error": "provider turn idle deadline exceeded"}),
         );
         assert_eq!(idle_timeout.code, FailureCode::ProviderTimeout);
-        assert!(idle_timeout.message.contains("provider turn idle deadline exceeded"));
+        assert!(
+            idle_timeout
+                .message
+                .contains("provider turn idle deadline exceeded")
+        );
     }
 }
