@@ -118,7 +118,7 @@ impl FailureDiagnostic {
             FailureCode::IncompleteToolCall
         } else if worker_idle.is_some() {
             FailureCode::WorkerLivenessTimeout
-        } else if startup.is_some() {
+        } else if startup.is_some() || lower.starts_with("provider startup failed [") {
             FailureCode::ProviderStartupFailed
         } else if lower
             .split(|c: char| !c.is_ascii_alphanumeric())
@@ -143,7 +143,10 @@ impl FailureDiagnostic {
             || lower.contains("app-server exited")
         {
             FailureCode::ProviderExited
-        } else if lower.contains("timed out") || lower.contains("timeout") {
+        } else if lower.contains("timed out")
+            || lower.contains("timeout")
+            || lower.contains("deadline exceeded")
+        {
             FailureCode::ProviderTimeout
         } else if lower.contains("aborted") {
             FailureCode::ProviderRequestAborted
@@ -166,55 +169,68 @@ impl FailureDiagnostic {
         } else {
             FailureCode::ProviderTurnFailed
         };
-        let message = match code {
-            FailureCode::IncompleteToolCall => paseo_providers::PiToolRecovery::MESSAGE,
+        let sanitized = sanitize_error_detail(headline);
+        let message: String = match code {
+            FailureCode::IncompleteToolCall => paseo_providers::PiToolRecovery::MESSAGE.into(),
             // Preserve recognized upstream attribution using constants, never
-            // provider-controlled JSON, partial output, model names or headers.
+            // raw credentials, cookies, or partial assistant output.
             FailureCode::ProviderRateLimited
                 if lower.starts_with("ed api error (429):")
                     && lower.contains("gift_api_limited") =>
             {
-                "ed API error (429): gift_api_limited"
+                "ed API error (429): gift_api_limited".into()
             }
             FailureCode::ProviderPermissionDenied
                 if lower.starts_with("xc api error (403):")
                     && lower.contains("non_agent_workload_not_allowed") =>
             {
-                "xc API error (403): non_agent_workload_not_allowed"
+                "xc API error (403): non_agent_workload_not_allowed".into()
             }
             FailureCode::ProviderQuotaExhausted
                 if lower.starts_with("om api error (403): insufficient balance") =>
             {
-                "om API error (403): insufficient balance"
+                "om API error (403): insufficient balance".into()
             }
-            FailureCode::ProviderRateLimited => {
-                "Provider rejected the request because of an upstream rate limit (HTTP 429)"
-            }
-            FailureCode::ProviderPermissionDenied => "Provider denied the request (HTTP 403)",
-            FailureCode::ProviderQuotaExhausted => {
-                "Provider rejected the request because of insufficient quota or balance"
-            }
-            FailureCode::ProviderExited => "Provider process exited before completing the turn",
+            FailureCode::ProviderRateLimited => match &sanitized {
+                Some(detail) => format!("Provider rate limited (HTTP 429): {detail}"),
+                None => "Provider rejected the request because of an upstream rate limit (HTTP 429)".into(),
+            },
+            FailureCode::ProviderPermissionDenied => match &sanitized {
+                Some(detail) => format!("Provider denied the request (HTTP 403): {detail}"),
+                None => "Provider denied the request (HTTP 403)".into(),
+            },
+            FailureCode::ProviderQuotaExhausted => match &sanitized {
+                Some(detail) => format!("Provider quota or balance exhausted: {detail}"),
+                None => "Provider rejected the request because of insufficient quota or balance".into(),
+            },
+            FailureCode::ProviderExited => "Provider process exited before completing the turn".into(),
             FailureCode::ProviderProtocolError => {
-                "Provider emitted an invalid or unsupported protocol frame"
+                "Provider emitted an invalid or unsupported protocol frame".into()
             }
-            FailureCode::WorkerLivenessTimeout => "Worker timed out waiting for provider activity",
-            FailureCode::ProviderTimeout => "Provider request timed out",
-            FailureCode::ProviderRequestAborted => "Provider aborted the request",
+            FailureCode::WorkerLivenessTimeout => "Worker timed out waiting for provider activity".into(),
+            FailureCode::ProviderTimeout => match &sanitized {
+                Some(detail) => format!("Provider request timed out: {detail}"),
+                None => "Provider request timed out".into(),
+            },
+            FailureCode::ProviderRequestAborted => match &sanitized {
+                Some(detail) => format!("Provider aborted the request: {detail}"),
+                None => "Provider aborted the request".into(),
+            },
             FailureCode::ProviderStartupFailed => {
-                "Provider could not start or initialize the session"
+                "Provider could not start or initialize the session".into()
             }
-            FailureCode::ProviderIoError => "Provider process I/O failed",
+            FailureCode::ProviderIoError => "Provider process I/O failed".into(),
             FailureCode::ProviderStreamClosed => {
-                "Provider stream closed before completing the turn"
+                "Provider stream closed before completing the turn".into()
             }
-            FailureCode::ProviderEventCommitFailed => "Provider event could not be committed",
+            FailureCode::ProviderEventCommitFailed => "Provider event could not be committed".into(),
             FailureCode::ProviderPermissionOverflow => {
-                "Provider pending permission queue exceeded its limit"
+                "Provider pending permission queue exceeded its limit".into()
             }
-            FailureCode::ProviderTurnFailed => {
-                "Provider reported a failed turn; untrusted error text was omitted"
-            }
+            FailureCode::ProviderTurnFailed => match &sanitized {
+                Some(detail) => format!("Provider turn failed: {detail}"),
+                None => "Provider reported a failed turn".into(),
+            },
         };
         let exit_code = exit_code.filter(|_| code == FailureCode::ProviderExited);
         Self {
@@ -229,7 +245,7 @@ impl FailureDiagnostic {
                 .or(startup)
                 .unwrap_or_else(|| match exit_code {
                     Some(code) => format!("{message} (exit code {code})"),
-                    None => message.into(),
+                    None => message,
                 }),
             exit_code,
             recovery,
@@ -249,6 +265,181 @@ impl FailureDiagnostic {
         let code = serde_json::to_value(self.code).expect("static failure code");
         format!("[{}] {}", code.as_str().expect("string code"), self.message)
     }
+}
+
+const MAX_SANITIZED_ERROR_CHARS: usize = 280;
+
+/// Keep actionable upstream error messages visible while redacting credentials,
+/// auth headers, cookies, tokens, and API keys.
+fn sanitize_error_detail(raw: &str) -> Option<String> {
+    let collapsed = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>();
+    let tokens: Vec<&str> = collapsed.split_whitespace().collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::with_capacity(tokens.len());
+    let mut i = 0;
+    while i < tokens.len() {
+        let tok = tokens[i];
+        let trimmed = tok.trim_matches(|c: char| matches!(c, ',' | ';' | '"' | '\'' | '(' | ')'));
+        let lower = trimmed.to_ascii_lowercase();
+
+        // Redact header-style credentials including the header name so raw
+        // `Authorization:` / `Cookie:` / `X-Api-Key:` labels never persist.
+        if matches!(
+            lower.as_str(),
+            "authorization:"
+                | "proxy-authorization:"
+                | "cookie:"
+                | "set-cookie:"
+                | "x-api-key:"
+                | "api-key:"
+        ) {
+            out.push("[redacted-header]".into());
+            i += 1;
+            if i < tokens.len() {
+                let next_lower = tokens[i]
+                    .trim_matches(|c: char| matches!(c, ',' | ';' | '"' | '\''))
+                    .to_ascii_lowercase();
+                if matches!(next_lower.as_str(), "bearer" | "basic") && i + 1 < tokens.len() {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+
+        // Redact standalone `Bearer <token>` / `Basic <token>` pairs.
+        if matches!(lower.as_str(), "bearer" | "basic") && i + 1 < tokens.len() {
+            out.push(format!("{trimmed} [redacted]"));
+            i += 2;
+            continue;
+        }
+
+        // Redact `key=value` or `key:value` where key looks sensitive.
+        if let Some(redacted) = redact_kv_token(tok) {
+            out.push(redacted);
+            i += 1;
+            continue;
+        }
+
+        // Redact sensitive URL query params (`?token=...&key=...`).
+        if let Some(redacted) = redact_url_query(tok) {
+            out.push(redacted);
+            i += 1;
+            continue;
+        }
+
+        // Redact common API key prefixes.
+        if is_api_key_like(trimmed) {
+            out.push("[redacted]".into());
+            i += 1;
+            continue;
+        }
+
+        out.push(tok.to_owned());
+        i += 1;
+    }
+
+    let joined = out.join(" ");
+    let trimmed = joined.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.chars().count() <= MAX_SANITIZED_ERROR_CHARS {
+        Some(trimmed.to_owned())
+    } else {
+        let prefix: String = trimmed.chars().take(MAX_SANITIZED_ERROR_CHARS).collect();
+        Some(format!("{prefix}..."))
+    }
+}
+
+fn is_sensitive_key(key: &str) -> bool {
+    let lower = key
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-')
+        .to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "token"
+            | "api_key"
+            | "apikey"
+            | "api-key"
+            | "x-api-key"
+            | "access_token"
+            | "refresh_token"
+            | "secret"
+            | "client_secret"
+            | "password"
+            | "passwd"
+            | "cookie"
+            | "set-cookie"
+            | "credential"
+            | "credentials"
+            | "authorization"
+            | "proxy-authorization"
+            | "bearer"
+    )
+}
+
+fn redact_kv_token(tok: &str) -> Option<String> {
+    let sep = if let Some(idx) = tok.find('=') {
+        Some((idx, '='))
+    } else if let Some(idx) = tok.find(':') {
+        // Avoid treating `http://...` or `https://...` as a key:value secret.
+        if tok[idx..].starts_with("://") {
+            None
+        } else {
+            Some((idx, ':'))
+        }
+    } else {
+        None
+    }?;
+    let key = &tok[..sep.0];
+    if !is_sensitive_key(key) {
+        return None;
+    }
+    let suffix_punct = tok
+        .chars()
+        .rev()
+        .take_while(|c| matches!(c, ';' | ',' | ')' | ']'))
+        .collect::<String>();
+    let suffix: String = suffix_punct.chars().rev().collect();
+    if key.eq_ignore_ascii_case("authorization") || key.eq_ignore_ascii_case("proxy-authorization")
+    {
+        Some(format!("[redacted-header]{suffix}"))
+    } else {
+        Some(format!("{key}{}[redacted]{suffix}", sep.1))
+    }
+}
+
+fn redact_url_query(tok: &str) -> Option<String> {
+    let (base, query) = tok.split_once('?')?;
+    let mut changed = false;
+    let parts: Vec<String> = query
+        .split('&')
+        .map(|pair| {
+            if let Some((k, _)) = pair.split_once('=')
+                && is_sensitive_key(k)
+            {
+                changed = true;
+                format!("{k}=[redacted]")
+            } else {
+                pair.to_owned()
+            }
+        })
+        .collect();
+    changed.then(|| format!("{base}?{}", parts.join("&")))
+}
+
+fn is_api_key_like(tok: &str) -> bool {
+    let prefixes = ["sk-", "pk-", "rk-", "ghp_", "gho_", "ghu_", "xoxb-", "xoxp-", "AIza"];
+    prefixes
+        .iter()
+        .any(|p| tok.starts_with(p) && tok.len() >= p.len() + 8)
 }
 
 // Accept exactly the daemon-generated shape, then reconstruct it from a fixed
@@ -443,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn failure_classification_never_copies_untrusted_text_or_partial_output() {
+    fn failure_classification_preserves_safe_error_details_and_redacts_secrets() {
         for (raw, expected) in [
             (
                 "xc API error (403): permission_error secret",
@@ -462,7 +653,7 @@ mod tests {
                 FailureCode::ProviderPermissionDenied,
             ),
             (
-                "HTTP 429 Authorization: Bearer secret",
+                "HTTP 429 Authorization: Bearer secret-bearer-val",
                 FailureCode::ProviderRateLimited,
             ),
             (
@@ -474,11 +665,15 @@ mod tests {
                 FailureCode::ProviderTimeout,
             ),
             (
+                "provider turn idle deadline exceeded",
+                FailureCode::ProviderTimeout,
+            ),
+            (
                 "Request aborted cookie=secret",
                 FailureCode::ProviderRequestAborted,
             ),
             (
-                "unknown error secret (stopReason=error, partial=\"429 rate limit secret\")",
+                "upstream 502 bad gateway sk-1234567890abcdef (stopReason=error, partial=\"429 rate limit secret\")",
                 FailureCode::ProviderTurnFailed,
             ),
             (
@@ -493,11 +688,30 @@ mod tests {
                 &json!({"error":raw}),
             );
             assert_eq!(diagnostic.code, expected);
-            assert!(
-                !serde_json::to_string(&diagnostic)
-                    .unwrap()
-                    .contains("secret")
-            );
+            let serialized = serde_json::to_string(&diagnostic).unwrap();
+            assert!(!serialized.contains("secret-bearer-val"), "{serialized}");
+            assert!(!serialized.contains("sk-1234567890abcdef"), "{serialized}");
+            assert!(!serialized.contains("Authorization:"), "{serialized}");
+            assert!(!serialized.contains("429 rate limit secret"), "{serialized}");
         }
+
+        let turn_failed = FailureDiagnostic::from_terminal(
+            "agent",
+            "codex",
+            Some("turn"),
+            &json!({"error": "upstream 502 bad gateway: response_incomplete"}),
+        );
+        assert_eq!(turn_failed.code, FailureCode::ProviderTurnFailed);
+        assert!(turn_failed.message.contains("upstream 502 bad gateway: response_incomplete"));
+        assert!(!turn_failed.message.contains("untrusted error text was omitted"));
+
+        let idle_timeout = FailureDiagnostic::from_terminal(
+            "agent",
+            "codex",
+            Some("turn"),
+            &json!({"error": "provider turn idle deadline exceeded"}),
+        );
+        assert_eq!(idle_timeout.code, FailureCode::ProviderTimeout);
+        assert!(idle_timeout.message.contains("provider turn idle deadline exceeded"));
     }
 }

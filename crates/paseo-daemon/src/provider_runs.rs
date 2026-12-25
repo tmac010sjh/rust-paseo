@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -55,6 +55,10 @@ const MAX_ACTIVE_RUN_CLOSE: Duration = Duration::from_secs(10);
 /// A genuinely silent provider run must fail before the outer worker's 480s
 /// no-log watchdog fires, leaving room to publish diagnostics and reap it.
 const PROVIDER_TOOL_IDLE_TIMEOUT: Duration = Duration::from_secs(450);
+/// Keep idle Codex app-server processes warm across turns to avoid ~3s cold
+/// starts and full thread/resume replay on every user message.
+const WARM_CODEX_IDLE_TTL: Duration = Duration::from_secs(600);
+const MAX_WARM_CODEX_SESSIONS: usize = 8;
 const MAX_IMAGES_PER_MESSAGE: usize = 8;
 pub(crate) const MAX_MESSAGE_TEXT_BYTES: usize = 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -441,6 +445,55 @@ impl Drop for ProcessPermit {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct WarmCodexKey {
+    cwd: String,
+    model: Option<String>,
+    effort: Option<String>,
+    mode_id: Option<String>,
+    native_id: Option<String>,
+    env: BTreeMap<String, String>,
+}
+
+impl WarmCodexKey {
+    fn from_record(record: &AgentRecord, agent_env: &BTreeMap<String, String>) -> Self {
+        let native_id = record
+            .extra
+            .get("providerResume")
+            .and_then(|v| v.get("native_id"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        Self {
+            cwd: record.cwd.clone(),
+            model: record
+                .extra
+                .get("model")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            effort: record
+                .extra
+                .get("thinkingOptionId")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            mode_id: record
+                .extra
+                .get("modeId")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            native_id,
+            env: agent_env.clone(),
+        }
+    }
+}
+
+struct WarmCodexSession {
+    key: WarmCodexKey,
+    handle: SessionHandle,
+    persistence: Option<Value>,
+    parked_at: Instant,
+    generation: u64,
+}
+
 struct ProviderRunsInner {
     storage: Storage,
     timeline: Arc<DurableTimeline>,
@@ -451,6 +504,8 @@ struct ProviderRunsInner {
     admission: Arc<AdmissionLedger>,
     startup_processes: Arc<Semaphore>,
     active: ShardedIndex<String, ActiveRun>,
+    warm_codex: Mutex<BTreeMap<String, WarmCodexSession>>,
+    warm_codex_gen: AtomicU64,
     pub(crate) queues: Arc<DurableQueue>,
     shutting_down: AtomicBool,
     startup_log: std::sync::OnceLock<crate::lifecycle::log_worker::LogHandle>,
@@ -507,6 +562,8 @@ impl ProviderRuns {
                 supervisor,
                 config,
                 active: ShardedIndex::new(32),
+                warm_codex: Mutex::new(BTreeMap::new()),
+                warm_codex_gen: AtomicU64::new(1),
                 shutting_down: AtomicBool::new(false),
                 startup_log: std::sync::OnceLock::new(),
                 metrics: std::sync::OnceLock::new(),
@@ -1281,6 +1338,7 @@ impl ProviderRuns {
         self.signal_stop(id).await;
         let held = self.inner.queues.hold(id, true).await;
         let stopped = self.stop_active(id).await;
+        self.evict_warm_codex(id).await;
         stopped.and(held)
     }
 
@@ -1292,6 +1350,7 @@ impl ProviderRuns {
         self.signal_stop(id).await;
         let held = self.inner.queues.hold(id, true).await;
         let stopped = self.stop_active_traced(id, Some(trace)).await;
+        self.evict_warm_codex(id).await;
         stopped.and(held)
     }
 
@@ -1379,6 +1438,161 @@ impl ProviderRuns {
             }
         }
         while tasks.join_next().await.is_some() {}
+        self.close_all_warm_codex().await;
+    }
+
+    pub(super) async fn evict_warm_codex(&self, id: &str) {
+        let removed = self.inner.warm_codex.lock().await.remove(id);
+        if let Some(mut session) = removed {
+            let _ = session.handle.close().await;
+        }
+    }
+
+    async fn close_all_warm_codex(&self) {
+        let sessions: Vec<WarmCodexSession> = {
+            let mut map = self.inner.warm_codex.lock().await;
+            std::mem::take(&mut *map).into_values().collect()
+        };
+        let mut tasks = tokio::task::JoinSet::new();
+        for mut session in sessions {
+            tasks.spawn(async move {
+                let _ = session.handle.close().await;
+            });
+        }
+        while tasks.join_next().await.is_some() {}
+    }
+
+    async fn take_warm_codex(
+        &self,
+        record: &AgentRecord,
+        agent_env: &BTreeMap<String, String>,
+    ) -> Option<PreparedCodec> {
+        let pending_rewind = self
+            .inner
+            .storage
+            .timelines
+            .control(&record.id)
+            .await
+            .ok()
+            .and_then(|c| c.rewind)
+            .is_some();
+        let mut candidate = self.inner.warm_codex.lock().await.remove(&record.id)?;
+        let expected = WarmCodexKey::from_record(record, agent_env);
+        let reusable = !pending_rewind
+            && !self.inner.shutting_down.load(Ordering::Acquire)
+            && candidate.parked_at.elapsed() < WARM_CODEX_IDLE_TTL
+            && candidate.key == expected
+            && !candidate.handle.events.is_closed()
+            && matches!(
+                candidate.handle.events.try_recv(),
+                Err(mpsc::error::TryRecvError::Empty)
+            );
+        if reusable {
+            Some(PreparedCodec {
+                handle: candidate.handle,
+                persistence: candidate.persistence,
+            })
+        } else {
+            let _ = candidate.handle.close().await;
+            None
+        }
+    }
+
+    async fn park_warm_codex(&self, agent_id: &str, mut handle: SessionHandle) -> bool {
+        if self.inner.shutting_down.load(Ordering::Acquire) || handle.events.is_closed() {
+            let _ = handle.close().await;
+            return false;
+        }
+        if !matches!(
+            handle.events.try_recv(),
+            Err(mpsc::error::TryRecvError::Empty)
+        ) {
+            let _ = handle.close().await;
+            return false;
+        }
+        let Some(record) = self.inner.storage.agents.get(agent_id) else {
+            let _ = handle.close().await;
+            return false;
+        };
+        if record.archived_at.is_some() || record.provider != "codex" {
+            let _ = handle.close().await;
+            return false;
+        }
+        let agent_env: BTreeMap<String, String> = record
+            .extra
+            .get("env")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let key = WarmCodexKey::from_record(&record, &agent_env);
+        let persistence = handle
+            .latest_persistence()
+            .and_then(|h| serde_json::to_value(h).ok())
+            .or_else(|| record.extra.get("providerResume").cloned());
+        let cap = self.inner.config.max_processes.min(MAX_WARM_CODEX_SESSIONS);
+        let generation = self.inner.warm_codex_gen.fetch_add(1, Ordering::AcqRel);
+        let mut evicted: Vec<SessionHandle> = Vec::new();
+        {
+            let mut map = self.inner.warm_codex.lock().await;
+            if self.inner.shutting_down.load(Ordering::Acquire) {
+                drop(map);
+                let _ = handle.close().await;
+                return false;
+            }
+            if let Some(prev) = map.remove(agent_id) {
+                evicted.push(prev.handle);
+            }
+            let now = Instant::now();
+            let expired_ids: Vec<String> = map
+                .iter()
+                .filter(|(_, s)| now.saturating_duration_since(s.parked_at) >= WARM_CODEX_IDLE_TTL)
+                .map(|(k, _)| k.clone())
+                .collect();
+            for id in expired_ids {
+                if let Some(s) = map.remove(&id) {
+                    evicted.push(s.handle);
+                }
+            }
+            while map.len() >= cap {
+                let oldest = map
+                    .iter()
+                    .min_by_key(|(_, s)| s.parked_at)
+                    .map(|(k, _)| k.clone());
+                let Some(oldest_id) = oldest else { break };
+                if let Some(s) = map.remove(&oldest_id) {
+                    evicted.push(s.handle);
+                }
+            }
+            map.insert(
+                agent_id.to_owned(),
+                WarmCodexSession {
+                    key,
+                    handle,
+                    persistence,
+                    parked_at: now,
+                    generation,
+                },
+            );
+        }
+        for mut old in evicted {
+            let _ = old.close().await;
+        }
+        let runs = self.clone();
+        let agent_key = agent_id.to_owned();
+        tokio::spawn(async move {
+            tokio::time::sleep(WARM_CODEX_IDLE_TTL).await;
+            let expired = {
+                let mut map = runs.inner.warm_codex.lock().await;
+                if map.get(&agent_key).is_some_and(|s| s.generation == generation) {
+                    map.remove(&agent_key)
+                } else {
+                    None
+                }
+            };
+            if let Some(mut session) = expired {
+                let _ = session.handle.close().await;
+            }
+        });
+        true
     }
 
     async fn prepare(&self, record: &AgentRecord) -> Result<PreparedTarget> {
@@ -1714,6 +1928,16 @@ impl ProviderRuns {
             .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
         let kind = ProviderKind::try_from(record.provider.as_str())
             .map_err(|_| DispatchError::invalid("Unsupported provider"))?;
+        if kind == ProviderKind::Codex {
+            if let Some(warm) = self.take_warm_codex(record, &agent_env).await {
+                return Ok(warm);
+            }
+        }
+        // When max_processes is tight, evict any unrelated warm Codex process
+        // before spawning a new one so we stay within the configured process cap.
+        if self.inner.config.max_processes <= 1 {
+            self.close_all_warm_codex().await;
+        }
         let binary = match kind {
             ProviderKind::Claude => &self.inner.config.claude,
             ProviderKind::Codex => &self.inner.config.codex,
@@ -2126,7 +2350,21 @@ async fn drive(
         }
     }
     run.pending_permissions.lock().await.clear();
-    let cleanup = provider.close().await;
+    let keep_warm_codex = run.provider_name == "codex"
+        && !*stopped.borrow()
+        && !run.runs.inner.shutting_down.load(Ordering::Acquire)
+        && terminal["type"] == "turn_completed";
+    let cleanup = if keep_warm_codex {
+        match provider {
+            RunningProvider::Codec(handle) => {
+                let _ = run.runs.park_warm_codex(&run.agent_id, handle).await;
+                Ok(())
+            }
+            mut other => other.close().await,
+        }
+    } else {
+        provider.close().await
+    };
     if *stopped.borrow() {
         // Stop signals precede queue persistence. If the driver wins that race,
         // settle only its own turn instead of reporting a synthetic EOF failure.

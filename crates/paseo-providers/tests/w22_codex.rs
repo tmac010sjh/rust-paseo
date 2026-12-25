@@ -74,7 +74,11 @@ fn optional_turn_context_is_bounded_by_the_live_turn_and_explicit_ids() {
                 .is_empty()
         );
     }
-    assert!(codec.on_frame(json!({"method":"error","params":{"threadId":"thread","willRetry":true,"error":{"message":"retrying"}}})).unwrap().is_empty());
+    let retry = codec.on_frame(json!({"method":"error","params":{"threadId":"thread","willRetry":true,"error":{"message":"retrying"}}})).unwrap();
+    assert!(matches!(
+        retry.as_slice(),
+        [Action::Emit(ProviderEvent::ThinkingDelta { turn_id, text, .. })] if turn_id == "local" && text.contains("retrying")
+    ));
     let actions = codec.on_frame(json!({"method":"error","params":{"threadId":"thread","willRetry":false,"error":{"message":"failed without turnId"}}})).unwrap();
     assert!(
         matches!(actions.as_slice(), [Action::Emit(ProviderEvent::TurnFinished { turn_id, outcome: TurnOutcome::Failed { message } })] if turn_id == "local" && message == "failed without turnId")

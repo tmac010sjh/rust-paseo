@@ -1599,3 +1599,116 @@ async fn full_admission_queue_rejects_with_retryable_conflict_until_capacity_ret
     assert_eq!(drained["total_cancelled"], queue_limit);
     fixture.dispatcher.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn warm_codex_process_is_reused_across_turns_and_evicted_on_cancel() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let codex_bin = home.path().join("codex-peer");
+    std::fs::write(&codex_bin, include_bytes!("../tests/fixtures/provider_peer.py")).unwrap();
+    std::fs::set_permissions(&codex_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let peer_log = home.path().join("peer.jsonl");
+    let config = ProviderLaunchConfig {
+        codex: codex_bin,
+        startup_timeout: Duration::from_secs(5),
+        shutdown_timeout: Duration::from_millis(200),
+        env: [(
+            "DAEMON_PEER_LOG".into(),
+            peer_log.to_string_lossy().into_owned(),
+        )]
+        .into(),
+        ..ProviderLaunchConfig::default()
+    };
+    let dispatcher = SessionDispatcher::open_with_providers(home.path(), config)
+        .await
+        .unwrap();
+    let agent_id = uuid::Uuid::new_v4().to_string();
+    let created = dispatcher
+        .dispatch(json!({
+            "type": "agent.create.request",
+            "requestId": "create-codex",
+            "agentId": agent_id,
+            "config": {"provider": "codex", "cwd": cwd.path()}
+        }))
+        .await;
+    assert_eq!(created["type"], "agent.create.response", "{created}");
+
+    let spawn_count = || -> usize {
+        std::fs::read_to_string(&peer_log)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains("\"kind\": \"spawn\""))
+            .count()
+    };
+
+    for idx in 1..=2 {
+        let sent = dispatcher
+            .dispatch(json!({
+                "type": "send_agent_message_request",
+                "requestId": format!("send-{idx}"),
+                "agentId": agent_id,
+                "messageId": format!("msg-{idx}"),
+                "text": format!("turn {idx}")
+            }))
+            .await;
+        assert_eq!(sent["payload"]["accepted"], true, "{sent}");
+        timeout(Duration::from_secs(5), async {
+            loop {
+                let fetched = dispatcher
+                    .dispatch(json!({
+                        "type": "fetch_agent_request",
+                        "requestId": "fetch",
+                        "agentId": agent_id
+                    }))
+                    .await;
+                if fetched["payload"]["agent"]["status"] == "idle" {
+                    break;
+                }
+                sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await
+        .expect("codex turn should settle to idle");
+    }
+    assert_eq!(
+        spawn_count(),
+        1,
+        "second Codex turn must reuse the warm app-server process"
+    );
+
+    dispatcher.provider_runs().cancel(&agent_id).await.unwrap();
+    let sent3 = dispatcher
+        .dispatch(json!({
+            "type": "send_agent_message_request",
+            "requestId": "send-3",
+            "agentId": agent_id,
+            "messageId": "msg-3",
+            "text": "turn 3 after cancel"
+        }))
+        .await;
+    assert_eq!(sent3["payload"]["accepted"], true, "{sent3}");
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let fetched = dispatcher
+                .dispatch(json!({
+                    "type": "fetch_agent_request",
+                    "requestId": "fetch",
+                    "agentId": agent_id
+                }))
+                .await;
+            if fetched["payload"]["agent"]["status"] == "idle" {
+                break;
+            }
+            sleep(Duration::from_millis(15)).await;
+        }
+    })
+    .await
+    .expect("codex turn after cancel should settle to idle");
+    assert_eq!(
+        spawn_count(),
+        2,
+        "cancel must evict the warm Codex process before the next turn"
+    );
+
+    dispatcher.shutdown().await;
+}

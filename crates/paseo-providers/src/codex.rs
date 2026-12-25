@@ -486,6 +486,7 @@ impl CodexCodec {
                     "commandExecution" => "CodexBash",
                     "fileChange" => "CodexFileChange",
                     "mcpToolCall" => "mcp",
+                    "webSearch" => "web_search",
                     _ => return Ok(vec![]),
                 };
                 let Some(id) = nonempty(item.get("id")) else {
@@ -505,42 +506,77 @@ impl CodexCodec {
                     input: item.clone(),
                 }
             }
-            "item/completed" if params["item"]["type"] == "agentMessage" => {
+            "item/completed" => {
                 let item = &params["item"];
-                let (Some(id), Some(text)) = (nonempty(item.get("id")), item["text"].as_str())
-                else {
-                    return Ok(self.fail("Codex completed message missing ID/text"));
-                };
-                let turn = self.turn.as_mut().unwrap();
-                if !turn.text.contains_key(id)
-                    && turn.text.len()
-                        >= self.spec.as_ref().unwrap().queue_capacity.saturating_mul(4)
-                {
-                    return Ok(self.fail("Codex message state overflow"));
-                }
-                let previous = turn.text.entry(id.into()).or_default();
-                let Some(suffix) = text.strip_prefix(previous.as_str()) else {
-                    if previous.starts_with(text) {
-                        return Ok(vec![]);
+                match item["type"].as_str().unwrap_or("") {
+                    "agentMessage" => {
+                        let (Some(id), Some(text)) = (nonempty(item.get("id")), item["text"].as_str())
+                        else {
+                            return Ok(self.fail("Codex completed message missing ID/text"));
+                        };
+                        let turn = self.turn.as_mut().unwrap();
+                        if !turn.text.contains_key(id)
+                            && turn.text.len()
+                                >= self.spec.as_ref().unwrap().queue_capacity.saturating_mul(4)
+                        {
+                            return Ok(self.fail("Codex message state overflow"));
+                        }
+                        let previous = turn.text.entry(id.into()).or_default();
+                        let Some(suffix) = text.strip_prefix(previous.as_str()) else {
+                            if previous.starts_with(text) {
+                                return Ok(vec![]);
+                            }
+                            return Ok(self.fail("Codex completed message conflicts with streamed content"));
+                        };
+                        let suffix = suffix.to_owned();
+                        turn.bytes = turn.bytes.saturating_add(suffix.len());
+                        if turn.bytes > self.spec.as_ref().unwrap().max_frame_bytes {
+                            return Ok(self.fail("Codex turn content exceeds state limit"));
+                        }
+                        *previous = text.into();
+                        if suffix.is_empty() {
+                            return Ok(vec![]);
+                        }
+                        Event::TextDelta {
+                            turn_id: local,
+                            message_id: Some(id.into()),
+                            text: suffix,
+                        }
                     }
-                    return Ok(self.fail("Codex completed message conflicts with streamed content"));
-                };
-                let suffix = suffix.to_owned();
-                turn.bytes = turn.bytes.saturating_add(suffix.len());
-                if turn.bytes > self.spec.as_ref().unwrap().max_frame_bytes {
-                    return Ok(self.fail("Codex turn content exceeds state limit"));
-                }
-                *previous = text.into();
-                if suffix.is_empty() {
-                    return Ok(vec![]);
-                }
-                Event::TextDelta {
-                    turn_id: local,
-                    message_id: Some(id.into()),
-                    text: suffix,
+                    "commandExecution" | "fileChange" | "mcpToolCall" | "webSearch" => {
+                        let Some(id) = nonempty(item.get("id")) else {
+                            return Ok(vec![]);
+                        };
+                        let is_error = matches!(
+                            item["status"].as_str(),
+                            Some("failed" | "declined" | "canceled")
+                        ) || item["exitCode"].as_i64().is_some_and(|code| code != 0)
+                            || item.get("error").is_some_and(|e| !e.is_null());
+                        Event::ToolResult {
+                            turn_id: local,
+                            tool_id: id.into(),
+                            result: codex_tool_result(item),
+                            is_error,
+                        }
+                    }
+                    _ => return Ok(vec![]),
                 }
             }
-            "error" if params["willRetry"] != true => {
+            "error" if params["willRetry"] == true => {
+                let raw = params["error"]["message"]
+                    .as_str()
+                    .unwrap_or("reconnecting")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let detail = truncate_utf8(&raw, 200);
+                Event::ThinkingDelta {
+                    turn_id: local,
+                    message_id: None,
+                    text: format!("[Codex retrying: {detail}]\n"),
+                }
+            }
+            "error" => {
                 return Ok(self.finish(TurnOutcome::Failed {
                     message: params["error"]["message"]
                         .as_str()
@@ -588,6 +624,30 @@ fn nonempty(value: Option<&Value>) -> Option<&str> {
     value
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty() && s.len() <= 1024)
+}
+const MAX_CODEX_TOOL_OUTPUT_BYTES: usize = 32 * 1024;
+fn truncate_utf8(text: &str, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text.to_owned();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &text[..end])
+}
+fn codex_tool_result(item: &Value) -> Value {
+    let mut out = item.clone();
+    if let Some(obj) = out.as_object_mut()
+        && let Some(agg) = obj
+            .get("aggregatedOutput")
+            .and_then(Value::as_str)
+            .filter(|s| s.len() > MAX_CODEX_TOOL_OUTPUT_BYTES)
+    {
+        let truncated = truncate_utf8(agg, MAX_CODEX_TOOL_OUTPUT_BYTES);
+        obj.insert("aggregatedOutput".into(), Value::String(truncated));
+    }
+    out
 }
 impl Codec for CodexCodec {
     fn configure(&self, spec: &mut SessionSpec) -> Result<()> {
@@ -940,5 +1000,91 @@ mod provider_model_tests {
         );
         let done = codec.on_frame(json!({"method": "turn/completed", "params": {"threadId": "th-c", "turn": {"id": "nt-cmp", "status": "completed"}}})).unwrap();
         assert!(done.iter().any(|a| matches!(a, Action::Emit(Event::TurnFinished { turn_id, outcome: TurnOutcome::Completed }) if turn_id == "t2")));
+    }
+
+    #[test]
+    fn emits_tool_result_on_completed_tool_items_and_retry_notice() {
+        let mut codec = CodexCodec::new();
+        let spec = SessionSpec::new(
+            ProviderKind::Codex,
+            PathBuf::from("codex"),
+            PathBuf::from("/tmp"),
+        );
+        let _ = codec.start(&spec).unwrap();
+        let _ = codec.on_frame(json!({"id": 1, "result": {}})).unwrap();
+        let _ = codec
+            .on_frame(json!({"id": 2, "result": {"thread": {"id": "th-r"}}}))
+            .unwrap();
+        let _ = codec
+            .on_command(Command::Send {
+                turn_id: "t-r".into(),
+                text: "run".into(),
+            })
+            .unwrap();
+        let _ = codec
+            .on_frame(json!({"id": 3, "result": {"turn": {"id": "nt-r"}}}))
+            .unwrap();
+
+        let retry = codec
+            .on_frame(json!({
+                "method": "error",
+                "params": {
+                    "threadId": "th-r",
+                    "turnId": "nt-r",
+                    "willRetry": true,
+                    "error": {"message": "stream disconnected, retrying"}
+                }
+            }))
+            .unwrap();
+        assert!(matches!(
+            retry.as_slice(),
+            [Action::Emit(Event::ThinkingDelta { turn_id, text, .. })]
+                if turn_id == "t-r" && text.contains("stream disconnected, retrying")
+        ));
+        assert_eq!(codec.state(), CodexState::Running);
+
+        let completed = codec
+            .on_frame(json!({
+                "method": "item/completed",
+                "params": {
+                    "threadId": "th-r",
+                    "turnId": "nt-r",
+                    "item": {
+                        "type": "commandExecution",
+                        "id": "exec-1",
+                        "status": "completed",
+                        "exitCode": 0,
+                        "aggregatedOutput": "ok\n"
+                    }
+                }
+            }))
+            .unwrap();
+        assert!(matches!(
+            completed.as_slice(),
+            [Action::Emit(Event::ToolResult { turn_id, tool_id, is_error: false, result })]
+                if turn_id == "t-r" && tool_id == "exec-1" && result["aggregatedOutput"] == "ok\n"
+        ));
+
+        let failed = codec
+            .on_frame(json!({
+                "method": "item/completed",
+                "params": {
+                    "threadId": "th-r",
+                    "turnId": "nt-r",
+                    "item": {
+                        "type": "commandExecution",
+                        "id": "exec-2",
+                        "status": "failed",
+                        "exitCode": 127,
+                        "aggregatedOutput": "rg: not found\n"
+                    }
+                }
+            }))
+            .unwrap();
+        assert!(matches!(
+            failed.as_slice(),
+            [Action::Emit(Event::ToolResult { turn_id, tool_id, is_error: true, .. })]
+                if turn_id == "t-r" && tool_id == "exec-2"
+        ));
     }
 }

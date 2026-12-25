@@ -100,7 +100,7 @@ impl SessionSpec {
             handshake_timeout: Duration::from_secs(2),
             shutdown_timeout: Duration::from_secs(2),
             request_timeout: Duration::from_secs(15),
-            turn_idle_timeout: Duration::from_secs(300),
+            turn_idle_timeout: Duration::from_secs(420),
             supervisor: None,
         }
     }

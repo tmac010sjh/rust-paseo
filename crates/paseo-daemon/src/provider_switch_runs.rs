@@ -333,6 +333,7 @@ impl ProviderRuns {
     }
 
     pub(super) async fn run_queued_switch(&self, id: &str, turn: &QueuedTurn) -> Result<()> {
+        self.evict_warm_codex(id).await;
         self.inner.timeline.reconcile_provider_switch(id).await?;
         let source = self
             .inner
