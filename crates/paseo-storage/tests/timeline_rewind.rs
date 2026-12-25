@@ -432,6 +432,12 @@ async fn oversized_prompt_index_and_source_row_fail_without_an_open_rewind_or_hi
     let path = home.path().join(format!("{AGENT}.jsonl"));
     let mut file = std::fs::File::create(&path).unwrap();
     for seq in 1..=8193 {
+        if seq == 8193 {
+            // The prompt index fills before the combined hot and cold projection.
+            let intent = store.begin_rewind(AGENT, "at-limit", "m-1").await.unwrap();
+            assert_eq!(intent.target_seq, 1);
+            store.abandon_rewind(AGENT, &intent.id).await.unwrap();
+        }
         writeln!(
             file,
             "{}",
@@ -442,12 +448,14 @@ async fn oversized_prompt_index_and_source_row_fail_without_an_open_rewind_or_hi
     }
     drop(file);
     let before = std::fs::read(&path).unwrap();
-    assert!(matches!(
-        store.begin_rewind(AGENT, "too-large", "m-1").await,
-        Err(StorageError::Invalid(
-            "Timeline projection exceeds working-set budget"
-        ))
-    ));
+    let result = store.begin_rewind(AGENT, "too-large", "m-1").await;
+    assert!(
+        matches!(
+            result,
+            Err(StorageError::Invalid("rewind prompt index exceeds budget"))
+        ),
+        "unexpected rewind result {result:?}"
+    );
     assert!(store.control(AGENT).await.unwrap().rewind.is_none());
     assert_eq!(std::fs::read(&path).unwrap(), before);
     // A long unfinished row hits the bound even without a trailing newline.
