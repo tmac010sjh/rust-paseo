@@ -17,12 +17,13 @@
 </p>
 
 <p>
+  <a href="#quick-start">Quick Start</a> &nbsp;·&nbsp;
+  <a href="docs/USAGE.md"><strong>Usage Guide</strong></a> &nbsp;·&nbsp;
   <a href="#why-rust-paseo">Why rust-paseo</a> &nbsp;·&nbsp;
   <a href="#benchmarks">Benchmarks</a> &nbsp;·&nbsp;
   <a href="#compatibility--providers">Compatibility</a> &nbsp;·&nbsp;
   <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
-  <a href="#installation">Installation</a> &nbsp;·&nbsp;
-  <a href="#quick-start">Quick Start</a>
+  <a href="#installation">Installation</a>
 </p>
 
 </div>
@@ -112,7 +113,8 @@ Measured across **3 × 300-second serial formal comparison rounds** on a 4-core 
 | **Hosted Web UI (`app.paseo.sh`)** | ✅ | Supports `paseo.bearer` subprotocol, direct WS, and Noise E2EE relay pairing |
 | **Noise E2EE Relay** | ✅ | Byte-compatible Noise NK handshake, protected records, and `binaryCiphertext` wire frames |
 | **On-Disk `~/.paseo` Layout** | ✅ | Atomic read/write for `config.json`, `daemon-keypair.json`, `local-credential`, projects, workspaces, and durable agent timelines |
-| **CLI Surface** | ✅ | Drop-in `run`, `ls`, `logs`, `inspect`, `send`, `stop`, `archive`, `project`, `workspace`, `daemon`, `status`, `host`, `import` (`--json`, `--tail`, `--home`, `--host`) |
+| **CLI Surface** | ✅ | Drop-in `onboard`, `doctor`, `run`, `ls`, `logs`, `inspect`, `send`, `stop`, `archive`, `project`, `workspace`, `daemon` (`start`/`stop`/`restart`/`set-password`/`status`), `status`, `host`, `import`, `agent` (`--json`, `-o table\|json\|yaml`, `--tail`, `--home`, `--host`) |
+| **Rust Client SDK** | ✅ | Standalone Tokio client at [`sdk/rust/`](sdk/rust/README.md) with managed directory subscriptions & automatic reconnect |
 
 ### Built-in Agent Providers
 
@@ -198,31 +200,20 @@ tar -xzf rust-paseo-linux-x86_64.tar.gz
 
 ### Local Deployment and Rollback
 
-下载成品后，使用受验证的部署事务维护 CLI 与 systemd 共用的 `current/rust-paseo` 入口。`install.sh` 同时安装 `deploy.py` 到 `/usr/local/libexec/rust-paseo-release/`；也可以直接执行源码中的脚本。GitHub 发布定时器仍只上传附件，不自动重启任何 daemon。
+For production-style local installations where both the CLI and a `systemd` service share a stable `current/rust-paseo` entrypoint, use the transactional deployer [`scripts/release/deploy.py`](scripts/release/deploy.py):
 
 ```bash
-# root、sha、archive、checksum 由本次目标部署与 SHA256SUMS 明确提供。
+# Install a downloaded release tarball (verifies SHA256, BUILD.txt, ELF arch/interpreter, and startup)
 python3 scripts/release/deploy.py --root "$root" install \
   --archive "$archive" --sha256 "$checksum" --commit "$sha"
 python3 scripts/release/deploy.py --root "$root" inspect
 python3 scripts/release/deploy.py --root "$root" prune --keep 2
 python3 scripts/release/deploy.py --root "$root" rollback
-# 需要重启时，给 install/rollback 追加 --service <unit.service> --home <daemon-home>；
-# 用户服务再追加 --user。调用方需具有操作该目标服务和部署目录的权限。
+# Append --service <unit.service> --home <daemon-home> (and --user for user units)
+# to restart a systemd daemon transactionally with automatic rollback on failure.
 ```
 
-部署器先核对 SHA256、包元数据、ELF 架构、解释器和真实启动，再切换入口并按显式请求重启服务。`current -> entry/` 保持稳定，只有二进制通过原子替换更新；清理保护当前和上一版本，失败时恢复已验证入口并重启旧 daemon。迁移旧版本符号链接时保留原目录。操作与文件状态记录在目标根的 `deploy.jsonl`。现有 systemd `ExecStart` 应指向同一个根的 `current/rust-paseo --home <daemon-home> daemon start --foreground ...`。
-
-隔离回归（不操作现有服务，也不调用外部模型）：
-
-```bash
-python3 -m unittest discover -s scripts/tests -p 'test_release_deploy.py' -v
-# --binary 必须显式指定本次隔离构建的二进制；临时 systemd 测试需 sudo -n。
-python3 scripts/tests/test_release_deploy_live.py --binary "$CARGO_TARGET_DIR/release/rust-paseo" \
-  --report target/release-deploy-live.json
-```
-
-事故取证、已知限制和验收记录见 [bug-20261216-c13249](docs/validation/bug-20261216-c13249.md)，行为契约见 [发布 PRD](docs/prd/rust-paseo-release.md)。
+`current -> entry/` stays stable while `entry/rust-paseo` is atomically swapped; every transaction is audited in `<root>/deploy.jsonl`. See [Daemon Lifecycle & Operations](docs/USAGE.md#4-daemon-lifecycle--operations) for full `systemd` setup and isolated deployment regression tests.
 
 ### Build from Source
 
@@ -239,23 +230,70 @@ cargo build --locked --release -p paseo-cli --bin rust-paseo
 
 ## Quick Start
 
-Start an isolated preview daemon without touching an existing `~/.paseo` or default port `6767`:
+> **Looking for the complete manual?** Read the **[Detailed Usage Guide (`docs/USAGE.md`)](docs/USAGE.md)** ([简体中文详细文档](docs/USAGE.zh-CN.md)) for full CLI reference, `onboard` & Noise E2EE pairing, `config.json`, authentication & passwords, Git worktree workflows, `systemd` deployment, environment variables, `doctor` diagnostics, and the Rust SDK.
+
+### 1. Start an Isolated Daemon (Preview Without Touching `~/.paseo`)
+
+Use `onboard` to initialize an isolated home directory, configure `config.json`, and start the daemon on a separate loopback port (`6768`, leaving any existing `~/.paseo` on `6767` untouched):
 
 ```bash
-# Terminal 1: start foreground daemon in an isolated home directory
-rust-paseo --home /tmp/paseo-dev daemon start --foreground --listen 127.0.0.1:6768
+# Local-only preview (no external relay)
+rust-paseo onboard --home /tmp/paseo-dev --listen 127.0.0.1:6768 --no-relay
 
-# Terminal 2: inspect status, agents, and logs
-rust-paseo --home /tmp/paseo-dev status
-rust-paseo --home /tmp/paseo-dev ls
-rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
+# Or enable Noise E2EE relay pairing for app.paseo.sh (prints pairing URL & QR code)
+# rust-paseo onboard --home /tmp/paseo-dev --listen 127.0.0.1:6768 --relay
 ```
 
-### Safe Drop-In Migration
+Prefer running the daemon in the foreground in a dedicated terminal?
 
-1. Back up your existing `~/.paseo` directory (or snapshot it to a temporary `--home`).
+```bash
+rust-paseo --home /tmp/paseo-dev daemon start --foreground --listen 127.0.0.1:6768
+```
+
+### 2. Verify Status & Run Diagnostics
+
+```bash
+rust-paseo --home /tmp/paseo-dev status
+rust-paseo --home /tmp/paseo-dev doctor
+```
+
+### 3. Register a Project & Drive an Agent
+
+```bash
+# Register a repository and launch a detached agent (providers: pi, claude, codex, antigravity/agy)
+rust-paseo --home /tmp/paseo-dev project create /path/to/your/repo
+AGENT_ID=$(rust-paseo --home /tmp/paseo-dev run "Summarize this repository structure" \
+  --provider pi \
+  --cwd /path/to/your/repo \
+  --no-wait -q)
+
+# Inspect status, stream timeline logs, send a follow-up, then stop & archive
+rust-paseo --home /tmp/paseo-dev ls
+rust-paseo --home /tmp/paseo-dev inspect "$AGENT_ID"
+rust-paseo --home /tmp/paseo-dev logs "$AGENT_ID" --tail 20
+rust-paseo --home /tmp/paseo-dev send "$AGENT_ID" "Now list the main entrypoints"
+rust-paseo --home /tmp/paseo-dev stop "$AGENT_ID"
+rust-paseo --home /tmp/paseo-dev archive "$AGENT_ID"
+
+# Shut down the preview daemon when finished
+rust-paseo --home /tmp/paseo-dev daemon stop
+```
+
+### 4. Safe Drop-In Migration from Node Paseo
+
+1. Back up your existing `~/.paseo` directory (`cp -a ~/.paseo ~/.paseo.backup`).
 2. Validate your providers and `app.paseo.sh` pairing against an isolated port (`--home /tmp/paseo-preview --listen 127.0.0.1:6768`) before cutting over.
-3. Stop the Node Paseo daemon and point `rust-paseo daemon start` at `~/.paseo`—existing `daemon-keypair.json`, `local-credential`, projects, workspaces, and agent histories remain intact.
+3. Stop the Node Paseo daemon and start `rust-paseo --home ~/.paseo daemon start --listen 127.0.0.1:6767`—existing `daemon-keypair.json`, `local-credential`, projects, workspaces, and agent histories remain intact.
+
+---
+
+## Documentation
+
+| Document | Description |
+| :--- | :--- |
+| **[Detailed Usage Guide (`docs/USAGE.md`)](docs/USAGE.md)** | Complete guide: installation, `--home`/`--host` targeting, `onboard` pairing, daemon & `systemd` ops, auth & passwords, agent/worktree workflows, `config.json`, env vars, `doctor` & troubleshooting |
+| **[详细使用文档 (`docs/USAGE.zh-CN.md`)](docs/USAGE.zh-CN.md)** | Full Simplified Chinese usage documentation |
+| **[Rust Client SDK (`sdk/rust/README.md`)](sdk/rust/README.md)** | Standalone Tokio `paseo-client` SDK reference and verification workflow |
 
 ---
 

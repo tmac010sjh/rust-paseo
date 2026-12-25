@@ -17,12 +17,13 @@
 </p>
 
 <p>
+  <a href="#快速使用">快速使用</a> &nbsp;·&nbsp;
+  <a href="docs/USAGE.zh-CN.md"><strong>详细使用文档</strong></a> &nbsp;·&nbsp;
   <a href="#为什么需要-rust-paseo">解决什么痛点</a> &nbsp;·&nbsp;
   <a href="#性能基准测试">性能基准</a> &nbsp;·&nbsp;
   <a href="#兼容性与-provider-支持">兼容矩阵</a> &nbsp;·&nbsp;
   <a href="#架构设计">架构设计</a> &nbsp;·&nbsp;
-  <a href="#安装部署">安装部署</a> &nbsp;·&nbsp;
-  <a href="#快速体验">快速体验</a>
+  <a href="#安装部署">安装部署</a>
 </p>
 
 </div>
@@ -112,7 +113,8 @@
 | **官方页面（`app.paseo.sh`）** | ✅ | 支持 `paseo.bearer` 子协议、直连 WS 与 Noise E2EE 中继配对接入 |
 | **Noise E2EE 中继** | ✅ | 与官方字节级互通的 Noise NK 握手、受保护记录与 `binaryCiphertext` 二进制密文帧 |
 | **本地 `~/.paseo` 目录** | ✅ | 兼容原子读写 `config.json`、`daemon-keypair.json`、`local-credential`、项目/工作区元数据与持久化时间线 |
-| **CLI 命令集** | ✅ | 平滑兼容 `run`/`ls`/`logs`/`inspect`/`send`/`stop`/`archive`/`project`/`workspace`/`daemon`/`status`/`host`/`import`（支持 `--json`/`--tail`/`--home`/`--host`） |
+| **CLI 命令集** | ✅ | 平滑兼容 `onboard`/`doctor`/`run`/`ls`/`logs`/`inspect`/`send`/`stop`/`archive`/`project`/`workspace`/`daemon`（`start`/`stop`/`restart`/`set-password`/`status`）/`status`/`host`/`import`/`agent`（支持 `--json`、`-o table\|json\|yaml`、`--tail`、`--home`、`--host`） |
+| **Rust 客户端 SDK** | ✅ | 提供独立的本地 Tokio 客户端 [`sdk/rust/`](sdk/rust/README.md)，支持托管目录订阅与断线退避重连 |
 
 ### 内置 Agent Provider
 
@@ -196,6 +198,22 @@ tar -xzf rust-paseo-linux-x86_64.tar.gz
 ./rust-paseo --version
 ```
 
+### 本地原子部署与回滚
+
+如需为 CLI 与 `systemd` 服务维护稳定的共用入口 `current/rust-paseo`，可使用内置事务部署脚本 [`scripts/release/deploy.py`](scripts/release/deploy.py)：
+
+```bash
+# 安装下载好的 Release 压缩包（先校验 SHA256、BUILD.txt、ELF 架构/动态链接器及真实启动）
+python3 scripts/release/deploy.py --root "$root" install \
+  --archive "$archive" --sha256 "$checksum" --commit "$sha"
+python3 scripts/release/deploy.py --root "$root" inspect
+python3 scripts/release/deploy.py --root "$root" prune --keep 2
+python3 scripts/release/deploy.py --root "$root" rollback
+# 需要联动重启 systemd 服务时，追加 --service <unit.service> --home <daemon-home>（用户服务再加 --user）
+```
+
+`current -> entry/` 保持稳定，仅原子替换二进制；每次操作记入 `<root>/deploy.jsonl`，重启失败自动恢复上一已验证版本。完整 `systemd` 配置与回归验证见 [详细使用文档 · 守护进程生命周期与部署运维](docs/USAGE.zh-CN.md#4-守护进程生命周期与部署运维)。
+
 ### 从源码构建
 
 需要支持 **Rust Edition 2024** 的工具链（`rustc >= 1.85`）：
@@ -209,25 +227,72 @@ cargo build --locked --release -p paseo-cli --bin rust-paseo
 
 ---
 
-## 快速体验
+## 快速使用
 
-使用独立临时 `--home` 与隔离端口启动体验，完全不影响现有 `~/.paseo` 与默认端口 `6767`：
+> **需要完整手册？** 请查阅 **[详细使用文档（`docs/USAGE.zh-CN.md`）](docs/USAGE.zh-CN.md)**（[English Usage Guide](docs/USAGE.md)），覆盖安装、目标选择、`onboard` 配对、守护进程与 `systemd` 运维、认证与密码管理、Agent 与 Git Worktree 隔离开发、`config.json` 配置、环境变量、`doctor` 体检及 Rust SDK。
+
+### 1. 一键初始化并启动隔离 Daemon（不影响现有 `~/.paseo`）
+
+使用 `onboard` 在独立目录和端口（`6768`）初始化配置并启动守护进程，完全不触碰默认 `~/.paseo` 与 `6767` 端口：
 
 ```bash
-# 终端 1：在独立目录与端口前台启动 Daemon
-rust-paseo --home /tmp/paseo-dev daemon start --foreground --listen 127.0.0.1:6768
+# 仅本地体验（不连外部中继）
+rust-paseo onboard --home /tmp/paseo-dev --listen 127.0.0.1:6768 --no-relay
 
-# 终端 2：查询状态、会话列表与日志
-rust-paseo --home /tmp/paseo-dev status
-rust-paseo --home /tmp/paseo-dev ls
-rust-paseo --home /tmp/paseo-dev logs <agent-id> --tail 20
+# 或启用 Noise E2EE 中继并输出 app.paseo.sh 配对链接与二维码
+# rust-paseo onboard --home /tmp/paseo-dev --listen 127.0.0.1:6768 --relay
 ```
 
-### 平滑迁移建议
+也可以在单独终端前台启动以便观察输出：
 
-1. 切换前先备份现有 `~/.paseo` 目录（或拷贝脱敏快照到临时 `--home`）。
+```bash
+rust-paseo --home /tmp/paseo-dev daemon start --foreground --listen 127.0.0.1:6768
+```
+
+### 2. 检查服务状态与环境体检
+
+```bash
+rust-paseo --home /tmp/paseo-dev status
+rust-paseo --home /tmp/paseo-dev doctor
+```
+
+### 3. 注册项目并驱动 Agent
+
+```bash
+# 注册代码仓库并后台启动一个 Agent（支持 pi / claude / codex / antigravity(agy)）
+rust-paseo --home /tmp/paseo-dev project create /path/to/your/repo
+AGENT_ID=$(rust-paseo --home /tmp/paseo-dev run "梳理当前仓库的目录结构与核心模块" \
+  --provider pi \
+  --cwd /path/to/your/repo \
+  --no-wait -q)
+
+# 查看会话、拉取时间线日志、发送追加指令，完成后停止并归档
+rust-paseo --home /tmp/paseo-dev ls
+rust-paseo --home /tmp/paseo-dev inspect "$AGENT_ID"
+rust-paseo --home /tmp/paseo-dev logs "$AGENT_ID" --tail 20
+rust-paseo --home /tmp/paseo-dev send "$AGENT_ID" "继续列出主要入口文件"
+rust-paseo --home /tmp/paseo-dev stop "$AGENT_ID"
+rust-paseo --home /tmp/paseo-dev archive "$AGENT_ID"
+
+# 体验结束后停止隔离守护进程
+rust-paseo --home /tmp/paseo-dev daemon stop
+```
+
+### 4. 从原版 Node Paseo 平滑迁移
+
+1. 切换前先备份现有 `~/.paseo` 目录（`cp -a ~/.paseo ~/.paseo.backup`）。
 2. 先在隔离目录与端口（`--home /tmp/paseo-preview --listen 127.0.0.1:6768`）验证常用 Provider 与 `app.paseo.sh` 直连/中继配对。
-3. 确认无误后停止原版 Node Paseo，直接以 `rust-paseo daemon start` 接管 `~/.paseo`；原有 `daemon-keypair.json`、`local-credential`、项目、工作区与历史会话均可无缝复用。
+3. 确认无误后停止原版 Node Paseo，执行 `rust-paseo --home ~/.paseo daemon start --listen 127.0.0.1:6767` 接管 `~/.paseo`；原有 `daemon-keypair.json`、`local-credential`、项目、工作区与历史会话均可无缝复用。
+
+---
+
+## 文档导航
+
+| 文档 | 内容说明 |
+| :--- | :--- |
+| **[详细使用文档（`docs/USAGE.zh-CN.md`）](docs/USAGE.zh-CN.md)** | 完整中文手册：安装、`--home`/`--host` 目标选择、`onboard` 配对、守护进程与 `systemd` 运维、认证与密码、Agent/Worktree 工作流、`config.json`、环境变量、`doctor` 与故障排查 |
+| **[Detailed Usage Guide (`docs/USAGE.md`)](docs/USAGE.md)** | 完整英文使用文档 |
+| **[Rust 客户端 SDK (`sdk/rust/README.md`)](sdk/rust/README.md)** | 独立 Tokio 客户端 `paseo-client` 接口说明与验收方式 |
 
 ---
 
