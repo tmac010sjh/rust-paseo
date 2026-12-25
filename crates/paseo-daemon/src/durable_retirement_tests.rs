@@ -309,7 +309,7 @@ async fn actual_writer_fixed_snapshot_barrier_covers_view_manifest_inode_and_old
 #[tokio::test]
 async fn stale_writer_cannot_persist_output_after_an_independent_store_retires_its_turn() {
     let (_home, timeline) = fixture().await;
-    let mut state = State::new(None);
+    let mut state = State::new(None, None);
     state.load(&timeline.storage, AGENT).await.unwrap();
     state
         .publish(&timeline.storage, AGENT, user("a"), None)
@@ -360,7 +360,7 @@ async fn stale_writer_cannot_persist_output_after_an_independent_store_retires_i
 #[tokio::test]
 async fn reload_after_committed_retirement_delivers_once_before_later_source_output() {
     let (_home, timeline) = fixture().await;
-    let mut state = State::new(None);
+    let mut state = State::new(None, None);
     state.load(&timeline.storage, AGENT).await.unwrap();
     state
         .publish(&timeline.storage, AGENT, user("a"), None)

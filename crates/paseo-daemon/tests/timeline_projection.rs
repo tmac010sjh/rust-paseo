@@ -336,6 +336,44 @@ async fn empty_turn_ids_are_absent_and_mixed_ids_use_visible_trigger_boundaries(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn folded_cursor_pages_join_at_first_resident_row_in_both_directions() {
+    let rows = (1..=16_385)
+        .map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}}))
+        .collect::<Vec<_>>();
+    let fixture = Fixture::seed(&rows).await;
+    drop(rows);
+    let path = fixture.home.path().join(format!("timelines/{AGENT}.jsonl"));
+    let folded = tokio::task::spawn_blocking(move || {
+        paseo_storage::TimelineSnapshot::open(&path)
+            .unwrap()
+            .replay("pi".into())
+            .unwrap()
+            .folded_through()
+    })
+    .await
+    .unwrap();
+    assert!(folded > 10);
+    let tail = fixture.page(json!({"limit":1})).await;
+    let epoch = &tail["epoch"];
+    assert_eq!(starts(&tail), vec![16_385]);
+    let first = fixture
+        .page(json!({"direction":"before", "cursor":{"epoch":epoch,"seq":folded+2}, "limit":1}))
+        .await;
+    assert_eq!(starts(&first), vec![folded + 1]);
+    assert_eq!(first["hasOlder"], true);
+    let older = fixture
+        .page(json!({"direction":"before", "cursor":first["startCursor"], "limit":5}))
+        .await;
+    assert_eq!(starts(&older), (folded - 4..=folded).collect::<Vec<_>>());
+    let forward = fixture
+        .page(json!({"direction":"after", "cursor":{"epoch":epoch,"seq":folded-5}, "limit":5}))
+        .await;
+    assert_eq!(forward["entries"], older["entries"]);
+    assert_eq!(forward["hasNewer"], true);
+    assert_eq!(forward["window"]["maxSeq"], 16_385);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn projection_row_metadata_limit_keeps_canonical_history_readable() {
     let rows = (0..8193)
         .map(|n| json!({"item":{"type":"notification","level":"info","message":n.to_string()}}))
@@ -350,12 +388,14 @@ async fn projection_row_metadata_limit_keeps_canonical_history_readable() {
     assert_eq!(starts(&canonical), vec![8193]);
     assert_eq!(canonical["window"]["maxSeq"], 8193);
     let response = fixture.fetch(json!({"limit":1,"wholeTurns":true})).await;
-    assert_eq!(response["payload"]["code"], "INTERNAL_ERROR", "{response}");
     assert_eq!(
-        response["payload"]["error"],
-        "Timeline projection exceeds working-set budget"
+        response["type"], "fetch_agent_timeline_response",
+        "{response}"
     );
-    // Failure cannot replace the pinned raw history with an empty/partial view.
+    assert_eq!(starts(&response["payload"]), (1..=8193).collect::<Vec<_>>());
+    assert_eq!(source_seqs(&response["payload"]), (1..=8193).collect());
+    assert_eq!(response["payload"]["window"]["maxSeq"], 8193);
+    // Failure or a shorter page cannot replace pinned raw history.
     let after = fixture
         .page(json!({"projection":"canonical","limit":1}))
         .await;

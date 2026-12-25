@@ -128,7 +128,11 @@ impl AtomicHistogram {
     }
 }
 
+#[path = "timeline_metrics.rs"]
+pub(crate) mod timeline;
+
 pub struct RuntimeMetrics {
+    timeline: timeline::TimelineMetrics,
     started: Instant,
     phase: AtomicU8,
     sessions: AtomicU64,
@@ -146,6 +150,7 @@ pub struct RuntimeMetrics {
 impl Default for RuntimeMetrics {
     fn default() -> Self {
         Self {
+            timeline: timeline::TimelineMetrics::default(),
             started: Instant::now(),
             phase: AtomicU8::new(Phase::Starting as u8),
             sessions: AtomicU64::new(0),

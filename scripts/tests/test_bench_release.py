@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchlib.model import BenchConfig
@@ -54,6 +54,47 @@ class ProviderStreamTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(WebSocketError):
                 self.session._event(self.payload({'type': 'timeline', 'provider': 'pi', 'item': item}))
         self.assertTrue(self.session.events.empty())
+
+    async def test_reconnect_replays_every_business_delta_across_before_pages(self):
+        class FakeHistorySession:
+            def __init__(self, replies):
+                self.replies = iter(replies)
+                self.requests = []
+                self.closed = False
+
+            async def request(self, request):
+                self.requests.append(request)
+                return next(self.replies)
+
+            async def close(self):
+                self.closed = True
+
+        rows = [
+            {'item': {'type': 'assistant_message', 'text': json.dumps(
+                {'agent': 0, 'seq': seq, 'payload': 'x' * 128})}}
+            for seq in (2, 3)
+        ]
+        replies = [
+            {'agentIds': ['agent-0']},
+            {'entries': rows, 'hasOlder': True,
+             'startCursor': {'epoch': 'e1', 'seq': 2}},
+            {'entries': [
+                {'item': {'type': 'user_message', 'text': 'bench-stream:0'}},
+                {'item': {'type': 'assistant_message', 'text': json.dumps(
+                    {'agent': 0, 'seq': 1, 'payload': 'x' * 128})}},
+            ], 'hasOlder': False, 'startCursor': {'epoch': 'e1', 'seq': 1}},
+        ]
+        session = FakeHistorySession(replies)
+        target = ReleaseTarget('rust')
+        target.config = BenchConfig.quick()
+        target.agent_ids = ['agent-0']
+        target.endpoint, target.token = 'ws://127.0.0.1:12345', 'temporary'
+        with patch('benchlib.release.StreamingSession.connect', new=AsyncMock(return_value=session)):
+            report = await target.verify_reconnect_history({'final_source_emitted': {'0': 3}})
+        self.assertTrue(report['passed'])
+        self.assertEqual(report['business_deltas'], 3)
+        self.assertEqual(session.requests[2]['cursor'], {'epoch': 'e1', 'seq': 2})
+        self.assertTrue(session.closed)
 
     async def test_start_requires_ten_distinct_prompted_processes(self):
         target = ReleaseTarget('node')

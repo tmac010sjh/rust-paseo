@@ -157,6 +157,8 @@ async fn queued_cancel_fences_batches_without_losing_accepted_or_misrouting_vali
 #[tokio::test]
 async fn rejected_preflight_does_not_poison_valid_neighbours_in_a_batch() {
     let (_home, timeline) = fixture().await;
+    let metrics = Arc::new(crate::lifecycle::metrics::RuntimeMetrics::default());
+    timeline.set_metrics(metrics.clone());
     let sender = timeline.cell(AGENT).await.unwrap();
     let mut responses = Vec::new();
     for event in [
@@ -183,6 +185,18 @@ async fn rejected_preflight_does_not_poison_valid_neighbours_in_a_batch() {
     );
     let snapshot = timeline.request(AGENT, Command::Snapshot).await.unwrap();
     assert_eq!(snapshot.committed_batches, 1);
+    // Two valid rows, but only one storage operation; a rejected preflight
+    // is neither a failed append nor an extra commit.
+    let measured = metrics.timeline_snapshot();
+    assert_eq!(measured.timeline_agents, 1);
+    assert_eq!(measured.timeline_durable_append_committed, 1);
+    assert_eq!(measured.timeline_durable_append_failures, 0);
+    assert_eq!(measured.timeline_durable_append_inflight, 0);
+    assert_eq!(measured.projection_rows, snapshot.view.size() as u64);
+    assert_eq!(
+        measured.timeline_retained_bytes,
+        snapshot.retained_bytes as u64
+    );
     assert_eq!(
         timeline
             .storage

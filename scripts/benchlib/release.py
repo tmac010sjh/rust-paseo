@@ -141,6 +141,7 @@ class ReleaseTarget(ProbeTarget):
         self.source_failures = {}
         self.prompt_pids = {}
         self.require_first_events = True
+        self.stop_requested = False
         self.config = None
         self.agent_ids = []
         self.peer_pids = []
@@ -280,6 +281,101 @@ class ReleaseTarget(ProbeTarget):
             for agent, row in self.source_diagnostics().items():
                 if not row['healthy'] or row.get('phase') != 'emitting':
                     self.source_failures.setdefault(agent, row['error_code'] or 'peer_not_emitting')
+
+    async def stop_streams(self, integrity):
+        self.stop_requested = True
+        temporary = self.root / '.stream-stop.tmp'
+        temporary.write_text('stop\n')
+        temporary.replace(self.root / 'stream-stop')
+        deadline = time.monotonic() + max(5.0, self.config.timeout * 2)
+        sources = {}
+        drained = False
+        while time.monotonic() < deadline:
+            sources = self.source_diagnostics()
+            stopped = all(row.get('phase') == 'stopped' and row.get('healthy') is False
+                           for row in sources.values())
+            delivered = stopped and all(
+                integrity.last.get(index) == sources[str(index % self.config.agents)].get('emitted')
+                for index in range(self.config.connections))
+            if delivered:
+                drained = True
+                break
+            await asyncio.sleep(0.05)
+        return {'provider_sources_stopped': all(row.get('phase') == 'stopped'
+                                                for row in sources.values()),
+                'all_subscription_events_drained': drained,
+                'final_source_emitted': {key: row.get('emitted') for key, row in sources.items()},
+                'final_subscription_seq': {str(key): value for key, value in integrity.last.items()},
+                'pending_client_events': {str(i): session.events.qsize()
+                    for i, session in enumerate(self.sessions)
+                    if hasattr(session, 'events') and hasattr(session.events, 'qsize')}}
+
+    async def close_subscriptions(self):
+        await asyncio.gather(*(session.close() for session in self.sessions), return_exceptions=True)
+
+    async def verify_reconnect_history(self, drain):
+        """Reconnect after stream stop and replay every persisted business delta."""
+        expected = drain.get('final_source_emitted', {}).get('0')
+        if type(expected) is not int or expected < 1:
+            raise WebSocketError('reconnect_source_count_missing')
+        agent_id = self.agent_ids[0]
+        session = await StreamingSession.connect(self.endpoint, self.token)
+        session.agent_id = agent_id
+        try:
+            subscribed = await session.request({
+                'type': 'agent.timeline.set_subscription.request', 'agentIds': [agent_id]})
+            if subscribed.get('agentIds') != [agent_id]:
+                raise WebSocketError('reconnect_subscription_failed')
+            sequences = []
+            prompts = 0
+            cursor = None
+            pages = 0
+            while True:
+                request = {'type': 'fetch_agent_timeline_request', 'agentId': agent_id,
+                           'direction': 'tail' if cursor is None else 'before',
+                           'limit': 256, 'projection': 'projected'}
+                if cursor is not None:
+                    request['cursor'] = cursor
+                payload = await session.request(request)
+                entries = payload.get('entries')
+                if not isinstance(entries, list) or type(payload.get('hasOlder')) is not bool:
+                    raise WebSocketError('reconnect_history_page_invalid')
+                for row in entries:
+                    item = row.get('item') if isinstance(row, dict) else None
+                    if not isinstance(item, dict):
+                        raise WebSocketError('reconnect_history_item_invalid')
+                    if item.get('type') == 'user_message':
+                        if item.get('text') != 'bench-stream:0':
+                            raise WebSocketError('reconnect_history_prompt_invalid')
+                        prompts += 1
+                        continue
+                    if item.get('type') != 'assistant_message' or not isinstance(item.get('text'), str):
+                        raise WebSocketError('reconnect_history_item_invalid')
+                    decoder = json.JSONDecoder()
+                    offset = 0
+                    while offset < len(item['text']):
+                        data, offset = decoder.raw_decode(item['text'], offset)
+                        if (not isinstance(data, dict) or data.get('agent') != 0
+                                or type(data.get('seq')) is not int
+                                or data.get('payload') != 'x' * self.config.payload_bytes):
+                            raise WebSocketError('reconnect_history_delta_invalid')
+                        sequences.append(data['seq'])
+                pages += 1
+                if not payload['hasOlder']:
+                    break
+                next_cursor = payload.get('startCursor')
+                if (not isinstance(next_cursor, dict) or type(next_cursor.get('seq')) is not int
+                        or (cursor is not None and next_cursor['seq'] >= cursor['seq'])):
+                    raise WebSocketError('reconnect_history_cursor_invalid')
+                cursor = next_cursor
+                if pages > (expected + 255) // 256 + 4:
+                    raise WebSocketError('reconnect_history_page_limit')
+            if prompts != 1 or sorted(sequences) != list(range(1, expected + 1)):
+                raise WebSocketError('reconnect_history_incomplete')
+            return {'passed': True, 'business_deltas': len(sequences), 'prompt_rows': prompts,
+                    'pages': pages, 'agent': agent_id}
+        finally:
+            await session.close()
 
     async def cli(self, operation, agent):
         agent_id = self.agent_ids[agent]

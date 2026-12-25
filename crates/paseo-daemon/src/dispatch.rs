@@ -198,6 +198,7 @@ impl SessionDispatcher {
         &self,
         metrics: Arc<crate::lifecycle::metrics::RuntimeMetrics>,
     ) {
+        self.timeline.set_metrics(metrics.clone());
         let _ = self.providers.set_metrics(metrics);
     }
 

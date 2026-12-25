@@ -10,6 +10,7 @@ import time
 from .integrity import StreamIntegrity
 from .model import OPERATIONS, RequestStats, StreamStats
 from .process import ResourceMonitor
+from .rss_live import RssSeriesWriter, wait_phase
 
 
 async def offer_load(target, sessions, config, duration):
@@ -123,10 +124,20 @@ async def run_benchmark(target, config):
     stream_failures = [0]
     integrity = StreamIntegrity(config) if getattr(target, 'require_first_events', False) else None
     source_monitor = None
+    rss_writer = None
     target.cleanup_completed = False
     try:
         await target.start(config)
         startup_seconds = loop.time() - wall_start
+        if getattr(target, 'rss_series_path', None):
+            rss_writer = RssSeriesWriter(
+                target.pid,
+                target.rss_series_path,
+                endpoint=getattr(target, 'endpoint', None),
+                credential=getattr(target, 'token', None),
+            )
+            await rss_writer.__aenter__()
+            await rss_writer.set_phase('idle')
         async with ResourceMonitor(target.pid) as idle_monitor:
             await asyncio.sleep(config.idle_seconds)
         cold = RequestStats()
@@ -158,11 +169,16 @@ async def run_benchmark(target, config):
                     if active_streams[0] is not None:
                         active_streams[0].observe(index, index % config.agents, event)
             except (RuntimeError, asyncio.TimeoutError, OSError, ValueError) as error:
-                stream_failures[0] += 1
-                if integrity is not None:
-                    integrity.error(index, 'stream_timeout' if isinstance(error, asyncio.TimeoutError)
-                                    else str(error))
+                expected_stop = (getattr(target, 'stop_requested', False)
+                                 and str(error) == 'provider_stream_ended')
+                if not expected_stop:
+                    stream_failures[0] += 1
+                    if integrity is not None:
+                        integrity.error(index, 'stream_timeout' if isinstance(error, asyncio.TimeoutError)
+                                        else str(error))
 
+        if rss_writer is not None:
+            await rss_writer.set_phase('load')
         if hasattr(target, "begin_streams"):
             await target.begin_streams()
         if integrity is not None:
@@ -209,7 +225,10 @@ async def run_benchmark(target, config):
                          and config.stream_hz == 20 and config.request_rate == 1
                          and config.cold_runs >= 20 and config.payload_bytes == 128
                          and config.warmup >= 5 and config.idle_seconds >= 2)
-        eligible = is_real and full_workload
+        rss_window = (rss_writer is None or
+                      (config.duration >= 1800 and config.idle_seconds >= 30
+                       and getattr(target, 'cooldown_seconds', 0) >= 120))
+        eligible = is_real and full_workload and rss_window
         report = {
             "schema_version": 1,
             "backend": target.backend,
@@ -240,6 +259,50 @@ async def run_benchmark(target, config):
                               "Latency includes scheduled-arrival delay; failed requests counted separately. "
                               "No measured cross-target comparison.")),
         }
+        if report is None:
+            return None
+        if rss_writer is not None:
+            target.stage = 'stop_streams'
+            if source_monitor is not None:
+                source_monitor.cancel()
+                await asyncio.gather(source_monitor, return_exceptions=True)
+                source_monitor = None
+            drain = await target.stop_streams(integrity)
+            for task in consumers:
+                task.cancel()
+            await asyncio.gather(*consumers, return_exceptions=True)
+            consumers.clear()
+            await target.close_subscriptions()
+            target.stage = 'cooldown'
+            await rss_writer.set_phase('cooldown')
+            await wait_phase(target.cooldown_seconds)
+            report['cooldown'] = drain
+            # Close the measured series before reconnect/history reads. Those
+            # reads validate recovery but must not contaminate the idle tail.
+            await rss_writer.__aexit__(None, None, None)
+            rss_identity = rss_writer.identity()
+            rss_writer = None
+            report['rss_series'] = {**rss_identity, 'phase_samples_complete':
+                rss_identity['missing_samples'] == 0 and rss_identity['sampler_error'] is None,
+                'assessment': {'eligible': False, 'passed': False,
+                               'reasons': (['subscriptions_not_drained']
+                                           if not drain['all_subscription_events_drained'] else
+                                           ['offline_stream_isolation_does_not_measure_allocation_sources'])}}
+            reconnect = await target.verify_reconnect_history(drain)
+            report['reconnect_history'] = reconnect
+            report['self_test_passed'] = (report['self_test_passed'] and
+                                          drain['provider_sources_stopped'] and
+                                          drain['all_subscription_events_drained'] and
+                                          report['rss_series']['phase_samples_complete'])
+            report['acceptance']['checks']['cooldown_sources_stopped'] = drain['provider_sources_stopped']
+            report['acceptance']['checks']['cooldown_subscriptions_drained'] = drain['all_subscription_events_drained']
+            report['acceptance']['checks']['rss_samples_complete'] = (
+                report['rss_series']['missing_samples'] == 0
+                and report['rss_series']['sampler_error'] is None)
+            report['acceptance']['checks']['reconnect_history_complete'] = reconnect['passed']
+            report['self_test_passed'] = report['self_test_passed'] and reconnect['passed']
+            report['acceptance']['passed'] = (report['acceptance']['eligible'] and
+                report['self_test_passed'] and all(report['acceptance']['threshold_checks'].values()))
         return report
     finally:
         for task in consumers:
@@ -250,6 +313,10 @@ async def run_benchmark(target, config):
             await asyncio.gather(source_monitor, return_exceptions=True)
         if integrity is not None and not target.diagnostics:
             target.diagnostics = integrity.report(target.source_diagnostics())
+        if rss_writer is not None:
+            await rss_writer.__aexit__(None, None, None)
+            if report is not None and 'rss_series' in report:
+                report['rss_series'].update(rss_writer.identity())
         stop_start = loop.time()
         await target.stop()
         process = getattr(target, 'process', None)

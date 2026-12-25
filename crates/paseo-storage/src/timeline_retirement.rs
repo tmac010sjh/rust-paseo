@@ -2,7 +2,8 @@
 //! the control manifest, archive and hot inodes, and byte boundaries together.
 use crate::{
     Result, StorageError, TimelineControl, TimelineRow, TimelineStore, blocking, component,
-    timeline_archive::PinnedArchive, timeline_reduce::Projection,
+    timeline_archive::PinnedArchive,
+    timeline_reduce::{Projection, Selection},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -12,6 +13,10 @@ use std::{
     sync::Arc,
 };
 
+#[cfg(test)]
+#[path = "timeline_page_tests.rs"]
+mod page_tests;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TimelineRetirement {
@@ -20,6 +25,11 @@ pub struct TimelineRetirement {
     pub applied_after_seq: u64,
     pub intent_id: String,
 }
+
+/// Merge context retained ahead of the requested page during a bounded replay.
+/// It covers whole-turn expansion and tool/plugin anchor updates that may
+/// re-open a row just before the window.
+const PAGE_CONTEXT_ROWS: usize = 64;
 
 #[derive(Clone, Debug)]
 pub struct TimelineSnapshot {
@@ -193,6 +203,102 @@ impl TimelineSnapshot {
         }
         Ok(projection)
     }
+    /// Replay a page from a pinned snapshot without retaining an unbounded
+    /// history. Tail reads can evict old rows as the scan advances; cursor-based
+    /// reads must preserve their requested historical window, so they rely on
+    /// Projection's fixed cold-row ceiling instead of tail eviction.
+    ///
+    /// The merge rules still see every committed row in order, so entries keep
+    /// their exact projected identity and coverage. A tail's resident working
+    /// set follows its requested limit plus merge context. Cursor pages may
+    /// retain up to the projection's configured cold-row ceiling while the
+    /// requested window is replayed. `Projection::append` folds older history
+    /// beyond that ceiling while keeping source coverage.
+    pub fn replay_page(
+        &self,
+        provider: String,
+        direction: &str,
+        cursor: Option<u64>,
+        limit: usize,
+        whole_turns: bool,
+        budget: usize,
+    ) -> Result<Selection> {
+        // Merge context must cover whole-turn expansion and tool/plugin anchor
+        // updates that may re-open a slightly older row.
+        let keep = if limit == 0 || limit == usize::MAX {
+            usize::MAX
+        } else {
+            limit.saturating_add(PAGE_CONTEXT_ROWS)
+        };
+        let rolling_tail = direction == "tail" && !whole_turns && keep != usize::MAX;
+        let mut projection = Projection::new(provider);
+        let mut before_cursor = (direction == "before" && !whole_turns)
+            .then_some(cursor)
+            .flatten();
+        // On a forward read, freeze the requested prefix once enough new
+        // anchors are present. Still validate *every* later row and retirement
+        // against it: a late identity merge must not yield a stale page.
+        let mut after_rows = 0usize;
+        let mut retirement = self.control.retirements.iter().peekable();
+        self.scan(|row| {
+            while retirement.peek().is_some_and(|event| event.seq < row.seq) {
+                let event = retirement.next().unwrap();
+                if before_cursor
+                    .is_some_and(|cursor| event.seq >= cursor && event.retire_from_seq < cursor)
+                {
+                    return Err(StorageError::Invalid(
+                        "timeline page requires post-cursor retirement replay",
+                    ));
+                }
+                if before_cursor.is_none_or(|cursor| event.seq < cursor) {
+                    projection.retire(event)?;
+                }
+            }
+            if before_cursor.is_some_and(|cursor| row.seq >= cursor) {
+                // Later events may rewrite a page row through merge/identity
+                // semantics. Ask the projection's own reducer rules against the
+                // captured prefix so independent messages remain readable.
+                if projection.would_merge(row)? {
+                    return Err(StorageError::Invalid(
+                        "timeline page requires post-cursor merge replay",
+                    ));
+                }
+                return Ok(());
+            }
+            let previous = projection.size() as u64 + projection.folded_rows();
+            projection.append(row)?;
+            if direction == "after"
+                && row.seq > cursor.unwrap_or(0)
+                && projection.size() as u64 + projection.folded_rows() > previous
+            {
+                after_rows += 1;
+                if after_rows >= keep {
+                    before_cursor = Some(row.seq + 1);
+                }
+            }
+            if rolling_tail && projection.size() > keep.saturating_mul(2) {
+                projection.discard_oldest(projection.size().saturating_sub(keep));
+            }
+            Ok(())
+        })?;
+        for event in retirement {
+            if before_cursor
+                .is_some_and(|cursor| event.seq >= cursor && event.retire_from_seq < cursor)
+            {
+                return Err(StorageError::Invalid(
+                    "timeline page requires post-cursor retirement replay",
+                ));
+            }
+            if before_cursor.is_none_or(|cursor| event.seq < cursor) {
+                projection.retire(event)?;
+            }
+        }
+        if before_cursor.is_none() && projection.head() != self.head {
+            return Err(StorageError::Invalid("snapshot manifest head mismatch"));
+        }
+        projection.select(direction, cursor, limit, whole_turns, self.head, budget)
+    }
+
     pub fn scan(&self, mut consume: impl FnMut(&TimelineRow) -> Result<()>) -> Result<()> {
         self.scan_pair(|_, row| consume(row))
     }

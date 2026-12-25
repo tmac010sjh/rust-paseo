@@ -71,6 +71,12 @@ fn prompts(path: &Path, control: &TimelineControl) -> Result<Vec<Prompt>> {
 }
 
 pub(super) fn active_prompts(view: &crate::timeline_reduce::Projection) -> Result<Vec<Prompt>> {
+    // Rewind coordinates must never be computed from a partial active segment.
+    if view.folded_through() > view.active_segment_start_seq() {
+        return Err(StorageError::Invalid(
+            "rewind requires complete timeline projection",
+        ));
+    }
     let mut prompts: Vec<Prompt> = Vec::new();
     let mut bytes = 0;
     for prompt in view.user_prompts() {

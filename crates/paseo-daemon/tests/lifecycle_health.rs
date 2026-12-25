@@ -98,7 +98,7 @@ async fn metrics_and_diagnostics_are_bearer_protected_and_use_bounded_snapshots(
     }
 
     let authorization = format!("Authorization: Bearer {TOKEN}\r\n");
-    for path in ["/metrics", "/diagnostics"] {
+    for path in ["/metrics", "/diagnostics", "/diagnostics/timeline"] {
         for headers in [
             String::new(),
             "Authorization: Bearer invalid\r\n".to_owned(),
@@ -116,6 +116,13 @@ async fn metrics_and_diagnostics_are_bearer_protected_and_use_bounded_snapshots(
     assert!(text.contains("paseo_daemon_queue_depth 4\n"));
     assert!(text.contains("paseo_daemon_storage_operations_total 12\n"));
     assert!(text.contains("paseo_daemon_request_duration_milliseconds_count 2\n"));
+    let (status, content_type, body) = raw(address, "/diagnostics/timeline", &authorization).await;
+    assert_eq!(status, 200);
+    assert_eq!(content_type, "application/json");
+    let timeline: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(timeline["timelineAgents"], 0);
+    assert_eq!(timeline["timelineDurableAppendCommitted"], 0);
+    assert_eq!(timeline.as_object().unwrap().len(), 11);
     let (status, content_type, body) = raw(address, "/diagnostics", &authorization).await;
     assert_eq!(status, 200);
     assert_eq!(content_type, "application/json");

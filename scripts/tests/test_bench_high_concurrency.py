@@ -21,6 +21,17 @@ from benchlib.model import BenchConfig, RequestStats, StreamStats, percentile
 from benchlib.process import (ProcSample, isolated_env, parse_proc, resource_summary,
                               run_owned, sample_proc, spawn_owned, stop_child)
 from benchlib.target import FIXTURE_CLI, FixtureTarget
+from bench_high_concurrency import rss_series_path_for_round
+
+
+class RssRoundPathTests(unittest.TestCase):
+    def test_each_serial_rss_round_gets_a_distinct_path(self):
+        source = Path('/tmp/rp-4f-series.jsonl')
+        self.assertEqual(rss_series_path_for_round(source, 0, 1), source)
+        self.assertEqual(rss_series_path_for_round(source, 0, 3),
+                         Path('/tmp/rp-4f-series-round-1.jsonl'))
+        self.assertEqual(rss_series_path_for_round(source, 2, 3),
+                         Path('/tmp/rp-4f-series-round-3.jsonl'))
 
 
 class MetricsTests(unittest.TestCase):

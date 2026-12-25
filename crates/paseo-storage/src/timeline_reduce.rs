@@ -15,6 +15,15 @@ const MAX_SAFE_SEQUENCE: u64 = 9_007_199_254_740_991;
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 8192;
+/// Fold down to three quarters so folding amortizes instead of running on
+/// every append once the working set reaches its row budget.
+const FOLD_TARGET: usize = MAX_ROWS * 3 / 4;
+/// Total resident rows before rows start collapsing into coverage-only spans.
+/// Keep this close to the hot window: cold rows retain identity/coverage
+/// metadata even after their bodies move to the overflow file, so a large
+/// cold ceiling would still make a sustained stream grow its heap working set.
+/// Older bodies remain recoverable from the durable timeline after folding.
+const MAX_COLD_ROWS: usize = MAX_ROWS * 2;
 const MAX_RANGES: usize = 32768;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -201,6 +210,12 @@ pub struct Projection {
     retirements: Vec<TimelineRetirement>,
     retired_identities: HashSet<String>,
     retired_turns: HashSet<String>,
+    folded_rows: u64,
+    /// Highest source seq whose projected row was folded away. Pages at or
+    /// below this seq cannot be served from the resident view.
+    folded_through: u64,
+    /// `rows[..first_hot]` are arena-backed; `rows[first_hot..]` are hot.
+    first_hot: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -284,6 +299,7 @@ impl Projection {
     }
 
     fn append_entry(&mut self, entry: Entry) -> Result<()> {
+        self.fold_to_budget()?;
         let identity = entry.identity();
         let same_identity = identity
             .as_ref()
@@ -354,7 +370,13 @@ impl Projection {
             previous.absorb_source(&entry, "reasoning_merge");
             return self.account(self.rows.len() - 1);
         }
-        if self.rows.len() >= MAX_ROWS {
+        // `fold_to_budget` runs at the top of every append, so a committed row
+        // can never push the resident count past the cold-row ceiling. This is
+        // a defensive assertion, not the admission policy: the hot window is
+        // bounded by spilling bodies, and row count is bounded by folding the
+        // oldest coverage. Rejecting at `MAX_ROWS` here would contradict both
+        // tiers and drop a committed event from a sustained stream.
+        if self.rows.len() >= MAX_COLD_ROWS {
             return Err(budget_error());
         }
         if entry.kind() == "provider_switch" {
@@ -377,6 +399,92 @@ impl Projection {
         self.rows.push(Arc::new(entry));
         self.sizes.push((0, 0, 0));
         self.account(self.rows.len() - 1)
+    }
+
+    /// Keep the resident working set bounded without ever rejecting a committed
+    /// event. Two tiers, cheapest first:
+    ///
+    /// 1. Once the hot window exceeds `MAX_ROWS`, spill the oldest hot bodies
+    ///    to the process-private arena. The rows themselves stay readable, so
+    ///    history and message identity survive unchanged.
+    /// 2. Only when the total row count also exceeds `MAX_COLD_ROWS` do the
+    ///    oldest rows collapse into coverage-only spans.
+    fn fold_to_budget(&mut self) -> Result<()> {
+        let hot = self.rows.len().saturating_sub(self.first_hot);
+        if hot >= MAX_ROWS {
+            self.spill_prefix(self.rows.len().saturating_sub(FOLD_TARGET))?;
+        }
+        if self.rows.len() >= MAX_COLD_ROWS {
+            self.fold_prefix(self.rows.len().saturating_sub(MAX_COLD_ROWS * 3 / 4));
+        }
+        // Small rows cannot be spilled. `account` folds coverage only after a
+        // real byte-budget overflow and after trying to spill bodies; folding
+        // merely because a high-water threshold was crossed would discard
+        // readable entries even when the working set remains within budget.
+        Ok(())
+    }
+
+    /// Move the oldest hot bodies to the arena while keeping their rows, seq
+    /// coverage and identities intact. `first_hot` only advances, so a row is
+    /// spilt at most once and the invariant `rows[..first_hot]` are all cold.
+    fn spill_prefix(&mut self, cut: usize) -> Result<()> {
+        if cut <= self.first_hot {
+            return Ok(());
+        }
+        if self.arena.as_ref().is_none_or(|arena| arena.full()) {
+            self.arena = Some(Arena::new()?);
+        }
+        let arena = self.arena.as_ref().expect("overflow arena").clone();
+        for index in self.first_hot..cut {
+            let saved = Arc::make_mut(&mut self.rows[index]).item.spill(&arena)?;
+            let (_, ranges, resident) = self.sizes[index];
+            let resident = resident.saturating_sub(saved);
+            self.sizes[index] = (self.sizes[index].0, ranges, resident);
+            self.bytes = self.bytes.saturating_sub(saved);
+        }
+        self.first_hot = cut;
+        Ok(())
+    }
+
+    /// Drop the oldest `count` resident rows while keeping their seq coverage.
+    /// Used by bounded single-page replays: the caller keeps only the context
+    /// window it needs to satisfy one request, so resident memory follows the
+    /// window instead of total history length.
+    pub fn discard_oldest(&mut self, count: usize) {
+        self.fold_prefix(count.min(self.rows.len().saturating_sub(1)));
+    }
+
+    fn fold_prefix(&mut self, cut: usize) {
+        if cut == 0 || cut >= self.rows.len() {
+            return;
+        }
+        // Never split an interleaved tool/identity coverage span. The last
+        // row by display order need not have the highest source sequence.
+        let cut = covered_start(&self.spans(), cut);
+        if cut == 0 {
+            return;
+        }
+        let boundary = self.rows[cut].seq_start;
+        self.folded_through = self.rows[..cut]
+            .iter()
+            .fold(self.folded_through, |end, row| end.max(row.seq_end));
+        // A folded anchor can no longer be updated in place. Drop its index
+        // entry without tombstoning the identity, so a later update starts a
+        // fresh row instead of being misread as retired.
+        self.identities.retain(|_, anchor| *anchor >= boundary);
+        for (_, ranges, bytes) in self.sizes.drain(..cut) {
+            self.bytes = self.bytes.saturating_sub(bytes);
+            self.ranges = self.ranges.saturating_sub(ranges);
+        }
+        self.rows.drain(..cut);
+        self.first_hot = self.first_hot.saturating_sub(cut);
+        self.folded_rows = self.folded_rows.saturating_add(cut as u64);
+        for range in &mut self.source {
+            if range.anchor.is_some_and(|anchor| anchor < boundary) {
+                range.anchor = None;
+            }
+        }
+        merge_covered(&mut self.source, &self.retirements);
     }
 
     fn account(&mut self, index: usize) -> Result<()> {
@@ -420,6 +528,15 @@ impl Projection {
                 size.2 -= saved;
                 self.bytes -= saved;
             }
+            // Many small rows carry too little body to spill (`Payload::spill`
+            // refuses entries whose metadata would cost more than it saves), so
+            // encoded row overhead alone can exhaust the byte budget long before
+            // the row ceiling. Bound the resident bytes by folding the oldest
+            // coverage instead of rejecting a committed event: folded rows stay
+            // committed in storage and remain readable through `replay_page`.
+            if self.bytes > MAX_BYTES {
+                self.fold_prefix((self.rows.len() / 4).max(1));
+            }
             if self.bytes > MAX_BYTES {
                 return Err(budget_error());
             }
@@ -448,6 +565,36 @@ impl Projection {
             .then_some(index)
     }
 
+    /// Whether appending this persisted row would rewrite an already resident
+    /// projection entry. Page replay uses this to allow large independent
+    /// suffixes while refusing pages that depend on post-cursor merge events.
+    pub(crate) fn would_merge(&self, row: &TimelineRow) -> Result<bool> {
+        let entry = Entry::from_row(row, &self.provider)?;
+        let identity_target = entry
+            .identity()
+            .as_ref()
+            .and_then(|key| self.identities.get(key))
+            .and_then(|anchor| self.index(*anchor))
+            .is_some_and(|index| {
+                let previous = &self.rows[index];
+                entry.kind() == "plugin" && previous.kind() == "plugin"
+                    || entry.kind() == "tool_call"
+                        && previous.kind() == "tool_call"
+                        && previous.turn_id == entry.turn_id
+            });
+        Ok(identity_target
+            || self.assistant_continuation(&entry).is_some()
+            || self.rows.last().is_some_and(|previous| {
+                previous.kind() == "reasoning"
+                    && entry.kind() == "reasoning"
+                    && previous.seq_end + 1 == entry.seq_start
+                    && previous.turn_id == entry.turn_id
+            }))
+    }
+
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
     pub fn head(&self) -> u64 {
         self.head
     }
@@ -459,6 +606,36 @@ impl Projection {
     }
     pub fn size(&self) -> usize {
         self.rows.len()
+    }
+    /// Resident rows folded out of the projection while staying committed in
+    /// storage. Reported separately so callers never mistake a bounded
+    /// working set for lost history.
+    pub fn folded_rows(&self) -> u64 {
+        self.folded_rows
+    }
+    /// Highest seq that no longer has a resident projection row. A reader that
+    /// needs an older page must rebuild it from persistence (`replay_page`).
+    pub fn folded_through(&self) -> u64 {
+        self.folded_through
+    }
+
+    /// A backward cursor is exclusive: at the first resident row even a
+    /// one-row page needs the folded prefix. Count rows, not source sequence
+    /// numbers, because an entry can cover multiple messages.
+    pub fn needs_replay(&self, direction: &str, cursor: Option<u64>, limit: usize) -> bool {
+        if self.folded_rows == 0 {
+            return false;
+        }
+        if direction == "after" {
+            return cursor.unwrap_or(0) < self.folded_through;
+        }
+        let available = if direction == "before" {
+            self.rows
+                .partition_point(|row| row.seq_start < cursor.unwrap_or(u64::MAX))
+        } else {
+            self.rows.len()
+        };
+        limit == 0 || limit > available
     }
     /// Encoded resident entry bytes, excluding allocator/index overhead and
     /// cold body bytes. This is a cache budget, not a process RSS measurement.
@@ -531,7 +708,7 @@ impl Projection {
         if retirement.seq != self.head + 1
             || retirement.applied_after_seq != self.source_frontier
             || retirement.seq > MAX_SAFE_SEQUENCE
-            || retirement.retire_from_seq == 0
+            || retirement.retire_from_seq <= self.folded_through
             || retirement.retire_from_seq <= self.active_segment_start_seq
             || retirement.retire_from_seq >= retirement.seq
             || retirement.intent_id.is_empty()
@@ -579,6 +756,7 @@ impl Projection {
         self.identities
             .retain(|_, anchor| *anchor < retirement.retire_from_seq);
         self.rows.truncate(cut);
+        self.first_hot = self.first_hot.min(cut);
         for (_, ranges, bytes) in self.sizes.drain(cut..) {
             self.bytes -= bytes;
             self.ranges -= ranges;
@@ -668,6 +846,11 @@ impl Projection {
         budget: usize,
         served: bool,
     ) -> Result<Selection> {
+        if self.needs_replay(direction, cursor, limit) {
+            return Err(StorageError::Invalid(
+                "timeline page crosses replay fold boundary",
+            ));
+        }
         let min = u64::from(head > 0);
         if self.rows.is_empty() && (self.source.is_empty() || direction == "before") {
             return Ok(Selection {
@@ -787,6 +970,11 @@ impl Projection {
                     }
                     low = covered;
                 }
+                if low == 0 && self.folded_rows > 0 {
+                    return Err(StorageError::Invalid(
+                        "whole turn may cross timeline fold boundary",
+                    ));
+                }
                 if direction == "before" {
                     while high < self.rows.len()
                         && self.rows[high - 1].continues_turn(&self.rows[high])
@@ -804,7 +992,7 @@ impl Projection {
                 (low..high).collect(),
                 Some(self.rows[low].seq_start),
                 Some(end),
-                low > 0,
+                low > 0 || self.folded_rows > 0,
                 end < head,
             )
         };
@@ -896,6 +1084,33 @@ fn merge_tool(previous: &Value, incoming: &Value) -> Value {
         merged.remove("error");
     }
     Value::Object(merged)
+}
+
+/// Folded coverage carries no anchor, so adjacent folded spans can merge. This
+/// keeps `source` proportional to display segments instead of source rows.
+fn merge_covered(source: &mut Vec<Coverage>, retirements: &[TimelineRetirement]) {
+    // Each retirement occupies its own slot in the forward page limit.
+    let is_retirement = |seq| {
+        retirements
+            .binary_search_by_key(&seq, |event| event.seq)
+            .is_ok()
+    };
+    let mut merged: Vec<Coverage> = Vec::with_capacity(source.len());
+    for range in source.drain(..) {
+        match merged.last_mut() {
+            Some(last)
+                if last.anchor.is_none()
+                    && range.anchor.is_none()
+                    && last.end + 1 == range.start
+                    && !is_retirement(last.start)
+                    && !is_retirement(range.start) =>
+            {
+                last.end = last.end.max(range.end);
+            }
+            _ => merged.push(range),
+        }
+    }
+    *source = merged;
 }
 
 fn budget_error() -> StorageError {
@@ -1372,6 +1587,153 @@ mod tests {
             check_families(&starts, 0, &mut Vec::new(), &mut families);
         }
         assert!(families > 10_000);
+    }
+
+    #[test]
+    fn sustained_stream_spills_old_bodies_and_never_rejects_late_events() {
+        let mut projection = Projection::new("pi".into());
+        let total = (MAX_ROWS as u64) * 3;
+        let mut hot_bytes = 0;
+        for seq in 1..=total {
+            let row: TimelineRow = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z",
+                "item":{"type":"assistant_message","messageId":format!("m-{seq}"),
+                        "text":format!("chunk-{seq}-{}", "x".repeat(4096))}
+            }))
+            .unwrap();
+            hot_bytes += serde_json::to_vec(&row.entry.item).unwrap().len();
+            projection
+                .append(&row)
+                .unwrap_or_else(|error| panic!("append {seq} rejected: {error}"));
+        }
+        assert_eq!(projection.head(), total);
+        assert_eq!(projection.source_frontier(), total);
+        // A sustained stream is never rejected: every committed row is either
+        // still resident or folded into coverage that persistence can replay.
+        assert_eq!(projection.size() as u64 + projection.folded_rows(), total);
+        // Old bodies move to the process-private arena instead of staying hot.
+        // Resident encoded bytes stay far below the full body bytes, proving the
+        // working set is bounded by the window rather than by history length.
+        // Byte-budget spills use per-row resident sizes; `first_hot` tracks only
+        // the separate row-count spill prefix and need not advance here.
+        assert!(projection.bytes() < hot_bytes / 4);
+    }
+
+    /// Regression for the sustained-throughput leak surface: many *small* rows
+    /// carry too little body for `Payload::spill` to be worthwhile, so encoded
+    /// row overhead alone reaches the byte budget long before the row ceiling.
+    /// That must fold the oldest coverage, never reject a committed event.
+    #[test]
+    fn small_rows_bound_the_working_set_by_folding_not_by_rejecting() {
+        let mut projection = Projection::new("pi".into());
+        let total = (MAX_COLD_ROWS as u64) + 1;
+        for seq in 1..=total {
+            let row: TimelineRow = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z",
+                "item":{"type":"notification","level":"info","message":seq.to_string()}
+            }))
+            .unwrap();
+            projection
+                .append(&row)
+                .unwrap_or_else(|error| panic!("append {seq} rejected: {error}"));
+        }
+        assert_eq!(projection.head(), total);
+        assert!(projection.folded_rows() > 0, "small rows must fold");
+        assert!(projection.bytes() <= MAX_BYTES);
+        assert_eq!(projection.size() as u64 + projection.folded_rows(), total);
+        // A tail page still reads back from the resident window.
+        let tail = projection
+            .select("tail", None, 20, false, total, MAX_BYTES)
+            .unwrap();
+        assert_eq!(tail.entries.len(), 20);
+        assert_eq!(tail.end, Some(total));
+    }
+
+    #[test]
+    fn beyond_the_cold_budget_rows_fold_into_a_bounded_window() {
+        let mut projection = Projection::new("pi".into());
+        let total = (MAX_COLD_ROWS as u64) + (MAX_ROWS as u64);
+        for seq in 1..=total {
+            let row = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z",
+                "item":{"type":"notification","level":"info","message":seq.to_string()}
+            }))
+            .unwrap();
+            projection
+                .append(&row)
+                .unwrap_or_else(|error| panic!("append {seq} rejected: {error}"));
+        }
+        assert_eq!(projection.head(), total);
+        assert!(projection.folded_rows() > 0);
+        assert!(projection.size() <= MAX_COLD_ROWS);
+        assert_eq!(projection.size() as u64 + projection.folded_rows(), total);
+    }
+
+    #[test]
+    fn folded_prefix_still_reports_a_complete_older_window_and_a_live_tail() {
+        let mut projection = Projection::new("pi".into());
+        let total = (MAX_COLD_ROWS as u64) + 100;
+        for seq in 1..=total {
+            let row = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z",
+                "item":{"type":"notification","level":"info","message":seq.to_string()}
+            }))
+            .unwrap();
+            projection.append(&row).unwrap();
+        }
+        let tail = projection
+            .select("tail", None, 20, false, total, MAX_BYTES)
+            .unwrap();
+        assert_eq!(tail.entries.len(), 20);
+        assert_eq!(tail.end, Some(total));
+        assert_eq!(tail.start, Some(total - 19));
+        assert!(tail.has_older);
+        // Coverage remains contiguous across the fold boundary, so a reader
+        // asking for the oldest retained page never sees a phantom gap.
+        let first_resident = projection.rows.first().unwrap().seq_start;
+        assert!(
+            projection
+                .source
+                .iter()
+                .any(|range| { range.anchor.is_none() && range.start < first_resident })
+        );
+        let covered: u64 = projection
+            .source
+            .iter()
+            .map(|range| range.end - range.start + 1)
+            .sum();
+        assert_eq!(covered, total);
+    }
+
+    #[test]
+    fn folded_identity_is_not_treated_as_retired() {
+        let mut projection = Projection::new("pi".into());
+        for seq in 1..=(MAX_COLD_ROWS as u64) + 2 {
+            let item = if seq == 1 {
+                json!({"type":"tool_call","callId":"late-tool","name":"x","status":"running",
+                       "detail":{"type":"unknown","input":null,"output":null},"error":null})
+            } else {
+                json!({"type":"notification","level":"info","message":seq.to_string()})
+            };
+            let row = serde_json::from_value(json!({
+                "seq":seq,"timestamp":"2026-12-09T00:00:00Z","item":item
+            }))
+            .unwrap();
+            projection
+                .append(&row)
+                .unwrap_or_else(|error| panic!("append {seq} rejected: {error}"));
+        }
+        assert!(projection.folded_rows() > 0);
+        assert!(projection.identities.is_empty());
+        // A folded anchor must not read back as retired, otherwise a later
+        // lifecycle update would be dropped as if the turn were gone.
+        let later = serde_json::from_value(json!({
+            "seq":(MAX_COLD_ROWS as u64) + 3,"timestamp":"2026-12-09T00:00:00Z",
+            "item":{"type":"tool_call","callId":"late-tool","name":"x","status":"completed",
+                    "detail":{"type":"unknown","input":null,"output":null},"error":null}
+        }))
+        .unwrap();
+        assert!(!projection.is_retired(&later));
     }
 
     #[test]

@@ -94,7 +94,10 @@ where
         bytes.extend_from_slice(&chunk[..count]);
     };
     let path = request.uri().path();
-    if matches!(path, "/health" | "/metrics" | "/diagnostics") {
+    if matches!(
+        path,
+        "/health" | "/metrics" | "/diagnostics" | "/diagnostics/timeline"
+    ) {
         let mut authorization = request.headers().get_all(AUTHORIZATION).iter();
         let authorized = authorization
             .next()
@@ -114,6 +117,11 @@ where
                     StatusCode::OK,
                     "text/plain; version=0.0.4; charset=utf-8",
                     metrics.prometheus_text(),
+                ),
+                "/diagnostics/timeline" => (
+                    StatusCode::from_u16(metrics.health_response().0).ok()?,
+                    "application/json",
+                    serde_json::to_string(&metrics.timeline_snapshot()).ok()?,
                 ),
                 "/diagnostics" => {
                     let (status, snapshot) = metrics.diagnostics_response();

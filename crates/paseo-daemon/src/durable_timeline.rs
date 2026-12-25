@@ -102,10 +102,14 @@ struct State {
     manifest: Option<paseo_storage::TimelineSnapshot>,
     child_updates: Option<broadcast::Sender<Arc<Value>>>,
     running_children: BTreeMap<String, Value>,
+    gauge: Option<Arc<crate::lifecycle::metrics::timeline::TimelineGauge>>,
 }
 
 impl State {
-    fn new(owner: Option<crate::lifecycle::execution::ExecutionOwner>) -> Self {
+    fn new(
+        owner: Option<crate::lifecycle::execution::ExecutionOwner>,
+        gauge: Option<Arc<crate::lifecycle::metrics::timeline::TimelineGauge>>,
+    ) -> Self {
         Self {
             loaded: false,
             epoch: Uuid::new_v4().to_string(),
@@ -128,6 +132,19 @@ impl State {
             manifest: None,
             child_updates: None,
             running_children: BTreeMap::new(),
+            gauge,
+        }
+    }
+
+    fn refresh_metrics(&self) {
+        if let Some(gauge) = &self.gauge {
+            gauge.update(
+                self.bytes,
+                self.view.bytes(),
+                self.view.size(),
+                self.view.folded_rows(),
+                self.sender.len(),
+            );
         }
     }
 
@@ -214,6 +231,7 @@ impl State {
         self.rows.clear();
         self.bytes = 0;
         self.loaded = false;
+        self.refresh_metrics();
     }
 
     async fn canonical_snapshot(&self, storage: &Storage, id: &str) -> Result<CanonicalSnapshot> {
@@ -405,6 +423,7 @@ pub(crate) struct DurableTimeline {
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
     failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
     child_updates: broadcast::Sender<Arc<Value>>,
+    diagnostics: std::sync::OnceLock<Arc<crate::lifecycle::metrics::RuntimeMetrics>>,
 }
 
 pub(crate) struct LiveTimeline {
@@ -442,6 +461,10 @@ impl DurableTimeline {
         Self::with_owner_and_log(storage, manager, owner, None)
     }
 
+    pub(crate) fn set_metrics(&self, metrics: Arc<crate::lifecycle::metrics::RuntimeMetrics>) {
+        let _ = self.diagnostics.set(metrics);
+    }
+
     pub(crate) fn with_owner_and_log(
         storage: Storage,
         manager: Arc<AgentManager>,
@@ -459,6 +482,7 @@ impl DurableTimeline {
             })),
             owner,
             failure_log,
+            diagnostics: std::sync::OnceLock::new(),
             child_updates: broadcast::channel(LIVE_EVENTS).0,
             cache: WriterCache {
                 budget: Arc::new(Semaphore::new(IDLE_WRITER_CACHE_SIZE)),
@@ -524,7 +548,11 @@ impl DurableTimeline {
                     }
 
                     let (tx, rx) = mpsc::channel(COMMANDS);
-                    let mut state = State::new(self.owner.clone());
+                    let gauge = self
+                        .diagnostics
+                        .get()
+                        .map(|metrics| metrics.timeline_gauge());
+                    let mut state = State::new(self.owner.clone(), gauge);
                     if let Some(archived_at) = &record.archived_at {
                         state.epoch = paseo_storage::request_fingerprint(&json!([
                             id,
@@ -1049,21 +1077,36 @@ impl DurableTimeline {
             let permit = self.acquire_reader().await?;
             let direction = actual_direction.to_owned();
             let read_view = view.as_ref().expect("projected read version").clone();
+            // A page whose window sits inside the folded prefix has no resident
+            // rows to read. Rebuild exactly that window from the pinned
+            // persistence snapshot instead of returning an empty page; the
+            // bounded replay keeps only the request window plus merge context.
+            let in_folded_prefix = read_view.needs_replay(actual_direction, cursor_seq, limit);
+            let page = manifest;
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                read_view
-                    .select(
+                if in_folded_prefix {
+                    return page.replay_page(
+                        read_view.provider().to_owned(),
                         &direction,
                         cursor_seq,
                         limit,
                         whole_turns,
-                        head,
                         paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
-                    )
-                    .map_err(crate::timeline_projection::error)
+                    );
+                }
+                read_view.select(
+                    &direction,
+                    cursor_seq,
+                    limit,
+                    whole_turns,
+                    head,
+                    paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
+                )
             })
             .await
-            .map_err(|_| DispatchError::internal("Timeline reader failed"))??;
+            .map_err(|_| DispatchError::internal("Timeline reader failed"))?
+            .map_err(crate::timeline_projection::error)?;
             (
                 selected.entries,
                 selected.start,
@@ -1257,6 +1300,7 @@ async fn run_writer(
                     let _ = tx.send(Err(error));
                 }
             }
+            state.refresh_metrics();
             continue;
         }
         match command {
@@ -1431,6 +1475,7 @@ async fn run_writer(
                 }));
             }
         }
+        state.refresh_metrics();
     }
 }
 

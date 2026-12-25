@@ -11,6 +11,7 @@ import argparse
 import asyncio
 from dataclasses import replace
 import json
+import math
 from pathlib import Path
 import signal
 import statistics
@@ -19,6 +20,8 @@ import sys
 from benchlib.load import run_benchmark
 from benchlib.model import BenchConfig, OPERATIONS
 from benchlib.release import ReleaseTarget
+from benchlib.rss import analyze_series
+from bench_daemon_rss import read_jsonl
 from benchlib.target import FixtureTarget
 
 
@@ -30,6 +33,10 @@ def parser():
     result.add_argument('--rounds', type=int, help='serial repetitions; compare default 3, others 1')
     result.add_argument('--output', type=Path, help='save complete JSON, checkpoint after every target')
     result.add_argument('--rust-binary', type=Path, help='explicit single-file release CLI/daemon')
+    result.add_argument('--rss-series', type=Path, help='write owned-daemon idle/load/cooldown samples as JSONL')
+    result.add_argument('--idle-seconds', type=float, help='pre-load idle observation window')
+    result.add_argument('--cooldown-seconds', type=float, default=120.0,
+                        help='post-load drain and resident-daemon recovery window')
     result.add_argument('--wire-output', type=Path, help='capture at most 200 post-auth frames per target for Node Oracle')
     return result
 
@@ -40,6 +47,12 @@ def save(path, report):
         temporary = path.with_suffix(path.suffix + '.tmp')
         temporary.write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
         temporary.replace(path)
+
+
+def rss_series_path_for_round(path, round_index, rounds):
+    if rounds == 1:
+        return path
+    return path.with_name(f'{path.stem}-round-{round_index + 1}{path.suffix}')
 
 
 def compare_reports(results):
@@ -128,7 +141,7 @@ async def run_with_progress(target, config, backend, round_index):
 
 
 async def execute(config, backend='fixture', rounds=1, output=None, wire_output=None,
-                  rust_executable=None):
+                  rust_executable=None, rss_series=None, cooldown_seconds=120.0):
     task = asyncio.current_task()
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
@@ -139,8 +152,24 @@ async def execute(config, backend='fixture', rounds=1, output=None, wire_output=
             for kind in (('node', 'rust') if backend == 'compare' else (backend,)):
                 target = (FixtureTarget() if kind == 'fixture' else
                           ReleaseTarget(kind, bool(wire_output), rust_executable if kind == 'rust' else None))
+                if kind == 'rust' and rss_series:
+                    if backend != 'rust':
+                        raise ValueError('rss_series_requires_rust_backend')
+                    target.rss_series_path = rss_series_path_for_round(
+                        rss_series, round_index, rounds)
+                    target.cooldown_seconds = cooldown_seconds
                 try:
                     result = await run_with_progress(target, config, kind, round_index)
+                    if getattr(target, 'rss_series_path', None) and 'rss_series' in result:
+                        analysis = analyze_series(read_jsonl(target.rss_series_path))
+                        result['rss_series']['analysis'] = analysis
+                        if result['acceptance']['eligible']:
+                            passed = analysis['assessment']['passed']
+                            result['acceptance']['checks']['rss_diagnostics_passed'] = passed
+                            result['self_test_passed'] = result['self_test_passed'] and passed
+                            result['acceptance']['passed'] = (
+                                result['self_test_passed']
+                                and all(result['acceptance']['threshold_checks'].values()))
                 except (RuntimeError, OSError, ValueError, EOFError, TypeError, KeyError, asyncio.TimeoutError):
                     report.update(error='benchmark_failed', failed_backend=kind,
                                   failed_stage=getattr(target, 'stage', 'fixture'), round=round_index + 1,
@@ -194,8 +223,16 @@ def main():
             config = replace(config, duration=args.duration)
         if args.rust_binary and args.backend not in ('rust', 'compare'):
             raise ValueError('rust_binary_requires_rust_backend')
+        if args.rss_series and args.backend != 'rust':
+            raise ValueError('rss_series_requires_rust_backend')
+        if args.cooldown_seconds <= 0 or not math.isfinite(args.cooldown_seconds):
+            raise ValueError('invalid_cooldown_seconds')
+        if args.idle_seconds is not None:
+            if args.idle_seconds <= 0 or not math.isfinite(args.idle_seconds):
+                raise ValueError('invalid_idle_seconds')
+            config = replace(config, idle_seconds=args.idle_seconds)
         report = asyncio.run(execute(config, args.backend, rounds, args.output, args.wire_output,
-                                     args.rust_binary))
+                                     args.rust_binary, args.rss_series, args.cooldown_seconds))
     except (KeyboardInterrupt, asyncio.CancelledError):
         print(json.dumps({'schema_version': 1, 'error': 'interrupted'}))
         return 130

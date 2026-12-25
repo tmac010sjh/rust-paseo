@@ -44,19 +44,47 @@ impl State {
         if let Err(error) = admit(storage, id) {
             return errors(count, error);
         }
-        let view = self.view.clone();
+        // Only this writer can see the candidate. Lend it to the blocking
+        // worker so an uncontended batch can reuse the projection allocation.
+        // A pinned reader forces COW. Any early exit invalidates the writer;
+        // its next command must recover from the durable manifest.
+        let mut candidate = std::mem::take(&mut self.view);
+        self.loaded = false;
+        let snapshot = self.manifest.clone().expect("loaded timeline manifest");
         let agent_id = id.to_owned();
         let prepared = tokio::task::spawn_blocking(move || {
-            let mut candidate = view;
-            let mut prepared = Vec::with_capacity(events.len());
+            let mut prepared: Vec<Result<Prepared>> = Vec::with_capacity(events.len());
+            let mut isolate = false;
             for (event, fingerprint) in events {
-                prepared.push(prepare(&mut candidate, &agent_id, event, fingerprint));
+                let checkpoint = isolate.then(|| candidate.clone());
+                let result = prepare(&mut candidate, &agent_id, event, fingerprint);
+                if result.is_err() {
+                    // A failed spill or budget check can partially mutate a
+                    // projection. Restore the pinned prefix plus valid neighbours
+                    // once; isolate any further failures in this batch by COW.
+                    if let Some(previous) = checkpoint {
+                        candidate = previous;
+                    } else {
+                        let mut restored = snapshot
+                            .replay(candidate.provider().to_owned())
+                            .map_err(crate::timeline_projection::error)?;
+                        for row in prepared.iter().flatten().filter_map(|p| p.row.as_ref()) {
+                            restored
+                                .append(row)
+                                .map_err(crate::timeline_projection::error)?;
+                        }
+                        candidate = Arc::new(restored);
+                        isolate = true;
+                    }
+                }
+                prepared.push(result);
             }
-            (candidate, prepared)
+            Ok::<_, DispatchError>((candidate, prepared))
         })
         .await;
         let (candidate, prepared) = match prepared {
-            Ok(prepared) => prepared,
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(error)) => return errors(count, error),
             Err(_) => return errors(count, DispatchError::internal("Timeline reduction failed")),
         };
         let entries = prepared
@@ -71,6 +99,8 @@ impl State {
             })
             .collect::<Vec<_>>();
         if entries.is_empty() {
+            self.view = candidate;
+            self.loaded = true;
             return prepared
                 .into_iter()
                 .map(|result| result.map(|_| Value::Null))
@@ -87,12 +117,19 @@ impl State {
                 }
             }
         }
+        let mut append = self.gauge.as_ref().map(|gauge| gauge.durable_append());
         let committed = self
             .writer
             .as_ref()
             .expect("active writer")
             .append_batch_if_version(entries, self.head, self.control.generation)
             .await;
+        if committed.is_ok()
+            && let Some(guard) = &mut append
+        {
+            guard.commit();
+        }
+        drop(append);
         let (rows, manifest) = match committed {
             Ok(committed) if committed.1.head == candidate.head() => committed,
             failed => {
@@ -119,6 +156,7 @@ impl State {
         // No state, fanout or successful acknowledgement precedes sync_data.
         self.last_commit = Some(tokio::time::Instant::now());
         self.view = candidate;
+        self.loaded = true;
         self.control = manifest.control.clone();
         self.manifest = Some(manifest);
         let mut committed = rows.into_iter();
@@ -207,12 +245,9 @@ fn prepare(
             row: None,
         });
     }
-    // Projection::append can mutate before reporting a budget error. Each
-    // candidate isolates that failure, so valid neighbouring commands survive.
-    let mut next = (**candidate).clone();
-    next.append(&row)
+    Arc::make_mut(candidate)
+        .append(&row)
         .map_err(crate::timeline_projection::error)?;
-    *candidate = Arc::new(next);
     Ok(Prepared {
         payload: json!({"agentId":id,"event":event,"timestamp":timestamp}),
         row: Some(row),

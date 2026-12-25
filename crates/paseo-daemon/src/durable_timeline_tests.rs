@@ -109,7 +109,7 @@ async fn full_idle_cache_evicts_writer_pins_but_preserves_reader_and_live_cursor
 #[tokio::test]
 async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() {
     let (_home, timeline) = fixture().await;
-    let mut state = State::new(None);
+    let mut state = State::new(None, None);
     state.load(&timeline.storage, AGENT).await.unwrap();
     state
         .publish(&timeline.storage, AGENT, event("no readers"), None)
@@ -141,6 +141,64 @@ async fn c2_zero_readers_skip_encoding_and_mixed_readers_share_the_final_wire() 
         .await
         .unwrap();
     assert_eq!(state.encoded_capsules, 1);
+}
+
+#[tokio::test]
+async fn committed_projection_updates_reuse_unshared_projection_storage() {
+    let (_home, timeline) = fixture().await;
+    let mut state = State::new(None, None);
+    state.load(&timeline.storage, AGENT).await.unwrap();
+    state
+        .publish(&timeline.storage, AGENT, event("first committed row"), None)
+        .await
+        .unwrap();
+
+    let previous_view = Arc::clone(&state.view);
+    assert_eq!(Arc::strong_count(&state.view), 2);
+    drop(previous_view);
+
+    let view_ptr = Arc::as_ptr(&state.view);
+    state
+        .publish(
+            &timeline.storage,
+            AGENT,
+            event("second committed row"),
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(Arc::as_ptr(&state.view), view_ptr);
+    assert_eq!(state.view.head(), 2);
+}
+
+#[tokio::test]
+async fn committed_projection_updates_preserve_an_overlapping_reader_snapshot() {
+    let (_home, timeline) = fixture().await;
+    let mut state = State::new(None, None);
+    state.load(&timeline.storage, AGENT).await.unwrap();
+    state
+        .publish(&timeline.storage, AGENT, event("first committed row"), None)
+        .await
+        .unwrap();
+
+    let reader_snapshot = state.view.clone();
+    let previous_head = reader_snapshot.head();
+    assert_eq!(Arc::strong_count(&state.view), 2);
+
+    state
+        .publish(
+            &timeline.storage,
+            AGENT,
+            event("second committed row"),
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(reader_snapshot.head(), previous_head);
+    assert_eq!(state.view.head(), previous_head + 1);
+    assert!(!Arc::ptr_eq(&reader_snapshot, &state.view));
 }
 
 pub(super) const AGENT: &str = "00000000-0000-4000-8000-000000000999";

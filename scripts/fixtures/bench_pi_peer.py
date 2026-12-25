@@ -105,6 +105,8 @@ class Peer:
                 deadline = epoch + seq / self.config['stream_hz']
                 if self.stopping.wait(max(0, deadline - time.monotonic())):
                     break
+                if (self.root / 'stream-stop').exists():
+                    break
                 next_seq = seq + 1
                 text = json.dumps({'agent': agent, 'seq': next_seq,
                                    'payload': 'x' * self.config['payload_bytes']},
@@ -124,6 +126,10 @@ class Peer:
             self.state(agent, 'failed' if error_code else 'stopped', seq, error_code)
             self.log('stream_failed' if error_code else 'stream_stopped',
                      agent=agent, emitted=seq, error_code=error_code)
+            if not error_code and (self.root / 'stream-stop').exists():
+                self.emit({'type': 'agent_end', 'willRetry': False,
+                           'messages': [{'role': 'assistant', 'stopReason': 'complete'}]})
+                self.emit({'type': 'agent_settled'})
 
     def run(self):
         self.log('spawn')
