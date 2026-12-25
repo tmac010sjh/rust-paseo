@@ -1,6 +1,7 @@
 //! No-prompt discovery using the existing bounded process-group actor.
 //! PRD: docs/prd/rp-3i-provider-catalog-compat.md (native discovery subset).
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use paseo_protocol::ListProviderModelsResponsePayloadModelsItem as Model;
 use serde_json::{Value, json};
@@ -36,8 +37,14 @@ pub async fn discover_native_catalog(
     spec.shutdown_timeout = limits.shutdown_grace;
     spec.queue_capacity = 8;
     let (tx, mut rx) = oneshot::channel();
+    let codex_home = spec
+        .env
+        .get("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| spec.env.get("HOME").map(|h| PathBuf::from(h).join(".codex")));
     let codec = CatalogCodec {
         provider: spec.provider,
+        codex_home,
         result: Some(tx),
         pending: 1,
         phase: Phase::Initialize,
@@ -81,6 +88,7 @@ enum Phase {
 }
 struct CatalogCodec {
     provider: ProviderKind,
+    codex_home: Option<PathBuf>,
     result: Option<oneshot::Sender<Vec<Model>>>,
     pending: u64,
     phase: Phase,
@@ -103,6 +111,101 @@ fn public_string<'a>(value: &'a Value, field: &str, limit: usize) -> CodecResult
         .filter(|s| !s.trim().is_empty() && s.len() <= limit && !s.chars().any(char::is_control))
         .ok_or_else(invalid)
 }
+fn parse_toml_string_field(content: &str, key: &str) -> Option<String> {
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') {
+            break;
+        }
+        let Some((lhs, rhs)) = line.split_once('=') else {
+            continue;
+        };
+        if lhs.trim() != key {
+            continue;
+        }
+        let rhs = rhs.trim();
+        if let Ok(val) = serde_json::from_str::<String>(rhs) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() && trimmed.len() <= 512 && !trimmed.chars().any(char::is_control) {
+                return Some(trimmed.to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn discover_codex_profile_models(codex_home: &Path) -> BTreeMap<String, Vec<String>> {
+    let mut by_provider: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let Ok(rd) = std::fs::read_dir(codex_home) else {
+        return by_provider;
+    };
+    let mut paths: Vec<PathBuf> = rd
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with(".config.toml") && n != "config.toml")
+        })
+        .collect();
+    paths.sort_by_key(|p| {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+        let is_extra = name.contains("--");
+        (is_extra, name)
+    });
+    for path in paths.into_iter().take(256) {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.file_type().is_file() || meta.len() > 32 * 1024 {
+            continue;
+        }
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(provider) = parse_toml_string_field(&content, "model_provider") else {
+            continue;
+        };
+        let Some(model) = parse_toml_string_field(&content, "model") else {
+            continue;
+        };
+        let list = by_provider.entry(provider).or_default();
+        if !list.contains(&model) {
+            list.push(model);
+        }
+    }
+    by_provider
+}
+
+fn codex_thinking_options(default_effort: &str) -> Value {
+    let levels = [
+        ("low", "Low"),
+        ("medium", "Medium"),
+        ("high", "High"),
+        ("xhigh", "XHigh"),
+        ("max", "Max"),
+    ];
+    let effective_default = if levels.iter().any(|(id, _)| *id == default_effort) {
+        default_effort
+    } else {
+        "high"
+    };
+    Value::Array(
+        levels
+            .iter()
+            .map(|(id, label)| {
+                let mut item = json!({"id": id, "label": label});
+                if *id == effective_default {
+                    item["isDefault"] = json!(true);
+                }
+                item
+            })
+            .collect(),
+    )
+}
+
 impl CatalogCodec {
     fn request(&mut self, method: &str, params: Value, phase: Phase) -> Action {
         self.pending += 1;
@@ -247,6 +350,95 @@ impl CatalogCodec {
         }
     }
     fn finish_codex(&mut self, fallback: Value) -> CodecResult<Vec<Action>> {
+        let default_provider = self.saved["model_provider"]
+            .as_str()
+            .or_else(|| fallback["model_provider"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let default_model = self.saved["model"]
+            .as_str()
+            .or_else(|| fallback["model"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let default_effort = self.saved["model_reasoning_effort"]
+            .as_str()
+            .or_else(|| fallback["model_reasoning_effort"].as_str())
+            .map(str::trim)
+            .unwrap_or("high");
+
+        let custom_providers: Vec<String> = fallback
+            .get("model_providers")
+            .and_then(Value::as_object)
+            .map(|obj| {
+                let mut keys: Vec<String> = obj
+                    .keys()
+                    .filter(|k| !k.trim().is_empty() && k.len() <= 200 && !k.chars().any(char::is_control))
+                    .cloned()
+                    .collect();
+                keys.sort();
+                keys
+            })
+            .unwrap_or_default();
+
+        if !custom_providers.is_empty() {
+            let profile_models = self
+                .codex_home
+                .as_deref()
+                .map(discover_codex_profile_models)
+                .unwrap_or_default();
+            let builtin_ids: Vec<String> = self
+                .models
+                .iter()
+                .filter_map(|row| public_string(row, "id", 1024).ok().map(str::to_owned))
+                .collect();
+            let thinking_options = codex_thinking_options(default_effort);
+            let default_thinking_id = thinking_options
+                .as_array()
+                .and_then(|arr| arr.iter().find(|v| v["isDefault"] == true))
+                .and_then(|v| v["id"].as_str())
+                .unwrap_or("high");
+
+            let mut models = Vec::new();
+            let mut any_default = false;
+            for pid in &custom_providers {
+                let mut prov_models: Vec<String> = profile_models.get(pid).cloned().unwrap_or_default();
+                if default_provider == Some(pid.as_str())
+                    && let Some(dm) = default_model
+                    && !prov_models.iter().any(|m| m == dm)
+                {
+                    prov_models.insert(0, dm.to_owned());
+                }
+                if prov_models.is_empty() {
+                    prov_models.extend(builtin_ids.iter().cloned());
+                }
+                for mid in prov_models {
+                    let full_id = format!("{pid}/{mid}");
+                    let label = format!("{pid} · {mid}");
+                    let is_default = default_provider == Some(pid.as_str()) && default_model == Some(mid.as_str());
+                    if is_default {
+                        any_default = true;
+                    }
+                    let mut wire = json!({
+                        "provider": "codex",
+                        "id": full_id,
+                        "label": label,
+                        "thinkingOptions": thinking_options,
+                        "defaultThinkingOptionId": default_thinking_id,
+                    });
+                    if is_default {
+                        wire["isDefault"] = json!(true);
+                    }
+                    models.push(wire_model(wire)?);
+                }
+            }
+            if !any_default && let Some(first) = models.first_mut() {
+                first.is_default = paseo_protocol::Optional::Present(true);
+            }
+            if !models.is_empty() {
+                return self.finish(models);
+            }
+        }
+
         let configured = self.saved["model"]
             .as_str()
             .or_else(|| fallback["model"].as_str());
@@ -342,5 +534,61 @@ impl Codec for CatalogCodec {
     }
     fn on_exit(&mut self, _code: Option<i32>) -> CodecResult<Vec<Action>> {
         Ok(vec![])
+    }
+}
+
+#[cfg(test)]
+mod codex_multi_provider_catalog_tests {
+    use super::*;
+
+    #[test]
+    fn expands_custom_model_providers_with_codex_profiles() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("alpha.config.toml"),
+            "model_provider = \"alpha\"\nmodel = \"model-one\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("alpha--model-two.config.toml"),
+            "model_provider = \"alpha\"\nmodel = \"model-two\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("beta.config.toml"),
+            "model_provider = \"beta\"\nmodel = \"model-b\"\n",
+        )
+        .unwrap();
+
+        let (tx, mut rx) = oneshot::channel();
+        let mut codec = CatalogCodec {
+            provider: ProviderKind::Codex,
+            codex_home: Some(dir.path().to_path_buf()),
+            result: Some(tx),
+            pending: 4,
+            phase: Phase::Config,
+            models: vec![json!({"id": "builtin-x"})],
+            cursors: BTreeSet::new(),
+            bytes: 0,
+            frames: 0,
+            limit: 1024 * 1024,
+            saved: Value::Null,
+        };
+        let _ = codec
+            .finish_codex(json!({
+                "model_provider": "beta",
+                "model": "model-b",
+                "model_providers": {
+                    "alpha": {"name": "alpha"},
+                    "beta": {"name": "beta"},
+                    "gamma": {"name": "gamma"}
+                }
+            }))
+            .unwrap();
+        let models = rx.try_recv().unwrap();
+        let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["alpha/model-one", "alpha/model-two", "beta/model-b", "gamma/builtin-x"]);
+        assert_eq!(models[2].is_default, paseo_protocol::Optional::Present(true));
+        assert!(matches!(models[0].thinking_options, paseo_protocol::Optional::Present(ref opts) if opts.len() == 5));
     }
 }
