@@ -20,6 +20,7 @@ async fn gated_run(
         stop,
         perm_tx,
         pending_permissions: Arc::new(Mutex::new(BTreeMap::new())),
+        steer_tx: mpsc::channel(1).0,
         task: tokio::spawn(async move { gate.await.unwrap() }),
         closed: None,
     };
