@@ -195,6 +195,9 @@ pub enum Command {
         turn_id: String,
         text: String,
     },
+    Steer {
+        text: String,
+    },
     ReplyPermission {
         request_id: String,
         decision: PermissionDecision,

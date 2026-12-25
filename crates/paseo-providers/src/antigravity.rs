@@ -488,6 +488,7 @@ impl Codec for AntigravityCodec {
             Command::ReplyPermission { .. } => Err(protocol(
                 "print stream does not support permission replies; use ACP for interactive permissions",
             )),
+            Command::Steer { .. } => Err(ProviderError::Protocol("Steer not supported by this provider".into())),
             Command::Interrupt => {
                 if self.turn.is_none() {
                     return Ok(vec![]);

@@ -30,6 +30,8 @@ enum Pending {
     Initialize,
     Thread { resume: Option<String> },
     Turn { local: String },
+    Compact,
+    Steer,
     Interrupt { local: String },
 }
 #[derive(Debug)]
@@ -67,6 +69,17 @@ impl Default for CodexCodec {
         Self::new()
     }
 }
+fn split_provider_model(raw: &str) -> (Option<&str>, &str) {
+    if let Some((provider, model)) = raw.split_once('/') {
+        let provider = provider.trim();
+        let model = model.trim();
+        if !provider.is_empty() && !model.is_empty() {
+            return (Some(provider), model);
+        }
+    }
+    (None, raw)
+}
+
 impl CodexCodec {
     pub fn new() -> Self {
         Self {
@@ -116,8 +129,17 @@ impl CodexCodec {
         let resume = spec.resume.as_ref().map(|h| h.native_id.clone());
         let (approval, sandbox, _) = self.policy();
         let mut params = json!({"cwd":spec.cwd,"approvalPolicy":approval,"sandbox":sandbox});
+        if let Some(raw_cfg) = spec.env.get("CODEX_THREAD_CONFIG_JSON")
+            && let Ok(cfg @ Value::Object(_)) = serde_json::from_str::<Value>(raw_cfg)
+        {
+            params["config"] = cfg;
+        }
         if let Some(model) = &spec.model {
-            params["model"] = json!(model);
+            let (provider, bare_model) = split_provider_model(model);
+            params["model"] = json!(bare_model);
+            if let Some(provider) = provider {
+                params["modelProvider"] = json!(provider);
+            }
         }
         let method = if let Some(id) = &resume {
             params["threadId"] = json!(id);
@@ -203,13 +225,17 @@ impl CodexCodec {
         if frame.get("error").is_some() && matches!(pending, Pending::Rewind) {
             return Ok(self.rewind_failed());
         }
+        if frame.get("error").is_some() && matches!(pending, Pending::Steer) {
+            return Ok(vec![]);
+        }
         if let Some(error) = frame.get("error") {
             let method = match &pending {
-                Pending::Rewind => unreachable!("handled native rewind failure"),
+                Pending::Rewind | Pending::Steer => unreachable!("handled earlier"),
                 Pending::Initialize => "initialize",
                 Pending::Thread { resume: Some(_) } => "thread/resume",
                 Pending::Thread { .. } => "thread/start",
                 Pending::Turn { .. } => "turn/start",
+                Pending::Compact => "thread/compact/start",
                 Pending::Interrupt { .. } => "turn/interrupt",
             };
             let code = error.get("code").and_then(Value::as_i64).unwrap_or(0);
@@ -303,6 +329,8 @@ impl CodexCodec {
                 }
                 Ok(actions)
             }
+            Pending::Compact => Ok(vec![]),
+            Pending::Steer => Ok(vec![]),
             Pending::Interrupt { local } => {
                 // Ack is not a terminal event: await turn/completed (or fail on exit).
                 if self.turn.as_ref().is_some_and(|t| t.local == local) {
@@ -375,8 +403,31 @@ impl CodexCodec {
         let method = frame["method"].as_str().unwrap_or("");
         let params = &frame["params"];
         if method == "turn/started" {
+            if self.state == CodexState::StartingTurn
+                && self.turn.as_ref().is_some_and(|t| t.native.is_none())
+                && self.matches_thread(params)
+                && let Some(native) = params.get("turn").and_then(|t| nonempty(t.get("id")))
+                && !self.retired.iter().any(|id| id == native)
+            {
+                let local = self.turn.as_ref().unwrap().local.clone();
+                self.turn.as_mut().unwrap().native = Some(native.into());
+                self.state = CodexState::Running;
+                let buffered = std::mem::take(&mut self.turn.as_mut().unwrap().buffered);
+                self.turn.as_mut().unwrap().buffered_bytes = 0;
+                let mut actions = vec![Action::TurnStarted { turn_id: local }];
+                for frame in buffered {
+                    actions.extend(self.dispatch(frame)?);
+                    if self.turn.is_none() {
+                        break;
+                    }
+                }
+                if self.turn.as_ref().is_some_and(|t| t.interrupt) {
+                    actions.extend(self.interrupt_rpc());
+                }
+                return Ok(actions);
+            }
             return Ok(vec![]);
-        } // turn/start response is authoritative.
+        }
         if !self.matches_turn(params) {
             return Ok(vec![]);
         }
@@ -583,7 +634,11 @@ impl Codec for CodexCodec {
                 let mut params = json!({"threadId":self.thread,"cwd":spec.cwd,"input":[{"type":"text","text":text,"text_elements":[]}],
                     "approvalPolicy":approval,"sandboxPolicy":sandbox});
                 if let Some(model) = &spec.model {
-                    params["model"] = json!(model);
+                    let (_, bare_model) = split_provider_model(model);
+                    params["model"] = json!(bare_model);
+                }
+                if let Some(effort) = spec.effort.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    params["effort"] = json!(effort);
                 }
                 self.turn = Some(Turn {
                     local: turn_id.clone(),
@@ -596,6 +651,13 @@ impl Codec for CodexCodec {
                     bytes: 0,
                 });
                 self.state = CodexState::StartingTurn;
+                if text.trim() == "/compact" {
+                    return Ok(vec![self.rpc(
+                        "thread/compact/start",
+                        json!({"threadId": self.thread}),
+                        Pending::Compact,
+                    )]);
+                }
                 Ok(vec![self.rpc(
                     "turn/start",
                     params,
@@ -627,6 +689,19 @@ impl Codec for CodexCodec {
                 Ok(vec![Action::WriteJson(
                     json!({"id":pending.id,"result":{"decision":decision}}),
                 )])
+            }
+            Command::Steer { text } => {
+                if self.state == CodexState::Running
+                    && let Some(native) = self.turn.as_ref().and_then(|t| t.native.clone())
+                {
+                    let params = json!({
+                        "threadId": self.thread,
+                        "expectedTurnId": native,
+                        "input": [{"type": "text", "text": text, "text_elements": []}],
+                    });
+                    return Ok(vec![self.rpc("turn/steer", params, Pending::Steer)]);
+                }
+                Ok(vec![])
             }
             Command::Interrupt => {
                 if let Some(turn) = &mut self.turn {
@@ -714,5 +789,79 @@ impl Codec for CodexCodec {
     }
     fn pending_count(&self) -> usize {
         self.pending.len() + self.approvals.len()
+    }
+}
+
+#[cfg(test)]
+mod provider_model_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn splits_provider_model_and_forwards_effort() {
+        assert_eq!(split_provider_model("relay/model-a"), (Some("relay"), "model-a"));
+        assert_eq!(split_provider_model("model-a"), (None, "model-a"));
+        assert_eq!(split_provider_model("/model-a"), (None, "/model-a"));
+
+        let mut codec = CodexCodec::new();
+        let mut spec = SessionSpec::new(ProviderKind::Codex, PathBuf::from("codex"), PathBuf::from("/tmp"));
+        spec.model = Some("relay/model-a".into());
+        spec.effort = Some("max".into());
+        let _ = codec.start(&spec).unwrap();
+        let actions = codec.on_frame(json!({"id": 1, "result": {"userAgent": "codex-test"}})).unwrap();
+        let thread_start = actions.iter().find_map(|a| match a {
+            Action::WriteJson(v) if v["method"] == "thread/start" => Some(v),
+            _ => None,
+        }).expect("thread/start RPC");
+        assert_eq!(thread_start["params"]["modelProvider"], "relay");
+        assert_eq!(thread_start["params"]["model"], "model-a");
+
+        let _ = codec.on_frame(json!({"id": 2, "result": {"thread": {"id": "th-1"}}})).unwrap();
+        let send_actions = codec.on_command(Command::Send { turn_id: "t-1".into(), text: "hi".into() }).unwrap();
+        let turn_start = send_actions.iter().find_map(|a| match a {
+            Action::WriteJson(v) if v["method"] == "turn/start" => Some(v),
+            _ => None,
+        }).expect("turn/start RPC");
+        assert_eq!(turn_start["params"]["model"], "model-a");
+        assert_eq!(turn_start["params"]["effort"], "max");
+    }
+
+    #[test]
+    fn thread_config_steer_and_compact_rpc() {
+        let mut codec = CodexCodec::new();
+        let mut spec = SessionSpec::new(ProviderKind::Codex, PathBuf::from("codex"), PathBuf::from("/tmp"));
+        spec.model = Some("custom/model-b".into());
+        spec.env.insert("CODEX_THREAD_CONFIG_JSON".into(), "{\"model_auto_compact_token_limit\":2000000000}".into());
+        let _ = codec.start(&spec).unwrap();
+        let actions = codec.on_frame(json!({"id": 1, "result": {"userAgent": "codex-test"}})).unwrap();
+        let ts = actions.iter().find_map(|a| match a {
+            Action::WriteJson(v) if v["method"] == "thread/start" => Some(v),
+            _ => None,
+        }).expect("thread/start");
+        assert_eq!(ts["params"]["config"]["model_auto_compact_token_limit"], 2_000_000_000u64);
+
+        let _ = codec.on_frame(json!({"id": 2, "result": {"thread": {"id": "th-c"}}})).unwrap();
+        let _ = codec.on_command(Command::Send { turn_id: "t1".into(), text: "work".into() }).unwrap();
+        let _ = codec.on_frame(json!({"id": 3, "result": {"turn": {"id": "nt-1"}}})).unwrap();
+        let steer_actions = codec.on_command(Command::Steer { text: "wrap up".into() }).unwrap();
+        let steer_rpc = steer_actions.iter().find_map(|a| match a {
+            Action::WriteJson(v) if v["method"] == "turn/steer" => Some(v),
+            _ => None,
+        }).expect("turn/steer RPC");
+        assert_eq!(steer_rpc["params"]["expectedTurnId"], "nt-1");
+        let _ = codec.on_frame(json!({"id": 4, "result": {}})).unwrap();
+        let _ = codec.on_frame(json!({"method": "turn/completed", "params": {"threadId": "th-c", "turn": {"id": "nt-1", "status": "completed"}}})).unwrap();
+
+        let cmp_actions = codec.on_command(Command::Send { turn_id: "t2".into(), text: "/compact".into() }).unwrap();
+        let cmp_rpc = cmp_actions.iter().find_map(|a| match a {
+            Action::WriteJson(v) if v["method"] == "thread/compact/start" => Some(v),
+            _ => None,
+        }).expect("thread/compact/start RPC");
+        assert_eq!(cmp_rpc["params"]["threadId"], "th-c");
+        let _ = codec.on_frame(json!({"id": 5, "result": {}})).unwrap();
+        let started = codec.on_frame(json!({"method": "turn/started", "params": {"threadId": "th-c", "turn": {"id": "nt-cmp"}}})).unwrap();
+        assert!(started.iter().any(|a| matches!(a, Action::TurnStarted { turn_id } if turn_id == "t2")));
+        let done = codec.on_frame(json!({"method": "turn/completed", "params": {"threadId": "th-c", "turn": {"id": "nt-cmp", "status": "completed"}}})).unwrap();
+        assert!(done.iter().any(|a| matches!(a, Action::Emit(Event::TurnFinished { turn_id, outcome: TurnOutcome::Completed }) if turn_id == "t2")));
     }
 }

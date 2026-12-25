@@ -375,6 +375,7 @@ struct ActiveRun {
     provider_name: String,
     stop: watch::Sender<bool>,
     perm_tx: mpsc::Sender<PermissionReplyCmd>,
+    steer_tx: mpsc::Sender<String>,
     pending_permissions: Arc<Mutex<BTreeMap<String, Value>>>,
     task: JoinHandle<Result<()>>,
     closed: Option<Result<()>>,
@@ -764,6 +765,23 @@ impl ProviderRuns {
             }
             return Ok(SendOutcome::Queued { behavior: "queue" });
         }
+        if behavior == TurnBehavior::Steer && running && request.get("sourceAgentId").is_none() {
+            let codex_steer = self
+                .inner
+                .active
+                .read(&id.to_owned(), |run| {
+                    run.filter(|r| !r.task.is_finished() && r.provider_name == "codex")
+                        .map(|r| r.steer_tx.clone())
+                })
+                .await;
+            if let Some(tx) = codex_steer
+                && tx.try_send(text.to_owned()).is_ok()
+            {
+                return Ok(SendOutcome::Started {
+                    behavior: Some("steer"),
+                });
+            }
+        }
         // Human steers are direct "Send now" requests and may replace a turn on
         // providers without steering. Preserve pending FIFO before the new text.
         self.stop_active(id).await?;
@@ -959,6 +977,7 @@ impl ProviderRuns {
                 }
                 let (stop, stopped) = watch::channel(false);
                 let (perm_tx, perm_rx) = mpsc::channel(MAX_PENDING_PERMISSIONS);
+                let (steer_tx, steer_rx) = mpsc::channel(16);
                 let pending_permissions = Arc::new(Mutex::new(BTreeMap::new()));
                 // No cancellation point between spawning and publishing ownership.
                 let task = tokio::spawn(drive(
@@ -976,6 +995,7 @@ impl ProviderRuns {
                         _permit: permit,
                     },
                     perm_rx,
+                    steer_rx,
                 ));
                 map.insert(
                     id.clone(),
@@ -985,6 +1005,7 @@ impl ProviderRuns {
                         provider_name: record.provider.clone(),
                         stop,
                         perm_tx,
+                        steer_tx,
                         pending_permissions,
                         task,
                         closed: None,
@@ -2023,6 +2044,7 @@ async fn drive(
     mut provider: RunningProvider,
     mut run: Run,
     mut perm_rx: mpsc::Receiver<PermissionReplyCmd>,
+    mut steer_rx: mpsc::Receiver<String>,
 ) -> Result<()> {
     let _provider_process = run
         .metrics
@@ -2062,6 +2084,14 @@ async fn drive(
             reply = perm_rx.recv() => {
                 if let Some(cmd) = reply {
                     handle_permission_reply(&mut provider, &run, cmd).await;
+                }
+                continue;
+            }
+            steer_text = steer_rx.recv() => {
+                if let Some(text) = steer_text
+                    && let RunningProvider::Codec(ref mut session) = provider
+                {
+                    let _ = session.send(Command::Steer { text }).await;
                 }
                 continue;
             }
