@@ -203,7 +203,9 @@ else:
     load = read()
     assert load["method"] in ("thread/start", "thread/resume")
     params = load["params"]
-    approval, sandbox = {"default": ("on-request", "workspace-write"), "acceptEdits": ("on-request", "workspace-write"), "plan": ("on-request", "read-only"), "bypassPermissions": ("never", "danger-full-access")}[MODE]
+    approval, sandbox = {"auto": ("on-request", "workspace-write"), "default": ("on-request", "workspace-write"), "acceptEdits": ("on-request", "workspace-write"), "plan": ("on-request", "read-only"), "bypassPermissions": ("never", "danger-full-access")}[MODE]
+    reviewer = "auto_review" if MODE == "auto" else "user"
+    assert params["approvalsReviewer"] == reviewer
     assert params["cwd"] == os.getcwd() and params["approvalPolicy"] == approval and params["sandbox"] == sandbox
     if os.environ.get("MOCK_MODEL"):
         assert params["model"] == os.environ["MOCK_MODEL"]
@@ -225,6 +227,7 @@ else:
         assert start["method"] == "turn/start"
         assert start["params"]["threadId"] == SESSION and start["params"]["input"][0]["type"] == "text"
         assert start["params"]["approvalPolicy"] == approval
+        assert start["params"]["approvalsReviewer"] == reviewer
         assert start["params"]["sandboxPolicy"]["type"] == {"workspace-write": "workspaceWrite", "read-only": "readOnly", "danger-full-access": "dangerFullAccess"}[sandbox]
         number += 1
         turn = f"native-turn-{number}"

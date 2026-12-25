@@ -26,7 +26,7 @@ fn check_id(id: &str) -> Result<()> {
 
 pub fn permission_to_mode(mode: PermissionMode) -> (&'static str, bool) {
     match mode {
-        PermissionMode::Default => ("auto", false),
+        PermissionMode::Default | PermissionMode::AutoReview => ("auto", false),
         PermissionMode::AcceptEdits => ("accept-edits", false),
         PermissionMode::Plan => ("plan", false),
         PermissionMode::Bypass => ("auto", true),

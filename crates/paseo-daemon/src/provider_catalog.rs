@@ -9,9 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use paseo_protocol::{
-    AgentSnapshotAvailableModesItem as Mode, ListProviderModelsResponsePayloadModelsItem as Model,
-};
+use crate::provider_modes;
+use paseo_protocol::ListProviderModelsResponsePayloadModelsItem as Model;
 use paseo_providers::{
     AgentProvider, AntigravityCatalog, PiModel, PiProvider, ProviderError, ProviderKind,
     ProviderLimits, SessionConfig, SessionSpec, Singleflight, discover_native_catalog,
@@ -56,7 +55,6 @@ struct Key {
 }
 struct Discovery {
     models: Vec<Model>,
-    modes: Vec<Mode>,
     fetched_at: String,
 }
 struct Slot(Singleflight<Discovery>, Key);
@@ -241,14 +239,12 @@ impl ProviderCatalog {
                 catalog_error_ttl: ERROR_TTL,
                 ..ProviderLimits::default()
             };
-            let (models, modes) = if provider == "pi" {
+            let models = if provider == "pi" {
                 let mut session = SessionConfig::new(cwd, home, "");
                 session.env = config.env;
                 let pi = PiProvider::new(config.pi, session, limits)?;
                 let catalog = pi.catalog().await?;
-                let models = catalog.models.iter().map(|m| map_model(m, "pi", catalog.runtime.model.as_deref())).collect::<std::result::Result<Vec<_>, _>>()?;
-                // Upstream Pi fetchCatalog explicitly returns modes:[], listControls: [].
-                (models, vec![])
+                catalog.models.iter().map(|m| map_model(m, "pi", catalog.runtime.model.as_deref())).collect::<std::result::Result<Vec<_>, _>>()?
             } else if matches!(provider.as_str(), "claude" | "codex") {
                 let kind = if provider == "claude" { ProviderKind::Claude } else { ProviderKind::Codex };
                 let binary = if provider == "claude" { config.claude } else { config.codex };
@@ -259,14 +255,7 @@ impl ProviderCatalog {
                 for (key, path) in [("HOME", home.clone()), ("CODEX_HOME", home.join(".codex")), ("CLAUDE_CONFIG_DIR", home.join(".claude"))] {
                     spec.env.insert(key.into(), path.to_string_lossy().into_owned());
                 }
-                let models = discover_native_catalog(spec, limits, stopping).await?;
-                // Advertise only the intersection of real upstream modes and executable
-                // parse_permission_mode/codec policies. No classifier/full-access aliases.
-                let modes: Vec<Mode> = serde_json::from_value(if provider == "claude" { json!([
-                    {"id":"plan","label":"Plan Mode"}, {"id":"default","label":"Always Ask"},
-                    {"id":"acceptEdits","label":"Accept File Edits"}, {"id":"bypassPermissions","label":"Bypass"}
-                ]) } else { json!([{"id":"auto","label":"Default"}]) }).map_err(|_| ProviderError::InvalidFrame)?;
-                (models, modes)
+                discover_native_catalog(spec, limits, stopping).await?
             } else {
                 let mut spec = SessionSpec::new(ProviderKind::Antigravity, config.antigravity, cwd);
                 spec.env = config.env;
@@ -293,15 +282,9 @@ impl ProviderCatalog {
                 spec.env.insert("HOME".into(), home.to_string_lossy().into_owned());
                 let catalog = AntigravityCatalog::new(spec, limits)?;
                 catalog.available().await?;
-                let models = catalog.models().await?.iter().map(|m| map_model(m, "antigravity", None)).collect::<std::result::Result<Vec<_>, _>>()?;
-                // These are implemented by AntigravityCodec; not inferred from Pi.
-                let modes: Vec<Mode> = serde_json::from_value(json!([
-                    {"id":"default","label":"Default"}, {"id":"acceptEdits","label":"Accept edits"},
-                    {"id":"plan","label":"Plan"}, {"id":"bypassPermissions","label":"Bypass permissions"}
-                ])).map_err(|_| ProviderError::InvalidFrame)?;
-                (models, modes)
+                catalog.models().await?.iter().map(|m| map_model(m, "antigravity", None)).collect::<std::result::Result<Vec<_>, _>>()?
             };
-            Ok(Discovery { models, modes, fetched_at: now() })
+            Ok(Discovery { models, fetched_at: now() })
         }).await
     }
 
@@ -331,7 +314,7 @@ impl ProviderCatalog {
                         }] = if kind == "list_provider_models_request" {
                             json!(catalog.models)
                         } else {
-                            json!(catalog.modes)
+                            json!(provider_modes::menu(provider, None))
                         };
                         payload["fetchedAt"] = json!(catalog.fetched_at);
                         payload["error"] = Value::Null;
@@ -546,7 +529,7 @@ impl ProviderCatalog {
         }
         match self.discover(provider, cwd).await {
             Ok(catalog) => {
-                json!({"provider":provider,"enabled":true,"status":"ready","models":catalog.models,"modes":catalog.modes,"fetchedAt":catalog.fetched_at})
+                json!({"provider":provider,"enabled":true,"status":"ready","models":catalog.models,"modes":provider_modes::menu(provider,None),"defaultModeId":provider_modes::current(provider,None),"fetchedAt":catalog.fetched_at})
             }
             Err(error) => {
                 json!({"provider":provider,"enabled":true,"status":"error","error":public_error(&error)})

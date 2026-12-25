@@ -44,6 +44,7 @@ mod provider_catalog;
 #[cfg(test)]
 mod provider_children_tests;
 mod provider_handoff;
+mod provider_modes;
 pub mod provider_runs;
 #[cfg(test)]
 mod provider_startup_tests;

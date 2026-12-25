@@ -12,9 +12,9 @@ use crate::{
     hosts::HostStore,
     manager::{AgentManager, AgentPhase, NewAgent},
     persistent_directory::PersistentDirectory,
+    provider_modes::{self, parse_permission_mode},
     provider_runs::{
-        MAX_MESSAGE_TEXT_BYTES, ProviderLaunchConfig, ProviderRuns, SendOutcome,
-        parse_permission_mode, validate_images,
+        MAX_MESSAGE_TEXT_BYTES, ProviderLaunchConfig, ProviderRuns, SendOutcome, validate_images,
     },
     resource_locks::ResourceLocks,
     terminal_service::TerminalService,
@@ -1886,21 +1886,21 @@ impl SessionDispatcher {
             "pi" | "claude" | "codex" | "antigravity" | "agy"
         );
         let persistence = self.persistence_handle(record);
+        let current_mode = provider_modes::current(
+            &record.provider,
+            record.extra.get("modeId").and_then(Value::as_str),
+        );
+        let modes = provider_modes::menu(&record.provider, current_mode.as_deref());
         let mut snapshot = json!({
             "id":record.id,"provider":record.provider,"cwd":record.cwd,
             "model":record.extra.get("model").unwrap_or(&Value::Null),
             "createdAt":record.created_at,"updatedAt":record.updated_at,"lastUserMessageAt":record.extra.get("lastUserMessageAt").unwrap_or(&Value::Null),
             "status":status,
             "capabilities": {"supportsStreaming":true,"supportsSessionPersistence":supports_persistence,
-                "supportsDynamicModes":true,"supportsMcpServers":false,"supportsReasoningStream":true,
+                "supportsDynamicModes":!modes.is_empty(),"supportsMcpServers":false,"supportsReasoningStream":true,
                 "supportsToolInvocations":true,"supportsRewindConversation":false,"supportsRewindFiles":false,"supportsRewindBoth":false},
-            "currentModeId":record.extra.get("modeId").cloned().unwrap_or(Value::Null),
-            "availableModes":[
-                {"id":"default","label":"Default"},
-                {"id":"acceptEdits","label":"Accept Edits"},
-                {"id":"plan","label":"Plan"},
-                {"id":"bypassPermissions","label":"Bypass Permissions"}
-            ],
+            "currentModeId":current_mode,
+            "availableModes":modes,
             "pendingPermissions":self.providers.pending_permissions(&record.id).await,"persistence":persistence,
             "title":record.extra.get("title").unwrap_or(&Value::Null),"labels":record.labels,"metadata":record.metadata,
             "archivedAt":record.archived_at,
@@ -2175,7 +2175,7 @@ impl SessionDispatcher {
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
-        let _ = parse_permission_mode(mode_id)?;
+        let _ = parse_permission_mode(&record.provider, mode_id)?;
         let mode_owned = mode_id.to_owned();
         let ts = now();
         self.storage()
@@ -3044,7 +3044,7 @@ pub(crate) fn validate_creation_config(config: &Value) -> Result<(&str, Option<S
     }
     let mode_id = match config.get("modeId") {
         Some(Value::String(m)) => {
-            let _ = parse_permission_mode(m)?;
+            let _ = parse_permission_mode(provider, m)?;
             Some(m.clone())
         }
         Some(Value::Null) | None => None,

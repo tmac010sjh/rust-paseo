@@ -6,6 +6,8 @@ use std::{os::unix::fs::PermissionsExt, path::Path, sync::Arc, time::Duration};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
+#[path = "provider_catalog_native/modes.rs"]
+mod modes;
 #[path = "provider_catalog_native/mod.rs"]
 mod native;
 #[path = "provider_catalog_native/refresh.rs"]

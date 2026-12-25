@@ -8,6 +8,7 @@ async fn stream_json_permissions_snapshots_and_resume() {
     for mode in [
         PermissionMode::Default,
         PermissionMode::AcceptEdits,
+        PermissionMode::AutoReview,
         PermissionMode::Plan,
         PermissionMode::Bypass,
     ] {

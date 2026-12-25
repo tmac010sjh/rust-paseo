@@ -448,6 +448,7 @@ impl Codec for ClaudeCodec {
         spec.args.push(
             match spec.permission_mode {
                 PermissionMode::Default => "default",
+                PermissionMode::AutoReview => "auto",
                 PermissionMode::AcceptEdits => "acceptEdits",
                 PermissionMode::Plan => "plan",
                 PermissionMode::Bypass => "bypassPermissions",

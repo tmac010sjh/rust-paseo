@@ -107,6 +107,13 @@ impl CodexCodec {
         self.pending.insert(id, kind);
         Action::WriteJson(json!({"id":id,"method":method,"params":params}))
     }
+    fn reviewer(&self) -> &'static str {
+        if self.spec.as_ref().unwrap().permission_mode == PermissionMode::AutoReview {
+            "auto_review"
+        } else {
+            "user"
+        }
+    }
     fn policy(&self) -> (&'static str, &'static str, Value) {
         match self.spec.as_ref().unwrap().permission_mode {
             PermissionMode::Bypass => (
@@ -115,7 +122,7 @@ impl CodexCodec {
                 json!({"type":"dangerFullAccess"}),
             ),
             PermissionMode::Plan => ("on-request", "read-only", json!({"type":"readOnly"})),
-            PermissionMode::Default | PermissionMode::AcceptEdits => (
+            PermissionMode::Default | PermissionMode::AcceptEdits | PermissionMode::AutoReview => (
                 "on-request",
                 "workspace-write",
                 json!({"type":"workspaceWrite","networkAccess":false,"writableRoots":[],
@@ -128,7 +135,7 @@ impl CodexCodec {
         let spec = self.spec.as_ref().unwrap();
         let resume = spec.resume.as_ref().map(|h| h.native_id.clone());
         let (approval, sandbox, _) = self.policy();
-        let mut params = json!({"cwd":spec.cwd,"approvalPolicy":approval,"sandbox":sandbox});
+        let mut params = json!({"cwd":spec.cwd,"approvalPolicy":approval,"approvalsReviewer":self.reviewer(),"sandbox":sandbox});
         if let Some(raw_cfg) = spec.env.get("CODEX_THREAD_CONFIG_JSON")
             && let Ok(cfg @ Value::Object(_)) = serde_json::from_str::<Value>(raw_cfg)
         {
@@ -632,7 +639,7 @@ impl Codec for CodexCodec {
                 let spec = self.spec.as_ref().unwrap();
                 let (approval, _, sandbox) = self.policy();
                 let mut params = json!({"threadId":self.thread,"cwd":spec.cwd,"input":[{"type":"text","text":text,"text_elements":[]}],
-                    "approvalPolicy":approval,"sandboxPolicy":sandbox});
+                    "approvalPolicy":approval,"approvalsReviewer":self.reviewer(),"sandboxPolicy":sandbox});
                 if let Some(model) = &spec.model {
                     let (_, bare_model) = split_provider_model(model);
                     params["model"] = json!(bare_model);

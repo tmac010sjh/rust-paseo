@@ -40,6 +40,7 @@ pub enum PermissionMode {
     #[default]
     Default,
     AcceptEdits,
+    AutoReview,
     Plan,
     Bypass,
 }

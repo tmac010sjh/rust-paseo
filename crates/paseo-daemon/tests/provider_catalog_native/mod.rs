@@ -26,9 +26,15 @@ async fn native_models_modes_and_snapshot_use_distinct_no_prompt_protocols() {
             .query("list_provider_modes_request", provider, &f.cwd)
             .await;
         let expected = if provider == "claude" {
-            vec!["plan", "default", "acceptEdits", "bypassPermissions"]
+            vec![
+                "default",
+                "plan",
+                "acceptEdits",
+                "auto",
+                "bypassPermissions",
+            ]
         } else {
-            vec!["auto"]
+            vec!["auto", "auto-review", "full-access"]
         };
         assert_eq!(
             modes["modes"]

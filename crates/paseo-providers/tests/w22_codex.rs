@@ -8,6 +8,7 @@ async fn rpc_streaming_approval_typed_ids_and_resume_history() {
     for mode in [
         PermissionMode::Default,
         PermissionMode::AcceptEdits,
+        PermissionMode::AutoReview,
         PermissionMode::Plan,
         PermissionMode::Bypass,
     ] {

@@ -11,9 +11,9 @@ use std::{
 };
 
 use paseo_providers::{
-    AgentProvider, CodecEvent, Command, PermissionDecision, PermissionMode, PiProvider, PiSession,
-    PiTurn, ProviderKind, ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle,
-    SessionSpec, TurnOutcome,
+    AgentProvider, CodecEvent, Command, PermissionDecision, PiProvider, PiSession, PiTurn,
+    ProviderKind, ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle, SessionSpec,
+    TurnOutcome,
 };
 use paseo_storage::{AgentRecord, Storage, request_fingerprint};
 use serde_json::{Value, json};
@@ -28,6 +28,7 @@ use crate::{
     durable_queue::{DurableQueue, QueuedTurn},
     durable_timeline::DurableTimeline,
     manager::RunToken,
+    provider_modes::parse_permission_mode,
     resource_locks::ResourceLocks,
     sharded::ShardedIndex,
 };
@@ -71,16 +72,6 @@ fn validate_message_text(text: &str) -> Result<()> {
         ));
     }
     Ok(())
-}
-
-pub(crate) fn parse_permission_mode(mode_id: &str) -> Result<PermissionMode> {
-    match mode_id {
-        "default" | "auto" => Ok(PermissionMode::Default),
-        "acceptEdits" | "accept-edits" | "accept_edits" => Ok(PermissionMode::AcceptEdits),
-        "plan" => Ok(PermissionMode::Plan),
-        "bypassPermissions" | "bypass" | "bypass_permissions" => Ok(PermissionMode::Bypass),
-        _ => Err(DispatchError::invalid("Unsupported agent mode")),
-    }
 }
 
 pub(crate) fn validate_images(value: Option<&Value>) -> Result<Vec<DecodedImage>> {
@@ -1747,7 +1738,7 @@ impl ProviderRuns {
                 .insert(key.into(), path.to_string_lossy().into_owned());
         }
         if let Some(mode_id) = record.extra.get("modeId").and_then(Value::as_str) {
-            spec.permission_mode = parse_permission_mode(mode_id)?;
+            spec.permission_mode = parse_permission_mode(&record.provider, mode_id)?;
         }
         spec.model = record
             .extra

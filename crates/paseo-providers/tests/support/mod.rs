@@ -52,6 +52,7 @@ impl Peer {
             "MOCK_MODE".into(),
             match mode {
                 PermissionMode::Default => "default",
+                PermissionMode::AutoReview => "auto",
                 PermissionMode::AcceptEdits => "acceptEdits",
                 PermissionMode::Plan => "plan",
                 PermissionMode::Bypass => "bypassPermissions",

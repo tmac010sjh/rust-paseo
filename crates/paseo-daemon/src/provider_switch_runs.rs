@@ -364,7 +364,7 @@ impl ProviderRuns {
             ));
         }
         if let Some(mode) = settings["modeId"].as_str().filter(|mode| !mode.is_empty()) {
-            parse_permission_mode(mode)?;
+            parse_permission_mode(&source.provider, mode)?;
         }
         let mut changes = BTreeMap::new();
         for key in ["model", "modeId", "thinkingOptionId"] {
