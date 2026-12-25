@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::{Tool, ToolError, dispatch_tool, tool_request_id};
 use crate::dispatch::SessionDispatcher;
+use crate::persistent_directory::PersistentDirectory;
 
 pub(super) fn register(tools: &mut Vec<Tool>, dispatcher: &Arc<SessionDispatcher>) {
     let list = dispatcher.clone();
@@ -69,7 +70,7 @@ pub(super) fn register(tools: &mut Vec<Tool>, dispatcher: &Arc<SessionDispatcher
         move |args| {
             let dispatcher = create.clone();
             async move {
-                let request = create_request(&dispatcher, args)?;
+                let request = create_request(&dispatcher, args).await?;
                 let response = dispatch_tool(&dispatcher, request).await?;
                 let agent = &response["payload"]["agent"];
                 if !agent["id"].is_string() { return Err(invalid_response()); }
@@ -204,7 +205,10 @@ pub(super) fn register(tools: &mut Vec<Tool>, dispatcher: &Arc<SessionDispatcher
     ));
 }
 
-fn create_request(dispatcher: &SessionDispatcher, mut args: Value) -> Result<Value, ToolError> {
+async fn create_request(
+    dispatcher: &SessionDispatcher,
+    mut args: Value,
+) -> Result<Value, ToolError> {
     let provider = args["provider"].as_str().expect("validated provider");
     let mut config = json!({"provider":provider});
     if let Some((name, model)) = provider.split_once('/') {
@@ -275,11 +279,21 @@ fn create_request(dispatcher: &SessionDispatcher, mut args: Value) -> Result<Val
     } else {
         // An unowned RPC agent would be absent from directory list results.
         // Reuse the directory layer's locked find-or-create path instead.
-        agent["config"]["cwd"] = args["cwd"].clone();
-        let mut request = json!({"type":"workspace.create.request","requestId":tool_request_id(),
-            "source":{"kind":"directory","path":args["cwd"]}});
-        request["agent"] = agent;
-        Ok(request)
+        crate::dispatch::initial_prompt(&agent)
+            .map_err(|error| ToolError::new(error.code, error.message))?;
+        let cwd =
+            PersistentDirectory::canonical_directory(args["cwd"].as_str().expect("validated cwd"))
+                .await
+                .map_err(|error| ToolError::new(error.code, error.message))?;
+        let workspace = dispatcher
+            .ensure_workspace_for_cwd(&cwd)
+            .await
+            .map_err(|error| ToolError::new(error.code, error.message))?;
+        agent["config"]["cwd"] = json!(cwd);
+        agent["workspaceId"] = workspace["id"].clone();
+        agent["type"] = json!("agent.create.request");
+        agent["requestId"] = json!(tool_request_id());
+        Ok(agent)
     }
 }
 

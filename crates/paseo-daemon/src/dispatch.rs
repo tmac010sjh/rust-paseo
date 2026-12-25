@@ -418,6 +418,12 @@ impl SessionDispatcher {
         &self.directory.storage
     }
 
+    pub(crate) async fn ensure_workspace_for_cwd(&self, cwd: &Path) -> Result<Value> {
+        let workspace = self.directory.ensure_workspace_for_cwd(cwd, None).await?;
+        self.terminals.notify_changed();
+        Ok(workspace)
+    }
+
     /// Return permission requests currently waiting on provider-owned agents.
     /// This does not expose provider process details or credential material.
     pub async fn pending_permissions(&self) -> Value {
@@ -1511,7 +1517,33 @@ impl SessionDispatcher {
         // The directory layer owns placement only. Compound modern creation
         // sequences the agent through the same validated provider path.
         let mut placement = request.clone();
-        placement.as_object_mut().unwrap().remove("agent");
+        if placement.as_object_mut().unwrap().remove("agent").is_some() {
+            placement
+                .as_object_mut()
+                .unwrap()
+                .entry("firstAgentContext")
+                .or_insert(json!({}));
+        }
+        if placement["title"]
+            .as_str()
+            .is_none_or(|title| title.trim().is_empty())
+        {
+            let title = request["agent"]["config"]["title"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or_else(|| {
+                    [
+                        &request["firstAgentContext"]["prompt"],
+                        &request["agent"]["initialPrompt"],
+                    ]
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .find_map(initial_session_title)
+                });
+            placement["title"] = json!(title);
+        }
         let workspace = self.directory.create_workspace(&placement).await?;
         self.terminals.notify_changed();
         let agent = if let Some(input) = request.get("agent") {
@@ -1682,14 +1714,26 @@ impl SessionDispatcher {
             lease.save(receipt).await?;
         }
         let timestamp = now();
+        let title = config["title"]
+            .as_str()
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .map(str::to_owned)
+            .or_else(|| initial_prompt.and_then(initial_session_title));
         let mut stored_config = config.clone();
         stored_config["cwd"] = json!(cwd);
+        if let Some(title) = &title {
+            stored_config["title"] = json!(title);
+        }
         let mut extra = BTreeMap::new();
         extra.insert("config".into(), stored_config);
-        for key in ["title", "model", "thinkingOptionId"] {
+        for key in ["model", "thinkingOptionId"] {
             if let Some(value) = config.get(key) {
                 extra.insert(key.into(), value.clone());
             }
+        }
+        if let Some(title) = &title {
+            extra.insert("title".into(), json!(title));
         }
         if let Some(mode_id) = mode_id {
             extra.insert("modeId".into(), json!(mode_id));
@@ -1731,7 +1775,7 @@ impl SessionDispatcher {
                 provider: provider.into(),
                 cwd,
                 workspace_id: record.workspace_id.clone(),
-                title: config["title"].as_str().map(str::to_owned),
+                title,
             })
             .await
             .map_err(|_| DispatchError::internal("Agent state creation failed"))?;
@@ -3063,7 +3107,35 @@ pub(crate) fn validate_creation_config(config: &Value) -> Result<(&str, Option<S
 
 const INITIAL_PROMPT_BYTES: usize = MAX_MESSAGE_TEXT_BYTES;
 
-fn initial_prompt(request: &Value) -> Result<Option<&str>> {
+pub(crate) fn initial_session_title(prompt: &str) -> Option<String> {
+    let line = prompt
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    // Match the client's UTF-16 length without cutting a surrogate pair.
+    let mut title = String::new();
+    let mut remaining = 60;
+    let mut space = false;
+    for ch in line.chars() {
+        if ch.is_whitespace() {
+            space = true;
+            continue;
+        }
+        let cost = ch.len_utf16() + usize::from(space);
+        if cost > remaining {
+            break;
+        }
+        if space {
+            title.push(' ');
+        }
+        title.push(ch);
+        remaining -= cost;
+        space = false;
+    }
+    Some(title)
+}
+
+pub(crate) fn initial_prompt(request: &Value) -> Result<Option<&str>> {
     let Some(value) = request.get("initialPrompt") else {
         return Ok(None);
     };

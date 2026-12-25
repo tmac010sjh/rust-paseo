@@ -655,3 +655,66 @@ async fn atomic_initial_prompt_env_mode_and_images_reach_provider() {
     assert_eq!(finished2["payload"]["status"], "idle");
     dispatcher.shutdown().await;
 }
+
+#[tokio::test]
+async fn session_titles_follow_the_first_prompt_and_survive_later_turns() {
+    let home = TempDir::new().unwrap();
+    let cwd = TempDir::new().unwrap();
+    let dispatcher = open_with_probe_peers(home.path()).await;
+    let create = json!({
+        "type":"workspace.create.request", "requestId":"create", "idempotencyKey":"first",
+        "source":{"kind":"directory","path":cwd.path()},
+        "agent":{"config":{"provider":"pi","cwd":cwd.path()},
+                 "initialPrompt":format!("\n  Review\t {}\nSecond line", "🦀".repeat(30))}
+    });
+    let first = dispatcher.dispatch(create.clone()).await;
+    let replay = dispatcher.dispatch(create).await;
+    let title = format!("Review {}", "🦀".repeat(26));
+    assert_eq!(first["payload"]["workspace"]["name"], title);
+    assert_eq!(first["payload"]["agent"]["title"], title);
+    assert_eq!(
+        replay["payload"]["agent"]["id"],
+        first["payload"]["agent"]["id"]
+    );
+    let second = dispatcher
+        .dispatch(json!({
+            "type":"workspace.create.request","requestId":"create-two",
+            "source":{"kind":"directory","path":cwd.path()},
+            "agent":{"config":{"provider":"pi","cwd":cwd.path()}}
+        }))
+        .await;
+    let workspace = &second["payload"]["workspace"]["id"];
+    assert!(workspace.is_string());
+    assert_ne!(workspace, &first["payload"]["workspace"]["id"]);
+    let id = &second["payload"]["agent"]["id"];
+    for (message_id, text) in [("m1", "Check   installation"), ("m2", "Follow up")] {
+        let sent = dispatcher
+            .dispatch(json!({
+                "type":"send_agent_message_request","requestId":message_id,"agentId":id,
+                "text":text,"messageId":message_id
+            }))
+            .await;
+        assert_eq!(sent["payload"]["accepted"], true, "{sent}");
+        let finished = dispatcher
+            .dispatch(json!({
+                "type":"wait_for_finish_request","requestId":"wait","agentId":id,"timeoutMs":5000
+            }))
+            .await;
+        assert_eq!(finished["payload"]["status"], "idle", "{finished}");
+        let fetch = dispatcher
+            .dispatch(json!({
+                "type":"fetch_agent_request","requestId":"fetch","agentId":id
+            }))
+            .await;
+        assert_eq!(fetch["payload"]["agent"]["title"], "Check installation");
+        assert_eq!(
+            dispatcher
+                .storage()
+                .workspaces
+                .get(workspace.as_str().unwrap())
+                .unwrap()["title"],
+            "Check installation"
+        );
+    }
+    dispatcher.shutdown().await;
+}

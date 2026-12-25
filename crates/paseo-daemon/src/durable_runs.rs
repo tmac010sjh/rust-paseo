@@ -78,13 +78,26 @@ impl State {
         }
         let token = manager.begin_run(id).await.map_err(manager_error)?;
         let turn_id = events[0].0["turnId"].as_str().map(str::to_owned);
+        let title = storage
+            .agents
+            .get(id)
+            .filter(|r| !r.extra.contains_key("lastUserMessageAt"))
+            .and_then(|_| {
+                events.iter().find_map(|(event, _)| {
+                    let item = &event["item"];
+                    if item["type"] != "user_message" {
+                        return None;
+                    }
+                    crate::dispatch::initial_session_title(item["text"].as_str()?)
+                })
+            });
         for (event, fingerprint) in events {
             if let Err(error) = self.publish(storage, id, event, Some(fingerprint)).await {
                 let _ = manager.cancel(id).await;
                 return Err(error);
             }
         }
-        if let Err(error) = status(storage, id, "running", true, self.owner.as_ref()).await {
+        if let Err(error) = status(storage, id, "running", title, self.owner.as_ref(), None).await {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
@@ -143,11 +156,11 @@ impl State {
         };
         self.running_children.clear();
         let outcome = if failure.is_some() { "error" } else { "idle" };
-        let persisted = status_with_failure(
+        let persisted = status(
             storage,
             id,
             outcome,
-            false,
+            None,
             self.owner.as_ref(),
             failure.as_ref(),
         )
@@ -192,7 +205,7 @@ impl State {
         let Some(state) = prior else {
             return Ok(());
         };
-        status(storage, id, "idle", false, self.owner.as_ref()).await?;
+        status(storage, id, "idle", None, self.owner.as_ref(), None).await?;
         let mut event =
             json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
         if let Some(turn) = canceled_turn {
@@ -219,30 +232,35 @@ async fn status(
     storage: &Storage,
     id: &str,
     status: &'static str,
-    user_message: bool,
-    owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
-) -> Result<()> {
-    status_with_failure(storage, id, status, user_message, owner, None).await
-}
-
-async fn status_with_failure(
-    storage: &Storage,
-    id: &str,
-    status: &'static str,
-    user_message: bool,
+    initial_title: Option<String>,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
     failure: Option<&crate::failure_diagnostics::FailureDiagnostic>,
 ) -> Result<()> {
     let timestamp = now();
     let owner = owner.cloned();
     let failure = failure.cloned();
-    storage
+    let user_message = status == "running";
+    let agent_title = initial_title.clone();
+    let record = storage
         .agents
         .update(id, move |record| {
             let previous_status = record.last_status.clone();
             record.last_status = status.into();
             if user_message {
                 crate::agent_attention::foreground_start(record);
+                if !record.extra.contains_key("lastUserMessageAt")
+                    && record
+                        .extra
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .is_none_or(|s| s.trim().is_empty())
+                    && let Some(title) = &agent_title
+                {
+                    record.extra.insert("title".into(), json!(title));
+                    if let Some(config) = record.extra.get_mut("config").filter(|v| v.is_object()) {
+                        config["title"] = json!(title);
+                    }
+                }
             } else {
                 let _ =
                     crate::agent_attention::on_status(record, Some(&previous_status), &timestamp);
@@ -300,5 +318,27 @@ async fn status_with_failure(
         })
         .await?
         .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
+    // A workspace title is optional and must not interrupt message delivery.
+    if initial_title.is_some()
+        && record.extra.get("background") != Some(&Value::Bool(true))
+        && record.extra.get("internal") != Some(&Value::Bool(true))
+        && let Some(title) = record.extra.get("title").filter(|v| v.is_string()).cloned()
+        && let Some(ws_id) = &record.workspace_id
+        && storage
+            .workspaces
+            .get(ws_id)
+            .is_some_and(|ws| ws["title"].is_null() && ws["archivedAt"].is_null())
+    {
+        let _ = storage
+            .workspaces
+            .update(ws_id, move |ws| {
+                if ws["title"].is_null() && ws["archivedAt"].is_null() {
+                    ws["title"] = title;
+                    ws["updatedAt"] = json!(now());
+                }
+                Ok(())
+            })
+            .await;
+    }
     Ok(())
 }

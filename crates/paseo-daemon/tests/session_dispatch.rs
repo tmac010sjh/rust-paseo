@@ -157,6 +157,78 @@ async fn concurrent_idempotent_create_and_changed_input_conflict() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn modern_workspace_creates_keep_same_directory_sessions_separate() {
+    let fixture = Fixture::new().await;
+    let original = fixture.workspace().await;
+    let request = |request_id: &str, key: &str| {
+        json!({"type":"workspace.create.request","requestId":request_id,
+            "idempotencyKey":key,"source":{"kind":"directory","path":fixture.cwd.path(),
+                "projectId":original["projectId"]}})
+    };
+
+    let first = fixture
+        .call(request("modern-1", "modern-workspace-1"))
+        .await;
+    let replay = fixture
+        .call(request("modern-1-replay", "modern-workspace-1"))
+        .await;
+    assert_eq!(
+        first["payload"]["workspace"]["id"],
+        replay["payload"]["workspace"]["id"]
+    );
+
+    let second = fixture
+        .call(request("modern-2", "modern-workspace-2"))
+        .await;
+    assert_ne!(
+        first["payload"]["workspace"]["id"],
+        second["payload"]["workspace"]["id"]
+    );
+    assert_eq!(fixture.dispatcher.storage().workspaces.list_all().len(), 3);
+
+    let opened = fixture
+        .call(json!({"type":"open_project_request","requestId":"open-1",
+        "cwd":fixture.cwd.path()}))
+        .await;
+    let opened_again = fixture
+        .call(json!({"type":"open_project_request","requestId":"open-2",
+        "cwd":fixture.cwd.path()}))
+        .await;
+    assert_eq!(
+        opened["payload"]["workspace"]["id"],
+        opened_again["payload"]["workspace"]["id"]
+    );
+}
+
+#[tokio::test]
+async fn first_agent_context_allocates_separate_workspaces_without_project_id() {
+    let fixture = Fixture::new().await;
+    let make = |request_id: &str, prompt: &str| {
+        json!({"type":"workspace.create.request","requestId":request_id,
+            "source":{"kind":"directory","path":fixture.cwd.path()},
+            "firstAgentContext":{"prompt":prompt}})
+    };
+    let first = fixture
+        .call(make("compound-1", "First independent session"))
+        .await;
+    let second = fixture
+        .call(make("compound-2", "Second independent session"))
+        .await;
+    assert_ne!(
+        first["payload"]["workspace"]["id"],
+        second["payload"]["workspace"]["id"]
+    );
+    assert_eq!(
+        first["payload"]["workspace"]["name"],
+        "First independent session"
+    );
+    assert_eq!(
+        second["payload"]["workspace"]["name"],
+        "Second independent session"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn same_resource_id_across_keys_is_exclusive_and_legacy_archive_is_idempotent() {
     let fixture = Fixture::new().await;
     let ws = fixture.workspace().await;

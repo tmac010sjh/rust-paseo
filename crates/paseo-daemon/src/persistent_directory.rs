@@ -275,6 +275,17 @@ impl PersistentDirectory {
         // root predates exact-directory identity. Reuse that FK without migration.
         let lookup = || match creation {
             None => self.public_workspace(&root),
+            // Only legacy path lookups reuse a directory. Replays of explicit
+            // creates are resolved by the creation receipt before placement.
+            Some(request)
+                if request["source"]["projectId"].as_str().is_some()
+                    || request.get("firstAgentContext").is_some()
+                    || request["workspaceId"].is_string()
+                    || request["idempotencyKey"].is_string()
+                    || request["title"].is_string() =>
+            {
+                None
+            }
             Some(_) => self
                 .storage
                 .workspaces
