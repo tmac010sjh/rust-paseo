@@ -238,6 +238,45 @@ async fn call(channel: &mut Channel, request: Value) -> Value {
     assert_eq!(value["message"]["payload"]["requestId"], id);
     value["message"].clone()
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn web_project_picker_on_protected_relay_without_daemon_password() {
+    let admission = SessionAdmission::from_config(
+        Some(&json!({"daemon":{"auth":{"mode":"nodeCompatible"}}})),
+        LocalCredential::from_token(TOKEN).unwrap(),
+    )
+    .unwrap();
+    let fixture = Fixture::with_policy(
+        true,
+        SessionServerConfig::default(),
+        RelayLimits::default(),
+        Some(admission),
+    )
+    .await;
+    let mut control = fixture.socket().await;
+    let mut channel = fixture.channel(&mut control, "picker", false).await;
+    channel
+        .send(&Frame::text(hello(None).to_string()))
+        .await
+        .unwrap();
+    let info = recv(&mut channel).await;
+    assert_eq!(
+        info["message"]["payload"]["features"]["projectCreateDirectory"],
+        true
+    );
+    let tmp = TempDir::new().unwrap();
+    let result=call(&mut channel,json!({"type":"project.create_directory.request","requestId":"new","parentPath":tmp.path(),"name":"project"})).await;
+    assert_eq!(
+        result["payload"]["directoryPath"],
+        json!(tmp.path().join("project"))
+    );
+    let found=call(&mut channel,json!({"type":"directory_suggestions_request","requestId":"q","query":tmp.path().join("proj")})).await;
+    assert_eq!(
+        found["payload"]["directories"],
+        json!([tmp.path().join("project")])
+    );
+    fixture.server.shutdown().await.unwrap();
+}
+
 async fn healthy_rpc(channel: &mut Channel) {
     assert_eq!(
         call(

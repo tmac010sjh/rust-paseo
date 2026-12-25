@@ -11,6 +11,9 @@ use std::{fs, path::Path, time::Duration};
 use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
+#[path = "folder_rpc/project_folders.rs"]
+mod project_folders;
+
 struct Client {
     server: SessionServer,
     socket: WebSocketStream<TcpStream>,
@@ -54,6 +57,10 @@ impl Client {
             .unwrap();
         let info = client.next().await;
         assert_eq!(info["payload"]["status"], "server_info");
+        assert_eq!(
+            info["payload"]["features"]["projectCreateDirectory"] == true,
+            authenticated
+        );
         assert_eq!(info["payload"]["localCredentialAuth"], authenticated);
         client
     }
@@ -83,8 +90,14 @@ impl Client {
         let mut envelope: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(envelope["type"], "session");
         let message = envelope["message"].take();
-        if message["type"] != "status" {
+        if matches!(
+            message["type"].as_str(),
+            Some("file_explorer_response" | "rpc_error")
+        ) {
             file::decode_daemon(text.as_bytes()).unwrap();
+        } else if message["type"] != "status" {
+            serde_json::from_value::<paseo_protocol::DaemonSessionMessage>(message.clone())
+                .unwrap();
         }
         message
     }

@@ -120,6 +120,8 @@ mod attention_routes;
 mod folder_routes;
 #[path = "pairing_rpc.rs"]
 pub(crate) mod pairing_rpc;
+#[path = "project_folders.rs"]
+mod project_folders;
 #[path = "provider_children.rs"]
 mod provider_children;
 #[path = "workspace_labels.rs"]
@@ -805,6 +807,11 @@ impl SessionDispatcher {
                             _ = stopping.changed() => return None,
                             result = self.provider_catalog.route(&request) => result,
                         }
+                    } else if matches!(
+                        request_type.as_str(),
+                        "directory_suggestions_request" | "project.create_directory.request"
+                    ) {
+                        project_folders::route(self, context.map(Arc::as_ref), &request).await
                     } else {
                         self.route(&request).await
                     }
@@ -1006,7 +1013,8 @@ impl SessionDispatcher {
                 Ok(reply("open_project_response", payload))
             }
             "project.add.request" => {
-                let result = self.directory.add_project(text(request, "cwd")?).await;
+                let cwd = project_folders::expand_home(text(request, "cwd")?);
+                let result = self.directory.add_project(&cwd).await;
                 let (project, error, code) = match result {
                     Ok(project) => (
                         PersistentDirectory::project_descriptor(&project),

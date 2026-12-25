@@ -406,6 +406,10 @@ async fn serve_session(
         .set(session.hello.timeline_notifications);
     let _ = context.client_id.set(registration.id.clone());
     let _ = context.auth_method.set(session.hello.auth_method);
+    let _ = context.project_folders.set(project_folders_allowed(
+        relay_protected_security,
+        session.hello.auth_method,
+    ));
     let _ = context.revoked.set(revoked.clone());
     // Match the SDK's ConnectionSubscriptions.restore(): the client's default
     // hello is modern even when it falls back to a broadcast-era server profile.
@@ -557,12 +561,21 @@ async fn serve_session(
     while requests.join_next().await.is_some() {}
 }
 
+// This flag is supplied by the server only for admitted, protected relay
+// connections. It is never derived from client hello capabilities.
+fn project_folders_allowed(protected_relay: bool, method: &str) -> bool {
+    protected_relay || crate::workspace_scripts::authenticated(Some(method))
+}
+
 fn session_info(
     dispatcher: &SessionDispatcher,
     protected: bool,
     auth_method: &str,
 ) -> serde_json::Value {
     let mut message = dispatcher.initial_state_with_relay(protected);
+    if project_folders_allowed(protected, auth_method) {
+        message["payload"]["features"]["projectCreateDirectory"] = serde_json::json!(true);
+    }
     if dispatcher.scripts.enabled() && crate::workspace_scripts::authenticated(Some(auth_method)) {
         message["payload"]["features"]["workspaceScriptTunnels"] = serde_json::json!(true);
         message["payload"]["permissions"]

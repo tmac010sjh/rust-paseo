@@ -150,94 +150,103 @@ try {
   }
   await click("Connect");
   await page.getByText("Select model", { exact: true }).first().waitFor();
-  const toggle = page
-    .locator('[aria-label^="Select agent mode"]')
-    .filter({ visible: true })
-    .first();
-  async function select(re) {
-    await toggle.click();
-    const option = page.getByText(re).filter({ visible: true }).last();
-    await option.click();
-    await page.waitForFunction(
-      (pattern) =>
-        Array.from(
-          document.querySelectorAll('[aria-label^="Select agent mode"]')
-        ).some(
-          (el) =>
-            el.getClientRects().length &&
-            new RegExp(pattern, "i").test(el.getAttribute("aria-label"))
-        ),
-      re.source.slice(1, -1),
-      { timeout: 5000 }
-    );
+  if (process.argv.includes("--folders")) {
+    const { folders } = await import("./web-project-folders.mjs");
+    await folders({ page, root, call, click });
+  } else {
+    await checkModes();
   }
-  await click("Select model");
-  await click("codex");
-  await page
-    .getByText(/fixture-mode-check/i)
-    .first()
-    .click();
-  await select(/^Full access$/i);
-  assert.match(await toggle.getAttribute("aria-label"), /full access/i);
-  await click("master");
-  for (const [provider, steps] of [
-    [
-      "codex",
-      [
-        [/^Auto.review$/i, "auto-review"],
-        [/^Full access$/i, "full-access"],
-        [/^Default permissions$/i, "auto"],
-      ],
-    ],
-    [
-      "claude",
-      [
-        [/^Auto mode$/i, "auto"],
-        [/^Bypass$/i, "bypassPermissions"],
-        [/^Plan mode$/i, "plan"],
-      ],
-    ],
-    [
-      "antigravity",
-      [
-        [/^Accept edits$/i, "acceptEdits"],
-        [/^Bypass permissions$/i, "bypassPermissions"],
-        [/^Plan$/i, "plan"],
-      ],
-    ],
-  ]) {
+
+  async function checkModes() {
+    const toggle = page
+      .locator('[aria-label^="Select agent mode"]')
+      .filter({ visible: true })
+      .first();
+    async function select(re) {
+      await toggle.click();
+      const option = page.getByText(re).filter({ visible: true }).last();
+      await option.click();
+      await page.waitForFunction(
+        (pattern) =>
+          Array.from(
+            document.querySelectorAll('[aria-label^="Select agent mode"]')
+          ).some(
+            (el) =>
+              el.getClientRects().length &&
+              new RegExp(pattern, "i").test(el.getAttribute("aria-label"))
+          ),
+        re.source.slice(1, -1),
+        { timeout: 5000 }
+      );
+    }
+    await click("Select model");
+    await click("codex");
     await page
-      .locator('[aria-label="Check ' + provider + '"]')
+      .getByText(/fixture-mode-check/i)
       .first()
       .click();
-    await sleep(350);
-    for (const [label, mode] of steps) {
-      await select(label);
-      let stored;
-      for (let attempt = 0; attempt < 30; attempt++) {
-        stored = (
-          await call("fetch_agent_request", { agentId: agents[provider].id })
-        ).agent.currentModeId;
-        if (stored === mode) break;
-        await sleep(100);
+    await select(/^Full access$/i);
+    assert.match(await toggle.getAttribute("aria-label"), /full access/i);
+    await click("master");
+    for (const [provider, steps] of [
+      [
+        "codex",
+        [
+          [/^Auto.review$/i, "auto-review"],
+          [/^Full access$/i, "full-access"],
+          [/^Default permissions$/i, "auto"],
+        ],
+      ],
+      [
+        "claude",
+        [
+          [/^Auto mode$/i, "auto"],
+          [/^Bypass$/i, "bypassPermissions"],
+          [/^Plan mode$/i, "plan"],
+        ],
+      ],
+      [
+        "antigravity",
+        [
+          [/^Accept edits$/i, "acceptEdits"],
+          [/^Bypass permissions$/i, "bypassPermissions"],
+          [/^Plan$/i, "plan"],
+        ],
+      ],
+    ]) {
+      await page
+        .locator('[aria-label="Check ' + provider + '"]')
+        .first()
+        .click();
+      await sleep(350);
+      for (const [label, mode] of steps) {
+        await select(label);
+        let stored;
+        for (let attempt = 0; attempt < 30; attempt++) {
+          stored = (
+            await call("fetch_agent_request", { agentId: agents[provider].id })
+          ).agent.currentModeId;
+          if (stored === mode) break;
+          await sleep(100);
+        }
+        assert.equal(stored, mode);
+        if (mode === "full-access") {
+          const png = root + "/selection.png";
+          await page.screenshot({
+            path: png,
+            mask: [
+              page.locator("input,textarea"),
+              page.getByText(new RegExp("^srv_|^/tmp/")),
+            ],
+          });
+          execFileSync("python3", [
+            "-c",
+            'from PIL import Image; import sys; im=Image.open(sys.argv[1]); im.thumbnail((1440,1440)); im.save("target/web-permission-modes.webp", quality=72)',
+            png,
+          ]);
+        }
+        console.log("PASS", provider, mode);
       }
-      assert.equal(stored, mode);
-      if (mode === "full-access") {
-        const png = root + "/selection.png";
-        await page.screenshot({
-          path: png,
-          mask: [
-            page.locator("input,textarea"),
-            page.getByText(new RegExp("^srv_|^/tmp/")),
-          ],
-        });
-        execFileSync("python3", [
-          "-c",
-          'from PIL import Image; import sys; im=Image.open(sys.argv[1]); im.thumbnail((1440,1440)); im.save("target/web-permission-modes.webp", quality=72)',
-          png,
-        ]);
-      }
-      console.log("PASS", provider, mode);
     }
   }
 } finally {
