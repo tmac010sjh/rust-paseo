@@ -271,9 +271,24 @@ impl ProviderCatalog {
                 let mut spec = SessionSpec::new(ProviderKind::Antigravity, config.antigravity, cwd);
                 spec.env = config.env;
                 // Match availability and launch for a bare `agy`, keeping env_clear
-                // so discovery never inherits unrelated credentials.
-                if !spec.env.contains_key("PATH") && let Ok(path) = std::env::var("PATH") {
-                    spec.env.insert("PATH".into(), path);
+                // so discovery never inherits unrelated credentials, while preserving
+                // standard proxy variables needed to reach remote model catalogs.
+                for key in [
+                    "PATH",
+                    "HTTP_PROXY",
+                    "HTTPS_PROXY",
+                    "ALL_PROXY",
+                    "NO_PROXY",
+                    "http_proxy",
+                    "https_proxy",
+                    "all_proxy",
+                    "no_proxy",
+                ] {
+                    if !spec.env.contains_key(key)
+                        && let Ok(value) = std::env::var(key)
+                    {
+                        spec.env.insert(key.into(), value);
+                    }
                 }
                 spec.env.insert("HOME".into(), home.to_string_lossy().into_owned());
                 let catalog = AntigravityCatalog::new(spec, limits)?;

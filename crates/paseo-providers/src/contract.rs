@@ -10,15 +10,21 @@ pub enum ProviderKind {
     Codex,
     Antigravity,
 }
-impl TryFrom<&str> for ProviderKind {
-    type Error = ProviderError;
-    fn try_from(value: &str) -> Result<Self> {
+impl std::str::FromStr for ProviderKind {
+    type Err = ProviderError;
+    fn from_str(value: &str) -> Result<Self> {
         match value {
             "claude" => Ok(Self::Claude),
             "codex" => Ok(Self::Codex),
             "antigravity" | "agy" => Ok(Self::Antigravity),
             _ => Err(ProviderError::Unsupported(value.into())),
         }
+    }
+}
+impl TryFrom<&str> for ProviderKind {
+    type Error = ProviderError;
+    fn try_from(value: &str) -> Result<Self> {
+        value.parse()
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
