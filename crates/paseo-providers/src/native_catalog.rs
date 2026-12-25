@@ -37,11 +37,11 @@ pub async fn discover_native_catalog(
     spec.shutdown_timeout = limits.shutdown_grace;
     spec.queue_capacity = 8;
     let (tx, mut rx) = oneshot::channel();
-    let codex_home = spec
-        .env
-        .get("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| spec.env.get("HOME").map(|h| PathBuf::from(h).join(".codex")));
+    let codex_home = spec.env.get("CODEX_HOME").map(PathBuf::from).or_else(|| {
+        spec.env
+            .get("HOME")
+            .map(|h| PathBuf::from(h).join(".codex"))
+    });
     let codec = CatalogCodec {
         provider: spec.provider,
         codex_home,
@@ -129,7 +129,8 @@ fn parse_toml_string_field(content: &str, key: &str) -> Option<String> {
         let rhs = rhs.trim();
         if let Ok(val) = serde_json::from_str::<String>(rhs) {
             let trimmed = val.trim();
-            if !trimmed.is_empty() && trimmed.len() <= 512 && !trimmed.chars().any(char::is_control) {
+            if !trimmed.is_empty() && trimmed.len() <= 512 && !trimmed.chars().any(char::is_control)
+            {
                 return Some(trimmed.to_owned());
             }
         }
@@ -151,7 +152,11 @@ fn discover_codex_profile_models(codex_home: &Path) -> BTreeMap<String, Vec<Stri
         })
         .collect();
     paths.sort_by_key(|p| {
-        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+        let name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_owned();
         let is_extra = name.contains("--");
         (is_extra, name)
     });
@@ -372,7 +377,9 @@ impl CatalogCodec {
             .map(|obj| {
                 let mut keys: Vec<String> = obj
                     .keys()
-                    .filter(|k| !k.trim().is_empty() && k.len() <= 200 && !k.chars().any(char::is_control))
+                    .filter(|k| {
+                        !k.trim().is_empty() && k.len() <= 200 && !k.chars().any(char::is_control)
+                    })
                     .cloned()
                     .collect();
                 keys.sort();
@@ -401,7 +408,8 @@ impl CatalogCodec {
             let mut models = Vec::new();
             let mut any_default = false;
             for pid in &custom_providers {
-                let mut prov_models: Vec<String> = profile_models.get(pid).cloned().unwrap_or_default();
+                let mut prov_models: Vec<String> =
+                    profile_models.get(pid).cloned().unwrap_or_default();
                 if default_provider == Some(pid.as_str())
                     && let Some(dm) = default_model
                     && !prov_models.iter().any(|m| m == dm)
@@ -414,7 +422,8 @@ impl CatalogCodec {
                 for mid in prov_models {
                     let full_id = format!("{pid}/{mid}");
                     let label = format!("{pid} · {mid}");
-                    let is_default = default_provider == Some(pid.as_str()) && default_model == Some(mid.as_str());
+                    let is_default = default_provider == Some(pid.as_str())
+                        && default_model == Some(mid.as_str());
                     if is_default {
                         any_default = true;
                     }
@@ -587,8 +596,21 @@ mod codex_multi_provider_catalog_tests {
             .unwrap();
         let models = rx.try_recv().unwrap();
         let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, vec!["alpha/model-one", "alpha/model-two", "beta/model-b", "gamma/builtin-x"]);
-        assert_eq!(models[2].is_default, paseo_protocol::Optional::Present(true));
-        assert!(matches!(models[0].thinking_options, paseo_protocol::Optional::Present(ref opts) if opts.len() == 5));
+        assert_eq!(
+            ids,
+            vec![
+                "alpha/model-one",
+                "alpha/model-two",
+                "beta/model-b",
+                "gamma/builtin-x"
+            ]
+        );
+        assert_eq!(
+            models[2].is_default,
+            paseo_protocol::Optional::Present(true)
+        );
+        assert!(
+            matches!(models[0].thinking_options, paseo_protocol::Optional::Present(ref opts) if opts.len() == 5)
+        );
     }
 }

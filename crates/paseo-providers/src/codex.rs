@@ -637,7 +637,12 @@ impl Codec for CodexCodec {
                     let (_, bare_model) = split_provider_model(model);
                     params["model"] = json!(bare_model);
                 }
-                if let Some(effort) = spec.effort.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some(effort) = spec
+                    .effort
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     params["effort"] = json!(effort);
                 }
                 self.turn = Some(Turn {
@@ -799,29 +804,51 @@ mod provider_model_tests {
 
     #[test]
     fn splits_provider_model_and_forwards_effort() {
-        assert_eq!(split_provider_model("relay/model-a"), (Some("relay"), "model-a"));
+        assert_eq!(
+            split_provider_model("relay/model-a"),
+            (Some("relay"), "model-a")
+        );
         assert_eq!(split_provider_model("model-a"), (None, "model-a"));
         assert_eq!(split_provider_model("/model-a"), (None, "/model-a"));
 
         let mut codec = CodexCodec::new();
-        let mut spec = SessionSpec::new(ProviderKind::Codex, PathBuf::from("codex"), PathBuf::from("/tmp"));
+        let mut spec = SessionSpec::new(
+            ProviderKind::Codex,
+            PathBuf::from("codex"),
+            PathBuf::from("/tmp"),
+        );
         spec.model = Some("relay/model-a".into());
         spec.effort = Some("max".into());
         let _ = codec.start(&spec).unwrap();
-        let actions = codec.on_frame(json!({"id": 1, "result": {"userAgent": "codex-test"}})).unwrap();
-        let thread_start = actions.iter().find_map(|a| match a {
-            Action::WriteJson(v) if v["method"] == "thread/start" => Some(v),
-            _ => None,
-        }).expect("thread/start RPC");
+        let actions = codec
+            .on_frame(json!({"id": 1, "result": {"userAgent": "codex-test"}}))
+            .unwrap();
+        let thread_start = actions
+            .iter()
+            .find_map(|a| match a {
+                Action::WriteJson(v) if v["method"] == "thread/start" => Some(v),
+                _ => None,
+            })
+            .expect("thread/start RPC");
         assert_eq!(thread_start["params"]["modelProvider"], "relay");
         assert_eq!(thread_start["params"]["model"], "model-a");
 
-        let _ = codec.on_frame(json!({"id": 2, "result": {"thread": {"id": "th-1"}}})).unwrap();
-        let send_actions = codec.on_command(Command::Send { turn_id: "t-1".into(), text: "hi".into() }).unwrap();
-        let turn_start = send_actions.iter().find_map(|a| match a {
-            Action::WriteJson(v) if v["method"] == "turn/start" => Some(v),
-            _ => None,
-        }).expect("turn/start RPC");
+        let _ = codec
+            .on_frame(json!({"id": 2, "result": {"thread": {"id": "th-1"}}}))
+            .unwrap();
+        let send_actions = codec
+            .on_command(Command::Send {
+                turn_id: "t-1".into(),
+                text: "hi".into(),
+            })
+            .unwrap();
+        let turn_start = send_actions
+            .iter()
+            .find_map(|a| match a {
+                Action::WriteJson(v) if v["method"] == "turn/start" => Some(v),
+                _ => None,
+            })
+            .expect("turn/start RPC");
         assert_eq!(turn_start["params"]["model"], "model-a");
         assert_eq!(turn_start["params"]["effort"], "max");
     }
@@ -829,38 +856,81 @@ mod provider_model_tests {
     #[test]
     fn thread_config_steer_and_compact_rpc() {
         let mut codec = CodexCodec::new();
-        let mut spec = SessionSpec::new(ProviderKind::Codex, PathBuf::from("codex"), PathBuf::from("/tmp"));
+        let mut spec = SessionSpec::new(
+            ProviderKind::Codex,
+            PathBuf::from("codex"),
+            PathBuf::from("/tmp"),
+        );
         spec.model = Some("custom/model-b".into());
-        spec.env.insert("CODEX_THREAD_CONFIG_JSON".into(), "{\"model_auto_compact_token_limit\":2000000000}".into());
+        spec.env.insert(
+            "CODEX_THREAD_CONFIG_JSON".into(),
+            "{\"model_auto_compact_token_limit\":2000000000}".into(),
+        );
         let _ = codec.start(&spec).unwrap();
-        let actions = codec.on_frame(json!({"id": 1, "result": {"userAgent": "codex-test"}})).unwrap();
-        let ts = actions.iter().find_map(|a| match a {
-            Action::WriteJson(v) if v["method"] == "thread/start" => Some(v),
-            _ => None,
-        }).expect("thread/start");
-        assert_eq!(ts["params"]["config"]["model_auto_compact_token_limit"], 2_000_000_000u64);
+        let actions = codec
+            .on_frame(json!({"id": 1, "result": {"userAgent": "codex-test"}}))
+            .unwrap();
+        let ts = actions
+            .iter()
+            .find_map(|a| match a {
+                Action::WriteJson(v) if v["method"] == "thread/start" => Some(v),
+                _ => None,
+            })
+            .expect("thread/start");
+        assert_eq!(
+            ts["params"]["config"]["model_auto_compact_token_limit"],
+            2_000_000_000u64
+        );
 
-        let _ = codec.on_frame(json!({"id": 2, "result": {"thread": {"id": "th-c"}}})).unwrap();
-        let _ = codec.on_command(Command::Send { turn_id: "t1".into(), text: "work".into() }).unwrap();
-        let _ = codec.on_frame(json!({"id": 3, "result": {"turn": {"id": "nt-1"}}})).unwrap();
-        let steer_actions = codec.on_command(Command::Steer { text: "wrap up".into() }).unwrap();
-        let steer_rpc = steer_actions.iter().find_map(|a| match a {
-            Action::WriteJson(v) if v["method"] == "turn/steer" => Some(v),
-            _ => None,
-        }).expect("turn/steer RPC");
+        let _ = codec
+            .on_frame(json!({"id": 2, "result": {"thread": {"id": "th-c"}}}))
+            .unwrap();
+        let _ = codec
+            .on_command(Command::Send {
+                turn_id: "t1".into(),
+                text: "work".into(),
+            })
+            .unwrap();
+        let _ = codec
+            .on_frame(json!({"id": 3, "result": {"turn": {"id": "nt-1"}}}))
+            .unwrap();
+        let steer_actions = codec
+            .on_command(Command::Steer {
+                text: "wrap up".into(),
+            })
+            .unwrap();
+        let steer_rpc = steer_actions
+            .iter()
+            .find_map(|a| match a {
+                Action::WriteJson(v) if v["method"] == "turn/steer" => Some(v),
+                _ => None,
+            })
+            .expect("turn/steer RPC");
         assert_eq!(steer_rpc["params"]["expectedTurnId"], "nt-1");
         let _ = codec.on_frame(json!({"id": 4, "result": {}})).unwrap();
         let _ = codec.on_frame(json!({"method": "turn/completed", "params": {"threadId": "th-c", "turn": {"id": "nt-1", "status": "completed"}}})).unwrap();
 
-        let cmp_actions = codec.on_command(Command::Send { turn_id: "t2".into(), text: "/compact".into() }).unwrap();
-        let cmp_rpc = cmp_actions.iter().find_map(|a| match a {
-            Action::WriteJson(v) if v["method"] == "thread/compact/start" => Some(v),
-            _ => None,
-        }).expect("thread/compact/start RPC");
+        let cmp_actions = codec
+            .on_command(Command::Send {
+                turn_id: "t2".into(),
+                text: "/compact".into(),
+            })
+            .unwrap();
+        let cmp_rpc = cmp_actions
+            .iter()
+            .find_map(|a| match a {
+                Action::WriteJson(v) if v["method"] == "thread/compact/start" => Some(v),
+                _ => None,
+            })
+            .expect("thread/compact/start RPC");
         assert_eq!(cmp_rpc["params"]["threadId"], "th-c");
         let _ = codec.on_frame(json!({"id": 5, "result": {}})).unwrap();
         let started = codec.on_frame(json!({"method": "turn/started", "params": {"threadId": "th-c", "turn": {"id": "nt-cmp"}}})).unwrap();
-        assert!(started.iter().any(|a| matches!(a, Action::TurnStarted { turn_id } if turn_id == "t2")));
+        assert!(
+            started
+                .iter()
+                .any(|a| matches!(a, Action::TurnStarted { turn_id } if turn_id == "t2"))
+        );
         let done = codec.on_frame(json!({"method": "turn/completed", "params": {"threadId": "th-c", "turn": {"id": "nt-cmp", "status": "completed"}}})).unwrap();
         assert!(done.iter().any(|a| matches!(a, Action::Emit(Event::TurnFinished { turn_id, outcome: TurnOutcome::Completed }) if turn_id == "t2")));
     }

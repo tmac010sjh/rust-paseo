@@ -581,7 +581,9 @@ impl Codec for ClaudeCodec {
                     }}),
                 )])
             }
-            Command::Steer { .. } => Err(ProviderError::Protocol("Steer not supported by this provider".into())),
+            Command::Steer { .. } => Err(ProviderError::Protocol(
+                "Steer not supported by this provider".into(),
+            )),
             Command::Interrupt => {
                 let Some(turn) = self.turn.as_mut() else {
                     return Ok(vec![]);
