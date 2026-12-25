@@ -23,6 +23,8 @@ struct Owner {
     children: bool,
     projects: bool,
     providers: bool,
+    permission_requests: bool,
+    permission_resolutions: bool,
     scripts: bool,
     last: HashMap<String, Value>,
 }
@@ -113,6 +115,7 @@ impl CheckoutEvents {
         &self,
         mut projects: tokio::sync::broadcast::Receiver<paseo_storage::RegistryCommit>,
         mut providers: tokio::sync::broadcast::Receiver<Arc<Value>>,
+        mut permissions: tokio::sync::broadcast::Receiver<Arc<Value>>,
         output: SessionOutput,
         stopping: watch::Sender<bool>,
     ) {
@@ -135,6 +138,7 @@ impl CheckoutEvents {
                         Arc::new(reply("project.update", payload))
                     }).collect::<Vec<_>>()),
                     event = providers.recv() => event.map(|event| vec![event]),
+                    event = permissions.recv() => event.map(|event| vec![event]),
                 };
                 let Ok(messages) = messages else {
                     // A fresh connection can rehydrate both directories after lag.
@@ -146,11 +150,13 @@ impl CheckoutEvents {
                     break;
                 }
                 for message in messages {
-                    let project = message["type"] == "project.update";
                     for (id, owner) in &owners.subscriptions {
-                        if (project && owner.projects)
-                            || (!project && owner.providers && !owners.legacy)
-                        {
+                        if match message["type"].as_str() {
+                            Some("project.update") => owner.projects,
+                            Some("agent_permission_request") => owner.permission_requests,
+                            Some("agent_permission_resolved") => owner.permission_resolutions,
+                            _ => owner.providers && !owners.legacy,
+                        } {
                             let mut view = (*message).clone();
                             if !owners.legacy {
                                 view["payload"]["subscriptionId"] = json!(id);
@@ -296,6 +302,12 @@ impl CheckoutEvents {
             owners.subscriptions.insert(
                 id.clone(),
                 Owner {
+                    permission_requests: events
+                        .iter()
+                        .any(|event| event == "agent_permission_request"),
+                    permission_resolutions: events
+                        .iter()
+                        .any(|event| event == "agent_permission_resolved"),
                     projects: events.iter().any(|event| event == "project.update"),
                     providers: events
                         .iter()

@@ -140,6 +140,7 @@ impl SessionSpec {
 pub enum PermissionDecision {
     Allow { updated_input: Option<Value> },
     Deny { message: Option<String> },
+    Cancel,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -205,6 +206,9 @@ pub enum Command {
     Steer {
         text: String,
     },
+    SteerQuestion {
+        text: String,
+    },
     ReplyPermission {
         request_id: String,
         decision: PermissionDecision,
@@ -248,6 +252,14 @@ pub enum ProviderEvent {
         turn_id: String,
         action: String,
         display_name: Option<String>,
+    },
+    /// Structured Paseo question or MCP elicitation, including display metadata.
+    InteractiveRequest {
+        turn_id: String,
+        request: Value,
+    },
+    PermissionCancelled {
+        request_id: String,
     },
     PermissionRequest {
         request_id: String,
@@ -293,6 +305,9 @@ pub enum Action {
     RewindComplete {
         request_id: u64,
         result: std::result::Result<RewindResult, RewindFailure>,
+    },
+    QuestionSteered {
+        accepted: bool,
     },
     WriteJson(Value),
     Emit(ProviderEvent),

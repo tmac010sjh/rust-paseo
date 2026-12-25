@@ -782,6 +782,12 @@ mod tests {
         let at = hot.iter().position(|&b| b == b'x').unwrap();
         hot[at] = b'y';
         fs::write(&path, &hot).unwrap();
+        // A same-length edit in the same clock tick can retain the cached tag.
+        fs::File::open(&path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+        assert_ne!(proof().version, super::tag(&path.metadata().unwrap()));
         assert!(store.read_range("agent", 249, 10).await.is_err());
         assert!(store.append("agent", entry).await.is_err());
         assert_eq!(fs::read(path).unwrap(), hot);

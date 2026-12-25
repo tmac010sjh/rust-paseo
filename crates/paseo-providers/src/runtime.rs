@@ -109,9 +109,14 @@ struct PendingNative {
     deadline: Instant,
     reply: NativeReply,
 }
+struct QueuedCommand {
+    command: Command,
+    reply: Option<oneshot::Sender<Result<()>>>,
+}
+
 pub struct SessionHandle {
     pub events: mpsc::Receiver<ProviderEvent>,
-    commands: mpsc::Sender<Command>,
+    commands: mpsc::Sender<QueuedCommand>,
     native: mpsc::Sender<NativeRequest>,
     control: watch::Sender<Control>,
     turn_started: watch::Receiver<NativeAdmission>,
@@ -159,11 +164,26 @@ impl SessionHandle {
                 self.control.send_modify(|v| v.close = true);
                 Ok(())
             }
-            command => self
-                .commands
-                .send(command)
-                .await
-                .map_err(|_| ProviderError::Closed),
+            command => {
+                let (reply, result) = if matches!(
+                    command,
+                    Command::ReplyPermission { .. } | Command::SteerQuestion { .. }
+                ) {
+                    let (reply, result) = oneshot::channel();
+                    (Some(reply), Some(result))
+                } else {
+                    (None, None)
+                };
+                self.commands
+                    .send(QueuedCommand { command, reply })
+                    .await
+                    .map_err(|_| ProviderError::Closed)?;
+                if let Some(result) = result {
+                    result.await.map_err(|_| ProviderError::Closed)?
+                } else {
+                    Ok(())
+                }
+            }
         }
     }
     /// Wait for the native protocol's admission, preserving the bounded event FIFO.
@@ -387,6 +407,7 @@ struct NativeAdmission {
 }
 
 struct Actions {
+    question_steer: Option<oneshot::Sender<Result<()>>>,
     outbox: VecDeque<ProviderEvent>,
     startup_handles: Vec<ResumeHandle>,
     writes: VecDeque<Vec<u8>>,
@@ -491,6 +512,16 @@ impl Actions {
                         }
                     }
                 }
+                Action::QuestionSteered { accepted } => {
+                    if let Some(reply) = self.question_steer.take() {
+                        let result = if accepted {
+                            Ok(())
+                        } else {
+                            Err(ProviderError::Protocol("The active Codex turn did not accept the answer. Retry sending your answer.".into()))
+                        };
+                        let _ = reply.send(result);
+                    }
+                }
                 Action::WriteJson(value) => {
                     let mut data = serde_json::to_vec(&value)
                         .map_err(|e| ProviderError::Protocol(e.to_string()))?;
@@ -585,7 +616,7 @@ async fn run_actor(
     mut codec: Box<dyn Codec>,
     process: SpawnedProcess,
     initial: Vec<Action>,
-    input: (mpsc::Receiver<Command>, mpsc::Receiver<NativeRequest>),
+    input: (mpsc::Receiver<QueuedCommand>, mpsc::Receiver<NativeRequest>),
     output: (mpsc::Sender<ProviderEvent>, watch::Sender<NativeAdmission>),
     mut control: watch::Receiver<Control>,
 ) -> ExitReport {
@@ -626,6 +657,7 @@ async fn run_actor(
     let (input_tx, mut input_rx) = mpsc::channel(spec.queue_capacity);
     let reader = tokio::spawn(read_frames(stdout, input_tx, spec.max_frame_bytes));
     let mut state = Actions {
+        question_steer: None,
         outbox: VecDeque::new(),
         startup_handles: Vec::new(),
         writes: VecDeque::new(),
@@ -764,8 +796,37 @@ async fn run_actor(
             }
             command = commands.recv(), if !native_pending && state.outbox.len() < spec.queue_capacity && state.writes.len() < spec.queue_capacity => {
                 match command {
-                    Some(Command::Send { ref turn_id, .. }) if state.active.contains(turn_id) || state.finished.contains(turn_id) => Err(ProviderError::Protocol("duplicate turn ID".into())),
-                    Some(command) => {
+                    Some(QueuedCommand { command: Command::Send { ref turn_id, .. }, .. }) if state.active.contains(turn_id) || state.finished.contains(turn_id) => Err(ProviderError::Protocol("duplicate turn ID".into())),
+                    Some(QueuedCommand { command, reply: Some(reply) }) => {
+                        if reply.is_closed() {
+                            Ok(vec![])
+                        } else if matches!(command, Command::SteerQuestion { .. }) {
+                            if state.question_steer.is_some() {
+                                let _ = reply.send(Err(ProviderError::Backpressure("question answer")));
+                                Ok(vec![])
+                            } else {
+                                match codec.on_command(command) {
+                                    Ok(batch) => {
+                                        state.question_steer = Some(reply);
+                                        Ok(batch)
+                                    }
+                                    Err(error) => { let _ = reply.send(Err(error)); Ok(vec![]) }
+                                }
+                            }
+                        } else {
+                            match codec.on_command(command) {
+                                Ok(batch) => state.apply(batch, &spec).map(|()| {
+                                    let _ = reply.send(Ok(()));
+                                    vec![]
+                                }),
+                                Err(error) => {
+                                    let _ = reply.send(Err(error));
+                                    Ok(vec![])
+                                }
+                            }
+                        }
+                    }
+                    Some(QueuedCommand { command, reply: None }) => {
                         if let Command::Send { turn_id, .. } = &command {
                             state.active.insert(turn_id.clone());
                             turn_idle_deadline = Some(Instant::now() + spec.turn_idle_timeout);

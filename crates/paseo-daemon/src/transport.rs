@@ -1229,7 +1229,7 @@ mod queue_budget_tests {
         output.try_send(json!({"type":"ack"})).unwrap();
         let charged_bytes = output.queued_bytes();
         {
-            let mut waiting = Box::pin(output.send(json!({"type":"ack"})));
+            let mut waiting = std::pin::pin!(output.send(json!({"type":"ack"})));
             assert!(poll!(waiting.as_mut()).is_pending());
             assert_eq!(output.queued_bytes(), charged_bytes);
         }
@@ -1240,7 +1240,7 @@ mod queue_budget_tests {
         // channel slot occupied by the control frame. Cancellation must return
         // that permit without releasing the control frame's byte charge.
         {
-            let mut waiting = Box::pin(output.reserve());
+            let mut waiting = std::pin::pin!(output.reserve());
             assert!(poll!(waiting.as_mut()).is_pending());
             assert_eq!(output.queued_stream_frames(), 1);
             assert_eq!(output.queued_bytes(), charged_bytes);
@@ -1257,11 +1257,11 @@ mod queue_budget_tests {
         // This time both reserve and send are parked before acquiring the
         // realtime permit, not merely waiting to be scheduled by Tokio.
         {
-            let mut waiting = Box::pin(output.reserve());
+            let mut waiting = std::pin::pin!(output.reserve());
             assert!(poll!(waiting.as_mut()).is_pending());
         }
         {
-            let mut waiting = Box::pin(output.send(json!({"type":"agent_stream"})));
+            let mut waiting = std::pin::pin!(output.send(json!({"type":"agent_stream"})));
             assert!(poll!(waiting.as_mut()).is_pending());
         }
         assert_eq!(output.queued_stream_frames(), 1);

@@ -33,8 +33,36 @@ struct Turn {
 
 #[derive(Debug, Clone, PartialEq)]
 struct Permission {
+    question: bool,
     input: Value,
     tool_id: Option<String>,
+}
+
+fn claude_question_answer(original: &Value, updated: Option<&Value>) -> Result<Value> {
+    let mut input = original.clone();
+    let mut answers = serde_json::Map::new();
+    for question in input["questions"].as_array_mut().unwrap() {
+        let text = required_str(question, "question")?;
+        let answer = updated
+            .and_then(|v| {
+                let answers = v["answers"].as_object()?;
+                answers.get(text).or_else(|| {
+                    question["header"]
+                        .as_str()
+                        .and_then(|header| answers.get(header))
+                })
+            })
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| protocol("Missing question answer"))?;
+        answers.insert(text.into(), json!(answer));
+        if let Some(item) = question.as_object_mut() {
+            item.remove("allowOther");
+        }
+    }
+    input["answers"] = Value::Object(answers);
+    Ok(input)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -139,7 +167,12 @@ impl ClaudeCodec {
             .filter(|v| v.is_object())
             .ok_or_else(|| protocol("can_use_tool requires an input object"))?
             .clone();
+        let question = name == "AskUserQuestion"
+            && input["questions"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty());
         let pending = Permission {
+            question,
             input: input.clone(),
             tool_id: request["tool_use_id"].as_str().map(str::to_owned),
         };
@@ -161,6 +194,18 @@ impl ClaudeCodec {
             return Err(protocol("Claude pending permission state overflow"));
         }
         self.permissions.insert(id.clone(), pending);
+        if question && let Some(turn) = &self.turn {
+            let mut input = input;
+            for item in input["questions"].as_array_mut().unwrap() {
+                if item.is_object() {
+                    item["allowOther"] = json!(true);
+                }
+            }
+            return Ok(vec![Action::Emit(ProviderEvent::InteractiveRequest {
+                turn_id: turn.id.clone(),
+                request: json!({"id":id,"provider":"claude","name":name,"title":"Question","kind":"question","input":input}),
+            })]);
+        }
         Ok(vec![Action::Emit(ProviderEvent::PermissionRequest {
             request_id: id,
             turn_id: self.turn.as_ref().map(|t| t.id.clone()),
@@ -562,11 +607,18 @@ impl Codec for ClaudeCodec {
                     .ok_or_else(|| protocol("unknown Claude permission request ID"))?;
                 let mut answer = match decision {
                     PermissionDecision::Allow { updated_input } => {
-                        let input = updated_input.unwrap_or_else(|| permission.input.clone());
+                        let input = if permission.question {
+                            claude_question_answer(&permission.input, updated_input.as_ref())?
+                        } else {
+                            updated_input.unwrap_or_else(|| permission.input.clone())
+                        };
                         if !input.is_object() {
                             return Err(protocol("updatedInput must be an object"));
                         }
                         json!({"behavior":"allow", "updatedInput":input})
+                    }
+                    PermissionDecision::Cancel => {
+                        json!({"behavior":"deny","message":"Interrupted","interrupt":true})
                     }
                     PermissionDecision::Deny { message } => {
                         json!({"behavior":"deny", "message":message.unwrap_or_else(|| "Permission denied".into())})
@@ -582,7 +634,7 @@ impl Codec for ClaudeCodec {
                     }}),
                 )])
             }
-            Command::Steer { .. } => Err(ProviderError::Protocol(
+            Command::Steer { .. } | Command::SteerQuestion { .. } => Err(ProviderError::Protocol(
                 "Steer not supported by this provider".into(),
             )),
             Command::Interrupt => {
@@ -660,8 +712,14 @@ impl Codec for ClaudeCodec {
             "control_response" => self.response(&frame)?,
             "control_request" => self.permission(&frame)?,
             "control_cancel_request" => {
-                self.permissions.remove(required_str(&frame, "request_id")?);
-                vec![]
+                let request_id = required_str(&frame, "request_id")?;
+                if self.permissions.remove(request_id).is_some() {
+                    vec![Action::Emit(ProviderEvent::PermissionCancelled {
+                        request_id: request_id.to_owned(),
+                    })]
+                } else {
+                    vec![]
+                }
             }
             "stream_event" => self.stream(&frame)?,
             "assistant" => self.assistant(&frame)?,

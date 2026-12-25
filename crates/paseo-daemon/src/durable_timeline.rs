@@ -100,6 +100,7 @@ struct State {
     control: paseo_storage::TimelineControl,
     view: Arc<crate::timeline_projection::Projection>,
     manifest: Option<paseo_storage::TimelineSnapshot>,
+    permission_updates: Option<broadcast::Sender<Arc<Value>>>,
     child_updates: Option<broadcast::Sender<Arc<Value>>>,
     running_children: BTreeMap<String, Value>,
     gauge: Option<Arc<crate::lifecycle::metrics::timeline::TimelineGauge>>,
@@ -130,6 +131,7 @@ impl State {
                 "unknown".into(),
             )),
             manifest: None,
+            permission_updates: None,
             child_updates: None,
             running_children: BTreeMap::new(),
             gauge,
@@ -422,6 +424,7 @@ pub(crate) struct DurableTimeline {
     cache: WriterCache,
     owner: Option<crate::lifecycle::execution::ExecutionOwner>,
     failure_log: Option<crate::lifecycle::log_worker::LogHandle>,
+    permission_updates: broadcast::Sender<Arc<Value>>,
     child_updates: broadcast::Sender<Arc<Value>>,
     diagnostics: std::sync::OnceLock<Arc<crate::lifecycle::metrics::RuntimeMetrics>>,
 }
@@ -483,6 +486,7 @@ impl DurableTimeline {
             owner,
             failure_log,
             diagnostics: std::sync::OnceLock::new(),
+            permission_updates: broadcast::channel(LIVE_EVENTS).0,
             child_updates: broadcast::channel(LIVE_EVENTS).0,
             cache: WriterCache {
                 budget: Arc::new(Semaphore::new(IDLE_WRITER_CACHE_SIZE)),
@@ -560,6 +564,7 @@ impl DurableTimeline {
                             archived_at
                         ]));
                     }
+                    state.permission_updates = Some(self.permission_updates.clone());
                     state.child_updates = Some(self.child_updates.clone());
                     let (done, stopped) = watch::channel(());
                     shard.insert(
@@ -708,6 +713,10 @@ impl DurableTimeline {
             return Err(DispatchError::invalid("Timeline event exceeds byte limit"));
         }
         Ok(event)
+    }
+
+    pub(crate) fn permission_events(&self) -> broadcast::Receiver<Arc<Value>> {
+        self.permission_updates.subscribe()
     }
 
     pub(crate) async fn publish(&self, id: &str, event: Value) -> Result<Value> {
@@ -877,6 +886,15 @@ impl DurableTimeline {
         }
         event
     }
+    // An async answer may arrive after the originating run has finished. Its
+    // history row has the same size budget as any other provider tool result.
+    pub(crate) async fn publish_question_history(&self, id: &str, event: Value) -> Result<Value> {
+        let fitted = Self::fit_event(event, PROVIDER_EVENT_BYTES);
+        let event = Self::validate_bounded_event(fitted, PROVIDER_EVENT_BYTES)?;
+        self.request(id, |reply| Command::Publish(None, event, reply))
+            .await
+    }
+
     pub(crate) async fn publish_run(
         &self,
         id: &str,

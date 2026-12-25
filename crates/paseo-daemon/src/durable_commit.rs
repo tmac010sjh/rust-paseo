@@ -31,6 +31,29 @@ impl State {
             json!({"agentId":id,"event":event,"timestamp":now()}),
         );
         self.fanout(&wire);
+        if let Some(updates) = &self.permission_updates
+            && updates.receiver_count() != 0
+            && matches!(
+                event["type"].as_str(),
+                Some("permission_requested" | "permission_resolved")
+            )
+            && storage.agents.get(id).is_some_and(|r| {
+                r.archived_at.is_none() && r.extra.get("internal") != Some(&Value::Bool(true))
+            })
+        {
+            let message = if event["type"] == "permission_requested" {
+                reply(
+                    "agent_permission_request",
+                    json!({"agentId":id,"request":event["request"]}),
+                )
+            } else {
+                reply(
+                    "agent_permission_resolved",
+                    json!({"agentId":id,"requestId":event["requestId"],"resolution":event["resolution"]}),
+                )
+            };
+            let _ = updates.send(Arc::new(message));
+        }
         Ok(wire)
     }
 

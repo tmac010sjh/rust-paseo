@@ -9,6 +9,11 @@ use crate::contract::{
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+#[path = "codex_questions.rs"]
+mod questions;
+use questions::Request;
+pub use questions::question_timeline_item;
+
 #[path = "codex_rewind.rs"]
 mod rewind;
 
@@ -32,6 +37,7 @@ enum Pending {
     Turn { local: String },
     Compact,
     Steer,
+    SteerQuestion,
     Interrupt { local: String },
 }
 #[derive(Debug)]
@@ -43,10 +49,12 @@ struct Turn {
     buffered_bytes: usize,
     text: HashMap<String, String>,
     tools: HashSet<String>,
+    async_items: HashSet<String>,
     bytes: usize,
 }
 #[derive(Debug)]
 struct Approval {
+    request: Request,
     id: Value,
     local: String,
 }
@@ -160,7 +168,7 @@ impl CodexCodec {
     fn cancel_approvals(&mut self) -> Vec<Action> {
         self.approvals
             .drain()
-            .map(|(_, p)| Action::WriteJson(json!({"id":p.id,"result":{"decision":"cancel"}})))
+            .map(|(_, p)| Action::WriteJson(json!({"id":p.id,"result":p.request.result(&PermissionDecision::Cancel).expect("cancellation")})))
             .collect()
     }
     fn retire(&mut self, id: String) {
@@ -179,6 +187,14 @@ impl CodexCodec {
             self.retire(native);
         }
         let mut actions = self.cancel_approvals();
+        if let Some(id) = self
+            .pending
+            .iter()
+            .find_map(|(id, p)| matches!(p, Pending::SteerQuestion).then_some(*id))
+        {
+            self.pending.remove(&id);
+            actions.push(Action::QuestionSteered { accepted: false });
+        }
         // A terminal notification also settles RPCs whose replies are still in flight.
         self.pending.retain(|_, p| !matches!(p, Pending::Turn { local } | Pending::Interrupt { local } if *local == turn.local));
         self.state = CodexState::Ready;
@@ -232,12 +248,24 @@ impl CodexCodec {
         if frame.get("error").is_some() && matches!(pending, Pending::Rewind) {
             return Ok(self.rewind_failed());
         }
+        if matches!(pending, Pending::SteerQuestion) {
+            return Ok(vec![Action::QuestionSteered {
+                accepted: frame.get("error").is_none()
+                    && native_turn_id(&frame["result"])
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| {
+                            self.turn.as_ref().and_then(|t| t.native.as_deref()) == Some(id)
+                        }),
+            }]);
+        }
         if frame.get("error").is_some() && matches!(pending, Pending::Steer) {
             return Ok(vec![]);
         }
         if let Some(error) = frame.get("error") {
             let method = match &pending {
-                Pending::Rewind | Pending::Steer => unreachable!("handled earlier"),
+                Pending::Rewind | Pending::Steer | Pending::SteerQuestion => {
+                    unreachable!("handled earlier")
+                }
                 Pending::Initialize => "initialize",
                 Pending::Thread { resume: Some(_) } => "thread/resume",
                 Pending::Thread { .. } => "thread/start",
@@ -338,6 +366,7 @@ impl CodexCodec {
             }
             Pending::Compact => Ok(vec![]),
             Pending::Steer => Ok(vec![]),
+            Pending::SteerQuestion => unreachable!("handled earlier"),
             Pending::Interrupt { local } => {
                 // Ack is not a terminal event: await turn/completed (or fail on exit).
                 if self.turn.as_ref().is_some_and(|t| t.local == local) {
@@ -351,45 +380,88 @@ impl CodexCodec {
         let id = frame["id"].clone();
         let method = frame["method"].as_str().unwrap_or("");
         let params = &frame["params"];
-        if !matches!(
+        let mcp = method == "mcpServer/elicitation/request";
+        let question = matches!(
             method,
-            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
-        ) {
+            "item/tool/requestUserInput" | "tool/requestUserInput"
+        );
+        if !mcp
+            && !question
+            && !matches!(
+                method,
+                "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+            )
+        {
             return Ok(vec![Action::WriteJson(
                 json!({"id":id,"error":{"code":-32601,"message":"Unsupported Codex server request"}}),
             )]);
         }
-        if !self.matches_turn(params) {
-            return Ok(vec![Action::WriteJson(
-                json!({"id":id,"result":{"decision":"cancel"}}),
-            )]);
+        let scoped = self.matches_turn(params)
+            || (mcp
+                && (params["turnId"].is_null() || params["turnId"] == "")
+                && self.matches_thread(params)
+                && self.turn.as_ref().is_some_and(|t| t.native.is_some()));
+        if !scoped || self.state == CodexState::Interrupting {
+            let result = if mcp {
+                json!({"action":"cancel","content":null,"_meta":null})
+            } else if question {
+                json!({"answers":{}})
+            } else {
+                json!({"decision":"cancel"})
+            };
+            return Ok(vec![Action::WriteJson(json!({"id":id,"result":result}))]);
         }
-        let key = format!("codex:{}", serde_json::to_string(&id).unwrap());
-        if self.approvals.contains_key(&key) {
+        if self.approvals.values().any(|pending| pending.id == id) {
             return Ok(vec![]);
+        }
+        let local = self.turn.as_ref().unwrap().local.clone();
+        let (key, request, event) = if question || mcp {
+            let parsed = if question {
+                questions::question_request(params)
+            } else {
+                questions::elicitation(params)
+            };
+            let Some((kind, request)) = parsed else {
+                let result = if mcp {
+                    json!({"action":"decline","content":null,"_meta":null})
+                } else {
+                    json!({"answers":{}})
+                };
+                return Ok(vec![Action::WriteJson(json!({"id":id,"result":result}))]);
+            };
+            (
+                request["id"].as_str().unwrap().to_owned(),
+                kind,
+                Event::InteractiveRequest {
+                    turn_id: local.clone(),
+                    request,
+                },
+            )
+        } else {
+            let key = format!("codex:{id}");
+            let event = Event::PermissionRequest {
+                request_id: key.clone(),
+                turn_id: Some(local.clone()),
+                tool_name: if method == "item/commandExecution/requestApproval" {
+                    "CodexBash"
+                } else {
+                    "CodexFileChange"
+                }
+                .into(),
+                input: params.clone(),
+            };
+            (key, Request::Approval, event)
+        };
+        if self.approvals.contains_key(&key) {
+            return Ok(vec![Action::WriteJson(
+                json!({"id":id,"result":{"answers":{}}}),
+            )]);
         }
         if self.approvals.len() >= self.spec.as_ref().unwrap().queue_capacity {
             return Ok(self.fail("Codex approval queue overflow"));
         }
-        let local = self.turn.as_ref().unwrap().local.clone();
-        self.approvals.insert(
-            key.clone(),
-            Approval {
-                id,
-                local: local.clone(),
-            },
-        );
-        Ok(vec![Action::Emit(Event::PermissionRequest {
-            request_id: key,
-            turn_id: Some(local),
-            tool_name: if method == "item/commandExecution/requestApproval" {
-                "CodexBash"
-            } else {
-                "CodexFileChange"
-            }
-            .into(),
-            input: params.clone(),
-        })])
+        self.approvals.insert(key, Approval { id, local, request });
+        Ok(vec![Action::Emit(event)])
     }
     fn matches_thread(&self, params: &Value) -> bool {
         // Older app-server notifications may omit the root thread context. This
@@ -409,6 +481,20 @@ impl CodexCodec {
     fn notification(&mut self, frame: Value) -> Result<Vec<Action>> {
         let method = frame["method"].as_str().unwrap_or("");
         let params = &frame["params"];
+        if method == "serverRequest/resolved" && self.matches_thread(params) {
+            let Some(key) = self.approvals.iter().find_map(|(key, p)| {
+                (matches!(p.request, Request::Elicitation) && p.id == params["requestId"])
+                    .then(|| key.clone())
+            }) else {
+                return Ok(vec![]);
+            };
+            let mut actions = self.on_command(Command::ReplyPermission {
+                request_id: key.clone(),
+                decision: PermissionDecision::Cancel,
+            })?;
+            actions.push(Action::Emit(Event::PermissionCancelled { request_id: key }));
+            return Ok(actions);
+        }
         if method == "turn/started" {
             if self.state == CodexState::StartingTurn
                 && self.turn.as_ref().is_some_and(|t| t.native.is_none())
@@ -509,6 +595,25 @@ impl CodexCodec {
             "item/completed" => {
                 let item = &params["item"];
                 match item["type"].as_str().unwrap_or("") {
+                    "agentMessage"
+                        if item["delivery"] == "async"
+                            && let Some(request) = questions::async_request(item) =>
+                    {
+                        let turn = self.turn.as_mut().unwrap();
+                        if !turn
+                            .async_items
+                            .insert(request["id"].as_str().unwrap().into())
+                        {
+                            return Ok(vec![]);
+                        }
+                        if turn.async_items.len() > self.spec.as_ref().unwrap().queue_capacity {
+                            return Ok(self.fail("Codex question state overflow"));
+                        }
+                        Event::InteractiveRequest {
+                            turn_id: local,
+                            request,
+                        }
+                    }
                     "agentMessage" => {
                         let (Some(id), Some(text)) =
                             (nonempty(item.get("id")), item["text"].as_str())
@@ -672,7 +777,7 @@ impl Codec for CodexCodec {
         self.spec = Some(spec.clone());
         self.state = CodexState::Initializing;
         Ok(vec![self.rpc("initialize", json!({"clientInfo":{"name":"rust-paseo","title":"Paseo","version":env!("CARGO_PKG_VERSION")},
-            "capabilities":{"experimentalApi":true}}), Pending::Initialize)])
+            "capabilities":{"experimentalApi":true,"mcpServerOpenaiFormElicitation":true}}), Pending::Initialize)])
     }
     fn on_command(&mut self, command: Command) -> Result<Vec<Action>> {
         if matches!(self.state, CodexState::Closed | CodexState::Failed) {
@@ -722,6 +827,7 @@ impl Codec for CodexCodec {
                     buffered_bytes: 0,
                     text: HashMap::new(),
                     tools: HashSet::new(),
+                    async_items: HashSet::new(),
                     bytes: 0,
                 });
                 self.state = CodexState::StartingTurn;
@@ -742,29 +848,24 @@ impl Codec for CodexCodec {
                 request_id,
                 decision,
             } => {
-                if let PermissionDecision::Allow {
-                    updated_input: Some(_),
-                } = &decision
-                {
-                    return Err(ProviderError::Protocol(
-                        "Codex approvals cannot rewrite tool input".into(),
-                    ));
-                }
-                let pending = self.approvals.remove(&request_id).ok_or_else(|| {
+                let pending = self.approvals.get(&request_id).ok_or_else(|| {
                     ProviderError::Protocol("unknown Codex approval request".into())
                 })?;
                 if self.turn.as_ref().is_none_or(|t| t.local != pending.local) {
                     return Err(ProviderError::Protocol("stale Codex approval".into()));
                 }
-                let decision = match decision {
-                    PermissionDecision::Allow { .. } => "accept",
-                    PermissionDecision::Deny { .. } => "decline",
-                };
+                let result = pending.request.result(&decision)?;
+                let pending = self.approvals.remove(&request_id).unwrap();
                 Ok(vec![Action::WriteJson(
-                    json!({"id":pending.id,"result":{"decision":decision}}),
+                    json!({"id":pending.id,"result":result}),
                 )])
             }
-            Command::Steer { text } => {
+            command @ (Command::Steer { .. } | Command::SteerQuestion { .. }) => {
+                let (text, kind) = match command {
+                    Command::Steer { text } => (text, Pending::Steer),
+                    Command::SteerQuestion { text } => (text, Pending::SteerQuestion),
+                    _ => unreachable!(),
+                };
                 if self.state == CodexState::Running
                     && let Some(native) = self.turn.as_ref().and_then(|t| t.native.clone())
                 {
@@ -773,7 +874,12 @@ impl Codec for CodexCodec {
                         "expectedTurnId": native,
                         "input": [{"type": "text", "text": text, "text_elements": []}],
                     });
-                    return Ok(vec![self.rpc("turn/steer", params, Pending::Steer)]);
+                    return Ok(vec![self.rpc("turn/steer", params, kind)]);
+                }
+                if matches!(kind, Pending::SteerQuestion) {
+                    return Err(ProviderError::Protocol(
+                        "The active Codex turn changed. Retry sending your answer.".into(),
+                    ));
                 }
                 Ok(vec![])
             }
@@ -828,6 +934,10 @@ impl Codec for CodexCodec {
                         | "turn/completed"
                         | "item/commandExecution/requestApproval"
                         | "item/fileChange/requestApproval"
+                        | "item/tool/requestUserInput"
+                        | "tool/requestUserInput"
+                        | "mcpServer/elicitation/request"
+                        | "serverRequest/resolved"
                 )
             )
             && self.matches_thread(&frame["params"])
@@ -1090,3 +1200,7 @@ mod provider_model_tests {
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "codex_questions_tests.rs"]
+mod question_tests;

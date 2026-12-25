@@ -36,6 +36,9 @@ use crate::{
 #[path = "provider_startup.rs"]
 pub(crate) mod startup;
 
+#[path = "provider_questions.rs"]
+mod questions;
+
 #[cfg(test)]
 #[path = "provider_runs_tests.rs"]
 mod tests;
@@ -293,11 +296,19 @@ enum TurnBehavior {
     Steer,
 }
 
+enum SteerCmd {
+    Message(String),
+    Question {
+        text: String,
+        ack: oneshot::Sender<Result<()>>,
+    },
+}
+
 struct PermissionReplyCmd {
     request_id: String,
     decision: PermissionDecision,
     resolution: Value,
-    ack: oneshot::Sender<Result<()>>,
+    ack: oneshot::Sender<Result<Value>>,
 }
 
 /// Trusted, host-side launch settings. Never populated from a WebSocket request.
@@ -370,7 +381,7 @@ struct ActiveRun {
     provider_name: String,
     stop: watch::Sender<bool>,
     perm_tx: mpsc::Sender<PermissionReplyCmd>,
-    steer_tx: mpsc::Sender<String>,
+    steer_tx: mpsc::Sender<SteerCmd>,
     pending_permissions: Arc<Mutex<BTreeMap<String, Value>>>,
     task: JoinHandle<Result<()>>,
     closed: Option<Result<()>>,
@@ -823,7 +834,7 @@ impl ProviderRuns {
                 })
                 .await;
             if let Some(tx) = codex_steer
-                && tx.try_send(text.to_owned()).is_ok()
+                && tx.try_send(SteerCmd::Message(text.to_owned())).is_ok()
             {
                 return Ok(SendOutcome::Started {
                     behavior: Some("steer"),
@@ -1123,59 +1134,57 @@ impl ProviderRuns {
         id: &str,
         request_id: &str,
         response: Value,
-    ) -> Result<()> {
+    ) -> Result<Value> {
         let decision = match response["behavior"].as_str() {
             Some("allow") => PermissionDecision::Allow {
                 updated_input: response.get("updatedInput").cloned(),
             },
+            Some("deny") if response["interrupt"] == true => PermissionDecision::Cancel,
             Some("deny") => PermissionDecision::Deny {
                 message: response["message"].as_str().map(str::to_owned),
             },
             _ => return Err(DispatchError::invalid("Invalid permission response")),
         };
+        if let Some(request) = self
+            .async_questions(id)
+            .into_iter()
+            .find(|r| r["id"] == request_id)
+        {
+            return self
+                .reply_async_question(id, request_id, &request, &response)
+                .await;
+        }
         let active = self
             .inner
             .active
             .read(&id.to_owned(), |run| {
-                run.map(|active| (active.provider_name.clone(), active.perm_tx.clone()))
+                run.map(|active| active.perm_tx.clone())
             })
             .await;
-        let Some((provider_name, perm_tx)) = active else {
+        let Some(perm_tx) = active else {
             return Err(DispatchError::not_found(
                 "No active run waiting for permission",
             ));
         };
-        if provider_name == "codex"
-            && matches!(
-                decision,
-                PermissionDecision::Allow {
-                    updated_input: Some(_)
-                }
-            )
-        {
-            return Err(DispatchError::invalid(
-                "Codex approvals cannot rewrite tool input",
-            ));
-        }
         let (ack_tx, ack_rx) = oneshot::channel();
-        perm_tx
-            .send(PermissionReplyCmd {
-                request_id: request_id.to_owned(),
-                decision,
-                resolution: response,
-                ack: ack_tx,
-            })
-            .await
-            .map_err(|_| DispatchError::conflict("Active provider run already ended"))?;
-        match timeout(Duration::from_secs(5), ack_rx).await {
-            Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err(DispatchError::conflict(
-                "Active provider run closed before resolving permission",
-            )),
-            Err(_) => Err(DispatchError::internal(
-                "Timed out waiting for provider permission response",
-            )),
-        }
+        timeout(Duration::from_secs(5), async {
+            perm_tx
+                .send(PermissionReplyCmd {
+                    request_id: request_id.to_owned(),
+                    decision,
+                    resolution: response,
+                    ack: ack_tx,
+                })
+                .await
+                .map_err(|_| DispatchError::conflict("Active provider run already ended"))?;
+            ack_rx.await.map_err(|_| {
+                DispatchError::conflict("Active provider run closed before resolving permission")
+            })?
+        })
+        .await
+        .map_err(|_| {
+            DispatchError::internal("Timed out waiting for provider permission response")
+        })?
     }
 
     pub(crate) async fn pending_permissions(&self, id: &str) -> Vec<Value> {
@@ -1186,10 +1195,11 @@ impl ProviderRuns {
                 run.map(|active| active.pending_permissions.clone())
             })
             .await;
-        let Some(pending) = pending else {
-            return Vec::new();
-        };
-        pending.lock().await.values().cloned().collect()
+        let mut requests = self.async_questions(id);
+        if let Some(pending) = pending {
+            requests.extend(pending.lock().await.values().cloned());
+        }
+        requests
     }
 
     pub(crate) fn queue(&self) -> Arc<DurableQueue> {
@@ -1339,7 +1349,8 @@ impl ProviderRuns {
         let held = self.inner.queues.hold(id, true).await;
         let stopped = self.stop_active(id).await;
         self.evict_warm_codex(id).await;
-        stopped.and(held)
+        stopped.and(held)?;
+        self.dismiss_async_questions(id).await
     }
 
     pub(crate) async fn cancel_traced(
@@ -1351,7 +1362,8 @@ impl ProviderRuns {
         let held = self.inner.queues.hold(id, true).await;
         let stopped = self.stop_active_traced(id, Some(trace)).await;
         self.evict_warm_codex(id).await;
-        stopped.and(held)
+        stopped.and(held)?;
+        self.dismiss_async_questions(id).await
     }
 
     fn active_run_close_deadline(&self) -> Duration {
@@ -1931,10 +1943,10 @@ impl ProviderRuns {
             .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
         let kind = ProviderKind::try_from(record.provider.as_str())
             .map_err(|_| DispatchError::invalid("Unsupported provider"))?;
-        if kind == ProviderKind::Codex {
-            if let Some(warm) = self.take_warm_codex(record, &agent_env).await {
-                return Ok(warm);
-            }
+        if kind == ProviderKind::Codex
+            && let Some(warm) = self.take_warm_codex(record, &agent_env).await
+        {
+            return Ok(warm);
         }
         // When max_processes is tight, evict any unrelated warm Codex process
         // before spawning a new one so we stay within the configured process cap.
@@ -2155,26 +2167,39 @@ async fn handle_permission_reply(
     run: &Run,
     cmd: PermissionReplyCmd,
 ) {
-    let exists = {
-        let map = run.pending_permissions.lock().await;
-        map.contains_key(&cmd.request_id)
-    };
-    if !exists {
+    if cmd.ack.is_closed() {
+        return;
+    }
+    let pending = run
+        .pending_permissions
+        .lock()
+        .await
+        .get(&cmd.request_id)
+        .cloned();
+    let Some(request) = pending else {
         let _ = cmd.ack.send(Err(DispatchError::not_found(
             "Pending permission request not found",
         )));
         return;
-    }
+    };
     let send_res = match provider {
-        RunningProvider::Codec(session) => session
-            .send(Command::ReplyPermission {
+        RunningProvider::Codec(session) => timeout(
+            Duration::from_secs(4),
+            session.send(Command::ReplyPermission {
                 request_id: cmd.request_id.clone(),
                 decision: cmd.decision,
-            })
-            .await
-            .map_err(|_| {
-                DispatchError::conflict("Provider closed before receiving permission reply")
             }),
+        )
+        .await
+        .map_err(|_| DispatchError::conflict("Provider did not accept permission reply"))
+        .and_then(|result| {
+            result.map_err(|error| match error {
+                paseo_providers::CodecError::Protocol(message) => {
+                    DispatchError::coded("INVALID_REQUEST", message)
+                }
+                _ => DispatchError::conflict("Provider closed before receiving permission reply"),
+            })
+        }),
         RunningProvider::Pi { .. } => Err(DispatchError::unsupported(
             "Pi provider does not support interactive permission prompts",
         )),
@@ -2184,20 +2209,28 @@ async fn handle_permission_reply(
         return;
     }
     run.pending_permissions.lock().await.remove(&cmd.request_id);
+    let history = questions::question_history(&request, Some(&cmd.resolution));
+    let resolution = if request["kind"] == "question" {
+        questions::question_resolution(&cmd.resolution)
+    } else {
+        cmd.resolution
+    };
     let _ = run
         .timeline
         .publish_run(
             &run.agent_id,
             run.token,
-            json!({
-                "type": "permission_resolved",
-                "provider": run.provider_name,
-                "requestId": cmd.request_id,
-                "resolution": cmd.resolution,
-            }),
+            questions::resolution_event(&run.provider_name, &cmd.request_id, &resolution),
         )
         .await;
-    let _ = cmd.ack.send(Ok(()));
+    if let Some(mut event) = history {
+        event["turnId"] = json!(run.turn_id);
+        let _ = run
+            .timeline
+            .publish_run(&run.agent_id, run.token, event)
+            .await;
+    }
+    let _ = cmd.ack.send(Ok(resolution));
 }
 
 fn provider_event_is_activity(event: &Value) -> bool {
@@ -2262,7 +2295,7 @@ async fn drive(
     mut provider: RunningProvider,
     mut run: Run,
     mut perm_rx: mpsc::Receiver<PermissionReplyCmd>,
-    mut steer_rx: mpsc::Receiver<String>,
+    mut steer_rx: mpsc::Receiver<SteerCmd>,
 ) -> Result<()> {
     let _provider_process = run
         .metrics
@@ -2278,7 +2311,7 @@ async fn drive(
         if *stopped.borrow() {
             break;
         }
-        let event = tokio::select! {
+        let mut event = tokio::select! {
             biased;
             _ = stopped.changed() => break,
             // Keep the deadline branch ahead of permission replies: `select!`
@@ -2306,14 +2339,69 @@ async fn drive(
                 continue;
             }
             steer_text = steer_rx.recv() => {
-                if let Some(text) = steer_text
-                    && let RunningProvider::Codec(ref mut session) = provider
-                {
-                    let _ = session.send(Command::Steer { text }).await;
+                match (steer_text, &mut provider) {
+                    (Some(SteerCmd::Message(text)), RunningProvider::Codec(session)) => {
+                        let _ = session.send(Command::Steer { text }).await;
+                    }
+                    (Some(SteerCmd::Question { text, ack }), RunningProvider::Codec(session)) if !ack.is_closed() => {
+                        let result = timeout(Duration::from_secs(4), session.send(Command::SteerQuestion { text })).await;
+                        let _ = ack.send(match result {
+                            Ok(Ok(())) => Ok(()),
+                            _ => Err(DispatchError::conflict("The active Codex turn did not accept the answer. Retry sending your answer.")),
+                        });
+                    }
+                    _ => {}
                 }
                 continue;
             }
         };
+        if event["type"] == "permission_requested" {
+            let request = &event["request"];
+            let id = request["id"]
+                .as_str()
+                .expect("provider permission id")
+                .to_owned();
+            if questions::is_async(request) {
+                match run
+                    .runs
+                    .remember_async_question(&run.agent_id, request.clone())
+                    .await
+                {
+                    Ok(Some(request)) => event["request"] = request,
+                    Ok(None) => continue,
+                    Err(error) => {
+                        terminal["error"] = json!(error.message);
+                        break;
+                    }
+                }
+            } else {
+                let mut pending = run.pending_permissions.lock().await;
+                if pending.contains_key(&id) {
+                    continue;
+                }
+                if pending.len() >= MAX_PENDING_PERMISSIONS {
+                    terminal["error"] = json!("Pending permission queue overflow");
+                    break;
+                }
+                pending.insert(id, request.clone());
+            }
+            if let Some(mut history) = questions::question_history(&event["request"], None) {
+                history["turnId"] = json!(run.turn_id);
+                if let Err(error) = run
+                    .timeline
+                    .publish_run(&run.agent_id, run.token, history)
+                    .await
+                {
+                    terminal["error"] = json!(error.message);
+                    break;
+                }
+            }
+        } else if event["type"] == "permission_resolved" {
+            let id = event["requestId"].as_str().expect("provider permission id");
+            if run.pending_permissions.lock().await.remove(id).is_none() {
+                continue;
+            }
+        }
         if matches!(
             event["type"].as_str(),
             Some("turn_completed" | "turn_failed" | "turn_canceled")
@@ -2352,7 +2440,29 @@ async fn drive(
             break;
         }
     }
-    run.pending_permissions.lock().await.clear();
+    // Stop admitting steers before publishing idle. Cleanup can outlive the
+    // provider turn, so the driver task alone cannot indicate steer readiness.
+    steer_rx.close();
+    let remaining = std::mem::take(&mut *run.pending_permissions.lock().await);
+    // There is one driver per agent. Replacement waits for this driver to join,
+    // but the explicit stop path can already have retired its run token.
+    for (id, request) in remaining {
+        let resolution = json!({"behavior":"deny","interrupt":true});
+        if let Some(mut history) = questions::question_history(&request, Some(&resolution)) {
+            history["turnId"] = json!(run.turn_id);
+            let _ = run
+                .timeline
+                .publish_question_history(&run.agent_id, history)
+                .await;
+        }
+        let _ = run
+            .timeline
+            .publish(
+                &run.agent_id,
+                questions::resolution_event(&run.provider_name, &id, &resolution),
+            )
+            .await;
+    }
     let keep_warm_codex = run.provider_name == "codex"
         && !*stopped.borrow()
         && !run.runs.inner.shutting_down.load(Ordering::Acquire)
@@ -2560,21 +2670,19 @@ async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<
                     } else if !input.is_null() {
                         perm_req["input"] = json!({"value": input});
                     }
-                    let mut pending = run.pending_permissions.lock().await;
-                    if pending.len() >= MAX_PENDING_PERMISSIONS
-                        && !pending.contains_key(&request_id)
-                    {
-                        json!({"type":"turn_failed","provider":run.provider_name,"turnId":run.turn_id,"error":"Pending permission queue overflow"})
-                    } else {
-                        pending.insert(request_id, perm_req.clone());
-                        drop(pending);
-                        json!({
-                            "type": "permission_requested",
-                            "provider": run.provider_name,
-                            "request": perm_req,
-                        })
-                    }
+                    questions::request_event(&run.provider_name, perm_req)
                 }
+                CodecEvent::InteractiveRequest { turn_id, request } => {
+                    if turn_id != run.turn_id {
+                        continue;
+                    }
+                    questions::request_event(&run.provider_name, request)
+                }
+                CodecEvent::PermissionCancelled { request_id } => questions::resolution_event(
+                    &run.provider_name,
+                    &request_id,
+                    &json!({"behavior":"deny","interrupt":true}),
+                ),
                 CodecEvent::TurnFinished { turn_id, outcome } => {
                     if turn_id != run.turn_id {
                         continue;

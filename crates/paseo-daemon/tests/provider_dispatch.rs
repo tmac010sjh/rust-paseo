@@ -1408,3 +1408,6 @@ async fn wait_for_finish_observes_timeout_completion_and_permission_prompts() {
     fixture.dispatcher.shutdown().await;
     reaped(fixture.logs("spawn").await).await;
 }
+
+#[path = "provider_dispatch/questions.rs"]
+mod questions;

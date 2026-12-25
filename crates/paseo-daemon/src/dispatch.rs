@@ -509,6 +509,7 @@ impl SessionDispatcher {
         context.checkout_events.start_directory(
             self.storage().projects.subscribe_commits(),
             self.provider_catalog.subscribe(),
+            self.timeline.permission_events(),
             context.outbound.clone(),
             context.stopping.clone(),
         );
@@ -1407,15 +1408,16 @@ impl SessionDispatcher {
                 let perm_request_id = text(request, "requestId")?;
                 let response = request["response"].clone();
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
-                self.providers
-                    .reply_permission(agent_id, perm_request_id, response.clone())
+                let resolution = self
+                    .providers
+                    .reply_permission(agent_id, perm_request_id, response)
                     .await?;
                 Ok(reply(
                     "agent_permission_resolved",
                     json!({
                         "agentId": agent_id,
                         "requestId": perm_request_id,
-                        "resolution": response,
+                        "resolution": resolution,
                     }),
                 ))
             }

@@ -253,11 +253,15 @@ async fn external_append_partial_suffix_rewrite_and_rename_invalidate_cached_sou
         .unwrap();
     assert_eq!(seqs, [1, 2, 3, 4, 5]);
     // Same-length rewrite and then atomic replacement must both cause reloads.
-    let rewritten = fs::read_to_string(&path)
-        .unwrap()
-        .replace("\"text\":\"a\"", "\"text\":\"z\"");
+    let original = fs::read_to_string(&path).unwrap();
+    let rewritten = original.replace("\"text\":\"a\"", "\"text\":\"z\"");
+    assert_ne!(rewritten, original);
+    assert_eq!(rewritten.len(), original.len());
     let reloads = writer.files.lock().await.as_ref().unwrap().reloads;
     fs::write(&path, rewritten).unwrap();
+    // Two writes can share a filesystem clock tick. Give the external edit a
+    // distinct mtime while keeping the same inode and byte length.
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
     writer
         .append_batch_if_head(vec![entry("f")], 5)
         .await

@@ -11,10 +11,12 @@ from pathlib import Path
 
 provider = Path(sys.argv[0]).name.split("-")[0]
 native = provider + "-offline-session"
-log_path = os.environ["DAEMON_PEER_LOG"]
+log_path = os.environ.get("DAEMON_PEER_LOG")
 
 
 def log(kind, **fields):
+    if log_path is None:
+        return
     data = {"kind": kind, "provider": provider, **fields}
     fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
@@ -75,6 +77,9 @@ log("spawn", pid=os.getpid(), home=os.environ["HOME"], cwd=os.getcwd(), session_
 turn = None
 ordinal = 0
 pending_perm = None
+pending_question = None
+reject_once = False
+async_answer = "Answers to your questions:\n\nWhich offline async color?\nBlue"
 for line in sys.stdin:
     message = json.loads(line)
     kind = message.get("type") if provider != "codex" else message.get("method")
@@ -154,7 +159,13 @@ for line in sys.stdin:
             resp = message.get("response", {})
             inner = resp.get("response", {})
             behavior = inner.get("behavior", "unknown")
-            if behavior == "allow":
+            if pending_question is not None:
+                rpc_id, original = pending_question
+                assert resp["request_id"] == rpc_id and behavior == "allow"
+                assert inner["updatedInput"] == {**original, "answers": {"Which offline color?": "Blue"}}
+                pending_question = None
+                out_text = "Offline Claude answer accepted"
+            elif behavior == "allow":
                 updated = inner.get("updatedInput") or {}
                 out_text = f"perm-allow:{updated.get('command', 'orig')}"
             else:
@@ -179,7 +190,14 @@ for line in sys.stdin:
                 continue
             emit({"type": "stream_event", "session_id": native, "event": {"type": "message_start", "message": {"id": f"m-{ordinal}"}}})
             emit({"type": "stream_event", "session_id": native, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}})
-            if text == "perm-request":
+            if text == "question-claude":
+                rpc_id = f"claude-ask-{ordinal}"
+                original = {"questions": [{"header": "Color", "question": "Which offline color?", "multiSelect": False,
+                                           "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cool"}]}]}
+                pending_question = (rpc_id, original)
+                emit({"type": "control_request", "request_id": rpc_id, "request": {
+                    "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "tool_use_id": f"tu-{ordinal}", "input": original}})
+            elif text == "perm-request":
                 emit({
                     "type": "control_request",
                     "request_id": f"claude-perm-{ordinal}",
@@ -209,7 +227,15 @@ for line in sys.stdin:
                     wait_gate(text)
                     emit({"type": "result", "subtype": "success", "is_error": False, "session_id": native, "uuid": f"r-{ordinal}", "result": text})
     elif provider == "codex":
-        if kind is None and "result" in message and pending_perm is not None:
+        if kind is None and pending_question is not None and message.get("id") == pending_question[0]:
+            rpc_id, expected = pending_question
+            assert message == {"id": rpc_id, "result": expected}, "invalid question reply"
+            pending_question = None
+            outcome = {"question-multi": "Offline multi-select accepted", "question-elicitation": "Offline approval accepted",
+                       "question-deny": "Offline question dismissed"}.get(text, "Offline answer accepted")
+            emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": f"answered-{ordinal}", "delta": outcome}})
+            emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+        elif kind is None and "result" in message and pending_perm is not None:
             decision = message["result"].get("decision", "unknown")
             out_text = f"codex-perm:{decision}"
             log("permission_reply", decision=decision, text=out_text)
@@ -231,7 +257,38 @@ for line in sys.stdin:
             if text == "provider-failure":
                 emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "failed", "error": {"message": "offline codex failure detail"}}}})
                 continue
-            if text == "perm-request":
+            if text in ("question", "question-legacy", "question-elicitation", "question-deny", "question-multi"):
+                rpc_id = f"ask-{ordinal}"
+                params = {"threadId": native, "turnId": turn, "itemId": rpc_id}
+                if text == "question-elicitation":
+                    method = "mcpServer/elicitation/request"
+                    params.update({"serverName": "offline", "mode": "form", "message": "Proceed?", "requestedSchema": {"type": "object", "properties": {}}})
+                    expected = {"action": "accept", "content": {}, "_meta": None}
+                else:
+                    method = "item/tool/requestUserInput" if text == "question" else "tool/requestUserInput"
+                    params["questions"] = [
+                        {"id": "choice", "header": "Color", "question": "Which offline color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cool"}]},
+                        {"id": "note", "header": "Note", "question": "Add an offline note", "isOther": True, "isSecret": True, "options": []},
+                    ]
+                    expected = {"answers": {"choice": {"answers": ["Blue"]}, "note": {"answers": ["synthetic note"]}}}
+                    if text == "question-deny":
+                        expected = {"answers": {}}
+                    elif text == "question-multi":
+                        params["questions"] = params["questions"][:1]
+                        params["questions"][0].update({"multiSelect": True, "question": "Choose both colors"})
+                        expected = {"answers": {"choice": {"answers": ["Red", "Blue"]}}}
+                pending_question = (rpc_id, expected)
+                emit({"id": rpc_id, "method": method, "params": params})
+            elif text in ("question-async", "question-async-active", "question-async-retry"):
+                reject_once = text == "question-async-retry"
+                emit({"method": "item/completed", "params": {"threadId": native, "turnId": turn, "item": {"type": "agentMessage", "id": f"async-{ordinal}", "delivery": "async", "questions": [{"title": "Which offline async color?", "options": ["Red", "Blue"]}]}}})
+                if text == "question-async":
+                    emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+            elif text.startswith("Answers to your questions:"):
+                assert text == async_answer
+                emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "async-answered", "delta": "Offline async answer accepted"}})
+                emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+            elif text == "perm-request":
                 pending_perm = 77 + ordinal
                 emit({
                     "id": pending_perm,
@@ -245,6 +302,16 @@ for line in sys.stdin:
                 else:
                     wait_gate(text)
                     emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+        elif kind == "turn/steer":
+            assert message["params"]["expectedTurnId"] == turn
+            assert message["params"]["input"][0]["text"] == async_answer
+            if reject_once:
+                reject_once = False
+                emit({"id": message["id"], "result": {"turnId": "different"}})
+                continue
+            emit({"id": message["id"], "result": {"turnId": turn}})
+            emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "steered", "delta": "Offline steer accepted"}})
+            emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
         elif kind == "turn/interrupt":
             emit({"id": message["id"], "result": {}})
             emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "interrupted"}}})
