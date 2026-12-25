@@ -269,7 +269,25 @@ async fn retry(seed: u8, cancel_first: bool) {
             response["payload"]["deliveryStatus"], "queued",
             "{response}"
         );
-        case.cancel().await;
+        if cancel_first {
+            // Force the driver to exit before the stop owner can finish holding
+            // the queue. Its fallback EOF must not win the terminal race.
+            let inner = &case.f.runs.inner;
+            let id = &case.f.agent;
+            let stalled = inner.queues.stall_for_test(id).await.unwrap();
+            tokio::join!(case.cancel(), async {
+                while !inner
+                    .active
+                    .read(id, |r| r.unwrap().task.is_finished())
+                    .await
+                {
+                    tokio::task::yield_now().await;
+                }
+                drop(stalled);
+            });
+        } else {
+            case.cancel().await;
+        }
         assert_eq!(case.event("turn_canceled").await, turn);
         case.settled(1).await;
 

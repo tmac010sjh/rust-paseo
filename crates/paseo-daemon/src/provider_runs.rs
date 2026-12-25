@@ -2106,12 +2106,18 @@ async fn drive(
     }
     run.pending_permissions.lock().await.clear();
     let cleanup = provider.close().await;
-    let was_stopped = *stopped.borrow();
-    if !was_stopped {
-        run._permit.complete();
+    if *stopped.borrow() {
+        // Stop signals precede queue persistence. If the driver wins that race,
+        // settle only its own turn instead of reporting a synthetic EOF failure.
+        // The writer makes this a no-op after cancellation or replacement.
+        let canceled = run
+            .timeline
+            .cancel_if_turn(&run.agent_id, Some(run.turn_id))
+            .await;
+        return cleanup.and(canceled);
     }
-    // Token validation in the writer drops this completion after cancel/archive,
-    // even when the process had a buffered terminal event before it was killed.
+    run._permit.complete();
+    // Token validation still fences a cancellation racing this completion.
     let _ = run
         .timeline
         .finish_run(&run.agent_id, run.token, terminal)
@@ -2122,7 +2128,7 @@ async fn drive(
     // Release process permit BEFORE spawning queued-turn drain so max_processes=1
     // agents can immediately reuse their own slot for the next queued turn.
     drop(run._permit);
-    if cleanup.is_ok() && !was_stopped && !runs.inner.shutting_down.load(Ordering::Acquire) {
+    if cleanup.is_ok() && !runs.inner.shutting_down.load(Ordering::Acquire) {
         tokio::spawn(async move {
             runs.drain_next_queued(agent_id, token).await;
         });
