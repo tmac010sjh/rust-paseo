@@ -1,0 +1,4 @@
+# Never stage a scratch workspace, even if a worker was interrupted.
+.rp12j-*/
+.run/
+__pycache__/
