@@ -1,0 +1,325 @@
+{
+  "records": [
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:empty",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:empty-field",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:root",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:bom",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:legacy-root",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:alias",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:canonical",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:boolean",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:integer",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:absent",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:boolean",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:integer",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:literal",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:quoted",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:text",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:nested",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:replace",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:alias",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:shadowed",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:wrong-boolean",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:wrong-string",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:zero",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:extra",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:missing-value",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:boolean",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:leaf",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:parent",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:absent",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:missing-parent",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:alias",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:canonical",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:unknown",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.get:invalid",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:missing-path",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:unknown",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.set:invalid",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:missing-path",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:unknown",
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "file": "unchanged",
+      "format": "clap",
+      "id": "cli-case:daemon.config.unset:invalid",
+      "outcome": "unsupported"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+    "oracle": "stopped-local-config-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "rust",
+    "source_revision": "5c4bd72e4c81113ebed4920b2b370f1404c1927f",
+    "vector_sha256": "6f69f803c0acb4dd5a60c51d29c5287bf4248506f957c5302e151c90c6e5ea97"
+  }
+}

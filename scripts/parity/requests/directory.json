@@ -1,0 +1,422 @@
+[
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-all"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-first",
+      "page": {
+        "limit": 2
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-first-next",
+      "page": {
+        "limit": 2,
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjcyMjU2MjAwMDB9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MyJ9"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-first-sort-change",
+      "page": {
+        "limit": 2,
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjcyMjU2MjAwMDB9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MyJ9"
+      },
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ]
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-by-title",
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "page": {
+        "limit": 1
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-by-title-next",
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "page": {
+        "limit": 2,
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYWxwaGEgbm90ZSJ9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MiJ9"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-attention",
+      "page": {
+        "limit": 1
+      },
+      "order": "attention"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-attention-next",
+      "page": {
+        "limit": 2,
+        "cursor": "eyJtb2RlIjoiYWdlbnRfYXR0ZW50aW9uIiwicmVxdWlyZXNBdHRlbnRpb24iOnRydWUsInN0YXR1c1JhbmsiOjQsInJlY2VuY3lNcyI6MTc2NzIyNTYxMDAwMCwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDUyOTEifQ"
+      },
+      "order": "attention"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-notes",
+      "filter": {
+        "query": "note"
+      },
+      "page": {
+        "limit": 1
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-notes-next",
+      "filter": {
+        "query": "note"
+      },
+      "page": {
+        "limit": 2,
+        "cursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6Im5vdGUiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY3MjI1NjIwMDAwLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MiJ9"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-notes-query-change",
+      "filter": {
+        "query": "task"
+      },
+      "page": {
+        "limit": 2,
+        "cursor": "eyJtb2RlIjoiYWdlbnRfcXVlcnkiLCJxdWVyeSI6Im5vdGUiLCJtYXRjaENsYXNzUmFuayI6MCwicmVjZW5jeU1zIjoxNzY3MjI1NjIwMDAwLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MiJ9"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-archive",
+      "filter": {
+        "includeArchived": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-only",
+      "filter": {
+        "archivedOnly": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-active",
+      "scope": "active",
+      "filter": {
+        "includeArchived": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-parents",
+      "filter": {
+        "excludeSubagents": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-background",
+      "includeBackground": true
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-background-filter",
+      "filter": {
+        "includeBackground": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-group",
+      "filter": {
+        "labels": {
+          "group": "red"
+        },
+        "statuses": [
+          "closed"
+        ]
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-key",
+      "filter": {
+        "projectKeys": [
+          "prj_000000005029"
+        ]
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-key-stored",
+      "filter": {
+        "projectKeys": [
+          "rp5l-directory"
+        ]
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-no-status",
+      "filter": {
+        "statuses": [
+          "running"
+        ]
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-attention-only",
+      "filter": {
+        "requiresAttention": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-empty",
+      "filter": {
+        "workspaceId": "ws_rp5l_absent"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-invalid",
+      "page": {
+        "limit": 1,
+        "cursor": "rp5l-invalid"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-all"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-first",
+      "page": {
+        "limit": 2
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-first-next",
+      "page": {
+        "limit": 2,
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjcyMjU2MjAwMDB9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MiJ9"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-visible",
+      "filter": {
+        "includeArchived": false
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-background-filter",
+      "filter": {
+        "includeBackground": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-archive",
+      "filter": {
+        "archivedOnly": true
+      },
+      "sort": [
+        {
+          "key": "archived_at",
+          "direction": "desc"
+        }
+      ]
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-notes",
+      "search": " NoTe ",
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "page": {
+        "limit": 1
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-notes-next",
+      "search": " NoTe ",
+      "sort": [
+        {
+          "key": "title",
+          "direction": "asc"
+        }
+      ],
+      "page": {
+        "limit": 2,
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ0aXRsZSIsImRpcmVjdGlvbiI6ImFzYyJ9XSwidmFsdWVzIjp7InRpdGxlIjoiYWxwaGEgbm90ZSJ9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MiJ9"
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-scoped",
+      "filter": {
+        "workspaceId": "ws_rp5l_directory"
+      },
+      "search": "project"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-project",
+      "search": "project"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-empty",
+      "search": "no-such-title"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-invalid",
+      "page": {
+        "limit": 1,
+        "cursor": "rp5l-invalid"
+      }
+    }
+  }
+]

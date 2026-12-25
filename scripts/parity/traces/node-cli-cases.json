@@ -1,0 +1,404 @@
+{
+  "records": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "project.create:home-default",
+      "outcome": "created_cwd"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "project.create:home-explicit",
+      "outcome": "created_folder"
+    },
+    {
+      "code": "MISSING_PATH",
+      "exit": 1,
+      "format": "json",
+      "id": "project.create:host-default",
+      "outcome": "missing_path"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "project.create:host-explicit",
+      "outcome": "created_folder"
+    },
+    {
+      "code": "MISSING_PROMPT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:none",
+      "outcome": "missing_prompt"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "send:pos",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "send:flag",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "send:file",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:pos-flag",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:pos-file",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:flag-file",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:pos-flag-file",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "MISSING_ARGUMENT",
+      "exit": 1,
+      "format": "json",
+      "id": "stop:none",
+      "outcome": "missing_target"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "stop:id",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "stop:all",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "stop:cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "stop:id-all",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "stop:id-cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "stop:all-cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "stop:id-all-cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": "MISSING_PROMPT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:blank",
+      "outcome": "missing_prompt"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "send:blank-flag",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "send:blank-file",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "ENOENT",
+      "exit": 1,
+      "format": "json",
+      "id": "send:absent-file",
+      "outcome": "file_unreadable"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "archive:no-id",
+      "outcome": "missing_id"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "archive:no-id-force",
+      "outcome": "missing_id"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:absent",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:absent-force",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:uuid",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:uuid-force",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "MISSING_PROMPT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:none",
+      "outcome": "missing_prompt"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:pos",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:flag",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:file",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:pos-flag",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:pos-file",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:flag-file",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "CONFLICTING_PROMPT_INPUT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:pos-flag-file",
+      "outcome": "conflicting_prompt"
+    },
+    {
+      "code": "MISSING_ARGUMENT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.stop:none",
+      "outcome": "missing_target"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.stop:id",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "agent.stop:all",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "agent.stop:cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "agent.stop:id-all",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "agent.stop:id-cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "agent.stop:all-cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "agent.stop:id-all-cwd",
+      "outcome": "stopped_zero"
+    },
+    {
+      "code": "MISSING_PROMPT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:blank",
+      "outcome": "missing_prompt"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:blank-flag",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "SEND_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:blank-file",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "ENOENT",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.send:absent-file",
+      "outcome": "file_unreadable"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "agent.archive:no-id",
+      "outcome": "missing_id"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "agent.archive:no-id-force",
+      "outcome": "missing_id"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:absent",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:absent-force",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:uuid",
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:uuid-force",
+      "outcome": "agent_missing"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "node",
+    "vector_sha256": "02c02463a480d09648f4fae17724fcdb6c54693fc2f8fdf8639cee0e90f40380"
+  }
+}

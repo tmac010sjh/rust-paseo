@@ -1,0 +1,1533 @@
+{
+  "client_capabilities": {
+    "background_agents": true
+  },
+  "complete": true,
+  "directory_seed": {
+    "agent_ids": [
+      "00000000-0000-4000-8000-000000005291",
+      "00000000-0000-4000-8000-000000005292",
+      "00000000-0000-4000-8000-000000005293",
+      "00000000-0000-4000-8000-000000005294",
+      "00000000-0000-4000-8000-000000005295"
+    ],
+    "project_id": "prj_000000005029",
+    "sha256": "159831941821eeaf704dcf12204b3d2a0a3a972d6c001bbf16bc041a5ad52f49",
+    "status": "closed",
+    "workspace_id": "ws_rp5l_directory"
+  },
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "capabilities": {
+          "background_agents": true
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "instance-20261129-0114",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_JI18ZOHPJ1w5",
+            "sourceId": "owner",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "dir-all",
+          "type": "fetch_agents_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 3
+            },
+            "requestId": "dir-all"
+          },
+          "type": "fetch_agents_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "includeBackground": true,
+          "requestId": "dir-background",
+          "type": "fetch_agents_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "background": true,
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:05.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005295",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Echo job",
+                  "updatedAt": "2026-01-01T00:00:40.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 4
+            },
+            "requestId": "dir-background"
+          },
+          "type": "fetch_agents_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "includeBackground": true
+          },
+          "requestId": "dir-background-filter",
+          "type": "fetch_agents_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "background": true,
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:05.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005295",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Echo job",
+                  "updatedAt": "2026-01-01T00:00:40.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 4
+            },
+            "requestId": "dir-background-filter"
+          },
+          "type": "fetch_agents_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "past-all",
+          "type": "fetch_agent_history_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": "2026-01-01T00:00:31.000Z",
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:04.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005294",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Delta note",
+                  "updatedAt": "2026-01-01T00:00:30.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null
+            },
+            "requestId": "past-all"
+          },
+          "type": "fetch_agent_history_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "includeBackground": true
+          },
+          "requestId": "past-background-filter",
+          "type": "fetch_agent_history_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "background": true,
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:05.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005295",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Echo job",
+                  "updatedAt": "2026-01-01T00:00:40.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": "2026-01-01T00:00:31.000Z",
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:04.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005294",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Delta note",
+                  "updatedAt": "2026-01-01T00:00:30.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": null,
+                  "attentionTimestamp": null,
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": false,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [],
+                  "capabilities": {
+                    "supportsDynamicModes": false,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": false,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": false,
+                    "supportsToolInvocations": true
+                  },
+                  "controls": [],
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "features": [],
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "options": {},
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "thinkingOptionId": null,
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "waitingOn": 0,
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null
+            },
+            "requestId": "past-background-filter"
+          },
+          "type": "fetch_agent_history_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 5,
+  "source": "isolated-upstream-node-v0.21.0"
+}

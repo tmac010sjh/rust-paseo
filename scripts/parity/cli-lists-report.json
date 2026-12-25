@@ -1,0 +1,4987 @@
+{
+  "alias_edges": [
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "00000"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "10000"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "01000"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "00100"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "00010"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "00001"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "11111"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "11101"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "11011"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "10001"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "10001-G"
+    },
+    {
+      "node": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "rust": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "variant": "10001-GA"
+    }
+  ],
+  "field_deltas": [
+    {
+      "fields": {
+        "archivedAt": "null->absent",
+        "createdAt": "string->absent",
+        "lastUserMessageAt": "null->absent",
+        "updatedAt": "string->absent",
+        "waitingOn": "number->absent"
+      },
+      "member": "F",
+      "sample_ids": [
+        "cli-case:ls:list-00000",
+        "cli-case:ls:list-10000",
+        "cli-case:ls:list-01000",
+        "cli-case:ls:list-00010",
+        "cli-case:ls:list-00001",
+        "cli-case:ls:list-11011",
+        "cli-case:ls:list-10001",
+        "cli-case:ls:list-10001-G",
+        "cli-case:ls:list-10001-GA",
+        "cli-case:agent.ls:list-00000",
+        "cli-case:agent.ls:list-10000",
+        "cli-case:agent.ls:list-01000",
+        "cli-case:agent.ls:list-00010",
+        "cli-case:agent.ls:list-00001",
+        "cli-case:agent.ls:list-11011",
+        "cli-case:agent.ls:list-10001",
+        "cli-case:agent.ls:list-10001-G",
+        "cli-case:agent.ls:list-10001-GA"
+      ]
+    },
+    {
+      "fields": {
+        "archivedAt": "string->absent",
+        "createdAt": "string->absent",
+        "lastUserMessageAt": "null->absent",
+        "updatedAt": "string->absent"
+      },
+      "member": "R",
+      "sample_ids": [
+        "cli-case:ls:list-10001-GA",
+        "cli-case:agent.ls:list-10001-GA"
+      ]
+    },
+    {
+      "fields": {
+        "status": "string->absent"
+      },
+      "member": "W",
+      "sample_ids": [
+        "cli-case:workspace.ls:list-0000",
+        "cli-case:workspace.ls:list-1000",
+        "cli-case:workspace.ls:list-0100",
+        "cli-case:workspace.ls:list-0001",
+        "cli-case:workspace.ls:list-1101"
+      ]
+    }
+  ],
+  "items": [
+    {
+      "args": [
+        "--json",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-00000",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00000",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00000",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "00000"
+    },
+    {
+      "args": [
+        "--json",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-10000",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10000",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10000",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10000"
+    },
+    {
+      "args": [
+        "--json",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:ls:list-01000",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-01000",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-01000",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "01000"
+    },
+    {
+      "args": [
+        "--json",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "empty",
+      "id": "cli-case:ls:list-00100",
+      "path": "ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00100",
+        "members": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00100",
+        "members": []
+      },
+      "variant": "00100"
+    },
+    {
+      "args": [
+        "ls",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-00010",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00010",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00010",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "00010"
+    },
+    {
+      "args": [
+        "--json",
+        "ls",
+        "--background"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-00001",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00001",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-00001",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "00001"
+    },
+    {
+      "args": [
+        "ls",
+        "--background",
+        "--json"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:ls:list-11111",
+      "path": "ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-11111",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-11111",
+        "members": []
+      },
+      "variant": "11111"
+    },
+    {
+      "args": [
+        "--json",
+        "ls",
+        "--background"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:ls:list-11101",
+      "path": "ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-11101",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-11101",
+        "members": []
+      },
+      "variant": "11101"
+    },
+    {
+      "args": [
+        "ls",
+        "--background",
+        "--json"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:ls:list-11011",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-11011",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-11011",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "11011"
+    },
+    {
+      "args": [
+        "--json",
+        "ls",
+        "--background"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-10001",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10001",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10001",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10001"
+    },
+    {
+      "args": [
+        "--json",
+        "ls",
+        "--background",
+        "--global"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-10001-G",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10001-G",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10001-G",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10001-G"
+    },
+    {
+      "args": [
+        "--json",
+        "ls",
+        "--background",
+        "--global",
+        "--all"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ],
+          "R": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:ls:list-10001-GA",
+      "path": "ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10001-GA",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "R",
+            "labels": {
+              "fixture": "R"
+            },
+            "name": "R",
+            "provider": "claude",
+            "shortId": "3000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          },
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:ls:list-10001-GA",
+        "members": [
+          {
+            "archivedAt": "2026-01-01T03:00:09.000Z",
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T03:00:01.000Z",
+            "cwd": "<project>",
+            "id": "R",
+            "labels": {
+              "fixture": "R"
+            },
+            "lastUserMessageAt": null,
+            "name": "R",
+            "provider": "claude",
+            "shortId": "3000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T03:00:08.000Z",
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10001-GA"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-00000",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00000",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00000",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "00000"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-10000",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10000",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10000",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10000"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-01000",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-01000",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-01000",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "01000"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "empty",
+      "id": "cli-case:agent.ls:list-00100",
+      "path": "agent.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00100",
+        "members": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00100",
+        "members": []
+      },
+      "variant": "00100"
+    },
+    {
+      "args": [
+        "agent",
+        "ls",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-00010",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00010",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00010",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "00010"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls",
+        "--background"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-00001",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00001",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-00001",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "00001"
+    },
+    {
+      "args": [
+        "agent",
+        "ls",
+        "--background",
+        "--json"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:agent.ls:list-11111",
+      "path": "agent.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-11111",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-11111",
+        "members": []
+      },
+      "variant": "11111"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls",
+        "--background"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:agent.ls:list-11101",
+      "path": "agent.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-11101",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-11101",
+        "members": []
+      },
+      "variant": "11101"
+    },
+    {
+      "args": [
+        "agent",
+        "ls",
+        "--background",
+        "--json"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-11011",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-11011",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-11011",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "11011"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls",
+        "--background"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-10001",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10001",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10001",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10001"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls",
+        "--background",
+        "--global"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-10001-G",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10001-G",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10001-G",
+        "members": [
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10001-G"
+    },
+    {
+      "args": [
+        "--json",
+        "agent",
+        "ls",
+        "--background",
+        "--global",
+        "--all"
+      ],
+      "category": "members_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "F": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt",
+            "waitingOn"
+          ],
+          "R": [
+            "archivedAt",
+            "createdAt",
+            "lastUserMessageAt",
+            "updatedAt"
+          ]
+        },
+        "removed": [
+          "B"
+        ],
+        "reordered": false
+      },
+      "cli_item_id": "cli:agent.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:agent.ls:list-10001-GA",
+      "path": "agent.ls",
+      "repair_id": "repair:cli-lists:agents:members_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10001-GA",
+        "members": [
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "R",
+            "labels": {
+              "fixture": "R"
+            },
+            "name": "R",
+            "provider": "claude",
+            "shortId": "3000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          },
+          {
+            "background": false,
+            "created": "<age>",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.ls:list-10001-GA",
+        "members": [
+          {
+            "archivedAt": "2026-01-01T03:00:09.000Z",
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T03:00:01.000Z",
+            "cwd": "<project>",
+            "id": "R",
+            "labels": {
+              "fixture": "R"
+            },
+            "lastUserMessageAt": null,
+            "name": "R",
+            "provider": "claude",
+            "shortId": "3000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T03:00:08.000Z",
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": true,
+            "created": "<age>",
+            "createdAt": "2026-01-01T02:00:01.000Z",
+            "cwd": "<project>",
+            "id": "B",
+            "labels": {
+              "fixture": "B"
+            },
+            "lastUserMessageAt": null,
+            "name": "B",
+            "provider": "claude",
+            "shortId": "2000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T02:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          },
+          {
+            "archivedAt": null,
+            "background": false,
+            "created": "<age>",
+            "createdAt": "2026-01-01T01:00:01.000Z",
+            "cwd": "<project>",
+            "id": "F",
+            "labels": {
+              "fixture": "F"
+            },
+            "lastUserMessageAt": null,
+            "name": "F",
+            "provider": "claude",
+            "shortId": "1000000",
+            "status": "closed",
+            "thinking": "auto",
+            "updatedAt": "2026-01-01T01:00:08.000Z",
+            "waitingOn": 0,
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "10001-GA"
+    },
+    {
+      "args": [
+        "--json",
+        "project",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:project.ls:list-0000",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0000",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0000",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "variant": "0000"
+    },
+    {
+      "args": [
+        "--json",
+        "project",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:project.ls:list-1000",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1000",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1000",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "variant": "1000"
+    },
+    {
+      "args": [
+        "--json",
+        "project",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:project.ls:list-0100",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0100",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0100",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "variant": "0100"
+    },
+    {
+      "args": [
+        "--json",
+        "project",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "project",
+      "database": "empty",
+      "id": "cli-case:project.ls:list-0010",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0010",
+        "members": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0010",
+        "members": []
+      },
+      "variant": "0010"
+    },
+    {
+      "args": [
+        "project",
+        "ls",
+        "--json"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:project.ls:list-0001",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0001",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-0001",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "variant": "0001"
+    },
+    {
+      "args": [
+        "project",
+        "ls",
+        "--json"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:project.ls:list-1111",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1111",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1111",
+        "members": []
+      },
+      "variant": "1111"
+    },
+    {
+      "args": [
+        "--json",
+        "project",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:project.ls:list-1110",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1110",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1110",
+        "members": []
+      },
+      "variant": "1110"
+    },
+    {
+      "args": [
+        "project",
+        "ls",
+        "--json"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:project.ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:project.ls:list-1101",
+      "path": "project.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1101",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:project.ls:list-1101",
+        "members": [
+          {
+            "kind": "non_git",
+            "name": "project",
+            "path": "<project>",
+            "projectId": "P"
+          }
+        ]
+      },
+      "variant": "1101"
+    },
+    {
+      "args": [
+        "--json",
+        "workspace",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "W": [
+            "status"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:workspace.ls:list-0000",
+      "path": "workspace.ls",
+      "repair_id": "repair:cli-lists:workspace:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0000",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0000",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "status": "done",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "0000"
+    },
+    {
+      "args": [
+        "--json",
+        "workspace",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "W": [
+            "status"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:workspace.ls:list-1000",
+      "path": "workspace.ls",
+      "repair_id": "repair:cli-lists:workspace:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1000",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1000",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "status": "done",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "1000"
+    },
+    {
+      "args": [
+        "--json",
+        "workspace",
+        "ls"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "W": [
+            "status"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:workspace.ls:list-0100",
+      "path": "workspace.ls",
+      "repair_id": "repair:cli-lists:workspace:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0100",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0100",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "status": "done",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "0100"
+    },
+    {
+      "args": [
+        "--json",
+        "workspace",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "project",
+      "database": "empty",
+      "id": "cli-case:workspace.ls:list-0010",
+      "path": "workspace.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0010",
+        "members": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0010",
+        "members": []
+      },
+      "variant": "0010"
+    },
+    {
+      "args": [
+        "workspace",
+        "ls",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "W": [
+            "status"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "project",
+      "database": "seed",
+      "id": "cli-case:workspace.ls:list-0001",
+      "path": "workspace.ls",
+      "repair_id": "repair:cli-lists:workspace:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0001",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-0001",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "status": "done",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "0001"
+    },
+    {
+      "args": [
+        "workspace",
+        "ls",
+        "--json"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:workspace.ls:list-1111",
+      "path": "workspace.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1111",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1111",
+        "members": []
+      },
+      "variant": "1111"
+    },
+    {
+      "args": [
+        "--json",
+        "workspace",
+        "ls"
+      ],
+      "category": "match",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {},
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "out",
+      "database": "empty",
+      "id": "cli-case:workspace.ls:list-1110",
+      "path": "workspace.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1110",
+        "members": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1110",
+        "members": []
+      },
+      "variant": "1110"
+    },
+    {
+      "args": [
+        "workspace",
+        "ls",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": {
+        "added": [],
+        "comparable": true,
+        "diagnostics": [],
+        "fields": {
+          "W": [
+            "status"
+          ]
+        },
+        "removed": [],
+        "reordered": false
+      },
+      "cli_item_id": "cli:workspace.ls",
+      "cwd": "out",
+      "database": "seed",
+      "id": "cli-case:workspace.ls:list-1101",
+      "path": "workspace.ls",
+      "repair_id": "repair:cli-lists:workspace:fields_changed",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1101",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:workspace.ls:list-1101",
+        "members": [
+          {
+            "background": false,
+            "cwd": "<project>",
+            "isolation": "local",
+            "name": "project",
+            "project": "project",
+            "status": "done",
+            "workspaceId": "W"
+          }
+        ]
+      },
+      "variant": "1101"
+    }
+  ],
+  "paths": {
+    "agent.ls": {
+      "edges": [
+        {
+          "axis": "A",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-10000"
+        },
+        {
+          "axis": "B",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-01000"
+        },
+        {
+          "axis": "C",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "F"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "F"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:agent.ls:list-00100"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-00010"
+        },
+        {
+          "axis": "E",
+          "differs": true,
+          "from": "cli-case:agent.ls:list-00000",
+          "node": {
+            "added": [
+              "B"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-00001"
+        },
+        {
+          "axis": "E",
+          "differs": true,
+          "from": "cli-case:agent.ls:list-10000",
+          "node": {
+            "added": [
+              "B"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-10001"
+        },
+        {
+          "axis": "A",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-00001",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-10001"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-11101",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-11111"
+        },
+        {
+          "axis": "C",
+          "differs": true,
+          "from": "cli-case:agent.ls:list-11011",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "B",
+              "F"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "F"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:agent.ls:list-11111"
+        },
+        {
+          "axis": "global",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-10001",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-10001-G"
+        },
+        {
+          "axis": "all",
+          "differs": false,
+          "from": "cli-case:agent.ls:list-10001-G",
+          "node": {
+            "added": [
+              "R"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [
+              "R"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:agent.ls:list-10001-GA"
+        }
+      ],
+      "input_cells": {
+        "count": 40,
+        "ids": [
+          "AB:00",
+          "AB:01",
+          "AB:10",
+          "AB:11",
+          "AC:00",
+          "AC:01",
+          "AC:10",
+          "AC:11",
+          "AD:00",
+          "AD:01",
+          "AD:10",
+          "AD:11",
+          "AE:00",
+          "AE:01",
+          "AE:10",
+          "AE:11",
+          "BC:00",
+          "BC:01",
+          "BC:10",
+          "BC:11",
+          "BD:00",
+          "BD:01",
+          "BD:10",
+          "BD:11",
+          "BE:00",
+          "BE:01",
+          "BE:10",
+          "BE:11",
+          "CD:00",
+          "CD:01",
+          "CD:10",
+          "CD:11",
+          "CE:00",
+          "CE:01",
+          "CE:10",
+          "CE:11",
+          "DE:00",
+          "DE:01",
+          "DE:10",
+          "DE:11"
+        ]
+      },
+      "node": {
+        "comparable_edges": 11,
+        "executed": {
+          "count": 12,
+          "ids": [
+            "cli-case:agent.ls:list-00000",
+            "cli-case:agent.ls:list-10000",
+            "cli-case:agent.ls:list-01000",
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00010",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "lists": {
+          "count": 12,
+          "ids": [
+            "cli-case:agent.ls:list-00000",
+            "cli-case:agent.ls:list-10000",
+            "cli-case:agent.ls:list-01000",
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00010",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 8,
+          "ids": [
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "parsed": {
+          "count": 12,
+          "ids": [
+            "cli-case:agent.ls:list-00000",
+            "cli-case:agent.ls:list-10000",
+            "cli-case:agent.ls:list-01000",
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00010",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "same_db_edges_with_change": 3,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 40,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "AE:00",
+            "AE:01",
+            "AE:10",
+            "AE:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "BE:00",
+            "BE:01",
+            "BE:10",
+            "BE:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11",
+            "CE:00",
+            "CE:01",
+            "CE:10",
+            "CE:11",
+            "DE:00",
+            "DE:01",
+            "DE:10",
+            "DE:11"
+          ]
+        }
+      },
+      "rust": {
+        "comparable_edges": 11,
+        "executed": {
+          "count": 12,
+          "ids": [
+            "cli-case:agent.ls:list-00000",
+            "cli-case:agent.ls:list-10000",
+            "cli-case:agent.ls:list-01000",
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00010",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "lists": {
+          "count": 12,
+          "ids": [
+            "cli-case:agent.ls:list-00000",
+            "cli-case:agent.ls:list-10000",
+            "cli-case:agent.ls:list-01000",
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00010",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 4,
+          "ids": [
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "parsed": {
+          "count": 12,
+          "ids": [
+            "cli-case:agent.ls:list-00000",
+            "cli-case:agent.ls:list-10000",
+            "cli-case:agent.ls:list-01000",
+            "cli-case:agent.ls:list-00100",
+            "cli-case:agent.ls:list-00010",
+            "cli-case:agent.ls:list-00001",
+            "cli-case:agent.ls:list-11111",
+            "cli-case:agent.ls:list-11101",
+            "cli-case:agent.ls:list-11011",
+            "cli-case:agent.ls:list-10001",
+            "cli-case:agent.ls:list-10001-G",
+            "cli-case:agent.ls:list-10001-GA"
+          ]
+        },
+        "same_db_edges_with_change": 1,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 40,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "AE:00",
+            "AE:01",
+            "AE:10",
+            "AE:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "BE:00",
+            "BE:01",
+            "BE:10",
+            "BE:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11",
+            "CE:00",
+            "CE:01",
+            "CE:10",
+            "CE:11",
+            "DE:00",
+            "DE:01",
+            "DE:10",
+            "DE:11"
+          ]
+        }
+      }
+    },
+    "ls": {
+      "edges": [
+        {
+          "axis": "A",
+          "differs": false,
+          "from": "cli-case:ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-10000"
+        },
+        {
+          "axis": "B",
+          "differs": false,
+          "from": "cli-case:ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-01000"
+        },
+        {
+          "axis": "C",
+          "differs": false,
+          "from": "cli-case:ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "F"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "F"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:ls:list-00100"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:ls:list-00000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-00010"
+        },
+        {
+          "axis": "E",
+          "differs": true,
+          "from": "cli-case:ls:list-00000",
+          "node": {
+            "added": [
+              "B"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-00001"
+        },
+        {
+          "axis": "E",
+          "differs": true,
+          "from": "cli-case:ls:list-10000",
+          "node": {
+            "added": [
+              "B"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-10001"
+        },
+        {
+          "axis": "A",
+          "differs": false,
+          "from": "cli-case:ls:list-00001",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-10001"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:ls:list-11101",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-11111"
+        },
+        {
+          "axis": "C",
+          "differs": true,
+          "from": "cli-case:ls:list-11011",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "B",
+              "F"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "F"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:ls:list-11111"
+        },
+        {
+          "axis": "global",
+          "differs": false,
+          "from": "cli-case:ls:list-10001",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-10001-G"
+        },
+        {
+          "axis": "all",
+          "differs": false,
+          "from": "cli-case:ls:list-10001-G",
+          "node": {
+            "added": [
+              "R"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [
+              "R"
+            ],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:ls:list-10001-GA"
+        }
+      ],
+      "input_cells": {
+        "count": 40,
+        "ids": [
+          "AB:00",
+          "AB:01",
+          "AB:10",
+          "AB:11",
+          "AC:00",
+          "AC:01",
+          "AC:10",
+          "AC:11",
+          "AD:00",
+          "AD:01",
+          "AD:10",
+          "AD:11",
+          "AE:00",
+          "AE:01",
+          "AE:10",
+          "AE:11",
+          "BC:00",
+          "BC:01",
+          "BC:10",
+          "BC:11",
+          "BD:00",
+          "BD:01",
+          "BD:10",
+          "BD:11",
+          "BE:00",
+          "BE:01",
+          "BE:10",
+          "BE:11",
+          "CD:00",
+          "CD:01",
+          "CD:10",
+          "CD:11",
+          "CE:00",
+          "CE:01",
+          "CE:10",
+          "CE:11",
+          "DE:00",
+          "DE:01",
+          "DE:10",
+          "DE:11"
+        ]
+      },
+      "node": {
+        "comparable_edges": 11,
+        "executed": {
+          "count": 12,
+          "ids": [
+            "cli-case:ls:list-00000",
+            "cli-case:ls:list-10000",
+            "cli-case:ls:list-01000",
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00010",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "lists": {
+          "count": 12,
+          "ids": [
+            "cli-case:ls:list-00000",
+            "cli-case:ls:list-10000",
+            "cli-case:ls:list-01000",
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00010",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 8,
+          "ids": [
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "parsed": {
+          "count": 12,
+          "ids": [
+            "cli-case:ls:list-00000",
+            "cli-case:ls:list-10000",
+            "cli-case:ls:list-01000",
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00010",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "same_db_edges_with_change": 3,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 40,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "AE:00",
+            "AE:01",
+            "AE:10",
+            "AE:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "BE:00",
+            "BE:01",
+            "BE:10",
+            "BE:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11",
+            "CE:00",
+            "CE:01",
+            "CE:10",
+            "CE:11",
+            "DE:00",
+            "DE:01",
+            "DE:10",
+            "DE:11"
+          ]
+        }
+      },
+      "rust": {
+        "comparable_edges": 11,
+        "executed": {
+          "count": 12,
+          "ids": [
+            "cli-case:ls:list-00000",
+            "cli-case:ls:list-10000",
+            "cli-case:ls:list-01000",
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00010",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "lists": {
+          "count": 12,
+          "ids": [
+            "cli-case:ls:list-00000",
+            "cli-case:ls:list-10000",
+            "cli-case:ls:list-01000",
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00010",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 4,
+          "ids": [
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "parsed": {
+          "count": 12,
+          "ids": [
+            "cli-case:ls:list-00000",
+            "cli-case:ls:list-10000",
+            "cli-case:ls:list-01000",
+            "cli-case:ls:list-00100",
+            "cli-case:ls:list-00010",
+            "cli-case:ls:list-00001",
+            "cli-case:ls:list-11111",
+            "cli-case:ls:list-11101",
+            "cli-case:ls:list-11011",
+            "cli-case:ls:list-10001",
+            "cli-case:ls:list-10001-G",
+            "cli-case:ls:list-10001-GA"
+          ]
+        },
+        "same_db_edges_with_change": 1,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 40,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "AE:00",
+            "AE:01",
+            "AE:10",
+            "AE:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "BE:00",
+            "BE:01",
+            "BE:10",
+            "BE:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11",
+            "CE:00",
+            "CE:01",
+            "CE:10",
+            "CE:11",
+            "DE:00",
+            "DE:01",
+            "DE:10",
+            "DE:11"
+          ]
+        }
+      }
+    },
+    "project.ls": {
+      "edges": [
+        {
+          "axis": "A",
+          "differs": false,
+          "from": "cli-case:project.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:project.ls:list-1000"
+        },
+        {
+          "axis": "B",
+          "differs": false,
+          "from": "cli-case:project.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:project.ls:list-0100"
+        },
+        {
+          "axis": "C",
+          "differs": false,
+          "from": "cli-case:project.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "P"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "P"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:project.ls:list-0010"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:project.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:project.ls:list-0001"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:project.ls:list-1110",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:project.ls:list-1111"
+        },
+        {
+          "axis": "C",
+          "differs": false,
+          "from": "cli-case:project.ls:list-1101",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "P"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "P"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:project.ls:list-1111"
+        }
+      ],
+      "input_cells": {
+        "count": 24,
+        "ids": [
+          "AB:00",
+          "AB:01",
+          "AB:10",
+          "AB:11",
+          "AC:00",
+          "AC:01",
+          "AC:10",
+          "AC:11",
+          "AD:00",
+          "AD:01",
+          "AD:10",
+          "AD:11",
+          "BC:00",
+          "BC:01",
+          "BC:10",
+          "BC:11",
+          "BD:00",
+          "BD:01",
+          "BD:10",
+          "BD:11",
+          "CD:00",
+          "CD:01",
+          "CD:10",
+          "CD:11"
+        ]
+      },
+      "node": {
+        "comparable_edges": 6,
+        "executed": {
+          "count": 8,
+          "ids": [
+            "cli-case:project.ls:list-0000",
+            "cli-case:project.ls:list-1000",
+            "cli-case:project.ls:list-0100",
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-0001",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110",
+            "cli-case:project.ls:list-1101"
+          ]
+        },
+        "lists": {
+          "count": 8,
+          "ids": [
+            "cli-case:project.ls:list-0000",
+            "cli-case:project.ls:list-1000",
+            "cli-case:project.ls:list-0100",
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-0001",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110",
+            "cli-case:project.ls:list-1101"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 3,
+          "ids": [
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110"
+          ]
+        },
+        "parsed": {
+          "count": 8,
+          "ids": [
+            "cli-case:project.ls:list-0000",
+            "cli-case:project.ls:list-1000",
+            "cli-case:project.ls:list-0100",
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-0001",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110",
+            "cli-case:project.ls:list-1101"
+          ]
+        },
+        "same_db_edges_with_change": 0,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 24,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11"
+          ]
+        }
+      },
+      "rust": {
+        "comparable_edges": 6,
+        "executed": {
+          "count": 8,
+          "ids": [
+            "cli-case:project.ls:list-0000",
+            "cli-case:project.ls:list-1000",
+            "cli-case:project.ls:list-0100",
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-0001",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110",
+            "cli-case:project.ls:list-1101"
+          ]
+        },
+        "lists": {
+          "count": 8,
+          "ids": [
+            "cli-case:project.ls:list-0000",
+            "cli-case:project.ls:list-1000",
+            "cli-case:project.ls:list-0100",
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-0001",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110",
+            "cli-case:project.ls:list-1101"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 3,
+          "ids": [
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110"
+          ]
+        },
+        "parsed": {
+          "count": 8,
+          "ids": [
+            "cli-case:project.ls:list-0000",
+            "cli-case:project.ls:list-1000",
+            "cli-case:project.ls:list-0100",
+            "cli-case:project.ls:list-0010",
+            "cli-case:project.ls:list-0001",
+            "cli-case:project.ls:list-1111",
+            "cli-case:project.ls:list-1110",
+            "cli-case:project.ls:list-1101"
+          ]
+        },
+        "same_db_edges_with_change": 0,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 24,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11"
+          ]
+        }
+      }
+    },
+    "workspace.ls": {
+      "edges": [
+        {
+          "axis": "A",
+          "differs": false,
+          "from": "cli-case:workspace.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:workspace.ls:list-1000"
+        },
+        {
+          "axis": "B",
+          "differs": false,
+          "from": "cli-case:workspace.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:workspace.ls:list-0100"
+        },
+        {
+          "axis": "C",
+          "differs": false,
+          "from": "cli-case:workspace.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "W"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "W"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:workspace.ls:list-0010"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:workspace.ls:list-0000",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:workspace.ls:list-0001"
+        },
+        {
+          "axis": "D",
+          "differs": false,
+          "from": "cli-case:workspace.ls:list-1110",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [],
+            "reordered": false
+          },
+          "state_contrast": false,
+          "to": "cli-case:workspace.ls:list-1111"
+        },
+        {
+          "axis": "C",
+          "differs": false,
+          "from": "cli-case:workspace.ls:list-1101",
+          "node": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "W"
+            ],
+            "reordered": false
+          },
+          "rust": {
+            "added": [],
+            "comparable": true,
+            "diagnostics": [],
+            "fields": {},
+            "removed": [
+              "W"
+            ],
+            "reordered": false
+          },
+          "state_contrast": true,
+          "to": "cli-case:workspace.ls:list-1111"
+        }
+      ],
+      "input_cells": {
+        "count": 24,
+        "ids": [
+          "AB:00",
+          "AB:01",
+          "AB:10",
+          "AB:11",
+          "AC:00",
+          "AC:01",
+          "AC:10",
+          "AC:11",
+          "AD:00",
+          "AD:01",
+          "AD:10",
+          "AD:11",
+          "BC:00",
+          "BC:01",
+          "BC:10",
+          "BC:11",
+          "BD:00",
+          "BD:01",
+          "BD:10",
+          "BD:11",
+          "CD:00",
+          "CD:01",
+          "CD:10",
+          "CD:11"
+        ]
+      },
+      "node": {
+        "comparable_edges": 6,
+        "executed": {
+          "count": 8,
+          "ids": [
+            "cli-case:workspace.ls:list-0000",
+            "cli-case:workspace.ls:list-1000",
+            "cli-case:workspace.ls:list-0100",
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-0001",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110",
+            "cli-case:workspace.ls:list-1101"
+          ]
+        },
+        "lists": {
+          "count": 8,
+          "ids": [
+            "cli-case:workspace.ls:list-0000",
+            "cli-case:workspace.ls:list-1000",
+            "cli-case:workspace.ls:list-0100",
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-0001",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110",
+            "cli-case:workspace.ls:list-1101"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 3,
+          "ids": [
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110"
+          ]
+        },
+        "parsed": {
+          "count": 8,
+          "ids": [
+            "cli-case:workspace.ls:list-0000",
+            "cli-case:workspace.ls:list-1000",
+            "cli-case:workspace.ls:list-0100",
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-0001",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110",
+            "cli-case:workspace.ls:list-1101"
+          ]
+        },
+        "same_db_edges_with_change": 0,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 24,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11"
+          ]
+        }
+      },
+      "rust": {
+        "comparable_edges": 6,
+        "executed": {
+          "count": 8,
+          "ids": [
+            "cli-case:workspace.ls:list-0000",
+            "cli-case:workspace.ls:list-1000",
+            "cli-case:workspace.ls:list-0100",
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-0001",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110",
+            "cli-case:workspace.ls:list-1101"
+          ]
+        },
+        "lists": {
+          "count": 8,
+          "ids": [
+            "cli-case:workspace.ls:list-0000",
+            "cli-case:workspace.ls:list-1000",
+            "cli-case:workspace.ls:list-0100",
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-0001",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110",
+            "cli-case:workspace.ls:list-1101"
+          ]
+        },
+        "membership_vs_center": {
+          "count": 3,
+          "ids": [
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110"
+          ]
+        },
+        "parsed": {
+          "count": 8,
+          "ids": [
+            "cli-case:workspace.ls:list-0000",
+            "cli-case:workspace.ls:list-1000",
+            "cli-case:workspace.ls:list-0100",
+            "cli-case:workspace.ls:list-0010",
+            "cli-case:workspace.ls:list-0001",
+            "cli-case:workspace.ls:list-1111",
+            "cli-case:workspace.ls:list-1110",
+            "cli-case:workspace.ls:list-1101"
+          ]
+        },
+        "same_db_edges_with_change": 0,
+        "state_edges_with_change": 2,
+        "success_cells": {
+          "count": 24,
+          "ids": [
+            "AB:00",
+            "AB:01",
+            "AB:10",
+            "AB:11",
+            "AC:00",
+            "AC:01",
+            "AC:10",
+            "AC:11",
+            "AD:00",
+            "AD:01",
+            "AD:10",
+            "AD:11",
+            "BC:00",
+            "BC:01",
+            "BC:10",
+            "BC:11",
+            "BD:00",
+            "BD:01",
+            "BD:10",
+            "BD:11",
+            "CD:00",
+            "CD:01",
+            "CD:10",
+            "CD:11"
+          ]
+        }
+      }
+    }
+  },
+  "repairs": [
+    {
+      "action": "Restore omitted summary keys; preserve null, false and timestamps.",
+      "id": "repair:cli-lists:agents:fields_changed",
+      "item_ids": [
+        "cli-case:ls:list-00000",
+        "cli-case:ls:list-10000",
+        "cli-case:ls:list-01000",
+        "cli-case:ls:list-00010",
+        "cli-case:agent.ls:list-00000",
+        "cli-case:agent.ls:list-10000",
+        "cli-case:agent.ls:list-01000",
+        "cli-case:agent.ls:list-00010"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/model.rs",
+        "crates/paseo-cli/src/model_tests.rs"
+      ]
+    },
+    {
+      "action": "Check background capability negotiation, active scope and archived filters before formatting.",
+      "id": "repair:cli-lists:agents:members_changed",
+      "item_ids": [
+        "cli-case:ls:list-00001",
+        "cli-case:ls:list-11011",
+        "cli-case:ls:list-10001",
+        "cli-case:ls:list-10001-G",
+        "cli-case:ls:list-10001-GA",
+        "cli-case:agent.ls:list-00001",
+        "cli-case:agent.ls:list-11011",
+        "cli-case:agent.ls:list-10001",
+        "cli-case:agent.ls:list-10001-G",
+        "cli-case:agent.ls:list-10001-GA"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/model.rs",
+        "crates/paseo-cli/src/model_tests.rs"
+      ]
+    },
+    {
+      "action": "Restore omitted summary keys; preserve null, false and timestamps.",
+      "id": "repair:cli-lists:workspace:fields_changed",
+      "item_ids": [
+        "cli-case:workspace.ls:list-0000",
+        "cli-case:workspace.ls:list-1000",
+        "cli-case:workspace.ls:list-0100",
+        "cli-case:workspace.ls:list-0001",
+        "cli-case:workspace.ls:list-1101"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/model.rs",
+        "crates/paseo-cli/src/model_tests.rs"
+      ]
+    }
+  ],
+  "reverse_ids": [
+    "cli-case:workspace.ls:list-0000",
+    "cli-case:project.ls:list-0000",
+    "cli-case:agent.ls:list-10001",
+    "cli-case:agent.ls:list-00000",
+    "cli-case:ls:list-10001",
+    "cli-case:ls:list-00000"
+  ],
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "54afe2494c77fe3b890af8d85bffce88d64ab167098f3bbe2944576bbe1dc362"
+    },
+    "rust": {
+      "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "c22b569313157773bbf9f1a3f334bee289339005",
+      "vector_sha256": "54afe2494c77fe3b890af8d85bffce88d64ab167098f3bbe2944576bbe1dc362"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 40,
+    "input_cells": 128,
+    "match": 17,
+    "node": {
+      "comparable_edges": 34,
+      "executed": 40,
+      "lists": 40,
+      "membership_vs_center": 22,
+      "parsed": 40,
+      "same_db_edges_with_change": 6,
+      "state_edges_with_change": 8,
+      "success_cells": 128
+    },
+    "primary_calls": 80,
+    "repair_groups": 3,
+    "rust": {
+      "comparable_edges": 34,
+      "executed": 40,
+      "lists": 40,
+      "membership_vs_center": 14,
+      "parsed": 40,
+      "same_db_edges_with_change": 2,
+      "state_edges_with_change": 8,
+      "success_cells": 128
+    },
+    "structural_edges": 34
+  }
+}

@@ -1,0 +1,540 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<self-server>",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "legacy",
+          "type": "provider.usage.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "legacy",
+            "requestType": "provider.usage.list.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "default",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "default",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "forceRefresh": false,
+          "requestId": "no-refresh",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "no-refresh",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [],
+          "requestId": "no-ids",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "no-ids",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            "rp5l-report"
+          ],
+          "requestId": "report",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "report",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            "rp5l-other"
+          ],
+          "requestId": "report-other",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "report-other",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            ""
+          ],
+          "requestId": "report-blank",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "report-blank",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            "rp5l-report",
+            "rp5l-report"
+          ],
+          "requestId": "duplicates",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "duplicates",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "forceRefresh": false,
+          "reportIds": [
+            "rp5l-report",
+            "rp5l-other"
+          ],
+          "requestId": "mixed",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "mixed",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "agent",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "agent",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-other",
+          "requestId": "agent-other",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "agent-other",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "",
+          "requestId": "agent-blank",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "agent-blank",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "forceRefresh": false,
+          "requestId": "agent-no-refresh",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "agent-no-refresh",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "reportIds": [
+            "rp5l-report"
+          ],
+          "requestId": "conflict",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "conflict",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "",
+          "reportIds": [],
+          "requestId": "conflict-empty",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "conflict-empty",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "after",
+            "requestType": "usage.list_reports.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "legacy-after",
+          "type": "provider.usage.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "legacy-after",
+            "requestType": "provider.usage.list.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 17,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "7494d42cb9ffc10ec03d59d636f3ba8c875178c4",
+  "usage_vector": "fb8bba7e0d220161ce9071e31b79eaec72c28e292acf3b60f6a7725d76308cd9"
+}

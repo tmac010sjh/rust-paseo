@@ -1,0 +1,938 @@
+{
+  "records": [
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:empty",
+      "outcome": "read",
+      "output": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {}
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:empty-field",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.autoArchiveAfterMerge",
+        "set": false,
+        "source": "configured"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:root",
+      "outcome": "read",
+      "output": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:bom",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.git.maxProcessConcurrency",
+        "set": true,
+        "source": "configured",
+        "value": 3
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:legacy-root",
+      "outcome": "read",
+      "output": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "test.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:alias",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.allowedHosts",
+        "set": false,
+        "source": "configured"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:canonical",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.hostnames",
+        "set": true,
+        "source": "configured",
+        "value": [
+          "test.invalid"
+        ]
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:boolean",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.autoArchiveAfterMerge",
+        "set": true,
+        "source": "configured",
+        "value": false
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:integer",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.git.maxProcessConcurrency",
+        "set": true,
+        "source": "configured",
+        "value": 3
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:absent",
+      "outcome": "read",
+      "output": {
+        "path": "daemon.tools.groups.orchestration",
+        "set": false,
+        "source": "configured"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:boolean",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": true,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": true,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:integer",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 7
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 7
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:literal",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "appendSystemPrompt": "true",
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "appendSystemPrompt": "true",
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:quoted",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "appendSystemPrompt": "true",
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "appendSystemPrompt": "true",
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:text",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "appendSystemPrompt": "sample text",
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "appendSystemPrompt": "sample text",
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:nested",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0",
+          "tools": {
+            "groups": {
+              "orchestration": false
+            }
+          }
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0",
+            "tools": {
+              "groups": {
+                "orchestration": false
+              }
+            }
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:replace",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessesPerSecond": 5
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessesPerSecond": 5
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:alias",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "hostnames": [
+            "other.invalid"
+          ],
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "other.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:shadowed",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "hostnames": [
+            "test.invalid"
+          ],
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "test.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:wrong-boolean",
+      "message": "[Config] Invalid config to save:\n  - daemon.autoArchiveAfterMerge: Invalid input: expected boolean, received string",
+      "outcome": "rejected"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:wrong-string",
+      "message": "[Config] Invalid config to save:\n  - daemon.appendSystemPrompt: Invalid input: expected string, received boolean",
+      "outcome": "rejected"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:zero",
+      "message": "[Config] Invalid config to save:\n  - daemon.git.maxProcessConcurrency: Too small: expected number to be >0",
+      "outcome": "rejected"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:extra",
+      "message": "[Config] Invalid config to save:\n  - daemon.git: Unrecognized key: \"extra\"",
+      "outcome": "rejected"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "file": "unchanged",
+      "format": "commander",
+      "id": "cli-case:daemon.config.set:missing-value",
+      "outcome": "missing-value"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:boolean",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:leaf",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {},
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {},
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:parent",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:absent",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:missing-parent",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0",
+          "tools": {
+            "groups": {}
+          }
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0",
+            "tools": {
+              "groups": {}
+            }
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:alias",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "hostnames": [
+            "test.invalid"
+          ],
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "test.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "file": "verified-0600",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:canonical",
+      "outcome": "saved",
+      "output": {
+        "action": "saved",
+        "applied": false,
+        "message": "Saved; not applied to a running daemon",
+        "nextCommand": "paseo daemon start --home \"<home>\""
+      },
+      "persisted": {
+        "daemon": {
+          "autoArchiveAfterMerge": false,
+          "git": {
+            "maxProcessConcurrency": 3
+          },
+          "listen": "127.0.0.1:0"
+        },
+        "version": 1
+      },
+      "readback": {
+        "path": null,
+        "set": true,
+        "source": "configured",
+        "value": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        }
+      }
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:unknown",
+      "message": "Unknown configuration path: daemon.missing. Replace its containing object with JSON for dynamic keys.",
+      "outcome": "rejected"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.get:invalid",
+      "message": "Invalid configuration path: daemon..listen",
+      "outcome": "rejected"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "file": "unchanged",
+      "format": "commander",
+      "id": "cli-case:daemon.config.set:missing-path",
+      "outcome": "missing-path"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:unknown",
+      "message": "Unknown configuration path: daemon.missing. Replace its containing object with JSON for dynamic keys.",
+      "outcome": "rejected"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.set:invalid",
+      "message": "Invalid configuration path: daemon..listen",
+      "outcome": "rejected"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "file": "unchanged",
+      "format": "commander",
+      "id": "cli-case:daemon.config.unset:missing-path",
+      "outcome": "missing-path"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:unknown",
+      "message": "Unknown configuration path: daemon.missing. Replace its containing object with JSON for dynamic keys.",
+      "outcome": "rejected"
+    },
+    {
+      "code": "UNKNOWN_ERROR",
+      "exit": 1,
+      "file": "unchanged",
+      "format": "json",
+      "id": "cli-case:daemon.config.unset:invalid",
+      "message": "Invalid configuration path: daemon..listen",
+      "outcome": "rejected"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+    "oracle": "stopped-local-config-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "node",
+    "vector_sha256": "6f69f803c0acb4dd5a60c51d29c5287bf4248506f957c5302e151c90c6e5ea97"
+  }
+}

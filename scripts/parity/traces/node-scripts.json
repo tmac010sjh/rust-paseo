@@ -1,0 +1,480 @@
+{
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "<local-hostname>",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<self-server>",
+            "sourceId": "<local-source>",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "configured",
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "configured",
+            "scripts": [
+              {
+                "exitCode": null,
+                "health": null,
+                "hostname": "task2",
+                "lifecycle": "stopped",
+                "localProxyUrl": null,
+                "port": 43210,
+                "proxyUrl": null,
+                "publicProxyUrl": null,
+                "scriptName": "task2",
+                "terminalId": null,
+                "tunnel": null,
+                "type": "service"
+              },
+              {
+                "exitCode": null,
+                "health": null,
+                "hostname": "task10",
+                "lifecycle": "stopped",
+                "localProxyUrl": null,
+                "port": null,
+                "proxyUrl": null,
+                "publicProxyUrl": null,
+                "scriptName": "task10",
+                "terminalId": null,
+                "tunnel": null,
+                "type": "script"
+              }
+            ],
+            "workspaceId": "A1"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "empty",
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "empty",
+            "scripts": [],
+            "workspaceId": "A2"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "other",
+          "type": "workspace.script.list.request",
+          "workspaceId": "B1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "other",
+            "scripts": [],
+            "workspaceId": "B1"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "background",
+          "type": "workspace.script.list.request",
+          "workspaceId": "BG"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "background",
+            "scripts": [],
+            "workspaceId": "BG"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "archived",
+          "type": "workspace.script.list.request",
+          "workspaceId": "AR"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "archived",
+            "scripts": [],
+            "workspaceId": "AR"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "absent",
+          "type": "workspace.script.list.request",
+          "workspaceId": "rp5l-absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Workspace not found: rp5l-absent",
+            "requestId": "absent",
+            "scripts": [],
+            "workspaceId": "rp5l-absent"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after",
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "after",
+            "scripts": [
+              {
+                "exitCode": null,
+                "health": null,
+                "hostname": "task2",
+                "lifecycle": "stopped",
+                "localProxyUrl": null,
+                "port": 43210,
+                "proxyUrl": null,
+                "publicProxyUrl": null,
+                "scriptName": "task2",
+                "terminalId": null,
+                "tunnel": null,
+                "type": "service"
+              },
+              {
+                "exitCode": null,
+                "health": null,
+                "hostname": "task10",
+                "lifecycle": "stopped",
+                "localProxyUrl": null,
+                "port": null,
+                "proxyUrl": null,
+                "publicProxyUrl": null,
+                "scriptName": "task10",
+                "terminalId": null,
+                "tunnel": null,
+                "type": "script"
+              }
+            ],
+            "workspaceId": "A1"
+          },
+          "type": "workspace.script.list.response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 7,
+  "script_seed": {
+    "config": "A1",
+    "config_sha256": "c5f85374efd10da69406609767b9d01b84da564b5c7d5e3563c603003d22d515",
+    "registry": {
+      "agent_count": 0,
+      "archived": [
+        "AR"
+      ],
+      "background": [
+        "BG"
+      ],
+      "project_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "server_id": "srv_rp5l00000030",
+      "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+      "workspace_projects": {
+        "A1": "A",
+        "A2": "A",
+        "AR": "A",
+        "B1": "B",
+        "BG": "B"
+      }
+    }
+  },
+  "source": "isolated-upstream-node-v0.21.0"
+}

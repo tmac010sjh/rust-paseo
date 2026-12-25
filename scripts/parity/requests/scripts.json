@@ -1,0 +1,58 @@
+[
+  {
+    "message": {
+      "requestId": "configured",
+      "type": "workspace.script.list.request",
+      "workspaceId": "A1"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "empty",
+      "type": "workspace.script.list.request",
+      "workspaceId": "A2"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "other",
+      "type": "workspace.script.list.request",
+      "workspaceId": "B1"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "background",
+      "type": "workspace.script.list.request",
+      "workspaceId": "BG"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "archived",
+      "type": "workspace.script.list.request",
+      "workspaceId": "AR"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "absent",
+      "type": "workspace.script.list.request",
+      "workspaceId": "rp5l-absent"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "after",
+      "type": "workspace.script.list.request",
+      "workspaceId": "A1"
+    },
+    "type": "session"
+  }
+]

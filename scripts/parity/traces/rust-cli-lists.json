@@ -1,0 +1,815 @@
+{
+  "rechecks": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0000",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0000",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-01000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00100",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00010",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00001",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-11111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-11101",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-11011",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001-G",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001-GA",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "R",
+          "labels": {
+            "fixture": "R"
+          },
+          "name": "R",
+          "provider": "claude",
+          "shortId": "3000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        },
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-01000",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00100",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00010",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00001",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-11111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-11101",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-11011",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001-G",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001-GA",
+      "members": [
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "R",
+          "labels": {
+            "fixture": "R"
+          },
+          "name": "R",
+          "provider": "claude",
+          "shortId": "3000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        },
+        {
+          "background": false,
+          "created": "<age>",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0000",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1000",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0100",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0010",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0001",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1110",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1101",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0000",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1000",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0100",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0010",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0001",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1110",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1101",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "workspaceId": "W"
+        }
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "rust",
+    "source_revision": "c22b569313157773bbf9f1a3f334bee289339005",
+    "vector_sha256": "54afe2494c77fe3b890af8d85bffce88d64ab167098f3bbe2944576bbe1dc362"
+  }
+}

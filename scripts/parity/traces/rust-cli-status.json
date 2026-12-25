@@ -1,0 +1,529 @@
+{
+  "records": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:home-json",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:home-json-last",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:home-format",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:home-format-last",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:status:home-bad-format"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:host-json",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:host-json-last",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:host-format",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:host-format-last",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:status:host-bad-format"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:stopped",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "not_probed",
+        "desktopManaged": false,
+        "home": "<home>",
+        "hostname": null,
+        "listen": null,
+        "localDaemon": "stopped",
+        "logPath": "<default-log>",
+        "pid": null,
+        "startedAt": null
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:status:configured",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "not_probed",
+        "desktopManaged": false,
+        "home": "<home>",
+        "hostname": null,
+        "listen": null,
+        "localDaemon": "stopped",
+        "logPath": "<default-log>",
+        "pid": null,
+        "startedAt": null
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:home-json",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:home-json-last",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:home-format",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:home-format-last",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "desktopManaged": false,
+        "extraListeners": [],
+        "home": "<home>",
+        "hostname": "<machine>",
+        "listen": "<endpoint>",
+        "localDaemon": "running",
+        "logPath": "<default-log>",
+        "pid": "<pid>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "startedAt": "<started>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:daemon.status:home-bad-format"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:host-json",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:host-json-last",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:host-format",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:host-format-last",
+      "result": {
+        "connectedDaemon": "reachable",
+        "daemonNode": "<node>",
+        "daemonVersion": "0.21.0",
+        "extraListeners": [],
+        "host": "<endpoint>",
+        "providers": "<worker-list>",
+        "relay": "<disabled>",
+        "serverId": "<server>",
+        "tailscale": "<unavailable>",
+        "workerPid": "<pid>"
+      }
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:daemon.status:host-bad-format"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:stopped",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "not_probed",
+        "desktopManaged": false,
+        "home": "<home>",
+        "hostname": null,
+        "listen": null,
+        "localDaemon": "stopped",
+        "logPath": "<default-log>",
+        "pid": null,
+        "startedAt": null
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:daemon.status:configured",
+      "result": {
+        "configuredListen": "<zero>",
+        "connectedDaemon": "not_probed",
+        "desktopManaged": false,
+        "home": "<home>",
+        "hostname": null,
+        "listen": null,
+        "localDaemon": "stopped",
+        "logPath": "<default-log>",
+        "pid": null,
+        "startedAt": null
+      }
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:home-json",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:home-json-last",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:home-format",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:home-format-last",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:host.ls:home-bad-format"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:host-json",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:host-json-last",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:host-format",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:host.ls:host-format-last",
+      "result": []
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:host.ls:host-bad-format"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "da7788116ff9805295ea9837f81534e1b6963bcfb1df9a7230bcd5443a1ef382",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "rust",
+    "source_revision": "e142c2406bc9d3c98294324c05b7354ee1a3e40c",
+    "vector_sha256": "22f6ec7fc22f44b11e055509abe604a0001411fd86a3a6b9bb11deef141f35df"
+  }
+}

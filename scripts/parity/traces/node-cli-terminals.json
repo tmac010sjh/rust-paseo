@@ -1,0 +1,732 @@
+{
+  "node_list_controls": {
+    "home": 29,
+    "host": 29
+  },
+  "records": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-default",
+      "inbound": [
+        {
+          "cwd": "<project>",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-all",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-cwd",
+      "inbound": [
+        {
+          "cwd": ".",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-blank",
+      "inbound": [
+        {
+          "cwd": "",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-missing",
+      "inbound": [
+        {
+          "cwd": "rp5l-absent",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-workspace",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-workspace-cwd",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-cwd-workspace",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-empty-workspace",
+      "inbound": [
+        {
+          "cwd": "<project>",
+          "type": "list_terminals_request",
+          "workspaceId": ""
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-empty-workspace-cwd",
+      "inbound": [
+        {
+          "cwd": ".",
+          "type": "list_terminals_request",
+          "workspaceId": ""
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-repeat-cwd",
+      "inbound": [
+        {
+          "cwd": "rp5l-absent",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:home-repeat-workspace",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:home-conflict-cwd",
+      "inbound": [],
+      "message": "option '--all' cannot be used with option '--cwd <path>'",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:home-conflict-workspace",
+      "inbound": [],
+      "message": "option '--all' cannot be used with option '--workspace <id>'",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:home-missing-cwd",
+      "inbound": [],
+      "message": "option '--cwd <path>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:home-missing-workspace",
+      "inbound": [],
+      "message": "option '--workspace <id>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-absent",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-blank-id",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: ",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-ansi",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-range",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-tail",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-scrollback",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-short",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-invalid-start",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:home-invalid-end",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.capture:home-missing-id",
+      "inbound": [],
+      "message": "missing required argument 'terminal-id'",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.capture:home-missing-start",
+      "inbound": [],
+      "message": "option '--start <n>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.capture:home-missing-end",
+      "inbound": [],
+      "message": "option '--end <n>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-default",
+      "inbound": [
+        {
+          "cwd": "<project>",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-all",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-cwd",
+      "inbound": [
+        {
+          "cwd": ".",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-blank",
+      "inbound": [
+        {
+          "cwd": "",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-missing",
+      "inbound": [
+        {
+          "cwd": "rp5l-absent",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-workspace",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-workspace-cwd",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-cwd-workspace",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-empty-workspace",
+      "inbound": [
+        {
+          "cwd": "<project>",
+          "type": "list_terminals_request",
+          "workspaceId": ""
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-empty-workspace-cwd",
+      "inbound": [
+        {
+          "cwd": ".",
+          "type": "list_terminals_request",
+          "workspaceId": ""
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-repeat-cwd",
+      "inbound": [
+        {
+          "cwd": "rp5l-absent",
+          "type": "list_terminals_request"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:terminal.ls:host-repeat-workspace",
+      "inbound": [
+        {
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:host-conflict-cwd",
+      "inbound": [],
+      "message": "option '--all' cannot be used with option '--cwd <path>'",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:host-conflict-workspace",
+      "inbound": [],
+      "message": "option '--all' cannot be used with option '--workspace <id>'",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:host-missing-cwd",
+      "inbound": [],
+      "message": "option '--cwd <path>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.ls:host-missing-workspace",
+      "inbound": [],
+      "message": "option '--workspace <id>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-absent",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-blank-id",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: ",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-ansi",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-range",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-tail",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-scrollback",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-short",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-invalid-start",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": "TERMINAL_NOT_FOUND",
+      "details": "Use `paseo terminal ls --all` to list available terminals.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:terminal.capture:host-invalid-end",
+      "inbound": [
+        {
+          "type": "list_terminals_request"
+        }
+      ],
+      "message": "No terminal found matching: rp5l-terminal",
+      "outcome": "terminal_missing"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.capture:host-missing-id",
+      "inbound": [],
+      "message": "missing required argument 'terminal-id'",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.capture:host-missing-start",
+      "inbound": [],
+      "message": "option '--start <n>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:terminal.capture:host-missing-end",
+      "inbound": [],
+      "message": "option '--end <n>' argument missing",
+      "outcome": "argument_error"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "node",
+    "vector_sha256": "ad885beaab87dc7bb4480c8ee14b5c58b10720d916063739be5cf9f0f76e4754"
+  }
+}

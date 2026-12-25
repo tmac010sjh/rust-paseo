@@ -1,0 +1,596 @@
+{
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "instance-20261129-0114",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_yGloWYjg6KQY",
+            "sourceId": "owner",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "agent-missing",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "agent-missing"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "  ",
+          "requestId": "agent-blank",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": "Agent identifier cannot be empty",
+            "project": null,
+            "requestId": "agent-blank"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "workspace-missing",
+          "type": "fetch_workspace_request",
+          "workspaceId": "rp5l-absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "workspace-missing",
+            "workspace": null
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "workspace-blank",
+          "type": "fetch_workspace_request",
+          "workspaceId": "  "
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "workspaceId is required",
+            "requestId": "workspace-blank",
+            "workspace": null
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "args": {
+            "agentId": "rp5l-absent"
+          },
+          "requestId": "queue-missing",
+          "type": "agent.queue.sync.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Unknown agent 'rp5l-absent'",
+            "requestId": "queue-missing"
+          },
+          "type": "agent.queue.sync.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "parentAgentId": "rp5l-absent",
+          "requestId": "children-missing",
+          "type": "agent.provider_subagents.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent not found: rp5l-absent",
+            "parentAgentId": "rp5l-absent",
+            "requestId": "children-missing",
+            "subagents": []
+          },
+          "type": "agent.provider_subagents.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "limit": 1,
+          "parentAgentId": "rp5l-absent",
+          "requestId": "child-tail",
+          "subagentId": "rp5l-child",
+          "type": "agent.provider_subagents.timeline.get.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "direction": "tail",
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "parentAgentId": "rp5l-absent",
+            "provider": null,
+            "requestId": "child-tail",
+            "reset": false,
+            "rows": [],
+            "staleCursor": false,
+            "subagentId": "rp5l-child",
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "agent.provider_subagents.timeline.get.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cursor": {
+            "epoch": "rp5l-stale",
+            "seq": 0
+          },
+          "parentAgentId": "rp5l-absent",
+          "requestId": "child-after",
+          "subagentId": "rp5l-child",
+          "type": "agent.provider_subagents.timeline.get.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "direction": "after",
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "parentAgentId": "rp5l-absent",
+            "provider": null,
+            "requestId": "child-after",
+            "reset": false,
+            "rows": [],
+            "staleCursor": false,
+            "subagentId": "rp5l-child",
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "agent.provider_subagents.timeline.get.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "limit": 1,
+          "requestId": "timeline-tail",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "agentId": "rp5l-absent",
+            "direction": "tail",
+            "endCursor": null,
+            "entries": [],
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "projection": "projected",
+            "requestId": "timeline-tail",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": null,
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "cursor": {
+            "epoch": "rp5l-stale",
+            "seq": 0
+          },
+          "limit": 0,
+          "requestId": "timeline-after",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "agentId": "rp5l-absent",
+            "direction": "after",
+            "endCursor": null,
+            "entries": [],
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "projection": "projected",
+            "requestId": "timeline-after",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": null,
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "cursor": {
+            "epoch": "rp5l-stale",
+            "seq": 1
+          },
+          "direction": "before",
+          "limit": 1,
+          "mergeWindow": true,
+          "projection": "canonical",
+          "requestId": "timeline-before",
+          "type": "fetch_agent_timeline_request",
+          "wholeTurns": true
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "agentId": "rp5l-absent",
+            "direction": "before",
+            "endCursor": null,
+            "entries": [],
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "mergeWindow": true,
+            "projection": "projected",
+            "requestId": "timeline-before",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": null,
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 11,
+  "source": "isolated-upstream-node-v0.21.0"
+}

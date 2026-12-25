@@ -1,0 +1,44 @@
+[
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-all"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-background",
+      "includeBackground": true
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agents_request",
+      "requestId": "dir-background-filter",
+      "filter": {
+        "includeBackground": true
+      }
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-all"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_history_request",
+      "requestId": "past-background-filter",
+      "filter": {
+        "includeBackground": true
+      }
+    }
+  }
+]

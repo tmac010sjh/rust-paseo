@@ -1,0 +1,467 @@
+{
+  "inputs_sha256": {
+    "node-labels.json": "63203881c5fd0740af3fe54c56df77cf881e04dfb9a9a4b21a62f66fcd103956",
+    "rust-labels.json": "4f6ffb161bc4fd49c1e0303eeeda61e6a675de7a3cd1b87d7d73c9f6feadb96a"
+  },
+  "node": {
+    "counts": {
+      "different": 4,
+      "equal": 5
+    },
+    "push_schedules": {
+      "continuous": [
+        {
+          "after_seq": 0,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:seed",
+          "target": "seed"
+        },
+        {
+          "after_seq": 0,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:subscribe",
+          "target": "seed"
+        },
+        {
+          "accepted": true,
+          "after_seq": 1,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:create",
+          "target": "after-conflict",
+          "unchanged": false
+        },
+        {
+          "accepted": true,
+          "after_seq": 2,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:recolor",
+          "target": "colored",
+          "unchanged": false
+        },
+        {
+          "accepted": true,
+          "after_seq": 3,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": false,
+          "sample_id": "rpc:labels:rename",
+          "target": "after-rename",
+          "unchanged": false
+        },
+        {
+          "accepted": true,
+          "after_seq": 4,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": false,
+          "sample_id": "rpc:labels:delete",
+          "target": "after-delete",
+          "unchanged": false
+        }
+      ],
+      "duplicate": [
+        {
+          "after_seq": 1,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:after-conflict",
+          "target": "after-conflict"
+        },
+        {
+          "accepted": true,
+          "after_seq": 2,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:recolor",
+          "target": "colored",
+          "unchanged": false
+        },
+        {
+          "accepted": false,
+          "after_seq": 2,
+          "sample_id": "rpc:labels:recolor",
+          "unchanged": true
+        },
+        {
+          "accepted": true,
+          "after_seq": 3,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": false,
+          "sample_id": "rpc:labels:rename",
+          "target": "after-rename",
+          "unchanged": false
+        }
+      ],
+      "gap_delta": [
+        {
+          "after_seq": 1,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:after-conflict",
+          "target": "after-conflict"
+        },
+        {
+          "accepted": false,
+          "after_seq": 1,
+          "sample_id": "rpc:labels:rename",
+          "unchanged": true
+        },
+        {
+          "after_seq": 3,
+          "catalog_equal": false,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [
+            {
+              "color": "sky",
+              "name": "Needs Review"
+            }
+          ],
+          "missing": [],
+          "order_equal": null,
+          "sample_id": "rpc:labels:renamed",
+          "target": "after-rename"
+        },
+        {
+          "accepted": true,
+          "after_seq": 4,
+          "catalog_equal": false,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [
+            {
+              "color": "sky",
+              "name": "Needs Review"
+            }
+          ],
+          "missing": [],
+          "order_equal": null,
+          "sample_id": "rpc:labels:delete",
+          "target": "after-delete",
+          "unchanged": false
+        },
+        {
+          "after_seq": 4,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:after-delete",
+          "target": "after-delete"
+        }
+      ],
+      "gap_snapshot": [
+        {
+          "after_seq": 1,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:after-conflict",
+          "target": "after-conflict"
+        },
+        {
+          "accepted": false,
+          "after_seq": 1,
+          "sample_id": "rpc:labels:rename",
+          "unchanged": true
+        },
+        {
+          "after_seq": 3,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:after-rename",
+          "target": "after-rename"
+        },
+        {
+          "accepted": true,
+          "after_seq": 4,
+          "catalog_equal": true,
+          "changed": [],
+          "cursor_equal": true,
+          "extra": [],
+          "missing": [],
+          "order_equal": true,
+          "sample_id": "rpc:labels:delete",
+          "target": "after-delete",
+          "unchanged": false
+        }
+      ]
+    },
+    "windows": {
+      "assignments-only": {
+        "after_seq": 0,
+        "base": "seed",
+        "catalog_equal": true,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [],
+        "missing": [],
+        "order_equal": true,
+        "sample_id": "rpc:labels:assignments-only",
+        "target": "seed"
+      },
+      "created": {
+        "after_seq": 1,
+        "base": "seed",
+        "catalog_equal": true,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [],
+        "missing": [],
+        "order_equal": true,
+        "sample_id": "rpc:labels:created",
+        "target": "after-conflict"
+      },
+      "current": {
+        "after_seq": 0,
+        "base": "seed",
+        "catalog_equal": true,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [],
+        "missing": [],
+        "order_equal": true,
+        "sample_id": "rpc:labels:current",
+        "target": "seed"
+      },
+      "end-changes": {
+        "after_seq": 5,
+        "base": "seed",
+        "catalog_equal": false,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [
+          {
+            "color": "sky",
+            "name": "Needs Review"
+          }
+        ],
+        "missing": [],
+        "order_equal": null,
+        "sample_id": "rpc:labels:end-changes",
+        "target": "end"
+      },
+      "from-create": {
+        "after_seq": 4,
+        "base": "after-conflict",
+        "catalog_equal": false,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [
+          {
+            "color": "sky",
+            "name": "Needs Review"
+          }
+        ],
+        "missing": [],
+        "order_equal": null,
+        "sample_id": "rpc:labels:from-create",
+        "target": "after-delete"
+      },
+      "from-seed": {
+        "after_seq": 4,
+        "base": "seed",
+        "catalog_equal": false,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [
+          {
+            "color": "sky",
+            "name": "Needs Review"
+          }
+        ],
+        "missing": [],
+        "order_equal": null,
+        "sample_id": "rpc:labels:from-seed",
+        "target": "after-delete"
+      },
+      "rename-only": {
+        "after_seq": 3,
+        "base": "colored",
+        "catalog_equal": true,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [],
+        "missing": [],
+        "order_equal": false,
+        "sample_id": "rpc:labels:rename-only",
+        "target": "after-rename"
+      },
+      "renamed": {
+        "after_seq": 3,
+        "base": "after-conflict",
+        "catalog_equal": false,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [
+          {
+            "color": "sky",
+            "name": "Needs Review"
+          }
+        ],
+        "missing": [],
+        "order_equal": null,
+        "sample_id": "rpc:labels:renamed",
+        "target": "after-rename"
+      },
+      "subscribe": {
+        "after_seq": 0,
+        "base": "seed",
+        "catalog_equal": true,
+        "changed": [],
+        "cursor_equal": true,
+        "extra": [],
+        "missing": [],
+        "order_equal": true,
+        "sample_id": "rpc:labels:subscribe",
+        "target": "seed"
+      }
+    }
+  },
+  "review_action": "Compare removals for renamed vs rename-only in workspace-labels/internal/sequence.js. Check same-generation snapshots after catch-up before adopting compaction in Rust; a matching cursor does not establish matching labels.",
+  "review_ids": [
+    "rpc:labels:renamed",
+    "rpc:labels:from-create",
+    "rpc:labels:from-seed",
+    "rpc:labels:end-changes"
+  ],
+  "rust": {
+    "counts": {
+      "blocked": 9
+    },
+    "push_schedules": {},
+    "windows": {
+      "assignments-only": {
+        "base": "seed",
+        "blocked": "snapshot_fallback",
+        "sample_id": "rpc:labels:assignments-only",
+        "target": "seed"
+      },
+      "created": {
+        "base": "seed",
+        "blocked": "snapshot_fallback",
+        "sample_id": "rpc:labels:created",
+        "target": "after-conflict"
+      },
+      "current": {
+        "base": "seed",
+        "blocked": "snapshot_fallback",
+        "sample_id": "rpc:labels:current",
+        "target": "seed"
+      },
+      "end-changes": {
+        "base": "seed",
+        "blocked": "snapshot_fallback",
+        "sample_id": "rpc:labels:end-changes",
+        "target": "end"
+      },
+      "from-create": {
+        "base": "after-conflict",
+        "blocked": "cursor_not_issued",
+        "sample_id": "rpc:labels:from-create",
+        "target": "after-delete"
+      },
+      "from-seed": {
+        "base": "seed",
+        "blocked": "snapshot_fallback",
+        "sample_id": "rpc:labels:from-seed",
+        "target": "after-delete"
+      },
+      "rename-only": {
+        "base": "colored",
+        "blocked": "cursor_not_issued",
+        "sample_id": "rpc:labels:rename-only",
+        "target": "after-rename"
+      },
+      "renamed": {
+        "base": "after-conflict",
+        "blocked": "cursor_not_issued",
+        "sample_id": "rpc:labels:renamed",
+        "target": "after-rename"
+      },
+      "subscribe": {
+        "base": "seed",
+        "blocked": "snapshot_fallback",
+        "sample_id": "rpc:labels:subscribe",
+        "target": "seed"
+      }
+    }
+  },
+  "schema_version": 1,
+  "vector_sha256": "c603ad840d12d4e3af4e9982fccf41d148a7e39a4c031647f28ae438c79b5acd",
+  "web_ui": {
+    "modules": [
+      {
+        "executed": true,
+        "id": 595,
+        "line": 671,
+        "sha256": "a1c2c9b6a4705824bc5b7f178b159a1116a2a92e5dd287fdb49a3052653d2de0"
+      },
+      {
+        "executed": false,
+        "id": 2868,
+        "line": 3363,
+        "sha256": "a4e8f2124da7918d31ab0ed617dc2e5848d6ef9950e8778e67142472de788ad7"
+      },
+      {
+        "executed": true,
+        "id": 2872,
+        "line": 3367,
+        "sha256": "c3ef5a8f14231655b16d3adcb14649eb82fa3e913c3491f1f77a1bedeb41d5f7"
+      }
+    ],
+    "path": "server/dist/server/web-ui/_expo/static/js/web/index-e354a72cf7a9dd3dac163c7ea59b4b32.js",
+    "sha256": "7b38b023eebd340439db045eaabfcdd343c398d073aee1a77a7104ee8c6e5ba2"
+  }
+}

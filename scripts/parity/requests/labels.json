@@ -1,0 +1,424 @@
+[
+  {
+    "message": {
+      "requestId": "seed",
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "  nEeDs   REVIEW ",
+      "requestId": "count-seed",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "Missing",
+      "requestId": "count-absent",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "   ",
+      "requestId": "count-blank",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "current",
+      "sync": {
+        "afterSeq": 0,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "stale",
+      "sync": {
+        "afterSeq": 0,
+        "generation": "rp5l-foreign"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "future",
+      "sync": {
+        "afterSeq": 1,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "subscribe",
+      "subscribe": {
+        "subscriptionId": "rp5l-labels"
+      },
+      "sync": {
+        "afterSeq": 0,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "red",
+        "name": " needs  review "
+      },
+      "requestId": "existing",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "A1"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "red",
+        "name": "needs review"
+      },
+      "requestId": "join",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "A2"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "Needs Review",
+      "requestId": "count-joined",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": false,
+      "label": {
+        "color": "sky",
+        "name": "Needs Review"
+      },
+      "requestId": "leave",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "A2"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "red",
+        "name": "Needs Review"
+      },
+      "requestId": "archived",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "AR"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "red",
+        "name": "Needs Review"
+      },
+      "requestId": "absent",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "absent"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "red",
+        "name": "  "
+      },
+      "requestId": "blank",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "B1"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "assignments-only",
+      "sync": {
+        "afterSeq": 0,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "orange",
+        "name": "  Ship   It "
+      },
+      "requestId": "create",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "A2"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "assigned": true,
+      "label": {
+        "color": "red",
+        "name": "ship it"
+      },
+      "requestId": "repeat",
+      "type": "workspace.label.assignment.set.request",
+      "workspaceId": "A2"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "created",
+      "sync": {
+        "afterSeq": 0,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "color": "red",
+      "name": "Needs Review",
+      "newName": " STABLE ",
+      "requestId": "collision",
+      "type": "workspace.label.update.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "after-conflict",
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "color": "violet",
+      "name": "Needs Review",
+      "requestId": "recolor",
+      "type": "workspace.label.update.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "colored",
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "color": "pink",
+      "name": " NEEDS review ",
+      "newName": "  In  Progress ",
+      "requestId": "rename",
+      "type": "workspace.label.update.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "color": "pink",
+      "name": "In Progress",
+      "requestId": "noop",
+      "type": "workspace.label.update.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "color": "red",
+      "name": "Missing",
+      "requestId": "unknown",
+      "type": "workspace.label.update.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "In Progress",
+      "newName": "  ",
+      "requestId": "empty-name",
+      "type": "workspace.label.update.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "Needs Review",
+      "requestId": "count-old",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "in progress",
+      "requestId": "count-new",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "renamed",
+      "sync": {
+        "afterSeq": 1,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "rename-only",
+      "sync": {
+        "afterSeq": 2,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "after-rename",
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": " SHIP it ",
+      "requestId": "delete",
+      "type": "workspace.label.delete.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "Ship It",
+      "requestId": "delete-again",
+      "type": "workspace.label.delete.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "from-create",
+      "sync": {
+        "afterSeq": 1,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "from-seed",
+      "sync": {
+        "afterSeq": 0,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "after-delete",
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "release",
+      "subscriptionId": "rp5l-labels",
+      "type": "subscription.release.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "release-again",
+      "subscriptionId": "rp5l-labels",
+      "type": "subscription.release.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "In Progress",
+      "requestId": "after-release",
+      "type": "workspace.label.delete.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "name": "In Progress",
+      "requestId": "count-deleted",
+      "type": "workspace.label.delete.inspect.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "end",
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "end-changes",
+      "sync": {
+        "afterSeq": 0,
+        "generation": "<generation:1>"
+      },
+      "type": "workspace.label.list.request"
+    },
+    "type": "session"
+  }
+]

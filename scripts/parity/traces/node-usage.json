@@ -1,0 +1,638 @@
+{
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "<local-hostname>",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<self-server>",
+            "sourceId": "<local-source>",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "legacy",
+          "type": "provider.usage.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "fetchedAt": "<iso-utc-millis>",
+            "providers": [],
+            "requestId": "legacy"
+          },
+          "type": "provider.usage.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "default",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "default"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "forceRefresh": false,
+          "requestId": "no-refresh",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "no-refresh"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [],
+          "requestId": "no-ids",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "no-ids"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            "rp5l-report"
+          ],
+          "requestId": "report",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "report"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            "rp5l-other"
+          ],
+          "requestId": "report-other",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "report-other"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            ""
+          ],
+          "requestId": "report-blank",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "report-blank"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "reportIds": [
+            "rp5l-report",
+            "rp5l-report"
+          ],
+          "requestId": "duplicates",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "duplicates"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "forceRefresh": false,
+          "reportIds": [
+            "rp5l-report",
+            "rp5l-other"
+          ],
+          "requestId": "mixed",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "mixed"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "agent",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Unknown agent: rp5l-absent",
+            "requestId": "agent"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-other",
+          "requestId": "agent-other",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Unknown agent: rp5l-other",
+            "requestId": "agent-other"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "",
+          "requestId": "agent-blank",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Unknown agent: ",
+            "requestId": "agent-blank"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "forceRefresh": false,
+          "requestId": "agent-no-refresh",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Unknown agent: rp5l-absent",
+            "requestId": "agent-no-refresh"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "reportIds": [
+            "rp5l-report"
+          ],
+          "requestId": "conflict",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "agentId and reportIds cannot be combined",
+            "requestId": "conflict"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "",
+          "reportIds": [],
+          "requestId": "conflict-empty",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "agentId and reportIds cannot be combined",
+            "requestId": "conflict-empty"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after",
+          "type": "usage.list_reports.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "after"
+          },
+          "type": "usage.list_reports.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "legacy-after",
+          "type": "provider.usage.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "fetchedAt": "<iso-utc-millis>",
+            "providers": [],
+            "requestId": "legacy-after"
+          },
+          "type": "provider.usage.list.response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 17,
+  "source": "isolated-upstream-node-v0.21.0",
+  "usage_vector": "fb8bba7e0d220161ce9071e31b79eaec72c28e292acf3b60f6a7725d76308cd9"
+}

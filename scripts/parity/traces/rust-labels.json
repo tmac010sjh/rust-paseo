@@ -1,0 +1,1990 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "label_disk": {
+    "absent": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-conflict": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-delete": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-release": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-rename": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "archived": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "blank": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "collision": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "colored": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "create": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "delete": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "delete-again": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "empty-name": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "end": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "existing": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "join": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "leave": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "noop": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "recolor": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "rename": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "repeat": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "seed": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "unknown": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    }
+  },
+  "label_seed": {
+    "initial": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "registry": {
+      "agent_count": 0,
+      "archived": [
+        "AR"
+      ],
+      "background": [
+        "BG"
+      ],
+      "project_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "server_id": "srv_rp5l00000030",
+      "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+      "workspace_projects": {
+        "A1": "A",
+        "A2": "A",
+        "AR": "A",
+        "B1": "B",
+        "BG": "B"
+      }
+    }
+  },
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_rp5l00000030",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "seed",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "seed",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "  nEeDs   REVIEW ",
+          "requestId": "count-seed",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-seed",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Missing",
+          "requestId": "count-absent",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-absent",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "   ",
+          "requestId": "count-blank",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-blank",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "current",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "current",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "stale",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "rp5l-foreign"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "stale",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "future",
+          "sync": {
+            "afterSeq": 1,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "future",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "subscribe",
+          "subscribe": {
+            "subscriptionId": "rp5l-labels"
+          },
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "subscribe",
+            "subscriptionId": "rp5l-labels",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": " needs  review "
+          },
+          "requestId": "existing",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "existing",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "needs review"
+          },
+          "requestId": "join",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "join",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Needs Review",
+          "requestId": "count-joined",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-joined",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": false,
+          "label": {
+            "color": "sky",
+            "name": "Needs Review"
+          },
+          "requestId": "leave",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "leave",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "Needs Review"
+          },
+          "requestId": "archived",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "AR"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "archived",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "Needs Review"
+          },
+          "requestId": "absent",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "absent",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "  "
+          },
+          "requestId": "blank",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "B1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "blank",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "assignments-only",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "assignments-only",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "orange",
+            "name": "  Ship   It "
+          },
+          "requestId": "create",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "create",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "ship it"
+          },
+          "requestId": "repeat",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "repeat",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "created",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "created",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "red",
+          "name": "Needs Review",
+          "newName": " STABLE ",
+          "requestId": "collision",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "collision",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after-conflict",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "after-conflict",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "violet",
+          "name": "Needs Review",
+          "requestId": "recolor",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "recolor",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "colored",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "colored",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "pink",
+          "name": " NEEDS review ",
+          "newName": "  In  Progress ",
+          "requestId": "rename",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "rename",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "pink",
+          "name": "In Progress",
+          "requestId": "noop",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "noop",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "red",
+          "name": "Missing",
+          "requestId": "unknown",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "unknown",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "In Progress",
+          "newName": "  ",
+          "requestId": "empty-name",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "empty-name",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Needs Review",
+          "requestId": "count-old",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-old",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "in progress",
+          "requestId": "count-new",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-new",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "renamed",
+          "sync": {
+            "afterSeq": 1,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "renamed",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "rename-only",
+          "sync": {
+            "afterSeq": 2,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "rename-only",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after-rename",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "after-rename",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": " SHIP it ",
+          "requestId": "delete",
+          "type": "workspace.label.delete.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "delete",
+            "requestType": "workspace.label.delete.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Ship It",
+          "requestId": "delete-again",
+          "type": "workspace.label.delete.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "delete-again",
+            "requestType": "workspace.label.delete.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "from-create",
+          "sync": {
+            "afterSeq": 1,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "from-create",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "from-seed",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "from-seed",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after-delete",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "after-delete",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "release",
+          "subscriptionId": "rp5l-labels",
+          "type": "subscription.release.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "release",
+            "subscriptionId": "rp5l-labels"
+          },
+          "type": "subscription.release.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "release-again",
+          "subscriptionId": "rp5l-labels",
+          "type": "subscription.release.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "release-again",
+            "subscriptionId": "rp5l-labels"
+          },
+          "type": "subscription.release.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "In Progress",
+          "requestId": "after-release",
+          "type": "workspace.label.delete.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "after-release",
+            "requestType": "workspace.label.delete.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "In Progress",
+          "requestId": "count-deleted",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "count-deleted",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "end",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "end",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "end-changes",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "end-changes",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 43,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "d7653f96bbcbd81feefb48ba9b27057b7332669f"
+}

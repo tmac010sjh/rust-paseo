@@ -1,0 +1,1709 @@
+{
+  "agent_missing_vector": "472389158c807d46c6d23e191ec39bb38f9b667e0978b40c087292645f9c4c59",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "instance-20261129-0114",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_IZD-z-MEnYyT",
+            "sourceId": "owner",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "before",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "before"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "before-uuid",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "before-uuid"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "send",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "send-uuid",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "50500000-0038-4000-8000-000000000001",
+            "error": "Agent not found: 50500000-0038-4000-8000-000000000001",
+            "requestId": "send-uuid"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "  ",
+          "requestId": "send-blank-id",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "  ",
+            "error": "Agent identifier cannot be empty",
+            "requestId": "send-blank-id"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "send-empty-text",
+          "text": "",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-empty-text"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "  ",
+          "requestId": "send-blank-both",
+          "text": "",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "  ",
+            "error": "Agent identifier cannot be empty",
+            "requestId": "send-blank-both"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "interrupt",
+          "agentId": "rp5l-absent",
+          "requestId": "send-interrupt",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-interrupt"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "steer",
+          "agentId": "rp5l-absent",
+          "requestId": "send-steer",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-steer"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "queue",
+          "agentId": "rp5l-absent",
+          "requestId": "send-queue",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-queue"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "queue",
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "requestId": "send-keyed",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-keyed"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "queue",
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "requestId": "send-repeat",
+          "text": "offline",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-repeat"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "queue",
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "requestId": "send-reuse",
+          "text": "different",
+          "type": "send_agent_message_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "send-reuse"
+          },
+          "type": "send_agent_message_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "args": {
+            "agentId": "rp5l-absent"
+          },
+          "requestId": "queue-after-send",
+          "type": "agent.queue.sync.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Unknown agent 'rp5l-absent'",
+            "requestId": "queue-after-send"
+          },
+          "type": "agent.queue.sync.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "requestId": "withdraw",
+          "type": "agent.queue.withdraw.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "error": "Unknown agent 'rp5l-absent'",
+            "item": null,
+            "messageId": "rp5l-item",
+            "reason": null,
+            "requestId": "withdraw",
+            "withdrawn": false
+          },
+          "type": "agent.queue.withdraw.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "interrupt",
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "requestId": "promote-interrupt",
+          "type": "agent.queue.promote.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "error": "Unknown agent 'rp5l-absent'",
+            "messageId": "rp5l-item",
+            "promoted": false,
+            "reason": null,
+            "requestId": "promote-interrupt"
+          },
+          "type": "agent.queue.promote.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "activeTurnBehavior": "steer",
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "requestId": "promote-steer",
+          "type": "agent.queue.promote.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "error": "Unknown agent 'rp5l-absent'",
+            "messageId": "rp5l-item",
+            "promoted": false,
+            "reason": null,
+            "requestId": "promote-steer"
+          },
+          "type": "agent.queue.promote.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "wait",
+          "type": "wait_for_finish_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent not found: rp5l-absent",
+            "final": null,
+            "lastMessage": null,
+            "requestId": "wait",
+            "status": "error"
+          },
+          "type": "wait_for_finish_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "wait-uuid",
+          "type": "wait_for_finish_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent not found: 50500000-0038-4000-8000-000000000001",
+            "final": null,
+            "lastMessage": null,
+            "requestId": "wait-uuid",
+            "status": "error"
+          },
+          "type": "wait_for_finish_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "wait-bounded",
+          "timeoutMs": 250,
+          "type": "wait_for_finish_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent not found: rp5l-absent",
+            "final": null,
+            "lastMessage": null,
+            "requestId": "wait-bounded",
+            "status": "error"
+          },
+          "type": "wait_for_finish_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "  ",
+          "requestId": "wait-blank",
+          "timeoutMs": 250,
+          "type": "wait_for_finish_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent identifier cannot be empty",
+            "final": null,
+            "lastMessage": null,
+            "requestId": "wait-blank",
+            "status": "error"
+          },
+          "type": "wait_for_finish_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "cancel",
+          "type": "cancel_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "agentId": "rp5l-absent",
+            "error": "Agent rp5l-absent not found",
+            "requestId": "cancel"
+          },
+          "type": "cancel_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "background",
+          "type": "agent.background_work.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "error": "Unknown agent 'rp5l-absent'",
+            "items": [],
+            "requestId": "background"
+          },
+          "type": "agent.background_work.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "messageId": "rp5l-item",
+          "mode": "conversation",
+          "requestId": "rewind",
+          "type": "agent.rewind.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "error": "requireAgent: agentId must be a UUID",
+            "ok": false,
+            "requestId": "rewind"
+          },
+          "type": "agent.rewind.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "messageId": "rp5l-item",
+          "mode": "conversation",
+          "requestId": "rewind-uuid",
+          "type": "agent.rewind.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "50500000-0038-4000-8000-000000000001",
+            "error": "Unknown agent '50500000-0038-4000-8000-000000000001'",
+            "ok": false,
+            "requestId": "rewind-uuid"
+          },
+          "type": "agent.rewind.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "detach",
+          "type": "agent.detach.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "detach"
+          },
+          "type": "agent.detach.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "after-controls",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "after-controls"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "update-empty",
+          "type": "update_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Nothing to update (provide name and/or labels)",
+            "requestId": "update-empty"
+          },
+          "type": "update_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "name": "offline",
+          "requestId": "update-name",
+          "type": "update_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to update agent: Agent not found: rp5l-absent",
+              "id": "<activity:update-name>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "update-name"
+          },
+          "type": "update_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "patch": {
+            "probe": "offline"
+          },
+          "requestId": "metadata",
+          "type": "agent.metadata.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "metadata": null,
+            "requestId": "metadata"
+          },
+          "type": "agent.metadata.update.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "modeId": "offline",
+          "requestId": "mode",
+          "type": "set_agent_mode_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to set agent mode: Agent not found: rp5l-absent",
+              "id": "<activity:mode>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "mode"
+          },
+          "type": "set_agent_mode_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "modelId": null,
+          "requestId": "model-clear",
+          "type": "set_agent_model_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to set agent model: Agent not found: rp5l-absent",
+              "id": "<activity:model-clear>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "model-clear"
+          },
+          "type": "set_agent_model_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "thinking-clear",
+          "thinkingOptionId": null,
+          "type": "set_agent_thinking_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to set agent thinking option: Agent not found: rp5l-absent",
+              "id": "<activity:thinking-clear>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "thinking-clear"
+          },
+          "type": "set_agent_thinking_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "featureId": "probe",
+          "requestId": "feature",
+          "type": "set_agent_feature_request",
+          "value": false
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to set agent feature: Agent not found: rp5l-absent",
+              "id": "<activity:feature>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "feature"
+          },
+          "type": "set_agent_feature_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "config": {},
+          "requestId": "config-empty",
+          "type": "agent.config.apply.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to apply agent config: Agent not found: rp5l-absent",
+              "id": "<activity:config-empty>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "config-empty"
+          },
+          "type": "agent.config.apply.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "config": {
+            "modelId": null,
+            "thinkingOptionId": null
+          },
+          "requestId": "config-clear",
+          "type": "agent.config.apply.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to apply agent config: Agent not found: rp5l-absent",
+              "id": "<activity:config-clear>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "accepted": false,
+            "agentId": "rp5l-absent",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "config-clear"
+          },
+          "type": "agent.config.apply.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "refresh",
+          "type": "refresh_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_after": [
+        {
+          "message": {
+            "payload": {
+              "content": "Failed to refresh agent: Agent not found: rp5l-absent",
+              "id": "<activity:refresh>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "agent_refresh_failed",
+            "error": "Agent not found: rp5l-absent",
+            "requestId": "refresh",
+            "requestType": "refresh_agent_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "after-edits",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "after-edits"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "archive",
+          "type": "archive_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_after": [
+        {
+          "message": {
+            "payload": {
+              "content": "Error: archiveAgent: agentId must be a UUID",
+              "id": "<activity:archive>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "handler_error",
+            "error": "Request failed: archiveAgent: agentId must be a UUID",
+            "requestId": "archive",
+            "requestType": "archive_agent_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "after-archive",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "after-archive"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "archive-uuid",
+          "type": "archive_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_after": [
+        {
+          "message": {
+            "payload": {
+              "content": "Error: Unknown agent '50500000-0038-4000-8000-000000000001'",
+              "id": "<activity:archive-uuid>",
+              "timestamp": "<utc-ms>",
+              "type": "error"
+            },
+            "type": "activity_log"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "handler_error",
+            "error": "Request failed: Unknown agent '50500000-0038-4000-8000-000000000001'",
+            "requestId": "archive-uuid",
+            "requestType": "archive_agent_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "after-archive-uuid",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "after-archive-uuid"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentIds": [],
+          "requestId": "close-empty",
+          "terminalIds": [],
+          "type": "close_items_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agents": [],
+            "requestId": "close-empty",
+            "terminals": []
+          },
+          "type": "close_items_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentIds": [
+            "rp5l-absent"
+          ],
+          "requestId": "close-missing",
+          "terminalIds": [],
+          "type": "close_items_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agents": [],
+            "requestId": "close-missing",
+            "terminals": []
+          },
+          "type": "close_items_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentIds": [
+            "50500000-0038-4000-8000-000000000001"
+          ],
+          "requestId": "close-uuid",
+          "terminalIds": [],
+          "type": "close_items_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agents": [],
+            "requestId": "close-uuid",
+            "terminals": []
+          },
+          "type": "close_items_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "delete",
+          "type": "delete_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "requestId": "delete"
+          },
+          "type": "agent_deleted"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "delete-repeat",
+          "type": "delete_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "rp5l-absent",
+            "requestId": "delete-repeat"
+          },
+          "type": "agent_deleted"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "delete-uuid",
+          "type": "delete_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agentId": "50500000-0038-4000-8000-000000000001",
+            "requestId": "delete-uuid"
+          },
+          "type": "agent_deleted"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "50500000-0038-4000-8000-000000000001",
+          "requestId": "after-delete-uuid",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "after-delete-uuid"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "after-delete",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "after-delete"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 50,
+  "source": "isolated-upstream-node-v0.21.0"
+}

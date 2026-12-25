@@ -1,0 +1,2361 @@
+{
+  "complete": true,
+  "label_disk": {
+    "absent": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-conflict": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "after-delete": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-release": {
+      "assignments": {
+        "A1": [
+          "Stable"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "after-rename": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "archived": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "blank": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "collision": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "colored": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "violet",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "create": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "delete": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "delete-again": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "empty-name": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "end": {
+      "assignments": {
+        "A1": [
+          "Stable"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "existing": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "join": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "leave": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "noop": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "recolor": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "violet",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "rename": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "repeat": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    },
+    "seed": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "unknown": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "In Progress"
+        ],
+        "A2": [
+          "Ship It"
+        ],
+        "AR": [
+          "In Progress"
+        ],
+        "BG": [
+          "In Progress"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "pink",
+          "name": "In Progress"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        },
+        {
+          "color": "orange",
+          "name": "Ship It"
+        }
+      ]
+    }
+  },
+  "label_seed": {
+    "initial": {
+      "assignments": {
+        "A1": [
+          "Stable",
+          "Needs Review"
+        ],
+        "AR": [
+          "Needs Review"
+        ],
+        "BG": [
+          "Needs Review"
+        ]
+      },
+      "catalog": [
+        {
+          "color": "sky",
+          "name": "Needs Review"
+        },
+        {
+          "color": "emerald",
+          "name": "Stable"
+        }
+      ]
+    },
+    "registry": {
+      "agent_count": 0,
+      "archived": [
+        "AR"
+      ],
+      "background": [
+        "BG"
+      ],
+      "project_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "server_id": "srv_rp5l00000030",
+      "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+      "workspace_projects": {
+        "A1": "A",
+        "A2": "A",
+        "AR": "A",
+        "B1": "B",
+        "BG": "B"
+      }
+    }
+  },
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "instance-20261129-0114",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_rp5l00000030",
+            "sourceId": "owner",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "seed",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "sky",
+                "name": "Needs Review"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              }
+            ],
+            "requestId": "seed",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "  nEeDs   REVIEW ",
+          "requestId": "count-seed",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 3,
+            "requestId": "count-seed"
+          },
+          "type": "workspace.label.delete.inspect.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Missing",
+          "requestId": "count-absent",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 0,
+            "requestId": "count-absent"
+          },
+          "type": "workspace.label.delete.inspect.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "   ",
+          "requestId": "count-blank",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "label_name_empty",
+            "error": "Label name cannot be empty",
+            "requestId": "count-blank",
+            "requestType": "workspace.label.delete.inspect.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "current",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "current",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "stale",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "rp5l-foreign"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "sky",
+                "name": "Needs Review"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              }
+            ],
+            "requestId": "stale",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "future",
+          "sync": {
+            "afterSeq": 1,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "sky",
+                "name": "Needs Review"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              }
+            ],
+            "requestId": "future",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "subscribe",
+          "subscribe": {
+            "subscriptionId": "rp5l-labels"
+          },
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "subscribe",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": " needs  review "
+          },
+          "requestId": "existing",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "label": {
+              "color": "sky",
+              "name": "Needs Review"
+            },
+            "requestId": "existing",
+            "workspaceLabels": [
+              "Stable",
+              "Needs Review"
+            ]
+          },
+          "type": "workspace.label.assignment.set.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "needs review"
+          },
+          "requestId": "join",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "label": {
+              "color": "sky",
+              "name": "Needs Review"
+            },
+            "requestId": "join",
+            "workspaceLabels": [
+              "Needs Review"
+            ]
+          },
+          "type": "workspace.label.assignment.set.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Needs Review",
+          "requestId": "count-joined",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 4,
+            "requestId": "count-joined"
+          },
+          "type": "workspace.label.delete.inspect.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": false,
+          "label": {
+            "color": "sky",
+            "name": "Needs Review"
+          },
+          "requestId": "leave",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "label": {
+              "color": "sky",
+              "name": "Needs Review"
+            },
+            "requestId": "leave",
+            "workspaceLabels": []
+          },
+          "type": "workspace.label.assignment.set.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "Needs Review"
+          },
+          "requestId": "archived",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "AR"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "workspace_not_found",
+            "error": "Workspace not found",
+            "requestId": "archived",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "Needs Review"
+          },
+          "requestId": "absent",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "workspace_not_found",
+            "error": "Workspace not found",
+            "requestId": "absent",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "  "
+          },
+          "requestId": "blank",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "B1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "label_name_empty",
+            "error": "Label name cannot be empty",
+            "requestId": "blank",
+            "requestType": "workspace.label.assignment.set.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "assignments-only",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "assignments-only",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 0,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "orange",
+            "name": "  Ship   It "
+          },
+          "requestId": "create",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "generation": "<generation:1>",
+              "kind": "upsert",
+              "label": {
+                "color": "orange",
+                "name": "Ship It"
+              },
+              "seq": 1
+            },
+            "type": "workspace.label.update"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "label": {
+              "color": "orange",
+              "name": "Ship It"
+            },
+            "requestId": "create",
+            "workspaceLabels": [
+              "Ship It"
+            ]
+          },
+          "type": "workspace.label.assignment.set.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "assigned": true,
+          "label": {
+            "color": "red",
+            "name": "ship it"
+          },
+          "requestId": "repeat",
+          "type": "workspace.label.assignment.set.request",
+          "workspaceId": "A2"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "label": {
+              "color": "orange",
+              "name": "Ship It"
+            },
+            "requestId": "repeat",
+            "workspaceLabels": [
+              "Ship It"
+            ]
+          },
+          "type": "workspace.label.assignment.set.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "created",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "orange",
+                "name": "Ship It"
+              }
+            ],
+            "requestId": "created",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 1,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "red",
+          "name": "Needs Review",
+          "newName": " STABLE ",
+          "requestId": "collision",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "label_name_taken",
+            "error": "A label with that name already exists",
+            "requestId": "collision",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after-conflict",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "sky",
+                "name": "Needs Review"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              },
+              {
+                "color": "orange",
+                "name": "Ship It"
+              }
+            ],
+            "requestId": "after-conflict",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 1,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "violet",
+          "name": "Needs Review",
+          "requestId": "recolor",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "generation": "<generation:1>",
+              "kind": "upsert",
+              "label": {
+                "color": "violet",
+                "name": "Needs Review"
+              },
+              "seq": 2
+            },
+            "type": "workspace.label.update"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 0,
+            "label": {
+              "color": "violet",
+              "name": "Needs Review"
+            },
+            "requestId": "recolor"
+          },
+          "type": "workspace.label.update.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "colored",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "violet",
+                "name": "Needs Review"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              },
+              {
+                "color": "orange",
+                "name": "Ship It"
+              }
+            ],
+            "requestId": "colored",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 2,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "pink",
+          "name": " NEEDS review ",
+          "newName": "  In  Progress ",
+          "requestId": "rename",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "generation": "<generation:1>",
+              "kind": "upsert",
+              "label": {
+                "color": "pink",
+                "name": "In Progress"
+              },
+              "previousName": "Needs Review",
+              "seq": 3
+            },
+            "type": "workspace.label.update"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 3,
+            "label": {
+              "color": "pink",
+              "name": "In Progress"
+            },
+            "requestId": "rename"
+          },
+          "type": "workspace.label.update.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "pink",
+          "name": "In Progress",
+          "requestId": "noop",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 0,
+            "label": {
+              "color": "pink",
+              "name": "In Progress"
+            },
+            "requestId": "noop"
+          },
+          "type": "workspace.label.update.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "color": "red",
+          "name": "Missing",
+          "requestId": "unknown",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "label_not_found",
+            "error": "Label not found",
+            "requestId": "unknown",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "In Progress",
+          "newName": "  ",
+          "requestId": "empty-name",
+          "type": "workspace.label.update.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "label_name_empty",
+            "error": "Label name cannot be empty",
+            "requestId": "empty-name",
+            "requestType": "workspace.label.update.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Needs Review",
+          "requestId": "count-old",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 0,
+            "requestId": "count-old"
+          },
+          "type": "workspace.label.delete.inspect.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "in progress",
+          "requestId": "count-new",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 3,
+            "requestId": "count-new"
+          },
+          "type": "workspace.label.delete.inspect.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "renamed",
+          "sync": {
+            "afterSeq": 1,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "pink",
+                "name": "In Progress"
+              }
+            ],
+            "requestId": "renamed",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 3,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "rename-only",
+          "sync": {
+            "afterSeq": 2,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "pink",
+                "name": "In Progress"
+              }
+            ],
+            "requestId": "rename-only",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 3,
+              "mode": "changes",
+              "removals": [
+                {
+                  "name": "Needs Review",
+                  "seq": 3
+                }
+              ]
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after-rename",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "pink",
+                "name": "In Progress"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              },
+              {
+                "color": "orange",
+                "name": "Ship It"
+              }
+            ],
+            "requestId": "after-rename",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 3,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": " SHIP it ",
+          "requestId": "delete",
+          "type": "workspace.label.delete.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "generation": "<generation:1>",
+              "kind": "remove",
+              "name": "Ship It",
+              "seq": 4
+            },
+            "type": "workspace.label.update"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 1,
+            "requestId": "delete"
+          },
+          "type": "workspace.label.delete.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "Ship It",
+          "requestId": "delete-again",
+          "type": "workspace.label.delete.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 0,
+            "requestId": "delete-again"
+          },
+          "type": "workspace.label.delete.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "from-create",
+          "sync": {
+            "afterSeq": 1,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "pink",
+                "name": "In Progress"
+              }
+            ],
+            "requestId": "from-create",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 4,
+              "mode": "changes",
+              "removals": [
+                {
+                  "name": "Ship It",
+                  "seq": 4
+                }
+              ]
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "from-seed",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "pink",
+                "name": "In Progress"
+              }
+            ],
+            "requestId": "from-seed",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 4,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after-delete",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "pink",
+                "name": "In Progress"
+              },
+              {
+                "color": "emerald",
+                "name": "Stable"
+              }
+            ],
+            "requestId": "after-delete",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 4,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "release",
+          "subscriptionId": "rp5l-labels",
+          "type": "subscription.release.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "release",
+            "subscriptionId": "rp5l-labels"
+          },
+          "type": "subscription.release.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "release-again",
+          "subscriptionId": "rp5l-labels",
+          "type": "subscription.release.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "release-again",
+            "subscriptionId": "rp5l-labels"
+          },
+          "type": "subscription.release.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "In Progress",
+          "requestId": "after-release",
+          "type": "workspace.label.delete.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 3,
+            "requestId": "after-release"
+          },
+          "type": "workspace.label.delete.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "name": "In Progress",
+          "requestId": "count-deleted",
+          "type": "workspace.label.delete.inspect.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "affectedWorkspaceCount": 0,
+            "requestId": "count-deleted"
+          },
+          "type": "workspace.label.delete.inspect.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "end",
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [
+              {
+                "color": "emerald",
+                "name": "Stable"
+              }
+            ],
+            "requestId": "end",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 5,
+              "mode": "snapshot",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "end-changes",
+          "sync": {
+            "afterSeq": 0,
+            "generation": "<generation:1>"
+          },
+          "type": "workspace.label.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "labels": [],
+            "requestId": "end-changes",
+            "sync": {
+              "generation": "<generation:1>",
+              "headSeq": 5,
+              "mode": "changes",
+              "removals": []
+            }
+          },
+          "type": "workspace.label.list.response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 43,
+  "source": "isolated-upstream-node-v0.21.0"
+}

@@ -1,0 +1,152 @@
+[
+  {
+    "message": {
+      "requestId": "legacy",
+      "type": "provider.usage.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "default",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "forceRefresh": false,
+      "requestId": "no-refresh",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "reportIds": [],
+      "requestId": "no-ids",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "reportIds": [
+        "rp5l-report"
+      ],
+      "requestId": "report",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "reportIds": [
+        "rp5l-other"
+      ],
+      "requestId": "report-other",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "reportIds": [
+        ""
+      ],
+      "requestId": "report-blank",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "reportIds": [
+        "rp5l-report",
+        "rp5l-report"
+      ],
+      "requestId": "duplicates",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "forceRefresh": false,
+      "reportIds": [
+        "rp5l-report",
+        "rp5l-other"
+      ],
+      "requestId": "mixed",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "agentId": "rp5l-absent",
+      "requestId": "agent",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "agentId": "rp5l-other",
+      "requestId": "agent-other",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "agentId": "",
+      "requestId": "agent-blank",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "agentId": "rp5l-absent",
+      "forceRefresh": false,
+      "requestId": "agent-no-refresh",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "agentId": "rp5l-absent",
+      "reportIds": [
+        "rp5l-report"
+      ],
+      "requestId": "conflict",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "agentId": "",
+      "reportIds": [],
+      "requestId": "conflict-empty",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "after",
+      "type": "usage.list_reports.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "legacy-after",
+      "type": "provider.usage.list.request"
+    },
+    "type": "session"
+  }
+]

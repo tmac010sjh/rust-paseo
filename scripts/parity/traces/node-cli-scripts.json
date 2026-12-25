@@ -1,0 +1,1359 @@
+{
+  "node_controls": {
+    "home": 26,
+    "host": 26
+  },
+  "records": [
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-default",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-blank-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-absent-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project/rp5l-absent",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-parent",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/A",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-child",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/A/A1/child",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-background-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/B/BG",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-archived-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/A/AR",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-configured-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-normalized",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-empty-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-blank-id",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-blank-id-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-repeat-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-last-blank",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-configured-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-empty-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-background-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "BG"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-archived-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "AR"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-absent-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "rp5l-absent"
+        }
+      ],
+      "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+      "outcome": "id_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-id-cwd",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-cwd-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:home-absent-id-cwd",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "rp5l-absent"
+        }
+      ],
+      "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+      "outcome": "id_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:home-repeat-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:script.ls:home-missing-cwd",
+      "inbound": [],
+      "message": "option '--cwd <path>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:script.ls:home-missing-id",
+      "inbound": [],
+      "message": "option '--workspace <workspace-id>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-default",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-blank-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-absent-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project/rp5l-absent",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-parent",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/A",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-child",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/A/A1/child",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-background-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/B/BG",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-archived-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/registry/A/AR",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-configured-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-normalized",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-empty-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": "WORKSPACE_NOT_FOUND",
+      "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-blank-id",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        }
+      ],
+      "message": "No Paseo workspace found for <root>/project",
+      "outcome": "directory_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-blank-id-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-repeat-cwd",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-last-blank",
+      "inbound": [
+        {
+          "page": {
+            "limit": 200
+          },
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "project_id"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-configured-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-empty-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-background-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "BG"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-archived-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "AR"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-absent-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "rp5l-absent"
+        }
+      ],
+      "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+      "outcome": "id_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-id-cwd",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A1"
+        }
+      ],
+      "outcome": "configured",
+      "output": [
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task2",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": 43210,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task2",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "service"
+        },
+        {
+          "exitCode": null,
+          "health": null,
+          "hostname": "task10",
+          "lifecycle": "stopped",
+          "localProxyUrl": null,
+          "port": null,
+          "proxyUrl": null,
+          "publicProxyUrl": null,
+          "scriptName": "task10",
+          "terminalId": null,
+          "tunnel": null,
+          "type": "script"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-cwd-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:script.ls:host-absent-id-cwd",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "rp5l-absent"
+        }
+      ],
+      "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+      "outcome": "id_missing"
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:script.ls:host-repeat-id",
+      "inbound": [
+        {
+          "type": "workspace.script.list.request",
+          "workspaceId": "A2"
+        }
+      ],
+      "outcome": "empty_list",
+      "output": []
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:script.ls:host-missing-cwd",
+      "inbound": [],
+      "message": "option '--cwd <path>' argument missing",
+      "outcome": "argument_error"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "cli-case:script.ls:host-missing-id",
+      "inbound": [],
+      "message": "option '--workspace <workspace-id>' argument missing",
+      "outcome": "argument_error"
+    }
+  ],
+  "schema_version": 1,
+  "seed": {
+    "config": "A1",
+    "config_sha256": "c5f85374efd10da69406609767b9d01b84da564b5c7d5e3563c603003d22d515",
+    "registry": {
+      "agent_count": 0,
+      "archived": [
+        "AR"
+      ],
+      "background": [
+        "BG"
+      ],
+      "project_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "server_id": "srv_rp5l00000030",
+      "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+      "workspace_projects": {
+        "A1": "A",
+        "A2": "A",
+        "AR": "A",
+        "B1": "B",
+        "BG": "B"
+      }
+    }
+  },
+  "source": {
+    "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "node",
+    "vector_sha256": "901ab6b7c604aa9b0991bef786abf880501b4a75aeb59d0de5b8209a10453ea0"
+  }
+}

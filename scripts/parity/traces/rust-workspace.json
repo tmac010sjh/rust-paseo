@@ -1,0 +1,1505 @@
+{
+  "binary_sha256": "d38bc3ca47fa8b72f8f688a1c5ecc9b06f06f99ad307553cb458dfcca2940ca6",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_rp5l00000030",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "P",
+          "type": "project.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "projects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              },
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKey": "host:srv_rp5l00000030:<registry>/B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B"
+              },
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKey": "host:srv_rp5l00000030:<registry>/A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A"
+              }
+            ],
+            "requestId": "P"
+          },
+          "type": "project.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "D",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "B1",
+                "lastUserMessageAt": null,
+                "name": "Birch",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Birch",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/B1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 3
+            },
+            "requestId": "D",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "limit": 2
+          },
+          "requestId": "DH",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "B1",
+                "lastUserMessageAt": null,
+                "name": "Birch",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Birch",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/B1",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": true,
+              "nextCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzIyNTYyMDAwMCwiaWQiOiJCMSJ9",
+              "prevCursor": null,
+              "totalCount": 3
+            },
+            "requestId": "DH",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "cursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzIyNTYyMDAwMCwiaWQiOiJCMSJ9",
+            "limit": 2
+          },
+          "requestId": "DT",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzIyNTYyMDAwMCwiaWQiOiJCMSJ9",
+              "totalCount": 3
+            },
+            "requestId": "DT",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "F",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "B1",
+                "lastUserMessageAt": null,
+                "name": "Birch",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Birch",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/B1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 3
+            },
+            "requestId": "F",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "limit": 2
+          },
+          "requestId": "H",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "B1",
+                "lastUserMessageAt": null,
+                "name": "Birch",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Birch",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/B1",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": true,
+              "nextCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJpcmNoIn0sImlkIjoiQjEifQ",
+              "prevCursor": null,
+              "totalCount": 3
+            },
+            "requestId": "H",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "cursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJpcmNoIn0sImlkIjoiQjEifQ",
+            "limit": 2
+          },
+          "requestId": "T",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJpcmNoIn0sImlkIjoiQjEifQ",
+              "totalCount": 3
+            },
+            "requestId": "T",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "includeBackground": true,
+          "requestId": "G",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "B1",
+                "lastUserMessageAt": null,
+                "name": "Birch",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Birch",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/B1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": true,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "BG",
+                "lastUserMessageAt": null,
+                "name": "Nimbus",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Nimbus",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/BG",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 4
+            },
+            "requestId": "G",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "includeBackground": true
+          },
+          "requestId": "GF",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "B1",
+                "lastUserMessageAt": null,
+                "name": "Birch",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Birch",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/B1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": true,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "BG",
+                "lastUserMessageAt": null,
+                "name": "Nimbus",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project B",
+                "projectId": "B",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/B",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Nimbus",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/B/BG",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 4
+            },
+            "requestId": "GF",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "projectId": "A"
+          },
+          "requestId": "A",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A1",
+                "lastUserMessageAt": null,
+                "name": "Alpine",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Alpine",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A1",
+                "workspaceKind": "directory"
+              },
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 2
+            },
+            "requestId": "A",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "projectId": "C"
+          },
+          "requestId": "C",
+          "sort": [
+            {
+              "direction": "asc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 0
+            },
+            "requestId": "C",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "query": " ZePhYr "
+          },
+          "requestId": "Q",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "emptyProjects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project C",
+                "projectId": "C",
+                "projectKey": "host:srv_rp5l00000030:<registry>/C",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/C"
+              }
+            ],
+            "entries": [
+              {
+                "activityAt": null,
+                "archivingAt": null,
+                "background": false,
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "heartbeatCount": 0,
+                "id": "A2",
+                "lastUserMessageAt": null,
+                "name": "Zephyr",
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "Project A",
+                "projectId": "A",
+                "projectKind": "non_git",
+                "projectRootPath": "<registry>/A",
+                "scripts": [],
+                "status": "done",
+                "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+                "title": "Zephyr",
+                "waitingOn": 0,
+                "workspaceDirectory": "<registry>/A/A2",
+                "workspaceKind": "directory"
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 1
+            },
+            "requestId": "Q",
+            "subscriptionId": null
+          },
+          "type": "fetch_workspaces_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "cursor": "rp5l-invalid",
+            "limit": 2
+          },
+          "requestId": "I",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "invalid_cursor",
+            "error": "Invalid fetch_workspaces cursor",
+            "requestId": "I",
+            "requestType": "fetch_workspaces_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "cursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJpcmNoIn0sImlkIjoiQjEifQ",
+            "limit": 2
+          },
+          "requestId": "S",
+          "sort": [
+            {
+              "direction": "desc",
+              "key": "name"
+            }
+          ],
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "invalid_cursor",
+            "error": "fetch_workspaces cursor does not match current sort",
+            "requestId": "S",
+            "requestType": "fetch_workspaces_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "query": " ZePhYr "
+          },
+          "page": {
+            "cursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzIyNTYyMDAwMCwiaWQiOiJCMSJ9",
+            "limit": 2
+          },
+          "requestId": "J",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "invalid_cursor",
+            "error": "fetch_workspaces cursor does not match current sort",
+            "requestId": "J",
+            "requestType": "fetch_workspaces_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "page": {
+            "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjcyMjU2MjAwMDB9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MyJ9",
+            "limit": 2
+          },
+          "requestId": "X",
+          "type": "fetch_workspaces_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "invalid_cursor",
+            "error": "Invalid fetch_workspaces cursor",
+            "requestId": "X",
+            "requestType": "fetch_workspaces_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "L",
+          "type": "fetch_workspace_request",
+          "workspaceId": "A1"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "L",
+            "workspace": {
+              "activityAt": null,
+              "archivingAt": null,
+              "background": false,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "heartbeatCount": 0,
+              "id": "A1",
+              "lastUserMessageAt": null,
+              "name": "Alpine",
+              "projectCustomIconRevision": null,
+              "projectCustomName": null,
+              "projectDisplayName": "Project A",
+              "projectId": "A",
+              "projectKind": "non_git",
+              "projectRootPath": "<registry>/A",
+              "scripts": [],
+              "status": "done",
+              "statusEnteredAt": "2026-01-01T00:00:00.000Z",
+              "title": "Alpine",
+              "waitingOn": 0,
+              "workspaceDirectory": "<registry>/A/A1",
+              "workspaceKind": "directory"
+            }
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "LA",
+          "type": "fetch_workspace_request",
+          "workspaceId": "AR"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "LA",
+            "workspace": null
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "LX",
+          "type": "fetch_workspace_request",
+          "workspaceId": "absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "LX",
+            "workspace": null
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "limit": 5,
+          "requestId": "R",
+          "type": "workspace.archive.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "hasMore": false,
+            "requestId": "R",
+            "workspaces": [
+              {
+                "agents": [],
+                "archivedAt": "2026-01-01T00:00:50.000Z",
+                "branch": null,
+                "name": "Retired",
+                "projectId": "A",
+                "projectName": "Project A",
+                "workspaceId": "AR"
+              }
+            ]
+          },
+          "type": "workspace.archive.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "limit": 5,
+          "requestId": "RI",
+          "type": "workspace.archive.list.request",
+          "workspaceId": "AR"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "hasMore": false,
+            "requestId": "RI",
+            "workspaces": [
+              {
+                "agents": [],
+                "archivedAt": "2026-01-01T00:00:50.000Z",
+                "branch": null,
+                "name": "Retired",
+                "projectId": "A",
+                "projectName": "Project A",
+                "workspaceId": "AR"
+              }
+            ]
+          },
+          "type": "workspace.archive.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "limit": 5,
+          "requestId": "RX",
+          "type": "workspace.archive.list.request",
+          "workspaceId": "absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "hasMore": false,
+            "requestId": "RX",
+            "workspaces": []
+          },
+          "type": "workspace.archive.list.response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 22,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "c03d18faa7c81f1f4790c1f0b94f1267a01640a2",
+  "workspace_seed": {
+    "agent_count": 0,
+    "archived": [
+      "AR"
+    ],
+    "background": [
+      "BG"
+    ],
+    "project_ids": [
+      "A",
+      "B",
+      "C"
+    ],
+    "server_id": "srv_rp5l00000030",
+    "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+    "workspace_projects": {
+      "A1": "A",
+      "A2": "A",
+      "AR": "A",
+      "B1": "B",
+      "BG": "B"
+    }
+  }
+}

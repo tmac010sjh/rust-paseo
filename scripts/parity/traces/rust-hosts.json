@@ -1,0 +1,254 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "host_vector": "7c21926743f643652d749aac3b5ece1012c9e03749597a944f3d08a26d952b65",
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<self-server>",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "default",
+          "type": "hosts.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "directory": {
+              "hosts": [],
+              "self": {
+                "label": "<local-hostname>",
+                "serverId": "<self-server>"
+              }
+            },
+            "requestId": "default"
+          },
+          "type": "hosts.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "observe": false,
+          "requestId": "off",
+          "type": "hosts.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "directory": {
+              "hosts": [],
+              "self": {
+                "label": "<local-hostname>",
+                "serverId": "<self-server>"
+              }
+            },
+            "requestId": "off"
+          },
+          "type": "hosts.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "observe": true,
+          "requestId": "on",
+          "type": "hosts.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Host directory observation subscriptions are not integrated yet",
+            "requestId": "on",
+            "requestType": "hosts.list.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "observe": true,
+          "requestId": "again",
+          "type": "hosts.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Host directory observation subscriptions are not integrated yet",
+            "requestId": "again",
+            "requestType": "hosts.list.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "observe": false,
+          "requestId": "after-off",
+          "type": "hosts.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "directory": {
+              "hosts": [],
+              "self": {
+                "label": "<local-hostname>",
+                "serverId": "<self-server>"
+              }
+            },
+            "requestId": "after-off"
+          },
+          "type": "hosts.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "after",
+          "type": "hosts.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "directory": {
+              "hosts": [],
+              "self": {
+                "label": "<local-hostname>",
+                "serverId": "<self-server>"
+              }
+            },
+            "requestId": "after"
+          },
+          "type": "hosts.list.response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 6,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "22566e8f4059753ab0e4dd99c2cd50b5d3691570"
+}

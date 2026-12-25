@@ -1,0 +1,485 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<server:1>",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "project-list-empty",
+          "type": "project.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "projects": [],
+            "requestId": "project-list-empty"
+          },
+          "type": "project.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "<project>",
+          "requestId": "project-add",
+          "type": "project.add.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "errorCode": null,
+            "project": {
+              "projectCustomIconRevision": null,
+              "projectCustomName": null,
+              "projectDisplayName": "project",
+              "projectId": "prj_<hex32:1>",
+              "projectKey": "<project>",
+              "projectKind": "non_git",
+              "projectRootPath": "<project>"
+            },
+            "requestId": "project-add"
+          },
+          "type": "project.add.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "project-list-added",
+          "type": "project.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "projects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "project",
+                "projectId": "prj_<hex32:1>",
+                "projectKey": "<project>",
+                "projectKind": "non_git",
+                "projectRootPath": "<project>"
+              }
+            ],
+            "requestId": "project-list-added"
+          },
+          "type": "project.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "repoRoot": "<project>",
+          "requestId": "project-read-empty",
+          "type": "read_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "config": null,
+            "ok": true,
+            "repoRoot": "<project>",
+            "requestId": "project-read-empty",
+            "revision": null
+          },
+          "type": "read_project_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {},
+          "expectedRevision": null,
+          "repoRoot": "<project>",
+          "requestId": "project-write-new",
+          "type": "write_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "project-write-new",
+            "requestType": "write_project_config_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "repoRoot": "<project>",
+          "requestId": "project-read-saved",
+          "type": "read_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "config": null,
+            "ok": true,
+            "repoRoot": "<project>",
+            "requestId": "project-read-saved",
+            "revision": null
+          },
+          "type": "read_project_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {
+            "worktree": {}
+          },
+          "expectedRevision": null,
+          "repoRoot": "<project>",
+          "requestId": "project-conflict-null",
+          "type": "write_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "project-conflict-null",
+            "requestType": "write_project_config_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {
+            "worktree": {}
+          },
+          "expectedRevision": {
+            "mtimeMs": 0,
+            "size": 3
+          },
+          "repoRoot": "<project>",
+          "requestId": "project-conflict-stale",
+          "type": "write_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "project-conflict-stale",
+            "requestType": "write_project_config_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "repoRoot": "<project>",
+          "requestId": "project-read-retained",
+          "type": "read_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "config": null,
+            "ok": true,
+            "repoRoot": "<project>",
+            "requestId": "project-read-retained",
+            "revision": null
+          },
+          "type": "read_project_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<server:1>",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "project-list-restarted",
+          "type": "project.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "projects": [
+              {
+                "projectCustomIconRevision": null,
+                "projectCustomName": null,
+                "projectDisplayName": "project",
+                "projectId": "prj_<hex32:1>",
+                "projectKey": "<project>",
+                "projectKind": "non_git",
+                "projectRootPath": "<project>"
+              }
+            ],
+            "requestId": "project-list-restarted"
+          },
+          "type": "project.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "repoRoot": "<project>",
+          "requestId": "project-read-restarted",
+          "type": "read_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "file_after": null,
+      "message": {
+        "message": {
+          "payload": {
+            "config": null,
+            "ok": true,
+            "repoRoot": "<project>",
+            "requestId": "project-read-restarted",
+            "revision": null
+          },
+          "type": "read_project_config_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "restart_before": "project-list-restarted",
+  "rpc_requests": 11,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "0de723e7dd12f456e62bf960528de3b09618eeba"
+}

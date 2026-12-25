@@ -1,0 +1,8 @@
+[
+  {"type":"session","message":{"type":"hosts.list.request","requestId":"default"}},
+  {"type":"session","message":{"type":"hosts.list.request","requestId":"off","observe":false}},
+  {"type":"session","message":{"type":"hosts.list.request","requestId":"on","observe":true}},
+  {"type":"session","message":{"type":"hosts.list.request","requestId":"again","observe":true}},
+  {"type":"session","message":{"type":"hosts.list.request","requestId":"after-off","observe":false}},
+  {"type":"session","message":{"type":"hosts.list.request","requestId":"after"}}
+]

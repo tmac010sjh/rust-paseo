@@ -1,0 +1,874 @@
+{
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "capabilities": {
+          "owned_subscriptions": true
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "<local-hostname>",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<self-server>",
+            "sourceId": "<local-source>",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-list-all",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-list-all",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "owned-list-cwd",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "owned-list-cwd",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "owned-list-blank",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-list-blank",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "owned-list-missing",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "rp5l-absent",
+            "requestId": "owned-list-missing",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-list-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-list-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "owned-list-cwd-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "owned-list-cwd-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "owned-list-blank-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-list-blank-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "owned-list-missing-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "rp5l-absent",
+            "requestId": "owned-list-missing-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-capture-default",
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "owned-capture-default",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-capture-ansi",
+          "stripAnsi": false,
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "owned-capture-ansi",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "end": 2,
+          "requestId": "owned-capture-range",
+          "start": 0,
+          "stripAnsi": true,
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "owned-capture-range",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-capture-tail",
+          "start": -2,
+          "stripAnsi": false,
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "owned-capture-tail",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-stream-default",
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "owned-stream-default",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-stream-live",
+          "restore": {
+            "mode": "live"
+          },
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "owned-stream-live",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-stream-visible",
+          "restore": {
+            "mode": "visible-snapshot",
+            "size": {
+              "cols": 80,
+              "rows": 24
+            }
+          },
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "owned-stream-visible",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-stream-full",
+          "restore": {
+            "mode": "full-snapshot",
+            "scrollbackLines": 20
+          },
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "owned-stream-full",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-watch-all",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-watch-all",
+            "subscriptionId": "<terminal-subscription:watch-all>",
+            "terminals": []
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "owned-watch-cwd",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "owned-watch-cwd",
+            "subscriptionId": "<terminal-subscription:watch-cwd>",
+            "terminals": []
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "owned-watch-blank",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "",
+            "requestId": "owned-watch-blank",
+            "subscriptionId": "<terminal-subscription:watch-blank>",
+            "terminals": []
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "owned-watch-missing",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "rp5l-absent",
+            "requestId": "owned-watch-missing",
+            "subscriptionId": "<terminal-subscription:watch-missing>",
+            "terminals": []
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-watch-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-watch-workspace",
+            "subscriptionId": "<terminal-subscription:watch-workspace>",
+            "terminals": [],
+            "workspaceId": "rp5l-workspace"
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "owned-watch-cwd-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "owned-watch-cwd-workspace",
+            "subscriptionId": "<terminal-subscription:watch-cwd-workspace>",
+            "terminals": [],
+            "workspaceId": "rp5l-workspace"
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "owned-watch-blank-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "",
+            "requestId": "owned-watch-blank-workspace",
+            "subscriptionId": "<terminal-subscription:watch-blank-workspace>",
+            "terminals": [],
+            "workspaceId": "rp5l-workspace"
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "owned-watch-missing-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "rp5l-absent",
+            "requestId": "owned-watch-missing-workspace",
+            "subscriptionId": "<terminal-subscription:watch-missing-workspace>",
+            "terminals": [],
+            "workspaceId": "rp5l-workspace"
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "owned-list-after",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "owned-list-after",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 25,
+  "source": "isolated-upstream-node-v0.21.0",
+  "terminal_owned_vector": "f2f83d13af436fb0aa1f587d5e37d868fb100e770ef1e3665a86d03945bc1d14"
+}

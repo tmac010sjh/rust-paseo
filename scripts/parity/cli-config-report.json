@@ -1,0 +1,2974 @@
+{
+  "argv_prefix": [
+    "--json",
+    "--home",
+    "<home>",
+    "daemon",
+    "config"
+  ],
+  "items": [
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "empty",
+      "id": "cli-case:daemon.config.get:empty",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:empty",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:empty",
+        "outcome": "read",
+        "output": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {}
+        }
+      },
+      "variant": "empty"
+    },
+    {
+      "args": [
+        "daemon.autoArchiveAfterMerge"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "empty",
+      "id": "cli-case:daemon.config.get:empty-field",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:empty-field",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:empty-field",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.autoArchiveAfterMerge",
+          "set": false,
+          "source": "configured"
+        }
+      },
+      "variant": "empty-field"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.get:root",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:root",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:root",
+        "outcome": "read",
+        "output": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "root"
+    },
+    {
+      "args": [
+        "daemon.git.maxProcessConcurrency"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "bom",
+      "id": "cli-case:daemon.config.get:bom",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:bom",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:bom",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.git.maxProcessConcurrency",
+          "set": true,
+          "source": "configured",
+          "value": 3
+        }
+      },
+      "variant": "bom"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "legacy",
+      "id": "cli-case:daemon.config.get:legacy-root",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:legacy-root",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:legacy-root",
+        "outcome": "read",
+        "output": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "hostnames": [
+                "test.invalid"
+              ],
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "legacy-root"
+    },
+    {
+      "args": [
+        "daemon.allowedHosts"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "legacy",
+      "id": "cli-case:daemon.config.get:alias",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:alias",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:alias",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.allowedHosts",
+          "set": false,
+          "source": "configured"
+        }
+      },
+      "variant": "alias"
+    },
+    {
+      "args": [
+        "daemon.hostnames"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "legacy",
+      "id": "cli-case:daemon.config.get:canonical",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:canonical",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:canonical",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.hostnames",
+          "set": true,
+          "source": "configured",
+          "value": [
+            "test.invalid"
+          ]
+        }
+      },
+      "variant": "canonical"
+    },
+    {
+      "args": [
+        "daemon.autoArchiveAfterMerge"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.get:boolean",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:boolean",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:boolean",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.autoArchiveAfterMerge",
+          "set": true,
+          "source": "configured",
+          "value": false
+        }
+      },
+      "variant": "boolean"
+    },
+    {
+      "args": [
+        "daemon.git.maxProcessConcurrency"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.get:integer",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:integer",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:integer",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.git.maxProcessConcurrency",
+          "set": true,
+          "source": "configured",
+          "value": 3
+        }
+      },
+      "variant": "integer"
+    },
+    {
+      "args": [
+        "daemon.tools.groups.orchestration"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.get:absent",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:get",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:absent",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:absent",
+        "outcome": "read",
+        "output": {
+          "path": "daemon.tools.groups.orchestration",
+          "set": false,
+          "source": "configured"
+        }
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [
+        "daemon.autoArchiveAfterMerge",
+        "true"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:boolean",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:boolean",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:boolean",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": true,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": true,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "boolean"
+    },
+    {
+      "args": [
+        "daemon.git.maxProcessConcurrency",
+        "7"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:integer",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:integer",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:integer",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 7
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 7
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "integer"
+    },
+    {
+      "args": [
+        "daemon.appendSystemPrompt",
+        "true",
+        "--string"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:literal",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:literal",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:literal",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "appendSystemPrompt": "true",
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "appendSystemPrompt": "true",
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "literal"
+    },
+    {
+      "args": [
+        "daemon.appendSystemPrompt",
+        "\"true\""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:quoted",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:quoted",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:quoted",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "appendSystemPrompt": "true",
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "appendSystemPrompt": "true",
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "quoted"
+    },
+    {
+      "args": [
+        "daemon.appendSystemPrompt",
+        "sample text"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:text",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:text",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:text",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "appendSystemPrompt": "sample text",
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "appendSystemPrompt": "sample text",
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "text"
+    },
+    {
+      "args": [
+        "daemon.tools.groups.orchestration",
+        "false"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:nested",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:nested",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:nested",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0",
+            "tools": {
+              "groups": {
+                "orchestration": false
+              }
+            }
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0",
+              "tools": {
+                "groups": {
+                  "orchestration": false
+                }
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "nested"
+    },
+    {
+      "args": [
+        "daemon.git",
+        "{\"maxProcessesPerSecond\":5}"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:replace",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:set",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:replace",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:replace",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessesPerSecond": 5
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessesPerSecond": 5
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "replace"
+    },
+    {
+      "args": [
+        "daemon.allowedHosts",
+        "[\"other.invalid\"]"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:alias",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:alias",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:alias",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "other.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "hostnames": [
+                "other.invalid"
+              ],
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "alias"
+    },
+    {
+      "args": [
+        "daemon.allowedHosts",
+        "[\"other.invalid\"]"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "legacy",
+      "id": "cli-case:daemon.config.set:shadowed",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:shadowed",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:shadowed",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "test.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "hostnames": [
+                "test.invalid"
+              ],
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "shadowed"
+    },
+    {
+      "args": [
+        "daemon.autoArchiveAfterMerge",
+        "true",
+        "--string"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:wrong-boolean",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:values",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:wrong-boolean",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:wrong-boolean",
+        "message": "[Config] Invalid config to save:\n  - daemon.autoArchiveAfterMerge: Invalid input: expected boolean, received string",
+        "outcome": "rejected"
+      },
+      "variant": "wrong-boolean"
+    },
+    {
+      "args": [
+        "daemon.appendSystemPrompt",
+        "true"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:wrong-string",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:values",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:wrong-string",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:wrong-string",
+        "message": "[Config] Invalid config to save:\n  - daemon.appendSystemPrompt: Invalid input: expected string, received boolean",
+        "outcome": "rejected"
+      },
+      "variant": "wrong-string"
+    },
+    {
+      "args": [
+        "daemon.git.maxProcessConcurrency",
+        "0"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:zero",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:values",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:zero",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:zero",
+        "message": "[Config] Invalid config to save:\n  - daemon.git.maxProcessConcurrency: Too small: expected number to be >0",
+        "outcome": "rejected"
+      },
+      "variant": "zero"
+    },
+    {
+      "args": [
+        "daemon.git",
+        "{\"extra\":false}"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:extra",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:values",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:extra",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:extra",
+        "message": "[Config] Invalid config to save:\n  - daemon.git: Unrecognized key: \"extra\"",
+        "outcome": "rejected"
+      },
+      "variant": "extra"
+    },
+    {
+      "args": [
+        "daemon.autoArchiveAfterMerge"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:missing-value",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:missing-value",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "file": "unchanged",
+        "format": "commander",
+        "id": "cli-case:daemon.config.set:missing-value",
+        "outcome": "missing-value"
+      },
+      "variant": "missing-value"
+    },
+    {
+      "args": [
+        "daemon.autoArchiveAfterMerge"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:boolean",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:unset",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:boolean",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:boolean",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "boolean"
+    },
+    {
+      "args": [
+        "daemon.git.maxProcessConcurrency"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:leaf",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:unset",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:leaf",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:leaf",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {},
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {},
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "leaf"
+    },
+    {
+      "args": [
+        "daemon.git"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:parent",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:unset",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:parent",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:parent",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "parent"
+    },
+    {
+      "args": [
+        "daemon.appendSystemPrompt"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:absent",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:unset",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:absent",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:absent",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [
+        "daemon.tools.groups.orchestration"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:missing-parent",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:unset",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:missing-parent",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:missing-parent",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0",
+            "tools": {
+              "groups": {}
+            }
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0",
+              "tools": {
+                "groups": {}
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "missing-parent"
+    },
+    {
+      "args": [
+        "daemon.allowedHosts"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "legacy",
+      "id": "cli-case:daemon.config.unset:alias",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:alias",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:alias",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "hostnames": [
+              "test.invalid"
+            ],
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "hostnames": [
+                "test.invalid"
+              ],
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "alias"
+    },
+    {
+      "args": [
+        "daemon.hostnames"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/file",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        },
+        {
+          "path": "/persisted",
+          "status": "missing"
+        },
+        {
+          "path": "/readback",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "legacy",
+      "id": "cli-case:daemon.config.unset:canonical",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:aliases",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:canonical",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "file": "verified-0600",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:canonical",
+        "outcome": "saved",
+        "output": {
+          "action": "saved",
+          "applied": false,
+          "message": "Saved; not applied to a running daemon",
+          "nextCommand": "paseo daemon start --home \"<home>\""
+        },
+        "persisted": {
+          "daemon": {
+            "autoArchiveAfterMerge": false,
+            "git": {
+              "maxProcessConcurrency": 3
+            },
+            "listen": "127.0.0.1:0"
+          },
+          "version": 1
+        },
+        "readback": {
+          "path": null,
+          "set": true,
+          "source": "configured",
+          "value": {
+            "daemon": {
+              "autoArchiveAfterMerge": false,
+              "git": {
+                "maxProcessConcurrency": 3
+              },
+              "listen": "127.0.0.1:0"
+            },
+            "version": 1
+          }
+        }
+      },
+      "variant": "canonical"
+    },
+    {
+      "args": [
+        "daemon.missing"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.get:unknown",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:paths",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:unknown",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:unknown",
+        "message": "Unknown configuration path: daemon.missing. Replace its containing object with JSON for dynamic keys.",
+        "outcome": "rejected"
+      },
+      "variant": "unknown"
+    },
+    {
+      "args": [
+        "daemon..listen"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.get",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.get:invalid",
+      "path": [
+        "daemon",
+        "config",
+        "get"
+      ],
+      "repair_id": "repair:cli-config:paths",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.get:invalid",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.get:invalid",
+        "message": "Invalid configuration path: daemon..listen",
+        "outcome": "rejected"
+      },
+      "variant": "invalid"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:missing-path",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:missing-path",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "file": "unchanged",
+        "format": "commander",
+        "id": "cli-case:daemon.config.set:missing-path",
+        "outcome": "missing-path"
+      },
+      "variant": "missing-path"
+    },
+    {
+      "args": [
+        "daemon.missing",
+        "true"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:unknown",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:paths",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:unknown",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:unknown",
+        "message": "Unknown configuration path: daemon.missing. Replace its containing object with JSON for dynamic keys.",
+        "outcome": "rejected"
+      },
+      "variant": "unknown"
+    },
+    {
+      "args": [
+        "daemon..listen",
+        "true"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.set",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.set:invalid",
+      "path": [
+        "daemon",
+        "config",
+        "set"
+      ],
+      "repair_id": "repair:cli-config:paths",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.set:invalid",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.set:invalid",
+        "message": "Invalid configuration path: daemon..listen",
+        "outcome": "rejected"
+      },
+      "variant": "invalid"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:missing-path",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:missing-path",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "file": "unchanged",
+        "format": "commander",
+        "id": "cli-case:daemon.config.unset:missing-path",
+        "outcome": "missing-path"
+      },
+      "variant": "missing-path"
+    },
+    {
+      "args": [
+        "daemon.missing"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:unknown",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:paths",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:unknown",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:unknown",
+        "message": "Unknown configuration path: daemon.missing. Replace its containing object with JSON for dynamic keys.",
+        "outcome": "rejected"
+      },
+      "variant": "unknown"
+    },
+    {
+      "args": [
+        "daemon..listen"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.config.unset",
+      "fixture": "base",
+      "id": "cli-case:daemon.config.unset:invalid",
+      "path": [
+        "daemon",
+        "config",
+        "unset"
+      ],
+      "repair_id": "repair:cli-config:paths",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "file": "unchanged",
+        "format": "clap",
+        "id": "cli-case:daemon.config.unset:invalid",
+        "outcome": "unsupported"
+      },
+      "upstream": {
+        "code": "UNKNOWN_ERROR",
+        "exit": 1,
+        "file": "unchanged",
+        "format": "json",
+        "id": "cli-case:daemon.config.unset:invalid",
+        "message": "Invalid configuration path: daemon..listen",
+        "outcome": "rejected"
+      },
+      "variant": "invalid"
+    }
+  ],
+  "repairs": [
+    {
+      "action": "Read only the selected local home, tolerate a UTF-8 BOM and return {} for a missing file. In the configured envelope distinguish set:false (omit value) from a configured false.",
+      "id": "repair:cli-config:get",
+      "item_ids": [
+        "cli-case:daemon.config.get:empty",
+        "cli-case:daemon.config.get:empty-field",
+        "cli-case:daemon.config.get:root",
+        "cli-case:daemon.config.get:bom",
+        "cli-case:daemon.config.get:boolean",
+        "cli-case:daemon.config.get:integer",
+        "cli-case:daemon.config.get:absent"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-storage/src/home.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    },
+    {
+      "action": "Normalize daemon.allowedHosts into hostnames on read and before save. Prefer existing hostnames; do not redirect legacy path lookups, sets or unsets to the canonical path. Use the selected home's atomic config update, keep mode 0600, then verify with a fresh get. When stopped report applied:false and the quoted start hint; never execute it.",
+      "id": "repair:cli-config:aliases",
+      "item_ids": [
+        "cli-case:daemon.config.get:legacy-root",
+        "cli-case:daemon.config.get:alias",
+        "cli-case:daemon.config.get:canonical",
+        "cli-case:daemon.config.set:alias",
+        "cli-case:daemon.config.set:shadowed",
+        "cli-case:daemon.config.unset:alias",
+        "cli-case:daemon.config.unset:canonical"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-storage/src/home.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    },
+    {
+      "action": "Parse values as JSON with text fallback unless --string; create missing parents and replace, rather than merge, an object at the selected path. Preserve unrelated settings. Use the selected home's atomic config update, keep mode 0600, then verify with a fresh get. When stopped report applied:false and the quoted start hint; never execute it.",
+      "id": "repair:cli-config:set",
+      "item_ids": [
+        "cli-case:daemon.config.set:boolean",
+        "cli-case:daemon.config.set:integer",
+        "cli-case:daemon.config.set:literal",
+        "cli-case:daemon.config.set:quoted",
+        "cli-case:daemon.config.set:text",
+        "cli-case:daemon.config.set:nested",
+        "cli-case:daemon.config.set:replace"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-storage/src/home.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    },
+    {
+      "action": "Validate the complete edit before saving. Reject string/boolean confusion, zero concurrency and unknown git keys with UNKNOWN_ERROR, the field path and reason; leave the original bytes intact.",
+      "id": "repair:cli-config:values",
+      "item_ids": [
+        "cli-case:daemon.config.set:wrong-boolean",
+        "cli-case:daemon.config.set:wrong-string",
+        "cli-case:daemon.config.set:zero",
+        "cli-case:daemon.config.set:extra"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-storage/src/home.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    },
+    {
+      "action": "Add daemon config get [path], set <path> <value> [--string] and unset <path>. Report missing path/value as plain text on stderr with exit 1 even in JSON mode.",
+      "id": "repair:cli-config:arguments",
+      "item_ids": [
+        "cli-case:daemon.config.set:missing-value",
+        "cli-case:daemon.config.set:missing-path",
+        "cli-case:daemon.config.unset:missing-path"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    },
+    {
+      "action": "Delete only the selected key. Keep empty parents, including parents created for a missing leaf, and report saved even if the leaf was absent. Use the selected home's atomic config update, keep mode 0600, then verify with a fresh get. When stopped report applied:false and the quoted start hint; never execute it.",
+      "id": "repair:cli-config:unset",
+      "item_ids": [
+        "cli-case:daemon.config.unset:boolean",
+        "cli-case:daemon.config.unset:leaf",
+        "cli-case:daemon.config.unset:parent",
+        "cli-case:daemon.config.unset:absent",
+        "cli-case:daemon.config.unset:missing-parent"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-storage/src/home.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    },
+    {
+      "action": "Validate dotted segments against the schema. Distinguish empty segments from unknown paths, emit the matching UNKNOWN_ERROR message and exit 1 without changing config.json.",
+      "id": "repair:cli-config:paths",
+      "item_ids": [
+        "cli-case:daemon.config.get:unknown",
+        "cli-case:daemon.config.get:invalid",
+        "cli-case:daemon.config.set:unknown",
+        "cli-case:daemon.config.set:invalid",
+        "cli-case:daemon.config.unset:unknown",
+        "cli-case:daemon.config.unset:invalid"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_config_cli.py"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "stopped-local-config-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "6f69f803c0acb4dd5a60c51d29c5287bf4248506f957c5302e151c90c6e5ea97"
+    },
+    "rust": {
+      "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+      "oracle": "stopped-local-config-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "5c4bd72e4c81113ebed4920b2b370f1404c1927f",
+      "vector_sha256": "6f69f803c0acb4dd5a60c51d29c5287bf4248506f957c5302e151c90c6e5ea97"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 39,
+    "outcomes": {
+      "node": {
+        "missing-path": 2,
+        "missing-value": 1,
+        "read": 10,
+        "rejected": 10,
+        "saved": 16
+      },
+      "rust": {
+        "unsupported": 39
+      }
+    },
+    "readback_controls": {
+      "node": 16,
+      "rust": 0
+    },
+    "repair_groups": 7,
+    "results": {
+      "unsupported": 39
+    }
+  }
+}

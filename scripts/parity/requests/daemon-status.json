@@ -1,0 +1,10 @@
+[
+  {
+    "type": "session",
+    "message": {
+      "type": "daemon.get_status.request",
+      "requestId": "rp5l-status-1",
+      "includeProviders": false
+    }
+  }
+]

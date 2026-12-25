@@ -1,0 +1,1871 @@
+{
+  "archive_call_changes": [
+    "cli-case:archive:full-F-repeat",
+    "cli-case:archive:full-B-repeat",
+    "cli-case:archive:full-R-seed",
+    "cli-case:archive:full-F-repeat-force",
+    "cli-case:archive:full-B-repeat-force",
+    "cli-case:archive:full-R-seed-force",
+    "cli-case:archive:prefix-F-repeat",
+    "cli-case:archive:prefix-B-repeat",
+    "cli-case:archive:prefix-R-seed",
+    "cli-case:archive:prefix-F-repeat-force",
+    "cli-case:archive:prefix-B-repeat-force",
+    "cli-case:archive:prefix-R-seed-force",
+    "cli-case:agent.archive:full-F-repeat",
+    "cli-case:agent.archive:full-B-repeat",
+    "cli-case:agent.archive:full-R-seed",
+    "cli-case:agent.archive:full-F-repeat-force",
+    "cli-case:agent.archive:full-B-repeat-force",
+    "cli-case:agent.archive:full-R-seed-force",
+    "cli-case:agent.archive:prefix-F-repeat",
+    "cli-case:agent.archive:prefix-B-repeat",
+    "cli-case:agent.archive:prefix-R-seed",
+    "cli-case:agent.archive:prefix-F-repeat-force",
+    "cli-case:agent.archive:prefix-B-repeat-force",
+    "cli-case:agent.archive:prefix-R-seed-force"
+  ],
+  "items": [
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:full-F-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-F-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-F-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:full-F-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-F-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:full-F-repeat",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:full-B-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-B-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-B-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:full-B-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-B-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:full-B-repeat",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:full-R-seed",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-R-seed",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:full-R-seed",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:full-F-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-F-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-F-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:full-F-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-F-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:full-F-repeat-force",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:full-B-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-B-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-B-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:full-B-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-B-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:full-B-repeat-force",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:full-R-seed-force",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:full-R-seed-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:full-R-seed-force",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:prefix-F-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-first",
+        "methods": [
+          "fetch_agents_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:prefix-F-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-repeat",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:prefix-B-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-first",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:prefix-B-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-repeat",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": false,
+      "id": "cli-case:archive:prefix-R-seed",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-R-seed",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:prefix-R-seed",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:prefix-F-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-first-force",
+        "methods": [
+          "fetch_agents_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:prefix-F-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:prefix-F-repeat-force",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:prefix-B-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-first-force",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:prefix-B-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:prefix-B-repeat-force",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:archive",
+      "force": true,
+      "id": "cli-case:archive:prefix-R-seed-force",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:archive:prefix-R-seed-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:archive:prefix-R-seed-force",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:full-F-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:full-F-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-repeat",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:full-B-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:full-B-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-repeat",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:full-R-seed",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-R-seed",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-R-seed",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:full-F-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:full-F-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-F-repeat-force",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:full-B-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:full-B-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-B-repeat-force",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:full-R-seed-force",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-R-seed-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "full",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:full-R-seed-force",
+        "methods": [
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:prefix-F-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-first",
+        "methods": [
+          "fetch_agents_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:prefix-F-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-repeat",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:prefix-B-first",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-first",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-first",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:prefix-B-repeat",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-repeat",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-repeat",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": false,
+      "id": "cli-case:agent.archive:prefix-R-seed",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-R-seed",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-R-seed",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:prefix-F-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-first-force",
+        "methods": [
+          "fetch_agents_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "F",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:prefix-F-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-F-repeat-force",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:prefix-B-first-force",
+      "phase": "first",
+      "rust": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-first-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": null,
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-first-force",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "B",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:prefix-B-repeat-force",
+      "phase": "repeat",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "first",
+        "before": "first",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-repeat-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "first"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "first",
+        "before": "first",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-B-repeat-force",
+        "methods": [
+          "fetch_agents_request",
+          "fetch_agent_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "first"
+      }
+    },
+    {
+      "agent": "R",
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "outcome"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "force": true,
+      "id": "cli-case:agent.archive:prefix-R-seed-force",
+      "phase": "seed",
+      "repair_id": "repair:cli-archive:already-archived",
+      "rust": {
+        "after": "seed",
+        "before": "seed",
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-R-seed-force",
+        "methods": [
+          "fetch_agent_request",
+          "archive_agent_request"
+        ],
+        "outcome": "archived",
+        "reported": "seed"
+      },
+      "selector": "prefix",
+      "upstream": {
+        "after": "seed",
+        "before": "seed",
+        "code": "AGENT_ALREADY_ARCHIVED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:agent.archive:prefix-R-seed-force",
+        "methods": [
+          "fetch_agents_request"
+        ],
+        "outcome": "already_archived",
+        "reported": "seed"
+      }
+    }
+  ],
+  "lookup_changes": [
+    "cli-case:archive:absent",
+    "cli-case:archive:absent-force",
+    "cli-case:archive:uuid",
+    "cli-case:archive:uuid-force",
+    "cli-case:agent.archive:absent",
+    "cli-case:agent.archive:absent-force",
+    "cli-case:agent.archive:uuid",
+    "cli-case:agent.archive:uuid-force",
+    "cli-case:archive:prefix-F-first",
+    "cli-case:archive:prefix-F-repeat",
+    "cli-case:archive:prefix-B-first",
+    "cli-case:archive:prefix-B-repeat",
+    "cli-case:archive:prefix-R-seed",
+    "cli-case:archive:prefix-F-first-force",
+    "cli-case:archive:prefix-F-repeat-force",
+    "cli-case:archive:prefix-B-first-force",
+    "cli-case:archive:prefix-B-repeat-force",
+    "cli-case:archive:prefix-R-seed-force",
+    "cli-case:agent.archive:prefix-F-first",
+    "cli-case:agent.archive:prefix-F-repeat",
+    "cli-case:agent.archive:prefix-B-first",
+    "cli-case:agent.archive:prefix-B-repeat",
+    "cli-case:agent.archive:prefix-R-seed",
+    "cli-case:agent.archive:prefix-F-first-force",
+    "cli-case:agent.archive:prefix-F-repeat-force",
+    "cli-case:agent.archive:prefix-B-first-force",
+    "cli-case:agent.archive:prefix-B-repeat-force",
+    "cli-case:agent.archive:prefix-R-seed-force"
+  ],
+  "rechecks": [
+    {
+      "rust": [],
+      "sample_id": "cli-case:archive:no-id",
+      "upstream": []
+    },
+    {
+      "rust": [],
+      "sample_id": "cli-case:archive:no-id-force",
+      "upstream": []
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:archive:absent",
+      "upstream": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:archive:absent-force",
+      "upstream": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive-uuid",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:archive:uuid",
+      "upstream": [
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive-uuid",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:archive:uuid-force",
+      "upstream": [
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "rust": [],
+      "sample_id": "cli-case:agent.archive:no-id",
+      "upstream": []
+    },
+    {
+      "rust": [],
+      "sample_id": "cli-case:agent.archive:no-id-force",
+      "upstream": []
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:agent.archive:absent",
+      "upstream": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:agent.archive:absent-force",
+      "upstream": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive-uuid",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:agent.archive:uuid",
+      "upstream": [
+        "fetch_agent_request"
+      ]
+    },
+    {
+      "direct_rpc_id": "rpc:agent-missing:archive-uuid",
+      "rust": [
+        "fetch_agent_request",
+        "fetch_agents_request"
+      ],
+      "sample_id": "cli-case:agent.archive:uuid-force",
+      "upstream": [
+        "fetch_agent_request"
+      ]
+    }
+  ],
+  "repairs": [
+    {
+      "action": "After resolving the Agent, reject an existing archivedAt before the running/force check. Return exit 1 with AGENT_ALREADY_ARCHIVED, seven-character ID and original timestamp. Do not send archive_agent_request, including with --force. Retest both aliases and readback.",
+      "id": "repair:cli-archive:already-archived",
+      "item_ids": [
+        "cli-case:archive:full-F-repeat",
+        "cli-case:archive:full-B-repeat",
+        "cli-case:archive:full-R-seed",
+        "cli-case:archive:full-F-repeat-force",
+        "cli-case:archive:full-B-repeat-force",
+        "cli-case:archive:full-R-seed-force",
+        "cli-case:archive:prefix-F-repeat",
+        "cli-case:archive:prefix-B-repeat",
+        "cli-case:archive:prefix-R-seed",
+        "cli-case:archive:prefix-F-repeat-force",
+        "cli-case:archive:prefix-B-repeat-force",
+        "cli-case:archive:prefix-R-seed-force",
+        "cli-case:agent.archive:full-F-repeat",
+        "cli-case:agent.archive:full-B-repeat",
+        "cli-case:agent.archive:full-R-seed",
+        "cli-case:agent.archive:full-F-repeat-force",
+        "cli-case:agent.archive:full-B-repeat-force",
+        "cli-case:agent.archive:full-R-seed-force",
+        "cli-case:agent.archive:prefix-F-repeat",
+        "cli-case:agent.archive:prefix-B-repeat",
+        "cli-case:agent.archive:prefix-R-seed",
+        "cli-case:agent.archive:prefix-F-repeat-force",
+        "cli-case:agent.archive:prefix-B-repeat-force",
+        "cli-case:agent.archive:prefix-R-seed-force"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/model.rs",
+        "scripts/tests/test_parity_archive_cli.py"
+      ]
+    }
+  ],
+  "same_cli_binary_as_rechecks_origin": {
+    "node": true,
+    "rust": false
+  },
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "cee4002d4d0d14eece5f529fa2354d1e6d612a912a61e7a9bd33ad4c9af0feaa"
+    },
+    "rust": {
+      "cli_sha256": "da7788116ff9805295ea9837f81534e1b6963bcfb1df9a7230bcd5443a1ef382",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "e6ce10ebcc278caecd5f3c8af4a1a464c7d4acbd",
+      "vector_sha256": "cee4002d4d0d14eece5f529fa2354d1e6d612a912a61e7a9bd33ad4c9af0feaa"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "archive_call_changes": 24,
+    "cases": 40,
+    "lookup_changes_including_rechecks": 28,
+    "readback_changes": 0,
+    "rechecks": 12,
+    "repair_groups": 1,
+    "results": {
+      "match": 16,
+      "outcome_changed": 24
+    }
+  }
+}

@@ -1,0 +1,258 @@
+[
+  {
+    "message": {
+      "requestId": "P",
+      "type": "project.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "D",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "limit": 2
+      },
+      "requestId": "DH",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "cursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzIyNTYyMDAwMCwiaWQiOiJCMSJ9",
+        "limit": 2
+      },
+      "requestId": "DT",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "F",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "limit": 2
+      },
+      "requestId": "H",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJpcmNoIn0sImlkIjoiQjEifQ",
+        "limit": 2
+      },
+      "requestId": "T",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "includeBackground": true,
+      "requestId": "G",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "filter": {
+        "includeBackground": true
+      },
+      "requestId": "GF",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "filter": {
+        "projectId": "A"
+      },
+      "requestId": "A",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "filter": {
+        "projectId": "C"
+      },
+      "requestId": "C",
+      "sort": [
+        {
+          "direction": "asc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "filter": {
+        "query": " ZePhYr "
+      },
+      "requestId": "Q",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "cursor": "rp5l-invalid",
+        "limit": 2
+      },
+      "requestId": "I",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJuYW1lIiwiZGlyZWN0aW9uIjoiYXNjIn1dLCJ2YWx1ZXMiOnsibmFtZSI6ImJpcmNoIn0sImlkIjoiQjEifQ",
+        "limit": 2
+      },
+      "requestId": "S",
+      "sort": [
+        {
+          "direction": "desc",
+          "key": "name"
+        }
+      ],
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "filter": {
+        "query": " ZePhYr "
+      },
+      "page": {
+        "cursor": "eyJtb2RlIjoid29ya3NwYWNlX2Rpc2NvdmVyeSIsImhhc1F1ZXJ5IjpmYWxzZSwibWF0Y2hDbGFzc1JhbmsiOm51bGwsInJlY2VuY3lNcyI6MTc2NzIyNTYyMDAwMCwiaWQiOiJCMSJ9",
+        "limit": 2
+      },
+      "requestId": "J",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "page": {
+        "cursor": "eyJzb3J0IjpbeyJrZXkiOiJ1cGRhdGVkX2F0IiwiZGlyZWN0aW9uIjoiZGVzYyJ9XSwidmFsdWVzIjp7InVwZGF0ZWRfYXQiOjE3NjcyMjU2MjAwMDB9LCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwNTI5MyJ9",
+        "limit": 2
+      },
+      "requestId": "X",
+      "type": "fetch_workspaces_request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "L",
+      "type": "fetch_workspace_request",
+      "workspaceId": "A1"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "LA",
+      "type": "fetch_workspace_request",
+      "workspaceId": "AR"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "requestId": "LX",
+      "type": "fetch_workspace_request",
+      "workspaceId": "absent"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "limit": 5,
+      "requestId": "R",
+      "type": "workspace.archive.list.request"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "limit": 5,
+      "requestId": "RI",
+      "type": "workspace.archive.list.request",
+      "workspaceId": "AR"
+    },
+    "type": "session"
+  },
+  {
+    "message": {
+      "limit": 5,
+      "requestId": "RX",
+      "type": "workspace.archive.list.request",
+      "workspaceId": "absent"
+    },
+    "type": "session"
+  }
+]

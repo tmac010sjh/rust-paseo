@@ -1,0 +1,1895 @@
+{
+  "items": [
+    {
+      "args": [
+        "--json",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:home-json",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-json",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-json",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "status",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:home-json-last",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-json-last",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-json-last",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json-last"
+    },
+    {
+      "args": [
+        "--format",
+        "json",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:home-format",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-format",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-format",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format"
+    },
+    {
+      "args": [
+        "status",
+        "--format",
+        "json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:home-format-last",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-format-last",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:home-format-last",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format-last"
+    },
+    {
+      "args": [
+        "status",
+        "--format",
+        "bad"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:home-bad-format",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:format",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:status:home-bad-format"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "plain",
+        "id": "cli-case:status:home-bad-format"
+      },
+      "variant": "bad-format"
+    },
+    {
+      "args": [
+        "--json",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:host-json",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-json",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-json",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "status",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:host-json-last",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-json-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-json-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json-last"
+    },
+    {
+      "args": [
+        "--format",
+        "json",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:host-format",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-format",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-format",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format"
+    },
+    {
+      "args": [
+        "status",
+        "--format",
+        "json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:host-format-last",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-format-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:host-format-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format-last"
+    },
+    {
+      "args": [
+        "status",
+        "--format",
+        "bad"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:host-bad-format",
+      "mode": "live",
+      "path": "status",
+      "repair_id": "repair:cli-status:format",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:status:host-bad-format"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "plain",
+        "id": "cli-case:status:host-bad-format"
+      },
+      "variant": "bad-format"
+    },
+    {
+      "args": [
+        "--json",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:stopped",
+      "mode": "stopped",
+      "path": "status",
+      "repair_id": "repair:cli-status:home",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:stopped",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<default-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:stopped",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<default-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "--json",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/logPath",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:status",
+      "id": "cli-case:status:configured",
+      "mode": "configured",
+      "path": "status",
+      "repair_id": "repair:cli-status:home",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:configured",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<default-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:status:configured",
+        "result": {
+          "configuredListen": "<socket>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<custom-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "--json",
+        "daemon",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:home-json",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-json",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-json",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "daemon",
+        "status",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:home-json-last",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-json-last",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-json-last",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json-last"
+    },
+    {
+      "args": [
+        "--format",
+        "json",
+        "daemon",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:home-format",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-format",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-format",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format"
+    },
+    {
+      "args": [
+        "daemon",
+        "status",
+        "--format",
+        "json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:home-format-last",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:home-worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-format-last",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:home-format-last",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "desktopManaged": false,
+          "extraListeners": [],
+          "home": "<home>",
+          "hostname": "<machine>",
+          "listen": "<endpoint>",
+          "localDaemon": "running",
+          "logPath": "<default-log>",
+          "pid": "<pid>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "startedAt": "<started>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format-last"
+    },
+    {
+      "args": [
+        "daemon",
+        "status",
+        "--format",
+        "bad"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:home-bad-format",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:format",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:daemon.status:home-bad-format"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "plain",
+        "id": "cli-case:daemon.status:home-bad-format"
+      },
+      "variant": "bad-format"
+    },
+    {
+      "args": [
+        "--json",
+        "daemon",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:host-json",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-json",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-json",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "daemon",
+        "status",
+        "--json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:host-json-last",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-json-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-json-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "json-last"
+    },
+    {
+      "args": [
+        "--format",
+        "json",
+        "daemon",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:host-format",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-format",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-format",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format"
+    },
+    {
+      "args": [
+        "daemon",
+        "status",
+        "--format",
+        "json"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/terminalCleanupUnconfirmed",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:host-format-last",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:worker",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-format-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "workerPid": "<pid>"
+        }
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:host-format-last",
+        "result": {
+          "connectedDaemon": "reachable",
+          "daemonNode": "<node>",
+          "daemonVersion": "0.21.0",
+          "extraListeners": [],
+          "host": "<endpoint>",
+          "providers": "<worker-list>",
+          "relay": "<disabled>",
+          "serverId": "<server>",
+          "tailscale": "<unavailable>",
+          "terminalCleanupUnconfirmed": [],
+          "workerPid": "<pid>"
+        }
+      },
+      "variant": "format-last"
+    },
+    {
+      "args": [
+        "daemon",
+        "status",
+        "--format",
+        "bad"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:host-bad-format",
+      "mode": "live",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:format",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:daemon.status:host-bad-format"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "plain",
+        "id": "cli-case:daemon.status:host-bad-format"
+      },
+      "variant": "bad-format"
+    },
+    {
+      "args": [
+        "--json",
+        "daemon",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:stopped",
+      "mode": "stopped",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:home",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:stopped",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<default-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:stopped",
+        "result": {
+          "configuredListen": "<default>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<default-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "--json",
+        "daemon",
+        "status"
+      ],
+      "category": "fields_changed",
+      "changes": [
+        {
+          "path": "/result/configuredListen",
+          "status": "changed"
+        },
+        {
+          "path": "/result/logPath",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:daemon.status",
+      "id": "cli-case:daemon.status:configured",
+      "mode": "configured",
+      "path": "daemon.status",
+      "repair_id": "repair:cli-status:home",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:configured",
+        "result": {
+          "configuredListen": "<zero>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<default-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:daemon.status:configured",
+        "result": {
+          "configuredListen": "<socket>",
+          "connectedDaemon": "not_probed",
+          "desktopManaged": false,
+          "home": "<home>",
+          "hostname": null,
+          "listen": null,
+          "localDaemon": "stopped",
+          "logPath": "<custom-log>",
+          "pid": null,
+          "startedAt": null
+        }
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "--json",
+        "host",
+        "ls"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:home-json",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-json",
+        "result": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-json",
+        "result": []
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "host",
+        "ls",
+        "--json"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:home-json-last",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-json-last",
+        "result": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-json-last",
+        "result": []
+      },
+      "variant": "json-last"
+    },
+    {
+      "args": [
+        "--format",
+        "json",
+        "host",
+        "ls"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:home-format",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-format",
+        "result": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-format",
+        "result": []
+      },
+      "variant": "format"
+    },
+    {
+      "args": [
+        "host",
+        "ls",
+        "--format",
+        "json"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:home-format-last",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-format-last",
+        "result": []
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:home-format-last",
+        "result": []
+      },
+      "variant": "format-last"
+    },
+    {
+      "args": [
+        "host",
+        "ls",
+        "--format",
+        "bad"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:home-bad-format",
+      "mode": "live",
+      "path": "host.ls",
+      "repair_id": "repair:cli-status:format",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.ls:home-bad-format"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "plain",
+        "id": "cli-case:host.ls:home-bad-format"
+      },
+      "variant": "bad-format"
+    },
+    {
+      "args": [
+        "--json",
+        "host",
+        "ls"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:host-json",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-json",
+        "result": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-json",
+        "result": []
+      },
+      "variant": "json"
+    },
+    {
+      "args": [
+        "host",
+        "ls",
+        "--json"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:host-json-last",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-json-last",
+        "result": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-json-last",
+        "result": []
+      },
+      "variant": "json-last"
+    },
+    {
+      "args": [
+        "--format",
+        "json",
+        "host",
+        "ls"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:host-format",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-format",
+        "result": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-format",
+        "result": []
+      },
+      "variant": "format"
+    },
+    {
+      "args": [
+        "host",
+        "ls",
+        "--format",
+        "json"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:host-format-last",
+      "mode": "live",
+      "path": "host.ls",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-format-last",
+        "result": []
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:host.ls:host-format-last",
+        "result": []
+      },
+      "variant": "format-last"
+    },
+    {
+      "args": [
+        "host",
+        "ls",
+        "--format",
+        "bad"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:host.ls",
+      "id": "cli-case:host.ls:host-bad-format",
+      "mode": "live",
+      "path": "host.ls",
+      "repair_id": "repair:cli-status:format",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.ls:host-bad-format"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "plain",
+        "id": "cli-case:host.ls:host-bad-format"
+      },
+      "variant": "bad-format"
+    }
+  ],
+  "repairs": [
+    {
+      "action": "Resolve configuredListen and logPath from the selected home's v1 config (or defaults) without initializing it. Keep actual listen bound to the PID record, not the configured address. Project terminalCleanupUnconfirmed from daemon.get_status.response when present; retain the empty array and test both aliases with --host and --home.",
+      "id": "repair:cli-status:home-worker",
+      "item_ids": [
+        "cli-case:status:home-json",
+        "cli-case:status:home-json-last",
+        "cli-case:status:home-format",
+        "cli-case:status:home-format-last",
+        "cli-case:daemon.status:home-json",
+        "cli-case:daemon.status:home-json-last",
+        "cli-case:daemon.status:home-format",
+        "cli-case:daemon.status:home-format-last"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_status_cli.py"
+      ]
+    },
+    {
+      "action": "Match the unsupported format diagnostic and table/json/yaml hint, with exit 1 instead of 2.",
+      "id": "repair:cli-status:format",
+      "item_ids": [
+        "cli-case:status:home-bad-format",
+        "cli-case:status:host-bad-format",
+        "cli-case:daemon.status:home-bad-format",
+        "cli-case:daemon.status:host-bad-format",
+        "cli-case:host.ls:home-bad-format",
+        "cli-case:host.ls:host-bad-format"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "scripts/tests/test_parity_status_cli.py"
+      ]
+    },
+    {
+      "action": "Project terminalCleanupUnconfirmed from daemon.get_status.response when present; retain the empty array and test both aliases with --host and --home.",
+      "id": "repair:cli-status:worker",
+      "item_ids": [
+        "cli-case:status:host-json",
+        "cli-case:status:host-json-last",
+        "cli-case:status:host-format",
+        "cli-case:status:host-format-last",
+        "cli-case:daemon.status:host-json",
+        "cli-case:daemon.status:host-json-last",
+        "cli-case:daemon.status:host-format",
+        "cli-case:daemon.status:host-format-last"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_status_cli.py"
+      ]
+    },
+    {
+      "action": "Resolve configuredListen and logPath from the selected home's v1 config (or defaults) without initializing it. Keep actual listen bound to the PID record, not the configured address.",
+      "id": "repair:cli-status:home",
+      "item_ids": [
+        "cli-case:status:stopped",
+        "cli-case:status:configured",
+        "cli-case:daemon.status:stopped",
+        "cli-case:daemon.status:configured"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_status_cli.py"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "22f6ec7fc22f44b11e055509abe604a0001411fd86a3a6b9bb11deef141f35df"
+    },
+    "rust": {
+      "cli_sha256": "da7788116ff9805295ea9837f81534e1b6963bcfb1df9a7230bcd5443a1ef382",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "e142c2406bc9d3c98294324c05b7354ee1a3e40c",
+      "vector_sha256": "22f6ec7fc22f44b11e055509abe604a0001411fd86a3a6b9bb11deef141f35df"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 34,
+    "differences_by_path": {
+      "/exit": 6,
+      "/format": 6,
+      "/result/configuredListen": 12,
+      "/result/logPath": 2,
+      "/result/terminalCleanupUnconfirmed": 16
+    },
+    "repair_groups": 4,
+    "results": {
+      "diagnostic_only": 6,
+      "fields_changed": 20,
+      "match": 8
+    }
+  }
+}

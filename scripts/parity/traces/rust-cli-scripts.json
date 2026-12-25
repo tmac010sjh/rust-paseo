@@ -1,0 +1,444 @@
+{
+  "node_controls": {
+    "home": 26,
+    "host": 26
+  },
+  "records": [
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-default",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-blank-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-absent-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-parent",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-child",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-background-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-archived-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-configured-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-normalized",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-empty-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-blank-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-blank-id-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-repeat-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-last-blank",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-configured-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-empty-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-background-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-archived-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-absent-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-id-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-cwd-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-absent-id-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-repeat-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-missing-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:home-missing-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-default",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-blank-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-absent-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-parent",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-child",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-background-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-archived-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-configured-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-normalized",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-empty-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-blank-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-blank-id-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-repeat-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-last-blank",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-configured-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-empty-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-background-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-archived-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-absent-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-id-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-cwd-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-absent-id-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-repeat-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-missing-cwd",
+      "inbound": [],
+      "outcome": "unsupported"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:script.ls:host-missing-id",
+      "inbound": [],
+      "outcome": "unsupported"
+    }
+  ],
+  "schema_version": 1,
+  "seed": {
+    "config": "A1",
+    "config_sha256": "c5f85374efd10da69406609767b9d01b84da564b5c7d5e3563c603003d22d515",
+    "registry": {
+      "agent_count": 0,
+      "archived": [
+        "AR"
+      ],
+      "background": [
+        "BG"
+      ],
+      "project_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "server_id": "srv_rp5l00000030",
+      "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+      "workspace_projects": {
+        "A1": "A",
+        "A2": "A",
+        "AR": "A",
+        "B1": "B",
+        "BG": "B"
+      }
+    }
+  },
+  "source": {
+    "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "rust",
+    "source_revision": "820e59690f3a33ca49c832ae0fa878c35e614d9d",
+    "vector_sha256": "901ab6b7c604aa9b0991bef786abf880501b4a75aeb59d0de5b8209a10453ea0"
+  }
+}

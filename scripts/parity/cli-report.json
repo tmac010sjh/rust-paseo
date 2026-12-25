@@ -1,0 +1,1619 @@
+{
+  "items": [
+    {
+      "arguments": [],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:project.create",
+      "id": "cli-case:project.create:home-default",
+      "repair_id": "repair:cli-case:project-target",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_path"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "created_cwd"
+      }
+    },
+    {
+      "arguments": [
+        "{folder}"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:project.create",
+      "id": "cli-case:project.create:home-explicit",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "created_folder"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "created_folder"
+      }
+    },
+    {
+      "arguments": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:project.create",
+      "id": "cli-case:project.create:host-default",
+      "repair_id": "repair:cli-case:project-target",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_path"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "MISSING_PATH",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_path"
+      }
+    },
+    {
+      "arguments": [
+        "{folder}"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:project.create",
+      "id": "cli-case:project.create:host-explicit",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "created_folder"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "created_folder"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:none",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:pos",
+      "repair_id": "repair:cli-case:missing-agent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt",
+        "inline"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:flag",
+      "repair_id": "repair:cli-case:missing-agent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:file",
+      "repair_id": "repair:cli-case:missing-agent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message",
+        "--prompt",
+        "inline"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:pos-flag",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:pos-file",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt",
+        "inline",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:flag-file",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message",
+        "--prompt",
+        "inline",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:pos-flag-file",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:none",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_target"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "MISSING_ARGUMENT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_target"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:id",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "--all"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:all",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:cwd",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--all"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "code"
+      ],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:id-all",
+      "repair_id": "repair:cli-case:stop-selection",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "code"
+      ],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:id-cwd",
+      "repair_id": "repair:cli-case:stop-selection",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "--all",
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:all-cwd",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--all",
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "code"
+      ],
+      "cli_item_id": "cli:stop",
+      "id": "cli-case:stop:id-all-cwd",
+      "repair_id": "repair:cli-case:stop-selection",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "  "
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:blank",
+      "rust": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "  ",
+        "--prompt",
+        "inline"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:blank-flag",
+      "repair_id": "repair:cli-case:prompt-blank",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt-file",
+        "blank.txt"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:blank-file",
+      "repair_id": "repair:cli-case:prompt-blank",
+      "rust": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt-file",
+        "absent.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:send",
+      "id": "cli-case:send:absent-file",
+      "repair_id": "repair:cli-case:prompt-file",
+      "rust": {
+        "code": "PROMPT_FILE_READ_ERROR",
+        "exit": 1,
+        "format": "json",
+        "outcome": "file_unreadable"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "ENOENT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "file_unreadable"
+      }
+    },
+    {
+      "arguments": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:archive",
+      "id": "cli-case:archive:no-id",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "outcome": "missing_id"
+      }
+    },
+    {
+      "arguments": [
+        "--force"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:archive",
+      "id": "cli-case:archive:no-id-force",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "outcome": "missing_id"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "id": "cli-case:archive:absent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--force"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "id": "cli-case:archive:absent-force",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "50500000-0038-4000-8000-000000000001"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "id": "cli-case:archive:uuid",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "50500000-0038-4000-8000-000000000001",
+        "--force"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:archive",
+      "id": "cli-case:archive:uuid-force",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:none",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:pos",
+      "repair_id": "repair:cli-case:missing-agent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt",
+        "inline"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:flag",
+      "repair_id": "repair:cli-case:missing-agent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:file",
+      "repair_id": "repair:cli-case:missing-agent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message",
+        "--prompt",
+        "inline"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:pos-flag",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:pos-file",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt",
+        "inline",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:flag-file",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "message",
+        "--prompt",
+        "inline",
+        "--prompt-file",
+        "prompt.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:pos-flag-file",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "CONFLICTING_PROMPT_INPUT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "conflicting_prompt"
+      }
+    },
+    {
+      "arguments": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:none",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_target"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "MISSING_ARGUMENT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_target"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:id",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "--all"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:all",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:cwd",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--all"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:id-all",
+      "repair_id": "repair:cli-case:stop-selection",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:id-cwd",
+      "repair_id": "repair:cli-case:stop-selection",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "--all",
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:all-cwd",
+      "rust": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--all",
+        "--cwd",
+        "{cwd}"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.stop",
+      "id": "cli-case:agent.stop:id-all-cwd",
+      "repair_id": "repair:cli-case:stop-selection",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "outcome": "stopped_zero"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "  "
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:blank",
+      "rust": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "  ",
+        "--prompt",
+        "inline"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "exit",
+        "format",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:blank-flag",
+      "repair_id": "repair:cli-case:prompt-blank",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "conflicting_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt-file",
+        "blank.txt"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "outcome",
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:blank-file",
+      "repair_id": "repair:cli-case:prompt-blank",
+      "rust": {
+        "code": "MISSING_PROMPT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "missing_prompt"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "SEND_FAILED",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--no-wait",
+        "--prompt-file",
+        "absent.txt"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "code"
+      ],
+      "cli_item_id": "cli:agent.send",
+      "id": "cli-case:agent.send:absent-file",
+      "repair_id": "repair:cli-case:prompt-file",
+      "rust": {
+        "code": "PROMPT_FILE_READ_ERROR",
+        "exit": 1,
+        "format": "json",
+        "outcome": "file_unreadable"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "ENOENT",
+        "exit": 1,
+        "format": "json",
+        "outcome": "file_unreadable"
+      }
+    },
+    {
+      "arguments": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "id": "cli-case:agent.archive:no-id",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "outcome": "missing_id"
+      }
+    },
+    {
+      "arguments": [
+        "--force"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:agent.archive",
+      "id": "cli-case:agent.archive:no-id-force",
+      "repair_id": "repair:cli-case:argument-error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "outcome": "missing_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "outcome": "missing_id"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "id": "cli-case:agent.archive:absent",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "rp5l-absent",
+        "--force"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "id": "cli-case:agent.archive:absent-force",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "50500000-0038-4000-8000-000000000001"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "id": "cli-case:agent.archive:uuid",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    },
+    {
+      "arguments": [
+        "50500000-0038-4000-8000-000000000001",
+        "--force"
+      ],
+      "category": "match",
+      "changes": [],
+      "cli_item_id": "cli:agent.archive",
+      "id": "cli-case:agent.archive:uuid-force",
+      "rust": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "AGENT_NOT_FOUND",
+        "exit": 1,
+        "format": "json",
+        "outcome": "agent_missing"
+      }
+    }
+  ],
+  "repairs": [
+    {
+      "action": "区分本地 home 与显式 host：本地缺省为 cwd，显式 host 缺路径时核对 MISSING_PATH 和 JSON 退出码。",
+      "id": "repair:cli-case:project-target",
+      "item_ids": [
+        "cli-case:project.create:home-default",
+        "cli-case:project.create:host-default"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/args_tests.rs"
+      ]
+    },
+    {
+      "action": "核对 --json 下缺少或冲突参数的错误码和退出码；覆盖 clap 在命令执行前直接退出及两级命令。",
+      "id": "repair:cli-case:argument-error",
+      "item_ids": [
+        "cli-case:send:none",
+        "cli-case:send:pos-flag",
+        "cli-case:send:pos-file",
+        "cli-case:send:flag-file",
+        "cli-case:send:pos-flag-file",
+        "cli-case:stop:none",
+        "cli-case:archive:no-id",
+        "cli-case:archive:no-id-force",
+        "cli-case:agent.send:none",
+        "cli-case:agent.send:pos-flag",
+        "cli-case:agent.send:pos-file",
+        "cli-case:agent.send:flag-file",
+        "cli-case:agent.send:pos-flag-file",
+        "cli-case:agent.stop:none",
+        "cli-case:agent.archive:no-id",
+        "cli-case:agent.archive:no-id-force"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/main.rs",
+        "crates/paseo-cli/src/args_tests.rs"
+      ]
+    },
+    {
+      "action": "区分 send 前置查询与服务端发送错误，核对缺失 ID 的 JSON error.code，不要把所有发送失败归为同类。",
+      "id": "repair:cli-case:missing-agent",
+      "item_ids": [
+        "cli-case:send:pos",
+        "cli-case:send:flag",
+        "cli-case:send:file",
+        "cli-case:agent.send:pos",
+        "cli-case:agent.send:flag",
+        "cli-case:agent.send:file"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/execute_tests.rs"
+      ]
+    },
+    {
+      "action": "复核 ID 与 --all/--cwd 并存时的选择优先级。先在空实例核对零中断；扩大中断范围前另做安全审查。",
+      "id": "repair:cli-case:stop-selection",
+      "item_ids": [
+        "cli-case:stop:id-all",
+        "cli-case:stop:id-cwd",
+        "cli-case:stop:id-all-cwd",
+        "cli-case:agent.stop:id-all",
+        "cli-case:agent.stop:id-cwd",
+        "cli-case:agent.stop:id-all-cwd"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "crates/paseo-cli/src/execute_tests.rs"
+      ]
+    },
+    {
+      "action": "分别复核空白位置参数与非空 --prompt 共存、空白文件读入后的校验顺序；不要绕开内容或长度保护。",
+      "id": "repair:cli-case:prompt-blank",
+      "item_ids": [
+        "cli-case:send:blank-flag",
+        "cli-case:send:blank-file",
+        "cli-case:agent.send:blank-flag",
+        "cli-case:agent.send:blank-file"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/lib.rs",
+        "crates/paseo-cli/src/lib_tests.rs"
+      ]
+    },
+    {
+      "action": "对照不存在的 --prompt-file 返回的 JSON 错误码，保留文件路径脱敏。",
+      "id": "repair:cli-case:prompt-file",
+      "item_ids": [
+        "cli-case:send:absent-file",
+        "cli-case:agent.send:absent-file"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/lib.rs",
+        "crates/paseo-cli/src/lib_tests.rs"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "02c02463a480d09648f4fae17724fcdb6c54693fc2f8fdf8639cee0e90f40380"
+    },
+    "rust": {
+      "cli_sha256": "d7ca12e3f1681e3b80eae326678c5e373d2a28fb5d8715e46fc26abe2983d266",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "fc0aa43ae2eab9ffbc1ed462e6cb2906649f89d8",
+      "vector_sha256": "02c02463a480d09648f4fae17724fcdb6c54693fc2f8fdf8639cee0e90f40380"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 56,
+    "diagnostic_only": 25,
+    "match": 20,
+    "outcome_changed": 11,
+    "repair_groups": 6
+  }
+}

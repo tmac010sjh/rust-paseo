@@ -1,0 +1,2109 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_pwQXo9QmXYwo",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "limit": 2,
+          "requestId": "history-tail",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "tail",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-tail",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 7
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "<epoch:1>",
+            "seq": 7
+          },
+          "direction": "before",
+          "limit": 4,
+          "requestId": "history-before",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "before",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 6
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u1",
+                  "text": "first",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 1,
+                "seqStart": 1,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 1,
+                    "startSeq": 1
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:01.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [
+                  "assistant_merge"
+                ],
+                "item": {
+                  "messageId": "a1",
+                  "text": "part two",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 3,
+                "seqStart": 2,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 3,
+                    "startSeq": 2
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:03.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [
+                  "tool_lifecycle"
+                ],
+                "item": {
+                  "callId": "t1",
+                  "detail": {
+                    "input": {},
+                    "output": "ok",
+                    "type": "unknown"
+                  },
+                  "error": null,
+                  "name": "sample",
+                  "status": "completed",
+                  "type": "tool_call"
+                },
+                "provider": "claude",
+                "seqEnd": 6,
+                "seqStart": 4,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 4,
+                    "startSeq": 4
+                  },
+                  {
+                    "endSeq": 6,
+                    "startSeq": 6
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:06.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a2",
+                  "text": "between",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 5,
+                "seqStart": 5,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 5,
+                    "startSeq": 5
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:05.000Z",
+                "turnId": "turn-a"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": true,
+            "hasOlder": false,
+            "projection": "projected",
+            "requestId": "history-before",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 1
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "<epoch:1>",
+            "seq": 6
+          },
+          "limit": 2,
+          "mergeWindow": true,
+          "requestId": "history-after",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "after",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": true,
+            "mergeWindow": true,
+            "projection": "projected",
+            "requestId": "history-after",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 7
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "<epoch:1>",
+            "seq": 1
+          },
+          "direction": "before",
+          "limit": 2,
+          "requestId": "history-before-first",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "before",
+            "endCursor": null,
+            "entries": [],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": true,
+            "hasOlder": false,
+            "projection": "projected",
+            "requestId": "history-before-first",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": null,
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "<epoch:1>",
+            "seq": 8
+          },
+          "direction": "after",
+          "limit": 2,
+          "requestId": "history-after-last",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "after",
+            "endCursor": null,
+            "entries": [],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-after-last",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": null,
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "limit": 0,
+          "requestId": "history-all",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "tail",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u1",
+                  "text": "first",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 1,
+                "seqStart": 1,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 1,
+                    "startSeq": 1
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:01.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [
+                  "assistant_merge"
+                ],
+                "item": {
+                  "messageId": "a1",
+                  "text": "part two",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 3,
+                "seqStart": 2,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 3,
+                    "startSeq": 2
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:03.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [
+                  "tool_lifecycle"
+                ],
+                "item": {
+                  "callId": "t1",
+                  "detail": {
+                    "input": {},
+                    "output": "ok",
+                    "type": "unknown"
+                  },
+                  "error": null,
+                  "name": "sample",
+                  "status": "completed",
+                  "type": "tool_call"
+                },
+                "provider": "claude",
+                "seqEnd": 6,
+                "seqStart": 4,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 4,
+                    "startSeq": 4
+                  },
+                  {
+                    "endSeq": 6,
+                    "startSeq": 6
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:06.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a2",
+                  "text": "between",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 5,
+                "seqStart": 5,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 5,
+                    "startSeq": 5
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:05.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "projection": "projected",
+            "requestId": "history-all",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 1
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "limit": 3,
+          "requestId": "history-span",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "tail",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [
+                  "tool_lifecycle"
+                ],
+                "item": {
+                  "callId": "t1",
+                  "detail": {
+                    "input": {},
+                    "output": "ok",
+                    "type": "unknown"
+                  },
+                  "error": null,
+                  "name": "sample",
+                  "status": "completed",
+                  "type": "tool_call"
+                },
+                "provider": "claude",
+                "seqEnd": 6,
+                "seqStart": 4,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 4,
+                    "startSeq": 4
+                  },
+                  {
+                    "endSeq": 6,
+                    "startSeq": 6
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:06.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a2",
+                  "text": "between",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 5,
+                "seqStart": 5,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 5,
+                    "startSeq": 5
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:05.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-span",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 4
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "limit": 1,
+          "requestId": "history-turn",
+          "type": "fetch_agent_timeline_request",
+          "wholeTurns": true
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "tail",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-turn",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 7
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "rp5l-expired",
+            "seq": 6
+          },
+          "direction": "after",
+          "limit": 2,
+          "requestId": "history-stale",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "after",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-stale",
+            "reset": true,
+            "staleCursor": true,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 7
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "<epoch:1>",
+            "seq": 9
+          },
+          "direction": "after",
+          "limit": 2,
+          "requestId": "history-future",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "after",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": true,
+            "hasNewer": false,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-future",
+            "reset": true,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 7
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": {
+            "epoch": "<epoch:1>",
+            "seq": 5
+          },
+          "direction": "after",
+          "limit": 1,
+          "requestId": "history-inside-span",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "after",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 6
+            },
+            "entries": [
+              {
+                "collapsed": [
+                  "tool_lifecycle"
+                ],
+                "item": {
+                  "callId": "t1",
+                  "detail": {
+                    "input": {},
+                    "output": "ok",
+                    "type": "unknown"
+                  },
+                  "error": null,
+                  "name": "sample",
+                  "status": "completed",
+                  "type": "tool_call"
+                },
+                "provider": "claude",
+                "seqEnd": 6,
+                "seqStart": 4,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 4,
+                    "startSeq": 4
+                  },
+                  {
+                    "endSeq": 6,
+                    "startSeq": 6
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:06.000Z",
+                "turnId": "turn-a"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": true,
+            "hasOlder": true,
+            "projection": "projected",
+            "requestId": "history-inside-span",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 6
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "limit": 8,
+          "projection": "canonical",
+          "requestId": "history-canonical",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "activeSegmentStartSeq": 0,
+            "agent": {
+              "archivedAt": null,
+              "availableModes": [
+                {
+                  "id": "default",
+                  "label": "Default"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Accept Edits"
+                },
+                {
+                  "id": "plan",
+                  "label": "Plan"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Bypass Permissions"
+                }
+              ],
+              "capabilities": {
+                "supportsDynamicModes": true,
+                "supportsMcpServers": false,
+                "supportsReasoningStream": true,
+                "supportsRewindBoth": false,
+                "supportsRewindConversation": false,
+                "supportsRewindFiles": false,
+                "supportsSessionPersistence": true,
+                "supportsStreaming": true,
+                "supportsToolInvocations": true
+              },
+              "createdAt": "2026-01-01T00:00:01.000Z",
+              "currentModeId": null,
+              "cwd": "<path>",
+              "effectiveThinkingOptionId": null,
+              "id": "00000000-0000-4000-8000-000000005027",
+              "labels": {},
+              "lastUserMessageAt": null,
+              "metadata": {},
+              "model": null,
+              "pendingPermissions": [],
+              "persistence": null,
+              "provider": "claude",
+              "status": "closed",
+              "title": null,
+              "updatedAt": "2026-01-01T00:00:08.000Z"
+            },
+            "agentId": "00000000-0000-4000-8000-000000005027",
+            "direction": "tail",
+            "endCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 8
+            },
+            "entries": [
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u1",
+                  "text": "first",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 1,
+                "seqStart": 1,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 1,
+                    "startSeq": 1
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:01.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a1",
+                  "text": "part ",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 2,
+                "seqStart": 2,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 2,
+                    "startSeq": 2
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:02.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a1",
+                  "text": "two",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 3,
+                "seqStart": 3,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 3,
+                    "startSeq": 3
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:03.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "callId": "t1",
+                  "detail": {
+                    "input": {},
+                    "output": null,
+                    "type": "unknown"
+                  },
+                  "error": null,
+                  "name": "sample",
+                  "status": "running",
+                  "type": "tool_call"
+                },
+                "provider": "claude",
+                "seqEnd": 4,
+                "seqStart": 4,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 4,
+                    "startSeq": 4
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:04.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a2",
+                  "text": "between",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 5,
+                "seqStart": 5,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 5,
+                    "startSeq": 5
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:05.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "callId": "t1",
+                  "detail": {
+                    "input": {},
+                    "output": "ok",
+                    "type": "unknown"
+                  },
+                  "error": null,
+                  "name": "sample",
+                  "status": "completed",
+                  "type": "tool_call"
+                },
+                "provider": "claude",
+                "seqEnd": 6,
+                "seqStart": 6,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 6,
+                    "startSeq": 6
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:06.000Z",
+                "turnId": "turn-a"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "u2",
+                  "text": "second",
+                  "type": "user_message"
+                },
+                "provider": "claude",
+                "seqEnd": 7,
+                "seqStart": 7,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 7,
+                    "startSeq": 7
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:07.000Z",
+                "turnId": "turn-b"
+              },
+              {
+                "collapsed": [],
+                "item": {
+                  "messageId": "a3",
+                  "text": "done",
+                  "type": "assistant_message"
+                },
+                "provider": "claude",
+                "seqEnd": 8,
+                "seqStart": 8,
+                "sourceSeqRanges": [
+                  {
+                    "endSeq": 8,
+                    "startSeq": 8
+                  }
+                ],
+                "timestamp": "2026-01-01T00:00:08.000Z",
+                "turnId": "turn-b"
+              }
+            ],
+            "epoch": "<epoch:1>",
+            "error": null,
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "projection": "canonical",
+            "requestId": "history-canonical",
+            "reset": false,
+            "staleCursor": false,
+            "startCursor": {
+              "epoch": "<epoch:1>",
+              "seq": 1
+            },
+            "window": {
+              "maxSeq": 8,
+              "minSeq": 1,
+              "nextSeq": 9
+            }
+          },
+          "type": "fetch_agent_timeline_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "query": "PART   two",
+          "requestId": "history-search-merged",
+          "type": "agent.timeline.search.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "history-search-merged",
+            "requestType": "agent.timeline.search.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "query": "e",
+          "requestId": "history-search-roles",
+          "type": "agent.timeline.search.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "history-search-roles",
+            "requestType": "agent.timeline.search.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "cursor": 5,
+          "query": "e",
+          "requestId": "history-search-cursor",
+          "type": "agent.timeline.search.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "history-search-cursor",
+            "requestType": "agent.timeline.search.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "query": "not-in-history",
+          "requestId": "history-search-empty",
+          "type": "agent.timeline.search.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "history-search-empty",
+            "requestType": "agent.timeline.search.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "00000000-0000-4000-8000-000000005027",
+          "requestId": "history-prompts",
+          "type": "agent.timeline.list_prompts.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "history-prompts",
+            "requestType": "agent.timeline.list_prompts.request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 17,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "c1983d5a145c202c56d1e184af03a89eb4e6355f",
+  "timeline_seed": {
+    "agent_id": "00000000-0000-4000-8000-000000005027",
+    "sha256": "c3dc20cd35eded1336bfab1e0855b3aadff0673185ac227416d4c9627b41587f",
+    "source_rows": 8,
+    "status": "closed"
+  }
+}

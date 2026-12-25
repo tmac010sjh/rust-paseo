@@ -1,0 +1,3576 @@
+{
+  "items": [
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-default",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-default",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-default",
+        "inbound": [
+          {
+            "cwd": "<project>",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "default"
+    },
+    {
+      "args": [
+        "--all"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-all",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-all",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-all",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "all"
+    },
+    {
+      "args": [
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-cwd",
+        "inbound": [
+          {
+            "cwd": ".",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-blank",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-blank",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-blank",
+        "inbound": [
+          {
+            "cwd": "",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "blank"
+    },
+    {
+      "args": [
+        "--cwd",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-missing",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-missing",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-missing",
+        "inbound": [
+          {
+            "cwd": "rp5l-absent",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-workspace",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "workspace"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-workspace",
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-workspace-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-workspace-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-workspace-cwd",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "workspace-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "rp5l-absent",
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-cwd-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-cwd-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-cwd-workspace",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "cwd-workspace"
+    },
+    {
+      "args": [
+        "--workspace",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-empty-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-empty-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-empty-workspace",
+        "inbound": [
+          {
+            "cwd": "<project>",
+            "type": "list_terminals_request",
+            "workspaceId": ""
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-workspace"
+    },
+    {
+      "args": [
+        "--workspace",
+        "",
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-empty-workspace-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-empty-workspace-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-empty-workspace-cwd",
+        "inbound": [
+          {
+            "cwd": ".",
+            "type": "list_terminals_request",
+            "workspaceId": ""
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-workspace-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        ".",
+        "--cwd",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-repeat-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-repeat-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-repeat-cwd",
+        "inbound": [
+          {
+            "cwd": "rp5l-absent",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        "",
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-repeat-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-repeat-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:home-repeat-workspace",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-workspace"
+    },
+    {
+      "args": [
+        "--all",
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-conflict-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-conflict-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:home-conflict-cwd",
+        "inbound": [],
+        "message": "option '--all' cannot be used with option '--cwd <path>'",
+        "outcome": "argument_error"
+      },
+      "variant": "conflict-cwd"
+    },
+    {
+      "args": [
+        "--all",
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-conflict-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-conflict-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:home-conflict-workspace",
+        "inbound": [],
+        "message": "option '--all' cannot be used with option '--workspace <id>'",
+        "outcome": "argument_error"
+      },
+      "variant": "conflict-workspace"
+    },
+    {
+      "args": [
+        "--cwd"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-missing-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-missing-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:home-missing-cwd",
+        "inbound": [],
+        "message": "option '--cwd <path>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-cwd"
+    },
+    {
+      "args": [
+        "--workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:home-missing-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:home-missing-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:home-missing-workspace",
+        "inbound": [],
+        "message": "option '--workspace <id>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-workspace"
+    },
+    {
+      "args": [
+        "rp5l-terminal"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-absent",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-absent",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-absent",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-blank-id",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-blank-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-blank-id",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: ",
+        "outcome": "terminal_missing"
+      },
+      "variant": "blank-id"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--ansi"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-ansi",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-ansi",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-ansi",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "ansi"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start",
+        "0",
+        "--end",
+        "2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-range",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-range",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-range",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "range"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start",
+        "-2",
+        "--end",
+        "-1",
+        "--ansi"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-tail",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-tail",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-tail",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "tail"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--scrollback"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-scrollback",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-scrollback",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-scrollback",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "scrollback"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "-S",
+        "--start",
+        "bad"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-short",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-short",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-short",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "short"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start",
+        "bad"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-invalid-start",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-invalid-start",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-invalid-start",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "invalid-start"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--end",
+        "bad"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-invalid-end",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-invalid-end",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:home-invalid-end",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "invalid-end"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-missing-id",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-missing-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.capture:home-missing-id",
+        "inbound": [],
+        "message": "missing required argument 'terminal-id'",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-id"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-missing-start",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-missing-start",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.capture:home-missing-start",
+        "inbound": [],
+        "message": "option '--start <n>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-start"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--end"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:home-missing-end",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:home-missing-end",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.capture:home-missing-end",
+        "inbound": [],
+        "message": "option '--end <n>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-end"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-default",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-default",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-default",
+        "inbound": [
+          {
+            "cwd": "<project>",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "default"
+    },
+    {
+      "args": [
+        "--all"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-all",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-all",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-all",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "all"
+    },
+    {
+      "args": [
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-cwd",
+        "inbound": [
+          {
+            "cwd": ".",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-blank",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-blank",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-blank",
+        "inbound": [
+          {
+            "cwd": "",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "blank"
+    },
+    {
+      "args": [
+        "--cwd",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-missing",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-scope",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-missing",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-missing",
+        "inbound": [
+          {
+            "cwd": "rp5l-absent",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-workspace",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "workspace"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-workspace",
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-workspace-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-workspace-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-workspace-cwd",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "workspace-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "rp5l-absent",
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-cwd-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-cwd-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-cwd-workspace",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "cwd-workspace"
+    },
+    {
+      "args": [
+        "--workspace",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-empty-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-empty-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-empty-workspace",
+        "inbound": [
+          {
+            "cwd": "<project>",
+            "type": "list_terminals_request",
+            "workspaceId": ""
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-workspace"
+    },
+    {
+      "args": [
+        "--workspace",
+        "",
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-empty-workspace-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-empty-workspace-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-empty-workspace-cwd",
+        "inbound": [
+          {
+            "cwd": ".",
+            "type": "list_terminals_request",
+            "workspaceId": ""
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-workspace-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        ".",
+        "--cwd",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-repeat-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-repeat-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-repeat-cwd",
+        "inbound": [
+          {
+            "cwd": "rp5l-absent",
+            "type": "list_terminals_request"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        "",
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-repeat-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-precedence",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-repeat-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:terminal.ls:host-repeat-workspace",
+        "inbound": [
+          {
+            "type": "list_terminals_request",
+            "workspaceId": "rp5l-workspace"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-workspace"
+    },
+    {
+      "args": [
+        "--all",
+        "--cwd",
+        "."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-conflict-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-conflict-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:host-conflict-cwd",
+        "inbound": [],
+        "message": "option '--all' cannot be used with option '--cwd <path>'",
+        "outcome": "argument_error"
+      },
+      "variant": "conflict-cwd"
+    },
+    {
+      "args": [
+        "--all",
+        "--workspace",
+        "rp5l-workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-conflict-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-conflict-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:host-conflict-workspace",
+        "inbound": [],
+        "message": "option '--all' cannot be used with option '--workspace <id>'",
+        "outcome": "argument_error"
+      },
+      "variant": "conflict-workspace"
+    },
+    {
+      "args": [
+        "--cwd"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-missing-cwd",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-missing-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:host-missing-cwd",
+        "inbound": [],
+        "message": "option '--cwd <path>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-cwd"
+    },
+    {
+      "args": [
+        "--workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.ls",
+      "id": "cli-case:terminal.ls:host-missing-workspace",
+      "path": [
+        "terminal",
+        "ls"
+      ],
+      "repair_id": "repair:cli-terminals:ls-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.ls:host-missing-workspace",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.ls:host-missing-workspace",
+        "inbound": [],
+        "message": "option '--workspace <id>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-workspace"
+    },
+    {
+      "args": [
+        "rp5l-terminal"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-absent",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-absent",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-absent",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-blank-id",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-blank-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-blank-id",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: ",
+        "outcome": "terminal_missing"
+      },
+      "variant": "blank-id"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--ansi"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-ansi",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-ansi",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-ansi",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "ansi"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start",
+        "0",
+        "--end",
+        "2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-range",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-range",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-range",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "range"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start",
+        "-2",
+        "--end",
+        "-1",
+        "--ansi"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-tail",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-tail",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-tail",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "tail"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--scrollback"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-scrollback",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-scrollback",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-scrollback",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "scrollback"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "-S",
+        "--start",
+        "bad"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-short",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-short",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-short",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "short"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start",
+        "bad"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-invalid-start",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-invalid-start",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-invalid-start",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "invalid-start"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--end",
+        "bad"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-invalid-end",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-invalid-end",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "TERMINAL_NOT_FOUND",
+        "details": "Use `paseo terminal ls --all` to list available terminals.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:terminal.capture:host-invalid-end",
+        "inbound": [
+          {
+            "type": "list_terminals_request"
+          }
+        ],
+        "message": "No terminal found matching: rp5l-terminal",
+        "outcome": "terminal_missing"
+      },
+      "variant": "invalid-end"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-missing-id",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-missing-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.capture:host-missing-id",
+        "inbound": [],
+        "message": "missing required argument 'terminal-id'",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-id"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--start"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-missing-start",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-missing-start",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.capture:host-missing-start",
+        "inbound": [],
+        "message": "option '--start <n>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-start"
+    },
+    {
+      "args": [
+        "rp5l-terminal",
+        "--end"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:terminal.capture",
+      "id": "cli-case:terminal.capture:host-missing-end",
+      "path": [
+        "terminal",
+        "capture"
+      ],
+      "repair_id": "repair:cli-terminals:capture-arguments",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:terminal.capture:host-missing-end",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:terminal.capture:host-missing-end",
+        "inbound": [],
+        "message": "option '--end <n>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-end"
+    }
+  ],
+  "repairs": [
+    {
+      "action": "Implement terminal ls using list_terminals_request. Default to process cwd, omit it for --all, preserve explicit blank and relative cwd. Print [] in JSON mode on an empty list.",
+      "id": "repair:cli-terminals:ls-scope",
+      "item_ids": [
+        "cli-case:terminal.ls:home-default",
+        "cli-case:terminal.ls:home-all",
+        "cli-case:terminal.ls:home-cwd",
+        "cli-case:terminal.ls:home-blank",
+        "cli-case:terminal.ls:home-missing",
+        "cli-case:terminal.ls:host-default",
+        "cli-case:terminal.ls:host-all",
+        "cli-case:terminal.ls:host-cwd",
+        "cli-case:terminal.ls:host-blank",
+        "cli-case:terminal.ls:host-missing"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_terminal_cli.py"
+      ]
+    },
+    {
+      "action": "Pass workspaceId even if empty. Only a nonempty --workspace suppresses cwd regardless of option order. Retain the last occurrence of repeated options, and keep the default cwd for an empty ID.",
+      "id": "repair:cli-terminals:ls-precedence",
+      "item_ids": [
+        "cli-case:terminal.ls:home-workspace",
+        "cli-case:terminal.ls:home-workspace-cwd",
+        "cli-case:terminal.ls:home-cwd-workspace",
+        "cli-case:terminal.ls:home-empty-workspace",
+        "cli-case:terminal.ls:home-empty-workspace-cwd",
+        "cli-case:terminal.ls:home-repeat-cwd",
+        "cli-case:terminal.ls:home-repeat-workspace",
+        "cli-case:terminal.ls:host-workspace",
+        "cli-case:terminal.ls:host-workspace-cwd",
+        "cli-case:terminal.ls:host-cwd-workspace",
+        "cli-case:terminal.ls:host-empty-workspace",
+        "cli-case:terminal.ls:host-empty-workspace-cwd",
+        "cli-case:terminal.ls:host-repeat-cwd",
+        "cli-case:terminal.ls:host-repeat-workspace"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_terminal_cli.py"
+      ]
+    },
+    {
+      "action": "Add terminal ls; reject missing --cwd/--workspace values and conflicts with --all before lookup. Return plain stderr and exit 1 even with --json.",
+      "id": "repair:cli-terminals:ls-arguments",
+      "item_ids": [
+        "cli-case:terminal.ls:home-conflict-cwd",
+        "cli-case:terminal.ls:home-conflict-workspace",
+        "cli-case:terminal.ls:home-missing-cwd",
+        "cli-case:terminal.ls:home-missing-workspace",
+        "cli-case:terminal.ls:host-conflict-cwd",
+        "cli-case:terminal.ls:host-conflict-workspace",
+        "cli-case:terminal.ls:host-missing-cwd",
+        "cli-case:terminal.ls:host-missing-workspace"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_terminal_cli.py"
+      ]
+    },
+    {
+      "action": "Resolve the supplied terminal against an unfiltered list before parsing line numbers. On an empty directory return TERMINAL_NOT_FOUND with the input and ls --all hint, exit 1. Do not send capture_terminal_request or treat its empty payload as success for an unresolved ID.",
+      "id": "repair:cli-terminals:capture-lookup",
+      "item_ids": [
+        "cli-case:terminal.capture:home-absent",
+        "cli-case:terminal.capture:home-blank-id",
+        "cli-case:terminal.capture:home-ansi",
+        "cli-case:terminal.capture:home-range",
+        "cli-case:terminal.capture:home-tail",
+        "cli-case:terminal.capture:home-scrollback",
+        "cli-case:terminal.capture:home-short",
+        "cli-case:terminal.capture:home-invalid-start",
+        "cli-case:terminal.capture:home-invalid-end",
+        "cli-case:terminal.capture:host-absent",
+        "cli-case:terminal.capture:host-blank-id",
+        "cli-case:terminal.capture:host-ansi",
+        "cli-case:terminal.capture:host-range",
+        "cli-case:terminal.capture:host-tail",
+        "cli-case:terminal.capture:host-scrollback",
+        "cli-case:terminal.capture:host-short",
+        "cli-case:terminal.capture:host-invalid-start",
+        "cli-case:terminal.capture:host-invalid-end"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_terminal_cli.py"
+      ]
+    },
+    {
+      "action": "Add terminal capture <terminal-id> with --start, --end, -S/--scrollback and --ansi. Reject missing ID and missing option values on stderr with exit 1 before any query.",
+      "id": "repair:cli-terminals:capture-arguments",
+      "item_ids": [
+        "cli-case:terminal.capture:home-missing-id",
+        "cli-case:terminal.capture:home-missing-start",
+        "cli-case:terminal.capture:home-missing-end",
+        "cli-case:terminal.capture:host-missing-id",
+        "cli-case:terminal.capture:host-missing-start",
+        "cli-case:terminal.capture:host-missing-end"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_terminal_cli.py"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "ad885beaab87dc7bb4480c8ee14b5c58b10720d916063739be5cf9f0f76e4754"
+    },
+    "rust": {
+      "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "23836487f73f63b9cd828183e2259f261cadac77",
+      "vector_sha256": "ad885beaab87dc7bb4480c8ee14b5c58b10720d916063739be5cf9f0f76e4754"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 56,
+    "list_queries": {
+      "node": 42,
+      "rust": 0
+    },
+    "node_list_controls": {
+      "node": {
+        "home": 29,
+        "host": 29
+      },
+      "rust": {
+        "home": 29,
+        "host": 29
+      }
+    },
+    "outcomes": {
+      "node": {
+        "argument_error": 14,
+        "empty_list": 24,
+        "terminal_missing": 18
+      },
+      "rust": {
+        "unsupported": 56
+      }
+    },
+    "repair_groups": 5,
+    "results": {
+      "unsupported": 56
+    }
+  }
+}

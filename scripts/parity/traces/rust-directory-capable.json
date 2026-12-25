@@ -1,0 +1,992 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "client_capabilities": {
+    "background_agents": true
+  },
+  "complete": true,
+  "directory_seed": {
+    "agent_ids": [
+      "00000000-0000-4000-8000-000000005291",
+      "00000000-0000-4000-8000-000000005292",
+      "00000000-0000-4000-8000-000000005293",
+      "00000000-0000-4000-8000-000000005294",
+      "00000000-0000-4000-8000-000000005295"
+    ],
+    "project_id": "prj_000000005029",
+    "sha256": "159831941821eeaf704dcf12204b3d2a0a3a972d6c001bbf16bc041a5ad52f49",
+    "status": "closed",
+    "workspace_id": "ws_rp5l_directory"
+  },
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "capabilities": {
+          "background_agents": true
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_EXD3lVVlrQbu",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "dir-all",
+          "type": "fetch_agents_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 3
+            },
+            "requestId": "dir-all",
+            "subscriptionId": null
+          },
+          "type": "fetch_agents_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "includeBackground": true,
+          "requestId": "dir-background",
+          "type": "fetch_agents_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "background": true,
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:05.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005295",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Echo job",
+                  "updatedAt": "2026-01-01T00:00:40.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 4
+            },
+            "requestId": "dir-background",
+            "subscriptionId": null
+          },
+          "type": "fetch_agents_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "includeBackground": true
+          },
+          "requestId": "dir-background-filter",
+          "type": "fetch_agents_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "entries": [
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "background": true,
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:05.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005295",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Echo job",
+                  "updatedAt": "2026-01-01T00:00:40.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:02.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005292",
+                  "labels": {
+                    "group": "blue"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Alpha note",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:03.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005293",
+                  "labels": {
+                    "group": "red",
+                    "paseo.parent-agent-id": "00000000-0000-4000-8000-000000005292"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "status": "closed",
+                  "title": "Bravo task",
+                  "updatedAt": "2026-01-01T00:00:20.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              },
+              {
+                "agent": {
+                  "archivedAt": null,
+                  "attentionReason": "finished",
+                  "attentionTimestamp": "2026-01-01T00:00:10.000Z",
+                  "availableModes": [
+                    {
+                      "id": "default",
+                      "label": "Default"
+                    },
+                    {
+                      "id": "acceptEdits",
+                      "label": "Accept Edits"
+                    },
+                    {
+                      "id": "plan",
+                      "label": "Plan"
+                    },
+                    {
+                      "id": "bypassPermissions",
+                      "label": "Bypass Permissions"
+                    }
+                  ],
+                  "capabilities": {
+                    "supportsDynamicModes": true,
+                    "supportsMcpServers": false,
+                    "supportsReasoningStream": true,
+                    "supportsRewindBoth": false,
+                    "supportsRewindConversation": false,
+                    "supportsRewindFiles": false,
+                    "supportsSessionPersistence": true,
+                    "supportsStreaming": true,
+                    "supportsToolInvocations": true
+                  },
+                  "createdAt": "2026-01-01T00:00:01.000Z",
+                  "currentModeId": null,
+                  "cwd": "<path>",
+                  "effectiveThinkingOptionId": null,
+                  "id": "00000000-0000-4000-8000-000000005291",
+                  "labels": {
+                    "group": "red"
+                  },
+                  "lastUserMessageAt": null,
+                  "metadata": {},
+                  "model": null,
+                  "pendingPermissions": [],
+                  "persistence": null,
+                  "provider": "claude",
+                  "requiresAttention": true,
+                  "status": "closed",
+                  "title": "Zulu note",
+                  "updatedAt": "2026-01-01T00:00:10.000Z",
+                  "workspaceId": "ws_rp5l_directory"
+                },
+                "project": {
+                  "checkout": {
+                    "currentBranch": null,
+                    "cwd": "<path>",
+                    "isGit": false,
+                    "isPaseoOwnedWorktree": false,
+                    "mainRepoRoot": null,
+                    "remoteUrl": null,
+                    "worktreeRoot": null
+                  },
+                  "projectKey": "prj_000000005029",
+                  "projectName": "project",
+                  "workspaceName": "project"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasMore": false,
+              "nextCursor": null,
+              "prevCursor": null,
+              "totalCount": 4
+            },
+            "requestId": "dir-background-filter",
+            "subscriptionId": null
+          },
+          "type": "fetch_agents_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "past-all",
+          "type": "fetch_agent_history_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "past-all",
+            "requestType": "fetch_agent_history_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "filter": {
+            "includeBackground": true
+          },
+          "requestId": "past-background-filter",
+          "type": "fetch_agent_history_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "past-background-filter",
+            "requestType": "fetch_agent_history_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 5,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "2d74a5bb9ea736eb8f01fa929fa1ee465e8ce47d"
+}

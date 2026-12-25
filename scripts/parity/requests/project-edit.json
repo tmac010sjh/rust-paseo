@@ -1,0 +1,32 @@
+[
+  {
+    "type": "session",
+    "message": {"type": "project.add.request", "requestId": "edit-add", "cwd": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "edit-read-seed", "repoRoot": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "write_project_config_request", "requestId": "edit-stale",
+      "repoRoot": "<project>", "config": {"worktree": {}}, "expectedRevision": {"mtimeMs": 0, "size": 3}
+    }
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "edit-read-retained", "repoRoot": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "write_project_config_request", "requestId": "edit-retry",
+      "repoRoot": "<project>", "config": {"worktree": {}}, "expectedRevision": {"mtimeMs": 1700000000000, "size": 3}
+    }
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "edit-read-final", "repoRoot": "<project>"}
+  }
+]

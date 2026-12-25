@@ -1,0 +1,55 @@
+[
+  {
+    "type": "session",
+    "message": {"type": "project.list.request", "requestId": "project-list-empty"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "project.add.request", "requestId": "project-add", "cwd": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "project.list.request", "requestId": "project-list-added"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "project-read-empty", "repoRoot": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "write_project_config_request", "requestId": "project-write-new",
+      "repoRoot": "<project>", "config": {}, "expectedRevision": null
+    }
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "project-read-saved", "repoRoot": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "write_project_config_request", "requestId": "project-conflict-null",
+      "repoRoot": "<project>", "config": {"worktree": {}}, "expectedRevision": null
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "write_project_config_request", "requestId": "project-conflict-stale",
+      "repoRoot": "<project>", "config": {"worktree": {}}, "expectedRevision": {"mtimeMs": 0, "size": 3}
+    }
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "project-read-retained", "repoRoot": "<project>"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "project.list.request", "requestId": "project-list-restarted"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "read_project_config_request", "requestId": "project-read-restarted", "repoRoot": "<project>"}
+  }
+]

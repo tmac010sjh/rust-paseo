@@ -1,0 +1,674 @@
+{
+  "rechecks": [
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "archive:no-id",
+      "methods": [],
+      "outcome": "missing_id"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "archive:no-id-force",
+      "methods": [],
+      "outcome": "missing_id"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:absent",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:absent-force",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:uuid",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "archive:uuid-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "agent.archive:no-id",
+      "methods": [],
+      "outcome": "missing_id"
+    },
+    {
+      "code": null,
+      "exit": 1,
+      "format": "commander",
+      "id": "agent.archive:no-id-force",
+      "methods": [],
+      "outcome": "missing_id"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:absent",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:absent-force",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:uuid",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "agent.archive:uuid-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "agent_missing"
+    }
+  ],
+  "records": [
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:full-F-first",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:full-F-repeat",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:full-B-first",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:full-B-repeat",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:full-R-seed",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:full-F-first-force",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:full-F-repeat-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:full-B-first-force",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:full-B-repeat-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:full-R-seed-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:prefix-F-first",
+      "methods": [
+        "fetch_agents_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:prefix-F-repeat",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:prefix-B-first",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:prefix-B-repeat",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:prefix-R-seed",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:prefix-F-first-force",
+      "methods": [
+        "fetch_agents_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:prefix-F-repeat-force",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:archive:prefix-B-first-force",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:prefix-B-repeat-force",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:archive:prefix-R-seed-force",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-F-first",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-F-repeat",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-B-first",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-B-repeat",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-R-seed",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-F-first-force",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-F-repeat-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-B-first-force",
+      "methods": [
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-B-repeat-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:full-R-seed-force",
+      "methods": [
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-F-first",
+      "methods": [
+        "fetch_agents_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-F-repeat",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-B-first",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-B-repeat",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-R-seed",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-F-first-force",
+      "methods": [
+        "fetch_agents_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-F-repeat-force",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": null,
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-B-first-force",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request",
+        "archive_agent_request"
+      ],
+      "outcome": "archived",
+      "reported": "first"
+    },
+    {
+      "after": "first",
+      "before": "first",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-B-repeat-force",
+      "methods": [
+        "fetch_agents_request",
+        "fetch_agent_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "first"
+    },
+    {
+      "after": "seed",
+      "before": "seed",
+      "code": "AGENT_ALREADY_ARCHIVED",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.archive:prefix-R-seed-force",
+      "methods": [
+        "fetch_agents_request"
+      ],
+      "outcome": "already_archived",
+      "reported": "seed"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "node",
+    "vector_sha256": "cee4002d4d0d14eece5f529fa2354d1e6d612a912a61e7a9bd33ad4c9af0feaa"
+  }
+}

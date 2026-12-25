@@ -1,0 +1,62 @@
+[
+  {
+    "type": "session",
+    "message": {"type": "fetch_agent_request", "requestId": "agent-missing", "agentId": "rp5l-absent"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "fetch_agent_request", "requestId": "agent-blank", "agentId": "  "}
+  },
+  {
+    "type": "session",
+    "message": {"type": "fetch_workspace_request", "requestId": "workspace-missing", "workspaceId": "rp5l-absent"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "fetch_workspace_request", "requestId": "workspace-blank", "workspaceId": "  "}
+  },
+  {
+    "type": "session",
+    "message": {"type": "agent.queue.sync.request", "requestId": "queue-missing", "args": {"agentId": "rp5l-absent"}}
+  },
+  {
+    "type": "session",
+    "message": {"type": "agent.provider_subagents.list.request", "requestId": "children-missing", "parentAgentId": "rp5l-absent"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "agent.provider_subagents.timeline.get.request", "requestId": "child-tail",
+      "parentAgentId": "rp5l-absent", "subagentId": "rp5l-child", "limit": 1
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "agent.provider_subagents.timeline.get.request", "requestId": "child-after",
+      "parentAgentId": "rp5l-absent", "subagentId": "rp5l-child", "cursor": {"epoch": "rp5l-stale", "seq": 0}
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_timeline_request", "requestId": "timeline-tail",
+      "agentId": "rp5l-absent", "limit": 1
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_timeline_request", "requestId": "timeline-after",
+      "agentId": "rp5l-absent", "cursor": {"epoch": "rp5l-stale", "seq": 0}, "limit": 0
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "fetch_agent_timeline_request", "requestId": "timeline-before",
+      "agentId": "rp5l-absent", "cursor": {"epoch": "rp5l-stale", "seq": 1}, "direction": "before",
+      "projection": "canonical", "mergeWindow": true, "wholeTurns": true, "limit": 1
+    }
+  }
+]

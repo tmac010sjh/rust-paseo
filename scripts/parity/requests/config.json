@@ -1,0 +1,50 @@
+[
+  {
+    "type": "session",
+    "message": {"type": "get_daemon_config_request", "requestId": "config-initial"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "set_daemon_config_request", "requestId": "config-enable",
+      "config": {"autoArchiveAfterMerge": true}
+    }
+  },
+  {
+    "type": "session",
+    "message": {"type": "get_daemon_config_request", "requestId": "config-enabled"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "daemon.config.reload.request", "requestId": "config-reload"}
+  },
+  {
+    "type": "session",
+    "message": {"type": "get_daemon_config_request", "requestId": "config-reloaded"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "set_daemon_config_request", "requestId": "config-restore",
+      "config": {"autoArchiveAfterMerge": false}
+    }
+  },
+  {
+    "type": "session",
+    "message": {"type": "get_daemon_config_request", "requestId": "config-restored"}
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "read_project_config_request", "requestId": "project-config-missing",
+      "repoRoot": "rp5l-absent"
+    }
+  },
+  {
+    "type": "session",
+    "message": {
+      "type": "write_project_config_request", "requestId": "project-config-write-missing",
+      "repoRoot": "rp5l-absent", "config": {}, "expectedRevision": null
+    }
+  }
+]

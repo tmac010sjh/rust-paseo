@@ -1,0 +1,1674 @@
+{
+  "items": [
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.inspect",
+      "id": "cli-case:host.inspect:home-missing",
+      "path": [
+        "host",
+        "inspect"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.inspect:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.inspect:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.inspect",
+      "id": "cli-case:host.inspect:home-absent",
+      "path": [
+        "host",
+        "inspect"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.inspect:home-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.inspect:home-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.enable",
+      "id": "cli-case:host.enable:home-missing",
+      "path": [
+        "host",
+        "enable"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.enable:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.enable:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.enable",
+      "id": "cli-case:host.enable:home-absent",
+      "path": [
+        "host",
+        "enable"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.enable:home-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.enable:home-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.disable",
+      "id": "cli-case:host.disable:home-missing",
+      "path": [
+        "host",
+        "disable"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.disable:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.disable:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.disable",
+      "id": "cli-case:host.disable:home-absent",
+      "path": [
+        "host",
+        "disable"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.disable:home-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.disable:home-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.rm",
+      "id": "cli-case:host.rm:home-missing",
+      "path": [
+        "host",
+        "rm"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.rm:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.rm:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.rm",
+      "id": "cli-case:host.rm:home-absent",
+      "path": [
+        "host",
+        "rm"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.rm:home-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.rm:home-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-missing",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.update:home-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-absent",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.add",
+      "id": "cli-case:host.add:home-missing",
+      "path": [
+        "host",
+        "add"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.add:home-missing",
+        "methods": [],
+        "outcome": "missing_connection"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.add:home-missing",
+        "methods": [],
+        "outcome": "missing_connection"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "exit",
+        "format",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-missing-bad-meta",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:meta-before-argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-missing-bad-meta",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.update:home-missing-bad-meta",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing-bad-meta"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-missing-value",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:meta-value",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.update:home-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "variant": "missing-value"
+    },
+    {
+      "args": [
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "exit",
+        "format",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.add",
+      "id": "cli-case:host.add:home-missing-bad-meta",
+      "path": [
+        "host",
+        "add"
+      ],
+      "repair_id": "repair:cli-hosts:meta-before-argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.add:home-missing-bad-meta",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.add:home-missing-bad-meta",
+        "methods": [],
+        "outcome": "missing_connection"
+      },
+      "variant": "missing-bad-meta"
+    },
+    {
+      "args": [
+        "--meta"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.add",
+      "id": "cli-case:host.add:home-missing-value",
+      "path": [
+        "host",
+        "add"
+      ],
+      "repair_id": "repair:cli-hosts:meta-value",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.add:home-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.add:home-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "variant": "missing-value"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--label",
+        "example",
+        "--meta",
+        "k=1",
+        "--meta",
+        "k=2=3",
+        "--remove-meta",
+        "k",
+        "--replace-identity"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-options",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-options",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-options",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "options"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-no-equals",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-no-equals",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-no-equals",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "no-equals"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        "=value"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-empty-key",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-empty-key",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-empty-key",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "empty-key"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        " =v"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-space-key",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-space-key",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-space-key",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "space-key"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        "k=v",
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:home-second-bad",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:home-second-bad",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:home-second-bad",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "second-bad"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.inspect",
+      "id": "cli-case:host.inspect:host-missing",
+      "path": [
+        "host",
+        "inspect"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.inspect:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.inspect:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.inspect",
+      "id": "cli-case:host.inspect:host-absent",
+      "path": [
+        "host",
+        "inspect"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.inspect:host-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.inspect:host-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.enable",
+      "id": "cli-case:host.enable:host-missing",
+      "path": [
+        "host",
+        "enable"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.enable:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.enable:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.enable",
+      "id": "cli-case:host.enable:host-absent",
+      "path": [
+        "host",
+        "enable"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.enable:host-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.enable:host-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.disable",
+      "id": "cli-case:host.disable:host-missing",
+      "path": [
+        "host",
+        "disable"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.disable:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.disable:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.disable",
+      "id": "cli-case:host.disable:host-absent",
+      "path": [
+        "host",
+        "disable"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.disable:host-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.disable:host-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.rm",
+      "id": "cli-case:host.rm:host-missing",
+      "path": [
+        "host",
+        "rm"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.rm:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.rm:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.rm",
+      "id": "cli-case:host.rm:host-absent",
+      "path": [
+        "host",
+        "rm"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.rm:host-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.rm:host-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-missing",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.update:host-missing",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "rp5l-absent"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-absent",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-absent",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-absent",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "absent"
+    },
+    {
+      "args": [],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.add",
+      "id": "cli-case:host.add:host-missing",
+      "path": [
+        "host",
+        "add"
+      ],
+      "repair_id": "repair:cli-hosts:argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.add:host-missing",
+        "methods": [],
+        "outcome": "missing_connection"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.add:host-missing",
+        "methods": [],
+        "outcome": "missing_connection"
+      },
+      "variant": "missing"
+    },
+    {
+      "args": [
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "exit",
+        "format",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-missing-bad-meta",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:meta-before-argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-missing-bad-meta",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.update:host-missing-bad-meta",
+        "methods": [],
+        "outcome": "missing_registration_id"
+      },
+      "variant": "missing-bad-meta"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-missing-value",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:meta-value",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.update:host-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "variant": "missing-value"
+    },
+    {
+      "args": [
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "exit",
+        "format",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.add",
+      "id": "cli-case:host.add:host-missing-bad-meta",
+      "path": [
+        "host",
+        "add"
+      ],
+      "repair_id": "repair:cli-hosts:meta-before-argument",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.add:host-missing-bad-meta",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.add:host-missing-bad-meta",
+        "methods": [],
+        "outcome": "missing_connection"
+      },
+      "variant": "missing-bad-meta"
+    },
+    {
+      "args": [
+        "--meta"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "exit",
+        "format"
+      ],
+      "cli_item_id": "cli:host.add",
+      "id": "cli-case:host.add:host-missing-value",
+      "path": [
+        "host",
+        "add"
+      ],
+      "repair_id": "repair:cli-hosts:meta-value",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.add:host-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:host.add:host-missing-value",
+        "methods": [],
+        "outcome": "missing_meta_value"
+      },
+      "variant": "missing-value"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--label",
+        "example",
+        "--meta",
+        "k=1",
+        "--meta",
+        "k=2=3",
+        "--remove-meta",
+        "k",
+        "--replace-identity"
+      ],
+      "category": "diagnostic_only",
+      "changes": [
+        "message"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-options",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:message",
+      "rust": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-options",
+        "message": "Unknown host registration",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-options",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "options"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-no-equals",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-no-equals",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-no-equals",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "no-equals"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        "=value"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-empty-key",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-empty-key",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-empty-key",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "empty-key"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        " =v"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-space-key",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-space-key",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-space-key",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "space-key"
+    },
+    {
+      "args": [
+        "rp5l-absent",
+        "--meta",
+        "k=v",
+        "--meta",
+        "bad"
+      ],
+      "category": "outcome_changed",
+      "changes": [
+        "code",
+        "exit",
+        "format",
+        "message",
+        "methods",
+        "outcome"
+      ],
+      "cli_item_id": "cli:host.update",
+      "id": "cli-case:host.update:host-second-bad",
+      "path": [
+        "host",
+        "update"
+      ],
+      "repair_id": "repair:cli-hosts:lookup",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:host.update:host-second-bad",
+        "methods": [],
+        "outcome": "invalid_meta_syntax"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "host_unknown",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:host.update:host-second-bad",
+        "message": "Unknown registration rp5l-absent",
+        "methods": [
+          "hosts.list.request"
+        ],
+        "outcome": "unknown_registration"
+      },
+      "variant": "second-bad"
+    }
+  ],
+  "repairs": [
+    {
+      "action": "Match missing 'connection' (add) and 'registration-id' (other verbs) diagnostics; exit 1 without a directory lookup.",
+      "id": "repair:cli-hosts:argument",
+      "item_ids": [
+        "cli-case:host.inspect:home-missing",
+        "cli-case:host.enable:home-missing",
+        "cli-case:host.disable:home-missing",
+        "cli-case:host.rm:home-missing",
+        "cli-case:host.update:home-missing",
+        "cli-case:host.add:home-missing",
+        "cli-case:host.inspect:host-missing",
+        "cli-case:host.enable:host-missing",
+        "cli-case:host.disable:host-missing",
+        "cli-case:host.rm:host-missing",
+        "cli-case:host.update:host-missing",
+        "cli-case:host.add:host-missing"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "scripts/tests/test_parity_host_cli.py"
+      ]
+    },
+    {
+      "action": "Preserve exit 1 and host_unknown but include the supplied synthetic registration ID in 'Unknown registration <id>' after the list lookup. Do not include connection details.",
+      "id": "repair:cli-hosts:message",
+      "item_ids": [
+        "cli-case:host.inspect:home-absent",
+        "cli-case:host.enable:home-absent",
+        "cli-case:host.disable:home-absent",
+        "cli-case:host.rm:home-absent",
+        "cli-case:host.update:home-absent",
+        "cli-case:host.update:home-options",
+        "cli-case:host.inspect:host-absent",
+        "cli-case:host.enable:host-absent",
+        "cli-case:host.disable:host-absent",
+        "cli-case:host.rm:host-absent",
+        "cli-case:host.update:host-absent",
+        "cli-case:host.update:host-options"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_host_cli.py"
+      ]
+    },
+    {
+      "action": "Collect raw Host --meta values and report the missing positional first. Do not change key/value parsing for unrelated commands.",
+      "id": "repair:cli-hosts:meta-before-argument",
+      "item_ids": [
+        "cli-case:host.update:home-missing-bad-meta",
+        "cli-case:host.add:home-missing-bad-meta",
+        "cli-case:host.update:host-missing-bad-meta",
+        "cli-case:host.add:host-missing-bad-meta"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "scripts/tests/test_parity_host_cli.py"
+      ]
+    },
+    {
+      "action": "Reject --meta with no following value as a missing option argument before any lookup. Use the --meta <key=value> hint and exit 1.",
+      "id": "repair:cli-hosts:meta-value",
+      "item_ids": [
+        "cli-case:host.update:home-missing-value",
+        "cli-case:host.add:home-missing-value",
+        "cli-case:host.update:host-missing-value",
+        "cli-case:host.add:host-missing-value"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "scripts/tests/test_parity_host_cli.py"
+      ]
+    },
+    {
+      "action": "For host update with a registration ID, resolve it before validating supplied --meta values. On an empty list return host_unknown with the ID, without sending hosts.update.request. Test repeated --meta and empty or whitespace keys separately on existing hosts before changing syntax.",
+      "id": "repair:cli-hosts:lookup",
+      "item_ids": [
+        "cli-case:host.update:home-no-equals",
+        "cli-case:host.update:home-empty-key",
+        "cli-case:host.update:home-space-key",
+        "cli-case:host.update:home-second-bad",
+        "cli-case:host.update:host-no-equals",
+        "cli-case:host.update:host-empty-key",
+        "cli-case:host.update:host-space-key",
+        "cli-case:host.update:host-second-bad"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_host_cli.py"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "a0d4c1e37c033f9389cdd3ca097691147739dcc24a7f0f9b894643abb926af9d"
+    },
+    "rust": {
+      "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "24dfd468f827a09f2a26f3fa3425824aebb2ad70",
+      "vector_sha256": "a0d4c1e37c033f9389cdd3ca097691147739dcc24a7f0f9b894643abb926af9d"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 40,
+    "lookup_changes": 8,
+    "lookups": {
+      "rust": 12,
+      "upstream": 20
+    },
+    "repair_groups": 5,
+    "results": {
+      "diagnostic_only": 28,
+      "outcome_changed": 12
+    }
+  }
+}

@@ -1,0 +1,1116 @@
+{
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "capabilities": {
+              "voice": {
+                "dictation": {
+                  "enabled": true,
+                  "reason": "Dictation is unavailable: speech-to-text service is not ready."
+                },
+                "voice": {
+                  "enabled": true,
+                  "reason": "Realtime voice is unavailable: turn-detection service is not ready."
+                }
+              }
+            },
+            "desktopManaged": false,
+            "features": {
+              "agentActiveTurnBehaviors": true,
+              "agentBackgroundWork": true,
+              "agentBackgroundWorkStop": true,
+              "agentConfigApply": true,
+              "agentDetach": true,
+              "agentForkContext": true,
+              "agentForkContextCursor": true,
+              "agentHistorySearch": true,
+              "agentMessageBatching": true,
+              "agentMessageProvenance": true,
+              "agentMessageQueue": true,
+              "agentProfiles": true,
+              "agentRequestReceipts": true,
+              "agentThinkingUpdate": true,
+              "agentTimelinePromptIndex": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "canonicalSubmittedPrompts": true,
+              "checkoutDiffAll": true,
+              "checkoutDiscardChanges": true,
+              "checkoutForgeSetAutoMerge": true,
+              "checkoutGithubSetAutoMerge": true,
+              "checkoutRefresh": true,
+              "checkoutWorktreeList": true,
+              "commitBaseClassification": true,
+              "commitsList": true,
+              "connectedClients": true,
+              "connectedHosts": true,
+              "creationLifecycle": true,
+              "daemonConfigReload": true,
+              "daemonDiagnostics": true,
+              "daemonPasswordManagement": true,
+              "daemonSelfUpdate": true,
+              "daemonStatusRpc": true,
+              "daemonToolsConfig": true,
+              "diffSubscription": true,
+              "directorySync": true,
+              "discoveryQuery": true,
+              "entityMetadata": true,
+              "explicitEventSubscriptions": true,
+              "fileByteWrites": true,
+              "forgeCheckDetails": true,
+              "forgeProviders": true,
+              "forgeSearch": true,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "fsEntryDuplicate": true,
+              "fsEntryOps": true,
+              "fxProvider": false,
+              "githubCheckDetails": true,
+              "gooseProvider": false,
+              "hermesProvider": false,
+              "hopliteProvider": false,
+              "hostMultiplexing": true,
+              "hubAgentRpc": true,
+              "hubRelationship": true,
+              "idleRuntimeCleanupSetting": true,
+              "importSessionSearch": true,
+              "importSessionWorkspaceTarget": true,
+              "metadataGenerationInstructions": true,
+              "networkTunnel": true,
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "pluginGitManagement": true,
+              "pluginLogs": true,
+              "pluginManagement": true,
+              "pluginNotifications": true,
+              "pluginRegistry": true,
+              "pluginRegistryScorecards": true,
+              "pluginRequired": true,
+              "pluginSettings": true,
+              "pluginSourceInstallation": true,
+              "pluginSourceUpdates": true,
+              "pluginSubscriptions": true,
+              "pluginThemes": true,
+              "pluginTimelineItems": true,
+              "plugins": true,
+              "projectAdd": true,
+              "projectCreateDirectory": true,
+              "projectCustomIcon": true,
+              "projectGithubClone": true,
+              "projectList": true,
+              "projectRemove": true,
+              "projectSuggestions": true,
+              "projectedSubagentTimeline": true,
+              "providerInstallation": true,
+              "providerOptionControls": true,
+              "providerRemoval": true,
+              "providerShownModels": true,
+              "providerSubagentNesting": true,
+              "providerSubagents": true,
+              "providerSwitching": true,
+              "providerUsageList": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "pushNotificationPreferences": true,
+              "pushTokenRevocation": true,
+              "relayConfig": true,
+              "relayProtectedSecurity": true,
+              "resumeOnStartupSetting": true,
+              "rewind": true,
+              "routedNetworkTunnel": true,
+              "selectiveAgentTimeline": true,
+              "skillManagement": true,
+              "speechSettings": true,
+              "stableProjectIdentity": true,
+              "tailscale": true,
+              "terminal-grapheme-widths": true,
+              "terminal-input-mode-replay": true,
+              "terminal-palette-ownership": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "terminalsSurviveRestart": true,
+              "timelineFreshnessCheck": true,
+              "timelineRewindOperations": true,
+              "toolPolicyEvaluation": true,
+              "tunnelProviders": true,
+              "uploadedImageAttachments": true,
+              "usageReportUpdates": true,
+              "usageSetting": true,
+              "usageSources": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceArchiveUndo": true,
+              "workspaceBaseBranch": true,
+              "workspaceFileEditing": true,
+              "workspaceGithubRepositorySearch": true,
+              "workspaceLabels": true,
+              "workspaceMarkUnread": true,
+              "workspaceMultiplicity": true,
+              "workspacePinning": true,
+              "workspaceRecovery": true,
+              "workspaceRequestReceipts": true,
+              "workspaceScriptManagement": true,
+              "workspaceScriptTunnels": true,
+              "workspaceSetupObservation": true,
+              "workspaceSetupRun": true,
+              "workspaceSortTimes": true,
+              "workspaceTerminals": true,
+              "worktreeRefActions": true,
+              "worktreeRestore": true
+            },
+            "hostname": "instance-20261129-0114",
+            "localCredentialAuth": true,
+            "machineKind": "cloud",
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "tunnel.manage",
+              "access.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage",
+              "automation.manage",
+              "hub.execute"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_QC7EQfkc72w7",
+            "sourceId": "owner",
+            "status": "server_info",
+            "version": "0.21.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-initial",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "app": {
+                "baseUrl": "https://app.paseo.sh"
+              },
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "catalogRefreshTimeoutMs": 1000,
+              "cors": {
+                "allowedOrigins": []
+              },
+              "enableTerminalAgentHooks": false,
+              "envOverrides": {},
+              "features": {
+                "dictation": {
+                  "enabled": true,
+                  "stt": {
+                    "provider": "local"
+                  }
+                },
+                "voiceMode": {
+                  "enabled": false,
+                  "stt": {
+                    "provider": "local"
+                  },
+                  "tts": {
+                    "provider": "local"
+                  }
+                }
+              },
+              "git": {
+                "maxProcessConcurrency": 8,
+                "maxProcessesPerSecond": 64
+              },
+              "hostnames": [],
+              "idleRuntimeCleanup": true,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "plugins": {},
+              "pluginsEnabled": false,
+              "providers": {},
+              "relay": {
+                "enabled": false,
+                "requireProtectedSecurity": true
+              },
+              "resumeOnStartup": false,
+              "resumePrompt": "Resume working.",
+              "skills": {},
+              "tools": {
+                "enabled": false,
+                "groups": {
+                  "browser": false,
+                  "changeRequests": true,
+                  "orchestration": true,
+                  "schedules": true
+                }
+              },
+              "trustedProxies": [
+                "loopback"
+              ],
+              "usage": {
+                "enabled": true
+              }
+            },
+            "requestId": "config-initial"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {
+            "autoArchiveAfterMerge": true
+          },
+          "requestId": "config-enable",
+          "type": "set_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "config": {
+                "app": {
+                  "baseUrl": "https://app.paseo.sh"
+                },
+                "appendSystemPrompt": "",
+                "autoArchiveAfterMerge": true,
+                "browserTools": {
+                  "enabled": false
+                },
+                "catalogRefreshTimeoutMs": 1000,
+                "cors": {
+                  "allowedOrigins": []
+                },
+                "enableTerminalAgentHooks": false,
+                "envOverrides": {},
+                "features": {
+                  "dictation": {
+                    "enabled": true,
+                    "stt": {
+                      "provider": "local"
+                    }
+                  },
+                  "voiceMode": {
+                    "enabled": false,
+                    "stt": {
+                      "provider": "local"
+                    },
+                    "tts": {
+                      "provider": "local"
+                    }
+                  }
+                },
+                "git": {
+                  "maxProcessConcurrency": 8,
+                  "maxProcessesPerSecond": 64
+                },
+                "hostnames": [],
+                "idleRuntimeCleanup": true,
+                "mcp": {
+                  "enabled": false,
+                  "injectIntoAgents": false
+                },
+                "metadataGeneration": {
+                  "providers": []
+                },
+                "plugins": {},
+                "pluginsEnabled": false,
+                "providers": {},
+                "relay": {
+                  "enabled": false,
+                  "requireProtectedSecurity": true
+                },
+                "resumeOnStartup": false,
+                "resumePrompt": "Resume working.",
+                "skills": {},
+                "tools": {
+                  "enabled": false,
+                  "groups": {
+                    "browser": false,
+                    "changeRequests": true,
+                    "orchestration": true,
+                    "schedules": true
+                  }
+                },
+                "trustedProxies": [
+                  "loopback"
+                ],
+                "usage": {
+                  "enabled": true
+                }
+              },
+              "status": "daemon_config_changed"
+            },
+            "type": "status"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "app": {
+                "baseUrl": "https://app.paseo.sh"
+              },
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": true,
+              "browserTools": {
+                "enabled": false
+              },
+              "catalogRefreshTimeoutMs": 1000,
+              "cors": {
+                "allowedOrigins": []
+              },
+              "enableTerminalAgentHooks": false,
+              "envOverrides": {},
+              "features": {
+                "dictation": {
+                  "enabled": true,
+                  "stt": {
+                    "provider": "local"
+                  }
+                },
+                "voiceMode": {
+                  "enabled": false,
+                  "stt": {
+                    "provider": "local"
+                  },
+                  "tts": {
+                    "provider": "local"
+                  }
+                }
+              },
+              "git": {
+                "maxProcessConcurrency": 8,
+                "maxProcessesPerSecond": 64
+              },
+              "hostnames": [],
+              "idleRuntimeCleanup": true,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "plugins": {},
+              "pluginsEnabled": false,
+              "providers": {},
+              "relay": {
+                "enabled": false,
+                "requireProtectedSecurity": true
+              },
+              "resumeOnStartup": false,
+              "resumePrompt": "Resume working.",
+              "skills": {},
+              "tools": {
+                "enabled": false,
+                "groups": {
+                  "browser": false,
+                  "changeRequests": true,
+                  "orchestration": true,
+                  "schedules": true
+                }
+              },
+              "trustedProxies": [
+                "loopback"
+              ],
+              "usage": {
+                "enabled": true
+              }
+            },
+            "requestId": "config-enable"
+          },
+          "type": "set_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-enabled",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "app": {
+                "baseUrl": "https://app.paseo.sh"
+              },
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": true,
+              "browserTools": {
+                "enabled": false
+              },
+              "catalogRefreshTimeoutMs": 1000,
+              "cors": {
+                "allowedOrigins": []
+              },
+              "enableTerminalAgentHooks": false,
+              "envOverrides": {},
+              "features": {
+                "dictation": {
+                  "enabled": true,
+                  "stt": {
+                    "provider": "local"
+                  }
+                },
+                "voiceMode": {
+                  "enabled": false,
+                  "stt": {
+                    "provider": "local"
+                  },
+                  "tts": {
+                    "provider": "local"
+                  }
+                }
+              },
+              "git": {
+                "maxProcessConcurrency": 8,
+                "maxProcessesPerSecond": 64
+              },
+              "hostnames": [],
+              "idleRuntimeCleanup": true,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "plugins": {},
+              "pluginsEnabled": false,
+              "providers": {},
+              "relay": {
+                "enabled": false,
+                "requireProtectedSecurity": true
+              },
+              "resumeOnStartup": false,
+              "resumePrompt": "Resume working.",
+              "skills": {},
+              "tools": {
+                "enabled": false,
+                "groups": {
+                  "browser": false,
+                  "changeRequests": true,
+                  "orchestration": true,
+                  "schedules": true
+                }
+              },
+              "trustedProxies": [
+                "loopback"
+              ],
+              "usage": {
+                "enabled": true
+              }
+            },
+            "requestId": "config-enabled"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-reload",
+          "type": "daemon.config.reload.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "config": {
+                "app": {
+                  "baseUrl": "https://app.paseo.sh"
+                },
+                "appendSystemPrompt": "",
+                "autoArchiveAfterMerge": true,
+                "browserTools": {
+                  "enabled": false
+                },
+                "cors": {
+                  "allowedOrigins": [
+                    "https://app.paseo.sh"
+                  ]
+                },
+                "enableTerminalAgentHooks": false,
+                "envOverrides": {},
+                "features": {
+                  "dictation": {
+                    "enabled": true,
+                    "stt": {
+                      "provider": "local"
+                    }
+                  },
+                  "voiceMode": {
+                    "enabled": false,
+                    "stt": {
+                      "provider": "local"
+                    },
+                    "tts": {
+                      "provider": "local"
+                    }
+                  }
+                },
+                "git": {
+                  "maxProcessConcurrency": 8,
+                  "maxProcessesPerSecond": 64
+                },
+                "hostnames": [],
+                "idleRuntimeCleanup": true,
+                "mcp": {
+                  "enabled": true,
+                  "injectIntoAgents": true
+                },
+                "metadataGeneration": {
+                  "providers": []
+                },
+                "plugins": {},
+                "pluginsEnabled": false,
+                "providers": {},
+                "relay": {
+                  "enabled": false,
+                  "requireProtectedSecurity": true
+                },
+                "resumeOnStartup": false,
+                "resumePrompt": "Resume working.",
+                "skills": {},
+                "tools": {
+                  "enabled": true,
+                  "groups": {
+                    "browser": false,
+                    "changeRequests": true,
+                    "orchestration": true,
+                    "schedules": true
+                  }
+                },
+                "trustedProxies": [
+                  "loopback"
+                ],
+                "usage": {
+                  "enabled": true
+                }
+              },
+              "status": "daemon_config_changed"
+            },
+            "type": "status"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "appliedPaths": [
+              "agents.catalogRefreshTimeoutMs",
+              "daemon.cors.allowedOrigins"
+            ],
+            "overrideControlledPaths": [],
+            "requestId": "config-reload",
+            "restartRequiredPaths": [
+              "daemon.listen"
+            ]
+          },
+          "type": "daemon.config.reload.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-reloaded",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "app": {
+                "baseUrl": "https://app.paseo.sh"
+              },
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": true,
+              "browserTools": {
+                "enabled": false
+              },
+              "cors": {
+                "allowedOrigins": [
+                  "https://app.paseo.sh"
+                ]
+              },
+              "enableTerminalAgentHooks": false,
+              "envOverrides": {},
+              "features": {
+                "dictation": {
+                  "enabled": true,
+                  "stt": {
+                    "provider": "local"
+                  }
+                },
+                "voiceMode": {
+                  "enabled": false,
+                  "stt": {
+                    "provider": "local"
+                  },
+                  "tts": {
+                    "provider": "local"
+                  }
+                }
+              },
+              "git": {
+                "maxProcessConcurrency": 8,
+                "maxProcessesPerSecond": 64
+              },
+              "hostnames": [],
+              "idleRuntimeCleanup": true,
+              "mcp": {
+                "enabled": true,
+                "injectIntoAgents": true
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "plugins": {},
+              "pluginsEnabled": false,
+              "providers": {},
+              "relay": {
+                "enabled": false,
+                "requireProtectedSecurity": true
+              },
+              "resumeOnStartup": false,
+              "resumePrompt": "Resume working.",
+              "skills": {},
+              "tools": {
+                "enabled": true,
+                "groups": {
+                  "browser": false,
+                  "changeRequests": true,
+                  "orchestration": true,
+                  "schedules": true
+                }
+              },
+              "trustedProxies": [
+                "loopback"
+              ],
+              "usage": {
+                "enabled": true
+              }
+            },
+            "requestId": "config-reloaded"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {
+            "autoArchiveAfterMerge": false
+          },
+          "requestId": "config-restore",
+          "type": "set_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [
+        {
+          "message": {
+            "payload": {
+              "config": {
+                "app": {
+                  "baseUrl": "https://app.paseo.sh"
+                },
+                "appendSystemPrompt": "",
+                "autoArchiveAfterMerge": false,
+                "browserTools": {
+                  "enabled": false
+                },
+                "cors": {
+                  "allowedOrigins": [
+                    "https://app.paseo.sh"
+                  ]
+                },
+                "enableTerminalAgentHooks": false,
+                "envOverrides": {},
+                "features": {
+                  "dictation": {
+                    "enabled": true,
+                    "stt": {
+                      "provider": "local"
+                    }
+                  },
+                  "voiceMode": {
+                    "enabled": false,
+                    "stt": {
+                      "provider": "local"
+                    },
+                    "tts": {
+                      "provider": "local"
+                    }
+                  }
+                },
+                "git": {
+                  "maxProcessConcurrency": 8,
+                  "maxProcessesPerSecond": 64
+                },
+                "hostnames": [],
+                "idleRuntimeCleanup": true,
+                "mcp": {
+                  "enabled": true,
+                  "injectIntoAgents": true
+                },
+                "metadataGeneration": {
+                  "providers": []
+                },
+                "plugins": {},
+                "pluginsEnabled": false,
+                "providers": {},
+                "relay": {
+                  "enabled": false,
+                  "requireProtectedSecurity": true
+                },
+                "resumeOnStartup": false,
+                "resumePrompt": "Resume working.",
+                "skills": {},
+                "tools": {
+                  "enabled": true,
+                  "groups": {
+                    "browser": false,
+                    "changeRequests": true,
+                    "orchestration": true,
+                    "schedules": true
+                  }
+                },
+                "trustedProxies": [
+                  "loopback"
+                ],
+                "usage": {
+                  "enabled": true
+                }
+              },
+              "status": "daemon_config_changed"
+            },
+            "type": "status"
+          },
+          "type": "session"
+        }
+      ],
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "app": {
+                "baseUrl": "https://app.paseo.sh"
+              },
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "cors": {
+                "allowedOrigins": [
+                  "https://app.paseo.sh"
+                ]
+              },
+              "enableTerminalAgentHooks": false,
+              "envOverrides": {},
+              "features": {
+                "dictation": {
+                  "enabled": true,
+                  "stt": {
+                    "provider": "local"
+                  }
+                },
+                "voiceMode": {
+                  "enabled": false,
+                  "stt": {
+                    "provider": "local"
+                  },
+                  "tts": {
+                    "provider": "local"
+                  }
+                }
+              },
+              "git": {
+                "maxProcessConcurrency": 8,
+                "maxProcessesPerSecond": 64
+              },
+              "hostnames": [],
+              "idleRuntimeCleanup": true,
+              "mcp": {
+                "enabled": true,
+                "injectIntoAgents": true
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "plugins": {},
+              "pluginsEnabled": false,
+              "providers": {},
+              "relay": {
+                "enabled": false,
+                "requireProtectedSecurity": true
+              },
+              "resumeOnStartup": false,
+              "resumePrompt": "Resume working.",
+              "skills": {},
+              "tools": {
+                "enabled": true,
+                "groups": {
+                  "browser": false,
+                  "changeRequests": true,
+                  "orchestration": true,
+                  "schedules": true
+                }
+              },
+              "trustedProxies": [
+                "loopback"
+              ],
+              "usage": {
+                "enabled": true
+              }
+            },
+            "requestId": "config-restore"
+          },
+          "type": "set_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-restored",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "app": {
+                "baseUrl": "https://app.paseo.sh"
+              },
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "cors": {
+                "allowedOrigins": [
+                  "https://app.paseo.sh"
+                ]
+              },
+              "enableTerminalAgentHooks": false,
+              "envOverrides": {},
+              "features": {
+                "dictation": {
+                  "enabled": true,
+                  "stt": {
+                    "provider": "local"
+                  }
+                },
+                "voiceMode": {
+                  "enabled": false,
+                  "stt": {
+                    "provider": "local"
+                  },
+                  "tts": {
+                    "provider": "local"
+                  }
+                }
+              },
+              "git": {
+                "maxProcessConcurrency": 8,
+                "maxProcessesPerSecond": 64
+              },
+              "hostnames": [],
+              "idleRuntimeCleanup": true,
+              "mcp": {
+                "enabled": true,
+                "injectIntoAgents": true
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "plugins": {},
+              "pluginsEnabled": false,
+              "providers": {},
+              "relay": {
+                "enabled": false,
+                "requireProtectedSecurity": true
+              },
+              "resumeOnStartup": false,
+              "resumePrompt": "Resume working.",
+              "skills": {},
+              "tools": {
+                "enabled": true,
+                "groups": {
+                  "browser": false,
+                  "changeRequests": true,
+                  "orchestration": true,
+                  "schedules": true
+                }
+              },
+              "trustedProxies": [
+                "loopback"
+              ],
+              "usage": {
+                "enabled": true
+              }
+            },
+            "requestId": "config-restored"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "repoRoot": "rp5l-absent",
+          "requestId": "project-config-missing",
+          "type": "read_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": {
+              "code": "project_not_found"
+            },
+            "ok": false,
+            "repoRoot": "rp5l-absent",
+            "requestId": "project-config-missing"
+          },
+          "type": "read_project_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {},
+          "expectedRevision": null,
+          "repoRoot": "rp5l-absent",
+          "requestId": "project-config-write-missing",
+          "type": "write_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": {
+              "code": "project_not_found"
+            },
+            "ok": false,
+            "repoRoot": "rp5l-absent",
+            "requestId": "project-config-write-missing"
+          },
+          "type": "write_project_config_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 9,
+  "source": "isolated-upstream-node-v0.21.0"
+}

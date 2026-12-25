@@ -1,0 +1,417 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_MmX5GK6CLrMa",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "requestId": "agent-missing",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "agent-missing"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "  ",
+          "requestId": "agent-blank",
+          "type": "fetch_agent_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "agent": null,
+            "error": null,
+            "project": null,
+            "requestId": "agent-blank"
+          },
+          "type": "fetch_agent_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "workspace-missing",
+          "type": "fetch_workspace_request",
+          "workspaceId": "rp5l-absent"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": null,
+            "requestId": "workspace-missing",
+            "workspace": null
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "workspace-blank",
+          "type": "fetch_workspace_request",
+          "workspaceId": "  "
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "workspaceId is required",
+            "requestId": "workspace-blank",
+            "workspace": null
+          },
+          "type": "fetch_workspace_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "args": {
+            "agentId": "rp5l-absent"
+          },
+          "requestId": "queue-missing",
+          "type": "agent.queue.sync.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent not found",
+            "requestId": "queue-missing"
+          },
+          "type": "agent.queue.sync.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "parentAgentId": "rp5l-absent",
+          "requestId": "children-missing",
+          "type": "agent.provider_subagents.list.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Agent not found: rp5l-absent",
+            "parentAgentId": "rp5l-absent",
+            "requestId": "children-missing",
+            "subagents": []
+          },
+          "type": "agent.provider_subagents.list.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "limit": 1,
+          "parentAgentId": "rp5l-absent",
+          "requestId": "child-tail",
+          "subagentId": "rp5l-child",
+          "type": "agent.provider_subagents.timeline.get.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "direction": "tail",
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "parentAgentId": "rp5l-absent",
+            "provider": null,
+            "requestId": "child-tail",
+            "reset": false,
+            "rows": [],
+            "staleCursor": false,
+            "subagentId": "rp5l-child",
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "agent.provider_subagents.timeline.get.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cursor": {
+            "epoch": "rp5l-stale",
+            "seq": 0
+          },
+          "parentAgentId": "rp5l-absent",
+          "requestId": "child-after",
+          "subagentId": "rp5l-child",
+          "type": "agent.provider_subagents.timeline.get.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "direction": "after",
+            "epoch": "",
+            "error": "Agent not found: rp5l-absent",
+            "gap": false,
+            "hasNewer": false,
+            "hasOlder": false,
+            "parentAgentId": "rp5l-absent",
+            "provider": null,
+            "requestId": "child-after",
+            "reset": false,
+            "rows": [],
+            "staleCursor": false,
+            "subagentId": "rp5l-child",
+            "window": {
+              "maxSeq": 0,
+              "minSeq": 0,
+              "nextSeq": 0
+            }
+          },
+          "type": "agent.provider_subagents.timeline.get.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "limit": 1,
+          "requestId": "timeline-tail",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Agent not found",
+            "requestId": "timeline-tail",
+            "requestType": "fetch_agent_timeline_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "cursor": {
+            "epoch": "rp5l-stale",
+            "seq": 0
+          },
+          "limit": 0,
+          "requestId": "timeline-after",
+          "type": "fetch_agent_timeline_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Agent not found",
+            "requestId": "timeline-after",
+            "requestType": "fetch_agent_timeline_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "agentId": "rp5l-absent",
+          "cursor": {
+            "epoch": "rp5l-stale",
+            "seq": 1
+          },
+          "direction": "before",
+          "limit": 1,
+          "mergeWindow": true,
+          "projection": "canonical",
+          "requestId": "timeline-before",
+          "type": "fetch_agent_timeline_request",
+          "wholeTurns": true
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Agent not found",
+            "requestId": "timeline-before",
+            "requestType": "fetch_agent_timeline_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 11,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "d2458ee6daf0fff032ecafb259e1fd81f47838f0"
+}

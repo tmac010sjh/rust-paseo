@@ -1,0 +1,19 @@
+[
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-tail","agentId":"00000000-0000-4000-8000-000000005027","limit":2}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-before","agentId":"00000000-0000-4000-8000-000000005027","direction":"before","cursor":{"epoch":"<epoch:1>","seq":7},"limit":4}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-after","agentId":"00000000-0000-4000-8000-000000005027","cursor":{"epoch":"<epoch:1>","seq":6},"limit":2,"mergeWindow":true}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-before-first","agentId":"00000000-0000-4000-8000-000000005027","direction":"before","cursor":{"epoch":"<epoch:1>","seq":1},"limit":2}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-after-last","agentId":"00000000-0000-4000-8000-000000005027","direction":"after","cursor":{"epoch":"<epoch:1>","seq":8},"limit":2}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-all","agentId":"00000000-0000-4000-8000-000000005027","limit":0}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-span","agentId":"00000000-0000-4000-8000-000000005027","limit":3}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-turn","agentId":"00000000-0000-4000-8000-000000005027","limit":1,"wholeTurns":true}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-stale","agentId":"00000000-0000-4000-8000-000000005027","direction":"after","cursor":{"epoch":"rp5l-expired","seq":6},"limit":2}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-future","agentId":"00000000-0000-4000-8000-000000005027","direction":"after","cursor":{"epoch":"<epoch:1>","seq":9},"limit":2}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-inside-span","agentId":"00000000-0000-4000-8000-000000005027","direction":"after","cursor":{"epoch":"<epoch:1>","seq":5},"limit":1}},
+  {"type":"session","message":{"type":"fetch_agent_timeline_request","requestId":"history-canonical","agentId":"00000000-0000-4000-8000-000000005027","projection":"canonical","limit":8}},
+  {"type":"session","message":{"type":"agent.timeline.search.request","requestId":"history-search-merged","agentId":"00000000-0000-4000-8000-000000005027","query":"PART   two"}},
+  {"type":"session","message":{"type":"agent.timeline.search.request","requestId":"history-search-roles","agentId":"00000000-0000-4000-8000-000000005027","query":"e"}},
+  {"type":"session","message":{"type":"agent.timeline.search.request","requestId":"history-search-cursor","agentId":"00000000-0000-4000-8000-000000005027","query":"e","cursor":5}},
+  {"type":"session","message":{"type":"agent.timeline.search.request","requestId":"history-search-empty","agentId":"00000000-0000-4000-8000-000000005027","query":"not-in-history"}},
+  {"type":"session","message":{"type":"agent.timeline.list_prompts.request","requestId":"history-prompts","agentId":"00000000-0000-4000-8000-000000005027"}}
+]

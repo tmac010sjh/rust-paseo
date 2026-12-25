@@ -1,0 +1,739 @@
+{
+  "binary_sha256": "5e681f6592ba627c0bbcb51e33769ea4d77690b115e185b18f12b6c2c8d8c540",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "<self-server>",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "list-all",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "list-all",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "list-cwd",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "list-cwd",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "list-blank",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Directory not found",
+            "requestId": "list-blank",
+            "requestType": "list_terminals_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "list-missing",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Directory not found",
+            "requestId": "list-missing",
+            "requestType": "list_terminals_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "list-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "list-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "list-cwd-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "list-cwd-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "list-blank-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "",
+            "requestId": "list-blank-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "list-missing-workspace",
+          "type": "list_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": "rp5l-absent",
+            "requestId": "list-missing-workspace",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "capture-default",
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "capture-default",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "capture-ansi",
+          "stripAnsi": false,
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "capture-ansi",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "end": 2,
+          "requestId": "capture-range",
+          "start": 0,
+          "stripAnsi": true,
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "capture-range",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "capture-tail",
+          "start": -2,
+          "stripAnsi": false,
+          "terminalId": "rp5l-terminal",
+          "type": "capture_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "lines": [],
+            "requestId": "capture-tail",
+            "terminalId": "rp5l-terminal",
+            "totalLines": 0
+          },
+          "type": "capture_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "stream-default",
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "stream-default",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "stream-live",
+          "restore": {
+            "mode": "live"
+          },
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "stream-live",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "stream-visible",
+          "restore": {
+            "mode": "visible-snapshot",
+            "size": {
+              "cols": 80,
+              "rows": 24
+            }
+          },
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "stream-visible",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "stream-full",
+          "restore": {
+            "mode": "full-snapshot",
+            "scrollbackLines": 20
+          },
+          "terminalId": "rp5l-terminal",
+          "type": "subscribe_terminal_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "error": "Terminal not found",
+            "requestId": "stream-full",
+            "terminalId": "rp5l-terminal"
+          },
+          "type": "subscribe_terminal_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "watch-all",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "watch-all",
+            "terminals": []
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "watch-cwd",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "watch-cwd",
+            "terminals": []
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "watch-blank",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Directory not found",
+            "requestId": "watch-blank",
+            "requestType": "subscribe_terminals_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "watch-missing",
+          "type": "subscribe_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Directory not found",
+            "requestId": "watch-missing",
+            "requestType": "subscribe_terminals_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "watch-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "watch-workspace",
+            "terminals": [],
+            "workspaceId": "rp5l-workspace"
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": ".",
+          "requestId": "watch-cwd-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "cwd": ".",
+            "requestId": "watch-cwd-workspace",
+            "terminals": [],
+            "workspaceId": "rp5l-workspace"
+          },
+          "type": "terminals_changed"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "",
+          "requestId": "watch-blank-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Directory not found",
+            "requestId": "watch-blank-workspace",
+            "requestType": "subscribe_terminals_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "cwd": "rp5l-absent",
+          "requestId": "watch-missing-workspace",
+          "type": "subscribe_terminals_request",
+          "workspaceId": "rp5l-workspace"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "NOT_FOUND",
+            "error": "Directory not found",
+            "requestId": "watch-missing-workspace",
+            "requestType": "subscribe_terminals_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "list-after",
+          "type": "list_terminals_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "requestId": "list-after",
+            "terminals": []
+          },
+          "type": "list_terminals_response"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 25,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "28fb0bc832753d80aed0054747ab3c5cf5c49974",
+  "terminal_vector": "fd74360bdc8f2f058b84d3ced4642b0f7d1f84239ded780f1f49f81d03d98532"
+}

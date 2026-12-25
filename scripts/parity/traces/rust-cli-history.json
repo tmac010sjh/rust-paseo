@@ -1,0 +1,839 @@
+{
+  "records": [
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": false,
+        "ArchivedAt": null,
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T01:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "F",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "F",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T01:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:inspect:full"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": false,
+        "ArchivedAt": null,
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T01:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "F",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "F",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T01:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:inspect:prefix"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": false,
+        "ArchivedAt": null,
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T02:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "B",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "B",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T02:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:inspect:background"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": true,
+        "ArchivedAt": "2026-01-01T03:00:09.000Z",
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T03:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "R",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "R",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T03:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:inspect:archived"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:inspect:absent",
+      "reason": "not_found"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:inspect:no-id",
+      "reason": "missing_id"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": false,
+        "ArchivedAt": null,
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T01:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "F",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "F",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T01:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.inspect:full"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": false,
+        "ArchivedAt": null,
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T01:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "F",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "F",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T01:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.inspect:prefix"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": false,
+        "ArchivedAt": null,
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T02:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "B",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "B",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T02:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.inspect:background"
+    },
+    {
+      "code": null,
+      "descriptor": {
+        "Archived": true,
+        "ArchivedAt": "2026-01-01T03:00:09.000Z",
+        "AvailableModes": [],
+        "Capabilities": {
+          "DynamicModes": false,
+          "McpServers": false,
+          "Persistence": true,
+          "Streaming": false
+        },
+        "CreatedAt": "2026-01-01T03:00:01.000Z",
+        "Cwd": "<project>",
+        "Id": "R",
+        "LastUsage": null,
+        "Mode": "default",
+        "Model": "-",
+        "Name": "R",
+        "ParentAgentId": null,
+        "PendingPermissions": [],
+        "Provider": "claude",
+        "Status": "closed",
+        "Thinking": "auto",
+        "UpdatedAt": "2026-01-01T03:00:08.000Z",
+        "Worktree": null
+      },
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.inspect:archived"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.inspect:absent",
+      "reason": "not_found"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:agent.inspect:no-id",
+      "reason": "missing_id"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:full"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:prefix"
+    },
+    {
+      "agent": "B",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:background"
+    },
+    {
+      "agent": "R",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:archived"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:logs:absent",
+      "reason": "not_found"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:logs:no-id",
+      "reason": "missing_id"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:tail-0"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:tail-2"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:logs:bad-tail",
+      "reason": "invalid_tail"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:tail-tools"
+    },
+    {
+      "code": "INVALID_TIMESTAMP",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:logs:bad-since",
+      "reason": "rfc3339"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:filter-tools"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:filter-text"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:filter-errors"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:filter-permissions"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:filter-bogus"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-1"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-2"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-3"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-4"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-5"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-6"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-7"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-8"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:logs:since-9"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:full"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:prefix"
+    },
+    {
+      "agent": "B",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:background"
+    },
+    {
+      "agent": "R",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:archived"
+    },
+    {
+      "code": "AGENT_NOT_FOUND",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.logs:absent",
+      "reason": "not_found"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:agent.logs:no-id",
+      "reason": "missing_id"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:tail-0"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:tail-2"
+    },
+    {
+      "code": null,
+      "exit": 2,
+      "format": "clap",
+      "id": "cli-case:agent.logs:bad-tail",
+      "reason": "invalid_tail"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:tail-tools"
+    },
+    {
+      "code": "INVALID_TIMESTAMP",
+      "exit": 1,
+      "format": "json",
+      "id": "cli-case:agent.logs:bad-since",
+      "reason": "rfc3339"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:filter-tools"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:filter-text"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:filter-errors"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:filter-permissions"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:filter-bogus"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u1",
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-1"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-2"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "a1",
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-3"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-4"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1",
+        "a2",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-5"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "t1",
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-6"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "u2",
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-7"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [
+        "a3"
+      ],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-8"
+    },
+    {
+      "agent": "F",
+      "code": null,
+      "events": [],
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.logs:since-9"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "9dc7afc7db4ababc316f9880744b73ee6dfb504803bf39a62887501e72d4ab86",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "rust",
+    "source_revision": "c5410e1da3e205811976812130adfac740e27c30",
+    "vector_sha256": "a68820d4da404ced41f1569258b349b8c93d3db568fa7bc459b690002bc93cae"
+  }
+}

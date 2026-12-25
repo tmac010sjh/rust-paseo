@@ -1,0 +1,374 @@
+{
+  "binary_sha256": "b7f24b9c4803e29e339fcbaed12af23d8ccd05e10fe0e6fcf278e73dbf312832",
+  "build_command": "cargo build --locked -p paseo-daemon --bin paseo-daemon --message-format=json",
+  "complete": true,
+  "records": [
+    {
+      "direction": "request",
+      "message": {
+        "auth": {
+          "kind": "localCredential",
+          "token": "<redacted>"
+        },
+        "clientId": "rp5l-probe",
+        "clientType": "cli",
+        "protocolVersion": 1,
+        "type": "hello"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "features": {
+              "agentMessageQueue": true,
+              "archivedAgentsFilter": true,
+              "backgroundAgents": true,
+              "backgroundWorkspaces": true,
+              "binaryChunkingV1": true,
+              "connectedClients": true,
+              "creationLifecycle": true,
+              "daemonPasswordManagement": false,
+              "daemonStatusRpc": true,
+              "directorySync": false,
+              "frameCodecs": [
+                "deflate-raw"
+              ],
+              "nonAgentMessageQueue": true,
+              "ownedSubscriptions": true,
+              "projectAdd": true,
+              "projectList": true,
+              "projectRemove": true,
+              "providerSwitching": true,
+              "providersSnapshot": true,
+              "providersSnapshotCwd": true,
+              "relayProtectedSecurity": false,
+              "selectiveAgentTimeline": true,
+              "stableProjectIdentity": true,
+              "terminal-restore-modes": true,
+              "terminal-size-ownership": true,
+              "terminalCollection": true,
+              "timelineFreshnessCheck": true,
+              "wholeTurnTimeline": true,
+              "workspaceArchiveList": true,
+              "workspaceMultiplicity": true,
+              "workspaceTerminals": true
+            },
+            "localCredentialAuth": true,
+            "passwordConfigured": false,
+            "passwordManagedByEnv": false,
+            "permissions": [
+              "daemon.read",
+              "daemon.manage",
+              "workspace.read",
+              "workspace.write",
+              "workspace.manage"
+            ],
+            "protocolVersion": 1,
+            "serverId": "srv_4Y-vYLfrWFNQ",
+            "status": "server_info",
+            "version": "0.1.0"
+          },
+          "type": "status"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-initial",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "enableTerminalAgentHooks": false,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "providers": {}
+            },
+            "requestId": "config-initial"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {
+            "autoArchiveAfterMerge": true
+          },
+          "requestId": "config-enable",
+          "type": "set_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "config-enable",
+            "requestType": "set_daemon_config_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-enabled",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "enableTerminalAgentHooks": false,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "providers": {}
+            },
+            "requestId": "config-enabled"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-reload",
+          "type": "daemon.config.reload.request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "appliedPaths": [],
+            "overrideControlledPaths": [],
+            "requestId": "config-reload",
+            "restartRequiredPaths": []
+          },
+          "type": "daemon.config.reload.response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-reloaded",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "enableTerminalAgentHooks": false,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "providers": {}
+            },
+            "requestId": "config-reloaded"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {
+            "autoArchiveAfterMerge": false
+          },
+          "requestId": "config-restore",
+          "type": "set_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "events_before": [],
+      "message": {
+        "message": {
+          "payload": {
+            "code": "UNSUPPORTED_REQUEST",
+            "error": "Request is not integrated yet",
+            "requestId": "config-restore",
+            "requestType": "set_daemon_config_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "requestId": "config-restored",
+          "type": "get_daemon_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": {
+              "appendSystemPrompt": "",
+              "autoArchiveAfterMerge": false,
+              "browserTools": {
+                "enabled": false
+              },
+              "enableTerminalAgentHooks": false,
+              "mcp": {
+                "enabled": false,
+                "injectIntoAgents": false
+              },
+              "metadataGeneration": {
+                "providers": []
+              },
+              "providers": {}
+            },
+            "requestId": "config-restored"
+          },
+          "type": "get_daemon_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "repoRoot": "rp5l-absent",
+          "requestId": "project-config-missing",
+          "type": "read_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "config": null,
+            "ok": true,
+            "repoRoot": "rp5l-absent",
+            "requestId": "project-config-missing",
+            "revision": null
+          },
+          "type": "read_project_config_response"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "request",
+      "message": {
+        "message": {
+          "config": {},
+          "expectedRevision": null,
+          "repoRoot": "rp5l-absent",
+          "requestId": "project-config-write-missing",
+          "type": "write_project_config_request"
+        },
+        "type": "session"
+      }
+    },
+    {
+      "direction": "response",
+      "message": {
+        "message": {
+          "payload": {
+            "code": "INVALID_REQUEST",
+            "error": "Invalid session request",
+            "requestId": "project-config-write-missing",
+            "requestType": "write_project_config_request"
+          },
+          "type": "rpc_error"
+        },
+        "type": "session"
+      }
+    }
+  ],
+  "responses_per_request": 1,
+  "rpc_requests": 9,
+  "source": "isolated-rust-worktree-daemon",
+  "source_revision": "c6a449b302350a2b7f9ce4988f35addb32659c7d"
+}

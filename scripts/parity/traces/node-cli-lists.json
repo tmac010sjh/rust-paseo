@@ -1,0 +1,1178 @@
+{
+  "rechecks": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0000",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "status": "done",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0000",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-01000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00100",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00010",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-00001",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-11111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-11101",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-11011",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001-G",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:ls:list-10001-GA",
+      "members": [
+        {
+          "archivedAt": "2026-01-01T03:00:09.000Z",
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T03:00:01.000Z",
+          "cwd": "<project>",
+          "id": "R",
+          "labels": {
+            "fixture": "R"
+          },
+          "lastUserMessageAt": null,
+          "name": "R",
+          "provider": "claude",
+          "shortId": "3000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T03:00:08.000Z",
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-01000",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00100",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00010",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-00001",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-11111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-11101",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-11011",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001-G",
+      "members": [
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:agent.ls:list-10001-GA",
+      "members": [
+        {
+          "archivedAt": "2026-01-01T03:00:09.000Z",
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T03:00:01.000Z",
+          "cwd": "<project>",
+          "id": "R",
+          "labels": {
+            "fixture": "R"
+          },
+          "lastUserMessageAt": null,
+          "name": "R",
+          "provider": "claude",
+          "shortId": "3000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T03:00:08.000Z",
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": true,
+          "created": "<age>",
+          "createdAt": "2026-01-01T02:00:01.000Z",
+          "cwd": "<project>",
+          "id": "B",
+          "labels": {
+            "fixture": "B"
+          },
+          "lastUserMessageAt": null,
+          "name": "B",
+          "provider": "claude",
+          "shortId": "2000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T02:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        },
+        {
+          "archivedAt": null,
+          "background": false,
+          "created": "<age>",
+          "createdAt": "2026-01-01T01:00:01.000Z",
+          "cwd": "<project>",
+          "id": "F",
+          "labels": {
+            "fixture": "F"
+          },
+          "lastUserMessageAt": null,
+          "name": "F",
+          "provider": "claude",
+          "shortId": "1000000",
+          "status": "closed",
+          "thinking": "auto",
+          "updatedAt": "2026-01-01T01:00:08.000Z",
+          "waitingOn": 0,
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0000",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1000",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0100",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0010",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-0001",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1110",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:project.ls:list-1101",
+      "members": [
+        {
+          "kind": "non_git",
+          "name": "project",
+          "path": "<project>",
+          "projectId": "P"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0000",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "status": "done",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1000",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "status": "done",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0100",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "status": "done",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0010",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-0001",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "status": "done",
+          "workspaceId": "W"
+        }
+      ]
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1111",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1110",
+      "members": []
+    },
+    {
+      "code": null,
+      "exit": 0,
+      "format": "json",
+      "id": "cli-case:workspace.ls:list-1101",
+      "members": [
+        {
+          "background": false,
+          "cwd": "<project>",
+          "isolation": "local",
+          "name": "project",
+          "project": "project",
+          "status": "done",
+          "workspaceId": "W"
+        }
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+    "oracle": "isolated-upstream-node-v0.21.0",
+    "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+    "side": "node",
+    "vector_sha256": "54afe2494c77fe3b890af8d85bffce88d64ab167098f3bbe2944576bbe1dc362"
+  }
+}

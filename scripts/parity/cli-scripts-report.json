@@ -1,0 +1,4012 @@
+{
+  "items": [
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-default",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-default",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-default",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project",
+        "outcome": "directory_missing"
+      },
+      "variant": "default"
+    },
+    {
+      "args": [
+        "--cwd",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-blank-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-blank-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-blank-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project",
+        "outcome": "directory_missing"
+      },
+      "variant": "blank-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-absent-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-absent-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-absent-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project/rp5l-absent",
+        "outcome": "directory_missing"
+      },
+      "variant": "absent-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-parent",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-parent",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-parent",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/A",
+        "outcome": "directory_missing"
+      },
+      "variant": "parent"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1/child"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-child",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-child",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-child",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/A/A1/child",
+        "outcome": "directory_missing"
+      },
+      "variant": "child"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/B/BG"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-background-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-background-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-background-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/B/BG",
+        "outcome": "directory_missing"
+      },
+      "variant": "background-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/AR"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-archived-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-archived-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-archived-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/A/AR",
+        "outcome": "directory_missing"
+      },
+      "variant": "archived-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-configured-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-configured-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-configured-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "configured-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A2/../A1/."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-normalized",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-normalized",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-normalized",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "normalized"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-empty-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-empty-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-empty-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-blank-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-blank-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-blank-id",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project",
+        "outcome": "directory_missing"
+      },
+      "variant": "blank-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "",
+        "--cwd",
+        "../registry/A/A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-blank-id-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-blank-id-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-blank-id-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "blank-id-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1",
+        "--cwd",
+        "../registry/A/A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-repeat-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-repeat-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-repeat-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A2",
+        "--cwd",
+        "../registry/A/A1",
+        "--workspace",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-last-blank",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-last-blank",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-last-blank",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "last-blank"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-configured-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-configured-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-configured-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "configured-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-empty-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-empty-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-empty-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "BG"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-background-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-background-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-background-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "BG"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "background-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "AR"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-archived-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-archived-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-archived-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "AR"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "archived-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-absent-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:id_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-absent-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-absent-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "rp5l-absent"
+          }
+        ],
+        "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+        "outcome": "id_missing"
+      },
+      "variant": "absent-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A1",
+        "--cwd",
+        "../registry/A/A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-id-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-id-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-id-cwd",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "id-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1",
+        "--workspace",
+        "A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-cwd-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-cwd-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-cwd-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "cwd-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-absent",
+        "--cwd",
+        "../registry/A/A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-absent-id-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:id_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-absent-id-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:home-absent-id-cwd",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "rp5l-absent"
+          }
+        ],
+        "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+        "outcome": "id_missing"
+      },
+      "variant": "absent-id-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A1",
+        "--workspace",
+        "A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-repeat-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-repeat-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:home-repeat-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-id"
+    },
+    {
+      "args": [
+        "--cwd"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-missing-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:argument_error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-missing-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:script.ls:home-missing-cwd",
+        "inbound": [],
+        "message": "option '--cwd <path>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-cwd"
+    },
+    {
+      "args": [
+        "--workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:home-missing-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:argument_error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:home-missing-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "home",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:script.ls:home-missing-id",
+        "inbound": [],
+        "message": "option '--workspace <workspace-id>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-id"
+    },
+    {
+      "args": [],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-default",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-default",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-default",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project",
+        "outcome": "directory_missing"
+      },
+      "variant": "default"
+    },
+    {
+      "args": [
+        "--cwd",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-blank-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-blank-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-blank-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project",
+        "outcome": "directory_missing"
+      },
+      "variant": "blank-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-absent-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-absent-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-absent-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project/rp5l-absent",
+        "outcome": "directory_missing"
+      },
+      "variant": "absent-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-parent",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-parent",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-parent",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/A",
+        "outcome": "directory_missing"
+      },
+      "variant": "parent"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1/child"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-child",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-child",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-child",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/A/A1/child",
+        "outcome": "directory_missing"
+      },
+      "variant": "child"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/B/BG"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-background-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-background-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-background-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/B/BG",
+        "outcome": "directory_missing"
+      },
+      "variant": "background-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/AR"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-archived-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-archived-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-archived-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/registry/A/AR",
+        "outcome": "directory_missing"
+      },
+      "variant": "archived-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-configured-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-configured-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-configured-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "configured-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A2/../A1/."
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-normalized",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-normalized",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-normalized",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "normalized"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-empty-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-empty-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-empty-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/details",
+          "status": "missing"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-blank-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:directory_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-blank-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_NOT_FOUND",
+        "details": "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-blank-id",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          }
+        ],
+        "message": "No Paseo workspace found for <root>/project",
+        "outcome": "directory_missing"
+      },
+      "variant": "blank-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "",
+        "--cwd",
+        "../registry/A/A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-blank-id-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-blank-id-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-blank-id-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "blank-id-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1",
+        "--cwd",
+        "../registry/A/A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-repeat-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-repeat-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-repeat-cwd",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A2",
+        "--cwd",
+        "../registry/A/A1",
+        "--workspace",
+        ""
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/inbound/1",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-last-blank",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-last-blank",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-last-blank",
+        "inbound": [
+          {
+            "page": {
+              "limit": 200
+            },
+            "sort": [
+              {
+                "direction": "asc",
+                "key": "project_id"
+              }
+            ],
+            "type": "fetch_workspaces_request"
+          },
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "last-blank"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-configured-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-configured-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-configured-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "configured-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-empty-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-empty-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-empty-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "empty-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "BG"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-background-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-background-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-background-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "BG"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "background-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "AR"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-archived-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-archived-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-archived-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "AR"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "archived-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-absent"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-absent-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:id_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-absent-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-absent-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "rp5l-absent"
+          }
+        ],
+        "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+        "outcome": "id_missing"
+      },
+      "variant": "absent-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A1",
+        "--cwd",
+        "../registry/A/A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-id-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:configured",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-id-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-id-cwd",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A1"
+          }
+        ],
+        "outcome": "configured",
+        "output": [
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task2",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": 43210,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task2",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "service"
+          },
+          {
+            "exitCode": null,
+            "health": null,
+            "hostname": "task10",
+            "lifecycle": "stopped",
+            "localProxyUrl": null,
+            "port": null,
+            "proxyUrl": null,
+            "publicProxyUrl": null,
+            "scriptName": "task10",
+            "terminalId": null,
+            "tunnel": null,
+            "type": "script"
+          }
+        ]
+      },
+      "variant": "id-cwd"
+    },
+    {
+      "args": [
+        "--cwd",
+        "../registry/A/A1",
+        "--workspace",
+        "A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-cwd-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-cwd-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-cwd-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "cwd-id"
+    },
+    {
+      "args": [
+        "--workspace",
+        "rp5l-absent",
+        "--cwd",
+        "../registry/A/A1"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/code",
+          "status": "changed"
+        },
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-absent-id-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:id_missing",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-absent-id-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": "WORKSPACE_SCRIPT_LIST_FAILED",
+        "exit": 1,
+        "format": "json",
+        "id": "cli-case:script.ls:host-absent-id-cwd",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "rp5l-absent"
+          }
+        ],
+        "message": "Failed to list workspace scripts: Workspace not found: rp5l-absent",
+        "outcome": "id_missing"
+      },
+      "variant": "absent-id-cwd"
+    },
+    {
+      "args": [
+        "--workspace",
+        "A1",
+        "--workspace",
+        "A2"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/inbound/0",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        },
+        {
+          "path": "/output",
+          "status": "missing"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-repeat-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:empty_list",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-repeat-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 0,
+        "format": "json",
+        "id": "cli-case:script.ls:host-repeat-id",
+        "inbound": [
+          {
+            "type": "workspace.script.list.request",
+            "workspaceId": "A2"
+          }
+        ],
+        "outcome": "empty_list",
+        "output": []
+      },
+      "variant": "repeat-id"
+    },
+    {
+      "args": [
+        "--cwd"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-missing-cwd",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:argument_error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-missing-cwd",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:script.ls:host-missing-cwd",
+        "inbound": [],
+        "message": "option '--cwd <path>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-cwd"
+    },
+    {
+      "args": [
+        "--workspace"
+      ],
+      "category": "unsupported",
+      "changes": [
+        {
+          "path": "/exit",
+          "status": "changed"
+        },
+        {
+          "path": "/format",
+          "status": "changed"
+        },
+        {
+          "path": "/message",
+          "status": "missing"
+        },
+        {
+          "path": "/outcome",
+          "status": "changed"
+        }
+      ],
+      "cli_item_id": "cli:script.ls",
+      "id": "cli-case:script.ls:host-missing-id",
+      "path": [
+        "script",
+        "ls"
+      ],
+      "repair_id": "repair:cli-scripts:argument_error",
+      "rust": {
+        "code": null,
+        "exit": 2,
+        "format": "clap",
+        "id": "cli-case:script.ls:host-missing-id",
+        "inbound": [],
+        "outcome": "unsupported"
+      },
+      "target": "host",
+      "upstream": {
+        "code": null,
+        "exit": 1,
+        "format": "commander",
+        "id": "cli-case:script.ls:host-missing-id",
+        "inbound": [],
+        "message": "option '--workspace <workspace-id>' argument missing",
+        "outcome": "argument_error"
+      },
+      "variant": "missing-id"
+    }
+  ],
+  "repairs": [
+    {
+      "action": "Check workspaceScriptManagement. With no nonempty ID, resolve cwd against process cwd and fetch workspaces sorted by project_id asc (limit 200). Match workspaceDirectory exactly. When absent, emit WORKSPACE_NOT_FOUND with resolved path and --workspace hint; no list RPC.",
+      "id": "repair:cli-scripts:directory_missing",
+      "item_ids": [
+        "cli-case:script.ls:home-default",
+        "cli-case:script.ls:home-blank-cwd",
+        "cli-case:script.ls:home-absent-cwd",
+        "cli-case:script.ls:home-parent",
+        "cli-case:script.ls:home-child",
+        "cli-case:script.ls:home-background-cwd",
+        "cli-case:script.ls:home-archived-cwd",
+        "cli-case:script.ls:home-blank-id",
+        "cli-case:script.ls:host-default",
+        "cli-case:script.ls:host-blank-cwd",
+        "cli-case:script.ls:host-absent-cwd",
+        "cli-case:script.ls:host-parent",
+        "cli-case:script.ls:host-child",
+        "cli-case:script.ls:host-background-cwd",
+        "cli-case:script.ls:host-archived-cwd",
+        "cli-case:script.ls:host-blank-id"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_script_cli.py"
+      ]
+    },
+    {
+      "action": "For blank --workspace fall back to cwd lookup. Return the entire ordered scripts array, including stopped service ports and explicit null proxy, tunnel, health, exit and terminal fields. Never start a script to populate the result.",
+      "id": "repair:cli-scripts:configured",
+      "item_ids": [
+        "cli-case:script.ls:home-configured-cwd",
+        "cli-case:script.ls:home-normalized",
+        "cli-case:script.ls:home-blank-id-cwd",
+        "cli-case:script.ls:home-last-blank",
+        "cli-case:script.ls:home-configured-id",
+        "cli-case:script.ls:home-id-cwd",
+        "cli-case:script.ls:host-configured-cwd",
+        "cli-case:script.ls:host-normalized",
+        "cli-case:script.ls:host-blank-id-cwd",
+        "cli-case:script.ls:host-last-blank",
+        "cli-case:script.ls:host-configured-id",
+        "cli-case:script.ls:host-id-cwd"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_script_cli.py"
+      ]
+    },
+    {
+      "action": "Send workspace.script.list.request with the selected ID. Explicit IDs take priority over cwd and can target background and archived rows absent from the default directory. Last repeated option wins. A successful empty scripts array is JSON [] and exit 0.",
+      "id": "repair:cli-scripts:empty_list",
+      "item_ids": [
+        "cli-case:script.ls:home-empty-cwd",
+        "cli-case:script.ls:home-repeat-cwd",
+        "cli-case:script.ls:home-empty-id",
+        "cli-case:script.ls:home-background-id",
+        "cli-case:script.ls:home-archived-id",
+        "cli-case:script.ls:home-cwd-id",
+        "cli-case:script.ls:home-repeat-id",
+        "cli-case:script.ls:host-empty-cwd",
+        "cli-case:script.ls:host-repeat-cwd",
+        "cli-case:script.ls:host-empty-id",
+        "cli-case:script.ls:host-background-id",
+        "cli-case:script.ls:host-archived-id",
+        "cli-case:script.ls:host-cwd-id",
+        "cli-case:script.ls:host-repeat-id"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_script_cli.py"
+      ]
+    },
+    {
+      "action": "A nonempty --workspace bypasses the directory scan, even with a valid cwd. Translate list payload.error into WORKSPACE_SCRIPT_LIST_FAILED and exit 1. Do not retry by path.",
+      "id": "repair:cli-scripts:id_missing",
+      "item_ids": [
+        "cli-case:script.ls:home-absent-id",
+        "cli-case:script.ls:home-absent-id-cwd",
+        "cli-case:script.ls:host-absent-id",
+        "cli-case:script.ls:host-absent-id-cwd"
+      ],
+      "severity": "high",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_script_cli.py"
+      ]
+    },
+    {
+      "action": "Add script ls. Reject --cwd and --workspace without a value before any RPC; even with --json emit plain stderr and exit 1.",
+      "id": "repair:cli-scripts:argument_error",
+      "item_ids": [
+        "cli-case:script.ls:home-missing-cwd",
+        "cli-case:script.ls:home-missing-id",
+        "cli-case:script.ls:host-missing-cwd",
+        "cli-case:script.ls:host-missing-id"
+      ],
+      "severity": "medium",
+      "targets": [
+        "crates/paseo-cli/src/args.rs",
+        "crates/paseo-cli/src/execute.rs",
+        "scripts/tests/test_parity_script_cli.py"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "seed": {
+    "config": "A1",
+    "config_sha256": "c5f85374efd10da69406609767b9d01b84da564b5c7d5e3563c603003d22d515",
+    "registry": {
+      "agent_count": 0,
+      "archived": [
+        "AR"
+      ],
+      "background": [
+        "BG"
+      ],
+      "project_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "server_id": "srv_rp5l00000030",
+      "sha256": "a36c8b4941fef122bcdcb4eea4b7fb8b45690480286517c0e3ce4113610c332b",
+      "workspace_projects": {
+        "A1": "A",
+        "A2": "A",
+        "AR": "A",
+        "B1": "B",
+        "BG": "B"
+      }
+    }
+  },
+  "sources": {
+    "node": {
+      "cli_sha256": "cd08d1ef49af3017aab3e6fa7b94f1ed60ba77ba4627da76db8ecc71d5671997",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "node",
+      "vector_sha256": "901ab6b7c604aa9b0991bef786abf880501b4a75aeb59d0de5b8209a10453ea0"
+    },
+    "rust": {
+      "cli_sha256": "9becd600b7dc37faf9df49ece9ddf966d94556e40e4991263055c9b3ddbeb963",
+      "oracle": "isolated-upstream-node-v0.21.0",
+      "server_sha256": "fb54cda2c1245cb32a84897a65e2f6cdbd946f842a5764957e7e7e9227bad119",
+      "side": "rust",
+      "source_revision": "820e59690f3a33ca49c832ae0fa878c35e614d9d",
+      "vector_sha256": "901ab6b7c604aa9b0991bef786abf880501b4a75aeb59d0de5b8209a10453ea0"
+    }
+  },
+  "status": "differences",
+  "summary": {
+    "cases": 50,
+    "node_controls": {
+      "node": {
+        "home": 26,
+        "host": 26
+      },
+      "rust": {
+        "home": 26,
+        "host": 26
+      }
+    },
+    "outcomes": {
+      "node": {
+        "argument_error": 4,
+        "configured": 12,
+        "directory_missing": 16,
+        "empty_list": 14,
+        "id_missing": 4
+      },
+      "rust": {
+        "unsupported": 50
+      }
+    },
+    "queries": {
+      "node": {
+        "fetch_workspaces_request": 28,
+        "workspace.script.list.request": 30
+      },
+      "rust": {}
+    },
+    "repair_groups": 5,
+    "results": {
+      "unsupported": 50
+    }
+  }
+}
