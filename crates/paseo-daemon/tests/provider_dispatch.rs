@@ -525,6 +525,55 @@ async fn cancel_and_archive_reap_process_groups_and_permit_a_new_turn() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pi_runs_can_outlive_startup_slots_without_a_separate_model_quota() {
+    let fixture = Fixture::new(ProviderLaunchConfig::default().max_processes).await;
+    let count = 5;
+    assert_eq!(fixture.config.max_starting_processes, 4);
+    // Start one at a time; only the handshakes, not the ongoing runs, are limited to four.
+    let mut agents = Vec::new();
+    for i in 0..count {
+        let agent = fixture.create("pi").await;
+        let request = send(&agent, &format!("pi-live-{i}"), "hang");
+        let response = timeout(
+            Duration::from_secs(10),
+            fixture.dispatcher.dispatch(request),
+        )
+        .await;
+        if !matches!(&response, Ok(reply) if reply["payload"]["accepted"] == true) {
+            fixture.dispatcher.shutdown().await;
+            reaped(fixture.logs("spawn").await).await;
+            reaped(fixture.logs("descendant").await).await;
+            panic!("Pi run {i} was not admitted: {response:?}");
+        }
+        fixture.wait_logs("descendant", i + 1).await;
+        agents.push(agent);
+    }
+    let peers = fixture.logs("spawn").await;
+    let children = fixture.logs("descendant").await;
+    let mut running = 0;
+    for agent in agents {
+        if fixture
+            .dispatcher
+            .manager()
+            .get(&agent)
+            .await
+            .unwrap()
+            .phase
+            == paseo_daemon::manager::AgentPhase::Running
+        {
+            running += 1;
+        }
+    }
+    fixture.dispatcher.shutdown().await;
+    assert_eq!(running, count);
+    assert_eq!(fixture.logs("prompt").await.len(), count);
+    assert_eq!(peers.len(), count);
+    assert_eq!(children.len(), count);
+    reaped(peers).await;
+    reaped(children).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn provider_saturation_waits_for_capacity_instead_of_rejecting_send() {
     let fixture = Fixture::new(1).await;
     let busy = fixture.create("pi").await;
