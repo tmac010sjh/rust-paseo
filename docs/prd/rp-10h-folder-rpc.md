@@ -30,6 +30,12 @@ scripts/cargo-queued test --offline --locked -p paseo-daemon --test folder_rpc -
 - RP-9T 模块测试 6/6、严格 daemon lib Clippy、fmt 检查均通过。
 - 测试未使用生产 home、6767、真实模型或生产 Relay。
 
+## 第 239 轮合流（`3429665f`）
+
+- 保留 `838ebeb4` 的枚举层时间修复。来源的 `folder_routes.rs` 和 `tests/folder_rpc.rs` 与集成树逐字节相同；`dispatch.rs` 的注册补丁 `d8200d33` 与 `a3ce99ed` 的稳定 patch-id 相同，不倒退后续分派和状态管理逻辑。
+- 来源分支的六项真实 WS 测试验证转发，不能推断旧枚举器的时间精度。来源在含 RP-9T 的 `a8393ece` 快照复验：`whole/split/tie/adjacent/carry` 五组的时间与顺序均与 v0.21.0 同树服务一致；SDK 目录脚本 18/18 符合预期。
+- 集成树 `a8790c9f` 另跑 `scripts/sdk_folder/verify.mjs`：CLI 的 SHA-256 与第 238 轮门禁预编译记录一致（`16def2c65ffcfb761a9093910dd08d58270e6e85c46ab36f17f2db35531ac6dc`）。临时 home、随机回环端口，16 次枚举与官方服务一致，改名、删除后的两次旧路径均正确报缺失，0 拒绝，正常关闭。该结果仅覆盖目录 RPC，不代表整套门禁通过。
+
 ## 路径台账
 
 | 路径 | 职责 |
