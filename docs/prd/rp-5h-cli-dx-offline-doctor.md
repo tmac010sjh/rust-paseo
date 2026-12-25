@@ -39,6 +39,9 @@
 - 回归覆盖 JSON/文本报告、offline 跳过网络、缺失 daemon、Provider 检测、home 权限/完整性（无效配置不得回显内容）、磁盘边界与 doctor 退出状态；所有测试仅使用 tempfile 与隔离端口。
 - daemon 握手核对 `server_info.protocolVersion` 与 `features.daemonStatusRpc`；只展示 daemon 版本及 relay 的 `enabled`/`connected` 布尔状态，不回显 endpoint、路径或其他 relay 配置值。
 
+- `pi`、`claude`、`codex` 探测仅检查 PATH 下文件存在且可执行，不会启动 Provider；检查逻辑接收路径列表，单测可在临时目录内完整覆盖。
+- 集成回归使用 tempfile home；在线缺失 daemon 为 warning，offline 明确跳过 daemon/relay，home error 才使报告 `ok=false` 和进程退出码 1；人类输出与 JSON 均有覆盖。
+
 ## 当前实现差异
 
 实现已接入 CLI 并覆盖合同中的 home、进程记录、磁盘、Provider、daemon/status RPC 与 relay 检查。PID 记录要求 UID、boot ID 和进程启动 ticks 后才判断存活；远端错误只输出固定分类；Daemon 版本只接受纯数字 `major.minor.patch`；Relay 结果只输出两个布尔字段。daemon 未运行或无 status RPC 时是 warning/skipped 而非命令自身失败；Provider 不存在是 warning。

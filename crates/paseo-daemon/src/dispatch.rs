@@ -27,7 +27,7 @@ pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
 // Enable only once every owned subscription family is integrated.
 pub(crate) const OWNED_SUBSCRIPTIONS: bool = true;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct DispatchError {
     pub code: &'static str,
@@ -128,6 +128,9 @@ mod workspace_labels;
 mod workspace_registry;
 pub use workspace_registry::{DirectoryStorage, WorkspaceRegistry};
 
+#[path = "stop.rs"]
+pub(crate) mod stop;
+
 /// One instance per explicit daemon home. Clone the Arc, never reopen stores per request.
 pub struct SessionDispatcher {
     directory: PersistentDirectory,
@@ -147,6 +150,7 @@ pub struct SessionDispatcher {
     pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
     workspace_history: crate::workspace_activity::History,
     password_store: std::sync::OnceLock<crate::daemon_password::DaemonPasswordStore>,
+    control_log: std::sync::OnceLock<crate::lifecycle::log_worker::LogHandle>,
     pub(crate) startup_config: Value,
     pub(crate) pairing_runtime:
         std::sync::OnceLock<Option<crate::dispatch::pairing_rpc::PairingRuntime>>,
@@ -356,6 +360,7 @@ impl SessionDispatcher {
                 connected_clients,
                 workspace_history: crate::workspace_activity::History::new(16),
                 password_store: std::sync::OnceLock::new(),
+                control_log: std::sync::OnceLock::new(),
                 startup_config,
                 pairing_runtime: std::sync::OnceLock::new(),
             }),
@@ -1399,20 +1404,7 @@ impl SessionDispatcher {
                     }),
                 ))
             }
-            "cancel_agent_request" => {
-                let agent_id = text(request, "agentId")?;
-                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
-                self.providers.cancel(agent_id).await?;
-                let record = self
-                    .storage()
-                    .agents
-                    .get(agent_id)
-                    .ok_or_else(|| DispatchError::not_found("Agent not found"))?;
-                Ok(reply(
-                    "cancel_agent_response",
-                    json!({"requestId":request["requestId"],"agentId":agent_id,"agent":self.agent_snapshot(&record).await?,"error":null}),
-                ))
-            }
+            "cancel_agent_request" => self.stop_agent(request).await,
             "resume_agent_request" => self.resume_agent(request).await,
             "import_agent_request" => self.import_agent(request).await,
             "update_agent_request" => self.update_agent(request).await,

@@ -31,6 +31,8 @@ async fn default_provider_admission_allows_high_concurrency_and_enforces_cap() {
 #[cfg(target_os = "linux")]
 #[path = "async_lifetime_tests.rs"]
 mod async_lifetime;
+#[path = "stop_tests.rs"]
+mod stop_tests;
 #[path = "provider_switch_runs_tests.rs"]
 mod switch_tests;
 use super::*;
@@ -798,7 +800,7 @@ async fn archive_does_not_wait_forever_for_stopped_provider_driver() {
     let guard = CancelGuard(cancelled.clone());
     let task = tokio::spawn(async move {
         let _guard = guard;
-        std::future::pending::<()>().await;
+        std::future::pending::<Result<()>>().await
     });
     let abort = task.abort_handle();
     runs.inner
@@ -814,6 +816,7 @@ async fn archive_does_not_wait_forever_for_stopped_provider_driver() {
                     perm_tx: mpsc::channel(MAX_PENDING_PERMISSIONS).0,
                     pending_permissions: Arc::new(Mutex::new(BTreeMap::new())),
                     task,
+                    closed: None,
                 },
             );
         })
@@ -1418,7 +1421,7 @@ async fn bulk_shutdown_does_not_wait_forever_for_stopped_provider_driver() {
     let guard = CancelGuard(cancelled.clone());
     let task = tokio::spawn(async move {
         let _guard = guard;
-        std::future::pending::<()>().await;
+        std::future::pending::<Result<()>>().await
     });
     runs.inner
         .active
@@ -1433,6 +1436,7 @@ async fn bulk_shutdown_does_not_wait_forever_for_stopped_provider_driver() {
                     perm_tx: mpsc::channel(MAX_PENDING_PERMISSIONS).0,
                     pending_permissions: Arc::new(Mutex::new(BTreeMap::new())),
                     task,
+                    closed: None,
                 },
             );
         })

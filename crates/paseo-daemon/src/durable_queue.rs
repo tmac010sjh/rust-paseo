@@ -334,6 +334,12 @@ impl DurableQueue {
         self.commit(id, cell, next).await?;
         Ok(Ok(ids))
     }
+    /// Gate the real queue mutex in stop fault tests without changing disk behavior.
+    #[cfg(test)]
+    pub(crate) async fn stall_for_test(&self, id: &str) -> Result<impl Send + 'static> {
+        Ok(self.cell(id).await?.lock_owned().await)
+    }
+
     pub async fn hold(&self, id: &str, held: bool) -> Result<()> {
         let cell = self.cell(id).await?;
         let cell = cell.lock_owned().await;

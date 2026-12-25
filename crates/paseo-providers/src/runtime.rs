@@ -19,6 +19,8 @@ use tokio::{
 
 #[derive(Debug, Clone)]
 pub struct ExitReport {
+    /// The leader was waited and the owned process group no longer exists.
+    pub processes_reaped: bool,
     pub code: Option<i32>,
     pub pending_count: usize,
     pub stderr_bytes: u64,
@@ -963,7 +965,11 @@ async fn run_actor(
             failure.with_evidence(code, stderr_tail.snapshot())
         }
     });
+    let processes_reaped = status.is_some()
+        && unsafe { libc::kill(-group.0, 0) } < 0
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
     ExitReport {
+        processes_reaped,
         code,
         pending_count,
         stderr_bytes: stderr_bytes.load(Ordering::Relaxed),

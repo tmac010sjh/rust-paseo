@@ -57,6 +57,7 @@ pub enum LifecycleEvent {
     GcComplete,
     GcFailed,
     SessionFailed,
+    AgentStop,
 }
 
 impl LifecycleEvent {
@@ -73,6 +74,7 @@ impl LifecycleEvent {
             Self::GcComplete => "Creations garbage collection completed",
             Self::GcFailed => "Creations garbage collection failed",
             Self::SessionFailed => "Provider session failed",
+            Self::AgentStop => "Agent stop phase",
         }
     }
 }
@@ -87,6 +89,8 @@ pub struct LogRecord<'a> {
     pub event: LifecycleEvent,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub(crate) startup: Option<&'a crate::provider_runs::startup::StartupDiagnostic>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(crate) stop: Option<&'a crate::dispatch::stop::StopLogRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_stage: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -104,6 +108,7 @@ impl<'a> LogRecord<'a> {
             hostname,
             event,
             startup: None,
+            stop: None,
             failure_stage: None,
             failure_os_error: None,
             failure: None,

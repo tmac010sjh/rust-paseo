@@ -18,6 +18,19 @@
 
 在空临时 home 内 `git init -q --template= repo`，用 Node v26.13.1 直接导入 v0.21.0 `file-explorer/service.js` 的 `listDirectoryEntries`。固定常规时间为 `2025-01-02T03:04:05.125Z`，同一时间按 ICU 排序。固定小目录、隐藏项、中文、删除重建、非目录、链接和越界行为均按实际 Node 返回值固化；目录大小断言使用实测 stat 值。
 
+原同树目录夹具的离线期望：
+
+| 请求/动作 | 实际结果，按原顺序（文件名:字节） |
+| --- | --- |
+| ` ./left/not-here/../same// ` | `left/same` → `new:5, .hidden:1, a:1, A:2, 一.txt:3, 中.txt:6, 目录:directory, 阿.txt:2` |
+| `right/same`，`empty` | 分别为 `only:5` 和 `[]` |
+| 删除 `right/same`、同路径重建、写新文件 | `ENOENT` → `[]` → `rebuilt:2`，无 `only` |
+| `left/same/a`，`left/same/a/child` | `Requested path is not a directory`，`ENOTDIR` |
+| `links`（另含断链、自环及外链） | `alias:directory, file:6`；列 `links/alias` 与 `left/same` 顺序和元数据相同，路径前缀保留 `links/alias` |
+| `links/outside`，`../repo-other` | 均为 `Access outside of workspace is not allowed` |
+
+## 验收
+
 ## 验收
 
 默认模块测试只使用固化期望和临时文件系统，可选设置 `PASEO_FOLDER_LIST_ORACLE` 同树逐次对拍真实 Node v0.21.0。成功值按完整字段与顺序比对；错误对比固定文案或系统错误名，不比较宿主路径。构建经全局 Cargo 队列，临时 home，不访问生产服务或真实模型。
@@ -27,6 +40,12 @@ CARGO_TARGET_DIR=target/shared-dev CARGO_INCREMENTAL=1 scripts/cargo-queued test
 ```
 
 模块回归覆盖同名目录、隐藏项、中文、大小写同时间排序、空目录、删除重建、非目录、范围/资源边界以及 mtime 亚毫秒舍入、负时间和跨秒进位。
+
+### 验收结果（实现 `db6a313f`）
+
+- 显式设置 `RUST_PASEO_ISOLATE_HEAVY_WORKTREES=0`，避免队列自动把 `shared-dev` 重定向至分支缓存。上述离线命令实际运行 `folder_list::` 5 项，5 通过、0 失败。包括恰好 4096 项完整返回、4097 项即使被过滤也拒绝、超出累计字节预算拒绝，以及目标和子项共用状态目录拒绝策略。
+- 用同一次排队编译的测试二进制、临时 `HOME`/`PASEO_HOME`、上述 `PASEO_FOLDER_LIST_ORACLE` 和 `folder_list:: --test-threads=1 --nocapture` 重跑，5 项通过。3 个独立临时 Git 仓共对拍 16 次，全部一致：空目录、删除重建与非目录 7 次；链接与越界 6 次；同名目录、隐藏项、中文排序与绝对路径 3 次。
+- 未启动 Daemon 或连接 SDK，未验证路由、协议、订阅、实际会话鉴权或端到端性能。
 
 ## 本轮差异与修复记录
 

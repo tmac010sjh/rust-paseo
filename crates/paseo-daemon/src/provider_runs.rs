@@ -376,16 +376,33 @@ struct ActiveRun {
     stop: watch::Sender<bool>,
     perm_tx: mpsc::Sender<PermissionReplyCmd>,
     pending_permissions: Arc<Mutex<BTreeMap<String, Value>>>,
-    task: JoinHandle<()>,
+    task: JoinHandle<Result<()>>,
+    closed: Option<Result<()>>,
 }
 impl ActiveRun {
-    async fn close(mut self, deadline: Duration) {
+    async fn join(&mut self) -> Result<()> {
         self.stop.send_replace(true);
-        // Give provider cleanup its configured grace period, but never let an
-        // unresponsive driver keep a daemon mutation (archive/cancel) blocked.
-        if timeout(deadline, &mut self.task).await.is_err() {
-            self.task.abort();
-            let _ = (&mut self.task).await;
+        if self.closed.is_none() {
+            self.closed = Some((&mut self.task).await.unwrap_or_else(|_| {
+                Err(DispatchError::coded(
+                    "STOP_FAILED",
+                    "Provider owner failed; termination is not confirmed",
+                ))
+            }));
+        }
+        self.closed.clone().expect("joined provider owner")
+    }
+
+    // Archive and bulk shutdown retain their independent driver watchdog.
+    // An admitted cancel RPC must instead keep ownership through a real join.
+    async fn close_bounded(&mut self, deadline: Duration) -> Result<()> {
+        match timeout(deadline, self.join()).await {
+            Ok(result) => result,
+            Err(_) => {
+                self.task.abort();
+                let _ = (&mut self.task).await;
+                Ok(())
+            }
         }
     }
 }
@@ -970,6 +987,7 @@ impl ProviderRuns {
                         perm_tx,
                         pending_permissions,
                         task,
+                        closed: None,
                     },
                 );
                 launch.timeline = None;
@@ -979,12 +997,13 @@ impl ProviderRuns {
         if let Some((mut provider, _permit)) = rejected {
             // Close the actual process even if the writer is busy. Keep the
             // launch guard armed until the exact admitted turn is settled.
-            let (canceled, ()) = tokio::join!(
+            let (canceled, cleanup) = tokio::join!(
                 self.inner
                     .timeline
                     .cancel_if_turn(id, Some(launch.turn_id.clone())),
                 provider.close()
             );
+            cleanup?;
             canceled?;
             launch.timeline = None;
             return Err(DispatchError::conflict("Provider process admission closed"));
@@ -1235,9 +1254,33 @@ impl ProviderRuns {
         self.inner.queues.clear(id).await
     }
 
+    async fn signal_stop(&self, id: &str) {
+        self.inner
+            .active
+            .read(&id.to_owned(), |run| {
+                if let Some(run) = run {
+                    run.stop.send_replace(true);
+                }
+            })
+            .await;
+    }
+
     pub(crate) async fn cancel(&self, id: &str) -> Result<()> {
-        self.inner.queues.hold(id, true).await?;
-        self.stop_active(id).await
+        self.signal_stop(id).await;
+        let held = self.inner.queues.hold(id, true).await;
+        let stopped = self.stop_active(id).await;
+        stopped.and(held)
+    }
+
+    pub(crate) async fn cancel_traced(
+        &self,
+        id: &str,
+        trace: &crate::dispatch::stop::StopTrace,
+    ) -> Result<()> {
+        self.signal_stop(id).await;
+        let held = self.inner.queues.hold(id, true).await;
+        let stopped = self.stop_active_traced(id, Some(trace)).await;
+        stopped.and(held)
     }
 
     fn active_run_close_deadline(&self) -> Duration {
@@ -1251,20 +1294,50 @@ impl ProviderRuns {
     }
 
     async fn stop_active(&self, id: &str) -> Result<()> {
+        self.stop_active_traced(id, None).await
+    }
+
+    async fn stop_active_traced(
+        &self,
+        id: &str,
+        trace: Option<&crate::dispatch::stop::StopTrace>,
+    ) -> Result<()> {
         let active = self
             .inner
             .active
             .write(&id.to_owned(), |map| map.remove(id))
             .await;
-        // Signal process cleanup even if a disk write prevents cancel persistence.
+        // Cleanup is signalled before disk work and still joined after disk errors.
         if let Some(active) = &active {
             active.stop.send_replace(true);
         }
-        let result = self.inner.timeline.cancel_run(id).await;
-        if let Some(active) = active {
-            active.close(self.active_run_close_deadline()).await;
+        if let Some(trace) = trace {
+            trace.enter(2);
         }
-        result
+        let persisted = self.inner.timeline.cancel_run(id).await;
+        if let Some(trace) = trace {
+            trace.enter(3);
+        }
+        if let Some(mut active) = active {
+            let joined = if trace.is_some() {
+                active.join().await
+            } else {
+                active.close_bounded(self.active_run_close_deadline()).await
+            };
+            let Err(error) = joined else {
+                return persisted;
+            };
+            // The caller holds the agent lock. Retain failed completion so
+            // concurrent/retried stops cannot report success.
+            self.inner
+                .active
+                .write(&id.to_owned(), |map| {
+                    map.insert(id.to_owned(), active);
+                })
+                .await;
+            return Err(error);
+        }
+        persisted
     }
 
     pub(crate) async fn shutdown(&self) {
@@ -1285,11 +1358,11 @@ impl ProviderRuns {
         let mut tasks = tokio::task::JoinSet::new();
         let close_deadline = self.active_run_close_deadline();
         for id in ids {
-            if let Some(run) = self.inner.active.write(&id, |map| map.remove(&id)).await {
+            if let Some(mut run) = self.inner.active.write(&id, |map| map.remove(&id)).await {
                 let timeline = self.inner.timeline.clone();
                 tasks.spawn(async move {
                     let _ = timeline.cancel_run(&run.id).await;
-                    run.close(close_deadline).await;
+                    let _ = run.close_bounded(close_deadline).await;
                 });
             }
         }
@@ -1799,16 +1872,28 @@ enum RunningProvider {
 }
 
 impl RunningProvider {
-    async fn close(&mut self) {
-        match self {
+    async fn close(&mut self) -> Result<()> {
+        let confirmed = match self {
             Self::Pi { session, .. } => {
                 let pgid = session.pid() as i32;
-                let _ = session.close().await;
+                let joined = session.close().await;
                 reap_pi_group(pgid).await;
+                joined.is_ok()
+                    && unsafe { libc::kill(-pgid, 0) } < 0
+                    && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
             }
-            Self::Codec(session) => {
-                let _ = session.close().await;
-            }
+            Self::Codec(session) => session
+                .close()
+                .await
+                .is_ok_and(|report| report.processes_reaped),
+        };
+        if confirmed {
+            Ok(())
+        } else {
+            Err(DispatchError::coded(
+                "STOP_FAILED",
+                "Provider process cleanup was not confirmed",
+            ))
         }
     }
 }
@@ -1938,7 +2023,7 @@ async fn drive(
     mut provider: RunningProvider,
     mut run: Run,
     mut perm_rx: mpsc::Receiver<PermissionReplyCmd>,
-) {
+) -> Result<()> {
     let _provider_process = run
         .metrics
         .as_ref()
@@ -2020,7 +2105,7 @@ async fn drive(
         }
     }
     run.pending_permissions.lock().await.clear();
-    provider.close().await;
+    let cleanup = provider.close().await;
     let was_stopped = *stopped.borrow();
     if !was_stopped {
         run._permit.complete();
@@ -2037,11 +2122,12 @@ async fn drive(
     // Release process permit BEFORE spawning queued-turn drain so max_processes=1
     // agents can immediately reuse their own slot for the next queued turn.
     drop(run._permit);
-    if !was_stopped && !runs.inner.shutting_down.load(Ordering::Acquire) {
+    if cleanup.is_ok() && !was_stopped && !runs.inner.shutting_down.load(Ordering::Acquire) {
         tokio::spawn(async move {
             runs.drain_next_queued(agent_id, token).await;
         });
     }
+    cleanup
 }
 
 async fn reap_pi_group(pgid: i32) {

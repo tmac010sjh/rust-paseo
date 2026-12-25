@@ -309,6 +309,38 @@ async fn sigkill_reaps_all_provider_and_pty_trees_and_recovers_running_sessions(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancel_acknowledges_only_after_guardians_reap_escaped_descendants() {
+    let home = tempfile::tempdir().unwrap();
+    setup(home.path());
+    let mut daemon = Daemon::start(home.path()).await;
+    let mut peer = daemon.connect(home.path()).await;
+    let ids = launch_all(home.path(), &mut peer).await;
+    let pids = provider_pids(home.path(), 3).await;
+    let owners = guardians(home.path());
+    assert_eq!(owners.len(), 3);
+    let began = std::time::Instant::now();
+    for id in &ids {
+        for _ in 0..2 {
+            let stopped = peer
+                .rpc(json!({"type":"cancel_agent_request","agentId":id}))
+                .await;
+            assert_eq!(stopped["type"], "cancel_agent_response", "{stopped}");
+            assert_eq!(stopped["payload"]["agent"]["status"], "idle", "{stopped}");
+        }
+    }
+    assert!(began.elapsed() < Duration::from_secs(15));
+    // Success is a termination acknowledgement, not just a signal delivery.
+    for pid in pids.iter().chain(&owners) {
+        assert!(
+            !Path::new(&format!("/proc/{pid}")).exists(),
+            "acknowledged PID {pid} is still present"
+        );
+    }
+    assert!(guardians(home.path()).is_empty());
+    daemon.stop(libc::SIGTERM).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sigterm_drains_live_providers_terminals_and_logs_inside_default_budget() {
     let home = tempfile::tempdir().unwrap();
     setup(home.path());

@@ -45,6 +45,7 @@ struct PendingRecord {
     level: LogLevel,
     event: LifecycleEvent,
     startup: Option<Box<crate::provider_runs::startup::StartupDiagnostic>>,
+    stop: Option<Box<crate::dispatch::stop::StopLogRecord>>,
     failure_stage: Option<&'static str>,
     failure_os_error: Option<i32>,
     failure: Option<crate::failure_diagnostics::FailureDiagnostic>,
@@ -96,6 +97,7 @@ impl LogHandle {
                 level,
                 event,
                 startup: None,
+                stop: None,
                 failure_stage,
                 failure_os_error,
                 failure: None,
@@ -122,6 +124,34 @@ impl LogHandle {
                 level: LogLevel::Error,
                 event: LifecycleEvent::ProviderStartupFailed,
                 startup: Some(Box::new(diagnostic)),
+                stop: None,
+                failure_stage: None,
+                failure_os_error: None,
+                failure: None,
+            })
+            .map_err(|error| {
+                self.metrics.add_log_dropped(1);
+                match error {
+                    mpsc::error::TrySendError::Full(_) => LogEnqueueError::Full,
+                    mpsc::error::TrySendError::Closed(_) => LogEnqueueError::Closed,
+                }
+            })
+    }
+
+    pub(crate) fn try_stop(
+        &self,
+        stop: crate::dispatch::stop::StopLogRecord,
+    ) -> Result<(), LogEnqueueError> {
+        self.sender
+            .try_send(PendingRecord {
+                time_ms: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64,
+                level: LogLevel::Info,
+                event: LifecycleEvent::AgentStop,
+                stop: Some(Box::new(stop)),
+                startup: None,
                 failure_stage: None,
                 failure_os_error: None,
                 failure: None,
@@ -148,6 +178,7 @@ impl LogHandle {
                 level: LogLevel::Error,
                 event: LifecycleEvent::SessionFailed,
                 startup: None,
+                stop: None,
                 failure_stage: None,
                 failure_os_error: None,
                 failure: Some(failure),
@@ -334,6 +365,7 @@ fn write_pending(
 ) -> io::Result<()> {
     let mut entry = LogRecord::new(record.time_ms, record.level, hostname, record.event);
     entry.startup = record.startup.as_deref();
+    entry.stop = record.stop.as_deref();
     entry.failure_stage = record.failure_stage;
     entry.failure_os_error = record.failure_os_error;
     entry.failure = record.failure.as_ref();
@@ -471,6 +503,17 @@ mod tests {
             handle.try_log(1001, LogLevel::Info, LifecycleEvent::Started),
             Err(LogEnqueueError::Full)
         );
+        assert_eq!(
+            handle.try_stop(crate::dispatch::stop::StopLogRecord {
+                request_id: "saturated-stop".into(),
+                agent_id: "offline".into(),
+                phase: "agent_lock",
+                phase_ms: 0,
+                elapsed_ms: 0,
+                outcome: "started",
+            }),
+            Err(LogEnqueueError::Full)
+        );
         let (stop, stop_receiver) = oneshot::channel();
         stop.send(()).unwrap();
         let report = run_writer(
@@ -487,7 +530,7 @@ mod tests {
             handle.try_log(1002, LogLevel::Info, LifecycleEvent::Started),
             Err(LogEnqueueError::Closed)
         );
-        assert_eq!(metrics.health_response().1.log_dropped, 2);
+        assert_eq!(metrics.health_response().1.log_dropped, 3);
         let value: serde_json::Value =
             serde_json::from_slice(&std::fs::read(home.path().join("daemon.log")).unwrap())
                 .unwrap();

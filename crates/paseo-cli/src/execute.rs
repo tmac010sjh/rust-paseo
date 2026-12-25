@@ -9,6 +9,9 @@ use crate::{
     target::DaemonTarget,
     timeline::{self, HistoryReader, Page},
 };
+#[path = "stop.rs"]
+mod stop;
+
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -413,6 +416,10 @@ pub async fn execute(
         }
         _ => {}
     }
+    let command = match command {
+        Command::Stop(args) => return stop::execute(args, &global, &target, auth_home).await,
+        command => command,
+    };
     let schema = match &command {
         Command::Run(a) => a.output_schema.as_deref().map(Schema::load).transpose()?,
         _ => None,
@@ -506,44 +513,7 @@ pub async fn execute(
                 &global,
             )
         }
-        Command::Stop(a) => {
-            let mut ids = Vec::new();
-            if let Some(id) = a.id {
-                ids.push(agent(&mut client, &id).await?.id);
-            } else {
-                let cwd = a.cwd.as_deref().map(user_path).transpose()?;
-                for entry in directory(
-                    &mut client,
-                    json!({"type":"fetch_agents_request","filter":{"includeBackground":true}}),
-                )
-                .await?
-                {
-                    let snapshot = decode_agent(entry["agent"].clone())?;
-                    if snapshot.status == "running"
-                        && (a.all
-                            || cwd
-                                .as_deref()
-                                .is_some_and(|cwd| Path::new(&snapshot.cwd) == cwd))
-                    {
-                        ids.push(snapshot.id);
-                    }
-                }
-            }
-            for id in &ids {
-                client
-                    .request(
-                        json!({"type":"cancel_agent_request","agentId":id}),
-                        RPC_TIMEOUT,
-                    )
-                    .await?;
-            }
-            data_output(
-                json!({"stoppedCount":ids.len(),"agentIds":ids}),
-                ids,
-                &[],
-                &global,
-            )
-        }
+        Command::Stop(_) => unreachable!("stop dispatched before connection"),
         Command::Archive(a) => {
             let snapshot = agent(&mut client, &a.id).await?;
             if snapshot.status == "running" && !a.force {

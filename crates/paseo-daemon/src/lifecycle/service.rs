@@ -164,6 +164,7 @@ async fn serve(
             }
         };
     dispatcher.set_provider_log(log.clone());
+    dispatcher.bind_control_log(log.clone());
     event(log, LogLevel::Info, LifecycleEvent::RecoveryComplete);
     let mut server_config = SessionServerConfig::default();
     server_config.transport.listen = config.listen;

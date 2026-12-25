@@ -180,7 +180,7 @@ impl ProviderRuns {
         }
         // Retire only a completed run; cancelling an idle source would rewrite
         // its status/timestamp even if preparation subsequently fails.
-        if let Some(run) = self
+        if let Some(mut run) = self
             .inner
             .active
             .write(&id.to_owned(), |map| {
@@ -191,8 +191,15 @@ impl ProviderRuns {
                 }
             })
             .await
+            && let Err(error) = run.join().await
         {
-            run.close(self.active_run_close_deadline()).await;
+            self.inner
+                .active
+                .write(&id.to_owned(), |map| {
+                    map.insert(id.to_owned(), run);
+                })
+                .await;
+            return Err(error);
         }
         self.switch_first_turn(id, &turn).await?;
         Ok(SendOutcome::Started { behavior: None })
