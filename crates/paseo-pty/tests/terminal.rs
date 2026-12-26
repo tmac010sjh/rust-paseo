@@ -1,4 +1,6 @@
 //! Real Linux PTYs, isolated temporary cwd/HOME, no daemon or network listeners.
+#![cfg(target_os = "linux")]
+
 use std::{
     ffi::OsString,
     future::Future,
