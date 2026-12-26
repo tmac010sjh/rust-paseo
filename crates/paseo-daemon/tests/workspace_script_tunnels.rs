@@ -72,6 +72,18 @@ impl Fixture {
             created["payload"]["workspace"]["id"], WORKSPACE,
             "{created}"
         );
+        Self::bind(dispatcher).await
+    }
+
+    async fn reopen(&self) -> SessionServer {
+        let dispatcher = SessionDispatcher::open(&self.home).await.unwrap();
+        let workspace = dispatcher.storage().workspaces.get(WORKSPACE).unwrap();
+        assert_eq!(workspace["workspaceId"], WORKSPACE);
+        assert_eq!(workspace["cwd"], json!(self.cwd));
+        Self::bind(dispatcher).await
+    }
+
+    async fn bind(dispatcher: Arc<SessionDispatcher>) -> SessionServer {
         let denied = dispatcher.dispatch(call("tunnel.open")).await;
         assert_eq!(denied["payload"]["code"], "access_denied");
         let admission = SessionAdmission::NodeCompatible(AdmissionPolicy::new(
@@ -903,7 +915,7 @@ async fn service_exit_restart_and_archive_remove_all_exposures() {
             .await
             .is_err()
     );
-    let server = f.serve().await;
+    let server = f.reopen().await;
     let mut socket = connect(&server, true).await;
     assert_eq!(
         rpc(&mut socket, call("tunnel.open")).await["error"],

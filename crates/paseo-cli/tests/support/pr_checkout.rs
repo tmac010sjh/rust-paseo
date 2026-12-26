@@ -153,6 +153,8 @@ fn assert_checkout(
     assert_eq!(stored["mainRepoRoot"], json!(repo.repo));
     assert_eq!(stored["isPaseoOwnedWorktree"], true);
     assert_eq!(stored["branch"], branch);
+    assert_eq!(stored["displayName"], branch);
+    assert_eq!(stored["title"], "PR CLI");
     assert!(stored["baseBranch"].is_null());
     let listed = f.invoke(&["workspace", "ls", "--json"]);
     let row = listed
@@ -163,7 +165,7 @@ fn assert_checkout(
         .unwrap();
     assert_eq!(row["cwd"], run["cwd"]);
     assert_eq!(row["isolation"], "worktree");
-    assert_eq!(row["name"], branch);
+    assert_eq!(row["name"], stored["title"]);
     let logs = f.invoke(&["logs", id, "--filter", "user", "--json"]);
     assert_eq!(logs["items"].as_array().unwrap().len(), 1);
     assert_eq!(logs["items"][0]["text"], PROMPT);
