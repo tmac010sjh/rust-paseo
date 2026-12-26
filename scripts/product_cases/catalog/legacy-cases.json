@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "upstream_version": "0.18.2",
+  "owners": {
+    "daemon": ["root", "onboard", "start", "daemon", "status", "restart", "reload"],
+    "agents": ["agent", "ls", "run", "import", "attach", "logs", "stop", "delete", "send", "inspect", "wait", "archive", "hooks", "permit", "provider"],
+    "projects": ["clone", "project", "workspace", "worktree"],
+    "terminal": ["terminal", "script"],
+    "transport": ["host", "pair", "daemon.pair"],
+    "services": ["hub", "schedule", "heartbeat", "usage", "plugin", "speech"]
+  },
+  "existing_ids": {},
+  "extra_rejections": [
+    {"path":"root","scenario":"unknown-command","args":["__rp13b_unknown_command__"],"stderr":"unknown command '__rp13b_unknown_command__'"},
+    {"path":"root","scenario":"unknown-option","args":["--rp13b-unknown"],"stderr":"unknown option '--rp13b-unknown'"},
+    {"path":"plugin","scenario":"no-require-command","args":["require"],"stderr":"unknown command 'require'"},
+    {"path":"plugin","scenario":"no-unrequire-command","args":["unrequire"],"stderr":"unknown command 'unrequire'"},
+    {"path":"hub","scenario":"no-run-command","args":["run"],"stderr":"unknown command 'run'"}
+  ]
+}

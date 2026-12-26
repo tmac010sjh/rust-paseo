@@ -1,0 +1,26 @@
+{
+  "upstream_version": "0.18.2",
+  "states": {
+    "absent": null,
+    "initial": {},
+    "on": {"autoArchiveAfterMerge":true},
+    "both": {"autoArchiveAfterMerge":true,"appendSystemPrompt":"false"},
+    "remaining": {"appendSystemPrompt":"false"}
+  },
+  "journeys": {
+    "cli-config-empty": [
+      {"scenario":"empty-read","args":["get"],"after":"absent","expect":"configured"},
+      {"scenario":"unknown-read","args":["get","daemon.unknown"],"after":"absent","expect":"unknown-path"}
+    ],
+    "cli-config-edit": [
+      {"scenario":"enable","args":["set","daemon.autoArchiveAfterMerge","true"],"after":"on","expect":"saved"},
+      {"scenario":"invalid-type","args":["set","daemon.autoArchiveAfterMerge","false","--string"],"after":"on","expect":"expected-boolean"},
+      {"scenario":"read-retained","args":["get","daemon.autoArchiveAfterMerge"],"after":"on","expect":"configured"},
+      {"scenario":"literal","args":["set","daemon.appendSystemPrompt","false","--string"],"after":"both","expect":"saved"},
+      {"scenario":"read-literal","args":["get","daemon.appendSystemPrompt"],"after":"both","expect":"configured"},
+      {"scenario":"remove","args":["unset","daemon.autoArchiveAfterMerge"],"after":"remaining","expect":"saved"},
+      {"scenario":"read-unset","args":["get","daemon.autoArchiveAfterMerge"],"after":"remaining","expect":"configured"},
+      {"scenario":"retained-file","args":["get"],"after":"remaining","expect":"configured"}
+    ]
+  }
+}

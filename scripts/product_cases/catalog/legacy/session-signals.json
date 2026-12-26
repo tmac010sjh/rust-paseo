@@ -1,0 +1,30 @@
+{
+  "upstream_version":"0.18.2",
+  "transport":[
+    ["heartbeat-visible","sendHeartbeat",{"deviceType":"web","focusedAgentId":null,"lastActivityAt":"2025-01-02T03:04:05.000Z","appVisible":true}],
+    ["heartbeat-hidden","sendHeartbeat",{"deviceType":"mobile","focusedAgentId":"rp13b-absent","focusedTerminalId":"  rp13b-absent  ","lastActivityAt":"2025-01-02T03:04:06.000Z","appVisible":false,"appVisibilityChangedAt":"2025-01-02T03:04:07.000Z"}],
+    ["heartbeat-return","sendHeartbeat",{"deviceType":"web","focusedAgentId":null,"focusedTerminalId":null,"lastActivityAt":"2025-01-02T03:04:08.000Z","appVisible":true}],
+    ["heartbeat-retry","sendHeartbeat",{"deviceType":"web","focusedAgentId":null,"focusedTerminalId":null,"lastActivityAt":"2025-01-02T03:04:08.000Z","appVisible":true}]
+  ],
+  "daemon":[
+    ["abort-idle","abortRequest",{}],
+    ["abort-idle-retry","abortRequest",{}]
+  ],
+  "services":[
+    ["played-absent","audioPlayed",{"id":"rp13b-playback"}],
+    ["played-retry","audioPlayed",{"id":"rp13b-playback"}],
+    ["dictation-cancel-absent","cancelDictationStream",{"dictationId":"rp13b-idle"}],
+    ["dictation-chunk-absent","sendDictationStreamChunk",{"dictationId":"rp13b-idle","seq":0,"audio":"","format":"audio/pcm;rate=16000;bits=16"}],
+    ["dictation-finish-absent","finishDictationStream",{"dictationId":"rp13b-idle","finalSeq":0}],
+    ["dictation-cancel-retry","cancelDictationStream",{"dictationId":"rp13b-idle"}],
+    ["browser-orphan-list","sendBrowserAutomationExecuteResponse",{"payload":{"requestId":"rp13b-browser","ok":true,"result":{"command":"list_tabs","tabs":[]}}}],
+    ["browser-orphan-error","sendBrowserAutomationExecuteResponse",{"payload":{"requestId":"rp13b-browser","ok":false,"error":{"code":"browser_unsupported","message":"离线","retryable":false}}}],
+    ["browser-orphan-retry","sendBrowserAutomationExecuteResponse",{"payload":{"requestId":"rp13b-browser","ok":true,"result":{"command":"list_tabs","tabs":[]}}}]
+  ],
+  "agents":[
+    ["permission-invalid-id","respondToPermissionAndWait",{"agentId":"rp13b-absent","requestId":"rp13b-permission","response":{"behavior":"deny"}}],
+    ["permission-missing-deny","respondToPermission",{"agentId":"00000000-0000-4000-8000-000000000018","requestId":"rp13b-permission","response":{"behavior":"deny","message":"拒绝","interrupt":false}}],
+    ["permission-missing-allow","respondToPermissionAndWait",{"agentId":"00000000-0000-4000-8000-000000000018","requestId":"rp13b-permission","response":{"behavior":"allow","updatedInput":{}}}],
+    ["permission-missing-retry","respondToPermissionAndWait",{"agentId":"00000000-0000-4000-8000-000000000018","requestId":"rp13b-permission","response":{"behavior":"deny","message":"拒绝","interrupt":false}}]
+  ]
+}

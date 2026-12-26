@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "upstream_version": "0.21.0",
+  "legacy_compatibility_version": "0.18.2",
+  "owners": {
+    "daemon": ["root", "onboard", "start", "daemon", "status", "restart", "reload"],
+    "agents": ["agent", "ls", "run", "import", "attach", "logs", "stop", "delete", "send", "inspect", "wait", "archive", "hooks", "permit", "provider"],
+    "projects": ["clone", "project", "workspace", "worktree"],
+    "terminal": ["terminal", "script"],
+    "transport": ["host", "pair", "daemon.pair"],
+    "services": ["hub", "schedule", "heartbeat", "usage", "plugin", "speech"]
+  },
+  "existing_ids": {
+    "root:help": "rp13b.daemon.root-help.v021.r1",
+    "root:unknown-command": "rp13b.daemon.unknown-command.v021.r1",
+    "agent:help": "rp13b.agents.help.v021.r1",
+    "project:help": "rp13b.projects.help.v021.r1",
+    "terminal:help": "rp13b.terminal.help.v021.r1"
+  },
+  "extra_rejections": [
+    {"path":"root","scenario":"unknown-command","args":["__rp13b_unknown_command__"],"stderr":"unknown command '__rp13b_unknown_command__'"},
+    {"path":"root","scenario":"unknown-option","args":["--rp13b-unknown"],"stderr":"unknown option '--rp13b-unknown'"}
+  ]
+}

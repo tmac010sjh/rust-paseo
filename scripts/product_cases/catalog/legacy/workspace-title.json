@@ -1,0 +1,19 @@
+{
+  "upstream_version": "0.18.2",
+  "pageInfo": {"nextCursor":null,"prevCursor":null,"hasMore":false},
+  "entryFields": {},
+  "steps": [
+    {"boot":1,"label":"initial","title":null},
+    {"boot":1,"label":"trim","input":"\t 研发  一 🌱　","title":"研发  一 🌱"},
+    {"boot":1,"label":"retry","input":"研发  一 🌱","title":"研发  一 🌱"},
+    {"boot":1,"label":"missing","input":"orphan","missing":true,"title":"研发  一 🌱"},
+    {"boot":1,"label":"named","title":"研发  一 🌱"},
+    {"boot":2,"label":"named-restart","title":"研发  一 🌱"},
+    {"boot":2,"label":"blank","input":" \t　","title":null},
+    {"boot":2,"label":"derived","title":null},
+    {"boot":2,"label":"rename","input":" 第二次 ","title":"第二次"},
+    {"boot":2,"label":"reset","input":null,"title":null},
+    {"boot":2,"label":"cleared","title":null},
+    {"boot":3,"label":"cleared-restart","title":null}
+  ]
+}

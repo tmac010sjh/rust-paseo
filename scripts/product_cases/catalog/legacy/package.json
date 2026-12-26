@@ -1,0 +1,7 @@
+{
+  "name": "rp13b-legacy-oracle",
+  "private": true,
+  "dependencies": {
+    "@getpaseo/cli": "0.18.2"
+  }
+}

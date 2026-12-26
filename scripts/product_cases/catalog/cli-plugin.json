@@ -1,0 +1,29 @@
+{
+  "upstream_version": "0.21.0",
+  "initial": {
+    "version": 1,
+    "daemon": {"relay": {"enabled": false}},
+    "pluginsEnabled": false,
+    "plugins": {
+      "alpha": {"source": "directory", "path": "./未安装/alpha", "enabled": false},
+      "beta-2": {"source": "directory", "path": "./beta two"}
+    },
+    "log": {"level": "warn"}
+  },
+  "journeys": {
+    "cli-plugin-empty": [
+      {"scenario":"absent-home","action":"require","id":"not-set","expect":"plugin-absent","required":[]}
+    ],
+    "cli-plugin-edit": [
+      {"scenario":"require-disabled","action":"require","id":"alpha","expect":"plugin-saved","required":["alpha"]},
+      {"scenario":"retry-disabled","action":"require","id":"alpha","expect":"plugin-saved","required":["alpha"]},
+      {"scenario":"unknown-plugin","action":"require","id":"not-set","expect":"plugin-absent","required":["alpha"]},
+      {"scenario":"require-default","action":"require","id":"beta-2","expect":"plugin-saved","required":["alpha","beta-2"]},
+      {"scenario":"invalid-id","action":"unrequire","id":"Bad-Id","expect":"plugin-invalid-id","required":["alpha","beta-2"]},
+      {"scenario":"clear-disabled","action":"unrequire","id":"alpha","expect":"plugin-saved","required":["beta-2"]},
+      {"scenario":"retry-clear","action":"unrequire","id":"alpha","expect":"plugin-saved","required":["beta-2"]},
+      {"scenario":"clear-unknown","action":"unrequire","id":"not-set","expect":"plugin-absent","required":["beta-2"]},
+      {"scenario":"clear-default","action":"unrequire","id":"beta-2","expect":"plugin-saved","required":[]}
+    ]
+  }
+}

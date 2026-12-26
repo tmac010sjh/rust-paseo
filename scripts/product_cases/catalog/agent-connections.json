@@ -1,0 +1,12 @@
+{
+  "upstream_version": "0.21.0",
+  "request_id": "rp13b-agents-shared",
+  "batches": [
+    ["first", {"A1":"agents-sort-min", "B1":"agents-bad-cursor"}],
+    ["swap", {"A1":"agents-bad-cursor", "B1":"agents-sort-retry"}],
+    ["retry", {"A1":"agents-sort-retry", "B1":"history-search-max"}],
+    ["survivor", {"A1":"agents-max"}],
+    ["rejoin", {"A1":"history-bad-cursor", "B2":"agents-max"}],
+    ["recover", {"A1":"history-retry", "B2":"agents-sort-min"}]
+  ]
+}

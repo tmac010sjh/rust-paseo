@@ -1,0 +1,17 @@
+{
+  "upstream_version": "0.21.0",
+  "steps": [
+    {"label":"bad-cursor", "page":{"limit":1,"cursor":"!"}, "title":null},
+    {"label":"observe", "open":"A", "page":{"limit":1}, "title":null},
+    {"label":"name", "input":"  初始 🌱  ", "title":"初始 🌱", "notify":"A"},
+    {"label":"subscribe", "open":"B", "page":{"limit":1}, "title":"初始 🌱"},
+    {"label":"missing", "missing":true, "input":"orphan", "title":"初始 🌱"},
+    {"label":"release-first", "release":"A", "title":"初始 🌱"},
+    {"label":"retry", "input":"初始 🌱", "title":"初始 🌱", "notify":"B"},
+    {"label":"reset", "input":null, "title":null, "notify":"B"},
+    {"label":"rename", "input":"  第二次  ", "title":"第二次", "notify":"B"},
+    {"label":"release-last", "release":"B", "title":"第二次"},
+    {"label":"detached", "input":"　", "title":null},
+    {"label":"barrier", "title":null}
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "upstream_version": "0.21.0",
+  "states": {
+    "absent": null,
+    "initial": {},
+    "on": {"autoArchiveAfterMerge":true},
+    "literal": {"autoArchiveAfterMerge":true,"appendSystemPrompt":"false"},
+    "text": {"autoArchiveAfterMerge":true,"appendSystemPrompt":"测试 α"},
+    "quoted": {"autoArchiveAfterMerge":true,"appendSystemPrompt":"line\ntwo"},
+    "off": {"autoArchiveAfterMerge":false,"appendSystemPrompt":"line\ntwo"},
+    "unset": {"appendSystemPrompt":"line\ntwo"}
+  },
+  "journeys": {
+    "cli-config-empty": [
+      {"scenario":"missing-file","args":["get"],"after":"absent","expect":"configured"},
+      {"scenario":"missing-flag","args":["get","daemon.autoArchiveAfterMerge"],"after":"absent","expect":"configured"},
+      {"scenario":"unknown-read","args":["get","daemon.unknown"],"after":"absent","expect":"unknown-path"},
+      {"scenario":"invalid-unset","args":["unset","daemon..flag"],"after":"absent","expect":"invalid-path"}
+    ],
+    "cli-config-edit": [
+      {"scenario":"seeded-file","args":["get"],"after":"initial","expect":"configured"},
+      {"scenario":"json-boolean","args":["set","daemon.autoArchiveAfterMerge","true"],"after":"on","expect":"saved"},
+      {"scenario":"retry-boolean","args":["set","daemon.autoArchiveAfterMerge","true"],"after":"on","expect":"saved"},
+      {"scenario":"literal-not-boolean","args":["set","daemon.autoArchiveAfterMerge","false","--string"],"after":"on","expect":"expected-boolean"},
+      {"scenario":"unknown-write","args":["set","daemon.unknown","true"],"after":"on","expect":"unknown-path"},
+      {"scenario":"read-retained","args":["get","daemon.autoArchiveAfterMerge"],"after":"on","expect":"configured"},
+      {"scenario":"boolean-not-string","args":["set","daemon.appendSystemPrompt","false"],"after":"on","expect":"expected-string"},
+      {"scenario":"literal-string","args":["set","daemon.appendSystemPrompt","false","--string"],"after":"literal","expect":"saved"},
+      {"scenario":"read-literal","args":["get","daemon.appendSystemPrompt"],"after":"literal","expect":"configured"},
+      {"scenario":"non-json-text","args":["set","daemon.appendSystemPrompt","测试 α"],"after":"text","expect":"saved"},
+      {"scenario":"read-unicode","args":["get","daemon.appendSystemPrompt"],"after":"text","expect":"configured"},
+      {"scenario":"quoted-json","args":["set","daemon.appendSystemPrompt","\"line\\ntwo\""],"after":"quoted","expect":"saved"},
+      {"scenario":"read-quoted","args":["get","daemon.appendSystemPrompt"],"after":"quoted","expect":"configured"},
+      {"scenario":"disable-flag","args":["set","daemon.autoArchiveAfterMerge","false"],"after":"off","expect":"saved"},
+      {"scenario":"false-is-set","args":["get","daemon.autoArchiveAfterMerge"],"after":"off","expect":"configured"},
+      {"scenario":"remove-flag","args":["unset","daemon.autoArchiveAfterMerge"],"after":"unset","expect":"saved"},
+      {"scenario":"retry-remove","args":["unset","daemon.autoArchiveAfterMerge"],"after":"unset","expect":"saved"},
+      {"scenario":"read-unset","args":["get","daemon.autoArchiveAfterMerge"],"after":"unset","expect":"configured"},
+      {"scenario":"read-remainder","args":["get"],"after":"unset","expect":"configured"}
+    ]
+  }
+}

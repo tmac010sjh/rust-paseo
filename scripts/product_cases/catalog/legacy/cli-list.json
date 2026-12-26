@@ -1,0 +1,51 @@
+{
+  "upstream_version": "0.18.2",
+  "stored_agents": [
+    {"command":"ls","scenario":"stored-default","flags":["--quiet"],"expect":["b000002","a000001","c000003"]},
+    {"command":"agent.ls","scenario":"stored-background","flags":["--background","--quiet"],"expect":["b000002","d000004","a000001","c000003"]},
+    {"command":"ls","scenario":"stored-all","flags":["-a","--quiet"],"expect":["e000005","b000002","d000004","a000001","c000003"]},
+    {"command":"agent.ls","scenario":"stored-last-label","flags":["--label","team=一","--label","team=二","--quiet"],"expect":["b000002","c000003"]},
+    {"command":"ls","scenario":"stored-intersection","flags":["--label","team=二","--label","tier=core","--quiet"],"expect":["c000003"]},
+    {"command":"ls","scenario":"stored-equals","flags":["--label","query=x=y","--quiet"],"expect":["b000002"]},
+    {"command":"agent.ls","scenario":"stored-thinking","flags":["--all","--thinking"," high ","--quiet"],"expect":["e000005","b000002","a000001"]},
+    {"command":"ls","scenario":"stored-miss","flags":["--label","team=三","--quiet"],"expect":[]},
+    {"command":"ls","scenario":"stored-no-equals","flags":["--label","broken","--json","--quiet"],"expect":["b000002","a000001","c000003"]},
+    {"command":"agent.ls","scenario":"stored-empty-key","flags":["--label","=bad","--json","--quiet"],"expect":["c000003"]},
+    {"command":"ls","scenario":"stored-intersection-low","flags":["-a","--label","team=一","--thinking"," low ","--quiet"],"expect":["d000004"]},
+    {"command":"agent.ls","scenario":"stored-global","flags":["-g","--json","--quiet"],"expect":["b000002","a000001","c000003"]},
+    {"command":"ls","scenario":"stored-retry","flags":["--quiet"],"expect":["b000002","a000001","c000003"]}
+  ],
+  "journeys": {
+    "agents": [
+      {"command":"ls","scenario":"label-no-equals","flags":["--json","--label","broken"],"expect":"json"},
+      {"command":"agent.ls","scenario":"label-no-key","flags":["--json","--label","=bad"],"expect":"json"},
+      {"command":"agent.ls","scenario":"thinking-space","flags":["--json","--thinking","   "],"expect":"invalid-thinking"},
+      {"command":"ls","scenario":"first-json","flags":["--json"],"expect":"json"},
+      {"command":"ls","scenario":"quiet-over-json","flags":["--json","--quiet"],"expect":"silent"},
+      {"command":"ls","scenario":"short-global","flags":["-g","-o","json"],"expect":"json"},
+      {"command":"ls","scenario":"table-no-headers","flags":["--no-headers","--no-color"],"expect":"silent"},
+      {"command":"agent.ls","scenario":"repeated-label","flags":["--label","team=一","--label","team=二","--json"],"expect":"json"},
+      {"command":"agent.ls","scenario":"all-thinking","flags":["-a","--thinking"," high ","--json"],"expect":"json"},
+      {"command":"ls","scenario":"retry-json","flags":["--json"],"expect":"json"}
+    ],
+    "projects": [
+      {"command":"project.ls","scenario":"home-conflict","flags":["--home","../user/fallback","--json"],"expect":"conflicting-home"},
+      {"command":"project.ls","scenario":"home-same-path","flags":["--home","../.paseo/.","--json"],"expect":"conflicting-home"},
+      {"command":"project.ls","scenario":"first-json","flags":["--json"],"expect":"json"},
+      {"command":"project.ls","scenario":"home-repeat","flags":["--home","../.paseo","--json"],"expect":"json"},
+      {"command":"project.ls","scenario":"empty-table","flags":[],"expect":"silent"},
+      {"command":"workspace.ls","scenario":"active","flags":["--json"],"expect":"json"},
+      {"command":"workspace.ls","scenario":"background","flags":["--background","--json"],"expect":"json"}
+    ],
+    "terminal": [
+      {"command":"terminal.ls","scenario":"all-conflicts-cwd","flags":["--all","--cwd",".","--json"],"expect":"conflicting-cwd"},
+      {"command":"terminal.ls","scenario":"all-conflicts-workspace","flags":["--workspace","sample","--all","--json"],"expect":"conflicting-workspace"},
+      {"command":"terminal.ls","scenario":"all","flags":["--all","--json"],"expect":"json"},
+      {"command":"terminal.ls","scenario":"cwd","flags":["--cwd",".","--json"],"expect":"json"}
+    ],
+    "services": [
+      {"command":"schedule.ls","scenario":"default","flags":["--json"],"expect":"json"},
+      {"command":"schedule.ls","scenario":"all","flags":["--all","--json"],"expect":"json"}
+    ]
+  }
+}

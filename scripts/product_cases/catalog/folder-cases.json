@@ -1,0 +1,20 @@
+[
+  {"label":"root","path":".","names":["z-newest.txt",".dot",".隐藏","empty","right","左 侧"]},
+  {"label":"hidden","path":".隐藏","names":["有 空格"]},
+  {"label":"empty","path":"empty","names":[]},
+  {"label":"left","path":"左 侧","names":["同 名"]},
+  {"label":"right","path":"right","names":["同 名"]},
+  {"label":"left-child","path":"左 侧/同 名","names":[".secret","左.txt"]},
+  {"label":"right-child","path":"right/同 名","names":["右.txt"]},
+  {"label":"rename-parent","path":"左 侧","names":["改 名"]},
+  {"label":"rename-old","path":"左 侧/同 名","names":null},
+  {"label":"rename-new","path":"左 侧/改 名","names":[".secret","左.txt"]},
+  {"label":"rename-sibling","path":"right/同 名","names":["右.txt"]},
+  {"label":"delete-parent","path":"左 侧","names":[]},
+  {"label":"delete-old","path":"左 侧/改 名","names":null},
+  {"label":"delete-sibling","path":"right/同 名","names":["右.txt"]},
+  {"label":"recreate-parent","path":"左 侧","names":["改 名"]},
+  {"label":"recreate-empty","path":"左 侧/改 名","names":[]},
+  {"label":"recreate-refresh","path":"左 侧/改 名","names":["重 建.txt"]},
+  {"label":"recreate-sibling","path":"right/同 名","names":["右.txt"]}
+]

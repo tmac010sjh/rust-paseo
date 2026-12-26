@@ -1,0 +1,28 @@
+{
+  "initial": {"version":1,"daemon":{"relay":{"enabled":false},"autoArchiveAfterMerge":false},"log":{"level":"warn"}},
+  "fixtures": {
+    "config-reload": {"version":1,"daemon":{"relay":{"enabled":false},"mcp":{"enabled":false},"hostnames":[],"autoArchiveAfterMerge":false},"log":{"level":"warn"}}
+  },
+  "journeys": {
+    "config-reload": [
+      {"boot":1,"method":"getDaemonConfig","scenario":"read-before-reload","edit":{"from":false,"to":true},"exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["false"],"disk":"true","unchanged":true}},
+      {"boot":1,"method":"reloadDaemonConfig","scenario":"reload-edited","exchanges":[["daemon.config.reload.request","daemon.config.reload.response"]],"expect":{"responses":[],"disk":"true","unchanged":true,"reload":"applied"}},
+      {"boot":1,"method":"reloadDaemonConfig","scenario":"reload-unchanged","exchanges":[["daemon.config.reload.request","daemon.config.reload.response"]],"expect":{"responses":[],"disk":"true","unchanged":true,"reload":"unchanged"}},
+      {"boot":1,"method":"getDaemonConfig","scenario":"read-after-reload","exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["true"],"disk":"true","unchanged":true}},
+      {"boot":1,"method":"reloadDaemonConfig","scenario":"reload-invalid-type","negative":true,"edit":{"from":true,"to":"false"},"exchanges":[["daemon.config.reload.request","rpc_error"]],"expect":{"responses":[],"disk":"invalid","unchanged":true,"reload":"invalid-flag"}},
+      {"boot":1,"method":"getDaemonConfig","scenario":"read-after-rejection","exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["true"],"disk":"invalid","unchanged":true}},
+      {"boot":1,"method":"reloadDaemonConfig","scenario":"reload-repaired","edit":{"from":"false","to":false},"exchanges":[["daemon.config.reload.request","daemon.config.reload.response"]],"expect":{"responses":[],"disk":"false","unchanged":true,"reload":"applied"}},
+      {"boot":1,"method":"getDaemonConfig","scenario":"read-repaired","exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["false"],"disk":"false","unchanged":true}}
+    ],
+    "config-restart": [
+      {"boot":1,"method":"getDaemonConfig","scenario":"read-initial","exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["false"],"disk":"false","unchanged":true}},
+      {"boot":1,"method":"patchDaemonConfig","scenario":"patch-enabled","exchanges":[["set_daemon_config_request","set_daemon_config_response"]],"expect":{"responses":["true"],"disk":"true","unchanged":false}},
+      {"boot":1,"method":"patchDaemonConfig","scenario":"retry-enabled","exchanges":[["set_daemon_config_request","set_daemon_config_response"]],"expect":{"responses":["true"],"disk":"true","unchanged":true}},
+      {"boot":1,"method":"getDaemonConfig","scenario":"read-after-retry","exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["true"],"disk":"true","unchanged":true}},
+      {"boot":2,"method":"getDaemonConfig","scenario":"read-restarted","exchanges":[["get_daemon_config_request","get_daemon_config_response"]],"expect":{"responses":["true"],"disk":"true","unchanged":true}}
+    ],
+    "config-events": [
+      {"boot":1,"method":"observeEvents","scenario":"config-change-release","exchanges":[["session.events.set_subscription.request","session.events.set_subscription.response"],["set_daemon_config_request","set_daemon_config_response"],["subscription.release.request","subscription.release.response"],["set_daemon_config_request","set_daemon_config_response"],["get_daemon_config_request","get_daemon_config_response"]],"events":["status"],"expect":{"responses":["true","false","false"],"disk":"false","unchanged":false}}
+    ]
+  }
+}

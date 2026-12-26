@@ -1,0 +1,19 @@
+{
+  "upstream_version": "0.18.2",
+  "steps": [
+    ["directory", "ls", [], "initial"],
+    ["inspect", "inspect", ["hst_fixture"], "initial"],
+    ["bad-add", "add", ["unix:./unused.sock", "--meta", "broken"], "invalid_metadata"],
+    ["missing-enable", "enable", ["hst_missing"], "host_unknown"],
+    ["edit", "update", ["hst_fixture", "--label", "家 二", "--meta", "team=one", "--meta", "team=x=y", "--meta", "remove=no", "--remove-meta", "remove"], "edited"],
+    ["edit-retry", "update", ["hst_fixture", "--label", "家 二", "--meta", "team=one", "--meta", "team=x=y", "--meta", "remove=no", "--remove-meta", "remove"], "edited"],
+    ["inspect-edit", "inspect", ["hst_fixture"], "edited"],
+    ["bad-update", "update", ["hst_fixture", "--meta", "=bad"], "invalid_metadata"],
+    ["disable", "disable", ["hst_fixture"], "edited"],
+    ["clear", "update", ["hst_fixture", "--label", "", "--remove-meta", "team"], "cleared"],
+    ["inspect-clear", "inspect", ["hst_fixture"], "cleared"],
+    ["remove", "rm", ["hst_fixture"], "empty"],
+    ["remove-again", "rm", ["hst_fixture"], "host_unknown"],
+    ["empty", "ls", [], "empty"]
+  ]
+}
