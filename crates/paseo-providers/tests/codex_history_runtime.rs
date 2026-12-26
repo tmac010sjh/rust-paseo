@@ -1,25 +1,14 @@
+#[path = "support/codex_history.rs"]
+mod codex_history;
 #[path = "support/mod.rs"]
 mod support;
+use codex_history::*;
 use paseo_providers::{SessionHandle, contract::*};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{fs, time::Duration};
 use support::*;
 use tokio::time::{Instant, timeout};
 
-fn peer(scenario: &str) -> Peer {
-    let mut peer = Peer::new(ProviderKind::Codex, scenario);
-    fs::write(&peer.spec.binary, include_str!("fixtures/history_codex.py")).unwrap();
-    peer.spec.model = Some("test-model".into());
-    peer.spec.request_timeout = Duration::from_secs(3);
-    peer
-}
-fn wire(peer: &Peer) -> Vec<Value> {
-    fs::read_to_string(peer.file("wire.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
-}
 fn expected() -> NativePromptHistory {
     let prompts: Vec<_> = [("m1", "t1"), ("m2", "t2"), ("m3", "t2"), ("m4", "t3")]
         .into_iter()
@@ -38,26 +27,6 @@ fn fork_expected() -> NativePromptHistory {
         prompts: expected().prompts[..1].to_vec(),
         replay_prompt_ids: vec!["m1".into()],
     }
-}
-async fn checkpoint(peer: &Peer, name: &str) {
-    timeout(Duration::from_secs(3), async {
-        while !peer.file(name).exists() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .unwrap();
-}
-fn gone(peer: &Peer) {
-    let pid = fs::read_to_string(peer.file("pid"))
-        .unwrap()
-        .parse::<i32>()
-        .unwrap();
-    assert_eq!(
-        unsafe { libc::kill(pid, 0) },
-        -1,
-        "history process not reaped"
-    );
 }
 async fn continue_turn(session: &mut SessionHandle) {
     session

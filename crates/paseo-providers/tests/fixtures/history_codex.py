@@ -60,7 +60,9 @@ for line in sys.stdin:
                 wait_release()
                 emit(frame, {'thread': {'historyMode': 'legacy'}})
             else:
-                mode = 'paginated' if scenario in ('paginated', 'page_error', 'repeat_cursor', 'page_budget', 'malformed_page') else 'legacy'
+                paginated = scenario in ('paginated', 'isolated_pages', 'page_error',
+                                         'repeat_cursor', 'page_budget', 'malformed_page')
+                mode = 'paginated' if paginated else 'legacy'
                 emit(frame, {'thread': {'historyMode': mode}})
         elif scenario == 'frame_budget':
             emit(frame, {'thread': {'turns': [], 'unused': 'x' * 16384}})
@@ -71,7 +73,21 @@ for line in sys.stdin:
     elif method == 'thread/items/list':
         assert params['threadId'] == thread and params['sortDirection'] == 'asc'
         cursor = params.get('cursor')
-        if thread == 'forked':
+        if scenario == 'isolated_pages':
+            # Both processes use the same opaque cursors, with private page contents.
+            if cursor == 'middle':
+                wait_release()
+                if os.path.exists('disconnect'):
+                    sys.exit(23)
+            entries, following = {
+                None: ([('m3', 't1'), ('m1', 't2')], 'middle'),
+                'middle': ([('m1', 't3'), ('m2', 't3')], 'last'),
+                'last': ([('m3', 't4')], None),
+            }[cursor]
+            rows = [{'turnId': f'{thread}-{turn}', 'item': {'type': 'userMessage', 'id': f'{thread}-{mid}'}}
+                    for mid, turn in entries]
+            emit(frame, {'data': rows, 'nextCursor': following})
+        elif thread == 'forked':
             emit(frame, {'data': [{'turnId': 't1', 'item': {'type': 'userMessage', 'id': 'm1'}}], 'nextCursor': None})
         elif scenario == 'page_error' and cursor is not None:
             failed(frame)
